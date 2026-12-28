@@ -8,7 +8,7 @@
     "days": 14,
     "card_required": false,
     "summary": {
-      "ar": "التجربة المجانية: 14 يومًا بدون وسيلة دفع، حتى 3 مستخدمين، فرع واحد، 100 فاتورة بيع شهريًا، ومساحة تخزين 1 جيجابايت.",
+      "ar": "التجربة المجانية 14 يومًا بدون وسيلة دفع: حتى 3 مستخدمين، وفرع واحد، و100 فاتورة بيع شهريًا، و1 جيجابايت تخزين.",
       "en": "The free trial: 14 days with no payment details, up to 3 users, 1 branch, 100 sales invoices a month and 1 GB of storage."
     }
   },
@@ -22,8 +22,8 @@
       "en": "confirmed sales invoices"
     },
     "rule": {
-      "ar": "حد الفواتير الشهري يحسب فواتير البيع المؤكدة فقط، من أول الشهر بتوقيت القاهرة. عروض الأسعار والمسودات والمرتجعات والفواتير الملغاة وفواتير البيانات التجريبية لا تُحتسب. ولا يتوقف البيع عند بلوغ الحد: يصل المالكَ والمديرين تنبيه عند 80% منه وعند بلوغه.",
-      "en": "The monthly invoice limit counts confirmed sales invoices only, from the 1st of the month (Cairo time). Quotations, drafts, returns, cancelled invoices and the sample data's invoices don't count. Reaching it will never stop a sale: the owner and managers get a notice at 80% of it and when it's reached."
+      "ar": "لا يتوقف البيع لو وصلت إلى حد الفواتير: يصل المالكَ والمديرين تنبيه عند 80% منه وعند بلوغه. والحد يحسب فواتير البيع المؤكدة من أول كل شهر، ولا يحسب عروض الأسعار والمسودات والمرتجعات والفواتير الملغاة والبيانات التجريبية.",
+      "en": "Reaching the invoice limit will never stop a sale: the owner and managers get a notice at 80% of it and when it's reached. It counts confirmed sales invoices from the 1st of each month. Quotations, drafts, returns, cancelled invoices and sample data don't count."
     }
   },
   "setup": {
@@ -44,8 +44,8 @@
       "popular": false,
       "limits": { "max_users": 3, "max_branches": 1, "max_monthly_sales": 100, "max_storage_mb": 1024 },
       "tagline": {
-        "ar": "تجربة سحابية كاملة لمدة 14 يومًا بلا بطاقة دفع",
-        "en": "The full cloud service for 14 days, no card needed"
+        "ar": "تجربة 14 يومًا بدون بطاقة بنكية",
+        "en": "14 days to try it, no bank card"
       },
       "features": {
         "ar": [
@@ -74,8 +74,8 @@
       "popular": false,
       "limits": { "max_users": 5, "max_branches": 1, "max_monthly_sales": 500, "max_storage_mb": 5120 },
       "tagline": {
-        "ar": "للمتاجر والمنشآت الناشئة — فرع واحد متكامل",
-        "en": "For new shops and small businesses: one complete branch"
+        "ar": "لمحل له فرع واحد",
+        "en": "For a shop with one branch"
       },
       "features": {
         "ar": [
@@ -84,9 +84,9 @@
           "500 فاتورة بيع شهريًا",
           "5 جيجابايت تخزين",
           "الكاشير والمخزون والموردون والعملاء",
+          "تذاكر الصيانة، تضيفها من «الوحدات»",
           "الموظفون والرواتب",
-          "موقع لنشاطك على allmizan.live (مع النسخة السحابية)",
-          "التثبيت على أجهزتك إن أردت",
+          "موقع لمحلك على allmizan.live (مع النسخة السحابية)",
           "نسخة احتياطية كل يوم"
         ],
         "en": [
@@ -95,9 +95,9 @@
           "500 sales invoices a month",
           "5 GB storage",
           "Till, stock, suppliers and customers",
+          "Repair tickets, added from “Modules”",
           "Staff and payroll",
-          "A website for your business on allmizan.live (with the cloud version)",
-          "Installed on your own computers if you prefer",
+          "A website for your shop on allmizan.live (with the cloud version)",
           "A backup every day"
         ]
       }
@@ -110,12 +110,12 @@
       "popular": true,
       "limits": { "max_users": 15, "max_branches": 3, "max_monthly_sales": 5000, "max_storage_mb": 20480 },
       "tagline": {
-        "ar": "للمحلات والصيدليات النامية",
-        "en": "For growing shops and pharmacies"
+        "ar": "لمحل له فرعان أو ثلاثة",
+        "en": "For a shop with two or three branches"
       },
       "features": {
         "ar": [
-          "حتى 3 فروع ومستودعات",
+          "حتى 3 فروع ومخازن",
           "حتى 15 مستخدمًا",
           "5,000 فاتورة بيع شهريًا",
           "20 جيجابايت تخزين",
@@ -132,14 +132,14 @@
     },
     {
       "id": "enterprise",
-      "name": { "ar": "باقة المؤسسات الكبرى (Enterprise)", "en": "Enterprise" },
+      "name": { "ar": "باقة المؤسسات (Enterprise)", "en": "Enterprise" },
       "short_name": { "ar": "المؤسسات", "en": "Enterprise" },
       "price_monthly_egp": null,
       "popular": false,
       "limits": { "max_users": 99999, "max_branches": 999, "max_monthly_sales": 9999999, "max_storage_mb": 102400 },
       "tagline": {
-        "ar": "لسلاسل الأعمال الكبرى والمشاريع متعددة الفروع",
-        "en": "For large chains and multi-branch operations"
+        "ar": "لمن عنده أكثر من 3 فروع",
+        "en": "For more than three branches"
       },
       "features": {
         "ar": [
@@ -159,11 +159,11 @@
   ],
   "comparison": [
     {
-      "label": { "ar": "عزل بيانات كل منشأة (RLS)", "en": "Each business's data isolated (RLS)" },
+      "label": { "ar": "بيانات محلك معزولة عن غيره", "en": "Your shop's data kept apart from every other" },
       "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },
     {
-      "label": { "ar": "موقع لنشاطك (مع النسخة السحابية)", "en": "A website for your business (with the cloud version)" },
+      "label": { "ar": "موقع لمحلك (مع النسخة السحابية)", "en": "A website for your shop (with the cloud version)" },
       "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },
     {

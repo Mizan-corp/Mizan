@@ -2,7 +2,7 @@
  * The pricing page's questions. Also the website's FAQPage structured data, so keep them true to
  * the terms (website/frontend/src/features/legal/documents.ts) and visible on the page.
  */
-import { HOW_TO_PAY, TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
+import { HOW_TO_PAY, TRIAL_DAYS } from "@/lib/plans";
 
 export interface Faq {
   qAr: string;
@@ -13,39 +13,39 @@ export interface Faq {
 
 export const PRICING_FAQS: Faq[] = [
   {
-    qAr: "هل أحتاج لبطاقة دفع لبدء التجربة المجانية؟",
-    qEn: "Do I need a card to start the free trial?",
-    aAr: `لا. تبدأ كل مساحة عمل جديدة بتجربة مجانية لمدة ${TRIAL_DAYS} يومًا بدون أي وسيلة دفع، في حدود باقة التجربة. ${TRIAL_SUMMARY.ar}`,
-    aEn: `No. Every new workspace starts with a free ${TRIAL_DAYS}-day trial without any payment details, within the trial's limits. ${TRIAL_SUMMARY.en}`,
+    qAr: "هل أحتاج بطاقة بنكية لأبدأ التجربة؟",
+    qEn: "Do I need a bank card to start the trial?",
+    aAr: `لا. تبدأ ${TRIAL_DAYS} يومًا بدون أي وسيلة دفع، في حدود باقة التجربة.`,
+    aEn: `No. You get ${TRIAL_DAYS} days with no payment details, within the trial plan's limits.`,
   },
   {
     qAr: "كيف أدفع الاشتراك؟",
-    qEn: "How do I pay for a subscription?",
+    qEn: "How do I pay?",
     aAr: HOW_TO_PAY.ar,
     aEn: HOW_TO_PAY.en,
   },
   {
     qAr: "هل يتجدد الاشتراك تلقائيًا؟",
-    qEn: "Does the subscription renew automatically?",
-    aAr: "لا. تدفع عن شهر أو سنة مقدمًا، ولا نحتفظ بوسيلة الدفع، فلا يتجدد شيء تلقائيًا ولا يلزم إلغاء: إن لم تدفع للمدة التالية تنتهي عند آخر المدة المدفوعة.",
-    aEn: "No. You pay for a month or a year in advance and we don't keep your payment method, so nothing renews and there's nothing to cancel: if you don't pay for the next period, it ends with the period you paid for.",
+    qEn: "Does the subscription renew by itself?",
+    aAr: "لا. تدفع شهرًا أو سنة مقدمًا، ولو لم تدفع المدة التالية ينتهي الاشتراك مع آخر المدة المدفوعة.",
+    aEn: "No. You pay for a month or a year in advance. If you don't pay for the next one, the subscription ends with the period you paid for.",
   },
   {
-    qAr: "ماذا يحدث إذا تجاوزت حد فواتير البيع الشهري؟",
-    qEn: "What happens if I pass my plan's monthly sales invoices?",
-    aAr: "لا يتوقف البيع: تُسجَّل كل فاتورة كالمعتاد، على الكاشير ومن المكتب. يصل المالكَ والمديرين تنبيه عند 80% من الحد وعند بلوغه، ليرقّوا الباقة إن كان هذا حجم المبيعات كل شهر. ويبدأ العدّ من جديد أول كل شهر.",
-    aEn: "Sales never stop: every invoice is recorded as usual, at the till and in the back office. The owner and managers get a notice at 80% of the limit and when it's reached, so they can move to a bigger plan if they sell this much every month. The count starts again on the 1st of each month.",
+    qAr: "ماذا يحدث لو تجاوزت حد الفواتير؟",
+    qEn: "What happens if I go over the invoice limit?",
+    aAr: "يستمر البيع كالمعتاد، وتُسجَّل كل فاتورة. يصلك تنبيه عند 80% من الحد وعند بلوغه، لتنتقل إلى باقة أكبر لو كان هذا حجم شغلك كل شهر. ويبدأ العدّ من جديد أول كل شهر.",
+    aEn: "You keep selling and every invoice is recorded. You get a notice at 80% of the limit and when you reach it, so you can move to a bigger plan if you sell this much every month. The count starts again on the 1st.",
   },
   {
-    qAr: "ماذا يحدث لبياناتي إذا انتهى الاشتراك؟",
-    qEn: "What happens to my data if the subscription ends?",
-    aAr: "تصبح مساحة العمل للقراءة فقط حتى التجديد، ولا تُحذف بياناتك، ويمكنك تصديرها من داخل النظام.",
-    aEn: "The workspace becomes read-only until you renew. Your data isn't deleted, and you can export it from the system.",
+    qAr: "ماذا يحدث لبياناتي لو أوقفت الاشتراك؟",
+    qEn: "What happens to my data if I stop?",
+    aAr: "تبقى محفوظة. تدخل وتراها وتنزّلها، ولا تسجّل شيئًا جديدًا حتى تجدد.",
+    aEn: "It's kept. You can sign in, look at it and download it, but you can't record anything new until you renew.",
   },
   {
-    qAr: "هل يمكن استرداد المبلغ؟",
-    qEn: "Can I get a refund?",
-    aAr: "نعم. إذا طلبت ذلك خلال 14 يومًا من أول دفعة اشتراك لمساحة العمل نرد المبلغ كاملًا إلى وسيلة الدفع نفسها. التفاصيل في سياسة الاسترداد والإلغاء.",
-    aEn: "Yes. If you ask within 14 days of a workspace's first subscription payment, we refund it in full to the same payment method. The details are in the refund and cancellation policy.",
+    qAr: "هل يمكنني استرداد فلوسي؟",
+    qEn: "Can I get my money back?",
+    aAr: "نعم، لو طلبت خلال 14 يومًا من أول دفعة لمساحة العمل. نرد المبلغ كاملًا إلى وسيلة الدفع نفسها. التفاصيل في سياسة الاسترداد.",
+    aEn: "Yes, if you ask within 14 days of a workspace's first payment. We return the full amount to the same payment method. The refund policy has the details.",
   },
 ];

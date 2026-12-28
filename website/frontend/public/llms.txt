@@ -1,7 +1,8 @@
 # Mizan ERP - ميزان
 
-> ميزان هو نظام ERP عربي لإدارة الأعمال: محاسبة بقيد مزدوج، نقاط بيع وفواتير، مخازن وفروع، وموارد بشرية ورواتب.
-> Mizan is an Arabic-first business management (ERP) platform: double-entry accounting, point of sale and invoicing, multi-branch inventory, HR and payroll.
+> ميزان نظام للمحلات في مصر: كاشير ومخزون وتذاكر صيانة وموقع للمحل بأصنافه وأسعاره. لمحلات الكمبيوتر والإلكترونيات والصيانة، وأي محل تجزئة.
+> Mizan is a system for shops in Egypt: a till, stock, repair tickets and a website with the shop's own products and prices. For computer, electronics and repair shops, and any retail shop.
+> ميزان غير مرتبط بمنظومة الإيصال الإلكتروني لمصلحة الضرائب المصرية. / Mizan isn't connected to the Egyptian Tax Authority's e-receipt system.
 
 ## المنتج / Product
 

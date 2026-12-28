@@ -1,15 +1,6 @@
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import {
-  Layers,
-  Calculator,
-  ShoppingCart,
-  Boxes,
-  Truck,
-  Users,
-  ShieldCheck,
-  CheckCircle2,
-} from "lucide-react";
+import { Boxes, Calculator, Globe, Layers, ShoppingCart, Truck, Users, Wrench } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { EASINGS } from "@/lib/motion";
 
@@ -20,89 +11,97 @@ interface ModuleNode {
   icon: typeof Layers;
   descriptionAr: string;
   descriptionEn: string;
-  badgeAr: string;
-  badgeEn: string;
-  color: string;
+  /** What the section takes from the shared data, and what it adds to it. */
+  readsAr: string;
+  readsEn: string;
+  writesAr: string;
+  writesEn: string;
   x: number; // percentage in SVG coordinate space
   y: number;
 }
 
 const MODULE_NODES: ModuleNode[] = [
   {
-    id: "accounting",
-    nameAr: "المحاسبة والقيود الآلية",
-    nameEn: "Financial Ledger & Entries",
-    icon: Calculator,
-    descriptionAr: "شجرة حسابات قياسية وتوليد تلقائي لقيود اليومية مع كل فاتورة أو حركة صرف.",
-    descriptionEn: "Standard chart of accounts with automated journal entry generation per invoice.",
-    badgeAr: "النظام المالي الموحد",
-    badgeEn: "Core Ledger",
-    color: "#651E2C",
-    x: 20,
-    y: 22,
-  },
-  {
-    id: "pos",
-    nameAr: "نقاط البيع السريعة",
-    nameEn: "High-Velocity POS",
-    icon: ShoppingCart,
-    descriptionAr: "بيع سريع بالباركود وطباعة الفواتير.",
-    descriptionEn: "Fast barcode checkout and invoice printing.",
-    badgeAr: "العمليات النقدية",
-    badgeEn: "Fast POS",
-    color: "#B86B76",
-    x: 80,
-    y: 22,
-  },
-  {
-    id: "wms",
-    nameAr: "المخازن وسلاسل الإمداد",
-    nameEn: "WMS & Warehousing",
-    icon: Boxes,
-    descriptionAr: "تتبع الأرصدة عبر الفروع، أذونات الصرف والإضافة، والتنبيه التلقائي لنواقص الأصناف.",
-    descriptionEn: "Multi-branch inventory tracking, dispatch requisitions, and automatic reorder alerts.",
-    badgeAr: "اللوجستيات",
-    badgeEn: "Supply Chain",
-    color: "#8A293B",
-    x: 15,
-    y: 75,
-  },
-  {
-    id: "purchasing",
-    nameAr: "المشتريات والموردين",
-    nameEn: "Procurement & Vendors",
-    icon: Truck,
-    descriptionAr: "أوامر الشراء واستلامها، فواتير ومرتجعات الشراء، وأرصدة الموردين.",
-    descriptionEn: "Purchase orders and receiving, purchase bills and returns, and supplier balances.",
-    badgeAr: "التوريد",
-    badgeEn: "Procurement",
-    color: "#35151D",
-    x: 85,
-    y: 75,
-  },
-  {
-    id: "hr",
-    nameAr: "الموارد البشرية والرواتب",
-    nameEn: "HR & Payroll",
-    icon: Users,
-    descriptionAr: "ملفات الموظفين والحضور واستيراده من ملفات CSV، واحتساب الرواتب والبدلات وتوزيع الورديات.",
-    descriptionEn: "Employee records, attendance with CSV import, shifts, and payroll from attendance.",
-    badgeAr: "شؤون الموظفين",
-    badgeEn: "Workforce",
-    color: "#C58A35",
+    id: "website",
+    nameAr: "الموقع",
+    nameEn: "Website",
+    icon: Globe,
+    descriptionAr: "يعرض الأصناف التي فتحت زرها، بسعرها وصورها من قائمة الأصناف نفسها.",
+    descriptionEn: "Shows the products you've switched on, with the price and photos from the same product list.",
+    readsAr: "الأصناف وأسعارها ورصيدها",
+    readsEn: "Products, prices and stock",
+    writesAr: "الطلبات",
+    writesEn: "Orders",
     x: 50,
     y: 12,
   },
   {
-    id: "tax",
-    nameAr: "ضريبة القيمة المضافة",
-    nameEn: "VAT",
-    icon: ShieldCheck,
-    descriptionAr: "ضريبة القيمة المضافة على الأصناف والفواتير، وتقرير شهري للضريبة على المخرجات والمدخلات من دفتر الأستاذ.",
-    descriptionEn: "VAT on items and invoices, and a monthly report of output and input VAT from the ledger.",
-    badgeAr: "الضرائب",
-    badgeEn: "Tax",
-    color: "#27835C",
+    id: "till",
+    nameAr: "الكاشير",
+    nameEn: "Till",
+    icon: ShoppingCart,
+    descriptionAr: "يبيع بالباركود أو بصورة الصنف، ويخصم من مخزن الفرع مع الفاتورة.",
+    descriptionEn: "Sells by barcode or photo, and takes from the branch's stock with the invoice.",
+    readsAr: "الأصناف والعملاء",
+    readsEn: "Products and customers",
+    writesAr: "الفواتير وحركة المخزن والدرج",
+    writesEn: "Invoices, stock movements and the drawer",
+    x: 20,
+    y: 24,
+  },
+  {
+    id: "repairs",
+    nameAr: "الصيانة",
+    nameEn: "Repairs",
+    icon: Wrench,
+    descriptionAr: "تذكرة لكل جهاز، بكود يتابع به العميل من موقعك. تضيفها من شاشة «الوحدات».",
+    descriptionEn: "A ticket for each device, with a code customers use to follow it on your site. You add it from the “Modules” screen.",
+    readsAr: "بيانات العميل والجهاز",
+    readsEn: "The customer and the device",
+    writesAr: "مراحل التصليح وسعره",
+    writesEn: "The repair's stages and price",
+    x: 80,
+    y: 24,
+  },
+  {
+    id: "purchases",
+    nameAr: "المشتريات",
+    nameEn: "Purchases",
+    icon: Truck,
+    descriptionAr: "أمر الشراء يزيد الرصيد عند الاستلام، ويحسب تكلفة الصنف من جديد.",
+    descriptionEn: "Receiving a purchase order adds to the stock and works out the product's cost again.",
+    readsAr: "النواقص وأسعار الموردين",
+    readsEn: "Low stock and suppliers' prices",
+    writesAr: "الرصيد والتكلفة وحساب المورد",
+    writesEn: "Stock, cost and the supplier's account",
+    x: 18,
+    y: 76,
+  },
+  {
+    id: "customers",
+    nameAr: "العملاء",
+    nameEn: "Customers",
+    icon: Users,
+    descriptionAr: "حساب لكل عميل بما عليه ومنذ متى، وحد يوقف البيع الآجل.",
+    descriptionEn: "An account for each customer: what they owe, since when, and a limit that stops credit sales.",
+    readsAr: "الفواتير الآجلة والدفعات",
+    readsEn: "Credit invoices and payments",
+    writesAr: "الرصيد وعمر الدين",
+    writesEn: "The balance and the age of the debt",
+    x: 82,
+    y: 76,
+  },
+  {
+    id: "accounts",
+    nameAr: "الحسابات",
+    nameEn: "Accounts",
+    icon: Calculator,
+    descriptionAr: "الخزنة والمحافظ والمصروفات من أول يوم. والقيود والميزانية عندما تشغّل المحاسبة الكاملة.",
+    descriptionEn: "The safe, wallets and expenses from day one. Journal entries and the balance sheet once you switch on full accounting.",
+    readsAr: "المبيعات والمشتريات والمصروفات",
+    readsEn: "Sales, purchases and expenses",
+    writesAr: "أرصدة الخزنة والبنك",
+    writesEn: "The safe's and the bank's balances",
     x: 50,
     y: 88,
   },
@@ -129,19 +128,19 @@ export function MizanModularArchitectureShowcase() {
           <Layers className="size-3.5" />
           <span>
             {isAr
-              ? "معمارية معيارية ذكية (Modular Architecture)"
-              : "Smart Modular Architecture"}
+              ? "الأقسام"
+              : "The sections"}
           </span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-bold text-[#262321] font-display">
           {isAr
-            ? "نواة مركزية موحدة، وموديولات متصلة بلا انقطاع"
-            : "One Unified Core, Seamlessly Interconnected Modules"}
+            ? "كل قسم يقرأ من نفس الأصناف والمخزون"
+            : "Every section reads the same products and stock"}
         </h2>
         <p className="text-sm text-[#77716E] leading-relaxed">
           {isAr
-            ? "انقر على أي موديول لاستكشاف مسار تدفق البيانات والتكامل اللحظي مع قاعدة البيانات المشتركة عبر PostgreSQL RLS."
-            : "Click on any module to inspect data flow paths and instantaneous sync via PostgreSQL RLS."}
+            ? "اضغط على أي قسم لتعرف ماذا يأخذ وماذا يسجّل."
+            : "Click a section to see what it takes and what it records."}
         </p>
       </div>
 
@@ -219,13 +218,10 @@ export function MizanModularArchitectureShowcase() {
             }}
           >
             <div className="w-8 h-8 rounded-xl bg-[#651E2C] flex items-center justify-center mb-1">
-              <Layers className="size-4 text-[#FAF6F0]" />
+              <Boxes className="size-4 text-[#FAF6F0]" />
             </div>
             <span className="text-[11px] font-bold text-center leading-tight">
-              {isAr ? "نواة ميزان" : "Mizan Core"}
-            </span>
-            <span className="text-[9px] font-mono text-[#B86B76]">
-              RLS Engine
+              {isAr ? "الأصناف والمخزون" : "Products and stock"}
             </span>
           </motion.div>
 
@@ -281,36 +277,22 @@ export function MizanModularArchitectureShowcase() {
             transition={{ duration: 0.35, ease: EASINGS.editorial }}
             className="rounded-2xl border border-[#E7D6C1] bg-[#FFFFFF] p-6 shadow-md space-y-4"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#B86B76] bg-[#FAF0E4] px-2.5 py-1 rounded-full">
-                {isAr ? activeNode.badgeAr : activeNode.badgeEn}
-              </span>
-              <span className="text-[11px] font-mono text-[#27835C] flex items-center gap-1 font-semibold">
-                <CheckCircle2 className="size-3.5" />
-                {isAr ? "جاهز للتفعيل الفوري" : "Instant Activation"}
-              </span>
-            </div>
-
-            <h4 className="text-xl font-bold text-[#262321]">
+            <h3 className="text-xl font-bold text-[#262321]">
               {isAr ? activeNode.nameAr : activeNode.nameEn}
-            </h4>
+            </h3>
 
             <p className="text-sm text-[#77716E] leading-relaxed">
               {isAr ? activeNode.descriptionAr : activeNode.descriptionEn}
             </p>
 
             <div className="pt-2 border-t border-[#E6DCD2]/70 space-y-2 text-xs">
-              <div className="flex justify-between text-[#77716E]">
-                <span>{isAr ? "طريقة الربط:" : "Integration Protocol:"}</span>
-                <span className="font-mono font-semibold text-[#262321]">
-                  Internal event bus
-                </span>
+              <div className="flex justify-between gap-4 text-[#77716E]">
+                <span className="shrink-0">{isAr ? "يأخذ:" : "Takes:"}</span>
+                <span className="font-semibold text-[#262321] text-end">{isAr ? activeNode.readsAr : activeNode.readsEn}</span>
               </div>
-              <div className="flex justify-between text-[#77716E]">
-                <span>{isAr ? "عزل البيانات:" : "Tenant Isolation:"}</span>
-                <span className="font-mono font-semibold text-[#27835C]">
-                  RLS tenant_id scope
-                </span>
+              <div className="flex justify-between gap-4 text-[#77716E]">
+                <span className="shrink-0">{isAr ? "يسجّل:" : "Records:"}</span>
+                <span className="font-semibold text-[#262321] text-end">{isAr ? activeNode.writesAr : activeNode.writesEn}</span>
               </div>
             </div>
           </motion.div>

@@ -72,15 +72,13 @@ const STATIC_PAGES: StaticPage[] = [
     og: "home",
     module: `${M}/LandingPage.tsx`,
     ar: {
-      title: "ميزان ERP | برنامج حسابات ومخازن وكاشير لإدارة أعمالك في مصر",
-      description:
-        "ميزان منصة مصرية لإدارة الأعمال: الحسابات والمخازن والمبيعات والكاشير والموارد البشرية في نظام واحد، على السحابة أو على أجهزتك. جرّبه مجانًا 14 يومًا.",
+      title: "ميزان | كاشير ومخزون وصيانة وموقع لمحلك في نظام واحد",
+      description: `لمحلات الكمبيوتر والإلكترونيات والصيانة وأي محل تجزئة: كاشير ومخزون وتذاكر صيانة وموقع بأصنافك وأسعارك. تجربة ${TRIAL_DAYS} يومًا بدون بطاقة بنكية.`,
       crumb: "الرئيسية",
     },
     en: {
-      title: "Mizan ERP | Accounting, Inventory and POS Software for Egypt",
-      description:
-        "Egyptian business software: accounting, inventory, sales, a POS and HR in one system, in the cloud or on your own computers. Free for 14 days.",
+      title: "Mizan | Till, Stock, Repairs and a Website for Your Shop",
+      description: `For computer, electronics and repair shops, and any retail shop: a till, stock, repair tickets and your own website. Free for ${TRIAL_DAYS} days.`,
       crumb: "Home",
     },
     extra: (lang, url) => [ld.softwareApplication(lang, SITE_URL, paidPlans), ld.faqPage(url, lang, HOME_FAQS)],
@@ -90,16 +88,14 @@ const STATIC_PAGES: StaticPage[] = [
     og: "product",
     module: `${M}/ProductPage.tsx`,
     ar: {
-      title: "منصة ميزان: الحسابات والمخازن والمبيعات في نظام واحد | ميزان ERP",
-      description:
-        "كيف تتصل وحدات ميزان ببعضها: فاتورة الكاشير تخصم المخزون وتُرحّل القيد المحاسبي تلقائيًا، مع عزل كامل لبيانات كل منشأة وصلاحيات دقيقة لكل مستخدم.",
-      crumb: "المنتج",
+      title: "كيف يعمل ميزان: صنف واحد للكاشير والموقع | ميزان",
+      description: "تكتب الصنف مرة واحدة، فيبيعه الكاشير ويعرضه موقعك من نفس المخزن. وبياناتك معزولة، وكل موظف يرى شغله فقط.",
+      crumb: "كيف يعمل",
     },
     en: {
-      title: "The Mizan Platform: Accounts, Stock and Sales in One System",
-      description:
-        "How Mizan's modules work together: a sale at the till updates stock and posts the journal entry, with each business's data isolated and permissions per user.",
-      crumb: "Product",
+      title: "How Mizan Works: One Product List for Till and Website",
+      description: "Enter a product once: the till sells it and your website shows it, from the same stock. Your data is kept apart, and staff see only their own work.",
+      crumb: "How it works",
     },
     extra: (lang) => [ld.softwareApplication(lang, SITE_URL, paidPlans)],
   },
@@ -108,15 +104,13 @@ const STATIC_PAGES: StaticPage[] = [
     og: "features",
     module: `${M}/FeaturesPage.tsx`,
     ar: {
-      title: "مميزات ميزان: محاسبة ومخازن ومبيعات وموارد بشرية | ميزان ERP",
-      description:
-        "وحدات ميزان: محاسبة بقيد مزدوج، نقاط بيع وفواتير، مخازن وتحويلات بين الفروع، مشتريات وموردون، وموارد بشرية ورواتب، تفعّل منها ما يحتاجه نشاطك.",
+      title: "مميزات ميزان: موقع وكاشير ومخزون وتذاكر صيانة | ميزان",
+      description: "موقع بأصنافك، وطلبات بالدفع عند الاستلام، وتوصيل بسعر كل منطقة، وكاشير ووردية، وتذاكر صيانة، ومخزون وموردون وحسابات عملاء.",
       crumb: "المميزات",
     },
     en: {
-      title: "Mizan Features: Accounting, Inventory, Sales and HR",
-      description:
-        "Mizan's modules: double-entry accounting, point of sale and invoicing, multi-branch inventory, purchasing, HR and payroll. Switch on what your business needs.",
+      title: "Mizan Features: Website, Till, Stock and Repair Tickets",
+      description: "A website with your products, cash-on-delivery orders, delivery priced by area, a till and shifts, repair tickets, stock, suppliers and credit.",
       crumb: "Features",
     },
   },
@@ -125,16 +119,14 @@ const STATIC_PAGES: StaticPage[] = [
     og: "features",
     module: `${M}/FeatureDetailPage.tsx`,
     ar: {
-      title: "إدارة المخازن والمستودعات في ميزان | ميزان ERP",
-      description:
-        "تابع أرصدة الأصناف في كل مستودع لحظيًا، مع تنبيهات النواقص والتحويل بين الفروع في برنامج ميزان.",
-      crumb: "إدارة المخزون",
+      title: "الأصناف والمخزون في ميزان: رصيد كل فرع وكل حركة | ميزان",
+      description: "رصيد كل صنف في كل فرع، وكل بيع أو مرتجع أو تحويل بتاريخه، وقائمة بالنواقص، واستيراد الأصناف من إكسل.",
+      crumb: "الأصناف والمخزون",
     },
     en: {
-      title: "Inventory and Warehouse Management in Mizan",
-      description:
-        "Live stock levels in every warehouse, low-stock alerts and transfers between branches, in Mizan.",
-      crumb: "Inventory",
+      title: "Products and Stock in Mizan: Every Branch, Every Move",
+      description: "What you have of each product in each branch, every sale, return and transfer with its date, a low-stock list, and import from Excel.",
+      crumb: "Products and stock",
     },
   },
   {
@@ -142,16 +134,14 @@ const STATIC_PAGES: StaticPage[] = [
     og: "industries",
     module: `${M}/IndustriesPage.tsx`,
     ar: {
-      title: "ميزان لنشاطك: التجزئة والصيدليات ومواد البناء | ميزان ERP",
-      description:
-        "نظام ميزان يتشكل حسب نشاطك: شاشات ووحدات جاهزة للتجزئة والصيدليات ومواد البناء، على نفس المنصة. المطاعم والكافيهات قريبًا.",
-      crumb: "القطاعات",
+      title: "ميزان لنشاطك: كمبيوتر وصيانة وتجزئة وكهرباء | ميزان",
+      description: "ماذا يعطي ميزان لمحلات الكمبيوتر والصيانة والتجزئة والأدوات الكهربائية والصيدليات، وما لا يعطيه الآن.",
+      crumb: "نشاطك",
     },
     en: {
-      title: "Mizan by Industry: Retail, Pharmacies and Building Materials",
-      description:
-        "Mizan adapts to your trade: ready screens and modules for retail, pharmacies and building materials. Restaurants are coming soon.",
-      crumb: "Industries",
+      title: "Mizan by Trade: Computers, Repairs, Retail, Electrical",
+      description: "What Mizan gives computer and repair shops, retail, electrical and plumbing shops and pharmacies, and what it doesn't do yet.",
+      crumb: "Your trade",
     },
   },
   {
@@ -175,13 +165,13 @@ const STATIC_PAGES: StaticPage[] = [
     og: "about",
     module: `${M}/AboutPage.tsx`,
     ar: {
-      title: "عن ميزان: منصة مصرية لإدارة الأعمال من السويس | ميزان ERP",
-      description: "تعرّف على ميزان: منصة مصرية لإدارة أعمال المنشآت، من السويس، ومن يقف وراءها وكيف تتواصل معنا.",
+      title: "عن ميزان: نظام لمحلك، من السويس | ميزان",
+      description: "ميزان كاشير ومخزون وتذاكر صيانة وموقع للمحل. تعرّف على من يطوّره من السويس وكيف تتواصل معنا.",
       crumb: "من نحن",
     },
     en: {
-      title: "About Mizan: an Egyptian Business Platform from Suez",
-      description: "Meet Mizan: an Egyptian platform for running a business, built in Suez, who is behind it and how to reach us.",
+      title: "About Mizan: a System for Your Shop, Made in Suez",
+      description: "Mizan is a till, stock, repair tickets and a website for your shop. Meet who builds it in Suez, Egypt, and how to reach us.",
       crumb: "About",
     },
   },
@@ -205,14 +195,14 @@ const STATIC_PAGES: StaticPage[] = [
     og: "demo",
     module: `${M}/DashboardShowcasePage.tsx`,
     ar: {
-      title: "عرض حي لنظام ميزان: لوحة التحكم والتقارير | ميزان ERP",
-      description: "جرّب نموذجًا تفاعليًا لشاشات ميزان: لوحة التحكم والمبيعات والمخزون، بالوضع الفاتح والداكن، قبل أن تبدأ تجربتك المجانية.",
-      crumb: "عرض حي",
+      title: "شاشات ميزان: الكاشير والأصناف والموقع والصيانة | ميزان",
+      description: "شاهد شاشات ميزان من محل تجريبي: الكاشير، والأصناف وزر الموقع، وموقع المحل، وتذاكر الصيانة، والمخزون.",
+      crumb: "شاشات ميزان",
     },
     en: {
-      title: "Mizan Live Demo: Dashboard and Reports",
-      description: "Try an interactive preview of Mizan's screens: the dashboard, sales and stock, in light and dark mode, before you start your free trial.",
-      crumb: "Live demo",
+      title: "Mizan's Screens: Till, Products, Website and Repairs",
+      description: "See Mizan's real screens from a sample shop: the till, products with their website switch, the shop's site, repair tickets and stock.",
+      crumb: "Screens",
     },
   },
   {

@@ -79,7 +79,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "لماذا تتفوق أنظمة الـ ERP المعيارية على الأنظمة التقليدية الجامدة في المنشآت النامية؟",
     titleEn: "Why Modular ERPs Outperform Monolithic Systems in Growing Enterprises",
     excerpt:
-      "مقارنة عملية بين الأنظمة الكلاسيكية (SAP، Oracle، البرامج المكتبية) والجيل الجديد من منصات الـ ERP المعيارية القابلة للتخصيص اللحظي.",
+      "ماذا يعني أن تشغّل الأقسام التي تحتاجها فقط، وتضيف الباقي عندما يكبر شغلك.",
     category: "accounting",
     categoryLabel: "إدارة الأعمال",
     readTime: "5 دقائق",
@@ -109,5 +109,5 @@ export const BLOG_POSTS: BlogPost[] = [
         "المستقبل ينتمي للأنظمة الرشيقة التي تنمو مع المنشأة خطوة بخطوة بدلاً من إرهاقها بتكاليف تأسيسية باهظة.",
     },
   },
-  // The post on a till that keeps sales offline was withdrawn: the cloud till doesn't yet. nginx sends its address to /blog.
+  // The post on a till that keeps sales offline was withdrawn when the cloud till didn't. nginx sends its address to /blog.
 ];

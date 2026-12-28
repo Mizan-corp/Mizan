@@ -81,7 +81,7 @@ Each one is a self-contained module that plugs into the shared core.
 |---|---|
 | **Shops** | Retail POS · Supermarket fast-scan · Pharmacy · Building materials, plumbing, electrical, tiles and paint · Repairs · Online storefront |
 | **Not finished** | Restaurant & café · Kitchen display (KDS) · Clinic · Dental clinic · Clothing |
-| **Connectors** | WhatsApp Business receipts · Thermal printers & barcode scanners · Paymob (subscriptions) · Fawry, InstaPay and ETA e-invoicing planned |
+| **Connectors** | Browser printing (80/58 mm receipts, A4) & barcode scanners · WhatsApp messages opened with one tap and sent from the shop's phone · Paymob built, not live · Fawry, InstaPay and ETA e-invoicing planned |
 
 Each business activity is **one self-contained folder**: its modules, how it adapts other
 activities' modules (pharmacy's rules at the POS, for instance), its menus and roles, its themes
@@ -279,7 +279,7 @@ The full canon lives in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md),
 | 🧱 **Working, being deepened** | Pharmacy (batches, FEFO dispensing) |
 | 🪴 **Not finished, not offered at sign-up** | Restaurant & kitchen display · repair & electronics shop · clinic & medical centre · dental clinic · clothing shop |
 | ✅ **Developer platform** | Developer portal and docs at dev.allmizan.live (English, Arabic) · signed community modules installed from file, with scope approval · `/ext/v1` and signed webhooks · theme packs · activity packages (built, checked and signed; running one in a workspace comes with #107) · `mizan` CLI · packages by kind (`.mzmo` module, `.mzba` activity, `.mzth` theme; `.mzm` still read) in signed format 2 (the kind is signed) · marketplace review, free listings only · publishing needs accepting the developer terms (terms text: not written yet). Compiled (WebAssembly) modules are **design only**: [`docs/wasm-sandbox-design.md`](docs/wasm-sandbox-design.md); no community code runs on a workspace yet. GitHub sign-in for developers: planned, not built |
-| 🔌 **In progress** | WhatsApp receipts (configured and logged; live sending queued) · Paymob payments (built and tested against signed callbacks; needs the production keys) · subscription expiry (paid periods are tracked; lapsing to read-only isn't automatic yet) · the module marketplace and paid modules/themes (#105, after Paymob) |
+| 🔌 **In progress** | Paymob payments (built and tested against signed callbacks; needs the production keys) · subscription expiry (paid periods are tracked; lapsing to read-only isn't automatic yet) · the module marketplace and paid modules/themes (#105, after Paymob) |
 | ✅ **On site** | Single-device and LAN workspaces: licences bound to one computer, Mizan Setup for Windows and Linux (built and smoke-tested in CI), `mizan.local`, daily and on-demand local backups, updates with automatic rollback, the in-app network page ([installer/](installer/README.md)) |
 | 🚧 **Deployment modes, next** | Checks on real tills (#88) · encrypted cloud backup (#117) · bring your own database (#91, designed in ADR-009) · Windows code signing (#93) |
 | 🗺️ **Planned** | Egyptian Tax Authority e-invoicing · loyalty points · full hospital suite (EMR, inpatient, radiology, theatre) |

@@ -22,18 +22,29 @@ describe("marketing claims", () => {
     /99\.9/, /1,500\+|\+1,500/, /Neon/, /24\/7/, /مدار الساعة/, /sub-?(10ms|2s|second)/i,
     /HIPAA|SOC ?2|ISO ?27001/i, /\bSLA\b/, /systems operational/i, /most popular|الأكثر (طلب|اختيار)/i, /Argon2/i, /secured by Paymob|آمنة عبر Paymob/i,
     /أقل من (ثاني|دقيق)|ثانيتين/, /bank reconciliation|تسوية بنكية/i, /compound units|الوحدات المركبة/i,
-    // The cloud till saves nothing when the network drops, sells whole numbers only and gives no discount.
-    /offline-ready|(kept|keeps sales) (when|on)|كاشير يعمل بدون إنترنت|(تُحفظ|تحفظ|حفظ) (الفاتورة|الفواتير)|لا تضيع/i, /sold by the metre|أصناف بالمتر/i,
+    // Only the till sells offline on the cloud, and its receipt prints after the sale is sent.
+    /offline-ready|works (fully |completely )?offline in the cloud|كل ميزان يعمل بدون إنترنت على السحابة|لا تضيع/i,
+    // A person taps and sends each WhatsApp message, from the shop's own phone.
+    /automatic(ally)?[^."\n]{0,40}whatsapp|whatsapp[^."\n]{0,40}automatic|واتساب[^."\n]{0,30}(تلقائي|آلي)|(تلقائي|آلي)[^."\n]{0,30}واتساب/i,
+    // A legal form, a registration or a VAT statement is the owner's to give (features/legal/business.ts).
+    /شركة ميزان|عن الشركة|شركتنا|our company|Mizan (Inc|LLC|Ltd|Company)\b|sole trader|تاجر فرد|سجل تجاري|بطاقة ضريبية|commercial regist/i,
+    /شامل[ةه]? (ضريبة|الضريبة|ض)|غير شامل|\+ ?14%|(incl|excl)(uding|\.)? VAT|VAT (included|excluded|inclusive|exclusive)/i,
+    // Activities that were prototypes are gone (ADR-023): nothing is "coming soon".
+    /coming soon|["'`(]قريب[ًا]ا["'`)]/i,
+    // Words that fit any product.
+    /seamless|effortless|empower|enterprise-grade|cutting-edge|world-class|supercharge/i,
+    /منظومة متكاملة|حلول متكاملة|نظام بيئي|بدقة متناهية|تحكمًا? مطلق|تجربة استثنائية|أكثر من مجرد|الجيل الجديد/,
     /main screens in English|الشاشات الأساسية بالإنجليزية/i,
     // Enterprise is "contact us": nothing in the product backs these.
     /\bVPS\b|dedicated (server|support)|خادم مخصص|استضافة (ال)?مخصصة/i, /custom domain|نطاق (مخصص|خاص)/i, /account manager|مدير حساب/i,
     // The guides describe what exists: no discount ceiling, order matching, two-step transfers or export of every table.
     /3-?way matching/i, /بحد أقصى للنسبة/, /بمرحلة الشحن/, /كافة (الجداول|جداول)/, /\/store\/:slug/];
   it("doesn't claim ETA/ZATCA compliance, uptime, customer counts or other unsupported features", () => {
-    for (const f of files) {
+    const found = files.flatMap((f) => {
       const text = readFileSync(f, "utf8");
-      for (const b of banned) expect(b.test(text), `${f}: ${b}`).toBe(false);
-    }
+      return banned.flatMap((b) => { const m = text.match(b); return m ? [`${f.split("/").slice(-2).join("/")}: "${m[0]}"`] : []; });
+    });
+    expect(found).toEqual([]);
   });
 
   it("doesn't advertise clinics while healthcare isn't offered at sign-up", () => {
