@@ -122,6 +122,17 @@ export const canChange = (ticket: Ticket): boolean =>
 export const isClosed = (ticket: Ticket, stages: Stage[]): boolean =>
   ticket.cancelled || ["done", "cancelled"].includes(stages.find((s) => s.id === currentKey(ticket))?.kind ?? "");
 
+export type Step = "price" | "message" | "answer" | "stage";
+
+/** What the ticket needs next: the one button in the main colour. A step this person can't do is passed over. */
+export function nextStep(ticket: Ticket, stages: Stage[], message: boolean, can: (permission: string) => boolean): Step | null {
+  const open = !isClosed(ticket, stages);
+  if (open && !ticket.price && can("repairs:price")) return "price";
+  if (message) return "message";
+  if (open && ticket.price?.state === "asked" && can("repairs:manage")) return "answer";
+  return can("repairs:manage") && canChange(ticket) ? "stage" : null;
+}
+
 export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: BadgeTone }> = {
   asked: { label: "مستني رد العميل", tone: "warning" },
   approved: { label: "العميل وافق", tone: "success" },

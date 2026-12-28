@@ -65,14 +65,37 @@ describe("a repair ticket's page", () => {
   });
 
   it("moves it, and shows the new stage and its history again", async () => {
-    state.setStage.mockResolvedValue({ ok: true, item: { ...ITEM, stage: "repairing", updated_at: "2026-12-22T09:00:00+00:00" } });
+    const moved = { ...ITEM, stage: "repairing", updated_at: "2026-12-22T09:00:00+00:00" };
+    state.setStage.mockResolvedValue({ ok: true, item: moved });
     open();
     fireEvent.click(await screen.findByRole("button", { name: "تغيير المرحلة" }));
+    state.get.mockResolvedValue({ ...DETAIL, item: moved });
     fireEvent.click(await screen.findByRole("radio", { name: "جارٍ الإصلاح" }));
     fireEvent.click(screen.getByRole("button", { name: "حفظ المرحلة" }));
     await waitFor(() => expect(state.setStage).toHaveBeenCalledWith("t1", { stage: "repairing", public_note: "The screen arrives Sunday", internal_note: "Ordered" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getAllByText("جارٍ الإصلاح").length).toBeGreaterThan(0);
+  });
+
+  it("has one button in the main colour, the next step, and follows it", async () => {
+    const main = () => [...document.querySelectorAll('[class~="bg-primary"]')].filter((e) => /^(A|BUTTON)$/.test(e.tagName)).map((e) => e.textContent);
+    const asked = { id: "p1", amount: "1850.00", currency: "EGP", note: null, state: "asked", set_at: ITEM.updated_at, set_by: "Omar", answered_at: null, answered_via: null, answered_by: null };
+    open();
+    await screen.findByRole("link", { name: "افتح واتساب" });
+    expect(main()).toEqual(["حدد السعر"]);
+
+    cleanup();
+    state.get.mockResolvedValue({ ...DETAIL, item: { ...ITEM, price: asked }, prices: [asked], message_waiting: true });
+    open();
+    fireEvent.click(await screen.findByRole("link", { name: "افتح واتساب" }));
+    await waitFor(() => expect(main()).toEqual(["العميل وافق"]));  // it was opened, so it no longer waits
+
+    cleanup();
+    const agreed = { ...asked, state: "approved", answered_via: "phone", answered_at: ITEM.updated_at };
+    state.get.mockResolvedValue({ ...DETAIL, item: { ...ITEM, price: agreed }, prices: [agreed], message_waiting: false });
+    open();
+    await screen.findByRole("link", { name: "افتح واتساب" });
+    expect(main()).toEqual(["تغيير المرحلة"]);
   });
 
   it("offers no change to a role that only reads tickets", async () => {

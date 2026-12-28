@@ -45,6 +45,8 @@ export type TicketDetail = Omit<TicketList, "items"> & {
   item: Ticket;
   /** Every price given, the last first. */
   prices?: TicketPrice[];
+  /** The message that fits it waits for someone to open WhatsApp. */
+  message_waiting?: boolean;
 };
 
 export type TicketFilter = {

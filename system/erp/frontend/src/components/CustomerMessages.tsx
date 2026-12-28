@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { MessageCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/kit/button";
+import { cn } from "@/lib/utils";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import Choices from "./Choices";
@@ -32,7 +33,7 @@ const TOUCH = "pointer-coarse:h-11";
 
 /** The message that fits and the button that opens WhatsApp with it written. The person sends it: nothing here
  * sends by itself. «تغيير» opens its language and the other messages; `children` are more buttons beside it. */
-export default function CustomerMessages({ messages, lang, onLang, onOpened, langLabel, noNumber, anyChat, hint = true, children }: {
+export default function CustomerMessages({ messages, lang, onLang, onOpened, langLabel, noNumber, anyChat, hint = true, quiet, children }: {
   messages: Pick<ReadyMessages, "whatsapp" | "suggested" | "items">;
   lang: MessageLang;
   onLang: (lang: MessageLang) => void;
@@ -45,6 +46,8 @@ export default function CustomerMessages({ messages, lang, onLang, onOpened, lan
   anyChat?: boolean;
   /** Say that the text can be changed in WhatsApp; a list says it once for all its messages. */
   hint?: boolean;
+  /** Opening WhatsApp isn't the screen's main step. */
+  quiet?: boolean;
   children?: ReactNode;
 }) {
   const english = useUILang() === "en";
@@ -61,7 +64,7 @@ export default function CustomerMessages({ messages, lang, onLang, onOpened, lan
       )}
       <div className="flex flex-wrap gap-2">
         {(messages.whatsapp || anyChat) && chosen && text && (
-          <a className={buttonVariants({ className: TOUCH })} href={`https://wa.me/${messages.whatsapp ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
+          <a className={cn(buttonVariants({ variant: quiet ? "outline" : "default" }), TOUCH)} href={`https://wa.me/${messages.whatsapp ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
             onClick={() => void onOpened?.(chosen.id, lang).catch(() => {})}>
             <MessageCircle data-icon="inline-start" />
             {t("افتح واتساب")}
