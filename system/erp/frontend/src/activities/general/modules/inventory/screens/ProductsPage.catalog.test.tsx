@@ -206,3 +206,18 @@ describe("the product's description in two languages (E1-06)", () => {
     }
   });
 });
+
+describe("the products a profit has no cost for", () => {
+  it("lists those only, until all are asked for", async () => {
+    serve();
+    const plain = state.get.getMockImplementation()!;
+    state.get.mockImplementation((url: string) => plain(url.split("?")[0]));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[`/products?no_cost=${P1},${NEW}`]}><ProductsPage /></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("الأصناف دي اتباعت من غير تكلفة. افتح الصنف واكتب تكلفته.");
+    expect(state.get).toHaveBeenCalledWith(`/products?ids=${P1}&ids=${NEW}`, expect.objectContaining({ status: "active", page: 1 }));
+    fireEvent.click(screen.getByRole("button", { name: "اعرض كل الأصناف" }));
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith("/products", expect.objectContaining({ page: 1 })));
+    expect(screen.queryByText(/اتباعت من غير تكلفة/)).toBeNull();
+  });
+});

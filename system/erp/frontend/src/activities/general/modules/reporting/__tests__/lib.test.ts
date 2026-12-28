@@ -17,6 +17,11 @@ describe("profitRows", () => {
     ]);
     expect(profitRows({ ...profit, net_profit: "-5.00" }).at(-1)?.label).toBe("صافي الخسارة");
   });
+  it("says under the gross profit how much of it has no cost", () => {
+    const rows = profitRows({ ...profit, uncosted: { sales: "120.00", products: 2, without_cost: 2, product_ids: [] } });
+    expect(rows[5]).toEqual({ label: "منه مبيعات من غير تكلفة", amount: "120.00", kind: "line" });
+    expect(profitRows({ ...profit, uncosted: { sales: "0.00", products: 0, without_cost: 0, product_ids: [] } })).toEqual(profitRows(profit));
+  });
 });
 
 describe("cashFlowRows", () => {

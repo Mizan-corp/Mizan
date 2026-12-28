@@ -6,6 +6,8 @@ unit cost (the product's average cost when none was given, see inventory stock._
     written up (adjustment in):           Dr inventory / Cr other income
     opening stock entered after the ledger's opening entry: Dr inventory / Cr opening balance equity
     (before it, the opening entry itself takes the stock in at average cost, so nothing is posted)
+The first cost of a product that had none (`product.cost_found`): one entry, see on_cost_found.
+Movements made together (a count of many products) share one entry.
 Not posted here: purchases and sales (posted with their documents), purchase returns (with the
 return), transfers between branches (one inventory account).
 
@@ -23,6 +25,7 @@ from app.core.exceptions import ConflictError
 
 KINDS = {"adjustment_in": "زيادة جرد", "adjustment_out": "نقص جرد", "damage": "بضاعة تالفة",
          "opening_stock": "رصيد افتتاحي للمخزون"}
+SITE_ORDER = ("site_order", "site_order_cancel")
 CREDIT_ROLE = {"adjustment_in": "other_income", "opening_stock": "opening_equity"}
 
 
@@ -31,23 +34,94 @@ async def _opening_in_force(db: AsyncSession, tid) -> bool:
     return entry is not None
 
 
-async def on_stock_adjusted(db: AsyncSession, *, movement, user_id=None, **_) -> None:
-    kind = str(movement.movement_type).split(".")[-1]
-    if kind not in KINDS:
+async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -> None:
+    """One entry for movements made together in one branch, a line pair per kind; its source is the first
+    of them that it values."""
+    posted, values = [], {}
+    for mv in movements:
+        kind = str(mv.movement_type).split(".")[-1]
+        value = (Decimal(str(mv.qty or 0)) * Decimal(str(mv.unit_cost or 0))).quantize(Decimal("0.01"))
+        if kind in KINDS and value > 0:
+            posted.append((mv, kind, value))
+    if not posted:
         return
-    value = (Decimal(str(movement.qty or 0)) * Decimal(str(movement.unit_cost or 0))).quantize(Decimal("0.01"))
-    if value <= 0:
-        return
-    tid = tenant_of(movement)
-    if kind == "opening_stock" and not await _opening_in_force(db, tid):
-        return
-    inventory = await role(db, tid, "inventory")
-    inbound = kind in CREDIT_ROLE
-    other = await role(db, tid, CREDIT_ROLE.get(kind, "inventory_loss"))
-    lines = [dr(inventory, value), cr(other, value)] if inbound else [dr(other, value), cr(inventory, value)]
-    await post(db, tid, "stock_movement", movement.id, "adjust", today(), lines,
-               memo=f"{KINDS[kind]}" + (f" — {movement.note}" if movement.note else ""),
-               warehouse_id=movement.warehouse_id, user_id=user_id or movement.created_by)
+    tid = tenant_of(posted[0][0])
+    if any(kind == "opening_stock" for _, kind, _ in posted) and not await _opening_in_force(db, tid):
+        posted = [p for p in posted if p[1] != "opening_stock"]
+        if not posted:
+            return
+    for _, kind, value in posted:
+        values[kind] = values.get(kind, Decimal("0")) + value
+    inventory, lines = await role(db, tid, "inventory"), []
+    for kind, value in values.items():
+        other = await role(db, tid, CREDIT_ROLE.get(kind, "inventory_loss"))
+        lines += [dr(inventory, value), cr(other, value)] if kind in CREDIT_ROLE else [dr(other, value), cr(inventory, value)]
+    first, notes = posted[0][0], {mv.note for mv, _, _ in posted}
+    memo = [" + ".join(KINDS[k] for k in values), *(n for n in notes if n and len(notes) == 1)]
+    if len(posted) > 1:
+        memo.append(f"عدد الأصناف: {len(posted)}")
+    await post(db, tid, "stock_movement", first.id, "adjust", today(), lines, memo=" — ".join(memo),
+               warehouse_id=first.warehouse_id, user_id=user_id or first.created_by)
+
+
+async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=None, **_) -> None:
+    """Products that moved without a cost got one: one entry, dated today, brings the ledger to where it would
+    be had the cost been known. Per branch, at that cost:
+        Dr  inventory: what is on hand, and what left on website orders that aren't invoiced yet
+        Dr  cost of goods sold: what was sold, less what came back, on invoices the ledger has
+        Dr  inventory shortage and damage / Cr other income: what was written off or up since the books began
+        Cr  opening balance equity: all of that, which is what was there without a cost
+    Before the ledger's opening entry the sales and write-offs come out of inventory instead: that entry
+    takes the stock in at its new cost. Its source is one of the movements (event 'cost')."""
+    tid = tenant_of()
+    opened, _source = await active_source(db, tid, "opening", "opening", "opening")
+    kept_since = await db.scalar(text("SELECT MIN(created_at) FROM acc_accounts WHERE tenant_id = :t"), {"t": tid})
+    invoiced = set((await db.execute(text(
+        "SELECT source_id FROM acc_entries WHERE tenant_id = :t AND source_type IN ('sale', 'sale_return') AND source_id = ANY(:ids)"),
+        {"t": tid, "ids": list({m.sale_id for m in movements if m.sale_id})})).scalars())
+    completed = set((await db.execute(text(
+        "SELECT s.order_id FROM sales s JOIN acc_entries e ON e.tenant_id = :t AND e.source_type = 'sale' AND e.source_id = s.id "
+        "WHERE s.tenant_id = :t AND s.status::text = 'confirmed' AND s.order_id = ANY(:ids)"),
+        {"t": tid, "ids": list({m.ref_id for m in movements if m.ref_type in SITE_ORDER})})).scalars())
+    sums: dict[tuple, Decimal] = {}
+
+    def add(name: str, branch, amount: Decimal) -> None:
+        sums[branch, name] = sums.get((branch, name), Decimal("0")) + amount
+
+    for m in movements:
+        value = Decimal(str(m.qty)) * Decimal(str(costs[m.product_id]))
+        later = opened is not None and m.created_at > opened.created_at
+        # Not the opening stock taken in with an uncounted sale, though it carries the invoice's id too.
+        if m.kind in ("sale", "return_in"):
+            out = value if m.kind == "sale" else -value
+            if m.sale_id in invoiced or (m.sale_id and later) or (m.ref_type in SITE_ORDER and m.ref_id in completed):
+                add("cogs", m.warehouse_id, out)
+            elif m.ref_type in SITE_ORDER and later:
+                add("inventory", m.warehouse_id, out)
+        elif kept_since is None or m.created_at < kept_since:
+            continue
+        elif m.kind in ("adjustment_out", "damage"):
+            add("inventory_loss", m.warehouse_id, value)
+        elif m.kind == "adjustment_in":
+            add("other_income", m.warehouse_id, -value)
+    if opened is not None:
+        for b in on_hand:
+            add("inventory", b.warehouse_id, Decimal(str(b.qty)) * Decimal(str(costs[b.product_id])))
+    lines, against = [], "opening_equity" if opened is not None else "inventory"
+    for branch in sorted({b for b, _ in sums}, key=str):
+        left = Decimal("0")
+        for name in ("inventory", "cogs", "inventory_loss", "other_income"):
+            amount = sums.get((branch, name), Decimal("0")).quantize(Decimal("0.01"))
+            left -= amount
+            lines.append(_line(await role(db, tid, name), amount, branch))
+        lines.append(_line(await role(db, tid, against), left, branch))
+    names = (await db.execute(text("SELECT name FROM products WHERE tenant_id = :t AND id = ANY(:ids)"), {"t": tid, "ids": list(costs)})).scalars().all()
+    await post(db, tid, "stock_movement", min(m.id for m in movements), "cost", today(), lines,
+               memo="أول تكلفة لبضاعة اتحركت من غيرها — " + (names[0] if len(names) == 1 else f"عدد الأصناف: {len(names)}"), user_id=user_id)
+
+
+def _line(account, amount: Decimal, branch):
+    return (dr if amount >= 0 else cr)(account, abs(amount), warehouse_id=branch)
 
 
 async def on_stock_resetting(db: AsyncSession, *, warehouse_id, movement_ids, **_) -> None:

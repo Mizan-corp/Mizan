@@ -90,6 +90,10 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   while there is none), as the ledger values stock. The overview and the stock export read the
   maintained balances (`stock_balances`, one row per product and branch) instead of summing every
   movement (REP-14); the inventory sheet sums the branch's movements.
+- **Sales with no cost** (`uncosted_sales`): goods sold before anyone wrote their cost count their whole price
+  as profit, so the profit report and the overview answer `uncosted` (`sales`, `products`, `without_cost`,
+  `product_ids`) and the screens say so and open those products. A service is never one: it has no cost and
+  never will. Goods nobody counts (`never_count`) are, until they get one.
 - **The overview** (REP-9): sales and gross profit per branch, stock, debts (totals over everyone,
   the ten largest listed), safes, and the open drawers' cash as each shift's close expects it, per
   drawer with its cashier.
