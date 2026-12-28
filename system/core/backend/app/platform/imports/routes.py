@@ -41,10 +41,12 @@ def import_router(prefix: str, make: Callable[[], engine.Importer], permission: 
 
     @router.get("/template", response_class=StreamingResponse)
     async def template(db: AsyncSession = Depends(get_db), user=Depends(guard)):
-        """The template to fill in, with this workspace's own columns (its warehouses, its fields)."""
+        """The template to fill in, with this workspace's own columns (its warehouses, its fields), and its
+        records where the importer gives them (`rows`)."""
         importer = make()
         columns = await importer.columns(db, user)
-        data = template_xlsx(columns, getattr(importer, "notes", ()))
+        given = getattr(importer, "rows", None)
+        data = template_xlsx(columns, getattr(importer, "notes", ()), rows=await given(db, user) if given else None)
         return StreamingResponse(io.BytesIO(data), media_type=XLSX,
                                  headers={"Content-Disposition": f"attachment; filename={importer.entity}-template.xlsx"})
 

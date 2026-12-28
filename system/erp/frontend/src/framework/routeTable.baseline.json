@@ -102,6 +102,12 @@
     "component": "EtaSetupPage"
   },
   {
+    "path": "eta/codes",
+    "perm": "settings",
+    "module": null,
+    "component": "EtaCodesPage"
+  },
+  {
     "path": "finance",
     "perm": "finance",
     "module": null,

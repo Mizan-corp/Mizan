@@ -22,6 +22,7 @@ GLOBAL_BY_DESIGN = {
     "hr_payroll",                 # (employee_id, month)
     "hr_payroll_entries",         # (period_id, employee_id)
     "supplier_prices",            # (supplier_id, product_id)
+    "eta_item_codes",             # (product_id), (category_id): the product is the workspace's
     "user_permission_overrides",  # (user_id, permission_id)
     "sys_roles",                  # code WHERE tenant_id IS NULL: the platform's standard roles
     "org_positions",              # (activity, code) WHERE tenant_id IS NULL: standard positions
