@@ -100,16 +100,35 @@ class PagesOut(ValuesOut):
     sections: list[SectionOut]
 
 
+class CheckOut(BaseModel):
+    """Something the shop has to finish: `title` says what while it isn't done, `name` once it is."""
+    page: str
+    done: bool
+    name: str
+    name_en: str
+    title: str
+    title_en: str
+    help: str
+    help_en: str
+
+
+class SettingsOut(PagesOut):
+    """`now`: how each page is set, in one line, by the page's id."""
+    now: dict[str, BothLanguages]
+    checks: list[CheckOut]
+
+
 class ValuesIn(BaseModel):
     """Only what changed: {"<owner>.<key>": value}; null puts a setting back to its default."""
     values: dict[str, Any]
 
 
-@router.get("/pages", response_model=PagesOut, response_model_exclude_unset=True)
+@router.get("/pages", response_model=SettingsOut, response_model_exclude_unset=True)
 async def get_pages(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """The settings pages, their sections and the present values: those of the modules that are on, as
-    far as one's permissions reach."""
-    return await settings.pages(db, user)
+    far as one's permissions reach. With them, how each is set now and what is still to finish."""
+    seen = await settings.pages(db, user)
+    return {**seen, **await settings.home(db, seen)}
 
 
 @router.put("/values", response_model=ValuesOut)

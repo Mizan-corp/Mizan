@@ -28,7 +28,7 @@ KEYS = {
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
                 "optional", "only", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
-                "options", "min", "max", "unit", "unit_en", "placeholder", "ltr", "to", "also_on"},
+                "options", "min", "max", "unit", "unit_en", "placeholder", "ltr", "to", "also_on", "now", "now_en"},
     "option": {"value", "label", "label_en", "help", "help_en"},
 }
 TEXTS = ("title", "intro", "note", "label", "help", "unit")
@@ -97,6 +97,22 @@ def test_every_text_is_in_both_languages():
     missing += [f"{where}: {t}_en is Arabic" for _, where, e in _all_entries() for t in TEXTS if ARABIC.search(e.get(f"{t}_en") or "")]
     missing += [f"{where}: {t} isn't Arabic" for _, where, e in _all_entries() for t in TEXTS if e.get(t) and not ARABIC.search(e[t])]
     assert missing == []
+
+
+def test_how_it_is_set_now_is_said_in_both_languages():
+    # A switch says itself on and off; anything else puts its value in a text.
+    wrong = []
+    for o, _, s in SETTINGS:
+        if "now" not in s and "now_en" not in s:
+            continue
+        ar, en = s.get("now"), s.get("now_en")
+        if s["type"] not in STORED_TYPES or type(ar) is not type(en):
+            wrong.append(f"{_name(o, s)}: now")
+        elif s["type"] == "boolean":
+            wrong += [f"{_name(o, s)}: now is [when on, when off]"] if not (isinstance(ar, list) and len(ar) == len(en) == 2 and all(ARABIC.search(a) for a in ar) and not any(ARABIC.search(e) for e in en)) else []
+        elif "{value}" not in ar or "{value}" not in en or ARABIC.search(en):
+            wrong.append(f"{_name(o, s)}: now has no {{value}}, or its English is Arabic")
+    assert wrong == []
 
 
 def test_everything_can_be_searched_for_in_both_languages():

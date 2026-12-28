@@ -150,6 +150,14 @@
           "words": "ضريبة قيمة مضافة ضرايب فاتورة ضريبية vat tax 14",
           "read_by": [
             "core/backend/app/platform/settings/vat.py"
+          ],
+          "now": [
+            "مسجل في الضريبة",
+            "مش مسجل في الضريبة"
+          ],
+          "now_en": [
+            "Registered for VAT",
+            "Not registered for VAT"
           ]
         },
         {

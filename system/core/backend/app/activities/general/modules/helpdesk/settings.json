@@ -32,6 +32,14 @@
           "words": "خدمات كتالوج صيانة اسعار services catalogue catalog price list",
           "read_by": [
             "core/backend/app/activities/general/modules/helpdesk/router.py"
+          ],
+          "now": [
+            "الخدمات ظاهرة بأسعارها",
+            "الخدمات مش ظاهرة"
+          ],
+          "now_en": [
+            "Services and prices shown",
+            "Services not shown"
           ]
         }
       ]

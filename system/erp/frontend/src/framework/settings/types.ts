@@ -64,11 +64,26 @@ export interface SettingsPageInfo {
 
 export interface SettingsGroup { id: string; order: number; folded?: boolean; title: string; title_en: string }
 
+/** Something a shop has to finish: `title` says what while it isn't done, `name` once it is. */
+export interface SettingsCheck {
+  page: string;
+  done: boolean;
+  name: string;
+  name_en: string;
+  title: string;
+  title_en: string;
+  help: string;
+  help_en: string;
+}
+
 export interface SettingsAnswer {
   groups: SettingsGroup[];
   pages: SettingsPageInfo[];
   sections: SettingsSection[];
   values: Record<string, SettingValue>;
+  /** How each page is set, in one line, by the page's id. */
+  now: Record<string, { ar: string; en: string }>;
+  checks: SettingsCheck[];
 }
 
 /** What a page or section an owner draws itself is given. */

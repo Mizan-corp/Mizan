@@ -390,7 +390,7 @@ function AppTopNav() {
   );
 }
 
-function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpenSearch: () => void }) {
+function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpenSearch?: () => void }) {
   const navigate = useNavigate();
   const { user, tenant, setUser } = useAuth();
   const queryClient = useQueryClient();
@@ -488,8 +488,8 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
         </Link>
       </div>
 
-      {/* Zone 2: Centered Global Command Search */}
-      <div className="flex-1 max-w-md mx-4 hidden md:block">
+      {/* Zone 2: Centered Global Command Search, except where the screen has its own */}
+      {onOpenSearch && <div className="flex-1 max-w-md mx-4 hidden md:block">
         <button
           onClick={onOpenSearch}
           className="flex h-9 w-full items-center gap-2 rounded-lg border border-border/80 bg-background/60 px-3 text-xs text-muted-foreground transition hover:border-border hover:bg-background hover:text-foreground shadow-2xs"
@@ -499,13 +499,13 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
           <span className="flex-1 text-start">{t("ابحث أو أمر…")}</span>
           <Kbd className="text-[10px] bg-muted/60 text-muted-foreground border-border/60">⌘K</Kbd>
         </button>
-      </div>
+      </div>}
 
       {/* Zone 3: Mobile search + Notifications + Unified User Profile Menu */}
       <div className="flex shrink-0 items-center gap-2 max-sm:gap-0.5">
-        <Button variant="ghost" size="icon" className="size-11 md:hidden" onClick={onOpenSearch} aria-label={t("بحث شامل")}>
+        {onOpenSearch && <Button variant="ghost" size="icon" className="size-11 md:hidden" onClick={onOpenSearch} aria-label={t("بحث شامل")}>
           <Search className="size-4" />
-        </Button>
+        </Button>}
 
         {/* Live In-App Notification Center */}
         <NotificationCenter />
@@ -641,7 +641,7 @@ export default function Shell() {
       {/* Navigation placement comes from the shell-variant registry (framework/shellVariants.ts) */}
       {settingsList && settingsList.kind === "aside" ? (
         <aside className={settingsList.className}>
-          <SettingsNav back={work.current ?? tenantTo("/")} shop={businessName(tenant?.login_config, tenant?.name, locale === "ar") || t("مساحة العمل")} />
+          <SettingsNav find={settingsPage} back={work.current ?? tenantTo("/")} shop={businessName(tenant?.login_config, tenant?.name, locale === "ar") || t("مساحة العمل")} />
         </aside>
       ) : variant.nav.kind === "aside" && (
         <aside className={variant.nav.className}>{mode === "rail" ? <AppRail /> : <AppSidebar />}</aside>
@@ -657,9 +657,9 @@ export default function Shell() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {settingsPage && <SettingsBar onSearch={() => setSearchOpen(true)} />}
+        {settingsPage && <SettingsBar />}
         <div className={settingsPage ? "contents max-lg:hidden" : "contents"}>
-          <AppTopbar onOpenMenu={() => setMenuOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
+          <AppTopbar onOpenMenu={() => setMenuOpen(true)} onOpenSearch={inSettings ? undefined : () => setSearchOpen(true)} />
         </div>
         {variant.nav.kind === "topbar" && !inSettings && <AppTopNav />}
         <TrialBanner />

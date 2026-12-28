@@ -1,0 +1,17 @@
+{
+  "pages": [
+    {
+      "id": "modules",
+      "group": "advanced",
+      "order": 50,
+      "icon": "Blocks",
+      "permission": "settings",
+      "to": "/modules",
+      "title": "الوحدات",
+      "title_en": "Modules",
+      "intro": "شغّل أو اقفل أجزاء من النظام، وضيف إضافات.",
+      "intro_en": "Turn parts of the system on or off, and install add-ons.",
+      "words": "وحدات موديول اضافات تشغيل قفل ثيمات modules add-ons addons plugins themes turn on off"
+    }
+  ]
+}

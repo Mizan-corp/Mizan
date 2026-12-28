@@ -46,6 +46,14 @@
           "words": "بالسالب نفاد رصيد خلص مخزون negative stock oversell out of stock",
           "read_by": [
             "core/backend/app/activities/general/modules/inventory/services/stock.py"
+          ],
+          "now": [
+            "بيع صنف خلص ممنوع",
+            "بيع صنف خلص مسموح"
+          ],
+          "now_en": [
+            "Sold-out items can't be sold",
+            "Sold-out items can be sold"
           ]
         }
       ]

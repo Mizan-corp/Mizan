@@ -32,6 +32,14 @@
           "words": "وردية شيفت درج فتح اغلاق shift drawer open",
           "read_by": [
             "core/backend/app/activities/general/modules/sales/services/checks.py"
+          ],
+          "now": [
+            "لازم وردية",
+            "من غير وردية"
+          ],
+          "now_en": [
+            "Shift needed",
+            "No shift needed"
           ]
         },
         {
@@ -152,6 +160,14 @@
           "words": "طابعة طباعة تلقائي اوتوماتيك لوحده auto print printer automatic",
           "read_by": [
             "erp/frontend/src/activities/general/modules/pos/lib.ts"
+          ],
+          "now": [
+            "بيفتح للطباعة لوحده",
+            "بيتطبع عند الطلب"
+          ],
+          "now_en": [
+            "Opens to print by itself",
+            "Printed when asked"
           ]
         }
       ]

@@ -125,7 +125,7 @@ link (`also_on`), never as a second control.
 |---|---|
 | page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view` |
 | section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional` |
-| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `ltr`, `also_on` (`["till/rules"]`), `to` |
+| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now` |
 | types | `boolean`, `choice`, `text`, `long_text`, `number`, `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
 | group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
 
@@ -139,6 +139,12 @@ link (`also_on`), never as a second control.
   shared key), or by a part of the platform: `settings.py` beside it, with `async values(db) -> {key: value}` and
   `async save(db, changes, user)`, which doesn't commit and raises `framework.settings.Refused({key: (ar, en)})` for a value it
   won't take. An activity starts one with another default in its `variant.json`.
+- **The first page** says in one line how each page is set. A setting whose state belongs there says it in its `now`: a switch as
+  `["لازم وردية", "من غير وردية"]` (on, off), anything else as a text with `{value}` in it. What isn't declared as a setting (how many
+  people, which branches) comes from the owner's `settings.py`: `async now(db) -> {page id: (ar, en)}`. What a shop has to finish
+  before it works well comes from `async checks(db) -> [framework.settings.Check]`: looked up in its data, never ticked by hand.
+- **Search** is over `words`, labels, help, options and titles, in both languages at once (`src/framework/settings/search.ts`). Ctrl+K finds
+  the same things.
 - **A component of its own** (`view`): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
   `settings: { "printing.roll": lazy(() => import("./settings/Roll")) }`. It is given `{ values, set, problems, path, onDirty }`
   (`src/framework/settings/types.ts`): the page's unsaved values, and its one save bar.
@@ -146,7 +152,7 @@ link (`also_on`), never as a second control.
 - **No pointless repeats:** a panel with one setting shows no heading (the frame leaves it out), and a `view` doesn't open with
   the page's title or intro again.
 
-`GET /settings/pages` answers what one may see, with the values. `PUT /settings/values` saves `{"values": {"<owner>.<key>": …}}`, all or none; a
+`GET /settings/pages` answers what one may see, with the values, how each page is set (`now`) and what is to finish (`checks`). `PUT /settings/values` saves `{"values": {"<owner>.<key>": …}}`, all or none; a
 refused value is a 422 with `problems: {"<owner>.<key>": {"ar", "en"}}`. `system/core/backend/tests/test_settings_declarations.py`
 holds every declaration to the rules above.
 

@@ -93,6 +93,7 @@ export default function BusinessProfile({ onDirty }: { onDirty?: (dirty: boolean
     qc.setQueryData(["business-profile"], data);
     // The name and logo of the shell and the sign-in page, and the details the other settings read.
     void qc.invalidateQueries({ queryKey: ["settings"] });
+    void qc.invalidateQueries({ queryKey: ["settings-pages"] }); // what is still missing
     const me = await api.get<{ tenant?: Parameters<typeof setTenant>[0] }>("/auth/me").catch(() => null);
     if (me?.tenant) setTenant(me.tenant);
   };
