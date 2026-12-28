@@ -129,7 +129,9 @@ async def test_aging_as_of_a_date_ignores_later_payments_and_returns(monkeypatch
             ids.append(sale.id)
     later = datetime.now(UTC) + timedelta(days=2)
     await _sql(env, "INSERT INTO customer_payments (id, tenant_id, customer_id, sale_id, amount, created_at) "
-                    "VALUES (:id, :t, :c, :s, 40, :at)", id=uuid.uuid4(), t=t, c=env["customer_id"], s=ids[0], at=later)
+                    "VALUES (:id, :t, :c, :s, 40, :at)", id=(receipt := uuid.uuid4()), t=t, c=env["customer_id"], s=ids[0], at=later)
+    await _sql(env, "INSERT INTO customer_settlements (tenant_id, customer_id, payment_id, sale_id, amount, created_at) "
+                    "VALUES (:t, :c, :p, :s, 40, :at)", t=t, c=env["customer_id"], p=receipt, s=ids[0], at=later)
     await _sql(env, "UPDATE sales SET paid_amount = COALESCE(paid_amount, 0) + 40 WHERE id = :s", s=ids[0])
     # A supplier: 300 forty-five days ago, 500 ten days ago, 600 paid today (the oldest first).
     sup = uuid.uuid4()

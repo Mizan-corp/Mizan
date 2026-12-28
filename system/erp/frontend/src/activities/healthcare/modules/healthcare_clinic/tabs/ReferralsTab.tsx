@@ -10,6 +10,7 @@ import QueryState from "../components/QueryState";
 import { PRIORITY_LABELS, STATUS_LABELS } from "../referralLabels";
 import { useClinicMutation } from "../useClinicActions";
 import { CLINIC_KEYS } from "../useClinicData";
+import { pressureText, vitalText } from "../vitals";
 import type { Referral, ReferralDetail, ReferralPriority } from "../types";
 
 type Box = "incoming" | "outgoing" | "all";
@@ -37,14 +38,18 @@ function EncounterSummary({ id }: { id: string }) {
               آخر كشف <span className="num">{d.last_encounter.encounter_ref}</span>
               <span className="num text-muted-foreground font-normal"> ({d.last_encounter.encounter_date})</span>
             </span>
-            <span className="text-muted-foreground">{d.last_encounter.doctor_name} — {d.last_encounter.department}</span>
+            <span className="text-muted-foreground">{[d.last_encounter.doctor_name, d.last_encounter.department].filter(Boolean).join(" — ")}</span>
           </div>
           <div className="num text-[11px] text-muted-foreground">
-            BP {d.last_encounter.bp_systolic}/{d.last_encounter.bp_diastolic} · HR {d.last_encounter.heart_rate} · SpO2 {d.last_encounter.spo2}% · {d.last_encounter.temperature}°C
+            BP {pressureText(d.last_encounter)} · HR {vitalText(d.last_encounter.heart_rate)} · SpO2 {vitalText(d.last_encounter.spo2, "%")} · Temp {vitalText(d.last_encounter.temperature, "°C")}
           </div>
           <div><span className="text-muted-foreground">الشكوى: </span>{d.last_encounter.chief_complaint}</div>
           <div>
-            <span className="font-semibold text-primary">[{d.last_encounter.icd10_code} {d.last_encounter.icd10_description}]</span>{" "}
+            {(d.last_encounter.icd10_code || d.last_encounter.icd10_description) && (
+              <span className="font-semibold text-primary">
+                [{[d.last_encounter.icd10_code, d.last_encounter.icd10_description].filter(Boolean).join(" ")}]{" "}
+              </span>
+            )}
             {d.last_encounter.clinical_notes}
           </div>
         </div>

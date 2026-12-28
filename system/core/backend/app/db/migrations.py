@@ -6840,6 +6840,69 @@ MIGRATIONS.append(("v185_sample_records", """
     ON CONFLICT (tenant_id, table_name, record_id) DO NOTHING;
 """))
 
+# A clinic visit whose vital signs were left empty was saved with normal ones (120/80, 75, 37, 99). A vital
+# nobody measured stays empty from now on. The visits already saved are not touched: a made-up reading
+# can't be told from a real one, so which to correct is the clinic's to say.
+MIGRATIONS.append(("v197_clinic_vitals_can_be_empty", """
+    ALTER TABLE clinic_encounters
+        ALTER COLUMN bp_systolic DROP NOT NULL, ALTER COLUMN bp_diastolic DROP NOT NULL,
+        ALTER COLUMN heart_rate DROP NOT NULL, ALTER COLUMN temperature DROP NOT NULL,
+        ALTER COLUMN spo2 DROP NOT NULL;
+"""))
+
+# A shop whose URL name was changed before its site followed it (site/service.py's move_site): the pages
+# it had published move from its last address to the one it has now. Only shops with nothing published on
+# their current address, and only hosts made from the name (`shop-c.allmizan.live`; a literal host's
+# slug is `studio`).
+MIGRATIONS.append(("v198_sites_follow_address", """
+    DROP TABLE IF EXISTS moved_sites;
+    CREATE TEMP TABLE moved_sites AS
+    SELECT DISTINCT ON (t.id) t.id AS tenant_id, a.host AS old_host, a.slug AS old_slug, t.slug AS new_slug,
+           t.slug || substr(a.host, length(a.slug) + 1) AS new_host
+      FROM site_activation a JOIN tenants t ON t.id = a.tenant_id
+     WHERE t.slug IS NOT NULL AND a.slug <> t.slug AND a.slug <> 'studio' AND a.enabled
+       AND (starts_with(a.host, a.slug || '-') OR starts_with(a.host, a.slug || '.'))
+       AND NOT EXISTS (SELECT 1 FROM site_activation b WHERE b.tenant_id = t.id AND b.slug = t.slug)
+     ORDER BY t.id, COALESCE(a.updated_at, a.created_at) DESC NULLS LAST;
+    DELETE FROM site_activation a USING moved_sites m
+     WHERE a.host = m.new_host AND a.slug = m.new_slug AND a.tenant_id <> m.tenant_id;
+    UPDATE site_activation a SET host = m.new_host, slug = m.new_slug
+      FROM moved_sites m WHERE a.tenant_id = m.tenant_id AND a.host = m.old_host AND a.slug = m.old_slug;
+    DROP TABLE moved_sites;
+"""))
+
+# What each customer payment settled (app/activities/general/modules/contacts/settlements.py). Money taken without
+# naming an invoice lowered the customer's balance and left every invoice unpaid.
+MIGRATIONS.append(("v195_customer_settlements", """
+    CREATE TABLE IF NOT EXISTS customer_settlements (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        customer_id uuid NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+        payment_id uuid REFERENCES customer_payments(id) ON DELETE CASCADE,
+        from_adjustment_id uuid REFERENCES customer_adjustments(id) ON DELETE CASCADE,
+        sale_id uuid REFERENCES sales(id) ON DELETE CASCADE,
+        to_adjustment_id uuid REFERENCES customer_adjustments(id) ON DELETE CASCADE,
+        amount numeric(14, 2) NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT ck_customer_settlements_from CHECK (num_nonnulls(payment_id, from_adjustment_id) = 1),
+        CONSTRAINT ck_customer_settlements_to CHECK (num_nonnulls(sale_id, to_adjustment_id) = 1)
+    );
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_tenant_id ON customer_settlements (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_customer_id ON customer_settlements (customer_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_payment_id ON customer_settlements (payment_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_from_adjustment_id ON customer_settlements (from_adjustment_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_sale_id ON customer_settlements (sale_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_to_adjustment_id ON customer_settlements (to_adjustment_id);
+    ALTER TABLE customer_settlements ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    ALTER TABLE customer_settlements ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE customer_settlements FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON customer_settlements;
+    CREATE POLICY tenant_isolation ON customer_settlements
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
+MIGRATIONS.append(("v196_settle_what_was_paid", "python:app.activities.general.modules.contacts.migrate:settle_what_was_paid"))
+
 # A stopped cashier's sale, sent from their till by a manager (pos/stopped_till.py): who sent it.
 MIGRATIONS.append(("v204_sales_sent_by", """
     SET LOCAL lock_timeout = '3s';

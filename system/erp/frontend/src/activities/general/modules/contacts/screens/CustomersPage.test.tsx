@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// Collecting a payment on the Customers screen: what it settles, and a customer's own credit.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { ToastProvider } from "@/components/ui";
+import { useI18nStore } from "@/i18n";
+import { arabicShown } from "@app/testing/arabicShown";
+
+const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: calls }));
+vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: () => true, user: { is_manager: true } }) }));
+vi.mock("@/lib/sound", () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
+
+import CustomersPage from "./CustomersPage";
+
+// The server sends a customer's balance as a number, and what is due on an invoice as a string.
+const customer = (id: string, name: string, balance: number) => ({ id, name, balance, phone: null, address: null, credit_limit: null, is_active: true });
+const line = (id: string, type: string, more: object) => ({
+  id, type, ref: "1", note: null, date: "2026-12-01T10:00:00Z", debit: 0, credit: 0, balance: 0, can_reverse: false, remaining: null, ...more });
+
+const ANSWERS: Record<string, unknown> = {
+  "/customers": [customer("a", "أحمد", 300), customer("m", "منى", -150)],
+  "/customers/summary": { total: 2, debtors: 1, total_due: "300.00", over_limit: 0, inactive_with_balance: 0, inactive_balance: "0" },
+  "/customers/a/open-invoices": [
+    { id: "s1", invoice_number: "INV-1", created_at: "2026-12-01T10:00:00Z", total: "100.00", due: "100.00" },
+    { id: "s2", invoice_number: "INV-2", created_at: "2026-12-05T10:00:00Z", total: "200.00", due: "200.00" }],
+  "/customers/m/open-invoices": [],
+  "/customers/a/ledger": { total: 3, page: 1, pages: 1, items: [
+    line("p", "payment", { credit: 170, settled: [{ invoice: null, kind: "opening", amount: 20 }, { invoice: "INV-1", kind: "invoice", amount: 100 }], left: 50 }),
+    line("i1", "invoice", { ref: "INV-1", debit: 100, remaining: 0 }),
+    line("i2", "invoice", { ref: "INV-2", debit: 200, remaining: 150 })] },
+};
+
+const mount = () => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><CustomersPage /></ToastProvider></MemoryRouter>
+  </QueryClientProvider>);
+const row = async (name: string) => within((await screen.findByText(name)).closest("tr")!);
+
+beforeEach(() => {
+  calls.get.mockImplementation(async (path: string) => ANSWERS[path] ?? []);
+  calls.post.mockResolvedValue({ settled: [{ invoice: "INV-1", kind: "invoice", amount: 100 }], left: 50 });
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe("collecting a payment", () => {
+  it("settles the oldest first unless an invoice is chosen, and says what it settled", async () => {
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));
+    const invoice = await screen.findByLabelText<HTMLSelectElement>("تسدّد");
+    await waitFor(() => expect(within(invoice).getAllByRole("option")).toHaveLength(3));
+    expect(invoice.value).toBe("");
+    const amount = screen.getByLabelText<HTMLInputElement>(/المبلغ المحصّل/);
+    expect(amount.value).toBe("300.00");
+    fireEvent.change(amount, { target: { value: "150" } });
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد تسجيل الدفعة" }));
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/a/payments", expect.objectContaining({ amount: "150.00", sale_id: null })));
+    expect(await screen.findByText(/سُجّلت الدفعة\. سدّدت INV-\u20601 .*يبقى رصيداً له/)).toBeTruthy();
+  });
+
+  it("puts it on the invoice chosen, for what is owed on it", async () => {
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));
+    const invoice = await screen.findByLabelText<HTMLSelectElement>("تسدّد");
+    await waitFor(() => expect(within(invoice).getAllByRole("option")).toHaveLength(3));
+    fireEvent.change(invoice, { target: { value: "s2" } });
+    expect(screen.getByLabelText<HTMLInputElement>(/المبلغ المحصّل/).value).toBe("200.00");
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد تسجيل الدفعة" }));
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/a/payments", expect.objectContaining({ amount: "200.00", sale_id: "s2" })));
+  });
+
+  it("shows a customer's own credit as his, not as a settled account", async () => {
+    mount();
+    const mona = await row("منى");
+    expect(mona.getByText("له رصيد")).toBeTruthy();
+    expect(mona.getByText(/^\W*-150\.00$/)).toBeTruthy();
+    fireEvent.click(mona.getByRole("button", { name: /دفعة مقدمة/ }));
+    expect(await screen.findByText(/له رصيد عندك/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByLabelText("تسدّد")).toBeNull());  // no open invoice to choose
+    expect(screen.getByText(/لا شيء عليه الآن\. المبلغ كله يبقى رصيداً له/)).toBeTruthy();
+  });
+
+  it("says on the statement what is left on each invoice and what each payment settled", async () => {
+    const phone = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+    for (const [width, shape, open] of [[1200, "table", /كشف حساب/], [358, "list", /أحمد · كشف حساب/]] as const) {
+      phone.mockReturnValue(width);
+      mount();
+      fireEvent.click(shape === "table" ? (await row("أحمد")).getByRole("button", { name: open }) : await screen.findByRole("button", { name: open }));
+      const statement = await within(await screen.findByRole("dialog")).findByRole(shape);
+      expect(statement.textContent).toMatch(/سدّدت رصيد قديم قبل ميزان .*INV-1 .*يبقى رصيداً له .*50/);
+      expect(within(statement).getByText("لم يبق عليها شيء")).toBeTruthy();
+      expect(within(statement).getByText(/متبقي عليها .*150/)).toBeTruthy();
+      cleanup();
+    }
+    phone.mockRestore();
+  });
+
+  it("never carries the invoice chosen for one customer to the next one's payment", async () => {
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));
+    const invoice = await screen.findByLabelText<HTMLSelectElement>("تسدّد");
+    await waitFor(() => expect(within(invoice).getAllByRole("option")).toHaveLength(3));
+    fireEvent.change(invoice, { target: { value: "s2" } });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 10_000 });
+    fireEvent.click((await row("منى")).getByRole("button", { name: /دفعة مقدمة/ }));
+    fireEvent.change(await screen.findByLabelText(/المبلغ المحصّل/), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد تسجيل الدفعة" }));
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/m/payments", expect.objectContaining({ amount: "40.00", sale_id: null })));
+  });
+
+  it("says before it is recorded that the payment is more than he owes, or more than the invoice", async () => {
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));
+    const invoice = await screen.findByLabelText<HTMLSelectElement>("تسدّد");
+    await waitFor(() => expect(within(invoice).getAllByRole("option")).toHaveLength(3));
+    const amount = screen.getByLabelText(/المبلغ المحصّل/);
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "تأكيد تسجيل الدفعة" });
+    expect(screen.getByText("المبلغ يسدّد أقدم ما على العميل أولاً.")).toBeTruthy();
+    fireEvent.change(amount, { target: { value: "350" } });
+    expect(screen.getByText(/^يزيد 50\.00 .*عن كل ما عليه، ويبقى رصيداً له/)).toBeTruthy();
+    expect(save.disabled).toBe(false);
+    fireEvent.change(invoice, { target: { value: "s2" } });
+    fireEvent.change(amount, { target: { value: "250" } });
+    expect(screen.getByText(/^المتبقي على هذه الفاتورة 200\.00/)).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    fireEvent.change(amount, { target: { value: "abc" } });
+    expect(save.disabled).toBe(true);
+  });
+
+  it("speaks English in the payment and statement windows", async () => {
+    useI18nStore.getState().setLocale("en");
+    try {
+      mount();
+      fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));
+      const pay = await screen.findByRole("dialog");
+      await waitFor(() => expect(within(pay).getAllByRole("option", { name: /left/ })).toHaveLength(2));
+      expect(arabicShown(pay, ["أحمد"]).filter((x) => !x.includes("أحمد"))).toEqual([]);
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
+      const statement = await screen.findByRole("dialog");
+      await within(statement).findByRole("table");
+      expect(statement.textContent).toMatch(/Paid off Balance from before Mizan .*INV-1 .*stays as credit/);
+      expect(arabicShown(statement, ["أحمد"]).filter((x) => !x.includes("أحمد"))).toEqual([]);
+    } finally {
+      useI18nStore.getState().setLocale("ar");
+    }
+  });
+});

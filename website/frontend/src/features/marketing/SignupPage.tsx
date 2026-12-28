@@ -140,10 +140,10 @@ export default function SignupPage() {
               isAr ? "font-serif-ar" : "font-serif-en"
             }`}
           >
-            {isAr ? "ابدأ رحلتك معنا،" : "Start your journey,"}
+            {isAr ? "المحل والورشة والموقع" : "The shop, the workshop"}
             <br />
             <span className="italic text-[#D4626E]">
-              {isAr ? "نحو إدارة أكثر توازناً." : "into perfect balance."}
+              {isAr ? "في نظام واحد." : "and the website, in one system."}
             </span>
           </h2>
 
@@ -154,11 +154,11 @@ export default function SignupPage() {
           <div className="pt-4 flex flex-col gap-2 text-start text-xs text-[#E7D6C1]/90 bg-white/5 p-4 rounded-2xl border border-white/10">
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-              <span>{isAr ? "عزل كامل لبيانات كل منشأة" : "Each business's data isolated"}</span>
+              <span>{isAr ? "موقع بأصنافك وأسعارك" : "A website with your products and prices"}</span>
             </div>
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-              <span>{isAr ? "كاشير سريع بالباركود" : "A fast barcode till"}</span>
+              <span>{isAr ? "كاشير بالباركود ومخزون لكل فرع" : "A barcode till, and stock for each branch"}</span>
             </div>
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-[#27835C] shrink-0" />

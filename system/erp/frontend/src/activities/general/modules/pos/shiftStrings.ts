@@ -70,6 +70,13 @@ addErpStrings({
   "مصروف": "Expense",
   "إيداع": "Deposit",
   "سحب": "Withdrawal",
+  "إلى": "To",
+  "الفلوس دي": "This money is",
+  "فلوس المحل: فكة، أو من المالك": "The shop's own (change, the owner)",
+  "إيراد من غير البيع": "Income outside the sales",
+  "إيرادات أخرى": "Other income",
+  "السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار «مصروف».":
+    "A withdrawal doesn't lower the profit. If this money was spent on the shop, choose Expense.",
   "العهدة الافتتاحية": "Opening cash",
   "المبيعات": "Sales",
   "الإيداعات": "Deposits",

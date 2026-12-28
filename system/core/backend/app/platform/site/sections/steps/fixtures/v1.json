@@ -1,0 +1,142 @@
+{
+  "id": "s_stepsfix01",
+  "type": "steps",
+  "type_version": 1,
+  "variant": "numbered-columns",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "title": {
+      "ar": "بنشتغل إزاي",
+      "en": "How it works"
+    },
+    "link": {
+      "label": {
+        "ar": "كل الخدمات",
+        "en": "All services"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "steps": [
+      {
+        "id": "i_bring",
+        "group": {
+          "ar": "الصيانة",
+          "en": "Repairs"
+        },
+        "icon": "Wrench",
+        "title": {
+          "ar": "هات الجهاز أو احجز",
+          "en": "Bring the device or book"
+        },
+        "text": {
+          "ar": "<p>بتاخد رقم تذكرة تتابع بيه.</p>",
+          "en": "<p>You get a ticket number to follow it with.</p>"
+        },
+        "date": {
+          "ar": "النهارده",
+          "en": "Today"
+        }
+      },
+      {
+        "id": "i_check",
+        "title": {
+          "ar": "بنفحصه",
+          "en": "We check it"
+        },
+        "text": {
+          "ar": "<p>ونقولك العطل قبل أي إصلاح.</p>",
+          "en": "<p>And tell you the fault before any repair.</p>"
+        },
+        "date": {
+          "ar": "بعد الفحص",
+          "en": "After the check"
+        }
+      },
+      {
+        "id": "i_agree",
+        "title": {
+          "ar": "توافق على السعر",
+          "en": "You agree to the price"
+        },
+        "text": {
+          "ar": "<p>لو رفضت، جهازك بيرجعلك زي ما هو.</p>",
+          "en": "<p>If you decline, you get it back as it was.</p>"
+        },
+        "date": {
+          "ar": "بموافقتك",
+          "en": "When you say so"
+        }
+      },
+      {
+        "id": "i_fixed",
+        "title": {
+          "ar": "تستلم جهازك",
+          "en": "Get your device back"
+        },
+        "text": {
+          "ar": "<p>ومعاه ضمان مكتوب على الإصلاح.</p>",
+          "en": "<p>With a written warranty on the repair.</p>"
+        },
+        "date": {
+          "ar": "لما يخلص",
+          "en": "When it's done"
+        }
+      },
+      {
+        "id": "i_order",
+        "group": {
+          "ar": "الطلب من المتجر",
+          "en": "Orders from the shop"
+        },
+        "icon": "ShoppingBag",
+        "title": {
+          "ar": "اطلب من الموقع أو واتساب",
+          "en": "Order here or on WhatsApp"
+        },
+        "text": {
+          "ar": "<p>من غير حساب.</p>",
+          "en": "<p>No account needed.</p>"
+        }
+      },
+      {
+        "id": "i_call",
+        "title": {
+          "ar": "بنأكد طلبك معاك",
+          "en": "We confirm it with you"
+        },
+        "text": {
+          "ar": "<p>المتاح والسعر النهائي والموعد.</p>",
+          "en": "<p>What's in stock, the final price and the date.</p>"
+        }
+      },
+      {
+        "id": "i_take",
+        "title": {
+          "ar": "تستلم طلبك",
+          "en": "Get your order"
+        },
+        "text": {
+          "ar": "<p>زي ما اتفقنا.</p>",
+          "en": "<p>The way we agreed.</p>"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "columns": 4,
+    "surface": "default",
+    "spacing": "l"
+  }
+}

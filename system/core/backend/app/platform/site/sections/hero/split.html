@@ -13,5 +13,5 @@
 </ul>
 {%- endif %}
 </div>
-{%- if media_file(c.photo) %}<div class="mz-hero-side">{{ image(c.photo, eager=True, sizes="(min-width:1024px) 45vw,100vw") }}</div>{% endif %}
+{%- if media_file(c.photo) %}<div class="mz-hero-side" data-mz-photo>{{ image(c.photo, eager=True, sizes="(min-width:1024px) 45vw,100vw") }}</div>{% endif %}
 </div></div>

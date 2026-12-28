@@ -247,13 +247,13 @@
   },
   {
     "path": "restaurant/kitchen",
-    "perm": "",
+    "perm": "kitchen_display:orders",
     "module": "restaurant",
     "component": "KitchenDisplayPage"
   },
   {
     "path": "restaurant/tables",
-    "perm": "",
+    "perm": "restaurant:serve|restaurant:recipes|restaurant:waste",
     "module": "restaurant",
     "component": "RestaurantTablesPage"
   },

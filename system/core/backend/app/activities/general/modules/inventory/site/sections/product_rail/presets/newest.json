@@ -1,0 +1,35 @@
+{
+  "name": {
+    "ar": "وصل حديثًا",
+    "en": "Just in"
+  },
+  "variant": "compact",
+  "content": {
+    "title": {
+      "ar": "وصل حديثًا",
+      "en": "Just in"
+    },
+    "link": {
+      "label": {
+        "ar": "كل المتجر",
+        "en": "The whole shop"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "link"
+    }
+  },
+  "data": {
+    "products": {
+      "source": "inventory.shop_products",
+      "mode": "query",
+      "limit": 10
+    }
+  },
+  "settings": {
+    "surface": "default",
+    "spacing": "l"
+  }
+}

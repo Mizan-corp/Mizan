@@ -151,12 +151,12 @@ class TypefaceTests(unittest.TestCase):
         stacks = {t: re.search(r'--mz-font:([^;]+);', themes.stylesheet(SHIPPED[t])).group(1) for t in SHIPPED}
         self.assertEqual(stacks, {'classic': "'IBM Plex Sans Arabic',system-ui,sans-serif",
                                   'tech': "'Exo 2','Cairo',system-ui,sans-serif", 'sign': "'Alexandria',system-ui,sans-serif"})
-        self.assertEqual(re.findall(r'url\(([^)]+)\)', themes.faces('tech')),
+        self.assertEqual(re.findall(r'url\(([^)]+)\)', themes.faces(SHIPPED['tech'])),
                          ['/site/assets/fonts/Exo2-var-latin.woff2', '/site/assets/fonts/Cairo-var-arabic.woff2'])
 
     def test_the_first_views_font_is_preloaded_in_the_pages_language(self):
         def files(theme_id, lang):
-            return [u.rsplit('/', 1)[1] for u in themes.preloads(theme_id, lang)]
+            return [u.rsplit('/', 1)[1] for u in themes.preloads(SHIPPED[theme_id], lang)]
 
         self.assertEqual((files('tech', 'ar'), files('tech', 'en')), (['Cairo-var-arabic.woff2'], ['Exo2-var-latin.woff2']))
         self.assertEqual(files('sign', 'ar'), ['Alexandria-var-arabic.woff2'])
@@ -193,10 +193,10 @@ class StylesheetTests(unittest.TestCase):
             self.assertIn(f'<body class="mz-site mz-theme-{theme_id}">', html)
         self.assertIn(urls['classic'], page_html('no-such-theme'))
 
-    def test_a_theme_changes_nothing_in_the_page_but_its_name_its_file_and_its_fonts(self):
+    def test_a_theme_changes_nothing_in_the_page_but_its_name_its_file_its_fonts_and_what_moves(self):
         def rest(theme_id):
             html = page_html(theme_id).replace(stylesheet_url(f'theme-{theme_id}'), 'THEME').replace(f'mz-theme-{theme_id}', 'NAME')
-            return re.sub(r'<link rel="preload" as="font"[^>]*>\n|<style>@font-face.*?</style>', '', html)
+            return re.sub(r'<link rel="preload" as="font"[^>]*>\n|<style>@font-face.*?</style>| data-mz-(motion|runtime)="[^"]*"', '', html)
 
         self.assertEqual(len({rest(t) for t in SHIPPED}), 1)
 

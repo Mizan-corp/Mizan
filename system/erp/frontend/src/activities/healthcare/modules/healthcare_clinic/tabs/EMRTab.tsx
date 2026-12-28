@@ -5,6 +5,7 @@ import { Activity, ArrowLeftRight, HeartPulse, Plus, ScanLine } from "lucide-rea
 import { sound } from "@/lib/sound";
 import { useClinic } from "../ClinicContext";
 import QueryState from "../components/QueryState";
+import { pressureText, vitalText } from "../vitals";
 
 export default function EMRTab() {
   const c = useClinic();
@@ -45,9 +46,11 @@ export default function EMRTab() {
                 <span className="num font-bold text-xs text-foreground">{enc.encounter_ref}</span>
                 <span className="num text-xs text-muted-foreground mr-2">({enc.encounter_date})</span>
               </div>
-              <Badge variant="outline" className="border-primary/30 text-primary bg-primary/5 text-xs font-mono font-bold">
-                ICD-10: {enc.icd10_code}
-              </Badge>
+              {enc.icd10_code && (
+                <Badge variant="outline" className="border-primary/30 text-primary bg-primary/5 text-xs font-mono font-bold">
+                  ICD-10: {enc.icd10_code}
+                </Badge>
+              )}
             </div>
 
             <div className="flex items-center justify-between text-xs">
@@ -57,7 +60,7 @@ export default function EMRTab() {
               </div>
               <div>
                 <span className="text-muted-foreground">الطبيب: </span>
-                <span className="font-medium text-foreground">{enc.doctor_name} ({enc.department})</span>
+                <span className="font-medium text-foreground">{enc.doctor_name}{enc.department && ` (${enc.department})`}</span>
               </div>
             </div>
 
@@ -65,23 +68,23 @@ export default function EMRTab() {
             <div className="grid grid-cols-5 gap-2 p-2 rounded-lg bg-muted/20 border border-border/50 text-center">
               <div>
                 <div className="text-[10px] text-muted-foreground">ضغط الدم BP</div>
-                <div className="num text-xs font-bold text-foreground">{enc.bp_systolic}/{enc.bp_diastolic}</div>
+                <div className="num text-xs font-bold text-foreground">{pressureText(enc)}</div>
               </div>
               <div>
                 <div className="text-[10px] text-muted-foreground">النبض HR</div>
-                <div className="num text-xs font-bold text-foreground">{enc.heart_rate} bpm</div>
+                <div className="num text-xs font-bold text-foreground">{vitalText(enc.heart_rate, " bpm")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-muted-foreground">الحرارة Temp</div>
-                <div className="num text-xs font-bold text-foreground">{enc.temperature} °C</div>
+                <div className="num text-xs font-bold text-foreground">{vitalText(enc.temperature, " °C")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-muted-foreground">الأكسجين SpO2</div>
-                <div className="num text-xs font-bold text-foreground">{enc.spo2}%</div>
+                <div className="num text-xs font-bold text-foreground">{vitalText(enc.spo2, "%")}</div>
               </div>
               <div>
                 <div className="text-[10px] text-muted-foreground">سكر الدم</div>
-                <div className="num text-xs font-bold text-foreground">{enc.blood_glucose ?? "—"}</div>
+                <div className="num text-xs font-bold text-foreground">{vitalText(enc.blood_glucose)}</div>
               </div>
             </div>
 
@@ -93,7 +96,8 @@ export default function EMRTab() {
             <div>
               <div className="text-xs text-muted-foreground">التشخيص والملاحظات السريرية وخطة العلاج:</div>
               <div className="text-xs text-foreground bg-muted/10 p-2.5 rounded-lg border border-border/50 mt-1 leading-relaxed">
-                <span className="font-semibold text-primary">[{enc.icd10_description}]</span> {enc.clinical_notes}
+                {enc.icd10_description && <span className="font-semibold text-primary">[{enc.icd10_description}] </span>}
+                {enc.clinical_notes}
               </div>
             </div>
 

@@ -13,6 +13,7 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { newClientId, SAFE_TYPE_LABEL, type Safe, type WalletRow } from "../api";
 import { SampleTag } from "@app/components/SampleTag";
+import type { ExpenseForm } from "../lib";
 
 type Move = { kind: "deposit" | "withdraw"; safe: Safe } | { kind: "transfer"; wallet: WalletRow };
 type SafeForm = { id?: string; name: string; location: string; safe_type: Safe["safe_type"] };
@@ -29,7 +30,7 @@ const WALLET_TYPES: Record<string, string> = {
   cash: "نقدي",
 };
 
-export function TreasuryWorkspace() {
+export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<ExpenseForm>) => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
@@ -49,6 +50,7 @@ export function TreasuryWorkspace() {
   const [clientId, setClientId] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [income, setIncome] = useState(false);
   const [toSafe, setToSafe] = useState("");
   const [safeForm, setSafeForm] = useState<SafeForm | null>(null);
   const [walletForm, setWalletForm] = useState<WalletForm | null>(null);
@@ -67,6 +69,7 @@ export function TreasuryWorkspace() {
     setClientId(newClientId());
     setAmount("");
     setNote("");
+    setIncome(false);
     setToSafe("");
   };
 
@@ -77,7 +80,7 @@ export function TreasuryWorkspace() {
       const m = move!;
       if (m.kind === "transfer")
         return api.post("/safes/transfer", { from_wallet_id: m.wallet.id, to_safe_id: toSafe, amount: a, note: note || null, client_id: clientId });
-      if (m.kind === "deposit") return api.post(`/safes/${m.safe.id}/deposit`, { amount: a, notes: note || null, client_id: clientId });
+      if (m.kind === "deposit") return api.post(`/safes/${m.safe.id}/deposit`, { amount: a, notes: note || null, income, client_id: clientId });
       return api.post(`/safes/${m.safe.id}/withdraw`, { amount: a, note: note || null, client_id: clientId });
     },
     onSuccess: () => {
@@ -331,9 +334,22 @@ export function TreasuryWorkspace() {
             <Input id="move-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)}
                    placeholder={move?.kind === "withdraw" ? "سبب السحب ومن استلم المبلغ" : "مصدر المبلغ"} />
           </div>
+          {move?.kind === "deposit" && (
+            <div>
+              <label htmlFor="move-source" className="mb-1 block text-xs font-semibold text-muted">الفلوس دي</label>
+              <Select id="move-source" className="w-full" value={income ? "income" : ""} onChange={(e) => setIncome(e.target.value === "income")}>
+                <option value="">فلوس المحل: من المالك، أو من مكان تاني</option>
+                <option value="income">إيراد من غير البيع</option>
+              </Select>
+            </div>
+          )}
           {move?.kind !== "transfer" && (
             <p className="text-[11px] text-muted">
-              {move?.kind === "deposit" ? "يُسجَّل إيداعاً يدوياً (إيراد آخر). نقدية الوردية تُورَّد من شاشة الوردية." : "يُسجَّل سحباً يدوياً (مصروف آخر)."}
+              {move?.kind === "deposit"
+                ? (income ? "هتتحسب في الأرباح كإيراد آخر." : "مش هتتحسب في الأرباح. نقدية الوردية بتتورّد من شاشة الوردية.")
+                : <>السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار{" "}
+                    <button type="button" className="font-bold text-primary underline"
+                            onClick={() => move?.kind === "withdraw" && onExpense({ amount, description: note, source: `safe:${move.safe.id}` })}>«مصروف»</button>.</>}
             </p>
           )}
           {act.isError && <ErrorBox message={(act.error as Error).message} />}

@@ -1,0 +1,6 @@
+{#- One line that leads somewhere: icon, words, an arrow; without a place to go, the same words and no arrow. `hint`: draw the second line. -#}
+{% macro link_row(it, cls, arrow=True, hint=False) -%}
+{% set to = target(it.link.to) if it.link else None %}
+{%- set tag = "a" if to else "span" %}
+<{{ tag }} class="{{ cls }}{% if to %} mz-tap{% endif %}"{% if to %} href="{{ to[0] }}"{% if to[1] %} rel="noopener"{% endif %}{% endif %}>{% if it.icon %}{{ icon(it.icon) }}{% endif %}<span class="mz-lc-words"><span class="mz-lc-name">{{ it.title | tx }}</span>{% if hint and it.hint is shown %}<span class="mz-lc-hint">{{ it.hint | tx }}</span>{% endif %}</span>{% if to and arrow %}<span class="mz-lc-go">{{ icon("back") }}</span>{% endif %}</{{ tag }}>
+{%- endmacro %}

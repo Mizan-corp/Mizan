@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid as _uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -59,6 +60,15 @@ class CustomerPaymentCreate(BaseModel):
     wallet_id: _uuid.UUID | None = None
     # The attempt's id: sending the same one again returns the first receipt (or Idempotency-Key).
     client_id: _uuid.UUID | None = None
+
+
+class OpenInvoice(BaseModel):
+    """A credit invoice with something still owed on it."""
+    id: _uuid.UUID
+    invoice_number: str
+    created_at: datetime
+    total: Decimal
+    due: Decimal
 
 
 class PaymentReverse(BaseModel):

@@ -201,7 +201,6 @@
   "GET /print/pdf/handover/{}",
   "GET /print/pdf/inventory/{}",
   "GET /print/pdf/purchase/{}",
-  "GET /print/pdf/sale/{}",
   "GET /print/pdf/shift/{}",
   "GET /products",
   "GET /products/import/history",

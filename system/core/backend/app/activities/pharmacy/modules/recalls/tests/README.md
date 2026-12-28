@@ -1,4 +1,4 @@
 # Tests
 
-This module's tests. Until module tests are collected here, they live in `system/erp/backend/tests/`
-(backend) and `e2e/` (end to end).
+This module's backend tests, `test_*.py`: CI and `manage.py test backend` run them. Tests from before are still in
+`system/erp/backend/tests/`; end to end ones are in `e2e/`.

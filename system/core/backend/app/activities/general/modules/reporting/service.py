@@ -313,12 +313,12 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
       (website orders) are other income, so they don't raise the margin on the goods;
     - cost: the lines' unit cost (the average cost when sold), less the returned lines';
     - expenses: approved expenses dated in the period (payroll's approved salaries expense
-      included), without their VAT, plus expense and withdrawal rows entered by hand in the
-      drawers; deposits entered by hand in a drawer are other income. Expenses and drawer rows are
-      separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
+      included), without their VAT, plus the drawers' expense rows. Deposits and withdrawals by hand
+      are the shop's own money moving: only one with a category is other income (or an expense).
+      Expenses and drawer rows are separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
       nothing is counted twice. A branch report leaves out expenses with no branch.
-    Not included (the ledger has them): shift shortages and surpluses, safe withdrawals and wallet
-    resets entered by hand."""
+    Not included (the ledger has them): shift shortages and surpluses, other income put in a safe and
+    wallet resets entered by hand."""
     start, end = day_range(date_from, date_to)
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
@@ -345,12 +345,12 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     """), params)).all()
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     drawer_rows = (await db.execute(text(f"""
-        SELECT CAST(dt.type AS text) AS kind, COALESCE(fc.name, NULLIF(dt.note, ''),
-               CASE WHEN CAST(dt.type AS text) = 'withdrawal' THEN 'مسحوبات من الدرج' ELSE 'مصروف من الدرج' END) AS note,
+        SELECT CAST(dt.type AS text) AS kind, COALESCE(fc.name, NULLIF(dt.note, ''), 'مصروف من الدرج') AS note,
                SUM(dt.amount) AS total
         FROM drawer_transactions dt JOIN shifts sh ON sh.id = dt.shift_id
         LEFT JOIN financial_categories fc ON fc.id = dt.category_id
-        WHERE dt.tenant_id = :tid AND CAST(dt.type AS text) IN ('expense', 'withdrawal', 'deposit') AND dt.cancelled_at IS NULL
+        WHERE dt.tenant_id = :tid AND dt.cancelled_at IS NULL
+          AND (CAST(dt.type AS text) = 'expense' OR (CAST(dt.type AS text) IN ('withdrawal', 'deposit') AND dt.category_id IS NOT NULL))
           AND dt.ref_id IS NULL AND dt.customer_payment_id IS NULL
           AND dt.created_at >= :start AND dt.created_at < :end{scope.sql('sh.warehouse_id', params)}
         GROUP BY 1, 2
@@ -756,11 +756,11 @@ def _bucket(as_of: date, on: date) -> str:
 async def aging_report(db: AsyncSession, as_of: date, scope: Scope) -> dict[str, Any]:
     """What customers owe on credit invoices, and what we owe suppliers, by age at `as_of`, as it
     stood that day (REP-10): later documents don't count.
-    - Customers: each credit invoice issued by `as_of` and what was still open on it then: its net
-      total, less what was paid on it by then (at the sale, and the receipts against it dated by
-      `as_of`) and the returns made by then; aged by the invoice's date.
+    - Customers: each credit invoice issued by `as_of` and what was still open on it then: what is
+      owed on it now, and what payments settled of it (customer_settlements) or returns took off the
+      account since; aged by the invoice's date.
       In the report of every branch, the part of each balance no open invoice explains (an opening
-      balance, adjustments, receipts not tied to an invoice) is added (_balances_off_invoices), so
+      balance, adjustments) is added (_balances_off_invoices), so
       the customers' total is what they owe, as receivables say.
     - Suppliers: invoices and payments up to `as_of`; payments settle the oldest invoices first, and
       what is left of each invoice is aged by its date. Suppliers have no branch: they appear only in
@@ -773,12 +773,12 @@ async def aging_report(db: AsyncSession, as_of: date, scope: Scope) -> dict[str,
     open_invoices = f"""
         WITH inv AS (
             SELECT s.id, s.customer_id, s.invoice_number, {LOCAL_DAY} AS day, COALESCE(s.net_total, 0) AS total,
-                   COALESCE(s.net_total, 0)
-                   - (COALESCE(s.paid_amount, 0) - COALESCE((SELECT SUM(cp.amount) FROM customer_payments cp
-                                                          WHERE cp.sale_id = s.id AND cp.created_at >= :end), 0))
-                   - (COALESCE(s.returns_total, 0) - COALESCE((SELECT SUM(r.net_total) FROM sales r
-                                                            WHERE r.return_of = s.id AND r.status = 'returned'
-                                                              AND r.created_at >= :end), 0)) AS remaining
+                   COALESCE(s.net_total, 0) - COALESCE(s.paid_amount, 0) - COALESCE(s.returns_total, 0)
+                   + COALESCE((SELECT SUM(x.amount) FROM customer_settlements x
+                               WHERE x.sale_id = s.id AND x.created_at >= :end), 0)
+                   + COALESCE((SELECT SUM(sp.amount) FROM sales r JOIN sale_payments sp ON sp.sale_id = r.id
+                               WHERE r.return_of = s.id AND r.status = 'returned' AND r.created_at >= :end
+                                 AND sp.method = 'credit'), 0) AS remaining
             FROM sales s
             WHERE s.tenant_id = :tid AND s.is_credit AND s.customer_id IS NOT NULL AND s.status = 'confirmed' AND s.created_at < :end{branch}
         ), open AS (SELECT * FROM inv WHERE remaining > 0.005)
@@ -873,7 +873,7 @@ CUSTOMER_BALANCES = """
 async def _balances_off_invoices(db: AsyncSession, open_invoices: str, params: dict, as_of: date,
                                  customers: list[dict]) -> list[dict]:
     """The part of each customer's balance that no open invoice explains: an opening balance (the
-    Excel import, «تسوية الرصيد»), adjustments, receipts not tied to an invoice. Without it a
+    Excel import, «تسوية الرصيد») or an adjustment. Without it a
     customer whose debt is an opening balance was missing from the report, and its total did not
     match receivables. What is owed beyond the open invoices is one more line, aged from the
     customer's first adjustment; a credit beyond them settles the oldest invoices first. A customer

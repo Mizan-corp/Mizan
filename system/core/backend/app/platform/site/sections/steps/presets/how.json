@@ -1,0 +1,51 @@
+{
+  "name": {
+    "ar": "بنشتغل إزاي",
+    "en": "How it works"
+  },
+  "variant": "numbered-cards",
+  "content": {
+    "title": {
+      "ar": "بنشتغل إزاي",
+      "en": "How it works"
+    },
+    "steps": [
+      {
+        "id": "i_stepa",
+        "title": {
+          "ar": "الخطوة الأولى",
+          "en": "Step one"
+        },
+        "text": {
+          "ar": "<p>اكتب هنا العميل بيعمل إيه الأول.</p>",
+          "en": "<p>Write here what the customer does first.</p>"
+        }
+      },
+      {
+        "id": "i_stepb",
+        "title": {
+          "ar": "الخطوة التانية",
+          "en": "Step two"
+        },
+        "text": {
+          "ar": "<p>وانت بتعمل إيه بعدها.</p>",
+          "en": "<p>And what you do next.</p>"
+        }
+      },
+      {
+        "id": "i_stepc",
+        "title": {
+          "ar": "الخطوة التالتة",
+          "en": "Step three"
+        },
+        "text": {
+          "ar": "<p>وبيستلم إزاي.</p>",
+          "en": "<p>And how they get it.</p>"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "columns": 3
+  }
+}

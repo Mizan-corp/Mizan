@@ -70,6 +70,25 @@ describe("the new product form", { timeout: 15_000 }, () => {
     expect(Object.keys(body).filter((k) => k.startsWith("opening"))).toEqual([]);
   });
 
+  it("says a price of 0 can't be sold, and still saves it", async () => {
+    open(); await newProduct();
+    const says = () => screen.queryByText(/مش هيتباع لحد ما/);
+    expect(says()).toBeNull();
+    type("retail_price", "");
+    expect(says()).toBeNull(); // nothing written yet
+    for (const zero of ["0", "0.00", "٠"]) {
+      type("retail_price", zero);
+      expect(says(), zero).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل أكتر" }));
+    type("wholesale_price", "12");
+    expect(says()).toBeNull();
+    expect(screen.getByText(/هيتباع بالجملة بس/)).toBeTruthy();
+    type("wholesale_price", "");
+    type("retail_price", "0");
+    expect(await saved()).toMatchObject({ retail_price: "0" });
+  });
+
   it("says what a missing cost does to the profits, and refuses what isn't a number", async () => {
     open(); await newProduct();
     await waitFor(() => expect(el("opening_qty")).toBeTruthy());

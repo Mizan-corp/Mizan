@@ -398,6 +398,10 @@ and motion; it never changes a section's variant, content or order (owner, 25 De
   accent) from which `tokens.derive()` computes every role with its contrast guarantee (ADR-020 D2,
   kept and extended to the new roles); faces from the curated list; motion personality; smooth
   scroll. A theme update applies under the overrides. Owners never type hex for a section.
+  They are `theme.overrides` in the site document, each absent until chosen; `workspace_colors` takes
+  the first three from the workspace's own theme, under any the owner picked for the site. A theme as
+  it ships is one hashed file every shop shares; with overrides the page carries that site's own
+  stylesheet inline (about 4 KB before compression).
 - **Breakpoints are the platform's** (640, 768, 1024, 1280, 1536), not themable, so every variant
   is tested at the same widths.
 - **Format and place.** `theme.json` with `"kind": "site_theme"` (the ADR-010 package format and
@@ -475,7 +479,13 @@ entrances become a 150 ms fade or nothing; scroll-linked effects show their end 
 marquees and autoplay stop; pointer effects are off; page transitions become a plain swap; overlays
 fade instead of sliding; smooth scrolling is never constructed. Anything that moves on its own for
 more than five seconds has a visible pause control regardless (WCAG 2.2.2). The site document
-also has «قلّل الحركة لكل الزوار» (reduce motion for every visitor).
+also has «قلّل الحركة لكل الزوار» (reduce motion for every visitor): `theme.reduce_motion`, beside the
+overrides so it outlives a change of theme, and stronger than a section's own choice.
+
+Words over a photo (`hero/banner`, `page-header/band-photo`) read whatever the photo is. On a dark surface at
+least 78% of its colour lies behind the words, fading out past them, and the contrast rule picks every colour
+against a white and a black photo (`tokens.over_photo`). A light layer over a photo looks like a mist, so on a
+light surface the photo goes beside the words, or above them on a phone (`tokens.beside_photo`).
 
 **Smooth scrolling** is a theme switch, off by default, on in the `tech` theme. A pinned,
 vendored Lenis-class module (served first-party) is loaded only for fine-pointer visitors without
@@ -484,15 +494,17 @@ reduced motion, on pages not marked as forms (checkout, booking, sign-in), never
 Programmatic scrolls (back to top 1.1 s, anchors 0.9 s, offset by the sticky header) go through it.
 
 **Rendering rules.**
-- CSS first: entrances and scroll effects compile to scroll-driven animations
-  (`animation-timeline: view()` / `scroll()`) inside `@supports` and
-  `@media (prefers-reduced-motion: no-preference)`; one shared `IntersectionObserver` in the
-  runtime covers browsers without them.
+- Scroll effects are CSS first: scroll-driven animations (`animation-timeline: view()` / `scroll()`) inside
+  `@supports` and `@media (prefers-reduced-motion: no-preference)`; the runtime gives browsers without
+  them the same numbers. Entrances are timed and play once, which a scroll-driven animation can't do (it
+  runs back when the visitor scrolls up), so an `IntersectionObserver` in the runtime starts them in every
+  browser, as on allwirya.live (M1-15).
 - **Content is never hidden unless the motion will run:** the runtime adds the armed state to
   sections below the fold on the first scroll (allwirya's rule), so screenshots, print, crawlers
   and no-JS visitors see everything.
 - Motion is applied through `data-mz-motion` attributes in a CSS cascade layer of its own, so no
-  utility style can cancel it (allwirya.live's home tiles lose their entrance that way).
+  utility style can cancel it (allwirya.live's home tiles lose their entrance that way). The server writes
+  what each slot plays there, the theme's motion already worked out, so a page without motion loads none.
 - Directions are logical (inline start / end), so Arabic mirrors.
 - Only `transform`, `opacity` and filters animate, except the header's background.
 

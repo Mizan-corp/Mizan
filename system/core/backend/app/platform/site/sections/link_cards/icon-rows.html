@@ -1,0 +1,11 @@
+{#- Ruled rows in a card: icon, name, one line more, arrow. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/link_row.html" import link_row with context %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "h3") }}
+<ul class="mz-lc-rows" data-mz-items>
+{%- for it in c["items"] or [] %}
+<li>{{ link_row(it, "mz-lc-row", hint=True) }}</li>
+{%- endfor %}
+</ul>
+</div>

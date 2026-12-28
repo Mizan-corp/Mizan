@@ -107,7 +107,7 @@ export default function KitchenDisplayPage() {
 
   return (
     <div
-      className="-mx-4 -my-6 md:-mx-6 md:-my-6 lg:-mx-8 p-4 md:p-6 lg:p-8 min-h-[calc(100vh-4rem)] text-[#F3F4F6] flex flex-col gap-6 selection:bg-amber-500/30"
+      className="-mx-4 -my-6 md:-mx-6 md:-my-6 p-4 md:p-6 lg:p-8 min-h-[calc(100vh-4rem)] text-[#F3F4F6] flex flex-col gap-6 selection:bg-amber-500/30"
       style={{ backgroundColor: "#101114", color: "#F3F4F6" }}
       dir="rtl"
     >
@@ -244,9 +244,6 @@ export default function KitchenDisplayPage() {
             <CheckCircle2 className="size-8" />
           </div>
           <h2 className="text-lg font-bold text-white">المطبخ هادئ — لا توجد تذاكر معلقة حالياً</h2>
-          <p className="text-xs text-[#A1A1AA] mt-1 max-w-sm">
-            كافة الطلبات تم طهيها وتسليمها لخدمة الصالة والتيك أواي بنجاح تام.
-          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -301,7 +298,7 @@ export default function KitchenDisplayPage() {
                         {ticket.table}
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#A1A1AA] mt-0.5 block">الويتر: {ticket.waiter || "كاشير"}</span>
+                    {ticket.waiter && <span className="text-[11px] text-[#A1A1AA] mt-0.5 block">الويتر: {ticket.waiter}</span>}
                   </div>
 
                   {/* Elapsed Timer Gauge */}

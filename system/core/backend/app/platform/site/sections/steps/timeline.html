@@ -1,0 +1,11 @@
+{#- One step after another down a line, each with its date when it has one. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/step.html" import step with context %}
+<div class="mz-wrap mz-split">
+{{ section_heading(c, h.title, ids.title) }}
+<ol class="mz-st-time" data-mz-items>
+{%- for it in c.steps or [] %}
+<li>{% if it.date is shown %}<p class="mz-st-date">{{ it.date | tx }}</p>{% endif %}{{ step(it) }}</li>
+{%- endfor %}
+</ol>
+</div>

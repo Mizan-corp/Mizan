@@ -1,0 +1,154 @@
+{
+  "id": "s_linkcards1",
+  "type": "link-cards",
+  "type_version": 1,
+  "variant": "intent-grid",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "title": {
+      "ar": "محتاج إيه؟",
+      "en": "What do you need?"
+    },
+    "lead": {
+      "ar": "<p>اختار، ونوصّلك للخدمة أو المنتج المناسب.</p>",
+      "en": "<p>Pick one and we'll take you to the right service or product.</p>"
+    },
+    "items": [
+      {
+        "id": "i_broken",
+        "icon": "Wrench",
+        "badge": {
+          "ar": "خدمة",
+          "en": "Service"
+        },
+        "tone": "brand",
+        "title": {
+          "ar": "جهازي عطلان",
+          "en": "My device is broken"
+        },
+        "hint": {
+          "ar": "بنفحصه ونقولك السعر قبل الإصلاح",
+          "en": "We check it and tell you the price first"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "service-list"
+          }
+        }
+      },
+      {
+        "id": "i_files",
+        "icon": "HardDriveDownload",
+        "badge": {
+          "ar": "خدمة",
+          "en": "Service"
+        },
+        "tone": "brand",
+        "title": {
+          "ar": "ملفاتي ضاعت",
+          "en": "I lost my files"
+        },
+        "hint": {
+          "ar": "ملفات ممسوحة أو هارد مش بيتقري",
+          "en": "Deleted files or a drive that won't read"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "service-list"
+          }
+        }
+      },
+      {
+        "id": "i_laptop",
+        "icon": "Laptop",
+        "badge": {
+          "ar": "متجر",
+          "en": "Shop"
+        },
+        "tone": "green",
+        "title": {
+          "ar": "عايز لابتوب جديد",
+          "en": "I want a new laptop"
+        },
+        "hint": {
+          "ar": "لابتوبات بسعر واضح",
+          "en": "Laptops at clear prices"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          }
+        }
+      },
+      {
+        "id": "i_faster",
+        "icon": "MemoryStick",
+        "badge": {
+          "ar": "قطعة + تركيب",
+          "en": "Part + fitting"
+        },
+        "tone": "amber",
+        "title": {
+          "ar": "ترقية رامات أو هارد",
+          "en": "Upgrade RAM or a drive"
+        },
+        "hint": {
+          "ar": "القطعة من المتجر، وتركيبها عندنا",
+          "en": "The part from the shop, fitted by us"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          }
+        },
+        "extra": [
+          {
+            "id": "i_parts",
+            "link": {
+              "label": {
+                "ar": "القطع",
+                "en": "Parts"
+              },
+              "to": {
+                "kind": "template",
+                "template": "shop"
+              },
+              "style": "link"
+            }
+          },
+          {
+            "id": "i_fitit",
+            "link": {
+              "label": {
+                "ar": "التركيب",
+                "en": "Fitting"
+              },
+              "to": {
+                "kind": "template",
+                "template": "service-list"
+              },
+              "style": "link"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "columns": 4,
+    "surface": "default",
+    "spacing": "l"
+  }
+}

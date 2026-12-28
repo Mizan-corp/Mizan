@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.framework.events import notify
+from app.activities.general.modules.contacts import settlements
 from app.activities.general.modules.contacts.models.customer_payment import CustomerPayment
 from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.sales.models.sale import Sale
@@ -32,22 +33,6 @@ async def default_credit_limit(db: AsyncSession) -> Decimal | None:
         return None
     return limit if limit is not None and Decimal("0") < limit < Decimal("1e12") else None
 
-# What a credit sale put on the customer's account (its credit payment lines; a sale from before
-# those lines existed: its whole net), what its returns took off it, and what receipts paid on it.
-INVOICE_DUE = """
-    SELECT COALESCE(cr.amount, CASE WHEN cr.n = 0 AND COALESCE(s.is_credit, false)
-                                    THEN COALESCE(it.lines, 0) - COALESCE(s.discount_amount, 0) ELSE 0 END) AS credit,
-           COALESCE((SELECT SUM(rp.amount) FROM sale_payments rp JOIN sales r ON r.id = rp.sale_id
-                     WHERE r.return_of = s.id AND r.status = 'returned' AND rp.method = 'credit'), 0) AS returned,
-           COALESCE((SELECT SUM(cp.amount) FROM customer_payments cp WHERE cp.sale_id = s.id), 0) AS paid
-    FROM sales s
-    LEFT JOIN LATERAL (SELECT SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS amount, COUNT(*) AS n
-                       FROM sale_payments sp WHERE sp.sale_id = s.id) cr ON true
-    LEFT JOIN LATERAL (SELECT SUM(si.qty * si.unit_price - si.discount) AS lines FROM sale_items si
-                       WHERE si.sale_id = s.id) it ON true
-    WHERE s.id = :id
-"""
-
 
 async def _payable_invoice(db: AsyncSession, customer_id: uuid.UUID, sale_id: uuid.UUID, amount: Decimal) -> Sale:
     """The invoice a receipt pays: a confirmed credit sale of this customer (not cancelled, not a
@@ -61,10 +46,9 @@ async def _payable_invoice(db: AsyncSession, customer_id: uuid.UUID, sale_id: uu
         raise HTTPException(400, "الفاتورة لا تخص هذا العميل")
     if sale.return_of is not None or sale.status != SaleStatus.confirmed:
         raise HTTPException(409, "لا يُسدَّد إلا على فاتورة مؤكدة (ليست ملغاة ولا مرتجعة)")
-    row = (await db.execute(text(INVOICE_DUE), {"id": sale_id})).one()
-    if Decimal(row.credit) <= 0:
+    if not sale.is_credit:
         raise HTTPException(409, "الفاتورة ليست آجلة: لا يوجد عليها مبلغ مستحق للعميل")
-    due = Decimal(row.credit) - Decimal(row.returned) - Decimal(row.paid)
+    due = (sale.net_total or 0) - (sale.returns_total or 0) - (sale.paid_amount or 0)
     if amount > due:
         raise HTTPException(409, f"المبلغ أكبر من المتبقي على الفاتورة ({max(due, Decimal('0'))} ج.م)")
     return sale
@@ -73,8 +57,8 @@ async def _payable_invoice(db: AsyncSession, customer_id: uuid.UUID, sale_id: uu
 async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Decimal, user, *,
                           sale_id: uuid.UUID | None = None, note: str | None = None, method: str | None = None,
                           safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> CustomerPayment:
-    """Money received from a customer: lowers their balance, credits the invoice if one is given,
-    and goes where the payment says (ADR-014 D4): into the chosen safe or wallet, or, for cash with
+    """Money received from a customer: lowers their balance, settles the invoice given, else their
+    oldest debts (settlements.py), and goes where the payment says (ADR-014 D4): into the chosen safe or wallet, or, for cash with
     no source chosen, into the receiving cashier's open drawer. Without either it is refused."""
     from app.activities.general.modules.finance.services import payments
 
@@ -109,10 +93,6 @@ async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Deci
                               method=method, safe_id=safe_id, wallet_id=wallet_id, shift_id=shift.id if shift else None)
     db.add(payment)
     customer.balance = (customer.balance or 0) - amount
-    if sale_id:
-        await db.execute(text(
-            "UPDATE sales SET paid_amount = COALESCE(paid_amount, 0) + :amt, last_paid_at = NOW() WHERE id = :sid"
-        ), {"amt": amount, "sid": sale_id})
     await db.flush()  # the payment has its id before the audit entry and the money movement refer to it
     await audit_log(db, "customer_payment", "create", user.id, user.full_name, payment.id,
                     {"customer_id": str(customer_id), "amount": float(amount), "sale_id": str(sale_id) if sale_id else None,
@@ -177,7 +157,7 @@ ALREADY_REVERSED = "هذه الدفعة عُكست من قبل"
 
 async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, user) -> CustomerPayment:
     """Undo a receipt taken into a safe or wallet: the money goes back out of it, the customer owes
-    the amount again (and the invoice, if it paid one), and the ledger entry is reversed. Recorded as
+    the amount again (and so do the invoices it settled), and the ledger entry is reversed. Recorded as
     a reversal (a negative receipt pointing to the original), never by deleting or editing it. A
     receipt into a cashier's drawer is undone by cancelling its drawer movement (shift screen)."""
     from app.activities.general.modules.finance.services import payments
@@ -205,10 +185,6 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
     await payments.money_out(db, amount, safe_id=paid.safe_id, wallet_id=paid.wallet_id,
                              ref_type="customer_payment_reversal", ref_id=reversal.id, note=note, user_id=user.id)
     customer.balance = (customer.balance or 0) + amount
-    if paid.sale_id:
-        await db.execute(text(
-            "UPDATE sales SET paid_amount = GREATEST(COALESCE(paid_amount, 0) - :amt, 0) WHERE id = :sid"
-        ), {"amt": amount, "sid": paid.sale_id})
     await audit_log(db, "customer_payment", "reverse", user.id, user.full_name, paid.id,
                     {"customer_id": str(paid.customer_id), "amount": float(amount), "reversal_id": str(reversal.id),
                      "reason": reason}, f"عكس دفعة من {customer.name}")
@@ -218,7 +194,7 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
 
 async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_id: uuid.UUID) -> CustomerPayment | None:
     """Undo a receipt whose drawer movement is being cancelled (shift screen, pos): the customer
-    owes the amount again, and so does the invoice it paid (its paid_amount and what is due on it),
+    owes the amount again, and so do the invoices it settled,
     recorded as a reversal pointing to the receipt. The drawer's own cancel reverses the cash (or
     wallet) side and the ledger entry. None for a row that isn't a receipt; a receipt already
     reversed is a 409."""
@@ -235,11 +211,7 @@ async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_i
                                method=paid.method, wallet_id=paid.wallet_id, shift_id=paid.shift_id, reverses_id=paid.id)
     db.add(reversal)
     customer.balance = (customer.balance or 0) + amount
-    if paid.sale_id:
-        await db.execute(text(
-            "UPDATE sales SET paid_amount = GREATEST(COALESCE(paid_amount, 0) - :amt, 0) WHERE id = :sid"
-        ), {"amt": amount, "sid": paid.sale_id})
-    await db.flush()
+    await settlements.settle(db, paid.customer_id)
     return reversal
 
 
@@ -285,7 +257,8 @@ async def _customer(db: AsyncSession, customer_id: uuid.UUID) -> Customer:
 
 
 async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_size: int, newest_first: bool = False) -> dict:
-    """One page of the statement, with the balance after each line (over the whole statement)."""
+    """One page of the statement, with the balance after each line (over the whole statement), what is
+    still owed on each invoice, and what each payment settled."""
     await _customer(db, customer_id)
     total = (await db.execute(text(STATEMENT + "SELECT COUNT(*) FROM lines"),
                               {"tid": bound_tenant_id(), "cid": customer_id})).scalar_one()
@@ -299,7 +272,14 @@ async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_si
               "amount": float(r["amount"]), "debit": float(r["signed"]) if r["signed"] > 0 else 0.0,
               "credit": float(-r["signed"]) if r["signed"] < 0 else 0.0, "balance": float(r["balance"]),
               "document_total": float(r["document_total"]) if r["document_total"] is not None else None,
-              "can_reverse": bool(r["can_reverse"])} for r in rows]
+              "can_reverse": bool(r["can_reverse"]), "remaining": None} for r in rows]
+    owed = await settlements.owed_on(db, [r["id"] for r in rows if r["type"] == "invoice"])
+    paid = await settlements.of_payments(db, [r["id"] for r in rows if r["type"] == "payment"])
+    for item, r in zip(items, rows, strict=True):
+        if r["type"] == "invoice":
+            item["remaining"] = owed[r["id"]]
+        elif r["type"] == "payment":
+            item.update(paid[r["id"]])
     return {"items": items, "total": total, "page": page, "page_size": page_size,
             "pages": max(1, (total + page_size - 1) // page_size)}
 

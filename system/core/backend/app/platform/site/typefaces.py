@@ -55,6 +55,11 @@ def stack(arabic: str, latin: str) -> str:
     return ",".join([*(f"'{n}'" for n in names), "system-ui", "sans-serif"])
 
 
+def for_script(script: str) -> tuple[str, ...]:
+    """The faces with letters for `arabic` or `latin`, the ones an owner can pick there."""
+    return tuple(name for name, face in TYPEFACES.items() if script in face.scripts)
+
+
 def css(arabic: str, latin: str) -> str:
     """The @font-face rules of the two families, one per file."""
     return "".join(

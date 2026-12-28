@@ -61,12 +61,36 @@
 .mz-hero-cards:not(.mz-hero-cards--3) .mz-path--photo .mz-path-body{max-inline-size:62%}
 }
 /* the photo across the page */
-.mz-hero-stage{display:flex;align-items:flex-end;min-block-size:min(34rem,72svh)}
+.mz-hero-stage{--mz-hero-pad:clamp(2rem,1.2rem + 4vw,4rem);display:flex;align-items:flex-end;min-block-size:min(34rem,72svh)}
 .mz-hero-stage--screen{min-block-size:calc(100svh - var(--mz-header-h,0px))}
 .mz-hero-photo{position:absolute;inset:0;z-index:-1}
 .mz-hero-photo img{inline-size:100%;block-size:100%;object-fit:cover}
-.mz-hero-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,color-mix(in srgb,var(--mz-bg) 94%,transparent),color-mix(in srgb,var(--mz-bg) 62%,transparent) 55%,color-mix(in srgb,var(--mz-bg) 12%,transparent))}
-.mz-hero--banner{display:grid;gap:.75rem;justify-items:start;padding-block:clamp(2rem,1.2rem + 4vw,4rem)}
+.mz-hero-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,color-mix(in srgb,var(--mz-bg) 32%,transparent),color-mix(in srgb,var(--mz-bg) 8%,transparent))}
+.mz-hero-over{flex:1;min-inline-size:0}
+/* the words bring their own cover: as tall as they are, thinning out above them and, on a computer, past their end, so the
+   photo stays a photo everywhere else */
+.mz-over-photo>.mz-hero-over{--mz-fade:clamp(4rem,10vw,9rem);position:relative}
+.mz-over-photo>.mz-hero-over::before{content:"";position:absolute;z-index:-1;inset:calc(var(--mz-hero-pad) - var(--mz-fade)) 0 0;background:linear-gradient(to top,color-mix(in srgb,var(--mz-bg) 92%,transparent),color-mix(in srgb,var(--mz-bg) var(--mz-photo-cover),transparent) calc(100% - var(--mz-fade)),color-mix(in srgb,var(--mz-bg) calc(var(--mz-photo-cover)*.55),transparent) calc(100% - var(--mz-fade)*.6),color-mix(in srgb,var(--mz-bg) calc(var(--mz-photo-cover)*.18),transparent) calc(100% - var(--mz-fade)*.25),transparent)}
+.mz-over-photo .mz-hero-title .mz-accent{color:var(--mz-accent-large)}
+@media (min-width:1024px){
+.mz-over-photo>.mz-hero-over{--mz-words:44rem;--mz-words-end:calc(max(0px,(100% - var(--mz-wrap))/2) + var(--mz-gutter) + var(--mz-words))}
+.mz-over-photo>.mz-hero-over>.mz-hero{grid-template-columns:minmax(0,var(--mz-words))}
+.mz-over-photo>.mz-hero-over::before{--mz-out:min(100% - var(--mz-words-end),48rem);mask-image:linear-gradient(to right,#000 var(--mz-words-end),rgb(0 0 0/.74) calc(var(--mz-words-end) + var(--mz-out)*.25),rgb(0 0 0/.4) calc(var(--mz-words-end) + var(--mz-out)*.52),rgb(0 0 0/.12) calc(var(--mz-words-end) + var(--mz-out)*.8),transparent calc(var(--mz-words-end) + var(--mz-out)))}
+[dir=rtl] .mz-over-photo>.mz-hero-over::before{mask-image:linear-gradient(to left,#000 var(--mz-words-end),rgb(0 0 0/.74) calc(var(--mz-words-end) + var(--mz-out)*.25),rgb(0 0 0/.4) calc(var(--mz-words-end) + var(--mz-out)*.52),rgb(0 0 0/.12) calc(var(--mz-words-end) + var(--mz-out)*.8),transparent calc(var(--mz-words-end) + var(--mz-out)))}
+}
+/* a light surface: the photo above the words, and beside them on a computer, with a straight edge */
+.mz-hero-stage--beside{flex-direction:column;align-items:stretch}
+.mz-hero-stage--beside>.mz-hero-photo{position:relative;inset:auto;flex:1 0 13rem;overflow:clip}
+.mz-hero-stage--beside>.mz-hero-photo img{position:absolute;inset:0}
+.mz-hero-stage--beside>.mz-hero-photo::after{content:none}
+.mz-hero-stage--beside>.mz-hero-over{flex:none}
+@media (min-width:1024px){
+.mz-hero-stage--beside{--mz-words:min(44rem,47vw);flex-direction:row;align-items:center}
+.mz-hero-stage--beside>.mz-hero-photo{position:absolute;inset-block:0;inset-inline:calc(max(0px,(100% - var(--mz-wrap))/2) + var(--mz-gutter) + var(--mz-words) + 3rem) 0}
+.mz-hero-stage--beside>.mz-hero-over{flex:1}
+.mz-hero-stage--beside>.mz-hero-over>.mz-hero{grid-template-columns:minmax(0,var(--mz-words))}
+}
+.mz-hero--banner{display:grid;gap:.75rem;justify-items:start;padding-block:var(--mz-hero-pad)}
 :is(.mz-hero--banner,.mz-hero--split) .mz-hero-title{max-inline-size:16em;font-size:var(--mz-text-h1)}
 :is(.mz-hero--banner,.mz-hero--split) .mz-hero-lead{font-size:var(--mz-text-lead)}
 .mz-hero--banner .mz-actions{margin-block-start:.75rem}
@@ -81,7 +105,7 @@
 .mz-go{color:var(--mz-accent)}
 .mz-go .mz-i{display:block;scale:-1 1}
 [dir=rtl] .mz-go .mz-i{scale:1 1}
-.mz-hero-side{overflow:hidden;border-radius:var(--mz-radius-tile);aspect-ratio:4/3}
+.mz-hero-side{overflow:clip;border-radius:var(--mz-radius-tile);aspect-ratio:4/3}
 .mz-hero-side img{inline-size:100%;block-size:100%;object-fit:cover}
 @media (min-width:1024px){
 .mz-hero--split:not(.mz-hero--alone){grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:3.5rem;align-items:center}

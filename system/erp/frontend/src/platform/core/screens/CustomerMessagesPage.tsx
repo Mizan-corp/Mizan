@@ -42,7 +42,7 @@ function Waiting({ item, onOpened, onDrop }: {
       <CustomerMessages lang={lang} onLang={setLang} langLabel={t("لغة الرسالة")} hint={false} onOpened={(_, inLang) => onOpened(inLang)}
         messages={{ whatsapp: item.whatsapp, suggested: item.message,
           items: [{ id: item.message, name: item.name, name_en: item.name_en, text: item.text, text_en: item.text_en }] }}>
-        <Button type="button" variant="ghost" className="pointer-coarse:h-11" disabled={state === "busy"} onClick={drop}>{t("مش هبعتها")}</Button>
+        <Button type="button" variant="ghost" disabled={state === "busy"} onClick={drop}>{t("مش هبعتها")}</Button>
       </CustomerMessages>
       {state === "failed" && <p role="alert" className="m-0 text-sm text-destructive-ink">{t("مقدرناش نشيل الرسالة. جرّب تاني.")}</p>}
     </li>

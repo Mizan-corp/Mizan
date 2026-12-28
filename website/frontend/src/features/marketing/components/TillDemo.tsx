@@ -10,35 +10,41 @@ import {
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { sound } from "@/lib/sound";
+import { useTranslation } from "@/i18n";
 
-export interface CartItem {
+interface DemoItem {
   id: string;
-  name: string;
+  name: { ar: string; en: string };
   barcode: string;
-  unit: string;
-  qty: number;
   unitPrice: number;
 }
+type CartItem = DemoItem & { qty: number };
 
-const CATALOG_ITEMS: Omit<CartItem, "qty">[] = [
-  { id: "item-1", name: "ماسورة PVC الشريف 3 بوصة (4 بار)", barcode: "622104019201", unit: "قطعة", unitPrice: 420 },
-  { id: "item-2", name: "خلاط مياه حوض نحاس تركي ثقيل", barcode: "622104019202", unit: "قطعة", unitPrice: 1250 },
-  { id: "item-3", name: "لفة سلك سويدي معزول 2.5 مم (100 م)", barcode: "622104019203", unit: "لفة", unitPrice: 980 },
-  { id: "item-4", name: "شيكارة أسمنت بورتلاندي 50 كجم", barcode: "622104019204", unit: "شيكارة", unitPrice: 195 },
-  { id: "item-5", name: "محبس دفن إيطالي 3/4 بوصة أصلي", barcode: "622104019205", unit: "قطعة", unitPrice: 340 },
+/** A made-up computer shop's products and prices: the section says so. */
+const CATALOG_ITEMS: DemoItem[] = [
+  { id: "item-1", name: { ar: "ماوس لاسلكي", en: "Wireless mouse" }, barcode: "2000000000023", unitPrice: 450 },
+  { id: "item-2", name: { ar: "هارد SSD بسعة 480 جيجا", en: "480 GB SSD" }, barcode: "2000000000119", unitPrice: 1450 },
+  { id: "item-3", name: { ar: "كابل HDMI بطول 2 متر", en: "HDMI cable, 2 m" }, barcode: "2000000000049", unitPrice: 280 },
+  { id: "item-4", name: { ar: "فلاشة 64 جيجا", en: "64 GB USB drive" }, barcode: "2000000000126", unitPrice: 260 },
+  { id: "item-5", name: { ar: "شاحن لابتوب 65 وات", en: "65 W laptop charger" }, barcode: "2000000000010", unitPrice: 1900 },
 ];
 
 const INITIAL_CART: CartItem[] = [
-  { id: "item-1", name: "ماسورة PVC الشريف 3 بوصة (4 بار)", barcode: "622104019201", unit: "قطعة", qty: 2, unitPrice: 420 },
-  { id: "item-2", name: "خلاط مياه حوض نحاس تركي ثقيل", barcode: "622104019202", unit: "قطعة", qty: 1, unitPrice: 1250 },
-  { id: "item-3", name: "لفة سلك سويدي معزول 2.5 مم (100 م)", barcode: "622104019203", unit: "لفة", qty: 1, unitPrice: 980 },
+  { ...CATALOG_ITEMS[0], qty: 2 },
+  { ...CATALOG_ITEMS[1], qty: 1 },
+  { ...CATALOG_ITEMS[2], qty: 1 },
 ];
 
 interface PosDemoProps {
   compact?: boolean;
 }
 
-export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
+export function TillDemo({ compact = false }: PosDemoProps) {
+  const { locale } = useTranslation();
+  const isAr = locale === "ar";
+  const lang = isAr ? "ar" : "en";
+  const currency = isAr ? "ج.م" : "EGP";
+
   const [cart, setCart] = useState<CartItem[]>(INITIAL_CART);
   const [invoiceSeq, setInvoiceSeq] = useState<number>(1048);
   const [isFrozen, setIsFrozen] = useState<boolean>(false);
@@ -46,16 +52,12 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
   const [nextScanIndex, setNextScanIndex] = useState<number>(3); // starts pointing to item-4
   const [mobileTab, setMobileTab] = useState<"cart" | "receipt">("cart");
 
-  // Math: 14% Egyptian VAT
-  const subtotal = cart.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
-  const vat = Math.round(subtotal * 14) / 100;
-  const total = subtotal + vat;
+  const total = cart.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
 
-  // Format numbers to Egyptian Latin format with .num
   const fmt = (n: number) =>
     n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  // 1. Simulate Barcode Scan
+  // Simulate Barcode Scan
   const handleScanBarcode = () => {
     if (isFrozen) return;
 
@@ -77,7 +79,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
     } catch {}
   };
 
-  // 2. Adjust item quantity
+  // Adjust item quantity
   const handleUpdateQty = (id: string, delta: number) => {
     if (isFrozen) return;
     setCart((prev) =>
@@ -87,7 +89,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
     );
   };
 
-  // 3. Issue and Print Invoice
+  // Issue and Print Invoice
   const handleIssueInvoice = () => {
     if (isFrozen) return;
     setIsFrozen(true);
@@ -100,7 +102,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
     } catch {}
   };
 
-  // 4. Reset Demo
+  // Reset Demo
   const handleReset = () => {
     setCart(INITIAL_CART);
     setIsFrozen(false);
@@ -116,10 +118,10 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="font-mono text-xs border-border bg-background">
             <span className="flex h-1.5 w-1.5 rounded-full bg-success ms-1 inline-block" />
-            وردية مفتوحة · درج #1
+            {isAr ? "وردية مفتوحة" : "Shift open"}
           </Badge>
           <span className="text-xs text-muted-foreground font-mono">
-            فاتورة: <span className="num font-bold">INV-{invoiceSeq}</span>
+            {isAr ? "فاتورة:" : "Invoice:"} <span className="num font-bold">INV-{invoiceSeq}</span>
           </span>
         </div>
 
@@ -133,7 +135,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
             className="text-xs h-8 px-2.5 gap-1 border-border"
           >
             <Barcode className="h-3.5 w-3.5 text-primary" />
-            <span>مسح باركود</span>
+            <span>{isAr ? "مسح باركود" : "Scan a barcode"}</span>
           </Button>
 
           <Button
@@ -143,7 +145,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
             className="text-xs h-8 px-3 bg-primary text-primary-foreground hover:bg-primary/90 font-medium gap-1"
           >
             <Printer className="h-3.5 w-3.5" />
-            <span>إصدار الفاتورة</span>
+            <span>{isAr ? "إصدار الفاتورة" : "Issue the invoice"}</span>
           </Button>
 
           <Button
@@ -151,7 +153,8 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
             variant="ghost"
             onClick={handleReset}
             className="text-xs h-8 px-2 text-muted-foreground hover:text-foreground"
-            title="إعادة تعيين المحاكاة"
+            title={isAr ? "ابدأ من جديد" : "Start again"}
+            aria-label={isAr ? "ابدأ من جديد" : "Start again"}
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
@@ -168,7 +171,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
             mobileTab === "cart" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground"
           }`}
         >
-          شاشة الكاشير ({cart.length} أصناف)
+          {isAr ? `الكاشير (${cart.length} أصناف)` : `Till (${cart.length} items)`}
         </button>
         <button
           role="tab"
@@ -178,7 +181,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
             mobileTab === "receipt" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground"
           }`}
         >
-          الإيصال {isPrinted && <Check className="inline h-3.5 w-3.5 ms-1 text-success" />}
+          {isAr ? "الإيصال" : "Receipt"} {isPrinted && <Check className="inline h-3.5 w-3.5 ms-1 text-success" />}
         </button>
       </div>
 
@@ -187,8 +190,8 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
         {/* Left: Cart Table / Item List */}
         <div className={`${mobileTab === "cart" ? "block" : "hidden"} lg:block ${compact ? "p-4 space-y-3" : "lg:col-span-7 p-4 sm:p-5 space-y-3"}`}>
           <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground border-b border-border pb-2">
-            <span>الصنف وبيان البضاعة</span>
-            <span>الكمية والسعر</span>
+            <span>{isAr ? "الصنف" : "Item"}</span>
+            <span>{isAr ? "الكمية والسعر" : "Quantity and price"}</span>
           </div>
 
           <div className="space-y-2 max-h-[320px] overflow-y-auto pe-1">
@@ -198,9 +201,9 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
                 className="flex items-center justify-between gap-3 rounded-md border border-border/80 bg-background p-2.5 text-xs transition-colors"
               >
                 <div className="flex flex-col min-w-0">
-                  <span className="font-semibold text-foreground truncate">{item.name}</span>
+                  <span className="font-semibold text-foreground truncate">{item.name[lang]}</span>
                   <span className="text-muted-foreground font-mono text-xs">
-                    كود: <span className="num">{item.barcode}</span> · {item.unit}
+                    <span className="num">{item.barcode}</span>
                   </span>
                 </div>
 
@@ -210,7 +213,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
                       <button
                         onClick={() => handleUpdateQty(item.id, -1)}
                         className="p-1 hover:text-foreground text-muted-foreground transition-colors"
-                        aria-label="إنقاص الكمية"
+                        aria-label={isAr ? "إنقاص الكمية" : "One less"}
                       >
                         <Minus className="h-3 w-3" />
                       </button>
@@ -220,7 +223,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
                       <button
                         onClick={() => handleUpdateQty(item.id, 1)}
                         className="p-1 hover:text-foreground text-muted-foreground transition-colors"
-                        aria-label="زيادة الكمية"
+                        aria-label={isAr ? "زيادة الكمية" : "One more"}
                       >
                         <Plus className="h-3 w-3" />
                       </button>
@@ -229,7 +232,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
 
                   {compact && (
                     <span className="text-xs text-muted-foreground">
-                      الكمية: <span className="num font-bold font-mono">{item.qty}</span>
+                      {isAr ? "الكمية:" : "Qty:"} <span className="num font-bold font-mono">{item.qty}</span>
                     </span>
                   )}
 
@@ -237,7 +240,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
                     <div className="num font-bold text-foreground">
                       {fmt(item.qty * item.unitPrice)}
                     </div>
-                    <div className="text-muted-foreground text-xs">ج.م</div>
+                    <div className="text-muted-foreground text-xs">{currency}</div>
                   </div>
                 </div>
               </div>
@@ -246,22 +249,10 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
 
           {/* Cart Live Totals */}
           <div className="border-t border-border pt-3 space-y-1.5 text-xs">
-            <div className="flex justify-between text-muted-foreground">
-              <span>المجموع الفرعي (قبل الضريبة):</span>
-              <span>
-                <span className="num font-semibold text-foreground">{fmt(subtotal)}</span> ج.م
-              </span>
-            </div>
-            <div className="flex justify-between text-muted-foreground">
-              <span>ضريبة القيمة المضافة (14% VAT):</span>
-              <span>
-                <span className="num font-semibold text-foreground">{fmt(vat)}</span> ج.م
-              </span>
-            </div>
-            <div className="flex justify-between items-baseline pt-2 border-t border-border/80 font-bold text-sm">
-              <span className="text-foreground">الإجمالي المستحق:</span>
+            <div className="flex justify-between items-baseline font-bold text-sm">
+              <span className="text-foreground">{isAr ? "الإجمالي:" : "Total:"}</span>
               <span className="text-primary font-mono text-base">
-                <span className="num font-bold">{fmt(total)}</span> <span className="text-xs">ج.م</span>
+                <span className="num font-bold">{fmt(total)}</span> <span className="text-xs">{currency}</span>
               </span>
             </div>
           </div>
@@ -271,15 +262,15 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
         <div className={`${mobileTab === "receipt" ? "block" : "hidden"} lg:block ${compact ? "p-4 bg-muted/20" : "lg:col-span-5 p-4 sm:p-5 bg-muted/20 space-y-3"}`}>
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-muted-foreground">
-              معاينة الإيصال
+              {isAr ? "الإيصال" : "Receipt"}
             </span>
             {isPrinted ? (
               <Badge variant="outline" className="border-success/40 text-success bg-success/10 text-xs">
-                <Check className="h-3 w-3 ms-1 inline" /> تم إصدار الفاتورة
+                <Check className="h-3 w-3 ms-1 inline" /> {isAr ? "صدرت الفاتورة" : "Invoice issued"}
               </Badge>
             ) : (
               <Badge variant="outline" className="text-muted-foreground text-xs">
-                جاهز للطباعة
+                {isAr ? "لم تصدر بعد" : "Not issued yet"}
               </Badge>
             )}
           </div>
@@ -288,16 +279,10 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
           <div className="receipt-paper rounded-md p-4 text-xs font-mono space-y-2.5">
             <div className="text-center space-y-0.5 border-b border-dashed border-border pb-2.5">
               <div className="font-bold text-foreground text-sm">
-                مؤسسة الأهرام لتجارة مواد البناء
+                {isAr ? "محل تجريبي" : "Sample shop"}
               </div>
               <div className="text-muted-foreground text-xs">
-                سجل تجاري: <span className="num">109823</span> · بطاقة ضريبية: <span className="num">491-820-911</span>
-              </div>
-              <div className="text-muted-foreground text-xs">
-                فاتورة ضريبية مبسطة: <span className="num font-bold text-foreground">INV-{invoiceSeq}</span>
-              </div>
-              <div className="text-muted-foreground text-xs">
-                التاريخ: <span className="num">2026-11-04 09:30:15</span>
+                {isAr ? "إيصال رقم:" : "Receipt no.:"} <span className="num font-bold text-foreground">INV-{invoiceSeq}</span>
               </div>
             </div>
 
@@ -306,7 +291,7 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
               {cart.map((line) => (
                 <div key={line.id} className="flex justify-between items-baseline gap-2">
                   <div className="truncate text-foreground max-w-[140px]">
-                    {line.name}
+                    {line.name[lang]}
                   </div>
                   <div className="text-end shrink-0 text-muted-foreground">
                     <span className="num">{line.qty}</span> × <span className="num">{fmt(line.unitPrice)}</span> ={" "}
@@ -318,28 +303,16 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
 
             {/* Receipt Math */}
             <div className="border-t border-dashed border-border pt-2 space-y-1 text-xs">
-              <div className="flex justify-between text-muted-foreground">
-                <span>الوعاء الخاضع:</span>
+              <div className="flex justify-between font-bold text-sm text-foreground">
+                <span>{isAr ? "الإجمالي:" : "Total:"}</span>
                 <span>
-                  <span className="num">{fmt(subtotal)}</span> ج.م
-                </span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>ضريبة القيمة المضافة 14%:</span>
-                <span>
-                  <span className="num">{fmt(vat)}</span> ج.م
-                </span>
-              </div>
-              <div className="flex justify-between font-bold text-sm text-foreground pt-1 border-t border-border">
-                <span>الصافي المطلوب:</span>
-                <span>
-                  <span className="num">{fmt(total)}</span> ج.م
+                  <span className="num">{fmt(total)}</span> {currency}
                 </span>
               </div>
             </div>
 
             <div className="text-center pt-2 text-muted-foreground text-xs border-t border-dashed border-border">
-              عرض تجريبي للكاشير
+              {isAr ? "نموذج للتجربة" : "A demo, not a real receipt"}
             </div>
           </div>
         </div>

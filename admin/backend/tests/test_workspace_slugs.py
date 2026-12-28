@@ -71,8 +71,18 @@ async def test_creating_or_renaming_a_workspace_to_a_shop_host_is_refused(shop_h
             r = await c.patch(f"/admoon/tenants/{tenant_id}", headers=h, json={"slug": f"other{tag}-c"})
             assert r.status_code == 422, r.text
             assert r.json()["detail"] == SITE_HOST_EN
+            async with AsyncSessionLocal() as db:
+                await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+                await db.execute(text("INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled)"
+                                      " VALUES (:t, :h, :s, 'home', true)"),
+                                 {"t": tenant_id, "h": f"{slug}-c.allmizan.live", "s": slug})
+                await db.commit()
             r = await c.patch(f"/admoon/tenants/{tenant_id}", headers=h, json={"slug": f"other{tag}-cc"})
             assert r.status_code == 200, r.text
+            async with AsyncSessionLocal() as db:  # its site went along
+                await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+                assert await db.scalar(text("SELECT host FROM site_activation WHERE tenant_id = :t"),
+                                       {"t": tenant_id}) == f"other{tag}-cc-c.allmizan.live"
     finally:
         await _forget(tag, login)
 

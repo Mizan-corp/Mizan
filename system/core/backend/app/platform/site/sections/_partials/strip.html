@@ -1,0 +1,6 @@
+{#- The arrows of a list that scrolls sideways (`.mz-strip`, runtime `carousel`): it is swiped where there is no mouse, and
+    they show only while there is more to see. The strip holds a `data-mz-track` list and these. -#}
+{% macro strip_arrows() -%}
+<button class="mz-strip-go mz-strip-go--back mz-js" type="button" data-mz-go="-1" aria-label="{{ ui("previous") }}" disabled>{{ icon("chevron") }}</button>
+<button class="mz-strip-go mz-js" type="button" data-mz-go="1" aria-label="{{ ui("next") }}" disabled>{{ icon("chevron") }}</button>
+{%- endmacro %}

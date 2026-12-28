@@ -40,6 +40,8 @@ interface Category { id: string; name: string; type: string; is_active?: boolean
 interface WalletRow { id: string; name: string }
 
 const HISTORY_PAGE = 20;
+/** Money in that is income under no category the shop made: the server names one. */
+const INCOME = "income";
 
 export default function ShiftsPage() {
   const qc = useQueryClient();
@@ -110,7 +112,7 @@ export default function ShiftsPage() {
   });
 
   const refresh = () => {
-    for (const key of ["shift", "shifts", "shift-txs", "shift-summary"]) qc.invalidateQueries({ queryKey: [key] });
+    for (const key of ["shift", "shifts", "shift-txs", "shift-summary", "financial-categories"]) qc.invalidateQueries({ queryKey: [key] });
   };
   const openShift = useMutation({
     mutationFn: () => api.post("/shifts/open", { warehouse_id: wid, initial_amount: openAmount || "0" }),
@@ -124,11 +126,12 @@ export default function ShiftsPage() {
         note: tx.note.trim() || null,
         payment_method: tx.method,
         wallet_id: tx.method === "wallet" ? tx.wallet_id || null : null,
-        category_id: tx.type === "expense" && tx.category_id ? tx.category_id : null,
+        category_id: tx.type !== "withdrawal" && tx.category_id && tx.category_id !== INCOME ? tx.category_id : null,
+        ...(tx.type === "deposit" && tx.category_id === INCOME && { income: true }),
       }),
     onSuccess: () => {
       toast("success", t("سُجِّلت الحركة"));
-      setTx((v) => ({ ...v, amount: "", note: "" }));
+      setTx((v) => ({ ...v, amount: "", note: "", category_id: v.type === "deposit" ? "" : v.category_id }));
       refresh();
     },
   });
@@ -139,7 +142,11 @@ export default function ShiftsPage() {
   });
 
   const expenseCats = (categories.data ?? []).filter((c) => c.type === "expense" && c.is_active !== false);
-  const catName = (id: string | null) => (id ? categories.data?.find((c) => c.id === id)?.name : undefined);
+  const incomeCats = (categories.data ?? []).filter((c) => c.type === "income" && c.is_active !== false);
+  const catName = (id: string | null) => {
+    const name = id ? categories.data?.find((c) => c.id === id)?.name : undefined;
+    return name && t(name);
+  };
   const txReady = Number(tx.amount) > 0 && (tx.method !== "wallet" || !!tx.wallet_id);
   const expected = summary.data?.expected_balance;
 
@@ -238,7 +245,7 @@ export default function ShiftsPage() {
             >
               <div>
                 <label htmlFor="tx-type" className="mb-1 block text-xs text-muted-foreground">{t("النوع")}</label>
-                <Select id="tx-type" value={tx.type} onChange={(e) => setTx({ ...tx, type: e.target.value })}>
+                <Select id="tx-type" value={tx.type} onChange={(e) => setTx({ ...tx, type: e.target.value, category_id: "" })}>
                   {MANUAL_TYPES.map((type) => <option key={type} value={type}>{t(TX_LABEL[type])}</option>)}
                 </Select>
               </div>
@@ -248,7 +255,7 @@ export default function ShiftsPage() {
                        onChange={(e) => setTx({ ...tx, amount: e.target.value })} />
               </div>
               <div>
-                <label htmlFor="tx-method" className="mb-1 block text-xs text-muted-foreground">{t("من")}</label>
+                <label htmlFor="tx-method" className="mb-1 block text-xs text-muted-foreground">{t(tx.type === "deposit" ? "إلى" : "من")}</label>
                 <Select id="tx-method" value={tx.method} onChange={(e) => setTx({ ...tx, method: e.target.value })}>
                   <option value="cash">{t("الدرج (نقدي)")}</option>
                   <option value="wallet">{t("محفظة")}</option>
@@ -273,6 +280,16 @@ export default function ShiftsPage() {
                   </Select>
                 </div>
               )}
+              {tx.type === "deposit" && (
+                <div className="col-span-2">
+                  <label htmlFor="tx-source" className="mb-1 block text-xs text-muted-foreground">{t("الفلوس دي")}</label>
+                  <Select id="tx-source" value={tx.category_id} onChange={(e) => setTx({ ...tx, category_id: e.target.value })}>
+                    <option value="">{t("فلوس المحل: فكة، أو من المالك")}</option>
+                    {incomeCats.map((c) => <option key={c.id} value={c.id}>{t(c.name)}</option>)}
+                    {!incomeCats.some((c) => c.name === "إيرادات أخرى") && <option value={INCOME}>{t("إيراد من غير البيع")}</option>}
+                  </Select>
+                </div>
+              )}
               <div className="col-span-2 lg:flex-1">
                 <label htmlFor="tx-note" className="mb-1 block text-xs text-muted-foreground">{t("البيان")}</label>
                 <Input id="tx-note" maxLength={1000} value={tx.note} onChange={(e) => setTx({ ...tx, note: e.target.value })} />
@@ -281,6 +298,9 @@ export default function ShiftsPage() {
                 {addTx.isPending ? <Spinner /> : t("إضافة")}
               </Button>
             </form>
+            {tx.type === "withdrawal" && (
+              <p className="mt-2 text-xs text-muted-foreground">{t("السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار «مصروف».")}</p>
+            )}
             {addTx.isError && <p className="mt-2 text-sm text-destructive-ink">{(addTx.error as Error).message}</p>}
           </div>}
 

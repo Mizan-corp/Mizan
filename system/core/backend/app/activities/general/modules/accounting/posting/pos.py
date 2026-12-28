@@ -2,9 +2,11 @@
 
 Drawer row added by hand (source 'drawer_tx', event 'confirm'); rows of a sale, a return or a
 customer receipt are posted with their document, not here:
-    deposit:            Dr drawer (or the wallet it went to) / Cr the category's income account,
-                        else other income
-    expense/withdrawal: Dr the category's expense account, else other expenses / Cr drawer (or wallet)
+    deposit:    Dr drawer (or the wallet it went to) / Cr the owner's current account
+    withdrawal: Dr the owner's current account / Cr drawer (or wallet)
+    expense:    Dr the category's expense account, else other expenses / Cr drawer (or wallet)
+A deposit or a withdrawal is the shop's own money moving, unless its category says it is income (or an
+expense): then the category's account, else other income (or other expenses).
 Drawer row cancelled: the reversing entry of the row's entry (or of the customer receipt it held).
 Revenue delivered to a safe (source 'drawer_tx', event 'revenue_delivery'):
     Dr the safe / Cr the drawer
@@ -43,7 +45,10 @@ async def on_drawer_transaction(db: AsyncSession, *, tx, shift, user_id=None, **
         money = await chart.money_account(db, tid, "wallet", _v(tx, "wallet_id"))
     else:
         money = await drawer_account(db, tid, shift.warehouse_id)
-    counter = await chart.category_account(db, tid, _v(tx, "category_id"), "income" if kind == "deposit" else "expense")
+    if kind == "expense" or _v(tx, "category_id"):
+        counter = await chart.category_account(db, tid, _v(tx, "category_id"), "income" if kind == "deposit" else "expense")
+    else:
+        counter = await role(db, tid, "owner_current")
     lines = [dr(money, amount), cr(counter, amount)] if kind == "deposit" else [dr(counter, amount), cr(money, amount)]
     label = {"deposit": "دواخل درج", "expense": "مصروف من الدرج", "withdrawal": "مسحوبات من الدرج"}[kind]
     note = _v(tx, "note")

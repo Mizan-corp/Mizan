@@ -98,8 +98,8 @@ export function softwareApplication(lang: Lang, site: string, plans: PlanSnapsho
     url: site + withLang("/", lang),
     description:
       lang === "ar"
-        ? "منصة لإدارة الأعمال: الحسابات والمخازن والمبيعات ونقاط البيع والموارد البشرية في نظام واحد."
-        : "A business management platform: accounting, inventory, sales, point of sale and HR in one system.",
+        ? "كاشير ومخزون وتذاكر صيانة وموقع للمحل بأصنافه وأسعاره، في نظام واحد."
+        : "A till, stock, repair tickets and a website with the shop's own products and prices, in one system.",
     inLanguage: ["ar", "en"],
     publisher: { "@id": ORG_ID },
     offers,

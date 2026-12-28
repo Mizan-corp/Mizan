@@ -158,6 +158,16 @@ async def _change_customer_balance(db, customer_id, delta: Decimal) -> None:
                      {"amt": delta, "cid": customer_id})
 
 
+async def _lock_account(db, customer_id=None, *, sale_id=None) -> None:
+    """The customer's row (that of the sale's customer, if it is on credit), before the sale's and its
+    stock's: a payment holds it while it settles his invoices (contacts/settlements.py), so any other
+    order could leave the two waiting for each other."""
+    if sale_id:
+        customer_id = await db.scalar(select(Sale.customer_id).where(Sale.id == sale_id, Sale.is_credit))
+    if customer_id:
+        await db.execute(text("SELECT 1 FROM customers WHERE id = :id FOR NO KEY UPDATE"), {"id": customer_id})
+
+
 async def _check_credit_limit(db, customer_id, amount: Decimal) -> None:
     c = (await db.execute(text("SELECT credit_limit, balance FROM customers WHERE id=:id FOR UPDATE"),
                           {"id": customer_id})).one_or_none()
@@ -381,6 +391,8 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
     """Convert a quotation to a confirmed sale — deducts stock and records where the money went:
     the user's own open shift in the quotation's branch, a safe (through the finance safes
     service), a payment wallet, or the customer's account."""
+    if destination == "credit":
+        await _lock_account(db, await db.scalar(select(Sale.customer_id).where(Sale.id == sale_id)))
     result = await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id).with_for_update())
     sale = result.scalar_one_or_none()
     if not sale:
@@ -523,6 +535,7 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
     the draft was saved in (it may be closed, or someone else's)."""
     from app.core.exceptions import NotFoundError
     from app.platform.archive.models import ArchivedDocument, DocType
+    await _lock_account(db, sale_id=sale_id)
     result = await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id).with_for_update())
     sale = result.scalar_one_or_none()
     if not sale:
@@ -657,6 +670,9 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     shift_id = await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=checks.cash_involved(
         payments=payments, is_credit=data.is_credit, paid_amount=data.paid_amount, wallet_id=data.wallet_id,
         payment_method=data.payment_method))
+    if data.is_credit or any(p.method == "credit" for p in payments or []):
+        await _lock_account(db, data.customer_id)
+
     sale = Sale(
         tenant_id=tid,
         local_id=local_id,
@@ -953,6 +969,9 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
         # bank / cheque refunds are recorded on the return; their bank account comes with the ledger.
 
     orig.returns_total = _d(orig.returns_total) + net
+    if orig.is_credit:
+        # What was paid at the counter and given back is no longer paid, so what is left to pay is what he owes.
+        orig.paid_amount = _d(orig.paid_amount) - sum((v for (m, _), v in refunds.items() if m != "credit"), Decimal("0"))
     db.add(ArchivedDocument(doc_number=ret.invoice_number, doc_type=DocType.sale_invoice, amount=net,
                             ref_id=ret.id, created_by=user_id,
                             metadata_={"original_invoice": orig.invoice_number, "type": "return"}))
@@ -962,6 +981,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
 async def return_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, shift_id: uuid.UUID | None = None,
                       actor=None) -> dict:
     """Full return: everything on the sale not returned yet goes into one return document."""
+    await _lock_account(db, sale_id=sale_id)
     sale = (await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id)
                              .with_for_update())).scalar_one_or_none()
     if not sale:
@@ -980,6 +1000,7 @@ async def return_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
 
 async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, current_user_id: uuid.UUID,
                               actor=None) -> dict:
+    await _lock_account(db, sale_id=sale_id)
     orig = (await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id)
                              .with_for_update())).scalar_one_or_none()
     if not orig:
@@ -1015,6 +1036,7 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
     from datetime import datetime
 
 
+    await _lock_account(db, sale_id=sale_id)
     sale = (await db.execute(select(Sale).where(Sale.id == sale_id).with_for_update())).scalar_one_or_none()
     if not sale:
         from app.core.exceptions import NotFoundError

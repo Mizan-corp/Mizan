@@ -57,7 +57,16 @@
       "description": "عرض اسم موظف الصالة لتسهيل تسليم الوجبة فور جهوزيتها."
     }
   ],
-  "permissions": [],
+  "permissions": [
+    {
+      "id": "kitchen_display:orders",
+      "name": "شاشة المطبخ: الطلبات وتغيير حالتها",
+      "name_en": "Kitchen display: orders and their status",
+      "roles": [
+        "manager"
+      ]
+    }
+  ],
   "screens": [],
   "widgets": [],
   "variants": [

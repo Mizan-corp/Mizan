@@ -136,7 +136,7 @@ html,body{background:#fff;color:#000;font-family:'Segoe UI',Tahoma,'Noto Sans Ar
 @media screen{html,body{background:#ececec}.roll .label,.sheet{background:#fff;margin:4mm auto;box-shadow:0 1px 6px rgba(0,0,0,.25)}}
 """
 
-# As the till's receipt (printing/routes/receipt.py): the page prints itself, and its tab closes after.
+# As the till's receipt (sales/services/receipts.py): the page prints itself, and its tab closes after.
 _PRINT = """<script>
 addEventListener("load", function () {
   if (!/Android|iPhone|iPad/.test(navigator.userAgent)) addEventListener("afterprint", function () { window.close(); });

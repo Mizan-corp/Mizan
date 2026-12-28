@@ -178,6 +178,9 @@ jobs:
           (cd system/core/backend && MIZAN_CONCURRENCY_DB=postgresql+asyncpg://postgres:postgres@localhost:5433/concurrency \
             python -m pytest tests/test_public_access_concurrency.py -q --no-header)
           (cd system/erp/backend && python -m pytest tests/ -q --no-header)
+          # Each module's own tests, in its tests/ folder. Two modules may use one file name (importlib).
+          (cd system/erp/backend && python -m pytest -c pytest.ini --import-mode=importlib -p tests.conftest \
+            ../../core/backend/app -q --no-header)
           (cd website/backend && python -m pytest tests/ -q --no-header)
           (cd owner/backend && python -m pytest tests/ -q --no-header)
           (cd admin/backend && python -m pytest tests/ -q --no-header)

@@ -14,7 +14,7 @@ core, inventory, contacts (customer payments at the drawer), finance (safes and 
 ## VAT (ADR-014 D6, step 6)
 The point of sale shows the VAT the server will store (`system/erp/frontend/src/lib/vat.ts`, same rule
 and the rates from `GET /settings/vat`): "منها ضريبة" when prices include VAT, the tax added to the
-total to collect when they don't. The receipt (`/print/sale/{id}`) prints the stored amounts.
+total to collect when they don't. The receipt (`/sales/{id}/receipt`, the sales module's) prints the stored amounts.
 
 ## Settings (POS-9)
 Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /pos/settings`, for whoever sells,
@@ -25,7 +25,7 @@ Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /pos
 - `allow_price_override` (default off): with it on, `sales:override_price` holders may sell at another
   price than the product's; the screen then shows a price edit on each cart line (marked «سعر
   معدّل»), and no edit to anyone else.
-- `auto_print_receipt` (default off): the screen opens the receipt (`/print/sale/{id}`) as soon as a
+- `auto_print_receipt` (default off): the screen opens the receipt (`/sales/{id}/receipt`) as soon as a
   sale is recorded, in a tab opened during the click or key press so the browser allows it.
 - `fractional_units`: the units sold in fractions («متر، كجم…»). A product in one of them, or with a
   scale code, takes quantities like 2.335; any other is sold whole. Quantities are kept to three
@@ -64,7 +64,9 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   concurrent opens, and the partial unique index `uq_shifts_open_cashier_warehouse` refuses a second
   one. Opening checks the branch (exists, active, `verify_warehouse_access`) and the supervisor.
 - Drawer rows by hand are only `deposit`, `expense` or `withdrawal`, paid `cash` or by `wallet`; the
-  wallet, category and customer named are found in the workspace. Sale and return rows come only from
+  wallet, category and customer named are found in the workspace. A deposit or a withdrawal is the shop's
+  own money, never profit; a deposit sent with `income` (or an income category) is other income, on the
+  category «إيرادات أخرى», made at its first use. Sale and return rows come only from
   their documents, revenue delivery only from its route.
 - Revenue delivery (drawer → safe) goes through the finance safes service (row lock, numbered `DEP-`
   document per workspace), into an active safe, never more than the drawer's expected cash, from the

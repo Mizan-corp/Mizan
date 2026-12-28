@@ -1,0 +1,39 @@
+{
+  "name": {
+    "ar": "أقسام بصورها",
+    "en": "Categories with photos"
+  },
+  "variant": "photo-strip",
+  "content": {
+    "eyebrow": {
+      "ar": "المتجر",
+      "en": "Shop"
+    },
+    "title": {
+      "ar": "تسوّق حسب القسم",
+      "en": "Shop by category"
+    },
+    "link": {
+      "label": {
+        "ar": "كل المتجر",
+        "en": "The whole shop"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "link"
+    }
+  },
+  "data": {
+    "categories": {
+      "source": "inventory.category_photos",
+      "mode": "query"
+    }
+  },
+  "settings": {
+    "count": true,
+    "surface": "default",
+    "spacing": "l"
+  }
+}

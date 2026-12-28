@@ -30,7 +30,7 @@ export default function ContactPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [companyName, setCompanyName] = useState("");
-  const [industry, setIndustry] = useState("retail");
+  const [industry, setIndustry] = useState("computers");
   const [industryLabel, setIndustryLabel] = useState("");
   const [message, setMessage] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
@@ -77,16 +77,16 @@ export default function ContactPage() {
               <span>{isAr ? "تواصل معنا" : "Contact Mizan"}</span>
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-[#262321] leading-[1.15]">
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal text-[#262321] leading-[1.35]">
               {isAr ? (
                 <>
-                  لنناقش التوازن التشغيلي <br />
-                  <span className="italic text-[#B86B76]">والمعماري لمنشأتك</span>
+                  كلّمنا على واتساب <br />
+                  <span className="text-[#651E2C]">أو بالهاتف</span>
                 </>
               ) : (
                 <>
-                  Let's discuss the architectural <br />
-                  <span className="italic text-[#B86B76]">balance of your enterprise</span>
+                  Message us on WhatsApp <br />
+                  <span className="italic text-[#651E2C]">or give us a call</span>
                 </>
               )}
             </h1>
@@ -313,7 +313,7 @@ export default function ContactPage() {
 
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold text-[#262321]">
-                            {isAr ? "اسم المنشأة أو الشركة" : "Company / Enterprise Name"}
+                            {isAr ? "اسم المحل أو النشاط" : "Shop or business name"}
                           </label>
                           <Input
                             type="text"
@@ -338,10 +338,11 @@ export default function ContactPage() {
                           }}
                           className="w-full rounded-xl border border-[#E7D6C1] bg-[#FAF6F0] px-3.5 py-2.5 text-xs text-[#262321] focus:border-[#651E2C] focus:outline-hidden"
                         >
-                          <option value="retail">{isAr ? "التجزئة والمتاجر والمعارض (Retail & Trade)" : "Retail & Commercial Showrooms"}</option>
-                          <option value="materials">{isAr ? "مواد البناء والتشطيبات والعدد (Building Materials)" : "Building Materials & Hardware"}</option>
-                          <option value="pharmacy">{isAr ? "الصيدليات (Pharmacies)" : "Pharmacies"}</option>
-                          <option value="hospitality">{isAr ? "المطاعم والكافيهات (Restaurants & Cafes) — قريبًا" : "Restaurants & Cafes (coming soon)"}</option>
+                          <option value="computers">{isAr ? "كمبيوتر وإلكترونيات وصيانة" : "Computers, electronics and repairs"}</option>
+                          <option value="retail">{isAr ? "محل تجزئة" : "Retail shop"}</option>
+                          <option value="materials">{isAr ? "كهرباء وسباكة ودهانات وسيراميك" : "Electrical, plumbing, paint and tiles"}</option>
+                          <option value="pharmacy">{isAr ? "صيدلية" : "Pharmacy"}</option>
+                          <option value="other">{isAr ? "نشاط آخر" : "Something else"}</option>
                         </select>
                       </div>
 

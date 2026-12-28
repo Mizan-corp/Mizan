@@ -40,8 +40,8 @@
       "key": "default_service_charge",
       "label": "نسبة خدمة الصالة (%)",
       "type": "number",
-      "default": 12.0,
-      "description": "إضافة نسبة رسوم خدمة تلقائياً على طلبات الجلوس داخل الصالة."
+      "default": 0,
+      "description": "تُضاف إلى بون حساب الطاولة. اتركها 0 إن كنت لا تحصّل خدمة."
     },
     {
       "key": "auto_free_table_on_payment",
@@ -58,7 +58,34 @@
       "description": "تصنيفات مناطق الجلوس داخل المنشأة."
     }
   ],
-  "permissions": [],
+  "permissions": [
+    {
+      "id": "restaurant:serve",
+      "name": "الصالة: فتح الطاولات وإخلاؤها وطباعة حسابها",
+      "name_en": "Dining room: open and clear tables, print their bill",
+      "roles": [
+        "manager",
+        "cashier"
+      ]
+    },
+    {
+      "id": "restaurant:recipes",
+      "name": "وصفات الأطباق وتكلفتها وهامش ربحها",
+      "name_en": "Recipes, their cost and margin",
+      "roles": [
+        "manager"
+      ]
+    },
+    {
+      "id": "restaurant:waste",
+      "name": "تسجيل الهادر والتالف",
+      "name_en": "Record waste and spoilage",
+      "roles": [
+        "manager",
+        "storekeeper"
+      ]
+    }
+  ],
   "screens": [
     {
       "id": "restaurant.restaurant_kitchen",
@@ -66,7 +93,7 @@
       "label_en": "Kitchen display (KDS)",
       "label": "شاشة المطبخ (KDS)",
       "icon": "ChefHat",
-      "permission": "pos"
+      "permission": "kitchen_display:orders"
     },
     {
       "id": "restaurant.restaurant_tables",
@@ -74,7 +101,7 @@
       "label_en": "Tables and dining room",
       "label": "إدارة الطاولات والصالة",
       "icon": "LayoutGrid",
-      "permission": "pos"
+      "permission": "restaurant:serve|restaurant:recipes|restaurant:waste"
     }
   ],
   "widgets": [],

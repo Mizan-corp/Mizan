@@ -441,11 +441,14 @@ Motion: entrance `rise` (AW 32 px, 800 / 1000 ms; title `line-reveal` 90 ms per 
 
 ### `steps`: Steps
 Where: pages, templates · Today: **new**
+Built: all four
 Variants: `numbered-columns` (AW home «كيف نعمل»: one column per group) · `numbered-cards` (AW services) ·
 `hairline-grid` (AW about: 4 columns with hairlines, mono numbers) · `timeline` (DT journey: one line per
 milestone, optional date)
 Content: heading; `steps` list 2–12 {`group` text?, `icon` icon?, `title` text, `text` rich_text, `date`
-date?}. `numbered-columns` draws one column per distinct `group`.
+date?}. `numbered-columns` draws one column per distinct `group`, numbered from one; a step without a
+group goes with the one before it, and the first icon in a column is the column's. `date` is short text
+(a year, a month, "after the check"), not a calendar date.
 Data: static
 Settings: columns, surface
 Runtime: none
@@ -470,11 +473,13 @@ Motion: signature `marquee` (DT 30 s linear); pause control; stops under reduced
 
 ### `link-cards`: Link cards
 Where: pages, templates · Today: **new**
+Built: `intent-grid`, `two-up`, `link-bar`, `icon-rows`; `name-price-rows` and `pick` come with the records (M3, M4)
 Variants: `intent-grid` (AW home «إيه اللي محتاجه؟»: icon, kind badge, title, hint, extra links) ·
 `two-up` (AW phone shortcut tiles) · `link-bar` (AW dark finder bar: icon, one line, arrow) · `icon-rows`
 (AW categories page lists of services and books) · `name-price-rows` (AW service page "related services")
 Content: heading; `items` list 1–12 {`icon` icon, `badge` {label text, tone choice}?, `title` text,
-`hint` text 120, `link` link, `extra_links` list ≤ 3, `price` money?}
+`hint` text 120, `link` link, `extra` list ≤ 3 {`link`}, `price` money? (with `name-price-rows`)}; the badge
+is two fields, `badge` text 20 and `tone` (`brand`, `green`, `amber`)
 Data: static, or `pick` of records (pages, services, categories, products); an unpublished target falls back
 to its listing, never a 404 (AW)
 Settings: columns, surface
@@ -699,7 +704,8 @@ Motion: entrance `rise`; stagger `items` (ZY 60 ms)
 
 ### `product-rail`: Products
 Where: pages, templates · Today: **block** `product_rail` (`source` `new` / `category`, limit 3–12);
-**simple** `products`, `category`
+**simple** `products`, `category`; **built** `compact`, from `inventory.category_rows` (the repeat per category
+below; the newest products where no category has three to buy) or `inventory.shop_products` (newest or picked)
 Variants: `rail` (ZY rail with arrows; AW related; JZ recommended; Mizan today) · `compact` (AW home
 category rows: mini cards, «تبدأ من {category.min_price}», «عرض الكل») · `tabs` (JZ «DENIM PICKS»: one tab
 per set, sliding underline) · `mini-rows` (JZ «in your size» rows in the cart and the added popup) ·
@@ -717,7 +723,8 @@ Motion: hover per card (ZY `lift` −4 px 250 ms + `zoom` 1.03 / 700 ms + altern
 
 ### `category-nav`: Categories
 Where: pages, templates · Today: **block** `category_tiles` (name, address word and count, no image,
-`INV/storefront/catalog.py:486-491`); **simple** `categories`
+`INV/storefront/catalog.py:486-491`); **simple** `categories`; **built** `photo-strip`, from
+`inventory.category_photos` (the photo of the category's newest product, until M2-02 gives it one of its own)
 Variants: `photo-strip` (AW home: round on phones, squares from 640 px, 7 columns from 1024 px) · `pills`
 (AW shop pills; JZ «Find your fit» chips) · `photo-cards` (AW categories page with counts; ZY and JZ
 collections pages; Mizan today) · `circles` (ZY story circles with a ring) · `tall-glass-label` (ZY tall

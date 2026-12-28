@@ -176,11 +176,14 @@ CHECKED_INSIDE = {
     ("GET", "/print/pdf/handover/{doc_number}"): _PRINT.format("as /print/handover/{doc_number}"),
     ("GET", "/print/pdf/inventory/{warehouse_id}"): _PRINT.format("as /print/inventory/{warehouse_id}"),
     ("GET", "/print/pdf/purchase/{po_id}"): _PRINT.format("as /print/purchase/{po_id}"),
-    ("GET", "/print/pdf/sale/{sale_id}"): _PRINT.format("as /print/sale/{sale_id}"),
+    ("GET", "/print/pdf/sale/{sale_id}"): _PRINT.format("as /sales/{sale_id}/document, by its old address"),
     ("GET", "/print/pdf/shift/{shift_id}"): _PRINT.format("as /print/shift/{shift_id}"),
     ("GET", "/print/purchase/{po_id}"): _PRINT.format("purchases, in the order's branch (printing guard)"),
-    ("GET", "/print/receipt/{sale_id}"): _PRINT.format("as /print/sale/{sale_id}"),
-    ("GET", "/print/sale/{sale_id}"): _PRINT.format("sales, pos or accounting:view, in the sale's branch (printing guard)"),
+    ("GET", "/print/receipt/{sale_id}"): _PRINT.format("as /sales/{sale_id}/receipt, by its old address"),
+    ("GET", "/print/sale/{sale_id}"): _PRINT.format("as /sales/{sale_id}/document, by its old address"),
+    ("GET", "/sales/{sale_id}/document"): _PRINT.format("sales, pos or accounting:view, in the sale's branch (printing guard)"),
+    ("GET", "/sales/{sale_id}/document/pdf"): _PRINT.format("as /sales/{sale_id}/document"),
+    ("GET", "/sales/{sale_id}/receipt"): _PRINT.format("as /sales/{sale_id}/document"),
     ("GET", "/print/shift/{shift_id}"): _PRINT.format("one's own shift, or supervise; in its branch (printing guard)"),
     ("GET", "/repairs/tickets/{ticket_id}/receipt"): _PRINT.format("repairs:view or repairs:manage, with the module on (repairs _print_user)"),
     ("GET", "/reports/inventory/print"): _PRINT.format("reports or inventory, in a branch the user reaches"),
@@ -189,12 +192,12 @@ CHECKED_INSIDE = {
 # Activity prototypes (SYSTEM-REVIEW R7): the only modules whose signed-in routes may check no
 # permission, each with the number of such routes. They need a sign-in and the activity switched on
 # in the workspace (require_activity / require_module), but their manifests declare no permission
-# yet. This list only shrinks (docs/SECURITY_STANDARDS.md §7): lower a count when routes gain a
+# yet. It is empty: every module's routes check one. It only shrinks (docs/SECURITY_STANDARDS.md §7): lower a count when routes gain a
 # permission, remove the module at 0, and never add a module or raise a count. A new module, a new
 # activity, or a new route in a listed module that checks no permission fails
-# test_every_route_checks_a_permission_or_is_listed. The two left are to be finished; the other 31
-# were removed (ADR-023).
-PROTOTYPES = {"kitchen_display": 2, "restaurant": 8}
+# test_every_route_checks_a_permission_or_is_listed. The last two, restaurant and kitchen_display, have
+# their permissions; the other 31 were removed (ADR-023).
+PROTOTYPES: dict[str, int] = {}
 
 # Mounted routes that are not API operations.
 NOT_API_ROUTES = {
@@ -360,25 +363,18 @@ def test_a_module_off_the_allow_list_fails():
         "GET /new-activity/items/{item_id} (new_activity_module, signed_in): checks no permission"]
 
 
-def test_a_route_added_to_a_listed_prototype_fails():
-    if not PROTOTYPES:
-        pytest.skip("no prototype left")
-    module = min(PROTOTYPES)
-    gaps = _gaps_with(module, f"/{module}-new")
-    assert len(gaps) == 1 and gaps[0].startswith(
-        f"{module}: {PROTOTYPES[module] + 1} routes check no permission, PROTOTYPES pins {PROTOTYPES[module]};"), gaps
-    assert f"GET /{module}-new/items/{{item_id}}" in gaps[0]
+def test_a_route_added_to_a_listed_prototype_fails(monkeypatch):
+    monkeypatch.setitem(PROTOTYPES, "made_up", 0)
+    gaps = _gaps_with("made_up", "/made-up")
+    assert len(gaps) == 1 and gaps[0].startswith("made_up: 1 routes check no permission, PROTOTYPES pins 0;"), gaps
+    assert "GET /made-up/items/{item_id}" in gaps[0]
 
 
 def test_a_prototype_count_above_its_routes_fails(monkeypatch):
     """A prototype whose routes gained permissions must lower its count: the list only shrinks."""
-    if not PROTOTYPES:
-        pytest.skip("no prototype left")
-    module = min(PROTOTYPES)
-    monkeypatch.setitem(PROTOTYPES, module, PROTOTYPES[module] + 1)
+    monkeypatch.setitem(PROTOTYPES, "made_up", 1)
     assert _permission_gaps(operations(app), MODULE_OF) == [
-        f"{module}: {PROTOTYPES[module] - 1} routes check no permission, PROTOTYPES pins {PROTOTYPES[module]}; "
-        f"lower it to {PROTOTYPES[module] - 1} (remove the module at 0)"]
+        "made_up: 0 routes check no permission, PROTOTYPES pins 1; lower it to 0 (remove the module at 0)"]
 
 
 def _runs(activity_id: str) -> set[str]:

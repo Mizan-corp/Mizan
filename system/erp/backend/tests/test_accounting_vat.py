@@ -212,14 +212,10 @@ async def _rows(sql: str, **params) -> list:
 
 
 async def _print(sale_id) -> str:
-    from types import SimpleNamespace
+    from app.activities.general.modules.sales.services import invoices
 
-    from app.platform.printing.routes.sale import print_sale
-
-    # Printing needs the sale's permission (PLAT-5): a manager holding `sales`.
-    printer = SimpleNamespace(id=uuid.uuid4(), is_manager=True, effective_permissions=frozenset({"sales"}))
     async with AsyncSessionLocal() as s:
-        return (await print_sale(sale_id, s, printer)).body.decode()
+        return (await invoices.document(s, sale_id))[0]
 
 
 @db_only
@@ -235,8 +231,7 @@ async def test_pos_sale_with_prices_including_vat_posts_vat_output():
         ("cogs", D("120.00"), D("0.00")), ("inventory", D("0.00"), D("120.00"))}
     html = await _print(sale.id)
     assert "فاتورة ضريبية" in html and "123-456-789" in html and "ضريبة القيمة المضافة" in html
-    from app.platform.printing.routes import ar_egp
-    assert ar_egp(28) in html and ar_egp(200) in html and ar_egp(228) in html
+    assert ">28.00<" in html and ">200.00<" in html and ">228.00<" in html
 
 
 @db_only

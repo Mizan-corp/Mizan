@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState } from "react";
 import { Link } from "@app/seo/LocaleLink";
 import {
-  Boxes,
   Database,
-  Cpu,
+  Printer,
+  Users,
   Layers,
   ArrowRight,
   ArrowLeft,
@@ -18,6 +18,7 @@ const MizanModularArchitectureShowcase = lazy(() =>
 import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
 import { useTranslation } from "@/i18n";
 import { TRIAL_DAYS } from "@/lib/plans";
+import { ProductScreen, SAMPLE_NOTE } from "./components/ProductScreen";
 
 export default function ProductPage() {
   const { locale } = useTranslation();
@@ -26,43 +27,47 @@ export default function ProductPage() {
 
   const workflowSteps = [
     {
-      titleAr: "1. حركة بيع في الكاشير (POS)",
-      titleEn: "1. Cashier Point of Sale Transaction",
-      descAr: "يمسح الكاشير باركود المنتج ويصدر الفاتورة ويطبعها.",
-      descEn: "The cashier scans the barcode, issues the invoice and prints it.",
-      badge: "POS Terminal",
+      titleAr: "الصنف",
+      titleEn: "The product",
+      descAr: "تكتبه مرة واحدة: الاسم والسعر والصور والمواصفات. ومنه يقرأ الكاشير والموقع.",
+      descEn: "You enter it once: name, price, photos and specs. The till and the website both read it from there.",
+      badgeAr: "المخزون",
+      badgeEn: "Stock",
     },
     {
-      titleAr: "2. خصم المخزون اللحظي (WMS)",
-      titleEn: "2. Instant Warehouse Inventory Deduction",
-      descAr: "تُخصم الكميات من مخزن الفرع فورًا، وينبّهك ميزان إذا وصل الصنف إلى حد إعادة الطلب.",
-      descEn: "The quantities leave the branch's warehouse at once, and Mizan alerts you when an item reaches its reorder level.",
-      badge: "Inventory Sync",
+      titleAr: "البيع",
+      titleEn: "The sale",
+      descAr: "من الكاشير أو من الموقع. الأولى تخصم من المخزن مع الفاتورة، والثانية عندما تؤكد الطلب.",
+      descEn: "At the till or on the website. The till takes from your stock with the invoice; a website order does when you confirm it.",
+      badgeAr: "الكاشير والموقع",
+      badgeEn: "Till and website",
     },
     {
-      titleAr: "3. ترحيل القيود لدفتر الأستاذ (GL)",
-      titleEn: "3. Automated General Ledger Journal Posting",
-      descAr: "مع تفعيل المحاسبة يُنشأ قيد مزدوج تلقائي: مدين (الخزينة) ودائن (إيراد المبيعات + ضريبة القيمة المضافة) بدون تدخل يدوي.",
-      descEn: "With accounting on, a double-entry posting is made automatically: debit the cash account, credit sales revenue and VAT.",
-      badge: "General Ledger",
+      titleAr: "الفلوس",
+      titleEn: "The money",
+      descAr: "كل مبلغ مسجل بطريقة دفعه. الكاش في الدرج، والآجل على حساب العميل.",
+      descEn: "Every amount is recorded by how it was paid. Cash goes in the drawer, and credit goes on the customer's account.",
+      badgeAr: "الوردية",
+      badgeEn: "Shift",
     },
     {
-      titleAr: "4. تقفيل الوردية ومطابقة الدرج",
-      titleEn: "4. Shift close and drawer count",
-      descAr: "تُسجَّل الفاتورة على وردية الكاشير، وعند التقفيل يُطابَق نقد الدرج مع المبيعات ويُرحَّل أي عجز أو زيادة.",
-      descEn: "The sale is recorded on the cashier's shift; at closing, the cash in the drawer is checked against it and any shortage or surplus is posted.",
-      badge: "Shift close",
+      titleAr: "آخر اليوم",
+      titleEn: "The end of the day",
+      descAr: "تعدّ الدرج وتعرف الفرق. وكل ليلة ملخص بمبيعات الكاشير والنواقص داخل ميزان.",
+      descEn: "Count the drawer and see the difference. Each night, a summary of till sales and low stock is waiting inside Mizan.",
+      badgeAr: "الملخص",
+      badgeEn: "Summary",
     },
   ];
 
   return (
     <MarketingLayout>
       <div className="py-12 sm:py-20 space-y-16 sm:space-y-24 bg-[#FAF6F0] text-[#262321]">
-        {/* 1. Hero Header matching Image 4 */}
+        {/* 1. Hero Header */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-4 py-1.5 text-xs font-semibold text-[#651E2C]">
             <Layers className="h-3.5 w-3.5" />
-            <span>{isAr ? "معمارية المنظومة الموحدة" : "Unified Enterprise Architecture"}</span>
+            <span>{isAr ? "كيف يعمل ميزان" : "How Mizan works"}</span>
           </div>
 
           <h1
@@ -71,47 +76,21 @@ export default function ProductPage() {
             }`}
           >
             {isAr
-              ? "منصة أعمال متكاملة في نظام واحد"
-              : "An Integrated Business Platform in One System"}
+              ? "صنف واحد، يقرؤه الكاشير والموقع"
+              : "One product list for the till and the website"}
           </h1>
 
           <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#77716E] leading-relaxed">
             {isAr
-              ? "وداعاً لتشتت البيانات بين برامج منفصلة لكل قسم. في ميزان ERP، تتصل كافة الموديولات بشجرة حسابات موحدة، وقاعدة بيانات معزولة ومحرك أحداث لحظي."
-              : "Eliminate fragmented data silos. In Mizan ERP, all operational modules connect to a unified ledger, isolated cloud database, and real-time event pipeline."}
+              ? "تغيّر السعر مرة، فيتغيّر على الكاشير وعلى الموقع. وتبيع آخر قطعة في المحل، فلا يطلبها زبون من الموقع إلا لو سمحت بذلك."
+              : "Change a price once and it changes at the till and on the site. Sell the last piece in the shop, and nobody can order it online unless you allow it."}
           </p>
 
-          {/* 3D Isometric Modular Blocks Illustration matching Image 4 */}
-          <div className="pt-6 max-w-4xl mx-auto">
-            <div className="relative rounded-3xl border border-[#DECFC0] bg-gradient-to-b from-[#FAF0E4]/60 to-[#FFFFFF] p-8 sm:p-12 shadow-xl overflow-hidden">
-              {/* Isometric 3D Module Blocks Visual */}
-              <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
-                {[
-                  { nameAr: "المحاسبة العامة", nameEn: "General Ledger", color: "#651E2C" },
-                  { nameAr: "نقاط البيع POS", nameEn: "POS Terminal", color: "#8A293B" },
-                  { nameAr: "المستودعات والمخازن", nameEn: "Warehouses", color: "#48151F" },
-                  { nameAr: "المشتريات والموردين", nameEn: "Procurement", color: "#B86B76" },
-                  { nameAr: "الموارد البشرية HR", nameEn: "Human Resources", color: "#D4626E" },
-                  { nameAr: "العملاء والموردون", nameEn: "Customers & Suppliers", color: "#35151D" },
-                ].map((block, i) => (
-                  <div
-                    key={i}
-                    className="group relative flex flex-col items-center justify-center w-36 h-28 sm:w-44 sm:h-32 rounded-2xl border border-[#DECFC0] bg-[#FFFFFF] p-3 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all"
-                  >
-                    <div
-                      className="w-10 h-10 rounded-xl mb-2 flex items-center justify-center text-white font-bold text-xs shadow-sm"
-                      style={{ backgroundColor: block.color }}
-                    >
-                      <Layers className="h-5 w-5" />
-                    </div>
-                    <span className="text-xs font-bold text-[#262321] text-center">
-                      {isAr ? block.nameAr : block.nameEn}
-                    </span>
-                    <span className="text-[10px] text-[#27835C] font-mono mt-0.5">●</span>
-                  </div>
-                ))}
-              </div>
+          <div className="pt-6 max-w-5xl mx-auto space-y-3">
+            <div className="rounded-3xl border border-[#DECFC0] bg-[#FFFFFF] shadow-xl overflow-hidden">
+              <ProductScreen name="products" eager className="block w-full h-auto" />
             </div>
+            <p className="text-xs text-[#77716E]">{isAr ? SAMPLE_NOTE.ar : SAMPLE_NOTE.en}</p>
           </div>
 
           {/* Interactive Ecosystem Canvas */}
@@ -132,13 +111,13 @@ export default function ProductPage() {
                 }`}
               >
                 {isAr
-                  ? "بنية ذكية لعمل أكثر كفاءة"
-                  : "Smart Architecture for Maximum Efficiency"}
+                  ? "أسئلة يسألها صاحب المحل أولًا"
+                  : "What shop owners ask first"}
               </h2>
               <p className="text-xs sm:text-sm text-[#77716E]">
                 {isAr
-                  ? "تصميم هندسي يجمع بين صلابة النواة ومرونة التخصيص المستقل"
-                  : "A solid core with modules you switch on, and each business's data kept apart"}
+                  ? "البيانات، والموظفون، والأجهزة"
+                  : "Your data, your staff and your hardware"}
               </p>
             </div>
 
@@ -152,18 +131,18 @@ export default function ProductPage() {
                     </div>
                     <span className="font-bold text-sm sm:text-base text-[#262321]">
                       {isAr
-                        ? "الطبقة الأولى: النواة والأمان وقواعد البيانات المعزولة (PostgreSQL RLS)"
-                        : "Layer 1: Isolated Core Engine & Row-Level Security"}
+                        ? "بياناتك"
+                        : "Your data"}
                     </span>
                   </div>
                   <span className="text-[11px] font-semibold text-[#651E2C] bg-[#651E2C]/10 px-2.5 py-0.5 rounded-full">
-                    {isAr ? "أساسية للجميع" : "Core Pillar"}
+                    {isAr ? "في كل الباقات" : "On every plan"}
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-[#55504D] leading-relaxed">
                   {isAr
-                    ? "تتولى المستخدمين والصلاحيات، تسجيل الدخول وكلمات المرور المشفرة، شجرة الحسابات، سجل العمليات المهمة، وعزل بيانات كل منشأة (RLS)."
-                    : "Users and permissions, sign-in and hashed passwords, the chart of accounts, a log of important actions, and each business's data isolation (RLS)."}
+                    ? "معزولة عن أي محل آخر، ونسخة احتياطية كل يوم. تنزّل مبيعاتك إكسل في أي وقت، حتى بعد انتهاء الاشتراك."
+                    : "Kept apart from every other shop's, with a backup every day. Download your sales to Excel at any time, even after your subscription ends."}
                 </p>
               </div>
 
@@ -172,22 +151,22 @@ export default function ProductPage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="p-2.5 rounded-xl bg-[#8A293B] text-[#FAF6F0]">
-                      <Boxes className="h-5 w-5" />
+                      <Users className="h-5 w-5" />
                     </div>
                     <span className="font-bold text-sm sm:text-base text-[#262321]">
                       {isAr
-                        ? "الطبقة الثانية: الموديولات القطاعية المعيارية (Modular Business Apps)"
-                        : "Layer 2: Pluggable Modular Business Applications"}
+                        ? "موظفوك"
+                        : "Your staff"}
                     </span>
                   </div>
                   <span className="text-[11px] font-semibold text-[#27835C] bg-[#27835C]/10 px-2.5 py-0.5 rounded-full">
-                    {isAr ? "تفعيل اختياري" : "On-Demand"}
+                    {isAr ? "أنت تحدد" : "You decide"}
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-[#55504D] leading-relaxed">
                   {isAr
-                    ? "تطبيقات منفصلة وظيفياً تتكامل عبر واجهات برمجية قياسية: نقاط البيع السريعة، المخازن المتعددة، المشتريات، والموارد البشرية. وشاشات المطبخ KDS للمطاعم قريبًا."
-                    : "Functionally independent modules integrating via standardized APIs: POS, multi-branch inventory, procurement and HR. Kitchen displays (KDS) for restaurants are coming soon."}
+                    ? "كل واحد يرى شغله فقط، وعلى فروعه. تحدد من يلغي فاتورة ومن يعمل مرتجعًا ومن يرى المرتبات. والكاشير لا يرى سعر الشراء."
+                    : "Everyone sees only their own work, in their own branches. You decide who can cancel an invoice, take a return or see salaries. Cashiers don't see what you paid for a product."}
                 </p>
               </div>
 
@@ -196,22 +175,22 @@ export default function ProductPage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="p-2.5 rounded-xl bg-[#35151D] text-[#FAF6F0]">
-                      <Cpu className="h-5 w-5" />
+                      <Printer className="h-5 w-5" />
                     </div>
                     <span className="font-bold text-sm sm:text-base text-[#262321]">
                       {isAr
-                        ? "الطبقة الثالثة: الأجهزة الطرفية (Hardware)"
-                        : "Layer 3: Hardware"}
+                        ? "أجهزتك"
+                        : "Your hardware"}
                     </span>
                   </div>
                   <span className="text-[11px] font-semibold text-[#C58A35] bg-[#C58A35]/10 px-2.5 py-0.5 rounded-full">
-                    {isAr ? "ربط فوري" : "Direct Link"}
+                    {isAr ? "ما عندك يكفي" : "What you have is enough"}
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-[#55504D] leading-relaxed">
                   {isAr
-                    ? "يعمل مع أجهزتك الحالية: قارئات الباركود، وملصقات باركود موازين الوزن في محلات التجزئة، والطباعة على أي طابعة معرّفة على الجهاز."
-                    : "Works with the hardware you already have: barcode scanners, the barcode labels of retail weighing scales, and printing on any printer installed on the computer."}
+                    ? "متصفح على أي كمبيوتر، وقارئ باركود يكتب مثل لوحة المفاتيح، وأي طابعة معرّفة على جهازك. إيصال الكاشير بتصميم لورق 80 أو 58 مم."
+                    : "A browser on any computer, a barcode scanner that types like a keyboard, and any printer installed on your computer. The till's receipt is laid out for 80 or 58 mm paper."}
                 </p>
               </div>
             </div>
@@ -226,12 +205,12 @@ export default function ProductPage() {
                 isAr ? "font-serif-ar" : "font-serif-en"
               }`}
             >
-              {isAr ? "دورة تدفق العملية الواحدة عبر المنظومة" : "Live Single-Transaction Workflow Trace"}
+              {isAr ? "ماذا يحدث للقطعة من أول ما تكتبها" : "What happens to one item, from the day you enter it"}
             </h2>
             <p className="text-xs sm:text-sm text-[#77716E]">
               {isAr
-                ? "شاهد كيف تنتقل حركة البيع الواحدة بين نقطة البيع والمخزن والمالية ووردية الكاشير آلياً"
-                : "Observe how a single cashier transaction reaches the stock, the ledger and the cashier's shift"}
+                ? "أربع خطوات، ولا تكتب شيئًا مرتين."
+                : "Four steps, and nothing typed twice."}
             </p>
           </div>
 
@@ -248,8 +227,8 @@ export default function ProductPage() {
                       : "border-[#DECFC0] bg-[#FFFFFF]/70 hover:bg-[#FFFFFF]"
                   }`}
                 >
-                  <div className="text-xs font-bold text-[#651E2C] font-mono mb-2">
-                    {step.badge}
+                  <div className="text-xs font-bold text-[#651E2C] mb-2">
+                    {isAr ? step.badgeAr : step.badgeEn}
                   </div>
                   <h3 className="font-bold text-sm text-[#262321] mb-1">
                     {isAr ? step.titleAr : step.titleEn}
@@ -272,13 +251,13 @@ export default function ProductPage() {
               }`}
             >
               {isAr
-                ? "جاهز لربط عمليات منشأتك في دفتر واحد؟"
-                : "Ready to Bring Your Enterprise Into Balance?"}
+                ? "جرّبه على أصنافك أنت."
+                : "Try it on your own products."}
             </h2>
             <p className="text-xs sm:text-sm text-[#E7D6C1]/80 max-w-md mx-auto">
               {isAr
-                ? `ابدأ تجربتك المجانية لمدة ${TRIAL_DAYS} يومًا بدون الحاجة لبطاقة دفع.`
-                : `Start your free ${TRIAL_DAYS}-day trial: no card, instant cloud setup.`}
+                ? `${TRIAL_DAYS} يومًا بدون بطاقة بنكية.`
+                : `${TRIAL_DAYS} days, no bank card.`}
             </p>
             <div className="pt-2">
               <MizanMagnetic>
@@ -288,7 +267,7 @@ export default function ProductPage() {
                   render={<Link to="/signup" />}
                   nativeButton={false}
                 >
-                  <span>{isAr ? "ابدأ الآن مجاناً" : "Get Started Free"}</span>
+                  <span>{isAr ? "ابدأ التجربة المجانية" : "Start the free trial"}</span>
                   {isAr ? <ArrowLeft className="h-4 w-4 ms-2" /> : <ArrowRight className="h-4 w-4 ms-2" />}
                 </Button>
               </MizanMagnetic>

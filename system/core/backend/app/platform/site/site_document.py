@@ -4,7 +4,7 @@ One row of `site_pages` per workspace with `kind = 'site'`, drafted and publishe
 other document, so it shares their revisions, draft snapshots, restore and the one «انشر» press:
 
     {"schema": 2,
-     "theme": {"id": "classic", "overrides": {}},
+     "theme": {"id": "classic", "overrides": {...}, "reduce_motion"?},   the owner's own on top (D8)
      "identity": {"name", "tagline"?, "logo"?, "logo_on_dark"?, "icon"?, "share_image"?},
      "languages": {"list": ["ar", "en"], "default": "ar"},
      "search_engines": false,                       «يظهر في جوجل», off by default (D11)
@@ -12,8 +12,8 @@ other document, so it shares their revisions, draft snapshots, restore and the o
      "shell": {<home | page | template>: {...}},    phone shell defaults per kind of page (D6)
      "menus": {<key>: {"name"?, "items": [...]}}}   header, drawers, footer and tab bar (C28)
 
-It never holds markup or colours: a theme is a choice of tokens (D8), and its overrides land with
-PLAN M1-12. It is checked with the section content kinds, so a problem carries the path the editor
+It never holds markup, and the only colours are the owner's four (`theme.overrides`): every other
+one is worked out from them so it reads (tokens.site_surfaces). It is checked with the section content kinds, so a problem carries the path the editor
 jumps to. Today's `site_settings` stays what schema-1 pages render until the reset (PLAN M1-38).
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ import json
 import re
 from typing import Any
 
-from . import themes
+from . import themes, tokens, typefaces
 from .documents import MAX_DOCUMENT_BYTES, SCHEMA, TEMPLATES
 from .sections.kinds import (
     CAN_WAIT,
@@ -89,7 +89,7 @@ class Pattern(Kind):
     def problems(self, value, path, check):
         if value is None:
             return self.required_problem(value, path, check)
-        if isinstance(value, str) and self.pattern.match(value):
+        if isinstance(value, str) and self.pattern.fullmatch(value):
             return []
         return [Problem(path, f"must look like {self.example}")]
 
@@ -101,7 +101,19 @@ def _menu_link() -> dict[str, Kind]:
     return {"link": Link(40, styles=("link",)), "icon": Icon(optional=True)}
 
 
-THEME = Fields({"id": Choice(*THEMES, default="classic"), "overrides": Fields({})})
+# The owner's own on top of the theme (D8, M1-12); what is absent stays the theme's.
+OVERRIDES = Fields({
+    **{seed: Pattern(tokens.HEX, "#0097D1", optional=True) for seed in tokens.SEEDS},
+    "workspace_colors": Bool(optional=True),  # the workspace's colours, under any of the four above
+    "arabic": Choice(*typefaces.for_script("arabic"), optional=True),
+    "latin": Choice(*typefaces.for_script("latin"), optional=True),
+    "motion": Choice("lively", "calm", "none", optional=True),
+    "smooth_scroll": Bool(optional=True),
+})
+THEME = Fields({
+    "id": Choice(*THEMES, default="classic"), "overrides": OVERRIDES,
+    "reduce_motion": Bool(optional=True),  # «قلّل الحركة لكل الزوار»: whatever the theme or a section says
+})
 IDENTITY = Fields({
     "name": Text(60, optional=True),  # checked below: required in the default language only
     "tagline": Text(120, optional=True),

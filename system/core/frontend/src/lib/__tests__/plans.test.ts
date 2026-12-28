@@ -12,27 +12,6 @@ import {
 } from "../plans";
 
 describe("Sector and Module Mapping (Anti-Regression)", () => {
-  it("healthcare sector loads only medical and clinic modules", () => {
-    const modules = getSectorModules("healthcare");
-    const moduleIds = modules.map((m) => m.id);
-
-    expect(moduleIds).toContain("healthcare_clinic");
-
-    // Must NEVER include cross-sector irrelevant modules
-    expect(moduleIds).not.toContain("recipe_bom");
-    expect(moduleIds).not.toContain("kitchen_kds");
-  });
-
-  it("restaurant sector loads dining, KDS and recipe BOM", () => {
-    const modules = getSectorModules("restaurant");
-    const moduleIds = modules.map((m) => m.id);
-
-    expect(moduleIds).toContain("restaurant");
-    expect(moduleIds).toContain("kitchen_kds");
-    expect(moduleIds).toContain("recipe_bom");
-    expect(moduleIds).not.toContain("healthcare_clinic");
-  });
-
   it("pharmacy sector loads the pharmacy and its batches", () => {
     const moduleIds = getSectorModules("pharmacy").map((m) => m.id);
     expect(moduleIds).toContain("pharmacy");
@@ -74,6 +53,12 @@ describe("Sign-up's cards", () => {
   it("reads the catalogue", () => {
     expect(offered.map((a) => a.id)).toEqual(expect.arrayContaining(
       ["electrical", "paint", "pharmacy", "plumbing", "retail", "tiles"]));
+  });
+
+  it("has no card for an activity not on offer, which would show until the server's list arrives", () => {
+    const ids = offered.map((a) => a.id);
+    expect(SECTOR_OPTIONS.map((s) => s.value).filter((v) => !ids.includes(v))).toEqual([]);
+    expect(Object.keys(SECTOR_MODULES_MAP).filter((v) => !ids.includes(v))).toEqual([]);
   });
 
   it.each(offered.map((a) => [a.id, a] as const))("%s has its own card, named as in the catalogue", (id, activity) => {

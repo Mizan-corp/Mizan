@@ -172,29 +172,29 @@ export default function PricingPage({
             <Sparkles className="size-3.5 text-primary" />
             <span>
               {isAr
-                ? "باقات اشتراك مرنة بالجنيه المصري"
-                : "Flexible pricing in Egyptian pounds"}
+                ? "الأسعار بالجنيه المصري"
+                : "Prices in Egyptian pounds"}
             </span>
           </div>
 
-          <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-foreground leading-[1.15]">
+          <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal text-foreground leading-[1.35]">
             {isAr ? (
               <>
-                استثمار مدروس وشفاف <br />
-                <span className="italic text-primary">لتحقيق التوازن التشغيلي</span>
+                سعر واضح لكل باقة، <br />
+                <span className="text-primary">والموقع ضمنه.</span>
               </>
             ) : (
               <>
-                Predictable, transparent investment <br />
-                <span className="italic text-primary">in your operational balance</span>
+                One clear price per plan, <br />
+                <span className="italic text-primary">with the website in it.</span>
               </>
             )}
           </h1>
 
           <p className="mx-auto max-w-2xl text-base sm:text-lg text-muted-foreground font-body leading-relaxed">
             {isAr
-              ? "اختر الباقة المناسبة لحجم منشأتك. تدفع شهرًا أو سنة مقدمًا، ولا يتجدد شيء تلقائيًا."
-              : "Choose the plan that fits your size. You pay for a month or a year in advance, and nothing renews by itself."}
+              ? "تدفع شهرًا أو سنة مقدمًا، ولا يتجدد شيء تلقائيًا."
+              : "You pay for a month or a year in advance, and nothing renews by itself."}
           </p>
           <p className="mx-auto max-w-2xl text-sm text-muted-foreground font-body leading-relaxed">
             <span className="font-semibold text-foreground">{ALL_ACTIVITIES[lang]}.</span> {TRIAL_SUMMARY[lang]}
@@ -220,7 +220,7 @@ export default function PricingPage({
                     className="absolute inset-0 rounded-full bg-primary shadow-xs z-[-1]"
                   />
                 )}
-                <span>{isAr ? "الدفع الشهري" : "Monthly Billing"}</span>
+                <span>{isAr ? "شهري" : "Monthly"}</span>
               </button>
               <button
                 type="button"
@@ -238,7 +238,7 @@ export default function PricingPage({
                     className="absolute inset-0 rounded-full bg-primary shadow-xs z-[-1]"
                   />
                 )}
-                <span>{isAr ? "الدفع السنوي" : "Annual Billing"}</span>
+                <span>{isAr ? "سنوي" : "Yearly"}</span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                     billingCycle === "annual"
@@ -246,7 +246,7 @@ export default function PricingPage({
                       : "bg-primary/20 text-primary"
                   }`}
                 >
-                  {isAr ? `ادفع ${ANNUAL_MONTHS} أشهر فقط` : `Pay for ${ANNUAL_MONTHS} months`}
+                  {isAr ? `12 شهرًا بسعر ${ANNUAL_MONTHS}` : `12 months for the price of ${ANNUAL_MONTHS}`}
                 </span>
               </button>
             </div>
@@ -371,7 +371,7 @@ export default function PricingPage({
 
                     <div className="space-y-3">
                       <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                        {isAr ? "المزايا المتضمنة:" : "Included Capabilities:"}
+                        {isAr ? "في الباقة:" : "In the plan:"}
                       </p>
                       <ul className="space-y-2.5 text-xs text-foreground">
                         {(isAr ? plan.features : plan.en.features).map((feat, idx) => (
@@ -414,8 +414,8 @@ export default function PricingPage({
                             ? "اختر الباقة من لوحتك"
                             : "Choose it in your panel"
                           : isAr
-                          ? "ابدأ الفترة التجريبية"
-                          : `Start ${TRIAL_DAYS}-Day Free Trial`}
+                          ? `جرّب ${TRIAL_DAYS} يومًا مجانًا`
+                          : `Try it free for ${TRIAL_DAYS} days`}
                       </Button>
                     </MizanMagnetic>
                   </div>
@@ -436,12 +436,12 @@ export default function PricingPage({
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="text-center space-y-2 mb-8">
             <h2 className="font-display text-2xl sm:text-3xl font-normal text-foreground">
-              {isAr ? "جدول المقارنة التفصيلي للميزات" : "Comprehensive Feature Comparison"}
+              {isAr ? "الفرق بين الباقات" : "What differs between the plans"}
             </h2>
             <p className="text-xs text-muted-foreground">
               {isAr
-                ? "الحدود وما تشمله كل باقة"
-                : "The limits, and what each plan includes"}
+                ? "ما يختلف من باقة لأخرى، وما تجده فيها كلها."
+                : "What changes from one plan to the next, and what they all have."}
             </p>
             <p className="text-xs text-muted-foreground">{INVOICE_LIMIT.rule[lang]}</p>
           </div>
@@ -451,7 +451,7 @@ export default function PricingPage({
               <thead>
                 <tr className="border-b border-border bg-background text-muted-foreground">
                   <th className="py-4 px-6 text-start font-bold uppercase tracking-wider">
-                    {isAr ? "الميزة / القدرة" : "Feature / Capability"}
+                    {isAr ? "البند" : "Item"}
                   </th>
                   {commercialPlans.map((p) => (
                     <th key={p.id} className={`py-4 px-4 text-center font-bold ${p.popular ? "text-primary bg-primary/5" : ""}`}>
@@ -491,11 +491,8 @@ export default function PricingPage({
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="text-center space-y-2 mb-8">
             <h2 className="font-display text-2xl sm:text-3xl font-normal text-foreground">
-              {isAr ? "الأسئلة الشائعة حول الباقات والسداد" : "Frequently Asked Questions"}
+              {isAr ? "أسئلة عن الباقات والدفع" : "Questions about plans and payment"}
             </h2>
-            <p className="text-xs text-muted-foreground">
-              {isAr ? "إجابات شفافة عن الفوترة والتجديد وإلغاء الاشتراك" : "Transparent answers about billing, upgrades, and cancellations"}
-            </p>
           </div>
 
           <div className="space-y-3">
@@ -543,8 +540,8 @@ export default function PricingPage({
               </h2>
               <p className="mx-auto max-w-xl text-xs sm:text-sm text-brand-deep-foreground font-body leading-relaxed">
                 {isAr
-                  ? "تواصل معنا لنتفق على باقة المؤسسات، أو تشغيل ميزان على أجهزتك، أو نقل بياناتك الحالية."
-                  : "Talk to us about the Enterprise plan, running Mizan on your own computers, or bringing your existing data over."}
+                  ? "كلّمنا لنتفق على باقة المؤسسات، أو نقل بياناتك الحالية."
+                  : "Talk to us about the Enterprise plan, or bringing your existing data over."}
               </p>
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                 <Button
@@ -572,7 +569,7 @@ export default function PricingPage({
                     variant="outline"
                     className="border-border/30 bg-transparent text-brand-deep-foreground hover:bg-brand-deep-foreground/10 rounded-full px-6 py-2.5 text-xs font-bold"
                   >
-                    {isAr ? "تجربة مجانية فورية" : `Start ${TRIAL_DAYS}-Day Free Trial`}
+                    {isAr ? `جرّب ${TRIAL_DAYS} يومًا مجانًا` : `Try it free for ${TRIAL_DAYS} days`}
                   </Button>
                 )}
               </div>

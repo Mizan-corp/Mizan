@@ -14,6 +14,8 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from collections.abc import Callable
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -21,7 +23,7 @@ import pytest
 if not os.environ.get("E2E_BROWSER"):
     pytest.skip("browser tests: set E2E_BROWSER=1 (needs the dev servers)", allow_module_level=True)
 
-from playwright.sync_api import Browser, Page, sync_playwright  # noqa: E402
+from playwright.sync_api import Browser, Page, Response, sync_playwright  # noqa: E402
 
 from helpers import DB  # noqa: E402
 
@@ -147,7 +149,52 @@ def erp_login(slug: str, login: str, password: str, attempts: int = 3) -> httpx.
     raise AssertionError(f"sign-in still rate-limited after {attempts} attempts: {r.text[:200]}")
 
 
+def submit_sign_in(page: Page, submit: Callable[[], None], attempts: int = 3) -> Response:
+    """Sign in through a page's form, waiting out the shared sign-in limit (see erp_login), and return the
+    answer: accepted or refused, never a 429. `submit` fills the form and sends it, again after a wait.
+    Every browser test that signs in through a form does it here or through the helpers below."""
+    def is_sign_in(r: Response) -> bool:
+        return r.request.method == "POST" and urlsplit(r.url).path.endswith(("/login", "/login/code"))
+
+    for _ in range(attempts):
+        with page.expect_response(is_sign_in) as answer:
+            submit()
+        if answer.value.status != 429:
+            return answer.value
+        page.wait_for_timeout(retry_after(answer.value) * 1000)
+    raise AssertionError(f"sign-in still rate-limited after {attempts} attempts: {page.url}")
+
+
+def erp_sign_in(page: Page, workspace: dict) -> Response:
+    """Sign in on the workspace's own sign-in page, in either language. Once accepted, the page has moved on."""
+    def submit() -> None:
+        page.locator("input[type=text], input[autocomplete=username]").first.fill(workspace["login"])
+        page.locator("input[type=password]").first.fill(workspace["password"])
+        page.locator("button[type=submit]").last.click()
+
+    page.goto(workspace_url(workspace["slug"], "/login"))
+    answer = submit_sign_in(page, submit)
+    if answer.ok:
+        page.wait_for_url(lambda url: "/login" not in url)
+    return answer
+
+
 def owner_sign_in(page: Page, login: str, password: str) -> None:
-    page.get_by_label("اسم المستخدم").fill(login)
-    page.get_by_label("كلمة المرور", exact=True).fill(password)
-    page.get_by_role("button", name="دخول", exact=True).click()
+    """Sign in on the owner panel's sign-in page, already open."""
+    def submit() -> None:
+        page.get_by_label("اسم المستخدم").fill(login)
+        page.get_by_label("كلمة المرور", exact=True).fill(password)
+        page.get_by_role("button", name="دخول", exact=True).click()
+
+    submit_sign_in(page, submit)
+
+
+def admin_sign_in(page: Page, admin: dict) -> None:
+    """The admin panel's password step."""
+    def submit() -> None:
+        page.get_by_label("Username").fill(admin["login"])
+        page.get_by_label("Password").fill(admin["password"])
+        page.get_by_role("button", name="Sign in", exact=True).click()
+
+    page.goto(f"{ADMIN}/")
+    submit_sign_in(page, submit)

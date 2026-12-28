@@ -72,6 +72,21 @@ section shows, `shop_facts(c.show, c.hours)` gives them ready to draw, only what
 `_forms.css` the looks of a field. `form_view` also carries what came back after a post: the problems at their fields
 and the visitor's words, or that it was sent (the gallery's states `refused` and `sent`).
 
+A shop's blocks belong to the inventory module (`inventory/site/sections/`) and share three parts. A `.mz-strip`
+is a list that scrolls sideways, moved with a finger on a phone and with `strip_arrows()` (`_partials/strip.html`) by a
+mouse, where there is more to see (runtime module `carousel`). `product_mini(p, tag)` (`_partials/product_card.html`) is the small product card, and the
+row's `offer` says what a visitor can do with it: `add` posts a form to the cart (in place with the runtime module `cart`,
+as a page load without it), `ask` opens WhatsApp for a product without a price, which is never sold, and `none` is sold
+out. `cart_words()` on the section carries what `cart` says. Their rows come from `inventory/storefront/rows.py`; a slot
+only records can fill is declared `by_hand=False`, and a section without rows draws nothing and leaves the page's `h1`
+to the next one.
+
+What moves is declared, never written in a section's CSS: a variant's `motion=Slots(...)` names the presets it allows,
+the theme's own first, and the page says what plays (`data-mz-motion`). `_motion.css` draws the presets and the runtime's
+`motion` module plays them. A template marks two things: `data-mz-items` on a list whose items come in one by one, lift or
+take the light under the mouse, and `data-mz-photo` on the box that clips a photo tied to the scroll (`overflow:clip`;
+`hidden` would tie it to the box itself). A new preset needs its rule there; `tests/test_site_motion.py` checks.
+
 Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| plain` (an
 attribute); `x is shown` says whether a field has copy in the page's language. Links go through
 `partials/link.html`, which draws nothing when the target does not resolve. The shared partials in

@@ -7,7 +7,7 @@
 {% set tag = "h3" if c.title is shown else "h2" %}
 <div class="mz-wrap">{{ section_heading(c, h.title, ids.title) }}
 {%- if facts %}
-<div class="mz-facts mz-facts--{{ s.settings.columns }}">
+<div class="mz-facts mz-facts--{{ s.settings.columns }}" data-mz-items>
 {%- for f in facts if f.kind != "socials" %}
 {%- for l in f.links or [None] %}
 <div class="mz-panel mz-quick{% if l %} mz-quick--link{% endif %}"><span class="mz-icon-tile">{{ icon(f.icon) }}</span><{{ tag }} class="mz-fact-title">{{ f.title | tx }}</{{ tag }}>

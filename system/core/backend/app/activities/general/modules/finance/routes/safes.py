@@ -88,8 +88,9 @@ async def deposit_to_safe(
     current_user: User = Depends(require_perm("finance")),
     idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
 ):
-    """Record a cash deposit to a safe by hand (posted as other income). A shift's cash comes in
-    through the shift (revenue delivery, closing with a manager), so no shift is named here."""
+    """Record a cash deposit to a safe by hand: the shop's own money, unless `income` says it is other
+    income. A shift's cash comes in through the shift (revenue delivery, closing with a manager), so no
+    shift is named here."""
     from app.dependencies import verify_warehouse_access
 
     key = idempotency.key_of(idempotency_key, data.client_id)
@@ -99,7 +100,7 @@ async def deposit_to_safe(
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     result = await safes_service.deposit(db, safe_id, data.amount, current_user, warehouse_id=data.warehouse_id,
                                          received_by_id=data.received_by_id, notes=data.notes)
-    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_id, amount=data.amount,
+    await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_id, amount=data.amount, income=data.income,
                  note=f"{result['doc_number']} {data.notes or ''}".strip(), user_id=current_user.id)
     await idempotency.remember(db, "safe.deposit", key, result)
     await db.commit()

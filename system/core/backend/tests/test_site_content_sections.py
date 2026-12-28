@@ -118,9 +118,9 @@ class FeatureTests(unittest.TestCase):
     def test_numbers_or_none(self):
         numbered = draw(section('features', 'numbered-list'))
         self.assertEqual(re.findall(r'<span class="mz-fx-number" aria-hidden="true">(\d+)</span>', numbered), ['01', '02', '03', '04'])
-        self.assertIn('<ol class="mz-fx-list">', numbered)
+        self.assertIn('<ol class="mz-fx-list" data-mz-items>', numbered)
         plain = draw(section('features', 'numbered-list', settings={'numbers': False}))
-        self.assertIn('<ul class="mz-fx-list">', plain)
+        self.assertIn('<ul class="mz-fx-list" data-mz-items>', plain)
         self.assertNotIn('mz-fx-number', plain)
 
 

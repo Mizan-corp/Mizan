@@ -105,6 +105,9 @@ export default function ProductsPage() {
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
   const opening = parseNumber(form.opening_qty);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
+  // 0 is stored as "no price yet", and the sale refuses it (sales/services/checks.py).
+  const noPrice = !!parseNumber(form.retail_price)?.isZero();
+  const wholesaleOnly = noPrice && !!parseNumber(form.wholesale_price)?.gt(0);
   const noCost = asksQty && !!opening?.gt(0) && !parseNumber(form.cost_price)?.gt(0);
   const noQuantity = (p: Product) => t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"]);
   const cats = useCategories();
@@ -488,7 +491,16 @@ export default function ProductsPage() {
               ),
               warranty: <Input id="f-product-warranty" maxLength={160} placeholder={t("مثلاً: ضمان سنتين من الوكيل")} value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
-              retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,
+              retail_price: (
+                <div className="flex flex-col gap-1">
+                  <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />
+                  {noPrice && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      {wholesaleOnly ? t("هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.") : t("مش هيتباع لحد ما تكتب له سعر.")}
+                    </p>
+                  )}
+                </div>
+              ),
               wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
               cost_price: (
                 <div className="flex flex-col gap-1">
