@@ -17,7 +17,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.services.stock import IN_TYPES, ON_THE_WAY, forget_unfounded, recompute_avg_cost, settle_own_stock
-from app.core.exceptions import ConflictError
 from app.framework.samples import Plan, Samples, Table
 from app.platform.auth.services.branches import assign_only_branch
 
@@ -122,6 +121,11 @@ async def plan(db: AsyncSession, tid: uuid.UUID, p: Plan) -> dict:
     # The shop keeps a branch to sell from: the one it always had, and any whose shelves hold his goods.
     p.hold("warehouses", await db.scalar(text(
         "SELECT id FROM warehouses WHERE tenant_id = :t ORDER BY is_demo, (code <> 'WH1'), created_at, code LIMIT 1"), {"t": tid}))
+    # Sample goods on the way between two branches would join a shelf as real ones.
+    if number := await db.scalar(text(f"SELECT t.number FROM {ON_THE_WAY} w JOIN stock_transfers t ON t.id = w.transfer_id "
+                                      "WHERE w.product_id = ANY(:ids) ORDER BY t.sent_at LIMIT 1"), {"tid": tid, "ids": list(p.keep["products"])}):
+        p.blocked = f"فيه أصناف تجريبية في الطريق بين فروعك، في التحويل {number}. استلمها أو رجّعها الأول."
+        p.blocked_en = f"Sample products are on the way between your branches, in transfer {number}. Receive them or take them back first."
     stock = await own_stock(db, tid, p.keep["products"], p.samples["sales"])
     for (_, branch), qty in stock.items():
         if qty:
@@ -130,11 +134,6 @@ async def plan(db: AsyncSession, tid: uuid.UUID, p: Plan) -> dict:
 
 
 async def remove(db: AsyncSession, tid: uuid.UUID, p: Plan, stock: dict, user) -> None:
-    # Sample goods on the way between two branches would join a shelf as real ones.
-    if number := await db.scalar(text(f"SELECT t.number FROM stock_transfers t JOIN stock_transfer_lines l ON l.transfer_id = t.id "
-                                      f"JOIN {ON_THE_WAY} w ON w.line_id = l.id WHERE l.product_id = ANY(:ids) ORDER BY t.sent_at LIMIT 1"),
-                                 {"tid": tid, "ids": list(p.keep["products"])}):
-        raise ConflictError(f"فيه أصناف تجريبية في الطريق بين فروعك، في التحويل {number}. استلمها أو رجّعها الأول.")
     await forget_unfounded(db, p.keep["products"])  # the samples were made as counted; he hadn't
     for (product, branch), qty in stock.items():
         if branch not in p.remove["warehouses"]:

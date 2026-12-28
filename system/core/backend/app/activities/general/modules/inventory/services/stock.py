@@ -82,7 +82,7 @@ COUNTED_BALANCES = """(SELECT sb.* FROM stock_balances sb JOIN warehouse_product
 # Goods that were sent and haven't arrived are in no branch's balance and still the company's: whatever
 # values its stock, or works out an average cost, adds them. Where a branch is named, it is the one that sent
 # them, as the ledger posts nothing for a transfer. Binds `:tid`.
-ON_THE_WAY = """(SELECT l.id AS line_id, l.product_id, x.from_warehouse_id AS warehouse_id, x.to_warehouse_id, l.sent - l.arrived - l.back - l.lost AS qty
+ON_THE_WAY = """(SELECT l.transfer_id, l.product_id, x.from_warehouse_id AS warehouse_id, x.to_warehouse_id, l.sent - l.arrived - l.back - l.lost AS qty
                FROM stock_transfer_lines l JOIN stock_transfers x ON x.id = l.transfer_id
               WHERE l.tenant_id = :tid AND x.tenant_id = :tid AND l.sent > l.arrived + l.back + l.lost)"""
 

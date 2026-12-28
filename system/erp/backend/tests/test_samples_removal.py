@@ -367,6 +367,24 @@ async def test_a_closed_month_or_a_journal_entry_by_hand(made):  # noqa: F811
 
 
 @pg
+async def test_sample_goods_on_the_way_are_received_or_taken_back_first(made):  # noqa: F811
+    """They would join a shelf as real goods after the samples are gone."""
+    tid, h = await _new(made, plan="pro", scale="medium", demo_data=True)
+    pid, source = (await _exec(tid, "SELECT product_id, warehouse_id FROM stock_balances WHERE tenant_id = :t AND qty >= 5 LIMIT 1"))[0]
+    async with _client() as c:
+        there = (await _ok(c.post("/stock/warehouses", headers=h, json={"code": "B2", "name": "فرع تاني", "warehouse_type": "showroom"})))["id"]
+        sent = await _ok(c.post("/inventory/transfers", headers=h, json={"from_warehouse_id": str(source), "to_warehouse_id": there,
+                                                                         "items": [{"product_id": str(pid), "qty": "5"}]}), 201)
+        plan = await _ok(c.get("/platform/samples/plan", headers=h))
+        assert sent["number"] in plan["blocked"] and sent["number"] in plan["blocked_en"]
+        assert (await c.post("/platform/wipe-demo", headers=h, json={"token": plan["token"]})).status_code == 409
+        await _ok(c.post(f"/inventory/transfers/{sent['id']}/take-back", headers=h, json={"version": sent["version"]}))
+        await _remove(c, h)
+    assert not await _exec(tid, "SELECT 1 FROM stock_balances WHERE tenant_id = :t AND qty <> 0")
+    await _balance_is_the_movements(tid)
+
+
+@pg
 async def test_a_changed_record_stays_however_small_the_change(made):  # noqa: F811
     tid, h = await _new(made, plan="pro", scale="medium", demo_data=True)
     await _add_modules(tid, "storefront")
