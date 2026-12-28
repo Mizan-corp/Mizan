@@ -26,12 +26,12 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
-import { ConfirmDialog, ErrorBox, Input, Modal, useToast } from "@/components/ui";
+import { ConfirmDialog, ErrorBox, Input, Modal, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
-import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary } from "../api";
+import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
 import { printReceipt } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
@@ -70,6 +70,7 @@ export default function SalesPage() {
   const [view, setView] = useState<View>("invoices");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [source, setSource] = useState<SaleSource | "">("");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<SaleRow | null>(null);
@@ -79,10 +80,10 @@ export default function SalesPage() {
   const [returned, setReturned] = useState<{ id: string; number: string } | null>(null);
   const [targetEmail, setTargetEmail] = useState("");
 
-  useEffect(() => setPage(1), [search, view, from, to]);
+  useEffect(() => setPage(1), [search, view, from, to, source]);
   useEffect(() => setReturnQty({}), [detailId]);
 
-  const filters = { search: search || undefined, from_date: from || undefined, to_date: to || undefined };
+  const filters = { search: search || undefined, from_date: from || undefined, to_date: to || undefined, source: source || undefined };
   const list = useQuery({
     queryKey: ["sales", "page", view, page, pageSize, filters],
     queryFn: () => api.get<Paged>("/sales/page", { kind: view, page, page_size: pageSize, ...filters }),
@@ -149,7 +150,7 @@ export default function SalesPage() {
 
   const rows = list.data?.items ?? [];
   const pages = pagesOf(list.data?.total ?? 0, pageSize);
-  const filtered = !!(search || from || to);
+  const filtered = !!(search || from || to || source);
   const s = summary.data;
   const d = detail.data;
   const dActions = d ? saleActions(d, can) : null;
@@ -157,6 +158,8 @@ export default function SalesPage() {
   // The dialogs open over the page, not over the detail sheet: the sheet closes first.
   const fromSheet = (open: () => void) => { setDetailId(null); open(); };
   const pendingItems = pending?.kind === "partial-return" ? pending.items : [];
+  const delivery = Number(pending?.sale.delivery_fee ?? 0) > 0;
+  const refund = pending?.sale.payment_method === "cod" ? "ويُخصم المبلغ من المطلوب تحصيله عند الاستلام" : "ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة";
 
   const pendingText: Record<Pending["kind"], { title: string; message: string; label: string }> = {
     cancel: {
@@ -166,12 +169,12 @@ export default function SalesPage() {
     },
     "full-return": {
       title: `مرتجع ${pending && Number(pending.sale.returns_total ?? 0) > 0 ? "باقي" : "كامل"} للفاتورة ${pending?.sale.invoice_number ?? ""}`,
-      message: "يُسجَّل مستند مرتجع بكل ما لم يُرتجع بعد، ويعود المخزون، ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة.",
+      message: `يُسجَّل مستند مرتجع بكل ما لم يُرتجع بعد${delivery ? " ومعه رسوم التوصيل" : ""}، ويعود المخزون، ${refund}.`,
       label: "تسجيل المرتجع",
     },
     "partial-return": {
       title: `مرتجع جزئي للفاتورة ${pending?.sale.invoice_number ?? ""}`,
-      message: `يُسجَّل مرتجع بـ ${pendingItems.length} ${pendingItems.length === 1 ? "صنف" : "أصناف"} (${pendingItems.map((i) => i.qty).join(" + ")} وحدة)، ويُرد النقدي من درج ورديتك المفتوحة في فرع الفاتورة.`,
+      message: `يُسجَّل مرتجع بـ ${pendingItems.length} ${pendingItems.length === 1 ? "صنف" : "أصناف"} (${pendingItems.map((i) => i.qty).join(" + ")} وحدة)، ${refund}.${delivery ? " رسوم التوصيل لا تُرد مع المرتجع الجزئي." : ""}`,
       label: "تسجيل المرتجع",
     },
     delete: {
@@ -215,7 +218,7 @@ export default function SalesPage() {
         ) : s && (
           <>
             <StatCard label="صافي المبيعات" value={<Money value={Number(s.net_sales)} />} icon={Receipt}
-                      hint="بعد المرتجعات ودون ضريبة القيمة المضافة" />
+                      hint={Number(s.delivery_sales) ? <>منها توصيل <Money value={Number(s.delivery_sales)} /></> : "بعد المرتجعات ودون ضريبة القيمة المضافة"} />
             <StatCard label="المرتجعات" value={<Money value={Number(s.returns_total)} />} icon={Undo2}
                       hint={<><Num value={s.returns_count} /> مستند مرتجع</>} />
             <StatCard label="مستحقات آجلة" value={<Money value={Number(s.outstanding)} />} icon={Wallet} tone="warning"
@@ -236,6 +239,14 @@ export default function SalesPage() {
           <label htmlFor="sales-to" className="mb-1 block text-xs font-medium text-muted-foreground">إلى تاريخ</label>
           <Input id="sales-to" type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
+        <div>
+          <label htmlFor="sales-source" className="mb-1 block text-xs font-medium text-muted-foreground">المصدر</label>
+          <Select id="sales-source" className="w-32" value={source} onChange={(e) => setSource(e.target.value as SaleSource | "")}>
+            <option value="">الكل</option>
+            <option value="till">المحل</option>
+            <option value="website">الموقع</option>
+          </Select>
+        </div>
         <Tabs value={view} onValueChange={(v) => setView(v as View)}>
           <TabsList>
             <TabsTrigger value="invoices">الفواتير</TabsTrigger>
@@ -252,7 +263,7 @@ export default function SalesPage() {
         emptyTitle={filtered ? "لا توجد نتائج" : view === "invoices" ? "لسه مفيش مبيعات" : "لا توجد عروض أسعار أو مسودات"}
         emptyDescription={filtered ? "لا توجد مستندات تطابق البحث أو الفترة — وسّع التصفية أو امسحها." : view === "invoices" && startAtShift ? "افتح وردية، وأول بيعة من الكاشير هتظهر هنا." : "ستظهر المستندات هنا بمجرد تسجيلها من نقطة البيع."}
         emptyAction={filtered ? (
-          <Button variant="outline" onClick={() => { setSearchInput(""); setFrom(""); setTo(""); }}>مسح التصفية</Button>
+          <Button variant="outline" onClick={() => { setSearchInput(""); setFrom(""); setTo(""); setSource(""); }}>مسح التصفية</Button>
         ) : startAtShift ? (
           <Button nativeButton={false} render={<Link to={tenantTo("/shifts")} />}>افتح وردية</Button>
         ) : can("pos") ? (
@@ -285,6 +296,9 @@ export default function SalesPage() {
                       <div className="flex flex-col gap-0.5">
                         <span className="num font-mono font-bold text-foreground">{inv.invoice_number}</span>
                         <span className="num whitespace-nowrap font-mono text-xs text-muted-foreground">{formatDateTime(inv.created_at)}</span>
+                        {inv.source === "website" && (
+                          <span className="text-xs text-primary">من الموقع{inv.order_number && <> · <bdi className="font-mono">{inv.order_number}</bdi></>}</span>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="w-full max-w-0 truncate">{inv.customer_name ?? "عميل نقدي"}</TableCell>
@@ -415,6 +429,11 @@ export default function SalesPage() {
               <p className="text-xs text-muted-foreground">
                 {d.customer_name ?? "عميل نقدي"} · {paymentLabel(d)}{d.notes ? ` · ${d.notes}` : ""}
               </p>
+              {d.order_number && (
+                <p className="rounded-lg border p-3 text-xs text-muted-foreground">
+                  فاتورة طلب الموقع <bdi className="font-mono font-semibold text-foreground">{d.order_number}</bdi>. لإلغائها أرجِع الطلب خطوة من «طلبات الموقع».
+                </p>
+              )}
 
               <div className="overflow-hidden rounded-xl border">
                 <Table>
@@ -433,6 +452,12 @@ export default function SalesPage() {
                         <TableCell className="num text-end">{moneyEGP(it.unit_price)}</TableCell>
                       </TableRow>
                     ))}
+                    {Number(d.delivery_fee ?? 0) > 0 && (
+                      <TableRow>
+                        <TableCell className="text-muted-foreground" colSpan={2}>التوصيل</TableCell>
+                        <TableCell className="num text-end">{moneyEGP(d.delivery_fee ?? 0)}</TableCell>
+                      </TableRow>
+                    )}
                   </TableBody>
                 </Table>
               </div>

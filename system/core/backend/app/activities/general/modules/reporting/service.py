@@ -73,7 +73,9 @@ async def _vat_sql(db: AsyncSession) -> dict[str, str]:
               f"COALESCE(s.discount_amount, 0) * {base} / SUM({base}) OVER (PARTITION BY s.id) END)")
     line = f"COALESCE(si.net_amount, {shared})" if await has_column(db, "sale_items", "net_amount") else shared
     exp_tax = "COALESCE(e.tax_amount, 0)" if await has_column(db, "expenses", "tax_amount") else "0"
+    # `doc` is the whole document without VAT: its goods and its delivery fee (a website order's).
     return {"doc_tax": doc_tax, "doc": f"(COALESCE(s.net_total, 0) - {doc_tax})", "line": line,
+            "delivery": "(s.delivery_fee - s.delivery_tax)",
             "expense": f"(e.amount - {exp_tax})"}
 
 
@@ -100,11 +102,17 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
                COUNT(*) FILTER (WHERE s.status = 'returned') AS returns,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
+               COALESCE(SUM({SIGN} * {v['delivery']}), 0) AS delivery,
+               COALESCE(SUM({SIGN} * {v['doc']}) FILTER (WHERE s.source = 'website'), 0) AS website,
+               COUNT(*) FILTER (WHERE s.status = 'confirmed' AND s.source = 'website') AS website_invoices,
                COALESCE(SUM({SIGN} * {v['doc_tax']}), 0) AS tax
         FROM sales s
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
     """), params)).one()
+    # total = goods + delivery; the website's part is of both.
     return {"total_sales": money(row.sales - row.returned), "gross_sales": money(row.sales),
+            "goods_sales": money(row.sales - row.returned - row.delivery), "delivery_sales": money(row.delivery),
+            "website_sales": money(row.website), "website_invoice_count": row.website_invoices,
             "returns_total": money(row.returned), "tax_total": money(row.tax),
             "invoice_count": row.invoices, "returns_count": row.returns, "warehouse_ids": scope.out()}
 
@@ -199,7 +207,7 @@ async def sales_by_cashier(db: AsyncSession, date_from: date, date_to: date, sco
                COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
-               COALESCE(SUM({SIGN} * {_OFF}), 0) AS discounts
+               COALESCE(SUM({SIGN} * {_OFF}) FILTER (WHERE s.source <> 'website'), 0) AS discounts
         FROM sales s JOIN users u ON u.id = s.cashier_id
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
         GROUP BY u.id, u.full_name
@@ -276,7 +284,8 @@ async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from:
 
 async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: date, scope: Scope) -> dict:
     """From the documents, by the ledger's rules (ADR-014 D3) so both agree where they can:
-    - revenue: confirmed sales' value without VAT; returns: the return documents';
+    - revenue: the goods of confirmed sales, without VAT; returns: the return documents'. Delivery fees
+      (website orders) are other income, so they don't raise the margin on the goods;
     - cost: the lines' unit cost (the average cost when sold), less the returned lines';
     - expenses: approved expenses dated in the period (payroll's approved salaries expense
       included), without their VAT, plus expense and withdrawal rows entered by hand in the
@@ -289,8 +298,9 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
     docs = (await db.execute(text(f"""
-        SELECT COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
-               COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned
+        SELECT COALESCE(SUM({v['doc']} - {v['delivery']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
+               COALESCE(SUM({v['doc']} - {v['delivery']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
+               COALESCE(SUM({SIGN} * {v['delivery']}), 0) AS delivery
         FROM sales s
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
     """), params)).one()
@@ -324,7 +334,7 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     detail: dict[str, Decimal] = {}
     for r in expense_rows:
         detail[r.note] = detail.get(r.note, ZERO) + D(r.total)
-    other_income = ZERO
+    other_income = D(docs.delivery)
     for r in drawer_rows:
         if r.kind == "deposit":
             other_income += D(r.total)
@@ -587,7 +597,7 @@ async def _cash_flow_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_fr
 
 async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to: date, scope: Scope) -> dict[str, Any]:
     """From the documents, each counted once:
-    in: sales paid other than on credit (per payment method), customers' payments, purchase returns
+    in: sales paid other than on credit or still to collect (cash on delivery), per payment method, customers' payments, purchase returns
     refunded by suppliers, deposits entered by hand in the drawers;
     out: refunds of sales returns, payments to suppliers (on receipt and later), approved expenses
     other than salaries, salaries paid, advances paid to employees (less those cancelled), drawer
@@ -607,7 +617,7 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
     by_method = (await db.execute(text(f"""
         SELECT sp.method, CAST(s.status AS text) AS status, COALESCE(SUM(sp.amount), 0) AS total
         FROM sale_payments sp JOIN sales s ON s.id = sp.sale_id
-        WHERE s.tenant_id = :tid AND {DOCS} AND sp.method <> 'credit' AND s.created_at >= :start AND s.created_at < :end
+        WHERE s.tenant_id = :tid AND {DOCS} AND sp.method NOT IN ('credit', 'cod') AND s.created_at >= :start AND s.created_at < :end
               {scope.sql('s.warehouse_id', params)}
         GROUP BY 1, 2
     """), params)).all()

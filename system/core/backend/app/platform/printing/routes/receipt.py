@@ -41,11 +41,12 @@ WORDS = {
         "phone": "هاتف", "tax_number": "رقم التسجيل الضريبي",
         "number": "الرقم", "original": "الفاتورة الأصلية", "date": "التاريخ", "branch": "الفرع", "cashier": "الكاشير",
         "customer": "العميل", "item": "الصنف", "qty": "الكمية", "price": "السعر", "line": "الإجمالي", "less": "خصم",
-        "subtotal": "المجموع", "discount": "خصم الفاتورة", "net": "قبل الضريبة", "vat": "ضريبة القيمة المضافة",
+        "subtotal": "المجموع", "discount": "خصم الفاتورة", "delivery": "التوصيل", "net": "قبل الضريبة", "vat": "ضريبة القيمة المضافة",
         "total": "الإجمالي", "refund": "إجمالي المرتجع", "yes": "نعم",
-        "paid": {"cash": "نقدي", "wallet": "محفظة", "credit": "آجل", "bank": "تحويل بنكي", "cheque": "شيك"},
+        "paid": {"cash": "نقدي", "wallet": "محفظة", "credit": "آجل", "bank": "تحويل بنكي", "cheque": "شيك",
+                 "cod": "عند الاستلام"},
         "refunded": {"cash": "رُدّ نقدًا", "wallet": "رُدّ إلى المحفظة", "credit": "خُصم من حساب العميل",
-                     "bank": "رُدّ بتحويل بنكي", "cheque": "رُدّ بشيك"},
+                     "bank": "رُدّ بتحويل بنكي", "cheque": "رُدّ بشيك", "cod": "خُصم من المطلوب عند الاستلام"},
         "am": "ص", "pm": "م",
     },
     "en": {
@@ -54,11 +55,12 @@ WORDS = {
         "phone": "Phone", "tax_number": "Tax registration no.",
         "number": "No.", "original": "Original invoice", "date": "Date", "branch": "Branch", "cashier": "Cashier",
         "customer": "Customer", "item": "Item", "qty": "Qty", "price": "Price", "line": "Total", "less": "Discount",
-        "subtotal": "Subtotal", "discount": "Invoice discount", "net": "Before VAT", "vat": "VAT",
+        "subtotal": "Subtotal", "discount": "Invoice discount", "delivery": "Delivery", "net": "Before VAT", "vat": "VAT",
         "total": "Total", "refund": "Refund total", "yes": "Yes",
-        "paid": {"cash": "Cash", "wallet": "Wallet", "credit": "On account", "bank": "Bank transfer", "cheque": "Cheque"},
+        "paid": {"cash": "Cash", "wallet": "Wallet", "credit": "On account", "bank": "Bank transfer", "cheque": "Cheque",
+                 "cod": "On delivery"},
         "refunded": {"cash": "Refunded in cash", "wallet": "Refunded to the wallet", "credit": "Taken off the account",
-                     "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque"},
+                     "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery"},
         "am": "AM", "pm": "PM",
     },
 }
@@ -97,7 +99,7 @@ def _line(it: dict, words: dict, extra: str) -> str:
 def receipt_page(doc: dict, *, width: str, lang: str, settings: dict, notes: tuple[str | None, str | None],
                  autoprint: bool = True) -> str:
     """The receipt of `doc`: title (a word), number, original, at, branch, cashier, customer, items
-    (name, qty, unit, unit_price, discount, extra_html), discount, net_total, tax (None without VAT),
+    (name, qty, unit, unit_price, discount, extra_html), discount, delivery, net_total, tax (None without VAT),
     payments [(method, amount, wallet)], state (a word)."""
     lang = "en" if lang == "en" else "ar"
     width = width if width in WIDTHS else DEFAULT_WIDTH
@@ -112,10 +114,13 @@ def receipt_page(doc: dict, *, width: str, lang: str, settings: dict, notes: tup
                     for i in doc["items"]), Decimal("0"))
     total, discount = Decimal(str(doc["net_total"] or 0)), Decimal(str(doc["discount"] or 0))
     totals = []
-    if discount or doc["tax"] is not None:
+    delivery = Decimal(str(doc.get("delivery") or 0))
+    if discount or delivery or doc["tax"] is not None:
         totals.append(_row(words["subtotal"], _amount(subtotal)))
     if discount:
         totals.append(_row(words["discount"], f"-{_amount(discount)}"))
+    if delivery:
+        totals.append(_row(words["delivery"], _amount(delivery)))
     if doc["tax"] is not None:
         tax = Decimal(str(doc["tax"]))
         totals += [_row(words["net"], _amount(total - tax)), _row(words["vat"], _amount(tax))]
@@ -171,7 +176,7 @@ async def _printer(db: AsyncSession) -> tuple[str, tuple[str | None, str | None]
 async def print_receipt(sale_id: uuid.UUID, lang: Lang = "ar",
                         db: AsyncSession = Depends(get_db), user=Depends(get_print_user)):
     sale = (await db.execute(text("""
-        SELECT s.*, c.name AS customer, w.name AS branch, COALESCE(k.full_name, u.full_name) AS cashier,
+        SELECT s.*, COALESCE(c.name, so.customer_name) AS customer, w.name AS branch, COALESCE(k.full_name, u.full_name) AS cashier,
                o.invoice_number AS original
         FROM sales s
         LEFT JOIN customers c ON c.id = s.customer_id
@@ -179,6 +184,7 @@ async def print_receipt(sale_id: uuid.UUID, lang: Lang = "ar",
         LEFT JOIN users u ON u.id = s.created_by
         LEFT JOIN users k ON k.id = s.cashier_id
         LEFT JOIN sales o ON o.id = s.return_of
+        LEFT JOIN storefront_orders so ON so.id = COALESCE(s.order_id, o.order_id)
         WHERE s.tenant_id = :tid AND s.id = :id
     """), {"tid": bound_tenant_id(), "id": sale_id})).mappings().first()
     if not sale:
@@ -206,7 +212,7 @@ async def print_receipt(sale_id: uuid.UUID, lang: Lang = "ar",
         "branch": sale["branch"], "cashier": sale["cashier"], "customer": sale["customer"],
         "items": [{**r, "name": (r["name_en"] if lang == "en" else None) or r["name_ar"],
                    "extra_html": _extra_text(r["extra"], fields, yes=WORDS[lang]["yes"])} for r in rows],
-        "discount": sale["discount_amount"], "net_total": sale["net_total"],
+        "discount": sale["discount_amount"], "delivery": sale["delivery_fee"], "net_total": sale["net_total"],
         "tax": sale["tax_amount"] if any(r["tax_code"] for r in rows) else None,
         # Sales from before the payment lines were kept say it on the sale itself.
         "payments": [(p.method, p.amount, p.wallet) for p in paid] or (

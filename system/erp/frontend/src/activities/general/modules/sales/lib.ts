@@ -47,6 +47,7 @@ export function paymentLabel(s: Pick<SaleRow, "payment_method" | "is_credit"> & 
     case "bank": return "تحويل بنكي";
     case "cheque": return "شيك";
     case "credit": return "آجل";
+    case "cod": return "عند الاستلام";
     default: return "—";
   }
 }
@@ -61,14 +62,15 @@ export interface SaleActions {
 }
 
 /** What the user may do with a document: shown only when the server would allow it. */
-export function saleActions(s: Pick<SaleRow, "status" | "returns_total" | "net_total">, can: Can): SaleActions {
+export function saleActions(s: Pick<SaleRow, "status" | "returns_total" | "net_total" | "order_id">, can: Can): SaleActions {
   const open = s.status === "draft" ? can(PERM.draft) : s.status === "quotation" ? can(PERM.quotation) : false;
   const confirmed = s.status === "confirmed";
   return {
     confirm: open,
     edit: open,
     remove: open,
-    cancel: confirmed && D(s.returns_total ?? 0).isZero() && can(PERM.cancel),
+    // A website order's invoice is cancelled by taking the order back, on the website's orders.
+    cancel: confirmed && !s.order_id && D(s.returns_total ?? 0).isZero() && can(PERM.cancel),
     returnSale: confirmed && !fullyReturned(s) && can(PERM.return),
     email: (confirmed || s.status === "quotation") && can(PERM.email),
   };

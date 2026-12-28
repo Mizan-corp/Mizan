@@ -49,6 +49,22 @@ Whatever the client sends:
   (managers and `supervise`: all); reading needs `sales` or `pos`.
 - **Ids** (branch, customer, wallets, products) are found in the workspace first (404 in Arabic).
 
+## Website orders (M2-20, ADR-022 D4)
+Completing a website order makes its invoice (`services/orders.py`, a listener of `site_order.completed`), so
+it is in the reports, the books and the plan's count like any sale.
+- `sales.source` says where a sale was sold: `till` (the shop, also from this screen), `website` or `phone`.
+  `sales.order_id` names the order; an order has one live invoice at most (`uq_sales_order`).
+- **Delivery** is `delivery_fee` (VAT inside, that VAT in `delivery_tax`): part of `net_total` and `tax_amount`,
+  never a line. **The goods are `net_total - delivery_fee`**: discounts, returns and margins work on those. The
+  books and the profit report count it as other income (`delivery_income`).
+- **Stock** left when the order was taken on. The invoice keeps the cost each line left at and moves nothing.
+- **Money** is one `cod` payment line, still to collect (`cod_receivable` in the books): no drawer, no cash flow.
+- **Taking the order back** cancels the invoice; the goods come back when the order is cancelled. The invoice
+  can't be cancelled here, and an order whose invoice has a return can't be taken back: either would return the
+  goods twice.
+- **A full return** refunds the delivery too; a partial one refunds goods only.
+- Orders completed before M2-20 have no invoice. Taken back and completed again, they get one.
+
 ## Offline and retries
 The POS sends `local_id`, a UUID made on the device and kept across retries and the offline queue
 (`system/erp/frontend/src/lib/offline.ts`). It is stored in `sales.local_id`, unique per (workspace,

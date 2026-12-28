@@ -6,10 +6,11 @@ Sale confirmed (source 'sale', event 'confirm'), one entry:
     Cr  sales (net of discounts and of VAT: the sum of the payment lines, which is the sale's
         net_total, less its tax_amount)
     Cr  VAT output (the sale's tax_amount, ADR-014 D6; none when the workspace isn't VAT-registered)
+    Cr  delivery income (a website order's delivery_fee less its delivery_tax), out of the two above
     Dr  cost of goods sold / Cr inventory, at the lines' average cost (SaleItem.unit_cost x qty)
 Return document (source 'sale_return', event 'confirm'):
     Dr  sales returns (without VAT), Dr VAT output (the return's tax_amount) / Cr each refund
-        line's money account or receivables
+        line's money account or receivables; Dr delivery income for a delivery fee refunded
     Dr  inventory / Cr cost of goods sold, at the cost the lines left at
 Sale cancelled: the reversing entry of the sale's entry.
 """
@@ -18,6 +19,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.accounting.posting import site_orders
 from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of
 from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
 from app.platform.tenancy.context import bound_tenant_id
@@ -54,12 +56,22 @@ async def _money_lines(db, tid, doc, payments, *, debit: bool) -> tuple[list, De
     return out, total
 
 
+def _delivery(doc) -> Decimal:
+    """A document's delivery fee without its VAT."""
+    return Decimal(str(doc.delivery_fee or 0)) - Decimal(str(doc.delivery_tax or 0))
+
+
 async def on_sale_confirmed(db: AsyncSession, *, sale, user_id=None, **_) -> None:
     tid = tenant_of(sale)
     await db.flush()
+    if sale.order_id:
+        await site_orders.replace_entry(db, tid, sale.order_id, user_id)
     lines, revenue = await _money_lines(db, tid, sale, await _payments(db, sale.id), debit=True)
     tax = Decimal(str(sale.tax_amount or 0))
-    lines.append(cr(await role(db, tid, "sales"), revenue - tax))
+    delivery = _delivery(sale)
+    lines.append(cr(await role(db, tid, "sales"), revenue - tax - delivery))
+    if delivery:
+        lines.append(cr(await role(db, tid, "delivery_income"), delivery))
     if tax:
         lines.append(cr(await role(db, tid, "vat_output"), tax))
     cost = await _cost(db, sale.id)
@@ -77,7 +89,10 @@ async def on_sale_returned(db: AsyncSession, *, sale, returned=None, user_id=Non
     await db.flush()
     lines, refunded = await _money_lines(db, tid, ret, await _payments(db, ret.id), debit=False)
     tax = Decimal(str(ret.tax_amount or 0))
-    lines.append(dr(await role(db, tid, "sales_returns"), refunded - tax))
+    delivery = _delivery(ret)
+    lines.append(dr(await role(db, tid, "sales_returns"), refunded - tax - delivery))
+    if delivery:
+        lines.append(dr(await role(db, tid, "delivery_income"), delivery))
     if tax:
         lines.append(dr(await role(db, tid, "vat_output"), tax))
     cost = await _cost(db, ret.id)

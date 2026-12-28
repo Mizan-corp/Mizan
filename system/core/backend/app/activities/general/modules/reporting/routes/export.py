@@ -33,12 +33,14 @@ TITLES = {
     "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
+    "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
 }
 STATUSES = {"confirmed": "مؤكدة", "returned": "مرتجع", "draft": "مسودة", "approved": "معتمد", "rejected": "مرفوض",
             "cancelled": "ملغى", "received": "مستلم", "partial": "مستلم جزئيًا", "pending": "قيد الانتظار",
             "tracked": "متتبع", "untracked": "غير متتبع"}
 METHODS = {"cash": "نقدي", "card": "بطاقة", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
-           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم"}
+           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام"}
+SOURCES = {"till": "المحل", "website": "الموقع", "phone": "التليفون"}
 MONEY_FORMAT = "#,##0.00"
 QTY_FORMAT = "#,##0.###"
 
@@ -66,6 +68,8 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
             text_val = STATUSES.get(text_val, text_val)
         elif key == "payment_method":
             text_val = METHODS.get(text_val, text_val)
+        elif key == "source":
+            text_val = SOURCES.get(text_val, text_val)
         ws.cell(row=row, column=col, value=text_val)
 
 
@@ -197,13 +201,15 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
     where = ("(s.status = 'confirmed' OR (s.status = 'returned' AND s.return_of IS NOT NULL))"
              + scope.sql("s.warehouse_id", params) + _dates("s.created_at", from_date, to_date, params))
     data = await _sheet(db, f"""
-        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, c.name as customer,
-               s.total, s.discount_amount, s.net_total, COALESCE(s.tax_amount, 0) AS tax_amount, s.paid_amount, s.is_credit,
+        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name) as customer,
+               s.total, s.discount_amount, s.net_total, COALESCE(s.tax_amount, 0) AS tax_amount, s.delivery_fee,
+               s.source, o.order_number, s.paid_amount, s.is_credit,
                s.payment_method, u.full_name as cashier, CAST(s.status AS text) AS status, w.name as warehouse, s.extra
         FROM sales s
         LEFT JOIN customers c ON c.id = s.customer_id
         LEFT JOIN users u ON u.id = s.cashier_id
         LEFT JOIN warehouses w ON w.id = s.warehouse_id
+        LEFT JOIN storefront_orders o ON o.id = s.order_id
         WHERE s.tenant_id = :tid AND {where}
         ORDER BY s.created_at DESC LIMIT :lim
     """, params, "المبيعات", "sale", user)

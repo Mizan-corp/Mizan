@@ -28,7 +28,8 @@ async def drawer_account(db: AsyncSession, tenant_id: uuid.UUID, warehouse_id: u
 async def payment_account(db: AsyncSession, tenant_id: uuid.UUID, method: str | None, *, safe_id=None, wallet_id=None,
                           drawer_warehouse: uuid.UUID | None = None) -> uuid.UUID:
     """Where the money of one payment line is: the named safe or wallet, else the branch drawer
-    for cash, else the default bank account for bank, cheque and card. (Credit lines are the
+    for cash, what is still to collect for cash on delivery, else the default bank account for bank,
+    cheque and card. (Credit lines are the
     customer's receivable and are handled by the caller.)"""
     if safe_id:
         return await chart.money_account(db, tenant_id, "safe", safe_id)
@@ -36,6 +37,8 @@ async def payment_account(db: AsyncSession, tenant_id: uuid.UUID, method: str | 
         return await chart.money_account(db, tenant_id, "wallet", wallet_id)
     if (method or "cash") == "cash":
         return await drawer_account(db, tenant_id, drawer_warehouse)
+    if method == "cod":
+        return await role(db, tenant_id, "cod_receivable")
     return await chart.default_bank_account(db, tenant_id)
 
 

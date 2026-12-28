@@ -54,6 +54,21 @@ def _code_rows(rows) -> list[dict]:
     return sorted(out, key=lambda x: list(vat.TAX_RATES).index(x["tax_code"]) if x["tax_code"] in vat.TAX_RATES else 99)
 
 
+# Delivery fees are no line of the sale: a standard-rated service, added to that code's row.
+_DELIVERY = {"sales": "s.status = 'confirmed'", "sale_returns": "s.status = 'returned' AND s.return_of IS NOT NULL"}
+
+
+def _add_delivery(rows: list[dict], fee) -> None:
+    if not fee.tax:
+        return
+    row = next((r for r in rows if r["tax_code"] == "standard"), None)
+    if row is None:
+        rows.insert(0, {"tax_code": "standard", "label": vat.TAX_LABELS["standard"], "rate": float(vat.tax_rate("standard")),
+                        "taxable": money(fee.net), "tax": money(fee.tax), "documents": 0})
+    else:
+        row["taxable"], row["tax"] = money(Decimal(str(row["taxable"])) + fee.net), money(Decimal(str(row["tax"])) + fee.tax)
+
+
 async def _by_code(db: AsyncSession, tenant_id: uuid.UUID, date_from, date_to) -> dict:
     out = {}
     for key, sql, column in (
@@ -81,6 +96,11 @@ async def _by_code(db: AsyncSession, tenant_id: uuid.UUID, date_from, date_to) -
         params: dict = {"t": tenant_id}
         rows = (await db.execute(text(sql + _range(column, date_from, date_to, params) + " GROUP BY 1"), params)).all()
         out[key] = _code_rows(rows)
+        if key in _DELIVERY:
+            _add_delivery(out[key], (await db.execute(text(
+                "SELECT COALESCE(SUM(s.delivery_fee - s.delivery_tax), 0) AS net, COALESCE(SUM(s.delivery_tax), 0) AS tax "
+                f"FROM sales s WHERE s.tenant_id = :t AND s.delivery_tax > 0 AND {_DELIVERY[key]}"
+                + _range(column, date_from, date_to, params)), params)).one())
     params = {"t": tenant_id}
     exp = (await db.execute(text(
         "SELECT COALESCE(SUM(amount - tax_amount), 0) AS net, COALESCE(SUM(tax_amount), 0) AS tax, COUNT(*) AS docs "

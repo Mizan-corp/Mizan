@@ -45,11 +45,13 @@ def _format_ar_date(dt_val) -> str:
 async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_id: uuid.UUID | None) -> tuple[str, dict]:
     """Fetch invoice data and render branded Arabic RTL invoice HTML."""
     row = await db.execute(text("""
-        SELECT sa.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address,
+        SELECT sa.*, COALESCE(c.name, o.customer_name) as customer_name, COALESCE(c.phone, o.customer_phone) as customer_phone,
+               COALESCE(c.address, o.delivery_address) as customer_address,
                w.name as warehouse_name, u.full_name as created_by_name,
                cashier.full_name as cashier_name
         FROM sales sa
         LEFT JOIN customers c ON c.id = sa.customer_id
+        LEFT JOIN storefront_orders o ON o.id = sa.order_id
         LEFT JOIN warehouses w ON w.id = sa.warehouse_id
         LEFT JOIN users u ON u.id = sa.created_by
         LEFT JOIN users cashier ON cashier.id = sa.cashier_id
@@ -197,7 +199,7 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
       <div class="card-title">تفاصيل العملية والوردية</div>
       <div class="card-row"><span>الفرع / المستودع:</span> <strong>{sale.get('warehouse_name') or 'المركز الرئيسي'}</strong></div>
       <div class="card-row"><span>الكاشير:</span> <span>{sale.get('cashier_name') or sale.get('created_by_name') or '—'}</span></div>
-      <div class="card-row"><span>طريقة الدفع:</span> <strong>{'نقدي' if sale.get('payment_method') == 'cash' else 'آجل' if sale.get('is_credit') else sale.get('payment_method') or 'نقدي'}</strong></div>
+      <div class="card-row"><span>طريقة الدفع:</span> <strong>{'نقدي' if sale.get('payment_method') == 'cash' else 'عند الاستلام' if sale.get('payment_method') == 'cod' else 'آجل' if sale.get('is_credit') else sale.get('payment_method') or 'نقدي'}</strong></div>
     </div>
   </div>
 
@@ -220,6 +222,7 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
   <div class="totals-box">
     <div class="total-row"><span>المجموع الفرعي:</span> <span>{gross_total:,.2f} ج.م</span></div>
     {f'<div class="total-row"><span>إجمالي الخصم:</span> <span>{discount:,.2f} ج.م</span></div>' if discount > 0 else ''}
+    {f'<div class="total-row"><span>التوصيل:</span> <span>{float(sale.get("delivery_fee") or 0):,.2f} ج.م</span></div>' if float(sale.get("delivery_fee") or 0) else ''}
     {f'<div class="total-row"><span>الإجمالي قبل الضريبة:</span> <span>{net_total - tax_amount:,.2f} ج.م</span></div>' if has_vat else ''}
     {f'<div class="total-row"><span>ضريبة القيمة المضافة:</span> <span>{tax_amount:,.2f} ج.م</span></div>' if has_vat else ''}
     <div class="total-row total-grand"><span>الصافي النهائي:</span> <span>{net_total:,.2f} ج.م</span></div>

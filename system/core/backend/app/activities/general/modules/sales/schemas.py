@@ -162,6 +162,13 @@ class SaleOut(BaseModel):
     wallet_id: uuid.UUID | None
     notes: str | None
     extra: dict = Field(default_factory=dict)
+    # Where it was sold (till, website, phone) and, for a website order's invoice, the order. The delivery
+    # fee and its VAT are part of net_total and tax_amount: the goods are net_total - delivery_fee.
+    source: str = "till"
+    order_id: uuid.UUID | None = None
+    order_number: str | None = None
+    delivery_fee: Decimal = Decimal("0")
+    delivery_tax: Decimal = Decimal("0")
     # A return document points to the sale it returns; a sale shows how much has been returned.
     return_of: uuid.UUID | None = None
     returns_total: Decimal | None = None
@@ -180,6 +187,7 @@ class SalesPage(BaseModel):
 class SalesSummary(BaseModel):
     """The sales of a filter, as the reports count them: values net of VAT, returns taken off."""
     net_sales: Decimal
+    delivery_sales: Decimal  # the delivery fees in net_sales; the rest is goods
     gross_sales: Decimal
     returns_total: Decimal
     tax_total: Decimal

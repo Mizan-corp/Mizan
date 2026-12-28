@@ -2,8 +2,8 @@
 
 The Website module is the rebuild of the suspended storefront module (user decision
 2026-11-25 17:33: orders placed on the site are managed from the Website tab). The
-records stay in the storefront module's models.py - StorefrontOrder is the only
-website-orders record (Sales' Sale carries no website-origin field). The storefront
+records stay in the storefront module's models.py. A completed order also becomes a
+sale, through the event below (sales/services/orders.py, ADR-022 D4). The storefront
 module's public commerce routes stay suspended; this is the authenticated back-office
 surface only, every route guarded by site.orders and filtered by the caller's
 workspace.
@@ -223,10 +223,11 @@ async def update_order_status(
     storefront module's domain service; every move writes a stage event with its notes. This
     controller owns only routing, permission and tenant scoping."""
     stages = await _stages(db)
+    # Locked, so two people moving one order take its stock, and make its invoice, once.
     stmt = select(StorefrontOrder).where(
         StorefrontOrder.id == order_id,
         StorefrontOrder.tenant_id == _tenant_id(user),
-    )
+    ).with_for_update()
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
         raise HTTPException(status_code=404, detail="الطلب غير موجود")
@@ -236,8 +237,8 @@ async def update_order_status(
     # flips, in the same transaction, so Inventory's insufficient-stock refusal leaves the
     # order where it was. Moving along the steps after confirm moves no stock.
     change = order_stock_change(order, payload.status, stages)
+    warehouse_id = await _stock_warehouse_id(db, order.tenant_id, user)
     if change:
-        warehouse_id = await _stock_warehouse_id(db, order.tenant_id, user)
         if warehouse_id is None and change == "out":
             # 409: the screens answer by offering to make the first warehouse or pick one
             # (GET/POST /site/orders/stock-warehouse), then send the same change again.
@@ -256,16 +257,19 @@ async def update_order_status(
     stage = await S.move(db, RECORD, order.id, was, payload.status, user=user, public_note=payload.note,
                          internal_note=payload.internal_note, stages=stages)
     apply_order_status_transition(order, payload.status, stages)
-    # The books (ADR-020 P2-D5): an order reaching a done stage posts its sale; taken back from it
-    # (a step back with a note) it posts the reversal. Accounting listens where it is active, in
-    # this transaction, so a refused posting leaves the order where it was.
+    # An order reaching a done stage becomes a sale; taken back from it (a step back with a note), the
+    # sale is cancelled. Sales listens, and the books follow the sale, in this transaction: a refusal
+    # leaves the order where it was.
     from app.framework.events import notify
     was_done = (S.by_id(stages, was) or {}).get("kind") == "done"
     if stage["kind"] == "done" and not was_done:
-        await notify("site_order.completed", db, order=order, user_id=getattr(user, "id", None))
+        await notify("site_order.completed", db, order=order, user_id=getattr(user, "id", None), warehouse_id=warehouse_id)
     elif was_done and stage["kind"] != "done":
         await notify("site_order.reopened", db, order=order, user_id=getattr(user, "id", None))
     await db.commit()
+    if stage["kind"] == "done" and not was_done:
+        from app.platform.billing.services.invoice_notice import after_sale
+        await after_sale(db, _tenant_id(user))
     return {"ok": True, "status": order.status, "payment_status": order.payment_status, "below_zero": below_zero,
             "moves": S.moves_from(stages, order.status)}
 

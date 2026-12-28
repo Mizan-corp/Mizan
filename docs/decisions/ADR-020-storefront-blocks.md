@@ -467,6 +467,9 @@ says so on a site with a cart (the 90 days only where visitors can sign in).
 The orders list, the order detail and «اللي وصلك» show the zone and the fee.
 
 #### P2-D5. Website orders reach the books
+> **Superseded by [ADR-022](ADR-022-system-structure.md) D4 (M2-20, 28 Dec 2026):** a completed order is a sale, whose
+> own entry replaces the one described here (source `sale`, the same accounts and figures). Entries posted before stay.
+
 A status change emits `site_order.completed` when an order reaches `completed`, and
 `site_order.reopened` when it leaves `completed` (a step back, or a cancel after delivery), in the
 status change's own transaction. Accounting listens (ADR-014 D3); nothing is

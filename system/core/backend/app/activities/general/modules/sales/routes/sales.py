@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, column, func, or_, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -12,7 +12,7 @@ from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import require_is_manager, require_open_period, require_perm, verify_warehouse_access
 from app.activities.general.modules.inventory.models.product import Product
-from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
+from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
 from app.platform.auth.models.user import User
 from app.activities.general.modules.sales.schemas import (
     ConfirmQuotationRequest,
@@ -146,8 +146,12 @@ async def delete_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 _KINDS = {"invoices": ("confirmed", "returned", "cancelled"), "quotations": ("quotation", "draft")}
 
 
+# A website order's own number and the name its buyer gave. The table becomes this module's (ADR-022 D4).
+_ORDERS = table("storefront_orders", column("id"), column("order_number"), column("customer_name"))
+
+
 async def _filters(db: AsyncSession, user: User, *, from_date=None, to_date=None, cashier_id=None, warehouse_id=None,
-                   status=None, kind=None, product_search=None, search=None) -> list:
+                   status=None, kind=None, source=None, product_search=None, search=None) -> list:
     """The WHERE clauses of a sales list or summary (Sale joined to Customer). Days are the
     workspace's (Africa/Cairo), the last one whole; branches are the user's (SAL-6)."""
     from app.activities.general.modules.contacts.models.party import Customer
@@ -156,7 +160,8 @@ async def _filters(db: AsyncSession, user: User, *, from_date=None, to_date=None
     where = []
     if search and search.strip():
         term = f"%{search.strip()}%"
-        where.append(or_(Sale.invoice_number.ilike(term), Customer.name.ilike(term)))
+        where.append(or_(Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.order_id.in_(
+            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))))
     branches = await _branches(db, user)
     if branches is not None:
         where.append(Sale.warehouse_id.in_(branches))
@@ -174,6 +179,8 @@ async def _filters(db: AsyncSession, user: User, *, from_date=None, to_date=None
         where.append(Sale.status == status)
     if kind:
         where.append(Sale.status.in_(_KINDS[kind]))
+    if source:
+        where.append(Sale.source == source)
     if product_search and product_search.strip():
         term = f"%{product_search.strip()}%"
         where.append(Sale.id.in_(select(SaleItem.sale_id).join(Product, Product.id == SaleItem.product_id)
@@ -187,19 +194,20 @@ async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
     from app.framework.fields import masker
 
     mask = await masker(db, "sale", user)
-    user_ids = list({sale.created_by for sale, _ in rows if sale.created_by})
+    user_ids = list({sale.created_by for sale, *_ in rows if sale.created_by})
     user_names: dict = {}
     if user_ids:
         urows = await db.execute(text("SELECT id, full_name FROM users WHERE id = ANY(:ids)"), {"ids": user_ids})
         user_names = {r.id: r.full_name for r in urows.fetchall()}
-    all_pids = list({i.product_id for s, _ in rows for i in (s.items or [])})
+    all_pids = list({i.product_id for s, *_ in rows for i in (s.items or [])})
     pnames: dict = {}
     if all_pids:
         prod_rows = await db.execute(text("SELECT id, name FROM products WHERE id = ANY(:ids)"), {"ids": all_pids})
         pnames = {r.id: r.name for r in prod_rows.fetchall()}
     result = []
-    for sale, cname in rows:
+    for sale, cname, order_number in rows:
         d = SaleOut.model_validate(sale).model_dump()
+        d["order_number"] = order_number
         d["extra"] = mask(d.get("extra"))
         d["customer_name"] = cname
         d["created_by_name"] = user_names.get(sale.created_by, "")
@@ -212,7 +220,8 @@ async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
 def _listing(where: list):
     from app.activities.general.modules.contacts.models.party import Customer
 
-    return (select(Sale, Customer.name.label("customer_name")).outerjoin(Customer, Sale.customer_id == Customer.id)
+    return (select(Sale, func.coalesce(Customer.name, _ORDERS.c.customer_name).label("customer_name"), _ORDERS.c.order_number)
+            .outerjoin(Customer, Sale.customer_id == Customer.id).outerjoin(_ORDERS, _ORDERS.c.id == Sale.order_id)
             .where(*where))
 
 
@@ -224,6 +233,7 @@ async def list_sales(
     warehouse_id: uuid.UUID | None = None,
     status: SaleStatus | None = None,
     kind: Literal["invoices", "quotations"] | None = None,
+    source: SaleSource | None = None,
     product_search: str | None = Query(None, max_length=200),
     search: str | None = Query(None, max_length=200),
     page: int | None = Query(None, ge=1),
@@ -240,7 +250,7 @@ async def list_sales(
     if page is not None:
         offset = (page - 1) * limit
     where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
-                           warehouse_id=warehouse_id, status=status, kind=kind, product_search=product_search,
+                           warehouse_id=warehouse_id, status=status, kind=kind, source=source, product_search=product_search,
                            search=search)
     q = (_listing(where).options(selectinload(Sale.items))
          .order_by(Sale.created_at.desc(), Sale.id.desc()).limit(limit).offset(offset))
@@ -255,6 +265,7 @@ async def page_sales(
     warehouse_id: uuid.UUID | None = None,
     status: SaleStatus | None = None,
     kind: Literal["invoices", "quotations"] | None = None,
+    source: SaleSource | None = None,
     product_search: str | None = Query(None, max_length=200),
     search: str | None = Query(None, max_length=200),
     page: int = Query(1, ge=1, le=100000),
@@ -265,7 +276,7 @@ async def page_sales(
     """One page of the sales screen with the number of documents the filter matches: every
     filter (the tab, dates, search) is applied on the server before paging (SAL-11)."""
     where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
-                           warehouse_id=warehouse_id, status=status, kind=kind, product_search=product_search,
+                           warehouse_id=warehouse_id, status=status, kind=kind, source=source, product_search=product_search,
                            search=search)
     from app.activities.general.modules.contacts.models.party import Customer
 
@@ -283,6 +294,7 @@ async def sales_summary(
     to_date: date | None = None,
     cashier_id: uuid.UUID | None = None,
     warehouse_id: uuid.UUID | None = None,
+    source: SaleSource | None = None,
     search: str | None = Query(None, max_length=200),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(_read),
@@ -294,8 +306,9 @@ async def sales_summary(
     from app.activities.general.modules.contacts.models.party import Customer
 
     where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
-                           warehouse_id=warehouse_id, search=search)
+                           warehouse_id=warehouse_id, source=source, search=search)
     value = func.coalesce(Sale.net_total, 0) - func.coalesce(Sale.tax_amount, 0)
+    delivery = Sale.delivery_fee - Sale.delivery_tax
     confirmed = Sale.status == SaleStatus.confirmed
     is_return = and_(Sale.status == SaleStatus.returned, Sale.return_of.isnot(None))
     owed = func.greatest(func.coalesce(Sale.net_total, 0) - func.coalesce(Sale.returns_total, 0)
@@ -309,6 +322,8 @@ async def sales_summary(
             func.count().filter(Sale.status == SaleStatus.draft).label("drafts"),
             func.coalesce(func.sum(value).filter(confirmed), 0).label("sales"),
             func.coalesce(func.sum(value).filter(is_return), 0).label("returned"),
+            (func.coalesce(func.sum(delivery).filter(confirmed), 0)
+             - func.coalesce(func.sum(delivery).filter(is_return), 0)).label("delivery"),
             func.coalesce(func.sum(func.coalesce(Sale.tax_amount, 0)).filter(confirmed), 0).label("tax"),
             func.coalesce(func.sum(func.coalesce(Sale.tax_amount, 0)).filter(is_return), 0).label("tax_returned"),
             func.coalesce(func.sum(owed).filter(and_(confirmed, Sale.is_credit.is_(True))), 0).label("owed"),
@@ -317,6 +332,7 @@ async def sales_summary(
     cent = Decimal("0.01")
     return {
         "net_sales": (Decimal(row.sales) - Decimal(row.returned)).quantize(cent),
+        "delivery_sales": Decimal(row.delivery).quantize(cent),
         "gross_sales": Decimal(row.sales).quantize(cent),
         "returns_total": Decimal(row.returned).quantize(cent),
         "tax_total": (Decimal(row.tax) - Decimal(row.tax_returned)).quantize(cent),
@@ -383,7 +399,8 @@ async def print_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), cur
             "tax_code": item.tax_code, "tax_rate": float(item.tax_rate or 0), "tax_amount": float(item.tax_amount or 0),
         })
 
-    customer = None
+    customer = (await db.execute(text("SELECT customer_name AS name, customer_phone AS phone FROM storefront_orders WHERE id = :id"),
+                                 {"id": sale.order_id})).first() if sale.order_id else None
     if sale.customer_id:
         customer = (await db.execute(sa_select(Customer).where(Customer.id == sale.customer_id))).scalar_one_or_none()
 
@@ -406,6 +423,7 @@ async def print_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), cur
         "items": items_out,
         "subtotal": subtotal,
         "discount": float(sale.discount_amount),
+        "delivery_fee": float(sale.delivery_fee or 0),
         "total": total,
         "vat": has_vat,
         "tax_amount": float(sale.tax_amount or 0),
@@ -423,7 +441,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
 
     from app.activities.general.modules.contacts.models.customer_payment import CustomerPayment
     row = await db.execute(sqlt("""
-        SELECT s.*, c.name as customer_name,
+        SELECT s.*, COALESCE(c.name, o.customer_name) as customer_name, o.order_number,
                 COALESCE(json_agg(json_build_object(
                  'id', si.id, 'product_id', si.product_id, 'product_name', p.name,
                  'qty', si.qty, 'unit_price', si.unit_price, 'unit_cost', si.unit_cost,
@@ -432,10 +450,11 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
                 )) FILTER (WHERE si.id IS NOT NULL), '[]'::json) as items
         FROM sales s
         LEFT JOIN customers c ON c.id = s.customer_id
+        LEFT JOIN storefront_orders o ON o.id = s.order_id
         LEFT JOIN sale_items si ON si.sale_id = s.id
         LEFT JOIN products p ON p.id = si.product_id
         WHERE s.id = :id
-        GROUP BY s.id, c.name
+        GROUP BY s.id, c.name, o.customer_name, o.order_number
     """), {"id": sale_id})
     sale = row.fetchone()
     if not sale:

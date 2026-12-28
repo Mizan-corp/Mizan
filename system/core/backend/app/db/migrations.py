@@ -6472,3 +6472,20 @@ MIGRATIONS.append(("v182_sales_discount", """
      WHERE tenant_id IS NOT NULL AND (grants @> '["sales"]'::jsonb OR grants @> '["pos"]'::jsonb)
        AND NOT grants @> '["sales:discount"]'::jsonb;
 """))
+
+# A completed website order is a sale (M2-20, ADR-022 D4): where a sale was sold, the order it came from, and
+# what the customer pays for delivery (VAT inside, and that VAT), which is part of net_total and tax_amount but
+# no product line. Every sale made before was the shop's own. An order has one live invoice at most; orders
+# completed before this have none, and none is made for them. A busy `sales` fails the release within 3 s
+# instead of queueing the tills.
+MIGRATIONS.append(("v181_sales_from_orders", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE sales
+        ADD COLUMN IF NOT EXISTS source varchar(16) NOT NULL DEFAULT 'till',
+        ADD COLUMN IF NOT EXISTS order_id uuid REFERENCES storefront_orders(id) ON DELETE SET NULL,
+        ADD COLUMN IF NOT EXISTS delivery_fee numeric(12, 2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS delivery_tax numeric(12, 2) NOT NULL DEFAULT 0;
+    CREATE INDEX IF NOT EXISTS ix_sales_order_id ON sales (order_id) WHERE order_id IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_sales_order ON sales (tenant_id, order_id)
+        WHERE order_id IS NOT NULL AND status <> 'cancelled';
+"""))

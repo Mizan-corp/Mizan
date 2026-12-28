@@ -118,19 +118,21 @@ def _d(v) -> Decimal:
     return Decimal(str(v or 0))
 
 
-async def _apply_vat(db, sale: Sale, items) -> None:
+async def _apply_vat(db, sale: Sale, items, amounts=None, inclusive: bool | None = None) -> None:
     """The VAT of each line and of the sale (ADR-014 D6), from the products' tax codes now and the
     workspace's settings (app/platform/settings/vat.py): each line gets its code, rate, tax and value
     without VAT, the sale its tax_amount, and net_total becomes what the customer pays. With prices
     including VAT (the default) or no VAT registration that is the same total as before; with prices
     excluding VAT the tax is added on top. Discounts come first (the invoice discount is shared over
-    the lines)."""
+    the lines). A website order gives its lines' own `amounts`, with the VAT inside (`inclusive`)."""
     from app.platform.settings import vat
 
     settings = await vat.vat_settings(db)
     codes = await vat.product_tax_codes(db, [i.product_id for i in items]) if settings.registered else {}
-    taxes = vat.document_taxes([(_d(i.qty) * _d(i.unit_price) - _d(i.discount), codes.get(i.product_id)) for i in items],
-                               _d(sale.discount_amount), settings)
+    if amounts is None:
+        amounts = [_d(i.qty) * _d(i.unit_price) - _d(i.discount) for i in items]
+    taxes = vat.document_taxes([(a, codes.get(i.product_id)) for a, i in zip(amounts, items, strict=True)],
+                               _d(sale.discount_amount), settings, inclusive=inclusive)
     for item, t in zip(items, taxes, strict=True):
         item.tax_code, item.tax_rate, item.tax_amount, item.net_amount = t.tax_code, t.tax_rate, t.tax, t.net
     sale.tax_amount = sum((t.tax for t in taxes), Decimal("0"))
@@ -721,6 +723,17 @@ async def _refunded(db, sale_id) -> dict[tuple, Decimal]:
     return {(r.method, r.wallet_id): _d(r.amt) for r in rows}
 
 
+async def _delivery_left(db, orig: Sale) -> tuple[Decimal, Decimal, Decimal]:
+    """Of a sale's delivery fee, what no return refunded yet, and the VAT in it; and the value of the goods
+    returned so far."""
+    r = (await db.execute(text(
+        "SELECT COALESCE(SUM(delivery_fee), 0) AS fee, COALESCE(SUM(delivery_tax), 0) AS tax, "
+        "COALESCE(SUM(net_total - delivery_fee), 0) AS goods FROM sales "
+        "WHERE tenant_id = :tid AND return_of = :sid AND status = 'returned'"),
+        {"tid": bound_tenant_id(), "sid": orig.id})).one()
+    return _d(orig.delivery_fee) - _d(r.fee), _d(orig.delivery_tax) - _d(r.tax), _d(r.goods)
+
+
 async def _open_shift_for_refund(db, user_id, wanted, sale: Sale):
     """The drawer cash refunds come out of: the user's own open shift in the sale's branch (the one
     asked for must be that). Never another cashier's shift (SAL-7), never a closed one."""
@@ -743,7 +756,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
     """Return `wanted` (product id → qty) of a confirmed sale, or everything not returned yet when
     `wanted` is None. Creates the return document, puts the stock back at the cost it left at,
     refunds each payment method in proportion (the last return refunds exactly what is left) and
-    adds to the sale's returns_total. Returns (the return document, whether the sale is now fully
+    adds to the sale's returns_total. The delivery fee is refunded only with everything (`wanted` None). Returns (the return document, whether the sale is now fully
     returned)."""
     from app.platform.archive.models import ArchivedDocument, DocType
     from app.activities.general.modules.inventory.services.stock import apply_movement
@@ -775,7 +788,10 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
             room = sum((_d(i.qty) for i in orig.items if str(i.product_id) == pid), Decimal("0"))
             room -= (await _returned_qty(db, orig.id)).get(pid, Decimal("0"))
             raise BusinessError(f"الكمية المرتجعة ({wanted[pid]}) تتجاوز المتبقي القابل للإرجاع ({max(room, Decimal('0'))}) للمنتج {name}")
-    if not lines:
+    fee, fee_tax, goods_before = await _delivery_left(db, orig)
+    if wanted is not None:
+        fee = fee_tax = Decimal("0")
+    if not lines and not fee:
         raise BusinessError("أُرجعت كل أصناف هذه الفاتورة من قبل")
 
     # Amounts on net: each line's own discount pro rata, then its share of the invoice discount.
@@ -801,10 +817,11 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
         net = sum((t + n for t, n in taxes), Decimal("0"))
     elif fully:
         # The last return refunds exactly what is left of the sale (no rounding drift).
-        net = _d(orig.net_total) - _d(orig.returns_total)
+        net = _d(orig.net_total) - _d(orig.delivery_fee) - goods_before
         inv_share = gross - line_disc - net
     if net < 0:
         net = Decimal("0")
+    net += fee
 
     # Refund each way the sale was paid, in proportion.
     paid_by: dict[tuple, Decimal] = {}
@@ -841,7 +858,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
         customer_id=orig.customer_id, warehouse_id=orig.warehouse_id, cashier_id=user_id, created_by=user_id,
         shift_id=target_shift or orig.shift_id, sale_mode=orig.sale_mode, status=SaleStatus.returned,
         total=gross, discount_amount=inv_share, net_total=net, paid_amount=net, returns_total=Decimal("0"),
-        tax_amount=sum((t for t, _ in taxes), Decimal("0")),
+        tax_amount=sum((t for t, _ in taxes), fee_tax), delivery_fee=fee, delivery_tax=fee_tax, source=orig.source,
         is_credit=any(m == "credit" and v > 0 for (m, _), v in refunds.items()),
         payment_method=first[0] if first else (orig.payment_method or "cash"),
         wallet_id=next((w for (m, w), v in refunds.items() if m == "wallet" and v > 0), None),
@@ -928,11 +945,15 @@ async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, 
             "original": orig.invoice_number}
 
 
-async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, actor=None) -> Sale:
+async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, actor=None, *,
+                      of_order: bool = False) -> Sale:
     """Cancel a confirmed sale. Nothing is deleted: the sale becomes 'cancelled', its stock comes
     back, its drawer rows are cancelled (taking the cash out of the shift), wallet and safe
     payments are paid back out and the part on credit comes off the customer's balance. Its
-    sale_payments and customer_payments rows stay (reports only count confirmed sales)."""
+    sale_payments and customer_payments rows stay (reports only count confirmed sales).
+
+    A website order's invoice is cancelled by taking the order back (`of_order`, services/orders.py), in the
+    order's transaction: its goods left with the order and come back with it, not here."""
     from datetime import datetime
 
     from app.activities.general.modules.inventory.services.stock import apply_movement
@@ -943,6 +964,8 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         raise NotFoundError("الفاتورة غير موجودة")
     if sale.status != SaleStatus.confirmed or sale.return_of is not None:
         raise BusinessError("لا يُلغى إلا فاتورة مؤكدة")
+    if sale.order_id is not None and not of_order:
+        raise BusinessError("هذه فاتورة طلب من الموقع: أرجِع الطلب خطوة من «طلبات الموقع» فتُلغى فاتورته معه")
     if sale.returns_total and Decimal(str(sale.returns_total)) > 0:
         raise BusinessError("تم إرجاع أجزاء من هذه الفاتورة مسبقاً — لا يمكن إلغاء الفاتورة")
 
@@ -964,7 +987,7 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
     note = f"إلغاء فاتورة {sale.invoice_number}"
 
     # Stock back, at the cost each line left at.
-    items = (await db.execute(select(SaleItem).where(SaleItem.sale_id == sale_id))).scalars().all()
+    items = [] if of_order else (await db.execute(select(SaleItem).where(SaleItem.sale_id == sale_id))).scalars().all()
     for item in items:
         extra = item.extra or {}
         # Back into the batches the line was taken from (pharmacies), else plain stock.
@@ -998,6 +1021,8 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
     await _audit(db, await checks.load_actor(db, user_id, actor), "sale", "cancel", sale.id,
                  {"invoice_number": sale.invoice_number, "net_total": str(sale.net_total)}, note)
     await notify("sale.cancelled", db, sale=sale, user_id=user_id)
+    if of_order:
+        return sale
     await db.commit()
     await db.refresh(sale)
     return sale

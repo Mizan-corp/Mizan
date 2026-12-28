@@ -17,6 +17,11 @@ describe("saleActions", () => {
     expect(saleActions(doc("cancelled"), holder("sales", "sales:cancel", "sales:return"))).toMatchObject({ cancel: false, returnSale: false });
   });
 
+  it("leaves a website order's invoice to its order: returned here, never cancelled", () => {
+    expect(saleActions(doc("confirmed", { order_id: "o1" }), holder("sales:cancel", "sales:return"))).toMatchObject({ cancel: false, returnSale: true });
+    expect(paymentLabel({ payment_method: "cod", is_credit: false, status: "confirmed" })).toBe("عند الاستلام");
+  });
+
   it("lets drafts be changed by sales or POS users and quotations by quotation makers", () => {
     expect(saleActions(doc("draft"), holder("pos"))).toMatchObject({ confirm: true, edit: true, remove: true });
     expect(saleActions(doc("draft"), holder("quotations"))).toMatchObject({ confirm: false, edit: false, remove: false });
