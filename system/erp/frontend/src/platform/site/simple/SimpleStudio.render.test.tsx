@@ -244,6 +244,33 @@ describe('the start wizard',()=>{
  });
 });
 
+describe('the shop the wizard starts from',()=>{
+ const open=(more:Partial<SimpleState>,prefill:object)=>render(h(SimpleStudio,{apiBase:'/api',initialState:{...wirya,...more,prefill:{...wirya.prefill,...prefill}}}));
+ it('says a name came from the shop only when one did, and names only what did',async()=>{
+  lang('ar');
+  open({},{name:{ar:'وريا',en:'Wirya'},phone:null});
+  expect(await screen.findByDisplayValue('وريا')).toBeTruthy();
+  expect(screen.getByDisplayValue('Wirya')).toBeTruthy();
+  expect(screen.getByText('الاسم جاي من بيانات المحل في ميزان. مش محتاج تكتبه تاني.')).toBeTruthy();
+  cleanup();
+  open({},{name:{ar:'',en:''}});
+  await screen.findByRole('heading',{name:'اسم محلك إيه؟'});
+  expect(screen.queryByText(/من بيانات المحل/)).toBeNull();
+ });
+ it('offers the activities open for sign-up, and keeps the shop on its own',async()=>{
+  lang('en');
+  const options=()=>[...(screen.getByLabelText(/Your activity in Mizan/) as HTMLSelectElement).options].map(o=>o.value);
+  const toStep4=async()=>{await screen.findByDisplayValue('وريا');next();next();next()};
+  open({activities:['general','pharmacy','retail']},{});
+  await toStep4();
+  expect(options()).toEqual(['retail','pharmacy','general']);
+  cleanup();
+  open({activities:['general','healthcare','pharmacy','retail']},{activity:'healthcare'});
+  await toStep4();
+  expect(options()).toEqual(['retail','healthcare','pharmacy','general']);
+ });
+});
+
 describe('what the site already has, and the preview',()=>{
  it('starts from the site: its name, «خلّي الشعار الحالي» first, and its colours',async()=>{
   lang('ar');

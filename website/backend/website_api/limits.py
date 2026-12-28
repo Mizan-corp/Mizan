@@ -8,10 +8,11 @@ number, so the answer says nothing about the number.
 import logging
 import math
 import time
-from html import escape
 
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+
+from website_api.plain import CLOCK, language, plain_page
 
 logger = logging.getLogger(__name__)
 
@@ -49,39 +50,16 @@ def wording(wait: int) -> dict[str, tuple[str, str]]:
             "ar": ("استنى شوية", f"فيه محاولات كتير في وقت قصير. جرّب تاني بعد {words['ar']}.")}
 
 
-_STYLE = (
-    "*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;"
-    "background:#f1f5f8;color:#1a1a1a;font:17px/1.7 system-ui,sans-serif;text-align:center}"
-    "main{max-width:26rem;padding:40px 24px;border:1px dashed #8a949c;border-radius:14px;background:#fff}"
-    "span{display:inline-grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#e3eef4;color:#1f5673}"
-    "h1{margin:12px 0 4px;font-size:24px;line-height:1.4}p{margin:0;color:#5b6670}"
-    "a{display:inline-block;margin-top:20px;padding:9px 22px;border-radius:999px;background:#1f5673;color:#fff;"
-    "font-weight:700;text-decoration:none}")
-_CLOCK = ('<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
-          ' stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>')
 _AGAIN = {"en": "Try again", "ar": "جرّب تاني"}
-
-
-def _language(request: Request) -> str:
-    """The page's language without reading the site: the address's own (?lang=en, /en/...), else the
-    browser's first; Arabic otherwise."""
-    asked = request.query_params.get("lang") or request.url.path.strip("/").split("/")[0]
-    if asked in ("en", "ar"):
-        return asked
-    return "en" if request.headers.get("accept-language", "").lower().startswith("en") else "ar"
 
 
 def _plain(request: Request, wait: int) -> str:
     """The same words and shape as a fixed page, nothing read: a page view over its limit, which is
     counted before any lookup, and any refusal when the site's own page can't be drawn. It has no
     logo or colours of the shop, which only the database knows."""
-    lang = _language(request)
-    heading, line = wording(wait)[lang]
+    lang = language(request)
     again = f'<a href="">{_AGAIN[lang]}</a>' if request.method == "GET" else ""
-    return (f'<!doctype html><html lang="{lang}" dir="{"ltr" if lang == "en" else "rtl"}"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">'
-            f"<title>{escape(heading)}</title><style>{_STYLE}</style></head>"
-            f"<body><main><span>{_CLOCK}</span><h1>{escape(heading)}</h1><p>{escape(line)}</p>{again}</main></body></html>")
+    return plain_page(lang, CLOCK, *wording(wait)[lang], button=again)
 
 
 async def too_many_page(request: Request, exc: TooMany):

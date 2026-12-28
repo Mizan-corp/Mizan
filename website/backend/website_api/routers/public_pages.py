@@ -47,6 +47,7 @@ from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_t
 
 from .. import ratelimit
 from ..limits import TooMany, until_next
+from ..plain import NothingHere
 
 router = APIRouter(tags=["Public site pages"])
 
@@ -331,10 +332,10 @@ async def _page_rate_ok(request: Request, host: str) -> bool:
                                  lambda: _rate_ok(key))
 
 
-def _not_found() -> HTTPException:
+def _not_found() -> NothingHere:
     # One generic response for unknown host, unknown/disabled site, unknown,
     # draft or archived page: no existence oracle, no private reason.
-    return HTTPException(404, "Not found")
+    return NothingHere()
 
 
 def _slow_down() -> TooMany:
@@ -1367,19 +1368,6 @@ async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
     ), {"t": tenant})
 
 
-def _no_home_page_html() -> str:
-    """The root of a site that has not marked a home page: a plain page that says so,
-    never a JSON body, because this is the address a visitor and the brand link reach."""
-    return ("<!doctype html>\n<html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"robots\" content=\"noindex\"><title>الصفحة الرئيسية لسه ما اتحددتش</title>"
-            "<style>body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;"
-            "place-items:center;background:#f7f7f5;color:#1f2933}main{max-width:34rem;padding:2rem;"
-            "text-align:center}h1{font-size:1.25rem;margin:0 0 .75rem}p{margin:0;line-height:1.7;"
-            "color:#52606d}</style></head><body><main><h1>الصفحة الرئيسية لسه ما اتحددتش</h1>"
-            "<p>الموقع ده ما فيش فيه صفحة متعينة تكون الصفحة الرئيسية. صاحب الموقع يحددها من استوديو "
-            "الموقع، وبعد كده العنوان ده هيفتحها.</p></main></body></html>")
-
-
 async def _route_item_by_slug(db: AsyncSession, tid, route_slug: str) -> str | None:
     """The consented record a public product address (/product/<slug>) names.
 
@@ -1617,7 +1605,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # page is not published at two addresses as far as search is concerned.
         home = await _home_page_path(db, host, slug)
         if home is None:
-            return HTMLResponse(_no_home_page_html(), status_code=404)
+            raise _not_found()
         page_path = home
     if not _SLUG_RE.fullmatch(page_path):
         return await _site_not_found(db, host, slug, request)
