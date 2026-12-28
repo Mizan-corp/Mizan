@@ -25,6 +25,12 @@ class SaleStatus(enum.StrEnum):
     cancelled = "cancelled"
 
 
+class SaleSource(enum.StrEnum):
+    till = "till"         # sold in the shop, at the till or from the sales screen
+    website = "website"
+    phone = "phone"
+
+
 class Sale(TenantScoped, Base):
     __tablename__ = "sales"
 
@@ -42,6 +48,10 @@ class Sale(TenantScoped, Base):
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     net_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    # What the customer pays for delivery, VAT included, and the VAT in it. Both are part of net_total and
+    # tax_amount, and are no line: the goods are net_total - delivery_fee (M2-20).
+    delivery_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default=text("0"))
+    delivery_tax: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default=text("0"))
     # The VAT in net_total (ADR-014 D6): the sum of the lines' tax_amount; net_total - tax_amount is
     # the value before VAT. 0 when the workspace isn't VAT-registered.
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default=text("0"))
@@ -57,13 +67,20 @@ class Sale(TenantScoped, Base):
     # the same local_id by the same cashier is recorded once (SAL-2).
     local_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     last_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Where it was sold (ADR-022 D4): SaleSource. A return carries the source of the sale it returns.
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="till", server_default=text("'till'"))
+    # The website order this invoice came from (services/orders.py). An order has one live invoice at most.
+    order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("storefront_orders.id", ondelete="SET NULL"), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     items: Mapped[list["SaleItem"]] = relationship(back_populates="sale", cascade="all, delete-orphan")
     __table_args__ = (UniqueConstraint("tenant_id", "invoice_number", name="uq_sales_invoice_number"),
                       Index("uq_sales_local_id", "tenant_id", "cashier_id", "local_id", unique=True,
-                            postgresql_where=text("local_id IS NOT NULL")))
+                            postgresql_where=text("local_id IS NOT NULL")),
+                      Index("ix_sales_order_id", "order_id", postgresql_where=text("order_id IS NOT NULL")),
+                      Index("uq_sales_order", "tenant_id", "order_id", unique=True,
+                            postgresql_where=text("order_id IS NOT NULL AND status <> 'cancelled'")))
 
 class SaleItem(TenantScoped, Base):
     __tablename__ = "sale_items"

@@ -34,6 +34,5 @@ LISTENERS = {
     "clinic.invoice_paid": clinic.on_clinic_invoice_paid,
     "import.undo_check": imports.on_import_undo_check,
     "import.undoing": imports.on_import_undoing,
-    "site_order.completed": site_orders.on_site_order_completed,
     "site_order.reopened": site_orders.on_site_order_reopened,
 }

@@ -234,7 +234,7 @@ these flows pass through.
 ### G14. Payment methods
 - **Today:** checkout is cash on delivery only (`WAPI/public_cart.py:627-628`); Paymob is owner billing
   only (`integrations/paymob/service.py`); InstaPay and Fawry are planned shells; completed website orders
-  post to `cod_receivable` (`GEN/accounting/posting/site_orders.py`).
+  are sales whose money is still to collect, in `cod_receivable` (`GEN/sales/services/orders.py`).
 - **Add (ADR-021 D13):** a commerce setting listing `cod`, `pickup_cash` and owner-defined manual methods
   (InstaPay, wallet, bank transfer, card on delivery): name AR/EN, icon, account detail, instructions with
   tokens, an optional reference number (screenshots off by default), zones, active, an optional discount (JZ prepaid −5 %); orders by a manual method

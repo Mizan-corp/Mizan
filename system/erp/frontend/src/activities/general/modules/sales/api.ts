@@ -32,8 +32,15 @@ export interface SaleRow {
   returns_total?: string | number | null;
   /** VAT stored on the document (ADR-014 D6). */
   tax_amount?: string | number | null;
+  /** Where it was sold; a website order's invoice names the order and has its delivery fee, part of net_total. */
+  source?: SaleSource;
+  order_id?: string | null;
+  order_number?: string | null;
+  delivery_fee?: string | number | null;
   items?: SaleItemRow[];
 }
+
+export type SaleSource = "till" | "website" | "phone";
 
 export interface SaleReturnRef { id: string; invoice_number: string; net_total: number; created_at: string | null }
 
@@ -50,6 +57,8 @@ export interface SalesPage { items: SaleRow[]; total: number; page: number; page
 /** GET /sales/summary: values net of VAT, returns taken off (as the reports count them). */
 export interface SalesSummary {
   net_sales: string;
+  /** The delivery fees in net_sales. */
+  delivery_sales: string;
   gross_sales: string;
   returns_total: string;
   tax_total: string;

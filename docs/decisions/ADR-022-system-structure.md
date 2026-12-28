@@ -126,17 +126,21 @@ cost a migration and gain nothing.
 
 What stops an order counting twice (all in M2-20, each with a test):
 
-- **One order, one invoice.** `sales.order_id` is unique per workspace. Completing locks the order's row, and does
-  nothing if its invoice exists.
-- **Orders completed before the release** have a `site_order` entry in the books and no invoice. They are not
-  converted, and nothing creates an invoice for them later: completing refuses while an active `site_order`
-  entry exists (`posting.active_source`). Taking such an order back reverses that entry, as today; only then
-  can completing it make an invoice.
-- **The books.** `on_site_order_completed` is removed in the same release that creates invoices, so a completed
-  order posts once, through `sale.confirmed`. `on_site_order_reopened` stays, for the old entries only. The nightly
-  reconciliation lists any order with both a `site_order` entry and an invoice.
+- **One order, one invoice.** An order has one live invoice at most: a unique index on `sales.order_id` that leaves out
+  cancelled ones. A status change locks the order's row, so two people completing it make one invoice and take its
+  stock once.
+- **Orders completed before the release** have a `site_order` entry in the books and no invoice, and none is made for
+  them. Taking such an order back reverses that entry, as before, and completing it again makes an invoice. If the entry
+  still stands then (the order was taken back while accounting was off), the invoice's posting reverses it first.
+- **The books.** Nothing posts a `site_order` entry any more: a completed order posts once, through `sale.confirmed`.
+  `on_site_order_reopened` stays, for the old entries only.
 - **Stock and cost.** The goods left stock when the order was accepted, at the cost kept on each line
   (`unit_cost`). The invoice takes those costs and moves no stock.
+- **Taking it back or returning it.** Taking the order back cancels its invoice, and cancelling the order brings the
+  goods back. A return on the invoice brings them back too, so an order whose invoice has a return can't be taken back,
+  and the invoice can't be cancelled apart from its order.
+- **Delivery** is on the sale, not a line of it (`delivery_fee`, and its VAT): in the total, and apart from the goods in
+  reports. It is other income, so it doesn't change the goods' margin.
 - **Money.** M2-10 records a payment on the order; the invoice takes it over. It is never a second receipt.
 - **Reports** read `sales` only. The website tab's order counts stay counts of orders and are never added to sales.
 

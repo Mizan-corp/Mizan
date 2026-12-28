@@ -57,11 +57,12 @@ async def wipe_demo(
     # 2. Delete demo stock balances
     del_balances = (await db.execute(sqlt("DELETE FROM stock_balances WHERE tenant_id=:tid AND is_demo=TRUE RETURNING product_id"), {"tid": tid})).fetchall()
 
-    # 3. Delete demo products NOT referenced by any real sales
+    # 3. Delete demo products NOT referenced by any real sales or website orders
     del_products = (await db.execute(sqlt("""
         DELETE FROM products
         WHERE tenant_id=:tid AND is_demo=TRUE
           AND id NOT IN (SELECT product_id FROM sale_items WHERE tenant_id=:tid)
+          AND NOT EXISTS (SELECT 1 FROM storefront_order_items oi WHERE oi.product_id = products.id)
         RETURNING id
     """), {"tid": tid})).fetchall()
 

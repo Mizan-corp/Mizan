@@ -86,7 +86,7 @@ async def _entries(env) -> list:
         await bind_tenant(s, env["tenant_id"])
         return (await s.execute(text(
             "SELECT e.id, e.event, e.memo, e.reverses_id, SUM(l.debit) AS dr, SUM(l.credit) AS cr FROM acc_entries e "
-            "JOIN acc_lines l ON l.entry_id = e.id WHERE e.source_type = 'site_order' "
+            "JOIN acc_lines l ON l.entry_id = e.id WHERE e.source_type = 'sale' "
             "GROUP BY e.id ORDER BY e.created_at, e.number"))).all()
 
 
@@ -95,7 +95,7 @@ async def _balances(env) -> dict:
         await bind_tenant(s, env["tenant_id"])
         rows = (await s.execute(text(
             "SELECT a.role, SUM(l.debit - l.credit) AS bal FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id "
-            "JOIN acc_entries e ON e.id = l.entry_id WHERE e.source_type = 'site_order' GROUP BY a.role"))).all()
+            "JOIN acc_entries e ON e.id = l.entry_id WHERE e.source_type = 'sale' GROUP BY a.role"))).all()
     return {r.role: r.bal for r in rows if r.bal}
 
 
@@ -108,7 +108,7 @@ async def test_a_completed_order_posts_revenue_vat_fee_and_cost_once():
     assert out["payment_status"] == "paid"
     entries = await _entries(env)
     assert len(entries) == 1 and entries[0].dr == entries[0].cr == D("515.00")
-    assert "ORD-202612-" in entries[0].memo
+    assert "INV-" in entries[0].memo     # the order's invoice (M2-20)
     assert await _balances(env) == {
         "cod_receivable": D("335.00"),       # what the customer pays: 228 + 50 + 57
         "sales": D("-250.00"),               # 228 / 1.14 = 200, plus the exempt 50
@@ -133,10 +133,10 @@ async def test_taking_a_completed_order_back_reverses_and_completing_again_posts
     await _move(env, oid, "completed")
     await _move(env, oid, "out_for_delivery", internal_note="العميل رجّع الطلب")
     entries = await _entries(env)
-    assert [e.event for e in entries] == ["complete", "reverse"] and entries[1].reverses_id == entries[0].id
+    assert [e.event for e in entries] == ["confirm", "reverse"] and entries[1].reverses_id == entries[0].id
     assert await _balances(env) == {}
     await _move(env, oid, "completed")
-    assert [e.event for e in await _entries(env)] == ["complete", "reverse", "complete"]
+    assert [e.event for e in await _entries(env)] == ["confirm", "reverse", "confirm"]
     assert (await _balances(env))["cod_receivable"] == D("335.00")
     # A cancel after delivery: a done order steps back first (the reversal), then is cancelled
     # (ERP-GAPS G3) and the goods come back into stock.

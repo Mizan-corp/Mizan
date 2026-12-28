@@ -63,9 +63,9 @@ INVOICE_TOTALS = """
     WITH inv AS (
         SELECT s.id, s.status, s.wallet_id,
                (COALESCE(s.is_credit, false) OR COALESCE(s.payment_method, 'cash') = 'credit') AS on_credit,
-               COALESCE(it.lines, 0) - COALESCE(s.discount_amount, 0) AS net,
+               COALESCE(it.lines, 0) - COALESCE(s.discount_amount, 0) + s.delivery_fee AS net,
                COALESCE(it.n, 0) AS n_lines,
-               pay.n AS n_payments, pay.cash, pay.wallet, pay.credit
+               pay.n AS n_payments, pay.cash, pay.wallet, pay.credit, pay.cod
         FROM sales s
         LEFT JOIN (
             SELECT si.sale_id, SUM(si.qty * si.unit_price - si.discount) AS lines, COUNT(*) AS n
@@ -77,7 +77,8 @@ INVOICE_TOTALS = """
             SELECT sp.sale_id, COUNT(*) AS n,
                    SUM(sp.amount) FILTER (WHERE sp.method = 'cash') AS cash,
                    SUM(sp.amount) FILTER (WHERE sp.wallet_id IS NOT NULL) AS wallet,
-                   SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS credit
+                   SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS credit,
+                   SUM(sp.amount) FILTER (WHERE sp.method = 'cod') AS cod
             FROM sale_payments sp JOIN sales s3 ON s3.id = sp.sale_id
             WHERE s3.tenant_id = :tid AND s3.status = 'confirmed' AND s3.created_at >= :start AND s3.created_at < :end
             GROUP BY sp.sale_id
@@ -96,7 +97,8 @@ INVOICE_TOTALS = """
                  FILTER (WHERE status = 'confirmed'), 0) AS wallet_sales,
         COALESCE(SUM(CASE WHEN n_payments > 0 THEN COALESCE(credit, 0)
                           WHEN wallet_id IS NULL AND on_credit THEN net ELSE 0 END)
-                 FILTER (WHERE status = 'confirmed'), 0) AS credit_sales
+                 FILTER (WHERE status = 'confirmed'), 0) AS credit_sales,
+        COALESCE(SUM(cod) FILTER (WHERE status = 'confirmed'), 0) AS cod_sales
     FROM inv
 """
 
@@ -193,6 +195,7 @@ async def get_ledger(db: AsyncSession, from_date: date, to_date: date, branches:
             "cash_sales": _f(inv["cash_sales"]),
             "wallet_sales": _f(inv["wallet_sales"]),
             "credit_sales": _f(inv["credit_sales"]),
+            "cod_sales": _f(inv["cod_sales"]),
             "total_returns": _f(total_returns),
             "total_expenses": _f(total_expenses),
             "total_deposits": _f(total_deposits),

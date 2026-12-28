@@ -59,6 +59,14 @@ def _vat_rows(sale: dict, items: list[dict]) -> str:
             f'<tr><td style="{cell};color:#555">ضريبة القيمة المضافة</td><td style="{cell};font-weight:700;text-align:left">{ar_egp(tax)}</td></tr>')
 
 
+def _delivery_row(sale: dict) -> str:
+    """A website order's delivery fee, on a row of its own among the totals (it is no product line)."""
+    fee = float(sale.get("delivery_fee") or 0)
+    cell = "padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;white-space:nowrap"
+    return (f'<tr><td style="{cell};color:#555">التوصيل</td><td style="{cell};font-weight:700;text-align:left">{ar_egp(fee)}</td></tr>'
+            if fee else "")
+
+
 def _tax_number_line(sale_items: list[dict], s: dict) -> str:
     from app.platform.settings.vat import format_tax_number
 
@@ -112,11 +120,13 @@ async def print_sale(sale_id: uuid.UUID,
     store = store_of(s)
 
     row = await db.execute(text("""
-        SELECT sa.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address,
+        SELECT sa.*, COALESCE(c.name, o.customer_name) as customer_name, COALESCE(c.phone, o.customer_phone) as customer_phone,
+               COALESCE(c.address, o.delivery_address) as customer_address,
                w.name as warehouse_name, u.full_name as created_by_name,
                cashier.full_name as cashier_name
         FROM sales sa
         LEFT JOIN customers c ON c.id = sa.customer_id
+        LEFT JOIN storefront_orders o ON o.id = COALESCE(sa.order_id, (SELECT r.order_id FROM sales r WHERE r.id = sa.return_of))
         LEFT JOIN warehouses w ON w.id = sa.warehouse_id
         LEFT JOIN users u ON u.id = sa.created_by
         LEFT JOIN users cashier ON cashier.id = sa.cashier_id
@@ -208,6 +218,7 @@ async def print_sale(sale_id: uuid.UUID,
   {pmt_html}
   <div class="totals-section" style="margin-top:6px">
     <table style="border-collapse:collapse;border:1px solid #ccc;width:auto">
+      {_delivery_row(sale)}
       {_vat_rows(sale, items)}
       <tr style="background:#111">
         <td style="padding:6px 12px;font-size:10px;font-weight:600;color:rgba(255,255,255,.7);white-space:nowrap">إجمالي المرتجع</td>
@@ -271,6 +282,7 @@ async def print_sale(sale_id: uuid.UUID,
         <td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;font-weight:700;white-space:nowrap;min-width:90px;text-align:left">{ar_egp(subtotal)}</td>
       </tr>
       {f'<tr><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;color:#555;white-space:nowrap">الخصم{f" ({round(disc/subtotal*100, 1):.1f}%)" if subtotal > 0 else ""}</td><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;font-weight:700;white-space:nowrap;color:#dc2626;text-align:left">({ar_egp(disc)})</td></tr>' if disc else ''}
+      {_delivery_row(sale)}
       {_vat_rows(sale, items)}
       <tr style="background:#111">
         <td style="padding:6px 12px;font-size:10px;font-weight:600;color:rgba(255,255,255,.7);white-space:nowrap">{'الإجمالي شامل الضريبة' if has_vat else 'الإجمالي'}</td>

@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { CalendarRange, Download, Printer, Receipt } from "lucide-react";
+import { CalendarRange, Download, Globe, Printer, Receipt } from "lucide-react";
 import { api } from "@/lib/api";
 import { downloadFile, printDocument } from "@app/lib/documents";
 import { qty as fq } from "@/lib/format";
@@ -33,7 +33,9 @@ import { CustomFieldReport } from "./CustomFieldReport";
 interface Warehouse { id: string; name: string }
 // Sales figures are after every discount, without VAT, less the returns made in the period. Money
 // comes as decimal strings (REP-15).
-interface SalesTotals { total_sales: string; gross_sales: string; returns_total: string; invoice_count: number; returns_count: number }
+interface SalesTotals {
+  total_sales: string; goods_sales: string; delivery_sales: string; website_sales: string; website_invoice_count: number;
+  gross_sales: string; returns_total: string; invoice_count: number; returns_count: number }
 interface DailyRow extends SalesTotals { date: string; discounts_total: string }
 interface MonthlyRow extends SalesTotals { year: number; month: number; discounts_total: string }
 interface TopProduct { product_id: string; product_name: string; unit: string | null; qty: number; revenue: string }
@@ -67,6 +69,14 @@ const TABS = [
   { key: "aging", label: "أعمار الديون", perm: "reports:finance" },
   { key: "overview", label: "نظرة عامة", perm: "reports:finance", allBranches: true },
 ] as const;
+
+/** Website orders bring delivery fees: they are in the sales, but they aren't goods. */
+const goodsAndDelivery = (t?: SalesTotals) =>
+  Number(t?.delivery_sales ?? 0) ? <>بضاعة <Money value={Number(t?.goods_sales)} /> · توصيل <Money value={Number(t?.delivery_sales)} /></> : undefined;
+const websiteCard = (t?: SalesTotals) =>
+  t?.website_invoice_count ? (
+    <StatCard label="منها من الموقع" icon={Globe} value={<Money value={Number(t.website_sales)} />} hint={<><Num value={t.website_invoice_count} /> فاتورة</>} />
+  ) : null;
 
 export default function ReportsPage() {
   const [params, setParams] = useSearchParams();
@@ -161,10 +171,11 @@ export default function ReportsPage() {
             <ErrorBox message={(daily.error as Error).message} onRetry={() => daily.refetch()} />
           ) : (
             <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard label="صافي المبيعات" icon={Receipt} value={<Money value={Number(daily.data?.total_sales ?? 0)} />} />
+              <StatCard label="صافي المبيعات" icon={Receipt} value={<Money value={Number(daily.data?.total_sales ?? 0)} />} hint={goodsAndDelivery(daily.data)} />
               <StatCard label="عدد الفواتير" icon={CalendarRange} value={<Num value={daily.data?.invoice_count ?? 0} />} />
               <StatCard label="المرتجعات" icon={CalendarRange} value={<Money value={Number(daily.data?.returns_total ?? 0)} />} />
               <StatCard label="الخصومات" icon={Receipt} value={<Money value={Number(daily.data?.discounts_total ?? 0)} />} />
+              {websiteCard(daily.data)}
             </div>
           )}
         </div>
@@ -189,10 +200,11 @@ export default function ReportsPage() {
             <ErrorBox message={(monthly.error as Error).message} onRetry={() => monthly.refetch()} />
           ) : (
             <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard label="صافي مبيعات الشهر" icon={CalendarRange} value={<Money value={Number(monthly.data?.total_sales ?? 0)} />} />
+              <StatCard label="صافي مبيعات الشهر" icon={CalendarRange} value={<Money value={Number(monthly.data?.total_sales ?? 0)} />} hint={goodsAndDelivery(monthly.data)} />
               <StatCard label="عدد الفواتير" icon={Receipt} value={<Num value={monthly.data?.invoice_count ?? 0} />} />
               <StatCard label="المرتجعات" icon={Receipt} value={<Money value={Number(monthly.data?.returns_total ?? 0)} />} />
               <StatCard label="الخصومات" icon={Receipt} value={<Money value={Number(monthly.data?.discounts_total ?? 0)} />} />
+              {websiteCard(monthly.data)}
             </div>
           )}
         </div>

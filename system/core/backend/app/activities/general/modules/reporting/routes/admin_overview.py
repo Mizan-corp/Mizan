@@ -40,7 +40,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
     # 1. Net sales (less returns, without VAT), their cost and gross profit per branch.
     branches = (await db.execute(text(f"""
         WITH docs AS (
-            SELECT s.id, s.warehouse_id, s.is_credit, {rs.SIGN} AS sign, {v['doc']} AS value,
+            SELECT s.id, s.warehouse_id, s.is_credit, COALESCE(s.payment_method, 'cash') AS payment_method, {rs.SIGN} AS sign, {v['doc']} AS value, {v['delivery']} AS delivery,
                    (SELECT COALESCE(SUM(si.qty * COALESCE(si.unit_cost, 0)), 0) FROM sale_items si WHERE si.sale_id = s.id) AS cost,
                    s.status
             FROM sales s WHERE s.tenant_id = :tid AND {rs.DOCS} AND s.created_at >= :start AND s.created_at < :end
@@ -48,15 +48,16 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
         SELECT w.id, w.name, w.warehouse_type,
                COUNT(d.id) FILTER (WHERE d.status = 'confirmed') AS invoice_count,
                COALESCE(SUM(d.sign * d.value), 0) AS revenue,
-               COALESCE(SUM(d.sign * (d.value - d.cost)), 0) AS gross_profit,
+               COALESCE(SUM(d.sign * d.delivery), 0) AS delivery,
+               COALESCE(SUM(d.sign * (d.value - d.delivery - d.cost)), 0) AS gross_profit,
                COALESCE(SUM(d.sign * d.value) FILTER (WHERE d.is_credit), 0) AS credit_sales,
-               COALESCE(SUM(d.sign * d.value) FILTER (WHERE NOT d.is_credit), 0) AS cash_sales
+               COALESCE(SUM(d.sign * d.value) FILTER (WHERE NOT d.is_credit AND d.payment_method <> 'cod'), 0) AS cash_sales
         FROM warehouses w LEFT JOIN docs d ON d.warehouse_id = w.id
         WHERE w.tenant_id = :tid
         GROUP BY w.id, w.name, w.warehouse_type
         ORDER BY revenue DESC
     """), params)).mappings().all()
-    branches_data = [{**dict(b), **{k: rs.money(b[k]) for k in ("revenue", "gross_profit", "credit_sales", "cash_sales")}}
+    branches_data = [{**dict(b), **{k: rs.money(b[k]) for k in ("revenue", "delivery", "gross_profit", "credit_sales", "cash_sales")}}
                      for b in branches]
 
     # 2. Stock per warehouse at the average cost (the ledger's valuation) and at retail.
@@ -124,6 +125,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
 
     total_revenue = sum((D(str(b["revenue"])) for b in branches_data), D(0))
     total_profit = sum((D(str(b["gross_profit"])) for b in branches_data), D(0))
+    goods = total_revenue - sum((D(str(b["delivery"])) for b in branches_data), D(0))  # the profit's own base
     total_stock_cost = sum((D(str(s["stock_cost_value"])) for s in stock_data), D(0))
     total_stock_retail = sum((D(str(s["stock_retail_value"])) for s in stock_data), D(0))
     total_cash = sum((D(str(c["initial_amount"])) + D(str(c["net_movement"])) for c in cash_data), D(0))
@@ -133,7 +135,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
         "summary": {
             "total_revenue": rs.money(total_revenue),
             "total_profit": rs.money(total_profit),
-            "profit_margin": round(float(total_profit / total_revenue * 100), 1) if total_revenue > 0 else 0,
+            "profit_margin": round(float(total_profit / goods * 100), 1) if goods > 0 else 0,
             "total_stock_cost": rs.money(total_stock_cost),
             "total_stock_retail": rs.money(total_stock_retail),
             "total_customer_debt": rs.money(total_customer_debt),
