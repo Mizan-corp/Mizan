@@ -59,7 +59,7 @@ import { MissedCodes, type MissedCode } from "./components/MissedCodes";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { NoProducts } from "./components/NoProducts";
-import { PRICE_FIELD, PriceField } from "./components/PriceField";
+import { PriceField } from "./components/PriceField";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { Under, wrong } from "./components/Under";
@@ -74,7 +74,7 @@ import { useDiscountLimit, usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
+  canOverridePrice, type Discount, discountOf, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
 } from "./lib";
 import { readMoney, UNREAD } from "./money";
 
@@ -399,6 +399,13 @@ export default function PosPage() {
 
   /** A discount can pass the role's maximum later (a smaller quantity, a role changed): said before paying. */
   function withinDiscount(): boolean {
+    // Taken when it fitted, and the quantity, the price or the cart got smaller since.
+    const line = cart.find((i) => tooMuch(i.discount, lineAmount(i, mode, override)));
+    if (line || tooMuch(saleDiscount, sums.goods)) {
+      sound.error();
+      toast("warning", line ? tf("خصم «{name}» بقى أكبر من تمنه. عدّله الأول.", { name: line.product.name }) : t("الخصم بقى أكبر من الفاتورة كلها. عدّله الأول."));
+      return false;
+    }
     const over = sums.off.gt(0) ? overLimit(sums.lines, sums.whole, maxDiscount) : null;
     if (!over) return true;
     sound.error();
@@ -424,12 +431,12 @@ export default function PosPage() {
     }
   });
 
-  /** Pays or holds. What is being typed in the cart is kept first, and a price that can't be read stops it. */
+  /** Pays or holds. What is being typed in the cart is kept first, and a price or a discount that can't be taken stops it. */
   function start(next: Parameters<typeof scans.after>[0]) {
     const field = document.activeElement as HTMLElement | null;
     if (field?.dataset.cartNumber) flushSync(() => field.blur());
-    const unreadPrice = document.getElementById(PRICE_FIELD);
-    if (unreadPrice) { sound.error(); unreadPrice.focus(); } else scans.after(next);
+    const refused = document.querySelector<HTMLElement>("[data-cart-number][aria-invalid=true]");
+    if (refused) { sound.error(); refused.focus(); } else scans.after(next);
   }
 
   function openPaymentModal(asCredit: boolean) {

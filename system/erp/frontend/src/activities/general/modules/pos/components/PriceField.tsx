@@ -4,7 +4,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { readMoney, UNREAD } from "../money";
 import { Under, wrong } from "./Under";
 
-export const PRICE_FIELD = "pos-line-price";
+const PRICE_FIELD = "pos-line-price";
 
 /** A cart line's own price. One that can't be read stays as it was typed, and the sale waits for it; an empty box
  * is the product's price again, and Escape leaves the line as it was. */

@@ -91,6 +91,9 @@ export function discountOf(d: Discount | null | undefined, amount: Decimal): Dec
   return Decimal.min(cents(d.kind === "percent" ? amount.times(d.value).div(100) : D(d.value)), cents(amount));
 }
 
+/** A discount in pounds above what it comes off: refused, not cut down to all of it. */
+export const tooMuch = (d: Discount | null | undefined, amount: Decimal): boolean => d?.kind === "amount" && D(d.value).gt(cents(amount));
+
 /** A typed discount: «10%» or «10٪» is a percentage whatever `kind` is chosen; empty or 0 is none. */
 export function readDiscount(text: string, kind: Discount["kind"]): { discount: Discount | null } | { issue: "invalid" } {
   const percent = /[%٪]/.test(text);

@@ -99,6 +99,45 @@ def test_a_line_sells_at_the_price_typed_or_waits_for_one_that_can_be_read(page:
     assert Decimal(till.done()["net_total"]) == 10
 
 
+def test_a_discount_above_the_price_is_refused_and_stays(till: Till):
+    """9999 pounds off made the item free without a word (the tester, on production)."""
+    page = till.page
+    till.scan_and_pay()
+    page.keyboard.press("Escape")
+    for what, why in (("صنف الكاشير", "الخصم أكبر من تمن الصنف: 45.00 ج.م"), ("الفاتورة كلها", "الخصم أكبر من الفاتورة كلها: 45.00 ج.م")):
+        word, box = page.get_by_role("button", name=f"خصم على {what}"), page.get_by_role("textbox", name=f"خصم على {what}")
+        word.click()
+        box.fill("9999")
+        box.press("Enter")
+        expect(page.get_by_text(why)).to_be_visible()
+        page.keyboard.press("F2")
+        page.get_by_label("بحث أو باركود").click()  # leaving it doesn't drop it either
+        expect(box).to_have_value("9999")
+        expect(page.get_by_text(why)).to_be_visible()
+        expect(till.pay).to_be_hidden()
+        box.press("Escape")
+        expect(word).to_have_text("خصم")  # nothing was taken off
+
+    # One that fitted two pieces is above the price of one.
+    quantity = page.get_by_label("كمية صنف الكاشير")
+    quantity.fill("2")
+    quantity.press("Enter")
+    word, box = page.get_by_role("button", name="خصم على صنف الكاشير"), page.get_by_role("textbox", name="خصم على صنف الكاشير")
+    word.click()
+    box.fill("50,5")
+    box.press("Enter")
+    quantity.fill("1")
+    quantity.press("Enter")
+    page.keyboard.press("F2")
+    expect(page.get_by_text("خصم «صنف الكاشير» بقى أكبر من تمنه. عدّله الأول.")).to_be_visible()
+    expect(till.pay).to_be_hidden()
+    word.click()
+    box.fill("45")  # all of it is a gift, and said
+    page.keyboard.press("F2")
+    expect(till.pay).to_be_visible()
+    assert Decimal(till.done()["net_total"]) == 0
+
+
 def test_the_drawer_says_what_is_missing_and_reads_what_is_typed(page: Page, shop):  # noqa: F811
     api = shop["api"]
     branch = api.get("/stock/warehouses").json()[0]["id"]

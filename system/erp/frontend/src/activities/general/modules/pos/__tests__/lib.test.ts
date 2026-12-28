@@ -4,7 +4,7 @@ import { erpFormat } from "@app/lib/erpStrings";
 import "../posStrings";
 import {
   CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
-  itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty,
+  itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty, tooMuch,
 } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
@@ -72,6 +72,12 @@ describe("discounts", () => {
     expect(discountOf({ kind: "percent", value: "100" }, line).toString()).toBe("89.9");
     expect(discountOf({ kind: "amount", value: "500" }, line).toString()).toBe("89.9");
     expect(discountOf(null, line).toString()).toBe("0");
+  });
+  it("in pounds, isn't above what it comes off", () => {
+    const line = D("38.50").times("2.335"); // 89.8975, which is 89.90
+    expect(["89.90", "89.91", "9999"].map((value) => tooMuch({ kind: "amount", value }, line))).toEqual([false, true, true]);
+    expect(tooMuch({ kind: "percent", value: "100" }, line)).toBe(false);
+    expect(tooMuch(null, line)).toBe(false);
   });
   it("holds a line and the whole sale to the role's maximum, as the server does", () => {
     const line = (amount: string, off: string) => ({ name: "Item", amount: D(amount), off: D(off) });
