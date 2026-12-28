@@ -85,8 +85,8 @@ def inventory_providers(db):
                     if consent is not None and str(key) in {str(p) for p in consent['products']}:
                         optional=list(extra)
                         if consent['show_price']:
-                            from app.framework.storefront_values import money_value
-                            item['price']=money_value(optional.pop(0),consent['currency'])
+                            from app.framework.storefront_values import price_value
+                            item['price']=price_value(optional.pop(0),consent['currency'])
                         if consent['show_image']:
                             url=optional.pop(0)
                             if url:

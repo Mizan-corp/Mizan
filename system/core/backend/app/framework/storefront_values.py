@@ -22,6 +22,12 @@ def money_value(amount, currency):
     return {'schema': MONEY_SCHEMA, 'amount': format(value.quantize(Decimal('0.01')), 'f'), 'currency': currency}
 
 
+def price_value(amount, currency):
+    """A product's price for a page, or None when it has none: 0 is a price nobody set."""
+    value = money_value(amount if amount is not None else '0', currency)
+    return value if Decimal(value['amount']) > 0 else None
+
+
 def check_money(value):
     if not isinstance(value, dict) or set(value) != {'schema', 'amount', 'currency'} or value['schema'] != MONEY_SCHEMA:
         raise ProjectionInvalid('Exact typed money required.')

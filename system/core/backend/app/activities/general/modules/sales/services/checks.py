@@ -5,6 +5,7 @@
   `sales:discount` and the role's maximum (discounts.py); selling more than the stock follows the inventory
   setting `prevent_negative_stock` and `sales:negative_stock`. No flag from the client changes
   any of this.
+- A product with no price isn't sold: a line is charged more than 0, whatever its document.
 - SAL-3: the shift a sale goes into is the user's own open shift in the sale's branch; cash
   needs one, and the POS setting `require_active_shift` asks for one for every sale.
 - SAL-9: ids from the request are found in the workspace (404 in Arabic) before anything is
@@ -86,6 +87,36 @@ def _listed_price(product, sale_mode) -> Decimal:
     return retail
 
 
+def _refuse_unpriced(names, actor) -> None:
+    """0 is how a price that was never set is stored, so a line charged 0 is refused; a gift keeps its
+    price and takes a discount."""
+    if not names:
+        return
+    who = "حط له سعر من المنتجات الأول." if can(actor, "inventory") else "اطلب من المدير يحط له سعر من المنتجات."
+    raise BusinessError(f"«{'» و«'.join(names)}» لسه من غير سعر، فما ينفعش يتباع. {who}")
+
+
+def _refuse_zero(names) -> None:
+    if names:
+        raise BusinessError(f"«{'» و«'.join(names)}» ما يتباعش بصفر. لو هدية، سيب سعره واعمل عليه خصم.")
+
+
+def _charged_nothing(price) -> bool:
+    return Decimal(str(price or 0)).quantize(Decimal("0.01"), ROUND_HALF_UP) <= 0
+
+
+async def check_document_priced(db: AsyncSession, items, sale_mode, actor) -> None:
+    """The lines of a quotation or a draft saved before its products had to have a price, when it
+    becomes an invoice."""
+    ids = list({i.product_id for i in items if _charged_nothing(i.unit_price)})
+    if not ids:
+        return
+    rows = (await db.execute(text("SELECT name, retail_price, wholesale_price FROM products WHERE id = ANY(:ids) "
+                                  "ORDER BY name"), {"ids": ids})).all()
+    _refuse_unpriced([r.name for r in rows if _listed_price(r, sale_mode) <= 0], actor)
+    raise BusinessError(f"«{'» و«'.join(r.name for r in rows)}» مكتوب هنا بصفر. عدّل المستند وحط سعره الأول.")
+
+
 async def fill_listed_prices(db: AsyncSession, items, sale_mode) -> None:
     """Lines sent without a price (an edited draft or quotation) take the product's price now."""
     missing = [i for i in items if i.unit_price is None]
@@ -112,6 +143,7 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
         "SELECT id, name, retail_price, wholesale_price FROM products WHERE id = ANY(:ids)"
     ), {"ids": ids})).all()}
     override = None
+    unpriced, zero = [], []
     for item in items:
         product = rows.get(item.product_id)
         if product is None:
@@ -122,10 +154,19 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
             if override is None:
                 override = (await setting_on(db, "pos", "allow_price_override", False)
                             and can(actor, "sales:override_price"))
+            if not override and listed <= 0:
+                unpriced.append(product.name)
+                continue
             if not override:
                 raise BusinessError(
                     f"سعر «{product.name}» هو {listed:.2f} — البيع بسعر آخر ({price:.2f}) يحتاج تفعيل "
                     "«السماح بتعديل سعر البيع يدوياً» في إعدادات نقطة البيع وصلاحية «البيع بسعر غير سعر الصنف»")
+            if _charged_nothing(price):
+                (unpriced if listed <= 0 else zero).append(product.name)
+        elif _charged_nothing(price) and listed <= 0:
+            unpriced.append(product.name)
+    _refuse_unpriced(list(dict.fromkeys(unpriced)), actor)
+    _refuse_zero(list(dict.fromkeys(zero)))
     from app.activities.general.modules.sales.services import discounts
 
     await discounts.check(db, [(rows[i.product_id].name, Decimal(str(i.qty)) * Decimal(str(i.unit_price)), Decimal(str(i.discount or 0)))

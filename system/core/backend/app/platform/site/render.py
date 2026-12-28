@@ -764,6 +764,10 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
     if not isinstance(cart, dict):
         return ""
     error = cart.get("error")
+    if error == "price" and code == "stock":
+        message = ("المنتج ده لسه من غير سعر. كلّمنا نقولك سعره." if lang == "ar"
+                   else "This product has no price yet. Contact us for it.")
+        return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
     if error != code:
         return ""
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"

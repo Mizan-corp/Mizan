@@ -3,6 +3,8 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.":
+    "“{name}” has no price yet, so it can’t be sold. Ask your manager to set one; it sells once the connection is back.",
   "نقطة البيع": "Point of sale",
   "الورديات": "Shifts",
   // No branch yet (#171)

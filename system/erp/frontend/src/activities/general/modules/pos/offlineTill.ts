@@ -2,10 +2,12 @@
 // (GET /pos/offline), searched and scanned here when the server can't be reached.
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { useI18nStore } from "@/i18n";
+import { erpFormat } from "@app/lib/erpStrings";
 import { deviceKey, noteConnection } from "@app/lib/connection";
 import { kvGet, kvSet } from "@app/lib/deviceStore";
-import type { QueuedSale } from "@app/lib/offline";
+import type { QueuedSale, SalePayload } from "@app/lib/offline";
 import type { TaxCode } from "@app/lib/vat";
 
 export interface KeptProduct {
@@ -91,10 +93,29 @@ export function offerFor(c: Catalogue | null, productId: string) {
   return p && c ? { at: c.at, retail: p.retail_price, wholesale: p.wholesale_price, sig: p.offer_sig } : undefined;
 }
 
+const NO_PRICE = "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.";
+
+interface SoldLine { product: { id: string; name: string }; qty: Decimal.Value; price?: string }
+
+/** The products a sale charges nothing for: 0 is a price nobody set, and the server refuses it. The
+ * sale says what is charged; without it, a product with no kept price and none typed. */
+function unpriced(c: Catalogue | null, lines: SoldLine[], sale?: SalePayload): string[] {
+  const charged = new Map(((sale?.items ?? []) as { product_id: string; unit_price: string | number }[]).map((i) => [i.product_id, i.unit_price]));
+  return lines.filter(({ product, price }) => {
+    const paid = charged.get(product.id);
+    if (paid !== undefined) return D(paid).lte(0);
+    const p = c?.products.find((x) => x.id === product.id);
+    return !!p && D(p.retail_price).lte(0) && D(p.wholesale_price).lte(0) && !(Number(price) > 0);
+  }).map((l) => l.product.name);
+}
+
 /** What the server would refuse, said while the customer is still there; null when the sale can be
- * saved. Only for a sale that was never sent: once a request has gone, the server decides. */
-export function refusal(c: Catalogue | null, lines: { product: { id: string; name: string }; qty: Decimal.Value }[], queue: QueuedSale[]):
+ * saved. Only for a sale that was never sent: once a request has gone, the server decides. A product
+ * with no price is thrown as the server's own refusal is. */
+export function refusal(c: Catalogue | null, lines: SoldLine[], queue: QueuedSale[], sale?: SalePayload):
   { name: string; available: string } | null {
+  const free = unpriced(c, lines, sale);
+  if (free.length) throw new ApiError(400, erpFormat(useI18nStore.getState().locale, NO_PRICE, { name: free.join("» و«") }));
   if (!c?.stock_checked) return null;
   for (const l of lines) {
     const p = c.products.find((x) => x.id === l.product.id);

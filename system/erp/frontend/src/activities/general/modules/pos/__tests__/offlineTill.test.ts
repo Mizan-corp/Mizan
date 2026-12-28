@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/stores/auth", () => ({ useAuth: { getState: () => ({ user: { id: "u1" } }) }, COOKIE_SESSION: false }));
 
 import type { QueuedSale } from "@app/lib/offline";
+import "../posStrings";
 import { availableQty, type Catalogue, type KeptProduct, offerFor, refusal, scanKept, searchKept } from "../offlineTill";
 
 const product = (id: string, over: Partial<KeptProduct> = {}): KeptProduct => ({
@@ -55,6 +56,16 @@ describe("stock as of the last sync", () => {
     expect(refusal(c, [{ product: c.products[0], qty: 4 }], [sold("a", "2")])).toEqual({ name: "Item a", available: "3" });
     expect(refusal(c, [{ product: c.products[1], qty: 99 }], [])).toBeNull();
     expect(refusal({ ...c, stock_checked: false }, [{ product: c.products[0], qty: 99 }], [])).toBeNull();
+  });
+
+  it("refuses a product nobody priced, by the price charged when it is known", () => {
+    const free = catalogue([product("z", { retail_price: "0.00", wholesale_price: "0.00", tracked: false })], { stock_checked: false });
+    const line = [{ product: free.products[0], qty: 1 }];
+    const sale = (id: string, unit_price: string) => ({ local_id: "l", warehouse_id: "w", shift_id: null, items: [{ product_id: id, unit_price }] });
+    expect(() => refusal(free, line, [])).toThrow("«Item z» لسه من غير سعر");
+    expect(refusal(free, [{ ...line[0], price: "25" }], [])).toBeNull();
+    expect(refusal(free, line, [], sale("z", "25"))).toBeNull();
+    expect(() => refusal(c, [{ product: c.products[0], qty: 1 }], [], sale("a", "0"))).toThrow("Item a");
   });
 
   it("carries the server's signed price", () => {
