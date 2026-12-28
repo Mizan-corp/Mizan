@@ -152,6 +152,8 @@ export default function PosPage() {
     } catch { return []; }
   });
   const [resumeOpen, setResumeOpen] = useState(false);
+  // The cart on a small screen, opened from the bottom bar.
+  const [cartOpen, setCartOpen] = useState(false);
   const [openShiftFor, setOpenShiftFor] = useState<Warehouse | null>(null);
   const [initialAmount, setInitialAmount] = useState("0");
   const barcodeRef = useRef<HTMLInputElement>(null);
@@ -370,7 +372,14 @@ export default function PosPage() {
     setIsCredit(asCredit);
     setCashInput(asCredit || !gate.cashAllowed ? "" : total.toFixed(2));
     setSplit([]);
+    setCartOpen(false);
     setPayOpen(true);
+  }
+
+  /** Out of a cart field: to the scan box, or, with the cart over it on a small screen, nowhere. */
+  function backToScan() {
+    if (cartOpen) (document.activeElement as HTMLElement | null)?.blur();
+    else barcodeRef.current?.focus();
   }
 
   function editQty(productId: string) {
@@ -469,6 +478,7 @@ export default function PosPage() {
         else if (payOpen) setPayOpen(false);
         else if (resumeOpen) setResumeOpen(false);
         else if (confirmClear) setConfirmClear(false);
+        else if (cartOpen) setCartOpen(false);
         else if (!typing && cart.length) {
           setConfirmClear(true);
         }
@@ -875,8 +885,12 @@ export default function PosPage() {
           )}
         </div>
 
-        {/* ── Mechanical Receipt Slip (The Cart) ── */}
-        <div className="hidden lg:flex flex-col gap-3 sticky top-14 self-start max-h-[calc(100svh-4rem-3rem)] overflow-y-auto">
+        {/* ── Mechanical Receipt Slip (The Cart) ── beside the products; below lg, over them from the bottom bar */}
+        {cartOpen && <button type="button" aria-label={t("إغلاق السلة")} className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setCartOpen(false)} />}
+        <div
+          id="till-cart"
+          className={`${cartOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 z-40 mx-auto max-h-[88svh] max-w-2xl flex-col gap-3 overflow-y-auto lg:sticky lg:inset-auto lg:top-14 lg:z-auto lg:mx-0 lg:flex lg:max-h-[calc(100svh-4rem-3rem)] lg:max-w-none lg:self-start`}
+        >
           <div className="receipt-paper flex flex-1 min-h-0 flex-col rounded-2xl overflow-hidden">
             {/* Receipt Top Header */}
             <header className="border-b border-border/80 bg-card p-3.5">
@@ -913,6 +927,14 @@ export default function PosPage() {
                       <Trash2 size={14} />
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setCartOpen(false)}
+                    className="tactile-btn flex size-11 items-center justify-center rounded-md border border-line text-muted-foreground lg:hidden"
+                    aria-label={t("إغلاق السلة")}
+                  >
+                    <X size={16} />
+                  </button>
                 </div>
               </div>
             </header>
@@ -959,9 +981,9 @@ export default function PosPage() {
                         key={i.product.id}
                         aria-current={selected ? "true" : undefined}
                         onClick={() => setSelectedId(i.product.id)}
-                        className={`group -mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
+                        className={`group -mx-1.5 flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
                       >
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 basis-full sm:basis-0">
                           <p className="truncate font-bold text-foreground">{i.product.name}</p>
                           {pharmacy && <DrugInfo product={i.product} compact />}
                           <div className="flex items-center gap-2 mt-0.5 font-mono text-[11px] text-muted-foreground">
@@ -1015,7 +1037,7 @@ export default function PosPage() {
                         </div>
 
                         {/* Quantity Stepper & Line Total */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
                           <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5">
                             <button
                               type="button"
@@ -1027,7 +1049,7 @@ export default function PosPage() {
                             </button>
                             <QuantityField
                               id={i.product.id} name={i.product.name} unit={i.product.unit} value={i.qty} fractions={inFractions(i.product)}
-                              onSet={(qty) => setQty(i.product, qty)} onDone={() => barcodeRef.current?.focus()}
+                              onSet={(qty) => setQty(i.product, qty)} onDone={backToScan}
                             />
                             <button
                               type="button"
@@ -1114,6 +1136,7 @@ export default function PosPage() {
                         handleQuickTender(val);
                         setIsCredit(false);
                         setSplit([]);
+                        setCartOpen(false);
                         setPayOpen(true);
                       }}
                       className="tactile-btn num flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center font-mono text-[11px] font-bold hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition"
@@ -1127,6 +1150,7 @@ export default function PosPage() {
                       handleQuickTender(total.toNumber());
                       setIsCredit(false);
                       setSplit([]);
+                      setCartOpen(false);
                       setPayOpen(true);
                     }}
                     className="tactile-btn flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition"
@@ -1166,10 +1190,22 @@ export default function PosPage() {
 
       {/* ── Mobile Fixed Sticky Bottom Action Bar ── */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line bg-background/95 px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden shadow-lg">
-        <div className="flex flex-col leading-tight">
-          <span className="text-[10px] text-muted-foreground font-medium">الإجمالي الصافي</span>
-          <span className="num font-mono text-lg font-black text-foreground">{money(total)} <span className="text-xs font-sans text-muted-foreground font-normal">ج.م</span></span>
-        </div>
+        <button
+          type="button"
+          onClick={() => { sound.click(); setCartOpen(true); }}
+          aria-expanded={cartOpen}
+          aria-controls="till-cart"
+          className="tactile-btn flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-line bg-card px-3 text-start"
+        >
+          <span className="relative">
+            <ShoppingCart className="size-5 text-primary" aria-hidden />
+            {cart.length > 0 && <span className="num absolute -top-2 -end-2 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{cart.length}</span>}
+          </span>
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="text-[11px] font-medium text-muted-foreground">{t("السلة")}</span>
+            <span className="num truncate font-mono text-base font-black text-foreground">{money(total)}</span>
+          </span>
+        </button>
         <div className="flex items-center gap-2">
           {cart.length > 0 && (
             <Button
