@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  CheckCheck, Download, FilePenLine, Mail, MoreHorizontal, Printer, Receipt, Send, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
+  CheckCheck, Download, FilePenLine, MessageCircle, MoreHorizontal, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
 } from "lucide-react";
 import { api, downloadExport, openPrintDoc } from "@/lib/api";
 import { D, dateTime, formatDateTime, moneyEGP, qty as fq } from "@/lib/format";
@@ -35,6 +35,7 @@ import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource 
 import { printReceipt } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
+import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
 
 type View = "invoices" | "quotations";
@@ -76,9 +77,8 @@ export default function SalesPage() {
   const [confirming, setConfirming] = useState<SaleRow | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [emailFor, setEmailFor] = useState<SaleRow | null>(null);
+  const [messageFor, setMessageFor] = useState<Pick<SaleRow, "id" | "invoice_number"> | null>(null);
   const [returned, setReturned] = useState<{ id: string; number: string } | null>(null);
-  const [targetEmail, setTargetEmail] = useState("");
 
   useEffect(() => setPage(1), [search, view, from, to, source]);
   useEffect(() => setReturnQty({}), [detailId]);
@@ -131,16 +131,6 @@ export default function SalesPage() {
     onError: (e) => {
       setPending(null);
       onFail(e);
-    },
-  });
-
-  const sendEmail = useMutation({
-    mutationFn: (args: { id: string; email: string }) =>
-      api.post<{ ok: boolean; message: string }>(`/invoices/${args.id}/send`, { email: args.email }),
-    onSuccess: (data) => {
-      toast("success", data.message || "تم إرسال الفاتورة بالبريد");
-      setEmailFor(null);
-      setTargetEmail("");
     },
   });
 
@@ -328,8 +318,8 @@ export default function SalesPage() {
                               <DropdownMenuItem onClick={() => printReceipt(inv.id)}><Receipt /> طباعة إيصال</DropdownMenuItem>
                             )}
                             <DropdownMenuItem onClick={() => downloadPdf(inv)}><Download /> تحميل PDF</DropdownMenuItem>
-                            {a.email && (
-                              <DropdownMenuItem onClick={() => { setEmailFor(inv); setTargetEmail(""); }}><Mail /> إرسال بالبريد</DropdownMenuItem>
+                            {a.message && (
+                              <DropdownMenuItem onClick={() => setMessageFor(inv)}><MessageCircle /> ابعتها واتساب</DropdownMenuItem>
                             )}
                           </DropdownMenuGroup>
                           {(a.confirm || a.edit || a.remove) && (
@@ -534,9 +524,9 @@ export default function SalesPage() {
                 <Button variant="outline" className="gap-1.5" onClick={() => downloadPdf(d)}>
                   <Download className="size-4" /> PDF
                 </Button>
-                {dActions.email && (
-                  <Button variant="outline" className="gap-1.5" onClick={() => fromSheet(() => { setEmailFor(d); setTargetEmail(""); })}>
-                    <Mail className="size-4" /> إرسال بريد
+                {dActions.message && (
+                  <Button variant="outline" className="gap-1.5" onClick={() => fromSheet(() => setMessageFor(d))}>
+                    <MessageCircle className="size-4" /> ابعتها واتساب
                   </Button>
                 )}
                 {dActions.confirm && (
@@ -587,30 +577,7 @@ export default function SalesPage() {
         </div>
       </Modal>
 
-      <Modal open={!!emailFor} onClose={() => setEmailFor(null)} title={`إرسال ${emailFor?.invoice_number ?? ""} بالبريد`}>
-        <form
-          className="space-y-4 p-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (emailFor && targetEmail.trim() && !sendEmail.isPending) sendEmail.mutate({ id: emailFor.id, email: targetEmail.trim() });
-          }}
-        >
-          <p className="text-xs text-muted-foreground">يُرفق المستند بصيغة PDF بهوية المنشأة ويُرسل إلى العنوان المكتوب.</p>
-          <div className="space-y-1.5">
-            <label htmlFor="customer-invoice-email" className="text-xs font-semibold">البريد الإلكتروني</label>
-            <Input id="customer-invoice-email" type="email" dir="ltr" placeholder="customer@example.com" maxLength={254}
-                   value={targetEmail} onChange={(e) => setTargetEmail(e.target.value)} className="font-mono text-xs" />
-          </div>
-          {sendEmail.isError && <ErrorBox message={(sendEmail.error as Error).message} />}
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setEmailFor(null)}>إلغاء</Button>
-            <Button type="submit" size="sm" disabled={sendEmail.isPending || !targetEmail.trim()} className="gap-1.5 font-bold">
-              <Send className="size-3.5" />
-              {sendEmail.isPending ? "جارٍ الإرسال…" : "إرسال"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <InvoiceMessageDialog sale={messageFor} onClose={() => setMessageFor(null)} onPdf={downloadPdf} />
     </div>
   );
 }

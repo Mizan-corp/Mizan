@@ -108,11 +108,13 @@ partial return, allowed stock shortages.
 A customer's balance is never clamped at zero: below zero the workspace owes the customer, as the
 ledger's receivables say.
 
-## Invoices (PDF and email)
+## Invoices (PDF and WhatsApp)
 `GET /invoices/{id}/pdf` needs `sales` or `pos` and the sale's branch (404 for another workspace's
-sale). `POST /invoices/{id}/send` (`sales`, the sale's branch) is rate limited: 10 per user every 10
-minutes and 100 per workspace an hour (429, `app/core/ratelimit.py`; in Redis when `REDIS_URL` is
-set, per process otherwise). The address is required (≤ 254 characters, subject ≤ 200).
+sale). `GET /invoices/{id}/messages` (`sales`, the sale's
+branch): the message about it, written in both languages (`services/messages.py`). The screen opens
+WhatsApp with it; whoever sends it attaches the PDF, since a document has no public link.
+`POST /invoices/{id}/send` is refused (409): Mizan's mail isn't for shops' customers. A shop's own mail
+server can bring it back.
 
 ## Errors
 Every answer is in Arabic (cancel: «تم إلغاء الفاتورة», return: «تم إرجاع الفاتورة»); the offline

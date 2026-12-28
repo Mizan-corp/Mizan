@@ -102,7 +102,7 @@ collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, 
 ## Settings (INV-10)
 - `prevent_negative_stock` (on by default): see Stock rules.
 - `enable_reorder_alerts` (on by default): when on, a sale that leaves a product at or below its
-  reorder level raises a `low_stock` notification (and the optional e-mail), and the system scan
+  reorder level raises a `low_stock` notification, and the system scan
   (`POST /notifications/generate-system-alerts`) reports the active tracked products whose stock in
   all branches is at or below their reorder level (`services/stock.products_at_reorder_level`; it
   used to report any product with a reorder point, whatever its stock). Off: neither.

@@ -16,13 +16,15 @@ export type ReadyMessages = {
 
 /** Pick a ready message and its language, then open WhatsApp with it written. The person sends it:
  * nothing here sends by itself. `children` are more buttons beside «افتح واتساب». */
-export default function CustomerMessages({ messages, lang, onLang, langLabel, noNumber, children }: {
+export default function CustomerMessages({ messages, lang, onLang, langLabel, noNumber, anyChat, children }: {
   messages: ReadyMessages;
   lang: MessageLang;
   onLang: (lang: MessageLang) => void;
   langLabel: string;
   /** What to say when the number can't open a chat. */
   noNumber: string;
+  /** Without a number, still open WhatsApp with the message, to choose the chat there. */
+  anyChat?: boolean;
   children?: ReactNode;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
@@ -48,8 +50,8 @@ export default function CustomerMessages({ messages, lang, onLang, langLabel, no
         {messages.whatsapp ? t("تقدر تعدّلها في واتساب قبل ما تبعت.") : noNumber}
       </p>
       <div className="flex flex-wrap gap-2">
-        {messages.whatsapp && text && (
-          <a className={buttonVariants()} href={`https://wa.me/${messages.whatsapp}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+        {(messages.whatsapp || anyChat) && text && (
+          <a className={buttonVariants()} href={`https://wa.me/${messages.whatsapp ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
             <MessageCircle data-icon="inline-start" />
             {t("افتح واتساب")}
           </a>

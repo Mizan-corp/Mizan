@@ -39,8 +39,6 @@ async def _sale():
 
 
 async def test_invoice_pdf_and_the_printable_fallback(monkeypatch):
-    from types import SimpleNamespace
-
     from app.activities.general.modules.sales.services import invoices
     from app.platform.printing import routes as printing
 
@@ -58,18 +56,6 @@ async def test_invoice_pdf_and_the_printable_fallback(monkeypatch):
         content, media, ext, _ = await invoices.render_file(db, sale_id, env["tenant_id"])
     page = content.decode()
     assert ext == "html" and media.startswith("text/html") and "window.print()" in page and "حفظ بصيغة PDF" in page
-
-    sent = []
-
-    async def fake_send(to_email, subject, html_content, attachments=None, text=None, reply_to=None):
-        sent.append(attachments)
-        return {"ok": True}
-
-    monkeypatch.setattr(invoices, "send_email", fake_send)
-    async with AsyncSessionLocal() as db:
-        user = SimpleNamespace(tenant_id=env["tenant_id"], id=env["cashier_id"], full_name="كاشير")
-        await invoices.email_invoice(db, sale_id, "customer@example.com", None, user)
-    assert sent[0][0]["filename"].endswith(".html") and sent[0][0]["type"] == "text/html"
 
 
 async def test_pdfs_cannot_read_server_files_or_reach_other_hosts():
