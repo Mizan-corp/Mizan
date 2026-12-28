@@ -342,6 +342,10 @@ export default function PosPage() {
       if ("qty" in read) {
         return addToCart(r.product, read.qty, r.available);
       }
+      if (read.issue === "two") {
+        miss({ code: whole, why: "two", of: { typed: times!.trim(), name: r.product.name, unit: r.product.unit } });
+        return false;
+      }
       sound.error();
       toast("warning", read.issue === "whole"
         ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
@@ -1037,7 +1041,7 @@ export default function PosPage() {
                 ))}
               </div>
             </div>
-            <MissedCodes codes={missed} onSeen={(code) => { setMissed((m) => m.filter((x) => x.code !== code)); barcodeRef.current?.focus(); }} />
+            <MissedCodes codes={missed} onPick={(code, qty) => scanBarcode(`${qty}*${code}`)} onSeen={(code) => { setMissed((m) => m.filter((x) => x.code !== code)); barcodeRef.current?.focus(); }} />
           </div>
 
           {/* Products grid */}
@@ -1243,7 +1247,7 @@ export default function PosPage() {
 
                         {/* Quantity Stepper & Line Total. The stepper makes room for the line's discount box. */}
                         <div className="flex shrink-0 items-center gap-2">
-                          <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
+                          <div className="flex flex-wrap items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
                             <button
                               type="button"
                               onClick={() => setQty(i.product, stepQty(i.qty, -1))}
