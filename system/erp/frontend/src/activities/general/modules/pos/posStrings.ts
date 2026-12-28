@@ -23,6 +23,9 @@ addErpStrings({
     "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Warehouses and branches”; every user works there at once.",
   "المخازن والفروع": "Warehouses and branches",
   "إعادة المحاولة": "Try again",
+  // Paying
+  "المقدّم (نقدًا، إن وُجد)": "Paid now in cash (if any)",
+  "المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة».": "That pays the whole invoice: choose cash or wallet.",
   // No connection
   "، ": ", ",
   "لا يوجد اتصال، والبيع مستمر.": "No connection, and you can go on selling.",

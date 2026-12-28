@@ -175,6 +175,11 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
     Bank and cheque lines are recorded (their bank account comes with the ledger, ADR-014 D12)."""
     net_total = _d(sale.net_total)
     shift_id = sale.shift_id
+    # On credit and paid in full can't both be so. Only the cashier knows which one is: taken as cash,
+    # the drawer may wait for money that never came; taken as credit, a customer who paid may owe.
+    paid_now = sum((_d(p.amount) for p in payments if p.method != "credit"), Decimal("0")) if payments else _d(paid_amount or 0)
+    if sale.is_credit and paid_now and paid_now >= net_total:
+        raise BusinessError("الفاتورة آجل والمبلغ المدفوع يغطيها كلها: اختر الدفع نقدًا، أو اكتب المقدّم فقط")
     if payments:
         pmt_sum = sum((_d(p.amount) for p in payments), Decimal("0"))
         if pmt_sum != net_total:
@@ -186,7 +191,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         wallet_id = sale.wallet_id
         if sale.is_credit:
             # A credit sale may take a first payment in cash; the rest goes on the customer's account.
-            down = min(_d(paid_amount), net_total) if paid_amount else Decimal("0")
+            down = paid_now
             lines = ([("cash", down, None)] if down > 0 else []) + (
                 [("credit", net_total - down, None)] if net_total - down > 0 else [])
         elif wallet_id:

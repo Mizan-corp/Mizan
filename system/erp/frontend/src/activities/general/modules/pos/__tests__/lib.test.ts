@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { D } from "@/lib/format";
 import {
-  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, discountOf, linePrice, lineTotal,
-  nextDayIssue, overLimit, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, splitScan, stepQty,
+  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, linePrice, lineTotal,
+  nextDayIssue, openingAmount, overLimit, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, splitScan, stepQty,
+  typedAmount,
 } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
@@ -129,5 +130,34 @@ describe("the drawer", () => {
     expect(nextDayIssue("100", "150")).toContain("أكبر");
     expect(nextDayIssue("100", "-1")).not.toBeNull();
     expect(nextDayIssue("100", "50")).toBeNull();
+  });
+});
+
+describe("cash or credit", () => {
+  const total = D("200");
+  it("cash starts with the whole total, credit with nothing, and so does each switch", () => {
+    // The bug: the total stayed in the hidden cash box, and the sale was on credit and fully paid.
+    expect(openingAmount(false, total, true)).toBe("200.00");
+    expect(openingAmount(true, total, true)).toBe("");
+    expect(openingAmount(false, total, false)).toBe(""); // no shift: no cash
+  });
+
+  it("on credit, what is typed is a down payment and the customer owes the rest", () => {
+    const parts = (typed: string) => { const p = creditParts(typed, total); return [p.down.toString(), p.owed.toString(), p.paidInFull]; };
+    expect(parts("")).toEqual(["0", "200", false]);
+    expect(parts("50")).toEqual(["50", "150", false]);
+    expect(parts("200")).toEqual(["200", "0", true]);
+    expect(parts("250")).toEqual(["250", "0", true]);
+    expect(creditParts("", D("0")).paidInFull).toBe(false); // nothing to pay
+  });
+});
+
+describe("an amount being typed", () => {
+  it("can be read as a number at every key", () => {
+    expect(() => D("٥")).toThrow(); // the bug: an Arabic digit in the cash box took the till down
+    for (const [typed, read] of [["٥٠", "50"], ["۵۰", "50"], [".", "0."], ["٫5", "0.5"], ["12.345", "12.34"], ["1,000.5", "1000.5"], ["1.2.3", "1.23"], ["5ج", "5"], ["-5", "5"], ["", ""]]) {
+      expect(typedAmount(typed)).toBe(read);
+      expect(D(typedAmount(typed) || "0").isFinite()).toBe(true);
+    }
   });
 });
