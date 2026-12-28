@@ -58,7 +58,6 @@ async def test_cancelling_a_drawer_receipt_gives_the_invoice_its_debt_back():
     """Old code: the cancel gave the customer the debt back (and the ledger reversed the receipt)
     but the invoice kept paid_amount 60 and its 60 "paid", so it could never be paid in full again."""
     from app.activities.general.modules.contacts import service as contacts
-    from app.activities.general.modules.contacts.service import INVOICE_DUE
     from app.activities.general.modules.pos import service as pos_service
 
     env = await _ws(accounting=True)
@@ -81,8 +80,6 @@ async def test_cancelling_a_drawer_receipt_gives_the_invoice_its_debt_back():
     assert await _one(env, "SELECT paid_amount FROM sales WHERE id = :s", s=credit.id) == D("0")
     assert await _one(env, "SELECT balance FROM customers WHERE id = :c", c=cid) == D("100")
     assert await _receivable(env, cid) == D("100")
-    due = (await _sql(env, INVOICE_DUE, id=credit.id))[0]
-    assert due.credit - due.returned - due.paid == D("100")
     reversal = (await _sql(env, "SELECT amount, sale_id, reverses_id FROM customer_payments WHERE reverses_id = :p",
                            p=payment_id))[0]
     assert (reversal.amount, reversal.sale_id) == (D("-60"), credit.id)

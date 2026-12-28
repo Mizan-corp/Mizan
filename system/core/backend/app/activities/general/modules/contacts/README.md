@@ -16,7 +16,8 @@ reversing receipts need more (below).
 | `POST /customers`, `PUT /customers/{id}` | `customers` | Create; change only the fields sent (the name can't be emptied; the balance never changes here) |
 | `GET /customers/{id}/account` | `customers` or `finance` | Totals of the statement: invoiced on credit, returned, paid, adjusted, balance due |
 | `GET /customers/{id}/ledger` `?page&page_size&newest_first` | `customers` or `finance` | The statement: `{items, total, page, page_size, pages}` |
-| `POST /customers/{id}/payments` | `customers` | A receipt: into a safe or wallet, or (cash, none chosen) the cashier's open drawer |
+| `GET /customers/{id}/open-invoices` | `customers` | His credit invoices with something still owed on them, oldest first |
+| `POST /customers/{id}/payments` | `customers` | A receipt: into a safe or wallet, or (cash, none chosen) the cashier's open drawer. The answer says what it `settled` and what is `left` as his credit |
 | `POST /customers/payments/{id}/reverse` `{reason}` | `finance` | Undo a receipt into a safe or wallet |
 | `PUT /customers/{id}/balance` `{balance, note}` | `finance` or the manager flag | Opening balance or correction, recorded as an adjustment |
 | `POST /customers/{id}/deactivate`, `/activate`, `DELETE /customers/{id}` | `finance` or the manager flag | Stop or bring back; delete only without any transaction |
@@ -28,21 +29,31 @@ reversing receipts need more (below).
   statement (a page shows the right running balance). An invoice counts what it put on the
   customer's account: its credit payment lines (the net after the invoice discount); a return what
   it took off. `/account` sums the same lines, so the two always agree. A cancelled sale is left
-  out (its cancellation took its credit back). Unknown customer: 404.
+  out (its cancellation took its credit back). Unknown customer: 404. Each invoice says what is still
+  owed on it, each payment what it settled.
+- **Payments settle invoices** (`settlements.py`, table `customer_settlements`): a payment settles the
+  invoice the cashier chose, else his oldest debts first, partly if need be; an opening balance is a
+  debt like an invoice, by its date (the statement calls it «رصيد قديم قبل ميزان»). Lowering a balance by hand settles the same way. What is left is
+  his credit, which his next credit sale uses, so credit never waits beside an unpaid invoice, and the
+  invoices (with what is left of amounts put on the account by hand) add up to `customers.balance`.
+  Voiding a payment gives back exactly what it settled; returning or cancelling an invoice lets go of what
+  it no longer needs, which goes to the next oldest debt. Rows are only added, a negative one undoes.
+  It runs on the events of sales, receipts, the drawer and the journal (`listeners.py`), in their
+  transaction, holding the customer's row. The ledger is per customer, so it doesn't change.
+- **What is owed on a credit invoice** is `net_total - returns_total - paid_amount`: `paid_amount` is what
+  was paid on it, at the sale or since, less what a return gave back.
 - **A receipt against an invoice** needs a confirmed credit sale of that customer (not cancelled,
-  not a return) with at least the amount still due (credit − credit returned − receipts already on
-  it); the sale is locked while it is checked.
+  not a return) with at least the amount still due; the sale is locked while it is checked.
 - **Receipts are idempotent**: an `Idempotency-Key` header or a `client_id` in the body; a retry
   returns the first receipt.
 - **Reversing a receipt** (`service.reverse_payment`): the money goes back out of the safe or
-  wallet (refused if it isn't there), the customer owes the amount again, the invoice's paid amount
-  goes down, the ledger entry is reversed (`customer_payment.reversed`), and a negative receipt
+  wallet (refused if it isn't there), the customer owes the amount again, and so do the
+  invoices it settled, the ledger entry is reversed (`customer_payment.reversed`), and a negative receipt
   pointing to the original (`reverses_id`, unique) records it. A receipt into a cashier's drawer is
   undone by cancelling its drawer movement on the shift screen (`service.reverse_drawer_receipt`,
-  called by pos): the same negative receipt pointing to the original and the invoice it paid, the
-  customer's balance and the invoice's `paid_amount` (and what is due on it) go back up, and the
-  ledger entry is reversed by the drawer's cancel. Before phase D the invoice kept its paid amount, so
-  `sales.paid_amount`, the balance and the ledger disagreed. A receipt is reversed once, by either path
+  called by pos): the same negative receipt pointing to the original, the
+  customer's balance and what is due on the invoices it settled go back up, and the
+  ledger entry is reversed by the drawer's cancel. A receipt is reversed once, by either path
   (the other is a 409).
 - **Write-offs**: setting a balance records the difference (`customer_adjustments`, ADR-014 D4),
   posted to the ledger; lowering it writes off debt, so a cashier holding only `customers` can't.
@@ -53,7 +64,8 @@ reversing receipts need more (below).
 
 `routes/parties.py` (the API), `service.py` (receipts, reversal, adjustments, statement),
 `models/party.py` (`customers`, `suppliers`), `models/customer_payment.py` (`customer_payments`,
-`customer_adjustments`), `schemas.py`. Migration `v99_ready_finance_contacts` added
+`customer_adjustments`, `customer_settlements`), `settlements.py`, `listeners.py`, `schemas.py`,
+`migrate.py` (v196: what was paid before v195 settles too; run again, it changes nothing). Migration `v99_ready_finance_contacts` added
 `customer_payments.reverses_id`.
 
 ## Screen
@@ -79,4 +91,4 @@ which helps ordering and prefix searches only.
 
 ## Dependencies
 core. Tests: `system/erp/backend/tests/test_money_flows_finance.py`, `test_ready_contacts.py`,
-`test_b_platform.py`; `e2e/api/test_parties.py`.
+`test_payments_settle_invoices.py`, `test_b_platform.py`; `e2e/api/test_parties.py`.

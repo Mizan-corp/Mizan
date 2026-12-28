@@ -29,7 +29,7 @@ OPENING_NOTE = "استيراد من ملف"
 
 
 def opening_note(file_name: str) -> str:
-    """The note on an imported opening balance: the line's label already says «رصيد افتتاحي»."""
+    """The note on an imported opening balance: the statement's label says what it is («رصيد قديم قبل ميزان» on a customer's)."""
     return f"{OPENING_NOTE} «{file_name}»"[:500] if file_name else OPENING_NOTE
 
 
@@ -265,6 +265,12 @@ class PartyImporter:
         """Record the opening balance; returns {"id", "amount"} of what was recorded, for undo."""
         raise NotImplementedError
 
+    async def before_balance_goes(self, db: AsyncSession, party_id: uuid.UUID, balance_id: uuid.UUID) -> None:
+        """Undo is about to remove this opening balance: let go of what it settled, if the module keeps that."""
+
+    async def after_balance_went(self, db: AsyncSession, party_id: uuid.UUID) -> None:
+        """It is gone, and the balance is what it was."""
+
     # ── Undo («تراجع عن الاستيراد») ──────────────────────────────────────────────────────────
     # A module sets where its balances are recorded and which ledger entry they post, and the
     # query naming the parties (ids :ids) with anything besides the import's own balances (:mine).
@@ -317,8 +323,10 @@ class PartyImporter:
             await notify("import.undoing", db, entries=[(self.ledger_entry[0], r.id, self.ledger_entry[1]) for r in existing],
                          user_id=user.id)
         for r in existing:
+            await self.before_balance_goes(db, r.party, r.id)
             await db.execute(text(f"DELETE FROM {self.balance_table} WHERE id = :id"), {"id": r.id})  # noqa: S608
             await db.execute(text(f"UPDATE {self.table} SET balance = balance - :a WHERE id = :p"), {"a": r.amount, "p": r.party})  # noqa: S608
+            await self.after_balance_went(db, r.party)
             await audit_log(db, self.balance_table, "undo_opening", user.id, user.full_name, r.id,
                             {"party_id": str(r.party), "amount": str(r.amount)}, "إلغاء رصيد افتتاحي (تراجع عن استيراد)")
         # 2. Parties the import changed: each field back to what it was, unless changed again since.

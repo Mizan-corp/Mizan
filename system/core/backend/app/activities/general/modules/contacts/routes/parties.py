@@ -12,9 +12,9 @@ from app.framework import idempotency
 from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.finance.services.access import require_finance_or_manager
 from app.platform.auth.models.user import User
-from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, PaymentReverse,
+from app.activities.general.modules.contacts.schemas import (CustomerCreate, CustomerPaymentCreate, CustomerUpdate, OpenInvoice, PaymentReverse,
                                                              SetBalanceRequest)
-from app.activities.general.modules.contacts import service as contacts_service
+from app.activities.general.modules.contacts import service as contacts_service, settlements
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["parties"])
@@ -208,12 +208,19 @@ def _payment_out(p) -> dict:
             "created_at": p.created_at.isoformat()}
 
 
+@router.get("/customers/{cid}/open-invoices", response_model=list[OpenInvoice])
+async def customer_open_invoices(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("customers"))):
+    """His credit invoices with something still owed on them, oldest first: what a payment may be put on."""
+    return await settlements.open_invoices(db, cid)
+
+
 @router.post("/customers/{cid}/payments")
 async def add_payment(cid: uuid.UUID, data: CustomerPaymentCreate, db: AsyncSession = Depends(get_db),
                       current_user: User = Depends(require_perm("customers")),
                       idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
-    """Record a payment received from customer. With sale_id it pays that credit invoice (never more
-    than is due on it). A retry with the same Idempotency-Key or client_id returns the first receipt."""
+    """Record a payment received from customer. It settles his oldest debts first, or with sale_id that
+    credit invoice (never more than is due on it); `settled` says which, and `left` what stays as his
+    credit. A retry with the same Idempotency-Key or client_id returns the first receipt."""
     key = idempotency.key_of(idempotency_key, data.client_id)
     payload = {"customer_id": cid, **data.model_dump(exclude={"client_id"})}
     if (replay := await idempotency.claim(db, "customer.payment", key, payload, current_user.id)) is not None:
@@ -222,7 +229,7 @@ async def add_payment(cid: uuid.UUID, data: CustomerPaymentCreate, db: AsyncSess
                                                method=data.method, safe_id=data.safe_id, wallet_id=data.wallet_id)
     await db.flush()
     await db.refresh(p)
-    result = _payment_out(p)
+    result = {**_payment_out(p), **(await settlements.of_payments(db, [p.id]))[p.id]}
     await idempotency.remember(db, "customer.payment", key, result)
     await db.commit()
     return result
