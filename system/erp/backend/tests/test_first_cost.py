@@ -179,3 +179,21 @@ async def test_profit_without_a_cost_is_marked_until_it_has_one():
     mark, profit = await marks()
     assert mark == {"sales": "0.00", "products": 0, "without_cost": 0} and profit["total_cogs"] == "150.00"
     assert await exported() == (50, 500)
+
+
+async def test_undoing_an_import_takes_its_first_cost_back_out_of_the_books():
+    """Imported with a quantity and no cost, then the cost typed: the undo reverses what that posted too."""
+    from tests import test_import_undo as imp
+
+    env = await imp._ws(accounting=True)
+    async with imp._client() as c:
+        assert (await c.post("/accounting/opening", json={}, headers=env["h"]["accountant"])).status_code in (200, 201)
+        before = await imp.account(env, "inventory"), await imp.account(env, "opening_equity")
+        out = await imp.run(c, "/products/import", imp.xlsx(["الاسم", "الباركود", "السعر", "الرصيد الافتتاحي"], [["شاي", "N1", "45", "10"]]), env["h"]["admin"])
+        pid = await imp._one(env, "SELECT id FROM products WHERE barcode = 'N1'")
+        assert await imp.account(env, "inventory") == before[0]
+        assert (await c.put(f"/products/{pid}", json={"cost_price": "30"}, headers=env["h"]["admin"])).status_code == 200
+        assert await imp.account(env, "inventory") == before[0] + 300
+        r = await c.post(f"/products/import/history/{out['batch_id']}/undo", headers=env["h"]["admin"])
+        assert r.status_code == 200, r.text
+    assert (await imp.account(env, "inventory"), await imp.account(env, "opening_equity")) == before

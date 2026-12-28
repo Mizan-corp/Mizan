@@ -52,7 +52,11 @@ Documents copy it onto their lines when they are made; changing it never changes
   that changes a number the books hold (a later count that differs, or a first one below what is recorded)
   needs `inventory:approve_count`. Without it that line answers `needs_approval`, isn't saved and is kept in
   the audit log; the other lines are saved. `first_only` leaves what was counted meanwhile as it is
-  (`already_counted`): for saying there are none here of several products at once.
+  (`already_counted`): for saying there are none here of several products at once. Up to 5,000 lines a call:
+  the statements don't grow with the lines, and the ledger gets one entry.
+- **The first cost** (`stock.first_costs`): a product valued at 0 gets a cost, typed, bought at, imported or
+  given in a count. What moved without one takes it, once, and `product.cost_found` tells the ledger and
+  sales, which correct theirs. A later price for a product that has a cost changes nothing already recorded.
 - **A sale made offline before a count and sent after it** (`apply_movement(happened_at=)`) doesn't lower the
   counted number: `stock.missed_by_count`.
 - **Transfers** (`POST /stock/transfer`): two different active warehouses, both reachable by the user;
