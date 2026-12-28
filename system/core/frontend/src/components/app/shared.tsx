@@ -8,13 +8,14 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/kit/i
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
 import { Skeleton } from '@/components/kit/skeleton'
 import { useTranslation } from '@/i18n'
-import { formatMoney, formatNumber, pound } from '@/lib/format'
+import { english, formatMoney, formatNumber, pound } from '@/lib/format'
 import { sound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 
 export function Money({ value, className, currency = true }: { value: number; className?: string; currency?: boolean }) {
   return (
-    <span className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
+    // Its own direction: inside a `num` cell it would take the cell's, and «ج.م» would come before the number.
+    <span dir={english() ? 'ltr' : 'rtl'} className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
       <span className="num">{formatMoney(value)}</span>
       {currency && <span className="font-sans text-xs font-normal text-muted-foreground">{pound()}</span>}
     </span>

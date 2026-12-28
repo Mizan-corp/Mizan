@@ -12,7 +12,7 @@ import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
 import { printDocument } from "@app/lib/documents";
-import { D, date as fmtDate, dayMonth, readAmount, readSignedAmount } from "@/lib/format";
+import { D, date as fmtDate, dayMonth, money, readAmount, readSignedAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
@@ -354,12 +354,12 @@ export default function PayrollPage() {
             <thead>
               <tr className="border-b border-line text-xs text-muted">
                 <th className="p-3 text-start">{L("الموظف", "Employee")}</th>
-                <th className="p-3 text-right">{L("الأساسي", "Salary")}</th>
-                <th className="p-3 text-right">{L("المستحق", "Earned")}</th>
-                <th className="p-3 text-right">{L("مكافآت وإضافي", "Bonuses and overtime")}</th>
-                <th className="p-3 text-right">{L("خصومات وتأخير", "Deductions and lateness")}</th>
-                <th className="p-3 text-right">{L("سلف", "Advances")}</th>
-                <th className="p-3 text-right">{L("الصافي", "Net")}</th>
+                <th className="p-3 text-end">{L("الأساسي", "Salary")}</th>
+                <th className="p-3 text-end">{L("المستحق", "Earned")}</th>
+                <th className="p-3 text-end">{L("مكافآت وإضافي", "Bonuses and overtime")}</th>
+                <th className="p-3 text-end">{L("خصومات وتأخير", "Deductions and lateness")}</th>
+                <th className="p-3 text-end">{L("سلف", "Advances")}</th>
+                <th className="p-3 text-end">{L("الصافي", "Net")}</th>
                 <th className="p-3"><span className="sr-only">{L("إجراءات", "Actions")}</span></th>
               </tr>
             </thead>
@@ -749,7 +749,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
               {ENTRY_LINES.filter((l) => d.entry[l.key] != null && shown(l.key)).map((l) => (
                 <tr key={l.key} className={`border-b border-line/60 ${l.key === "net_salary" ? "font-black" : ""}`}>
                   <td className="p-2">{paid && l.key === "base_pay" ? paidWords(paid, L) : L(l.label, l.en)}</td>
-                  <td className="num p-2 text-end">{l.sign === "-" ? "−" : l.sign}{moneyIn(String(d.entry[l.key]), currency)}</td>
+                  <td className="num p-2 text-end"><bdi dir="ltr">{l.sign === "-" ? "−" : l.sign}{money(String(d.entry[l.key]))}</bdi> {currency}</td>
                 </tr>
               ))}
             </tbody>
@@ -774,10 +774,10 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
                   <th className="p-2 text-start">{L("الحالة", "Status")}</th>
                   <th className="p-2 text-start">{L("حضور", "In")}</th>
                   <th className="p-2 text-start">{L("انصراف", "Out")}</th>
-                  <th className="p-2 text-right">{L("ساعات", "Hours")}</th>
-                  <th className="p-2 text-right">{L("تأخير (د)", "Late (min)")}</th>
-                  <th className="p-2 text-right">{L("انصراف مبكر (د)", "Left early (min)")}</th>
-                  <th className="p-2 text-right">{L("إضافي (س)", "Overtime (h)")}</th>
+                  <th className="p-2 text-end">{L("ساعات", "Hours")}</th>
+                  <th className="p-2 text-end">{L("تأخير (د)", "Late (min)")}</th>
+                  <th className="p-2 text-end">{L("انصراف مبكر (د)", "Left early (min)")}</th>
+                  <th className="p-2 text-end">{L("إضافي (س)", "Overtime (h)")}</th>
                   <th className="p-2 text-start">{L("ملاحظة", "Note")}</th>
                 </tr>
               </thead>

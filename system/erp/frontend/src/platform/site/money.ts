@@ -29,5 +29,6 @@ export function moneyText(amount: string | number | null | undefined, lang: Mone
   const digits = /^0+$/.test(cents) ? grouped : `${grouped}.${cents}`;
   const code = currency.toUpperCase();
   const sign = negative && /[1-9]/.test(whole + cents) ? '-' : '';
-  return `${sign}${digits} ${lang === 'ar' ? (ARABIC[code] ?? code) : code}`;
+  // The isolate keeps the sign on the number's left, beside «ج.م» too.
+  return `${sign ? `\u2066${sign}${digits}\u2069` : digits} ${lang === 'ar' ? (ARABIC[code] ?? code) : code}`;
 }

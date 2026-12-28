@@ -89,9 +89,9 @@ function Departments() {
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30 hover:bg-muted/30">
-              <TableHead className="text-right">الرمز</TableHead>
-              <TableHead className="text-right">القسم</TableHead>
-              <TableHead className="text-right">التخصص</TableHead>
+              <TableHead className="text-start">الرمز</TableHead>
+              <TableHead className="text-start">القسم</TableHead>
+              <TableHead className="text-start">التخصص</TableHead>
               <TableHead className="text-center">الحالة</TableHead>
               <TableHead className="text-center">إجراء</TableHead>
             </TableRow>
@@ -255,9 +255,9 @@ function Rosters({ departments }: { departments: Department[] }) {
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30 hover:bg-muted/30">
-              <TableHead className="text-right">اليوم</TableHead>
-              <TableHead className="text-right">الطبيب</TableHead>
-              <TableHead className="text-right">القسم والغرفة</TableHead>
+              <TableHead className="text-start">اليوم</TableHead>
+              <TableHead className="text-start">الطبيب</TableHead>
+              <TableHead className="text-start">القسم والغرفة</TableHead>
               <TableHead className="text-center">الوقت</TableHead>
               <TableHead className="text-center">مدة الكشف</TableHead>
               <TableHead className="text-center">إجراء</TableHead>

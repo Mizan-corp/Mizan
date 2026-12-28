@@ -549,7 +549,7 @@ export default function PosPage() {
                 {totalDiscount.gt(0) && (
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <span>إجمالي الخصم</span>
-                    <span className="num font-mono">-{money(totalDiscount)} ج.م</span>
+                    <span className="num font-mono">{money(totalDiscount.neg())} ج.م</span>
                   </div>
                 )}
                 {discounts && cart.length > 0 && (
@@ -564,7 +564,7 @@ export default function PosPage() {
                 {vat.data?.vat_registered && cart.length > 0 && (
                   <div className="flex justify-between text-muted-foreground">
                     <span>{vat.data.prices_include_vat ? "منها ضريبة القيمة المضافة" : "ضريبة القيمة المضافة"}</span>
-                    <span className="num font-mono">{vat.data.prices_include_vat ? "" : "+"}{money(vatTotals.tax)} ج.م</span>
+                    <span className="num font-mono"><bdi dir="ltr">{vat.data.prices_include_vat ? "" : "+"}{money(vatTotals.tax)}</bdi> ج.م</span>
                   </div>
                 )}
                 <div className="flex items-baseline justify-between pt-1 border-t border-border/40">

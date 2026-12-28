@@ -80,6 +80,11 @@ describe("dates and money in the page's language", () => {
     expect(moneyEGP("48")).toBe("48.00 ج.م");
   });
 
+  it("keeps a sign with its number, whatever is written after it", () => {
+    expect(money("-350")).toBe("\u2066-350.00\u2069");
+    expect(moneyEGP("-350.5")).toBe("\u2066-350.50\u2069 ج.م");
+  });
+
   it("stays Arabic where there is no page", () => {
     expect(moneyEGP("48")).toBe("48.00 ج.م");
   });

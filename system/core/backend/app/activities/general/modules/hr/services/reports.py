@@ -828,7 +828,7 @@ class ReportGenerator:
 
                     <tr class="total-row">
                         <td colspan="2">صــــافي الراتـــــب النهائي</td>
-                        <td style="direction: ltr; text-align: right;">{fmt(payroll['final_salary'])} {h(payroll.get('currency') or 'ج.م')}</td>
+                        <td style="text-align: right;"><span style="direction: ltr; unicode-bidi: embed">{fmt(payroll['final_salary'])}</span> {h(payroll.get('currency') or 'ج.م')}</td>
                     </tr>
                 </tbody>
             </table>
@@ -1341,7 +1341,8 @@ body{{
 }}
 .total .tl{{font-size:1.0em;font-weight:800;letter-spacing:.04em}}
 .total .tv{{font-size:1.32em;font-weight:900}}
-.total .tc{{font-size:.62em;opacity:.8;margin-right:4px;font-weight:600}}
+.total .tc{{font-size:.62em;opacity:.8;font-weight:600}}
+.ltr{{direction:ltr;unicode-bidi:embed}}
 /* ── Footer ── */
 .ftr{{
   text-align:center;font-size:.74em;color:#8a9ab0;
@@ -1422,7 +1423,7 @@ body{{
 
   <div class="total">
     <span class="tl">💰 صافي الراتب</span>
-    <span class="tv"><span class="tc">{h(payroll.get('currency') or 'ج.م')}</span>{fmt(payroll['final_salary'])}</span>
+    <span class="tv"><span class="ltr">{fmt(payroll['final_salary'])}</span> <span class="tc">{h(payroll.get('currency') or 'ج.م')}</span></span>
   </div>
 
   <div class="ftr">
