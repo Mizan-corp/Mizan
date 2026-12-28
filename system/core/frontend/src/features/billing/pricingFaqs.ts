@@ -39,8 +39,8 @@ export const PRICING_FAQS: Faq[] = [
   {
     qAr: "ماذا يحدث لبياناتي لو أوقفت الاشتراك؟",
     qEn: "What happens to my data if I stop?",
-    aAr: "تبقى محفوظة. تدخل وتراها وتنزّلها، ولا تسجّل شيئًا جديدًا حتى تجدد.",
-    aEn: "It's kept. You can sign in, look at it and download it, but you can't record anything new until you renew.",
+    aAr: "تبقى محفوظة. تدخل وتراها وتنزّل مبيعاتك إكسل، ولا تسجّل شيئًا جديدًا حتى تجدد.",
+    aEn: "It's kept. You can sign in, look at it and download your sales to Excel, but you can't record anything new until you renew.",
   },
   {
     qAr: "هل يمكنني استرداد فلوسي؟",

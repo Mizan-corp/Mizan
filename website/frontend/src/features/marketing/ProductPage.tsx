@@ -141,8 +141,8 @@ export default function ProductPage() {
                 </div>
                 <p className="text-xs sm:text-sm text-[#55504D] leading-relaxed">
                   {isAr
-                    ? "معزولة عن أي محل آخر، ونسخة احتياطية كل يوم. تنزّل الأصناف والمبيعات والمخزون والعملاء والموردين والمصروفات والمشتريات إكسل في أي وقت، حتى بعد انتهاء الاشتراك."
-                    : "Kept apart from every other shop's, with a backup every day. Download products, sales, stock, customers, suppliers, expenses and purchases to Excel at any time, even after your subscription ends."}
+                    ? "معزولة عن أي محل آخر، ونسخة احتياطية كل يوم. تنزّل مبيعاتك إكسل في أي وقت، حتى بعد انتهاء الاشتراك."
+                    : "Kept apart from every other shop's, with a backup every day. Download your sales to Excel at any time, even after your subscription ends."}
                 </p>
               </div>
 

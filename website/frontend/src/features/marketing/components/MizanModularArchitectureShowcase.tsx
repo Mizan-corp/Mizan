@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Boxes, Calculator, Globe, Layers, ShoppingCart, Truck, Users, Wrench } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -111,6 +111,9 @@ export function MizanModularArchitectureShowcase() {
   const { locale } = useTranslation();
   const isAr = locale === "ar";
   const shouldReduceMotion = useReducedMotion();
+  // The server can't know the visitor's motion setting: the pulse starts after hydration.
+  const [pulse, setPulse] = useState(false);
+  useEffect(() => setPulse(!shouldReduceMotion), [shouldReduceMotion]);
   const [activeNode, setActiveNode] = useState<ModuleNode>(MODULE_NODES[0]);
 
   // Center coordinate in 100x100 space
@@ -171,7 +174,7 @@ export function MizanModularArchitectureShowcase() {
                   />
 
                   {/* Animated data pulse along path when selected */}
-                  {isSelected && !shouldReduceMotion && (
+                  {isSelected && pulse && (
                     <motion.circle
                       r="1.2"
                       fill="#B86B76"

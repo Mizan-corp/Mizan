@@ -492,11 +492,11 @@ export default function LandingPage() {
                       </div>
                       <div className="flex items-start gap-2">
                         <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-                        <span>{isAr ? "تنزّل أصنافك ومبيعاتك وعملاءك إكسل في أي وقت" : "Download your products, sales and customers to Excel at any time"}</span>
+                        <span>{isAr ? "تنزّل مبيعاتك إكسل في أي وقت" : "Download your sales to Excel at any time"}</span>
                       </div>
                       <div className="flex items-start gap-2">
                         <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-                        <span>{isAr ? "العمليات المهمة مسجلة باسم من نفّذها" : "Important actions are recorded with who did them"}</span>
+                        <span>{isAr ? "أنت تحدد من يلغي فاتورة ومن يعمل مرتجعًا" : "You decide who can cancel an invoice or take a return"}</span>
                       </div>
                       <div className="flex items-start gap-2">
                         <Check className="h-4 w-4 text-[#27835C] shrink-0" />

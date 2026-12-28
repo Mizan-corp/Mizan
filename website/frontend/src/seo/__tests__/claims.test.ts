@@ -31,6 +31,10 @@ describe("marketing claims", () => {
     /شامل[ةه]? (ضريبة|الضريبة|ض)|غير شامل|\+ ?14%|(incl|excl)(uding|\.)? VAT|VAT (included|excluded|inclusive|exclusive)/i,
     // Activities that were prototypes are gone (ADR-023): nothing is "coming soon".
     /coming soon|["'`(]قريب[ًا]ا["'`)]/i,
+    // Nothing here has a screen in a shop's workspace: a log of who did what, a role made from scratch, a
+    // branch's address, or a download of anything but the sales.
+    /العمليات المهمة مسجلة|سجل التدقيق|actions are recorded|audit (log|trail)/i, /أدوار مخصصة|دور جديد|custom roles?/i, /العنوان الفعلي/,
+    /(تنزّل|تنزيل|تصدير) (ال)?(أصناف|عملاء|مخزون|موردين)|(download|export) (your )?(products|customers|stock|suppliers)/i,
     // Words that fit any product.
     /seamless|effortless|empower|enterprise-grade|cutting-edge|world-class|supercharge/i,
     /منظومة متكاملة|حلول متكاملة|نظام بيئي|بدقة متناهية|تحكمًا? مطلق|تجربة استثنائية|أكثر من مجرد|الجيل الجديد/,

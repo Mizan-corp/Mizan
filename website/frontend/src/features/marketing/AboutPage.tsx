@@ -39,8 +39,8 @@ export default function AboutPage() {
       icon: Shield,
       titleAr: "بياناتك",
       titleEn: "Your data",
-      descAr: "تنزّل أصنافك ومبيعاتك وعملاءك إكسل في أي وقت، حتى بعد انتهاء الاشتراك.",
-      descEn: "Download your products, sales and customers to Excel at any time, even after your subscription ends.",
+      descAr: "تنزّل مبيعاتك إكسل في أي وقت، حتى بعد انتهاء الاشتراك.",
+      descEn: "Download your sales to Excel at any time, even after your subscription ends.",
     },
   ];
 

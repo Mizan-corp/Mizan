@@ -198,8 +198,8 @@ export default function FeatureDetailPage() {
               </h2>
               <p className="text-xs sm:text-sm text-[#E7D6C1] leading-relaxed">
                 {isAr
-                  ? "التجربة بدون بطاقة بنكية، وتنزّل أصنافك إكسل في أي وقت."
-                  : "No bank card for the trial, and you can download your products to Excel at any time."}
+                  ? "التجربة بدون بطاقة بنكية، وترفع أصنافك من ملف إكسل."
+                  : "No bank card for the trial, and you can upload your products from an Excel file."}
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-4">
                 <Button
