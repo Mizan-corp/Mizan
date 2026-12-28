@@ -1,6 +1,6 @@
 """Repairs: request and response schemas (Pydantic). Routes accept and return these, never models."""
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -41,6 +41,7 @@ class StageOut(BaseModel):
     public: int | None
     hidden: bool
     required: bool
+    notify: bool  # the customer is told when a ticket gets here
 
 
 class TicketOut(BaseModel):
@@ -89,3 +90,25 @@ class HistoryOut(BaseModel):
     since: str | None
     older: bool
     time_zone: str
+
+
+class MessageOut(BaseModel):
+    id: str  # received, update, ready, delivered or general (messages.py)
+    text: str
+    text_en: str
+
+
+class MessagesOut(BaseModel):
+    """The messages ready to send about a ticket. `whatsapp`: the digits of the customer's number for
+    wa.me, or null when it can't be one; `lang`: the language the customer's name is written in."""
+    whatsapp: str | None
+    lang: Literal["ar", "en"]
+    suggested: str
+    items: list[MessageOut]
+
+
+class ReceiptSettings(BaseModel):
+    """The intake receipt: the shop's conditions, printed as written, and the paper it prints on."""
+    terms: str = Field(default="", max_length=3000)
+    terms_en: str = Field(default="", max_length=3000)  # empty: an English receipt prints `terms`
+    paper: Literal["80mm", "58mm", "A5", "A4"] = "80mm"

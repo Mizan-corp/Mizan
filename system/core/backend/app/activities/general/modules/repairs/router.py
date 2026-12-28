@@ -2,13 +2,16 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.repairs import service
+from app.activities.general.modules.repairs import messages, receipt, service
 from app.activities.general.modules.repairs.schemas import (
     CancelIn,
     HistoryOut,
+    MessagesOut,
+    ReceiptSettings,
     StageMoveIn,
     TicketDetailOut,
     TicketIn,
@@ -16,9 +19,11 @@ from app.activities.general.modules.repairs.schemas import (
     TicketWriteOut,
 )
 from app.db.base import get_db
-from app.dependencies import require_perm
-from app.framework.activation import require_module
+from app.dependencies import get_print_user, require_perm
+from app.framework.activation import get_active_modules, require_module
 from app.platform.auth.models.user import User
+from app.platform.permissions.access import can
+from app.platform.printing.routes import PRINT_ERRORS, PrintRoute
 
 VIEW, MANAGE = "repairs:view", "repairs:manage"
 
@@ -63,8 +68,52 @@ async def ticket_history(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db
     return await service.ticket_history(db, ticket_id, user)
 
 
-router = APIRouter(tags=["Repairs"], dependencies=[Depends(require_module("repairs"))])
-router.include_router(tickets, prefix="/repairs/tickets")
+@tickets.get("/{ticket_id}/messages", response_model=MessagesOut)
+async def ticket_messages(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_perm(VIEW, MANAGE))):
+    """What the team can send the customer now, written in both languages. Nothing is sent from here:
+    the screen opens WhatsApp with the text, and a person sends it."""
+    return await messages.ticket_messages(db, await service.own_ticket(db, ticket_id, user))
+
+
+settings = APIRouter()
+
+
+@settings.get("/receipt", response_model=ReceiptSettings)
+async def get_receipt_settings(db: AsyncSession = Depends(get_db), _: User = Depends(require_perm("settings"))):
+    return await receipt.settings_of(db)
+
+
+@settings.put("/receipt", response_model=ReceiptSettings)
+async def save_receipt_settings(data: ReceiptSettings, db: AsyncSession = Depends(get_db),
+                                _: User = Depends(require_perm("settings"))):
+    return await receipt.save_settings(db, data)
+
+
+documents = APIRouter(route_class=PrintRoute)
+
+
+async def _print_user(db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)) -> User:
+    """A document opens in a browser tab with a print token (platform/printing/README.md), which
+    require_module's sign-in doesn't read: the module and the permission are checked here."""
+    if "repairs" not in await get_active_modules(db) or not can(user, VIEW, MANAGE):
+        raise HTTPException(403, PRINT_ERRORS[403])
+    return user
+
+
+@documents.get("/{ticket_id}/receipt", response_class=HTMLResponse)
+async def ticket_receipt(ticket_id: uuid.UUID, lang: Annotated[str | None, Query(pattern="^(ar|en)$")] = None,
+                         db: AsyncSession = Depends(get_db), user: User = Depends(_print_user)):
+    """The intake receipt the customer leaves with, in `lang` (the customer's when not given)."""
+    ticket = await service.own_ticket(db, ticket_id, user)
+    return HTMLResponse(await receipt.receipt_html(db, ticket, lang), headers={"Cache-Control": "private, no-store"})
+
+
+_ON = [Depends(require_module("repairs"))]
+router = APIRouter(tags=["Repairs"])
+router.include_router(tickets, prefix="/repairs/tickets", dependencies=_ON)
+router.include_router(documents, prefix="/repairs/tickets")
+router.include_router(settings, prefix="/repairs/settings", dependencies=_ON)
 # The paths before the module: a tab opened before the release still calls them. They go with the
 # compatibility view (README.md).
-router.include_router(tickets, prefix="/site/maintenance", deprecated=True, include_in_schema=False)
+router.include_router(tickets, prefix="/site/maintenance", deprecated=True, include_in_schema=False, dependencies=_ON)

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ manage: true, get: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn() }));
+const state = vi.hoisted(() => ({ manage: true, get: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), print: vi.fn() }));
+vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => p !== "repairs:manage" || state.manage }),
 }));
@@ -29,6 +30,11 @@ const DETAIL = {
   fields: [{ key: "brand", label: "الماركة", label_en: "Brand", type: "text" },
     { key: "accessories", label: "المستلم", label_en: "Received with it", type: "multi_choice", options: [{ value: "charger", label: "شاحن", label_en: "Charger" }] }],
 };
+const MESSAGES = {
+  whatsapp: "201001234567", lang: "en", suggested: "update",
+  items: [{ id: "update", text: "دلوقتي: بانتظار قطع غيار", text_en: "Now: Waiting for parts" },
+    { id: "received", text: "استلمنا جهازك", text_en: "We received your device" }, { id: "general", text: "بخصوص جهازك", text_en: "About your device" }],
+};
 const open = () => render(
   <MemoryRouter initialEntries={["/repairs/tickets/t1"]}>
     <Routes><Route path="/repairs/tickets/:ticketId" element={<TicketPage />} /></Routes>
@@ -37,6 +43,7 @@ const open = () => render(
 beforeEach(() => {
   state.manage = true;
   state.get.mockResolvedValue(DETAIL);
+  state.messages.mockResolvedValue(MESSAGES);
   state.history.mockResolvedValue({ items: [{ from: "received", to: "waiting_parts", name: "x", name_en: null, public_note: null, internal_note: null, user_name: "Omar", at: ITEM.updated_at }] });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); setUILang("ar"); });
@@ -51,7 +58,8 @@ describe("a repair ticket's page", () => {
       expect(screen.getAllByText(text).length, text).toBeGreaterThan(0);
     }
     await screen.findByText(/Omar/);
-    expect((document.body.textContent ?? "").match(/[\u0600-\u06FF]+/g)).toBeNull();
+    await screen.findByText("Now: Waiting for parts");
+    expect((document.body.textContent ?? "").replace("عربي", "").match(/[\u0600-\u06FF]+/g)).toBeNull();
   });
 
   it("moves it, and shows the new stage and its history again", async () => {
@@ -77,5 +85,31 @@ describe("a repair ticket's page", () => {
     state.get.mockRejectedValue(new SiteApiError(404, "التذكرة غير موجودة"));
     open();
     await screen.findByText("التذكرة مش موجودة");
+  });
+
+  it("writes the message that fits the stage, in the customer's language or the other, and prints the receipt in it", async () => {
+    open();
+    const href = async () => decodeURIComponent((await screen.findByRole("link", { name: "افتح واتساب" })).getAttribute("href") ?? "");
+    expect(await href()).toBe("https://wa.me/201001234567?text=Now: Waiting for parts");
+    fireEvent.click(screen.getByRole("button", { name: "عربي" }));
+    fireEvent.click(screen.getByRole("button", { name: "استلمنا الجهاز" }));
+    expect(await href()).toBe("https://wa.me/201001234567?text=استلمنا جهازك");
+    fireEvent.click(screen.getByRole("button", { name: "اطبع إيصال الاستلام" }));
+    expect(state.print).toHaveBeenCalledWith("/repairs/tickets/t1/receipt", { lang: "ar" });
+  });
+
+  it("still prints without a WhatsApp number, or when the messages can't be fetched", async () => {
+    state.messages.mockResolvedValueOnce({ ...MESSAGES, whatsapp: null });
+    open();
+    await screen.findByText(/مش رقم واتساب كامل/);
+    expect(screen.queryByRole("link", { name: "افتح واتساب" })).toBeNull();
+    cleanup();
+    state.messages.mockRejectedValueOnce(new Error("x"));
+    open();
+    await screen.findByText(/مقدرناش نجهّز الرسايل/);
+    fireEvent.click(screen.getByRole("button", { name: "اطبع إيصال الاستلام" }));
+    expect(state.print).toHaveBeenCalledWith("/repairs/tickets/t1/receipt", { lang: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "جرّب تاني" }));
+    await screen.findByRole("link", { name: "افتح واتساب" });
   });
 });

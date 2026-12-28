@@ -7,6 +7,9 @@ the owning module's. A module that has such a record ships a `tracking.py` with
     TRACKERS = [Tracker(record="repair_ticket", …)]
 found here the way framework/events.py finds listeners, so no platform code imports a module.
 Trackers of modules that aren't active in the workspace never run.
+
+The other way round, a module that prints or sends a record's code asks `page_url` where the customer
+follows it. The module that serves the page answers, in its own `tracking.py`: PAGE = page_url.
 """
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from types import ModuleType
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,17 +47,28 @@ def digits(value: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def _trackers() -> tuple[tuple[str, Tracker], ...]:
-    """(module id, tracker), from every module's tracking.py."""
+def _sources() -> tuple[tuple[str, ModuleType], ...]:
+    """(module id, its tracking.py), for every module that has one."""
     from app.framework.loader import module_dirs
 
     app_root = Path(__file__).resolve().parents[1]
-    out: list[tuple[str, Tracker]] = []
-    for module_id, path in sorted(module_dirs().items()):
-        if (path / "tracking.py").is_file():
-            mod = importlib.import_module(".".join(("app", *path.relative_to(app_root).parts, "tracking")))
-            out += [(module_id, t) for t in getattr(mod, "TRACKERS", ())]
-    return tuple(out)
+    return tuple((module_id, importlib.import_module(".".join(("app", *path.relative_to(app_root).parts, "tracking"))))
+                 for module_id, path in sorted(module_dirs().items()) if (path / "tracking.py").is_file())
+
+
+def _trackers() -> list[tuple[str, Tracker]]:
+    return [(module_id, t) for module_id, mod in _sources() for t in getattr(mod, "TRACKERS", ())]
+
+
+async def page_url(db: AsyncSession, lang: str) -> str | None:
+    """The address where the workspace's customers follow a record by its code and their phone, in
+    `lang` when the page speaks it; None when there is no such page to open."""
+    for _, mod in _sources():
+        page = getattr(mod, "PAGE", None)
+        url = await page(db, lang) if page is not None else None
+        if url:
+            return url
+    return None
 
 
 def is_code(value: str) -> bool:

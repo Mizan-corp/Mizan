@@ -60,6 +60,21 @@ export type StageChange = {
   internal_note: string | null;
 };
 
+export type MessageId = "received" | "update" | "ready" | "delivered" | "general";
+
+/** The messages ready to send about a ticket (messages.py writes them, in both languages). */
+export type TicketMessages = {
+  /** The customer's number for wa.me, or null when it can't be one. */
+  whatsapp: string | null;
+  /** The language the customer's name is written in. */
+  lang: "ar" | "en";
+  suggested: MessageId;
+  items: { id: MessageId; text: string; text_en: string }[];
+};
+
+export const PAPERS = ["80mm", "58mm", "A5", "A4"] as const;
+export type ReceiptSettings = { terms: string; terms_en: string; paper: (typeof PAPERS)[number] };
+
 export type WriteResult = {
   ok: boolean;
   item: Ticket;
@@ -110,5 +125,10 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
         internalNote ? { internal_note: internalNote } : {}),
     history: (ticketId: string) =>
       request<StageHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
+    messages: (ticketId: string) =>
+      request<TicketMessages>(baseUrl, "GET", `/repairs/tickets/${ticketId}/messages`),
+    receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),
+    saveReceiptSettings: (settings: ReceiptSettings) =>
+      request<ReceiptSettings>(baseUrl, "PUT", "/repairs/settings/receipt", settings),
   };
 }

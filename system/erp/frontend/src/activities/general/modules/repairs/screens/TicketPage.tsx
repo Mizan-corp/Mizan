@@ -14,6 +14,7 @@ import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { createRepairsClient, type Ticket, type TicketDetail } from "../api";
 import CancelDialog from "../components/CancelDialog";
+import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
 import TicketHistory from "../components/TicketHistory";
 import { badgeVariant, canCancel, canChange, currentKey, extraSummary, ticketStageName, updatedLabel } from "../ticketView";
@@ -26,7 +27,7 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="m-0 text-sm" dir="auto">{children}</dd>
+      <dd className="m-0 text-sm"><bdi>{children}</bdi></dd>
     </div>
   );
 }
@@ -86,8 +87,12 @@ export default function TicketPage() {
                 </div>
               )}
             </div>
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <Card className="p-4">
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+              <Card className="gap-3 p-4">
+                <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("للعميل")}</h2>
+                <ForCustomer ticket={ticket} api={api} />
+              </Card>
+              <Card className="p-4 lg:col-start-2 lg:row-span-2">
                 <dl className="m-0 grid gap-3 sm:grid-cols-2">
                   <Line label={t("العميل")}>{ticket.customer_name}</Line>
                   <Line label={t("رقم التليفون")}><a href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a></Line>
