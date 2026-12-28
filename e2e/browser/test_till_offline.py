@@ -8,7 +8,7 @@ import uuid
 
 import httpx
 import pytest
-from conftest import API, erp_login, workspace_url
+from conftest import API, erp_login, retry_after, workspace_url
 from playwright.sync_api import Page, Route, expect
 
 SAVED = "حُفظت الفاتورة على هذا الجهاز"
@@ -48,7 +48,13 @@ def _open_till(page: Page, shop: dict) -> None:
     page.goto(workspace_url(shop["slug"], "/login"))
     page.get_by_label("اسم المستخدم").fill(shop["login"])
     page.get_by_label("كلمة المرور", exact=True).fill(shop["password"])
-    page.locator("button[type=submit]").last.click()
+    # A 429 is the shared sign-in limit, not the till: wait it out (see conftest.erp_login).
+    for _ in range(3):
+        with page.expect_response(lambda r: r.url.endswith("/auth/login")) as answer:
+            page.locator("button[type=submit]").last.click()
+        if answer.value.status != 429:
+            break
+        page.wait_for_timeout(retry_after(answer.value) * 1000)
     page.wait_for_url(lambda url: "/login" not in url)
     # The till keeps the branch's products on the device as soon as it opens.
     with page.expect_response(lambda r: "/api/pos/offline" in r.url and r.ok) as kept:
