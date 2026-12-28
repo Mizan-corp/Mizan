@@ -113,7 +113,7 @@ async def test_a_new_electronics_workspace_gets_the_package():
         async with AsyncSessionLocal() as db:
             tenant, owner = await create_workspace(
                 db, name=f"Wirya-like {uuid.uuid4().hex[:6]}", sector="electronics", scale="small",
-                admin_username=f"elec_{uuid.uuid4().hex[:8]}", admin_full_name="Owner", admin_password_hash="x")
+                admin_username=f"elec_{uuid.uuid4().hex[:8]}", admin_full_name="Owner", admin_password_hash="x", demo_data=True)
             await db.commit()
             created.append(tenant.id)
         async with AsyncSessionLocal() as db:

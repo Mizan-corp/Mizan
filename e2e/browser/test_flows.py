@@ -20,11 +20,11 @@ def test_signup_lands_in_the_owner_panel_and_opens_the_workspace(page: Page, cre
     page.locator("#reg-password").fill("Browser-e2e-9!")
     page.locator("button[type=submit]").click()
 
-    # The setup wizard: activity, name and size, look and modules.
+    # The setup wizard: activity, name and empty or with samples, look and modules.
     page.get_by_role("button", name=re.compile("سوبرماركت")).first.click()
     page.get_by_role("button", name="التالي ←").click()
     page.get_by_placeholder(re.compile("مجمع الوادي التجاري")).fill(f"سوبرماركت {tag}")
-    page.get_by_role("button", name=re.compile("فرع واحد")).click()
+    expect(page.get_by_role("radio", name=re.compile("ابدأ فاضي"))).to_be_checked()
     page.get_by_role("button", name="التالي ←").click()
     # The visual-identity step: recommendations preselect a palette, continue with it.
     page.get_by_role("button", name="التالي ←").click()

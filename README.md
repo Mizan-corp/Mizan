@@ -39,11 +39,11 @@ Egyptian payroll law, Vodafone Cash / InstaPay wallets and thermal receipts with
 
 ```
   ① What does your business do?     →  pharmacy, restaurant, retail, clinic, factory …
-  ② How big is it?                  →  one shop, a few branches, an enterprise
+  ② How do you want to start?       →  empty, or with sample data to look around
   ③ What should it look like?       →  a theme, your logo, the features you want
                                        ↓
-          Your own workspace, already filled with realistic demo data
-          for your sector. Free for 14 days.
+          Your own workspace, with one branch and the screens
+          of your sector. Free for 14 days.
 ```
 
 The chosen **business activity** is the key. It decides which modules switch on, what the

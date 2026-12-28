@@ -124,7 +124,7 @@ class NewWorkspace(BaseModel):
     name: str = Field(min_length=2, max_length=128)
     sector: str
     scale: Literal["small", "medium", "large"] = "small"
-    demo_data: bool = True
+    demo_data: bool = False
     # cloud_saas: in the browser; desktop: one computer; lan: a server on the local network.
     mode: Literal["cloud_saas", "desktop", "lan"] = "cloud_saas"
 

@@ -152,3 +152,34 @@ describe("the activity step", () => {
     expect(step.textContent).not.toMatch(/[A-Za-z]|فعّل أو عطّل/);
   });
 });
+
+describe("how a new shop starts", () => {
+  const toLastStep = (choose?: RegExp) => {
+    for (let i = 0; i < 3; i++) {
+      if (i === 1) {
+        fireEvent.change(screen.getByPlaceholderText(/^مثال/), { target: { value: "مكتبة النور" } });
+        expect((screen.getByRole("radio", { name: /ابدأ فاضي/ }) as HTMLInputElement).checked).toBe(true);
+        expect(document.body.textContent).toContain("هتبدأ بفرع واحد");
+        if (choose) fireEvent.click(screen.getByRole("radio", { name: choose }));
+      }
+      fireEvent.click(screen.getByRole("button", { name: /التالي/ }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: /أنشئ مساحة عملي/ }));
+  };
+
+  it("empty, unless the owner asks for sample data", async () => {
+    sent.mockClear();
+    open();
+    await answered();
+    toLastStep();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledWith("/platform/signup", expect.objectContaining({ demo_data: false })));
+  });
+
+  it("with sample data when they pick it", async () => {
+    sent.mockClear();
+    open();
+    await answered();
+    toLastStep(/جرّب ببيانات تجريبية/);
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledWith("/platform/signup", expect.objectContaining({ demo_data: true })));
+  });
+});

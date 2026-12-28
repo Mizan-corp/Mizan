@@ -79,14 +79,18 @@ def catalog_for(activity: str) -> list:
 
 
 async def seed_workspace(db: AsyncSession, tenant_id: uuid.UUID, owner_id: uuid.UUID, activity: str,
-                         scale: str = "medium", features: Any = None) -> None:
+                         scale: str = "medium", features: Any = None, max_branches: int | None = None) -> None:
+    """`max_branches`: the plan's limit, which sample branches never pass."""
     from app.activities.general.modules.contacts import seed as contacts
     from app.activities.general.modules.finance import seed as finance
     from app.activities.general.modules.inventory import seed as inventory
     from app.activities.general.modules.sales import seed as sales
 
     activity = canonical_activity(activity)
-    ctx = DemoContext(tenant_id, owner_id, activity, *SCALES.get(scale, SCALES["medium"]),
+    branches, *sizes = SCALES.get(scale, SCALES["medium"])
+    if max_branches is not None:
+        branches = max(1, min(branches, max_branches))
+    ctx = DemoContext(tenant_id, owner_id, activity, branches, *sizes,
                       catalog=catalog_for(activity), features=features)
     await inventory.seed_warehouses(db, ctx)
     await inventory.seed_catalog(db, ctx)

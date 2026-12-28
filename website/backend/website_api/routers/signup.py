@@ -1,7 +1,7 @@
 """Public website surface: plans and self-serve workspace signup.
 
 A merchant signs up through the onboarding wizard → a workspace tenant is created
-with a tailored demo dataset and an owner account → the owner is handed off to
+(empty, or with sample data when the owner asks) and an owner account → the owner is handed off to
 the owner panel (welcome tour), on a trial.
 """
 import logging
@@ -35,7 +35,7 @@ signup_limiter = RateLimiter(max_requests=5, window_seconds=3600)
 class SignupRequest(BaseModel):
     company_name: str = Field(min_length=2, max_length=128)
     sector: str
-    scale: str
+    scale: str = "small"
     palette: str = "mizan"
     # Independent recolor: a registry palette id that overrides the theme's own palette
     # (theme-level choice stays in `palette`; this is palette-level customization).
@@ -44,6 +44,8 @@ class SignupRequest(BaseModel):
     # families Mizan's themes actually ship, stored on the workspace palette.
     fonts: dict | None = None
     features: list[str] = Field(default_factory=list)
+    # The owner asked to look around with sample records; a shop starts empty otherwise.
+    demo_data: bool = False
     owner_username: str = Field(min_length=3, max_length=64, pattern=r"^[\w.\-]+$")
     owner_password: str = Field(min_length=6, max_length=128)
     owner_full_name: str = Field(min_length=2, max_length=128)
@@ -168,6 +170,7 @@ async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depen
             colors=data.colors,
             fonts=data.fonts,
             features=data.features,
+            demo_data=data.demo_data,
             admin_username=data.owner_username,
             admin_full_name=data.owner_full_name,
             admin_password_hash=password_hash,

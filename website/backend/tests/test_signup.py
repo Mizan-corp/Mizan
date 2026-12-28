@@ -62,6 +62,12 @@ async def test_signup_takes_email_and_phone_and_sends_a_code(inbox):
         async with AsyncSessionLocal() as db:
             row = (await db.execute(text("SELECT email, phone, email_verified_at FROM owner_accounts WHERE login = :l"),
                                     {"l": f"su_{tag}"})).one()
+            # Nobody asked for sample data, so the shop is empty, with its one branch.
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            count = lambda table: db.scalar(text(  # noqa: E731
+                f"SELECT count(*) FROM {table} WHERE tenant_id = (SELECT t.id FROM tenants t JOIN owner_accounts o"
+                " ON o.id = t.owner_account_id WHERE o.login = :l)"), {"l": f"su_{tag}"})
+            assert [await count(t) for t in ("products", "sales", "customers", "warehouses")] == [0, 0, 0, 1]
             assert row.email == mail_addr.lower() and row.phone == "+20 100 123 4567" and row.email_verified_at is None
 
             # Once verified, the address can't open a second account.

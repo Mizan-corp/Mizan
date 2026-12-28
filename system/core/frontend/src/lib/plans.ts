@@ -148,12 +148,6 @@ export const SECTOR_OPTIONS: SectorOption[] = [
     tagline: "كاشير ومخزون ومشتريات وحسابات لمحلات الدهانات", tagline_en: "Till, stock, purchases and accounts for paint shops" },
 ];
 
-export const SCALE_OPTIONS = [
-  { value: "small", label: "فرع واحد", desc: "محل واحد وفريق صغير", label_en: "One branch", desc_en: "One shop and a small team" },
-  { value: "medium", label: "٢–٣ فروع", desc: "أكثر من فرع ومستودع مركزي", label_en: "2–3 branches", desc_en: "More than one branch and a central store" },
-  { value: "large", label: "٤ فروع وأكثر", desc: "سلسلة وفروع موزعة", label_en: "4 branches or more", desc_en: "A chain with branches in several places" },
-];
-
 export const PALETTE_OPTIONS = [
   { value: "mizan", hue: 350, label: "ميزان الفاخر (Warm Editorial Luxury)", desc: "الهوية الرسمية الفاخرة لمنظومة ميزان — درجات العنابي الملكي والأكس بلود وخلفية العاج الدافئ", swatch: "#651E2C" },
   { value: "slate", hue: 240, label: "سليت متوازن (Neutral SaaS)", desc: "مظهر حيادي راقٍ يعتمد على الحدود الدقيقة والتباين الصريح", swatch: "oklch(0.42 0.02 250)" },

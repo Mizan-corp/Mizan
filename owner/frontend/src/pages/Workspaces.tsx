@@ -127,7 +127,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
   const navigate = useNavigate();
   const create = useAction(actions.createWorkspace);
   const sectors = offeredSectors(useWorkspaces().data?.offered);
-  const empty = { name: "", sector: "retail", scale: "small", demo_data: true, mode: "cloud_saas" as DeploymentMode };
+  const empty = { name: "", sector: "retail", scale: "small", demo_data: false, mode: "cloud_saas" as DeploymentMode };
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
   const close = () => {
@@ -192,17 +192,10 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
             ))}
           </Select>
         </Field>
-        <Field label="الحجم">
-          <Select value={form.scale} onChange={(e) => setForm({ ...form, scale: e.target.value })}>
-            <option value="small">فرع واحد</option>
-            <option value="medium">2–3 فروع</option>
-            <option value="large">4 فروع أو أكثر</option>
-          </Select>
-        </Field>
         {form.mode === "cloud_saas" && (
         <label className="flex items-start gap-2.5 text-sm text-ink-2">
           <input type="checkbox" className="mt-1 size-4 accent-wine" checked={form.demo_data} onChange={(e) => setForm({ ...form, demo_data: e.target.checked })} />
-          املأها ببيانات تجريبية لهذا النشاط (يمكنك حذفها لاحقًا)
+          جرّب ببيانات تجريبية: أصناف وعملاء ومبيعات غير حقيقية. بدونها تبدأ المساحة فارغة.
         </label>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
