@@ -158,19 +158,19 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
                         + counted(invoices, "فاتورة واحدة", "فاتورتين", "فواتير", "فاتورة"))
             sales_en = f"net sales of {isolated(f'{net:,.2f} EGP')} from {count(invoices, 'invoice')}"
             if returns:
-                sales_ar += (f"، بعد خصم {counted(returns, 'مرتجع واحد', 'مرتجعين', 'مرتجعات', 'مرتجعًا')} "
+                sales_ar += (f"، بعد خصم {counted(returns, 'مرتجع واحد', 'مرتجعين', 'مرتجعات', 'مرتجع')} "
                              f"بقيمة {isolated(f'{returned:,.2f} ج.م')}")
                 sales_en += f", after {count(returns, 'return')} worth {isolated(f'{returned:,.2f} EGP')}"
         else:
-            sales_ar, sales_en = "لا توجد مبيعات", "no sales"
+            sales_ar, sales_en = "مفيش مبيعات", "no sales"
 
         low = await count_low_stock(db, tenant_id, samples=False)
         if low:
-            low_ar = f"عند حد إعادة الطلب أو أقل وتحتاج تزويد: {counted(low, 'صنف واحد', 'صنفان', 'أصناف', 'صنفًا')}."
+            low_ar = f"محتاج توريد: {counted(low, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل."
             low_en = (f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
                       f"and {'needs' if low == 1 else 'need'} restocking.")
         else:
-            low_ar, low_en = "لا توجد أصناف تحتاج تزويد.", "No items need restocking."
+            low_ar, low_en = "مفيش أصناف محتاجة توريد.", "No items need restocking."
 
         # Near the plan's monthly invoices, those of them who run the workspace read it here too.
         plan = await invoice_limit_state(db, tenant_id, day)
@@ -179,14 +179,14 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
             plan_ar = plan_en = ""
             if user_id in run_it:
                 used, limit = f"{plan['used']:,}", f"{plan['max']:,}"
-                plan_ar = f" فواتير الشهر في الباقة: {used} من {limit}، والبيع مستمر بعد الحد. ترقية الباقة من صفحة الباقات."
+                plan_ar = f" فواتير الشهر في الباقة: {used} من {limit}، والبيع مكمّل بعد الحد. تقدر تكبّر الباقة من صفحة الباقات."
                 plan_en = f" The month's invoices in your plan: {used} of {limit}. Sales carry on past the limit; upgrade from the plans page."
             add_notification(
                 db,
                 tenant_id=tenant_id,
                 user_id=user_id,
-                title=("تقرير الأداء والعمليات اليومي", "Daily performance digest"),
-                body=(f"ملخص يوم {date}: {sales_ar}. {low_ar}{plan_ar}", f"{date}: {sales_en}. {low_en}{plan_en}"),
+                title=("ملخص اليوم", "Daily performance digest"),
+                body=(f"يوم {date}: {sales_ar}. {low_ar}{plan_ar}", f"{date}: {sales_en}. {low_en}{plan_en}"),
                 type="system",
                 severity="info",
                 link=PLANS_PAGE if user_id in run_it else None,

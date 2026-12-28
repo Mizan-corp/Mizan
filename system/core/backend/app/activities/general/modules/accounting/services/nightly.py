@@ -27,9 +27,9 @@ LINK = "/accounting/reports?tab=reconciliation"
 def _summary(rec: dict) -> str:
     parts = [f"{i['label']}: فرق {isolated(f'{i["difference"]:,.2f}')}" for i in rec["differences"][:4]]
     if len(rec["differences"]) > 4:
-        parts.append("و" + counted(len(rec["differences"]) - 4, "بند آخر", "بندان آخران", "بنود أخرى", "بندًا آخر"))
+        parts.append("و" + counted(len(rec["differences"]) - 4, "بند كمان", "بندين كمان", "بنود كمان", "بند كمان"))
     if rec["parties"]:
-        parts.append(f"عملاء وموردون تختلف أرصدتهم عن الدفاتر: {len(rec['parties'])}")
+        parts.append(f"عملاء وموردين أرصدتهم مختلفة عن الدفاتر: {len(rec['parties'])}")
     return "؛ ".join(parts)
 
 
@@ -57,10 +57,10 @@ async def check_workspace(db: AsyncSession, tenant_id: uuid.UUID) -> dict | None
     if not recent:
         has_opening = await db.scalar(text(
             "SELECT 1 FROM acc_entries WHERE tenant_id = :t AND source_type = 'opening' LIMIT 1"), {"t": tenant_id})
-        body = "الفحص الليلي وجد فروقاً بين الدفاتر والأرصدة التشغيلية: " + _summary(rec) + "."
+        body = "فحص الليل لقى فروق بين الدفاتر والأرصدة الفعلية: " + _summary(rec) + "."
         body_en = "The nightly check found differences between the books and the operational balances: " + _summary_en(rec) + "."
         if not has_opening:
-            body += " لم يُسجَّل القيد الافتتاحي بعد، وهو سبب الفروق غالباً."
+            body += " القيد الافتتاحي لسه ما اتسجلش، وده غالبًا سبب الفروق."
             body_en += " No opening entry is recorded yet, which is usually the cause."
         data = json.loads(json.dumps({"differences": [{k: i[k] for k in ("key", "ledger", "operational", "difference")}
                                                       for i in rec["differences"]], "parties": len(rec["parties"])},
