@@ -15,12 +15,12 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
     full_name: "",
     national_id: "",
     phone: "",
-    gender: "ذكر",
-    date_of_birth: "1990-01-01",
-    blood_group: "O+",
+    gender: "",
+    date_of_birth: "",
+    blood_group: "",
     allergies: "",
     chronic_conditions: "",
-    insurance_provider: "كشف نقدي (غير مؤمن)",
+    insurance_provider: "",
     insurance_policy_no: "",
     copay_percent: "0",
   });
@@ -28,7 +28,7 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const mrn = `MRN-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const mrn = `MRN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const ok = await run(
       () => api.post("/clinic/patients", {
         patient_mrn: mrn,
@@ -38,8 +38,8 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
         gender: form.gender,
         date_of_birth: form.date_of_birth,
         blood_group: form.blood_group,
-        allergies: form.allergies || "لا توجد حساسيات مسجلة",
-        chronic_conditions: form.chronic_conditions || "لا توجد أمراض مزمنة",
+        allergies: form.allergies,
+        chronic_conditions: form.chronic_conditions,
         insurance_provider: form.insurance_provider,
         insurance_policy_no: form.insurance_policy_no || "N/A",
         copay_percent: parseFloat(form.copay_percent) || 0,
@@ -53,7 +53,7 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
 
   return (
     <ClinicModal
-      title="تسجيل ملف مريض جديد (Master Patient Index)"
+      title="تسجيل ملف مريض جديد"
       icon={<UserPlus className="size-5 text-primary" />}
       onClose={onClose}
       size="lg"
@@ -81,20 +81,22 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
 
         <div className="grid grid-cols-3 gap-3">
           <div>
-            <label className={labelClass}>النوع</label>
-            <select value={form.gender} onChange={(e) => set({ gender: e.target.value })} className={selectClass}>
+            <label htmlFor="patient-gender" className={labelClass}>النوع *</label>
+            <select id="patient-gender" required value={form.gender} onChange={(e) => set({ gender: e.target.value })} className={selectClass}>
+              <option value="">اختر</option>
               <option value="ذكر">ذكر</option>
               <option value="أنثى">أنثى</option>
             </select>
           </div>
           <div>
-            <label className={labelClass}>تاريخ الميلاد</label>
-            <Input type="date" value={form.date_of_birth}
+            <label htmlFor="patient-born" className={labelClass}>تاريخ الميلاد</label>
+            <Input id="patient-born" type="date" value={form.date_of_birth}
               onChange={(e) => set({ date_of_birth: e.target.value })} className="h-9 text-xs font-mono" />
           </div>
           <div>
-            <label className={labelClass}>فصيلة الدم</label>
-            <select value={form.blood_group} onChange={(e) => set({ blood_group: e.target.value })} className={`${selectClass} font-mono`}>
+            <label htmlFor="patient-blood" className={labelClass}>فصيلة الدم</label>
+            <select id="patient-blood" value={form.blood_group} onChange={(e) => set({ blood_group: e.target.value })} className={selectClass}>
+              <option value="">غير معروفة</option>
               {BLOOD_GROUPS.map((bg) => (
                 <option key={bg} value={bg}>{bg}</option>
               ))}
