@@ -38,7 +38,7 @@ from app.framework.loader import (
 from app.framework.screens import allowed, installed
 
 ORDER = 100  # where something that states no order goes: after what does
-NOT_SENT = ("read_by", "permission", "only")  # the declaration's own, of no use to the app
+NOT_SENT = ("read_by", "permission", "only", "optional")  # the declaration's own, of no use to the app
 SHOWN_TYPES = (*STORED_TYPES, "fact")  # they have a value; a "link" opens another screen
 
 
@@ -105,7 +105,7 @@ def layout(active: list[str], granted: frozenset) -> dict:
             panel.update({**(_sent(section) if "order" in section or "order" not in panel else {}), "settings": rows})
     with_sections = {page for page, _ in panels}
     shown = [_sent(p) for p in pages.values()
-             if p["id"] in with_sections or (p.get("view") and allowed(p["permission"], granted))]
+             if p["id"] in with_sections or ((p.get("view") or p.get("to")) and allowed(p["permission"], granted))]
     used = {p.get("group") for p in shown}
     groups = [_sent(g) for o in present for g in o.declared.get("groups", []) if g["id"] in used]
 

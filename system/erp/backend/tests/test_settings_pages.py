@@ -156,6 +156,30 @@ async def test_the_till_obeys_its_settings_for_a_cashier_too():
     assert stores.status_code == 403
 
 
+async def test_the_till_answers_every_setting_of_its_own():
+    # The route names its fields: a setting declared without one there would never reach the till.
+    from app.activities.general.modules.pos.routes.settings import TillValues
+    from app.framework.loader import registry
+
+    assert set(TillValues.model_fields) == {f.key for f in registry.get_manifest("pos").settings_schema}
+
+
+async def test_todays_screens_are_in_the_list_until_their_pages_are():
+    env = await _env()
+    async with _client() as c:
+        await _modules(env, "inventory", "pos", "repairs")
+        got = await _pages(c, env)
+        await _modules(env, "inventory")
+        fewer = await _pages(c, env)
+    # Staff is there too, for whoever holds `users`; this manager doesn't.
+    assert {p["id"]: p["to"] for p in got["pages"] if "to" in p} == {"branches": "/inventory/warehouses", "modules": "/modules"}
+
+    def links(answer):
+        return {s["name"]: s["to"] for panel in answer["sections"] if panel["page"] == "receipts" for s in panel["settings"] if s["type"] == "link"}
+    assert links(got) == {"pos.receipt_words": "/pos", "repairs.receipt_terms": "/repairs"}
+    assert links(fewer) == {}
+
+
 async def test_a_workspace_sees_only_its_own():
     a, b = await _env(), await _env()
     async with _client() as c:

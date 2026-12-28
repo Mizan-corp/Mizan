@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ChevronDown, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, ExternalLink, Search } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -7,12 +7,16 @@ import { iconFor } from "@app/lib/nav";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useSettings } from "./data";
+import type { SettingsPageInfo } from "./types";
 
 /** The pages by group, as both lists show them: the side one and the first page. */
 export function useGroups() {
   const { data } = useSettings();
   return (data?.groups ?? []).map((group) => ({ group, pages: data!.pages.filter((p) => p.group === group.id) }));
 }
+
+/** Where a page is: here, or for now the screen it stands for. */
+export const addressOf = (page: SettingsPageInfo) => page.to ?? `/settings/${page.id}`;
 
 /** On a phone, a page's own bar: back to the list, the page's name, search. */
 export function SettingsBar({ onSearch }: { onSearch: () => void }) {
@@ -82,10 +86,11 @@ export function SettingsNav({ back, shop }: { back: string; shop: string }) {
                       const Icon = iconFor(page.icon);
                       return (
                         <li key={page.id}>
-                          <Link to={tenantTo(`/settings/${page.id}`)} aria-current={here ? "page" : undefined}
+                          <Link to={tenantTo(addressOf(page))} aria-current={here ? "page" : undefined}
                             className={cn(item, here && "bg-sidebar-accent font-medium text-sidebar-accent-foreground")}>
                             <Icon className={cn("size-4 shrink-0", here && "text-sidebar-primary")} aria-hidden />
                             <span className="truncate">{tx(page, "title")}</span>
+                            {page.to && <ExternalLink className="ms-auto size-3.5 shrink-0 opacity-60" aria-hidden />}
                           </Link>
                         </li>
                       );

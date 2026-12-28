@@ -57,6 +57,8 @@ export interface SettingsPageInfo {
   intro: string;
   intro_en: string;
   view?: string;
+  /** The screen that is this page for now, outside Settings. */
+  to?: string;
   words?: string;
 }
 

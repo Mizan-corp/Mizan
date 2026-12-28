@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Lock } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, Lock } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/kit/alert-dialog";
@@ -15,7 +15,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { toValue, useDeclared, useSettings, useSettingsKey, useShown, viewNamed } from "./data";
 import { useLeaving } from "./leaving";
 import { GoRow, SettingRow } from "./SettingRow";
-import { useGroups } from "./SettingsNav";
+import { addressOf, useGroups } from "./SettingsNav";
 import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue } from "./types";
 
 type Values = Record<string, SettingValue>;
@@ -50,6 +50,7 @@ export default function SettingsFrame() {
       </Nothing>
     );
   }
+  if (page.to) return <Navigate to={tenantTo(page.to)} replace />;
   return <Page key={page.id} page={page} answer={settings.data} path={rest.join("/")} />;
 }
 
@@ -77,16 +78,16 @@ function Home() {
           <h2 id={`group-${group.id}`} className="mb-2 text-sm font-medium text-muted-foreground">{tx(group, "title")}</h2>
           <ul className={PANEL}>
             {pages.map((page) => {
-              const Icon = iconFor(page.icon);
+              const Icon = iconFor(page.icon), Leads = page.to ? ExternalLink : Go;
               return (
                 <li key={page.id} className="border-t border-border first:border-t-0">
-                  <Link to={tenantTo(`/settings/${page.id}`)} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
+                  <Link to={tenantTo(addressOf(page))} className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
                     <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{tx(page, "title")}</span>
                       <span className="block text-[13px] leading-relaxed text-muted-foreground">{tx(page, "intro")}</span>
                     </span>
-                    <Go className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <Leads className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   </Link>
                 </li>
               );

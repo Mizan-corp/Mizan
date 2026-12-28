@@ -80,6 +80,18 @@ describe("the settings pages", () => {
     expect(screen.getByRole("link", { name: /صفحة tides.*عن tides/ })).toBeTruthy();
   });
 
+  it("may be a screen elsewhere for now: both lists lead to it, and so does the page's own address", async () => {
+    const answer = { ...ANSWER, pages: [...ANSWER.pages, page("crew", "near", { to: "/crew" })] } as unknown as SettingsAnswer;
+    mount("/settings", answer);
+    const list = await screen.findByRole("navigation", { name: "الإعدادات" });
+    expect((await within(list).findByRole("link", { name: "صفحة crew" })).getAttribute("href")).toBe("/crew");
+    expect(screen.getByRole("link", { name: /صفحة crew.*عن crew/ }).getAttribute("href")).toBe("/crew");
+    cleanup();
+    mount("/settings/crew", answer);
+    expect(await screen.findByText("the work")).toBeTruthy();
+    expect(window.location.pathname).toBe("/crew");
+  });
+
   it("save what changed in every kind of control with one button, and nothing else", async () => {
     mount();
     fireEvent.click(await toggle("اسم shines"));
