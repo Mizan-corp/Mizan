@@ -1,6 +1,6 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowUpLeft, Check, ChevronRight, CreditCard, FlaskConical, MessageCircle, Phone, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowUpLeft, Check, ChevronDown, ChevronRight, CreditCard, FlaskConical, MessageCircle, ShieldCheck, Smartphone } from "lucide-react";
 import {
   actions,
   type Invoice,
@@ -20,7 +20,7 @@ import {
   type Workspace as WorkspaceT,
 } from "@app/lib/data";
 import { useOpenWorkspace } from "@app/lib/open";
-import { ago, date, errorText, LICENCE_STATUS, METHOD_LABEL, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
+import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PHONE_DIGITS, whatsappHref } from "@/lib/contact";
@@ -28,82 +28,70 @@ import { SETUP } from "@/lib/plans";
 import { planSpans } from "@/lib/planTime";
 import { appUrl, workspaceUrl } from "@/lib/urls";
 import { Badge, Button, buttonClass, ErrorNote, Field, Input, LoadError, Meter, Modal, ModalActions, PageSkeleton, Panel, Money, Select } from "@app/ui";
-import { PlanBadge } from "@app/pages/Workspaces";
 import { DownloadButton } from "@app/DownloadDialog";
-import { InvoiceTable, ReceiptButton } from "@app/pages/Invoices";
+import { InvoiceTable } from "@app/pages/Invoices";
+
+const SUMMARY = "flex w-fit cursor-pointer list-none items-center gap-1 text-[13px] font-semibold text-wine hover:underline pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden";
 
 const ORDER = ["trial", "starter", "pro", "enterprise"];
 
-function CurrentPlan({ w, invoices }: { w: WorkspaceT; invoices: Invoice[] }) {
-  if (w.plan === "trial") {
-    const t = trialState(w.trial_days_left);
-    return (
-      <>
-        <div className="title text-2xl text-ink">الفترة التجريبية</div>
-        <p className={cn("mt-1 text-sm", t.tone === "bad" ? "text-bad" : t.tone === "warn" ? "text-warn" : "text-mute")}>
-          {t.text}
-          {w.trial_ends_at && ` · تنتهي ${date(w.trial_ends_at)}`}
-        </p>
-        <p className="mt-3 text-sm leading-relaxed text-ink-2">
-          {(w.trial_days_left ?? 0) < 0
-            ? "انتهت التجربة: البيانات محفوظة، لكن لا يمكن إضافة مبيعات جديدة حتى تشترك."
-            : "كل الميزات متاحة أثناء التجربة. اشترك قبل انتهائها لتستمر بدون توقف."}
-        </p>
-      </>
-    );
-  }
-  const p = paidState(w.paid_until);
-  const [now, ...later] = p?.ended ? [] : planSpans(invoices);
-  return (
-    <>
-      <div className="title text-2xl text-ink">باقة {planLabel(w.plan)}</div>
-      <p className={cn("mt-1 text-sm", p?.tone === "bad" ? "text-bad" : p?.tone === "warn" ? "text-warn" : "text-mute")}>
-        {now?.free ? `مجانًا حتى ${date(now.until)}` : (
-          <>
-            {w.monthly_price_egp == null ? "بالاتفاق" : <><Money value={w.monthly_price_egp} /> شهريًا</>}
-            {w.paid_until && ` · ${p?.ended ? "انتهت في" : "مدفوعة حتى"} ${date(now?.until ?? w.paid_until)}`}
-          </>
-        )}
-      </p>
-      {later.map((s) => (
-        <p key={s.until} className="mt-1 text-sm text-mute">
-          ثم باقة {planLabel(s.plan)}، {s.free ? "مجانًا" : "مدفوعة"} حتى {date(s.until)}
-        </p>
-      ))}
-      {p ? (
-        <p className="mt-3 text-sm leading-relaxed text-ink-2">
-          {p.ended
-            ? "انتهت فترة الاشتراك: مساحة العمل للقراءة فقط وبياناتك محفوظة. جدّد لتعود الإضافة والتعديل فورًا."
-            : now?.free
-              ? "تنتهي الفترة المجانية قريبًا. اشترك قبل نهايتها لتستمر بدون توقف."
-              : "جدّد قبل نهاية الفترة لتستمر بدون توقف؛ تبدأ الفترة الجديدة من نهاية الحالية."}
-        </p>
-      ) : now?.free && !later.length && (
-        <p className="mt-3 text-sm leading-relaxed text-ink-2">هذه الفترة بدون مقابل. لتستمر بعدها، اشترك قبل نهايتها.</p>
-      )}
-    </>
-  );
-}
+/** First on the page: until when it's paid, then what he came to do (`children`). */
+function CurrentPlan({ w, invoices, children }: { w: WorkspaceT; invoices: Invoice[]; children: ReactNode }) {
+  const trial = w.plan === "trial" ? trialState(w.trial_days_left) : null;
+  const p = trial ? null : paidState(w.paid_until);
+  const [now, ...later] = trial || p?.ended ? [] : planSpans(invoices);
+  const end = now?.until ?? w.paid_until;
+  const tone = (trial ?? p)?.tone;
+  const plan = `باقة ${planLabel(w.plan)}`;
 
-/** What was paid last, and its receipt. */
-function LastPayment({ invoices }: { invoices: Invoice[] }) {
-  const last = invoices.filter((i) => i.status === "paid" && i.amount_egp > 0 && i.paid_at).sort((a, b) => b.paid_at!.localeCompare(a.paid_at!))[0];
-  if (!last) return null;
+  let title = plan;
+  let note: string | undefined;
+  if (trial) {
+    title = trial.text;
+    note = (w.trial_days_left ?? 0) < 0
+      ? "بياناتك محفوظة، لكن لا يمكن إضافة مبيعات جديدة حتى تشترك."
+      : "كل الميزات متاحة أثناء التجربة. اشترك قبل انتهائها لتستمر بدون توقف.";
+  } else if (p?.ended) {
+    title = `انتهى الاشتراك في ${date(end)}`;
+    note = "مساحة العمل للقراءة فقط وبياناتك محفوظة. جدّد لتعود الإضافة والتعديل فورًا.";
+  } else if (end) {
+    title = `${now?.free ? "مجانًا" : "مدفوع"} حتى ${date(end)}`;
+    if (now?.free) note = later.length ? undefined : "هذه الفترة بدون مقابل. لتستمر بعدها، اشترك قبل نهايتها.";
+    else if (p) note = "جدّد قبل نهاية الفترة لتستمر بدون توقف؛ تبدأ الفترة الجديدة من نهاية الحالية.";
+  }
+
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4 text-sm">
-      <span className="text-ink-2">
-        آخر دفعة: <Money value={last.amount_egp} className="font-semibold text-ink" /> · {METHOD_LABEL[last.method] ?? last.method} · {date(last.paid_at)}
-      </span>
-      <ReceiptButton invoiceRef={last.ref} />
-    </div>
+    <Panel>
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div className="min-w-0">
+          <h2 className={cn("title text-2xl text-balance", tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-ink")}>{title}</h2>
+          <p className="mt-1 text-sm text-ink-2">
+            {trial ? w.trial_ends_at && `${(w.trial_days_left ?? 0) < 0 ? "انتهت في" : "تنتهي في"} ${date(w.trial_ends_at)}` : (
+              <>
+                {end && `${plan} · `}
+                {now?.free ? "بدون مقابل" : w.monthly_price_egp == null ? "السعر بالاتفاق" : <><Money value={w.monthly_price_egp} /> شهريًا</>}
+                {p && !p.ended && ` · ${p.text}`}
+              </>
+            )}
+          </p>
+          {later.map((s) => (
+            <p key={s.until} className="mt-1 text-sm text-ink-2">
+              ثم باقة {planLabel(s.plan)}، {s.free ? "مجانًا" : "مدفوعة"} حتى {date(s.until)}
+            </p>
+          ))}
+          {note && <p className="mt-3 text-sm leading-relaxed text-ink-2">{note}</p>}
+        </div>
+        <div className="flex w-full flex-wrap gap-2 max-sm:[&>*]:w-full sm:w-auto">{children}</div>
+      </div>
+    </Panel>
   );
 }
 
 /** While there is no online payment: how a shop pays, step by step. The methods are the ones the team records. */
-function HowToPay({ w, me }: { w: WorkspaceT; me: Owner }) {
+function HowToPay({ me }: { me: Owner }) {
   const steps = [
-    { title: "راسلنا أو اتصل بنا", body: "قل لنا الباقة والمدة. زر كل باقة بالأسفل يكتب الرسالة عنك." },
-    { title: "ادفع بالطريقة المتفق عليها", body: "إنستاباي، أو محفظة إلكترونية، أو تحويل بنكي، أو نقدًا." },
+    { title: "اختر الباقة", body: <>زر كل باقة يفتح واتساب برسالة جاهزة لنا. أو اتصل بنا: <a href={`tel:+${PHONE_DIGITS}`} dir="ltr" className="data inline-block font-semibold text-wine hover:underline">0{PHONE_DIGITS.slice(2)}</a></> },
+    { title: "ادفع بالطريقة المتفق عليها", body: "إنستاباي، أو محفظة إلكترونية، أو تحويل بنكي، أو نقدًا. الدفع عبر الإنترنت غير متاح بعد." },
     { title: "نؤكد وصول المبلغ", body: `تتفعّل باقتك وتظهر الفاتورة هنا، ${me.email_verified ? "ويصلك الإيصال على بريدك." : "ومعها إيصالها للتنزيل."}` },
   ];
   return (
@@ -119,15 +107,6 @@ function HowToPay({ w, me }: { w: WorkspaceT; me: Owner }) {
           </li>
         ))}
       </ol>
-      <div className="mt-5 flex flex-wrap gap-2">
-        <a href={whatsappHref(subscribeMessage(w))} target="_blank" rel="noopener noreferrer" className={buttonClass("primary")}>
-          <MessageCircle /> راسلنا على واتساب
-        </a>
-        <a href={`tel:+${PHONE_DIGITS}`} className={buttonClass()}>
-          <Phone /> اتصل بنا <span className="data" dir="ltr">0{PHONE_DIGITS.slice(2)}</span>
-        </a>
-      </div>
-      <p className="mt-3 text-[13px] text-mute">الدفع عبر الإنترنت غير متاح بعد.</p>
     </Panel>
   );
 }
@@ -318,9 +297,6 @@ function PayDialog({
 
 const workspaceLine = (w: Pick<WorkspaceT, "name" | "slug">) => `مساحة العمل: ${w.name}${w.slug ? ` (${w.slug})` : ""}.`;
 
-/** The WhatsApp message before a plan is chosen. */
-export const subscribeMessage = (w: Pick<WorkspaceT, "name" | "slug">) => `أريد دفع اشتراك ميزان. ${workspaceLine(w)}`;
-
 /** The WhatsApp message that asks for a plan: which one, for how long, for which workspace. */
 export function planMessage(w: Pick<WorkspaceT, "name" | "slug">, p: Plan, cycle: "monthly" | "annual"): string {
   const price = cycle === "annual" ? p.price_annual_egp : p.price_monthly_egp;
@@ -347,7 +323,7 @@ export function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
     <section ref={ref} id="plans" className="scroll-mt-24">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="title text-xl text-ink">{w.plan === "trial" ? "اختر باقتك" : "غيّر باقتك أو جدّدها"}</h2>
+          <h2 className="title text-xl text-ink">{w.plan === "trial" ? "اختر باقتك" : paidState(w.paid_until) ? "جدّد اشتراكك أو غيّر باقتك" : "الباقات"}</h2>
           <p className="mt-1 text-sm text-mute">
             الأسعار بالجنيه المصري. السنوي بسعر {q.data.annual_months_charged} أشهر. {q.data.all_activities}.
           </p>
@@ -368,7 +344,7 @@ export function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
       </div>
 
       {!q.data.online_payment && (
-        <HowToPay w={w} me={me} />
+        <HowToPay me={me} />
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -377,11 +353,12 @@ export function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
           const isCurrent = p.id === w.plan;
           const highlight = wanted ? wanted === p.id : p.popular;
           const price = cycle === "annual" ? p.price_annual_egp : p.price_monthly_egp;
-          const label = price == null ? "كلّمنا" : isCurrent ? "جدّد الاشتراك" : rank > current ? (w.plan === "trial" ? "اشترك" : "رقِّ إلى هذه الباقة") : "انتقل إلى هذه الباقة";
+          const label = price == null ? "اسألنا عن السعر" : isCurrent ? "جدّد الاشتراك" : rank > current ? (w.plan === "trial" ? "اشترك" : "رقِّ إلى هذه الباقة") : "انتقل إلى هذه الباقة";
           return (
             <article
               key={p.id}
-              className={cn("flex flex-col rounded-2xl border bg-card p-5 shadow-xs", highlight ? "border-wine ring-1 ring-wine" : "border-line")}
+              // One under the other on a phone: his own plan, the one he renews, is on top.
+              className={cn("flex flex-col rounded-2xl border bg-card p-5 shadow-xs", highlight ? "border-wine ring-1 ring-wine" : "border-line", isCurrent && "max-lg:order-first")}
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-lg font-bold text-ink">{planLabel(p.id)}</h3>
@@ -425,7 +402,7 @@ export function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
                   rel="noopener noreferrer"
                   className={cn("mt-5 w-full", buttonClass(highlight ? "primary" : "secondary"))}
                 >
-                  <MessageCircle /> {label} {price == null ? "على" : "عبر"} واتساب
+                  <MessageCircle /> {label}
                 </a>
               )}
             </article>
@@ -457,64 +434,59 @@ export function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
 }
 
 function size(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} جيجابايت`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} ميجابايت`;
+  if (bytes >= 1024 ** 3) return `${+(bytes / 1024 ** 3).toFixed(1)} جيجابايت`;
+  if (bytes >= 1024 ** 2) return `${+(bytes / 1024 ** 2).toFixed(1)} ميجابايت`;
   return `${Math.max(1, Math.round(bytes / 1024))} كيلوبايت`;
 }
 
-/** Storage: used against the plan's limit, and what takes the space, by module (ADR-006 D3). */
+/** Storage among the plan's limits (ADR-006 D3); what takes the space, by module, is folded under it. */
 function Storage({ id }: { id: string }) {
   const [refresh, setRefresh] = useState(false);
   const q = useStorage(id, refresh);
   const s = q.data;
+  if (q.isLoading) return <div className="h-10 animate-pulse rounded-lg bg-sand/60" aria-busy="true" />;
+  if (q.isError || !s) return <p className="text-sm text-bad">تعذّر حساب مساحة التخزين الآن.</p>;
   return (
-    <Panel
-      title="مساحة التخزين"
-      aside={
-        <button type="button" className="text-xs font-semibold text-wine hover:underline disabled:opacity-50"
-          disabled={q.isFetching} onClick={() => setRefresh(true)}>
-          {q.isFetching ? "جارٍ القياس…" : "قِس الآن"}
-        </button>
-      }
-    >
-      {q.isLoading ? (
-        <div className="h-16 animate-pulse rounded-lg bg-sand/60" aria-busy="true" />
-      ) : q.isError || !s ? (
-        <p className="text-sm text-bad">تعذّر قياس المساحة الآن.</p>
-      ) : (
-        <div className="grid gap-4">
-          <div>
-            <div className="mb-1.5 flex items-baseline justify-between text-sm">
-              <span className="text-ink-2">المستخدم</span>
-              <span className="data text-ink">{size(s.used_bytes)} <span className="text-mute">/ {size(s.limit_bytes)}</span></span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-sand" role="meter" aria-valuenow={s.percent} aria-valuemax={100} aria-label="مساحة التخزين">
-              <div className={cn("h-full rounded-full", s.state === "full" ? "bg-bad" : s.state === "warn" ? "bg-warn" : "bg-wine")}
-                style={{ width: `${Math.max(2, Math.min(100, s.percent))}%` }} />
-            </div>
-            {s.state !== "ok" && (
-              <p className={cn("mt-2 text-sm", s.state === "full" ? "text-bad" : "text-warn")}>
-                {s.state === "full"
-                  ? "المساحة ممتلئة: رفع الملفات متوقف، والبيع والعمل اليومي مستمران. احذف بيانات وحدات لا تحتاجها أو رقِّ الباقة."
-                  : "اقتربت المساحة من حد الباقة."}
-              </p>
-            )}
-          </div>
-          <ul className="divide-y divide-line-soft text-sm">
-            {s.by_module.slice(0, 8).map((m) => (
-              <li key={m.module} className="flex items-center justify-between gap-3 py-2">
-                <span className="text-ink-2">
-                  {m.name}
-                  {m.kept && <span className="ms-2 text-xs text-mute">(وحدة مُزالة، بياناتها محفوظة مؤقتًا)</span>}
-                </span>
-                <span className="data text-ink">{size(m.bytes)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-mute">آخر قياس: {date(s.measured_at)}</p>
-        </div>
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between text-sm">
+        <span className="text-ink-2">مساحة التخزين</span>
+        <span className="data text-ink">{size(s.used_bytes)} <span className="text-mute">/ {size(s.limit_bytes)}</span></span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-sand" role="meter" aria-valuenow={s.percent} aria-valuemax={100} aria-label="مساحة التخزين">
+        <div className={cn("h-full rounded-full", s.state === "full" ? "bg-bad" : s.state === "warn" ? "bg-warn" : "bg-mute")}
+          style={{ width: `${Math.max(2, Math.min(100, s.percent))}%` }} />
+      </div>
+      {s.state !== "ok" && (
+        <p className={cn("mt-2 text-sm", s.state === "full" ? "text-bad" : "text-warn")}>
+          {s.state === "full"
+            ? "المساحة ممتلئة: رفع الملفات متوقف، والبيع والعمل اليومي مستمران. احذف بيانات وحدات لا تحتاجها أو رقِّ الباقة."
+            : "اقتربت المساحة من حد الباقة."}
+        </p>
       )}
-    </Panel>
+      <details className="group mt-2">
+        <summary className={SUMMARY}>
+          <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden /> ما الذي يشغل المساحة
+        </summary>
+        <ul className="mt-1 divide-y divide-line-soft text-sm">
+          {s.by_module.slice(0, 8).map((m) => (
+            <li key={m.module} className="flex items-center justify-between gap-3 py-2">
+              <span className="text-ink-2">
+                {m.name}
+                {m.kept && <span className="ms-2 text-xs text-mute">(وحدة مُزالة، بياناتها محفوظة مؤقتًا)</span>}
+              </span>
+              <span className="data text-ink">{size(m.bytes)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-mute">
+          حُسبت في {date(s.measured_at)}
+          <button type="button" className="font-semibold text-wine hover:underline disabled:opacity-50 pointer-coarse:min-h-11"
+            disabled={q.isFetching} onClick={() => setRefresh(true)}>
+            {q.isFetching ? "نحسبها…" : "احسبها من جديد"}
+          </button>
+        </p>
+      </details>
+    </div>
   );
 }
 
@@ -754,7 +726,7 @@ function Settings({ w, staff }: { w: WorkspaceT; staff: number }) {
   }
 
   return (
-    <Panel title="إعدادات مساحة العمل">
+    <>
       <form onSubmit={submit} className="grid max-w-lg gap-4">
         <Field label="اسم مساحة العمل">
           <Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={128} />
@@ -823,7 +795,7 @@ function Settings({ w, staff }: { w: WorkspaceT; staff: number }) {
           <Button onClick={() => setDeleting(false)}>إلغاء</Button>
         </ModalActions>
       </Modal>
-    </Panel>
+    </>
   );
 }
 
@@ -832,33 +804,26 @@ export default function Workspace() {
   const q = useWorkspace(id);
   const me = useMe();
   const { open, opening } = useOpenWorkspace();
+  const [params] = useSearchParams();
+  const [plans, setPlans] = useState(params.has("plan"));
 
   if (q.isPending || !me.data) return <PageSkeleton />;
   if (q.isError) return <LoadError error={q.error} retry={() => q.refetch()} />;
   const { workspace: w, quotas, invoices, installations } = q.data;
   const onPrem = w.deployment_mode !== "cloud_saas";
+  // On a trial, or with a week left or none, the plans and how to pay are at the top. Otherwise they wait for his click.
+  const due = w.plan === "trial" || !!paidState(w.paid_until);
+  const plansShown = due || plans;
 
   return (
-    <div className="grid grid-cols-1 gap-8">
+    <div className="grid grid-cols-1 gap-6">
       <div>
         <Link to="/" className="mb-2 inline-flex items-center gap-1 text-[13px] text-mute hover:text-ink">
           <ChevronRight className="size-4" /> مساحات العمل
         </Link>
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="title text-2xl leading-tight text-ink">{w.name}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-mute">
-              <PlanBadge w={w} />
-              <span>{sectorLabel(w.sector, w.sector_name)}</span>
-            </div>
-          </div>
-          {onPrem ? (
-            <DownloadButton workspace={w} />
-          ) : (
-            <Button variant="primary" busy={opening === w.id} disabled={w.status === "suspended"} onClick={() => open(w)}>
-              افتح النظام <ArrowUpLeft />
-            </Button>
-          )}
+        <header>
+          <h1 className="title text-2xl leading-tight text-ink">{w.name}</h1>
+          <p className="mt-1 text-sm text-mute">{sectorLabel(w.sector, w.sector_name)}</p>
         </header>
         {w.status === "suspended" && (
           <p className="mt-4 rounded-lg bg-bad-soft px-4 py-3 text-sm text-bad">
@@ -867,76 +832,97 @@ export default function Workspace() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Panel title="الاشتراك الحالي">
-          <CurrentPlan w={w} invoices={invoices} />
-          <LastPayment invoices={invoices} />
-        </Panel>
+      <CurrentPlan w={w} invoices={invoices}>
         {onPrem ? (
-          <Panel title="الترخيص والأجهزة" aside={MODE[w.deployment_mode].label}>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={LICENCE_STATUS[w.licence?.status ?? "none"].tone}>{LICENCE_STATUS[w.licence?.status ?? "none"].label}</Badge>
-              {w.licence?.valid_until && <span className="text-sm text-ink-2">حتى {date(w.licence.valid_until)}</span>}
-            </div>
-            <p className="mt-2 text-[13px] leading-relaxed text-mute">
-              الدفع يمدّد الترخيص حتى نهاية الفترة المدفوعة. يتجدد على الجهاز تلقائيًا عند اتصاله بالإنترنت.
-            </p>
-            {installations.length ? (
-              <ul className="mt-4 divide-y divide-line-soft border-t border-line-soft">
-                {installations.map((i) => (
-                  <li key={i.id} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
-                    <span className="min-w-0">
-                      <span className="code text-ink">{i.hostname ?? "جهاز"}</span>
-                      <span className="text-xs text-mute"> · {i.os ?? "—"}{i.app_version && ` · v${i.app_version}`}</span>
-                      {i.update_to && (
-                        <span className="mt-0.5 block text-xs text-warn">
-                          يتوفر الإصدار {i.update_to}: من هذا الجهاز شغّل <span className="code" dir="ltr">mizan-server update</span> كمسؤول. يأخذ نسخة احتياطية أولًا ويرجع تلقائيًا لو فشل.
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1 text-xs text-mute">
-                      <span>آخر اتصال {ago(i.last_seen_at)}</span>
-                      <BackupAge at={i.last_backup_at} />
-                      {i.licensed ? (
-                        installations.length > 1 && <Badge tone="ok">عليه الترخيص</Badge>
-                      ) : (
-                        <MoveLicence workspaceId={w.id} installationId={i.id} hostname={i.hostname} />
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-4 rounded-lg bg-sand/60 px-3 py-2.5 text-sm text-ink-2">لم يُثبَّت البرنامج على أي جهاز بعد.</p>
-            )}
-          </Panel>
+          <DownloadButton workspace={w} />
         ) : (
+          <Button variant="primary" busy={opening === w.id} disabled={w.status === "suspended"} onClick={() => open(w)}>
+            افتح النظام <ArrowUpLeft />
+          </Button>
+        )}
+        {!due && (
+          <Button aria-expanded={plansShown} onClick={() => setPlans(!plansShown)}>
+            غيّر باقتك أو جدّدها <ChevronDown className={cn("transition-transform", plansShown && "rotate-180")} />
+          </Button>
+        )}
+      </CurrentPlan>
+
+      {plansShown && <Plans w={w} me={me.data} />}
+
+      {onPrem ? (
+        <Panel title="الترخيص والأجهزة" aside={MODE[w.deployment_mode].label}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={LICENCE_STATUS[w.licence?.status ?? "none"].tone}>{LICENCE_STATUS[w.licence?.status ?? "none"].label}</Badge>
+            {w.licence?.valid_until && <span className="text-sm text-ink-2">حتى {date(w.licence.valid_until)}</span>}
+          </div>
+          <p className="mt-2 text-[13px] leading-relaxed text-mute">
+            الدفع يمدّد الترخيص حتى نهاية الفترة المدفوعة. يتجدد على الجهاز تلقائيًا عند اتصاله بالإنترنت.
+          </p>
+          {installations.length ? (
+            <ul className="mt-4 divide-y divide-line-soft border-t border-line-soft">
+              {installations.map((i) => (
+                <li key={i.id} className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
+                  <span className="min-w-0">
+                    <span className="code text-ink">{i.hostname ?? "جهاز"}</span>
+                    <span className="text-xs text-mute"> · {i.os ?? "—"}{i.app_version && ` · v${i.app_version}`}</span>
+                    {i.update_to && (
+                      <span className="mt-0.5 block text-xs text-warn">
+                        يتوفر الإصدار {i.update_to}: من هذا الجهاز شغّل <span className="code" dir="ltr">mizan-server update</span> كمسؤول. يأخذ نسخة احتياطية أولًا ويرجع تلقائيًا لو فشل.
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1 text-xs text-mute">
+                    <span>آخر اتصال {ago(i.last_seen_at)}</span>
+                    <BackupAge at={i.last_backup_at} />
+                    {i.licensed ? (
+                      installations.length > 1 && <Badge tone="ok">عليه الترخيص</Badge>
+                    ) : (
+                      <MoveLicence workspaceId={w.id} installationId={i.id} hostname={i.hostname} />
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 rounded-lg bg-sand/60 px-3 py-2.5 text-sm text-ink-2">لم يُثبَّت البرنامج على أي جهاز بعد.</p>
+          )}
+        </Panel>
+      ) : (
         <Panel title="الاستخدام">
-          <div className="grid gap-4">
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-x-10">
             <Meter label="المستخدمون" limit="max_users" used={quotas.users.used} max={quotas.users.max} />
             <Meter label="الفروع" limit="max_branches" used={quotas.branches.used} max={quotas.branches.max} />
-            <Meter label="فواتير البيع المؤكدة هذا الشهر" limit="max_monthly_sales" used={quotas.monthly_sales.used} max={quotas.monthly_sales.max} />
-            {quotas.monthly_sales.notice && (
-              <p role="status" className="rounded-lg bg-sand/60 px-3 py-2.5 text-sm leading-relaxed text-ink-2">
-                {quotas.monthly_sales.notice === "reached" ? "وصلت إلى حد فواتير الباقة هذا الشهر." : "اقتربت من حد فواتير الباقة هذا الشهر."}{" "}
-                البيع مستمر ولا يتوقف. لو كان هذا حجم مبيعاتك كل شهر، فباقة أكبر من الباقات بالأسفل تناسبك.
-              </p>
-            )}
+            <div>
+              <Meter label="فواتير البيع المؤكدة هذا الشهر" limit="max_monthly_sales" used={quotas.monthly_sales.used} max={quotas.monthly_sales.max} near={!!quotas.monthly_sales.notice} />
+              {quotas.monthly_sales.notice && (
+                <p role="status" className="mt-2 rounded-lg bg-sand/60 px-3 py-2.5 text-sm leading-relaxed text-ink-2">
+                  {quotas.monthly_sales.used > quotas.monthly_sales.max ? "تجاوزت حد فواتير الباقة هذا الشهر."
+                    : quotas.monthly_sales.notice === "reached" ? "وصلت إلى حد فواتير الباقة هذا الشهر." : "اقتربت من حد فواتير الباقة هذا الشهر."}{" "}
+                  البيع مستمر ولا يتوقف. لو كان هذا حجم مبيعاتك كل شهر، فباقة أكبر تناسبك.
+                </p>
+              )}
+            </div>
+            <Storage id={w.id} />
           </div>
         </Panel>
-        )}
-      </div>
-
-      {w.deployment_mode === "cloud_saas" && <Storage id={w.id} />}
-
-      <Plans w={w} me={me.data} />
-
+      )}
 
       <Panel title="فواتير مساحة العمل" flush>
         <InvoiceTable invoices={invoices} />
       </Panel>
 
-      <Settings key={`${w.name}|${w.slug}`} w={w} staff={quotas.users.used} />
+      <details className="group rounded-2xl border border-line bg-card shadow-xs">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 [&::-webkit-details-marker]:hidden">
+          <div>
+            <h2 className="text-[15px] font-bold text-ink">إعدادات مساحة العمل</h2>
+            <p className="mt-0.5 text-[13px] text-mute group-open:hidden">الاسم والرابط، والموظفون، والقوائم، والنشاط، والحذف</p>
+          </div>
+          <ChevronDown className="size-5 shrink-0 text-mute transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="border-t border-line-soft p-5">
+          <Settings key={`${w.name}|${w.slug}`} w={w} staff={quotas.users.used} />
+        </div>
+      </details>
     </div>
   );
 }

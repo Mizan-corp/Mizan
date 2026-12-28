@@ -27,7 +27,6 @@
   --color-info: #557da1;
   --color-info-soft: color-mix(in oklab, #557da1 12%, transparent);
   --font-owner: var(--font-sans);
-  --font-code: var(--font-mono);
 }
 
 /* Page and section titles: the app's sans, bold, like the ERP's headings. */
@@ -37,17 +36,14 @@
   letter-spacing: -0.01em;
 }
 
-/* Figures: the ERP shows amounts and counts in the mono face, aligned. */
+/* Figures: the app's own face, every digit the same width so they align. */
 .data {
-  /* Arabic letters (e.g. "ج.م") fall back to the app's Arabic face, not a system mono. */
-  font-family: "IBM Plex Mono", "IBM Plex Sans Arabic", ui-monospace, monospace;
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Codes people copy: invoice refs, links, usernames. Always left-to-right. */
+/* What people copy: invoice refs, links, usernames. Always left-to-right. */
 .code {
-  font-family: "IBM Plex Mono", "IBM Plex Sans Arabic", ui-monospace, monospace;
-  font-size: 0.92em;
+  font-variant-numeric: tabular-nums lining-nums;
   direction: ltr;
   unicode-bidi: isolate;
 }
