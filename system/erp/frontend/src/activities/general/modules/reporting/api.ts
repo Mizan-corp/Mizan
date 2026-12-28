@@ -2,6 +2,7 @@
 // Money comes as decimal strings ("1234.50", REP-15).
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { Uncosted } from "@app/components/UncostedNotice";
 
 export type MoneyStr = string;
 
@@ -14,6 +15,7 @@ export interface ProfitReport {
   total_revenue: MoneyStr; total_returns: MoneyStr; net_revenue: MoneyStr; total_cogs: MoneyStr; gross_profit: MoneyStr;
   total_expenses: MoneyStr; other_income: MoneyStr; net_profit: MoneyStr; gross_margin: number; net_margin: number;
   expenses_detail: { note: string; amount: MoneyStr }[];
+  uncosted?: Uncosted;
 }
 
 export interface CashFlowLine { key: string; in: MoneyStr; out: MoneyStr; net: MoneyStr }
@@ -47,7 +49,8 @@ export interface Overview {
     total_customer_debt: MoneyStr; total_supplier_debt: MoneyStr; total_cash_in_drawers: MoneyStr; total_safes_balance: MoneyStr;
     net_capital: MoneyStr;
   };
-  branches: { id: string; name: string; invoice_count: number; revenue: MoneyStr; gross_profit: MoneyStr; credit_sales: MoneyStr; cash_sales: MoneyStr }[];
+  uncosted?: Uncosted;
+  branches: { id: string; name: string; invoice_count: number; revenue: MoneyStr; gross_profit: MoneyStr; uncosted_sales?: MoneyStr; credit_sales: MoneyStr; cash_sales: MoneyStr }[];
   stock_per_warehouse: { id: string; name: string; stock_cost_value: MoneyStr; stock_retail_value: MoneyStr; total_units: number; uncounted: number }[];
   low_stock: { name: string; unit: string | null; reorder_point: number; total_qty: number }[];
   customer_debts: { id: string; name: string; phone: string | null; balance_due: MoneyStr }[];

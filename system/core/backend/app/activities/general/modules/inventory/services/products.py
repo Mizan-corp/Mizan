@@ -236,6 +236,7 @@ async def list_products(
     page_size: int = 50,
     current_user: User | None = None,
     status: str = "active",
+    ids: list[uuid.UUID] | None = None,
 ) -> Page:
     """One page of the products with their stock (the branch's, or the company's) and the total:
     the active ones, or (`status` inactive / all) the stopped ones too. Costs are null unless the
@@ -246,6 +247,8 @@ async def list_products(
     if current_user:
         await verify_warehouse_access(db, current_user, warehouse_id)
     state = {"active": [Product.is_active], "inactive": [Product.is_active.is_(False)], "all": []}[status]
+    if ids:
+        state.append(Product.id.in_(ids))
     base_q = select(Product).where(*state)
     count_q = select(func.count(Product.id)).where(*state)
 
@@ -643,8 +646,12 @@ async def update_product(
     if previous is not None:
         payload["previous_slugs"] = previous
     await _set_stock_kind(db, p, payload)
+    had_cost = p.avg_cost or p.cost_price
     for k, v in payload.items():
         setattr(p, k, v)
+    if not had_cost and p.cost_price:
+        await db.flush()
+        await stock.first_costs(db, {p.id: p.cost_price}, current_user.id)
     await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id, data.model_dump(mode="json", exclude_none=True), "تعديل المنتج")
     from app.platform.community.events import deliver_soon, publish
 

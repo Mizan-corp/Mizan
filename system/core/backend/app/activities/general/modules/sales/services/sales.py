@@ -607,6 +607,17 @@ async def _take_stock(db: AsyncSession, item, warehouse_id, sale_id, user_id, al
     return lots
 
 
+async def on_cost_found(db: AsyncSession, *, costs, **_) -> None:
+    """A product that had no cost got its first: the lines it was sold and returned on at none take it, so
+    those sales' profit is right. So do the website orders whose goods already left, for the invoice they
+    become here (a line of an order not taken on has no cost yet, NULL)."""
+    found = {"t": bound_tenant_id(), "ids": list(costs), "costs": list(costs.values())}
+    for table in ("sale_items", "storefront_order_items"):
+        await db.execute(text(f"""
+            UPDATE {table} i SET unit_cost = v.cost FROM unnest(CAST(:ids AS uuid[]), CAST(:costs AS numeric[])) AS v(id, cost)
+             WHERE i.tenant_id = :t AND i.product_id = v.id AND i.unit_cost = 0"""), found)
+
+
 async def _sale_with_items(db, sale_id) -> Sale:
     return (await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale_id))).scalar_one()
 

@@ -53,6 +53,7 @@ export function profitRows(p: ProfitReport): { label: string; amount: string; ki
     { label: "صافي المبيعات", amount: p.net_revenue, kind: "result" },
     { label: "تكلفة البضاعة المباعة", amount: D(p.total_cogs).neg().toFixed(2), kind: "line" },
     { label: "مجمل الربح", amount: p.gross_profit, kind: "result" },
+    ...(p.uncosted?.products ? [{ label: "منه مبيعات من غير تكلفة", amount: p.uncosted.sales, kind: "line" as const }] : []),
     ...p.expenses_detail.map((e) => ({ label: e.note, amount: D(e.amount).neg().toFixed(2), kind: "line" as const })),
     ...(D(p.other_income).isZero() ? [] : [{ label: "إيرادات أخرى", amount: p.other_income, kind: "line" as const }]),
     { label: D(p.net_profit).gte(0) ? "صافي الربح" : "صافي الخسارة", amount: p.net_profit, kind: "result" },

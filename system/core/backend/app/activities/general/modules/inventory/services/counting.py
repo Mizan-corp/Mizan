@@ -20,10 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.schemas.stock import CountIn, CountLine
+from app.activities.general.modules.inventory.schemas.stock import CountIn
 from app.activities.general.modules.inventory.services import stock
 from app.core.exceptions import BusinessError, NotFoundError
-from app.platform.audit.service import log as audit_log
+from app.platform.audit.service import log_many as audit_log_many
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -37,7 +37,7 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
     the list (an unknown product, a service, one twice) refuses all of it before anything is saved.
 
     Each `qty` is what is on hand now. For a document that posts a count made earlier (a stocktake's
-    approval): `ref_type` and `ref_id` go on its movements, and `counted_at` says when each product was
+    approval): `ref_type` and `ref_id` go on its movements (left out, they share an id of their own), and `counted_at` says when each product was
     counted, so a sale made offline is placed before or after that and not the approval (stock.missed_by_count).
     Its `qty` is what was counted plus `moved_since`."""
     warehouse = (await db.execute(select(Warehouse).where(Warehouse.id == data.warehouse_id))).scalar_one_or_none()
@@ -48,49 +48,43 @@ async def count(db: AsyncSession, data: CountIn, user, *, ref_type: str = "count
     ids = [line.product_id for line in data.items]
     if len(set(ids)) < len(ids):
         raise BusinessError("فيه صنف مكتوب مرتين في الجرد. اكتب كل صنف مرة واحدة بكميته كلها.")
-    kinds = {r.id: r for r in (await db.execute(text("SELECT id, name, kind FROM products WHERE id = ANY(:ids)"), {"ids": ids})).all()}
-    if len(kinds) < len(ids):
+    products = await stock.lock_many(db, data.warehouse_id, ids)
+    if len(products) < len(ids):
         raise NotFoundError("الصنف غير موجود")
-    for r in kinds.values():
-        if r.kind == stock.SERVICE:
-            raise BusinessError(stock.no_stock(r.name))
-    # One order for the locks, whatever order the lines came in; the answer keeps the sender's.
-    done = {line.product_id: await _line(db, data, line, user, ref_type, ref_id, (counted_at or {}).get(line.product_id)) for line in sorted(data.items, key=lambda i: str(i.product_id))}
-    return [done[pid] for pid in ids]
+    for here in products.values():
+        if here.kind == stock.SERVICE:
+            raise BusinessError(stock.no_stock(here.name))
 
-
-async def _line(db: AsyncSession, data: CountIn, line: CountLine, user, ref_type, ref_id, counted_at) -> dict:
-    # The product, then its balance: a receipt's order (stock._movement_cost).
-    await db.execute(text("SELECT 1 FROM products WHERE id = :p FOR UPDATE"), {"p": line.product_id})
-    recorded = await stock.get_balance(db, line.product_id, data.warehouse_id, for_update=True)
-    here = await stock.branch_state(db, line.product_id, data.warehouse_id)
-    found = Decimal(str(line.qty))
-    difference = found - recorded
-    first = not here.counted
-    out = {"product_id": line.product_id, "status": SAVED, "first": first, "counted": found,
-           "before": None if first else recorded, "difference": None if first else difference}
-    if data.first_only and not first:
-        return {**out, "status": ALREADY_COUNTED}
-    said = {"product_id": str(line.product_id), "warehouse_id": str(data.warehouse_id), "first": first,
-            "recorded": str(recorded), "counted": str(found)}
-    if (difference < 0 if first else difference != 0) and not can(user, APPROVE):
-        await audit_log(db, "stock", "count_refused", user.id, user.full_name, line.product_id, said,
-                        f"جرد «{here.name}» محتاج اعتماد: المسجل {stock._qty_text(recorded)} والموجود {stock._qty_text(found)}")
-        return {**out, "status": NEEDS_APPROVAL}
-    if difference:
-        kind = (MovementType.opening_stock if first else MovementType.adjustment_in) if difference > 0 else MovementType.adjustment_out
-        lot = {k: getattr(line, k) for k in ("batch_number", "expiry_date") if getattr(line, k)} or None
-        await stock.apply_movement(db, product_id=line.product_id, warehouse_id=data.warehouse_id, movement_type=kind,
-                                   qty=abs(difference), unit_cost=line.unit_cost if difference > 0 else None,
-                                   note=data.note or ("أول جرد" if first else "جرد"), created_by=user.id, ref_type=ref_type, ref_id=ref_id, lot=lot)
-    await stock.mark_known(db, line.product_id, [data.warehouse_id])
-    await db.execute(text("""
-        UPDATE warehouse_product_status SET counted_at = COALESCE(CAST(:at AS timestamptz), now()),
-               known_since = CASE WHEN :first THEN COALESCE(CAST(:at AS timestamptz), now()) ELSE known_since END
-         WHERE tenant_id = :t AND product_id = :p AND warehouse_id = :w"""),
-                     {"t": bound_tenant_id(), "p": line.product_id, "w": data.warehouse_id, "at": counted_at, "first": first})
-    await audit_log(db, "stock", "count", user.id, user.full_name, line.product_id, said,
-                    f"{'أول جرد' if first else 'جرد'} «{here.name}»: {stock._qty_text(found)}")
+    may_approve = can(user, APPROVE)
+    out, history, differences, saved = [], [], [], {}
+    for line in data.items:
+        here = products[line.product_id]
+        recorded, found, first = here.balance, Decimal(str(line.qty)), not here.counted
+        difference = found - recorded
+        answer = {"product_id": line.product_id, "status": SAVED, "first": first, "counted": found,
+                  "before": None if first else recorded, "difference": None if first else difference}
+        out.append(answer)
+        if data.first_only and not first:
+            answer["status"] = ALREADY_COUNTED
+            continue
+        said = {"product_id": str(line.product_id), "warehouse_id": str(data.warehouse_id), "first": first,
+                "recorded": str(recorded), "counted": str(found)}
+        if (difference < 0 if first else difference != 0) and not may_approve:
+            answer["status"] = NEEDS_APPROVAL
+            history.append(("count_refused", line.product_id, said,
+                            f"جرد «{here.name}» محتاج اعتماد: المسجل {stock._qty_text(recorded)} والموجود {stock._qty_text(found)}"))
+            continue
+        if difference:
+            up = MovementType.opening_stock if first else MovementType.adjustment_in
+            differences.append(stock.Difference(
+                line.product_id, up if difference > 0 else MovementType.adjustment_out, abs(difference),
+                line.unit_cost if difference > 0 else None, data.note or ("أول جرد" if first else "جرد"),
+                {k: getattr(line, k) for k in ("batch_number", "expiry_date") if getattr(line, k)} or None))
+        saved[line.product_id] = (counted_at or {}).get(line.product_id)
+        history.append(("count", line.product_id, said, f"{'أول جرد' if first else 'جرد'} «{here.name}»: {stock._qty_text(found)}"))
+    await stock.apply_differences(db, data.warehouse_id, differences, created_by=user.id, ref_type=ref_type, ref_id=ref_id or uuid.uuid4())
+    await stock.mark_counted(db, data.warehouse_id, saved)
+    await audit_log_many(db, "stock", history, user.id, user.full_name)
     return out
 
 

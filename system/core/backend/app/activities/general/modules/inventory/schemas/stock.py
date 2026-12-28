@@ -39,7 +39,7 @@ class CountLine(BaseModel):
 
 class CountIn(BaseModel):
     warehouse_id: uuid.UUID
-    items: list[CountLine] = Field(..., min_length=1, max_length=500)
+    items: list[CountLine] = Field(..., min_length=1, max_length=5000)
     note: str | None = Field(None, max_length=1000)
     # Only products this branch hasn't counted: one counted meanwhile is left as it is. For zeroing
     # several at once («مفيش منهم هنا»).
