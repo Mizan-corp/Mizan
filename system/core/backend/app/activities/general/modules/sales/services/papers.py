@@ -13,6 +13,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.contacts import settlements
 from app.core.exceptions import NotFoundError
 from app.platform.printing import sheet
 from app.platform.printing.sheet import Html, Line, dec, h
@@ -29,8 +30,8 @@ WORDS = {
         "confirm": "عشان تأكد الطلب", "call": "كلمنا على {phone} وقول رقم العرض.",
         "money_back": "استلمت المبلغ", "sign": "توقيع العميل", "yes": "نعم", "exempt": "معفى من الضريبة", "rate": "ضريبة {rate}",
         "paid": {"cash": "مدفوع كاش", "wallet": "مدفوع على محفظة", "into": "مدفوع على {wallet}", "bank": "مدفوع بتحويل بنكي", "cheque": "مدفوع بشيك",
-                 "cod": "الدفع عند الاستلام"},
-        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "cheque": "شيك", "cod": "عند الاستلام"},
+                 "credit": "مدفوع من رصيده", "cod": "الدفع عند الاستلام"},
+        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "cheque": "شيك", "credit": "من رصيده", "cod": "عند الاستلام"},
         "owed_by": "باقي على {customer}", "customer": "العميل", "receipt": "فاتورة", "sample": "نموذج، مش إيصال", "gross": "قبل الخصم", "less": "الخصم",
         "refunded": {"cash": "اترد كاش", "wallet": "اترد على المحفظة", "into": "اترد على {wallet}", "credit": "اتخصم من حساب العميل", "bank": "اترد بتحويل بنكي",
                      "cheque": "اترد بشيك", "cod": "اتخصم من المطلوب عند الاستلام"},
@@ -45,8 +46,8 @@ WORDS = {
         "confirm": "To confirm", "call": "Call {phone} with the quotation number.",
         "money_back": "Refund received", "sign": "Customer’s signature", "yes": "Yes", "exempt": "VAT exempt", "rate": "VAT {rate}",
         "paid": {"cash": "Paid in cash", "wallet": "Paid to a wallet", "into": "Paid to {wallet}", "bank": "Paid by bank transfer", "cheque": "Paid by cheque",
-                 "cod": "Payment on delivery"},
-        "how": {"cash": "Cash", "wallet": "Wallet", "into": "{wallet}", "bank": "Bank transfer", "cheque": "Cheque", "cod": "On delivery"},
+                 "credit": "Paid from account credit", "cod": "Payment on delivery"},
+        "how": {"cash": "Cash", "wallet": "Wallet", "into": "{wallet}", "bank": "Bank transfer", "cheque": "Cheque", "credit": "From account credit", "cod": "On delivery"},
         "owed_by": "Owed by {customer}", "customer": "Customer", "receipt": "Receipt", "sample": "SAMPLE, not a receipt", "gross": "Before discount", "less": "Discount",
         "refunded": {"cash": "Refunded in cash", "wallet": "Refunded to the wallet", "into": "Refunded to {wallet}", "credit": "Taken off the account",
                      "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery"},
@@ -80,7 +81,7 @@ class Paper:
     total: Decimal = NONE
     tax: Decimal | None = None   # None when it was sold without VAT
     rate: str = ""               # «14%» when the whole sale has one
-    ways: list[tuple] = field(default_factory=list)  # (method, amount, wallet): as it was paid at the time, or given back
+    ways: list[tuple] = field(default_factory=list)  # (method, amount, wallet): as it was paid at the time, "credit" from money he had here already; or given back
     later: Decimal = NONE        # paid since
     back: Decimal = NONE         # returned since
     refunds: list[tuple] = field(default_factory=list)  # what those returns gave back of a credit invoice's money, as `ways`
@@ -202,6 +203,8 @@ async def read(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> Paper:
             owed = max(NONE, total - back - paid)
         if payments:
             later = max(NONE, paid - sum((value for _, value, _ in ways), NONE) + sum((value for _, value, _ in refunds), NONE))
+            if later and (his := min(later, dec(await settlements.from_his_credit(db, sale_id)))) > 0:
+                ways, later = [*ways, ("credit", his, None)], later - his
         elif not sale["is_credit"]:
             ways = [(sale["payment_method"] or "cash", total, None)]  # from before the payment lines were kept
     return Paper(
