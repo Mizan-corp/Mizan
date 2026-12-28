@@ -10,7 +10,7 @@
 - GET /billing/subscription (Mizan's invoices to the workspace) and the WhatsApp message log
   (customers' phone numbers) needed a sign-in only; wipe-demo checked the role's name.
 - The restaurant demo data had fixed primary keys: every workspace but the first got
-  a 500 on that screen.
+  a 500 on that screen (it is no longer written by reading one: test_restaurant_only_real_facts).
 - A batch's trace and a product's stock breakdown answered 200 for an unknown id.
 - The clinic: an invoice or claim for an unknown patient, and a patient field longer than its
   column, were 500s.
@@ -142,15 +142,6 @@ async def test_subscription_message_log_and_wipe_demo_need_a_permission():
         assert (await c.post("/platform/wipe-demo", headers=named_manager)).status_code == 403
 
 
-async def test_restaurant_demo_data_reaches_every_workspace():
-    async with _client() as c:
-        for _ in range(2):
-            tid = await _workspace()
-            admin = await _user(tid, "admin")
-            r = await c.get("/modules/restaurant/recipes", headers=admin)
-            assert r.status_code == 200 and r.json(), r.text
-
-
 async def test_unknown_ids_are_a_404():
     tid = await _workspace()
     admin = await _user(tid, "admin")
@@ -196,6 +187,6 @@ async def test_what_the_database_refuses_is_a_4xx_not_a_500():
         r = await c.post(f"/unchecked-position/{uuid.uuid4()}", headers=admin)
         assert r.status_code == 400 and r.json()["detail"] == "أحد المعرّفات المرسلة غير موجود", r.text
         r = await c.post("/modules/restaurant/waste", headers=admin, json={
-            "item_name": "x" * 200, "qty": 1, "estimated_cost": 1, "reason": "spoiled"})
+            "item_name": "x" * 200, "qty": 1, "unit": "كجم", "estimated_cost": 1, "reason": "spoiled"})
         assert r.status_code == 400 and "أطول من المسموح" in r.json()["detail"], r.text
         assert "SQL" not in r.text and "INSERT" not in r.text

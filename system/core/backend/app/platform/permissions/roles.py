@@ -120,9 +120,11 @@ SPLIT_PERMISSIONS = {"site.manage": SITE_AREAS}
 
 
 def standard_permissions(role: str) -> list[str]:
-    """A standard role's permissions. admin: every declared permission (no "*")."""
-    from app.platform.permissions.access import all_permissions
+    """A standard role's permissions: the lists above and what modules give it (`roles` of a declared
+    permission). admin: every declared permission (no "*")."""
+    from app.platform.permissions.access import all_permissions, declared_permissions
 
     if role in FULL_ACCESS_ROLES:
         return all_permissions()
-    return sorted(set(ROLE_DEFAULT_PERMISSIONS.get(role, [])) | set(ROLE_IMPLIED_PERMISSIONS.get(role, [])))
+    from_modules = {p["id"] for p in declared_permissions() if role in p.get("roles", ())}
+    return sorted(set(ROLE_DEFAULT_PERMISSIONS.get(role, [])) | set(ROLE_IMPLIED_PERMISSIONS.get(role, [])) | from_modules)

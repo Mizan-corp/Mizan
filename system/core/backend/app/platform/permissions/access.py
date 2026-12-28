@@ -21,7 +21,7 @@ CLINICAL_ROLES = ("doctor", "nurse", "lab_tech", "pharmacist")
 
 
 def declared_permissions() -> list[dict]:
-    """Every permission modules declare: [{"id", "name", "name_en", "module"}]."""
+    """Every permission modules declare: [{"id", "name", "name_en", "roles"?, "module"}]."""
     from app.framework.loader import manifest_index
 
     out, seen = [], set()

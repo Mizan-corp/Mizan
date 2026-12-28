@@ -158,7 +158,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { data: searchTables } = useQuery({
     queryKey: ["cmd-tables"],
     queryFn: () => api.get<any[]>("/modules/restaurant/tables"),
-    enabled: open && shouldSearchLive && hasModule("restaurant"),
+    enabled: open && shouldSearchLive && hasModule("restaurant") && can("restaurant:serve"),
     staleTime: 30_000,
   });
 
@@ -237,7 +237,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     ];
     const list: PaletteAction[] = [...(clinic ? clinicActions : []), ...(!clinic || hasModule("pos") ? shopActions : [])];
 
-    if (hasModule("restaurant")) {
+    if (hasModule("restaurant") && can("restaurant:serve")) {
       list.push({
         id: "act-dining-tables",
         label: t("إدارة طاولات الصالة والضيافة"),
@@ -246,6 +246,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         icon: <UtensilsCrossed className="size-4 text-amber-500" />,
         run: () => nav("/restaurant/tables"),
       });
+    }
+    if (hasModule("restaurant") && can("kitchen_display:orders")) {
       list.push({
         id: "act-kds-kitchen",
         label: t("شاشة تحضير المطبخ (KDS)"),

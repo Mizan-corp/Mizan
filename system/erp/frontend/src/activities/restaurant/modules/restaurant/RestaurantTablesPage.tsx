@@ -1,7 +1,7 @@
 /**
  * PAGE CONTRACT
  * Page: إدارة صالة المطعم، المطبخ، شجرة المكونات وتكاليف الطعام (/restaurant/tables)
- * Archetype: Floor Plan Matrix, Live Kitchen Display (KDS), Recipe BOM & Food Waste
+ * Archetype: Floor Plan Matrix, Kitchen Display, Recipe costs & Food Waste
  * User: مدير الصالة، الشيف العمومي، الكاشير، ومسؤول التكاليف لمتابعة الإشغال، والتحضير، ونسب تكلفة الأطباق
  * Anti-AI Tell Score: 0 (Pure design tokens, tabular numerals, semantic status chips)
  */
@@ -23,9 +23,7 @@ import {
   BookOpen,
   Trash2,
   Layers,
-  TrendingDown,
   Scale,
-  Sparkles,
   AlertTriangle,
   Flame,
 } from "lucide-react";
@@ -33,12 +31,15 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { Badge } from "@/components/kit/badge";
 import { Button, buttonVariants } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
-import { ErrorBox, Modal, useToast } from "@/components/ui";
+import { ErrorBox, Input, Modal, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { moneyEGP, formatTime } from "@/lib/format";
+import { moneyIn, useCurrency } from "@app/lib/currency";
+import { formatTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
-import { RestaurantGuestCheckModal, type DiningTableReceiptData } from "@app/platform/marketplace/screens/SpecializedReceiptModals";
+import { useAuth } from "@/stores/auth";
+import { GuestCheckModal } from "./GuestCheckModal";
+import { WasteDialog } from "./WasteDialog";
 
 interface TableItem {
   id: string;
@@ -83,10 +84,18 @@ interface RecipeItem {
   ingredients: RecipeIngredient[];
   ingredient_count: number;
   calculated_cost: number;
-  food_cost_pct: number;
-  margin_pct: number;
-  cost_status: "optimal" | "acceptable" | "high";
+  /** null: the dish has no price, so no percentage and no margin. */
+  food_cost_pct: number | null;
+  margin_pct: number | null;
+  cost_status: "optimal" | "acceptable" | "high" | null;
 }
+
+interface IngredientsNeeded {
+  total_depleted_cost: number;
+  depleted_ingredients: { raw_item_name: string; unit: string; total_qty_depleted: number; total_cost: number }[];
+}
+
+const TICKET_STATUS = { pending: "في الانتظار", cooking: "قيد الطهي", ready: "جاهز للتقديم" };
 
 interface WasteItem {
   id: string;
@@ -107,48 +116,51 @@ interface WasteResponse {
   logs: WasteItem[];
 }
 
+function Nothing({ text }: { text: string }) {
+  return <p className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">{text}</p>;
+}
+
 export default function RestaurantTablesPage() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"hall" | "kds" | "recipes" | "waste">("hall");
+  const can = useAuth((a) => a.can);
+  const mayServe = can("restaurant:serve"), mayCook = can("kitchen_display:orders"), maySeeRecipes = can("restaurant:recipes"), mayRecordWaste = can("restaurant:waste");
+  const [tab, setTab] = useState<"hall" | "kds" | "recipes" | "waste">(mayServe ? "hall" : maySeeRecipes ? "recipes" : "waste");
   const [selectedTable, setSelectedTable] = useState<TableItem | null>(null);
+  const [guests, setGuests] = useState("");
   const [selectedRecipe, setSelectedRecipe] = useState<RecipeItem | null>(null);
-  const [guestCheckData, setGuestCheckData] = useState<DiningTableReceiptData | null>(null);
+  const [checkTable, setCheckTable] = useState<TableItem | null>(null);
   const [isUpdatingTable, setIsUpdatingTable] = useState(false);
-  const [isDepleting, setIsDepleting] = useState(false);
-  const [depletionResult, setDepletionResult] = useState<any | null>(null);
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [needed, setNeeded] = useState<(IngredientsNeeded & { dish: string }) | null>(null);
   const [isRecordingWaste, setIsRecordingWaste] = useState(false);
 
-  // Waste form state
-  const [wasteForm, setWasteForm] = useState({
-    item_name: "",
-    qty: 1,
-    unit: "كجم",
-    estimated_cost: 0,
-    reason: "prep_waste",
-    notes: "",
-  });
-
   const { toast } = useToast();
+  const cur = useCurrency();
+  const money = (v: number) => moneyIn(v, cur);
 
   const tablesQuery = useQuery({
     queryKey: ["restaurant-tables"],
     queryFn: () => api.get<TableItem[]>("/modules/restaurant/tables"),
+    enabled: mayServe,
   });
 
   const kdsQuery = useQuery({
     queryKey: ["restaurant-kds"],
     queryFn: () => api.get<KDSTicket[]>("/modules/restaurant/kitchen-orders"),
     refetchInterval: 15_000,
+    enabled: mayServe || mayCook,
   });
 
   const recipesQuery = useQuery({
     queryKey: ["restaurant-recipes"],
     queryFn: () => api.get<RecipeItem[]>("/modules/restaurant/recipes"),
+    enabled: maySeeRecipes,
   });
 
   const wasteQuery = useQuery({
     queryKey: ["restaurant-waste"],
     queryFn: () => api.get<WasteResponse>("/modules/restaurant/waste"),
+    enabled: mayRecordWaste,
   });
 
   const tables = tablesQuery.data ?? [];
@@ -169,75 +181,36 @@ export default function RestaurantTablesPage() {
             <span>وحدة المطاعم والكافيهات وإدارة الأغذية</span>
           </div>
           <h1 className="mt-1 flex items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-            إدارة المطعم، الصالة وشجرة الوصفات (BOM & Costing)
+            الصالة والوصفات
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            متابعة إشغال الطاولات، تذاكر المطبخ اللحظية، خصم مكونات الأطباق تلقائياً، وسجل هادر الأغذية
+            الطاولات وتذاكر المطبخ وتكلفة الأطباق وسجل الهادر
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant={tab === "hall" ? "default" : "outline"}
-            size="sm"
-            onClick={() => {
-              sound.click();
-              setTab("hall");
-            }}
-            className="h-9 gap-1.5 text-xs font-bold"
-          >
-            <LayoutGrid className="size-3.5" />
-            مخطط الصالة
-          </Button>
-
-          <Button
-            variant={tab === "kds" ? "default" : "outline"}
-            size="sm"
-            onClick={() => {
-              sound.click();
-              setTab("kds");
-            }}
-            className="h-9 gap-1.5 text-xs font-bold"
-          >
-            <ChefHat className="size-3.5" />
-            شاشة المطبخ (KDS)
-            {kdsQuery.data && (
-              <span className="ms-1 rounded-full bg-amber-500 px-1.5 text-[10px] text-white">
-                {kdsQuery.data.length}
-              </span>
-            )}
-          </Button>
-
-          <Button
-            variant={tab === "recipes" ? "default" : "outline"}
-            size="sm"
-            onClick={() => {
-              sound.click();
-              setTab("recipes");
-            }}
-            className="h-9 gap-1.5 text-xs font-bold"
-          >
-            <BookOpen className="size-3.5" />
-            شجرة الوصفات وتكاليف الطعام
-            {recipes.length > 0 && (
-              <span className="ms-1 rounded-full bg-primary/20 px-1.5 text-[10px] text-primary font-bold">
-                {recipes.length}
-              </span>
-            )}
-          </Button>
-
-          <Button
-            variant={tab === "waste" ? "default" : "outline"}
-            size="sm"
-            onClick={() => {
-              sound.click();
-              setTab("waste");
-            }}
-            className="h-9 gap-1.5 text-xs font-bold"
-          >
-            <Trash2 className="size-3.5" />
-            الهادر والتالف
-          </Button>
+          {([
+            ["hall", "مخطط الصالة", LayoutGrid, mayServe, 0],
+            ["kds", "شاشة المطبخ", ChefHat, mayServe || mayCook, kdsQuery.data?.length ?? 0],
+            ["recipes", "الوصفات وتكلفتها", BookOpen, maySeeRecipes, recipes.length],
+            ["waste", "الهادر والتالف", Trash2, mayRecordWaste, 0],
+          ] as const).filter(([, , , allowed]) => allowed).map(([id, label, Icon, , count]) => (
+            <Button
+              key={id}
+              variant={tab === id ? "default" : "outline"}
+              size="sm"
+              aria-pressed={tab === id}
+              onClick={() => {
+                sound.click();
+                setTab(id);
+              }}
+              className="h-9 gap-1.5 text-xs font-bold"
+            >
+              <Icon className="size-3.5" />
+              {label}
+              {count > 0 && <span className="num ms-1 rounded-full bg-primary/20 px-1.5 text-[10px]">{count}</span>}
+            </Button>
+          ))}
 
           <Link
             to="/pos"
@@ -251,37 +224,42 @@ export default function RestaurantTablesPage() {
 
       {/* Overview KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">طاولات مشغولة حالياً</p>
-          <div className="mt-1 flex items-baseline gap-2">
-            <p className="num text-2xl font-black text-amber-600 dark:text-amber-400">{occupiedCount}</p>
-            <span className="text-xs text-muted-foreground">من أصل <span className="num font-semibold">{tables.length}</span></span>
-          </div>
-          <p className="mt-1 text-[10px] text-muted-foreground">نسبة الإشغال: {tables.length ? Math.round((occupiedCount / tables.length) * 100) : 0}% (<span className="num font-semibold">{availableCount}</span> متاحة)</p>
-        </Card>
-
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">إجمالي حسابات الصالة الجارية</p>
-          <p className="num mt-1 text-2xl font-black text-foreground">{moneyEGP(totalActiveRevenue)}</p>
-          <p className="mt-1 text-[10px] text-muted-foreground">مستحقات على الطاولات المشغولة</p>
-        </Card>
-
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">تذاكر قيد التحضير بالمطبخ</p>
-          <div className="mt-1 flex items-center gap-2">
-            <p className="num text-2xl font-black text-foreground">{kdsQuery.data?.length ?? 0}</p>
-            <Badge variant="warning" className="h-5 px-1.5 text-[10px] font-bold">مباشر</Badge>
-          </div>
-          <p className="mt-1 text-[10px] text-muted-foreground">محطات الطهي والتحضير</p>
-        </Card>
-
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">إجمالي تكلفة الهادر المسجل</p>
-          <div className="mt-1 flex items-baseline gap-2">
-            <p className="num text-2xl font-black text-rose-600 dark:text-rose-400">{moneyEGP(wasteData.total_waste_cost)}</p>
-          </div>
-          <p className="mt-1 text-[10px] text-muted-foreground"><span className="num font-semibold">{wasteData.count}</span> سجلات هادر وتالف</p>
-        </Card>
+        {mayServe && (
+          <Card className="p-4">
+            <p className="text-[11px] font-medium text-muted-foreground">طاولات مشغولة حالياً</p>
+            <div className="mt-1 flex items-baseline gap-2">
+              <p className="num text-2xl font-black text-amber-600 dark:text-amber-400">{occupiedCount}</p>
+              <span className="text-xs text-muted-foreground">من أصل <span className="num font-semibold">{tables.length}</span></span>
+            </div>
+            <p className="mt-1 text-[10px] text-muted-foreground">نسبة الإشغال: {tables.length ? Math.round((occupiedCount / tables.length) * 100) : 0}% (<span className="num font-semibold">{availableCount}</span> متاحة)</p>
+          </Card>
+        )}
+        {mayServe && (
+          <Card className="p-4">
+            <p className="text-[11px] font-medium text-muted-foreground">إجمالي حسابات الصالة الجارية</p>
+            <p className="num mt-1 text-2xl font-black text-foreground">{money(totalActiveRevenue)}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">مستحقات على الطاولات المشغولة</p>
+          </Card>
+        )}
+        {(mayServe || mayCook) && (
+          <Card className="p-4">
+            <p className="text-[11px] font-medium text-muted-foreground">تذاكر قيد التحضير بالمطبخ</p>
+            <div className="mt-1 flex items-center gap-2">
+              <p className="num text-2xl font-black text-foreground">{kdsQuery.data?.length ?? 0}</p>
+              <Badge variant="warning" className="h-5 px-1.5 text-[10px] font-bold">مباشر</Badge>
+            </div>
+            <p className="mt-1 text-[10px] text-muted-foreground">محطات الطهي والتحضير</p>
+          </Card>
+        )}
+        {mayRecordWaste && (
+          <Card className="p-4">
+            <p className="text-[11px] font-medium text-muted-foreground">إجمالي تكلفة الهادر المسجل</p>
+            <div className="mt-1 flex items-baseline gap-2">
+              <p className="num text-2xl font-black text-rose-600 dark:text-rose-400">{money(wasteData.total_waste_cost)}</p>
+            </div>
+            <p className="mt-1 text-[10px] text-muted-foreground"><span className="num font-semibold">{wasteData.count}</span> سجلات هادر وتالف</p>
+          </Card>
+        )}
       </div>
 
       {/* Tab 1: Dining Hall Floor Plan */}
@@ -295,6 +273,8 @@ export default function RestaurantTablesPage() {
             </div>
           ) : tablesQuery.isError ? (
             <ErrorBox message={(tablesQuery.error as Error).message} onRetry={() => tablesQuery.refetch()} />
+          ) : tables.length === 0 ? (
+            <Nothing text="لا توجد طاولات مسجلة." />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {tables.map((t) => {
@@ -313,6 +293,7 @@ export default function RestaurantTablesPage() {
                     }`}
                     onClick={() => {
                       sound.click();
+                      setGuests("");
                       setSelectedTable(t);
                     }}
                   >
@@ -347,7 +328,7 @@ export default function RestaurantTablesPage() {
                       <span className="flex items-center gap-1.5 text-muted-foreground">
                         <Users className="size-3.5" />
                         سعة {t.capacity} أفراد
-                        {isOccupied && <strong className="text-foreground">({t.guests} جالسين)</strong>}
+                        {isOccupied && t.guests > 0 && <strong className="text-foreground">({t.guests} جالسين)</strong>}
                       </span>
 
                       {isOccupied && (
@@ -362,7 +343,7 @@ export default function RestaurantTablesPage() {
                       <div className="mt-2.5 flex items-center justify-between rounded-lg bg-card/80 p-2 text-xs">
                         <span className="text-muted-foreground">الحساب الجاري:</span>
                         <strong className="num text-sm font-bold text-foreground">
-                          {moneyEGP(t.order_total)}
+                          {money(t.order_total)}
                         </strong>
                       </div>
                     )}
@@ -382,11 +363,10 @@ export default function RestaurantTablesPage() {
               <Clock className="size-4 text-primary" />
               تحديث تذاكر المطبخ التلقائي نشط كل 15 ثانية
             </span>
-            <span className="text-muted-foreground">
-              توجيه أوتوماتيكي لمحطات التحضير (شواية، فرن بيتزا، بار ومشروبات)
-            </span>
           </div>
 
+          {kdsQuery.isError && <ErrorBox message={(kdsQuery.error as Error).message} onRetry={() => kdsQuery.refetch()} />}
+          {kdsQuery.data?.length === 0 && <Nothing text="لا توجد طلبات في المطبخ." />}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {kdsQuery.data?.map((ticket) => (
               <Card key={ticket.id} className="flex flex-col justify-between overflow-hidden p-4 border-amber-500/40">
@@ -396,7 +376,7 @@ export default function RestaurantTablesPage() {
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-sm font-bold text-primary">{ticket.order_number}</span>
                         <Badge variant="warning" className="h-5 px-1.5 text-[10px]">
-                          قيد الطهي
+                          {TICKET_STATUS[ticket.status]}
                         </Badge>
                       </div>
                       <p className="mt-0.5 text-xs font-semibold text-foreground">{ticket.table}</p>
@@ -427,7 +407,7 @@ export default function RestaurantTablesPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 border-t border-border/60 pt-3">
+                {mayCook && ticket.status !== "ready" && <div className="mt-5 border-t border-border/60 pt-3">
                   <Button
                     onClick={async () => {
                       sound.click();
@@ -447,7 +427,7 @@ export default function RestaurantTablesPage() {
                     <CheckCircle2 className="size-4" />
                     تم التحضير وجاهز للتقديم
                   </Button>
-                </div>
+                </div>}
               </Card>
             ))}
           </div>
@@ -457,32 +437,18 @@ export default function RestaurantTablesPage() {
       {/* Tab 3: Recipe BOM & Food Costing (RES-02, RES-05, RES-10) */}
       {tab === "recipes" && (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card p-4">
-            <div>
-              <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                <Scale className="size-4 text-primary" />
-                شجرة وصفات الأطباق وتحليل نسبة تكلفة الطعام (Food Cost %)
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                حساب التكلفة الفعلية للمكونات الأولية مع نسبة هادر الطهي (Yield Loss)، وهامش الربحية المستهدف لكل صنف
-              </p>
-            </div>
-
-            <Button
-              size="sm"
-              className="h-8 gap-1.5 text-xs font-bold"
-              onClick={() => {
-                sound.click();
-                if (recipes.length > 0) {
-                  setSelectedRecipe(recipes[0]);
-                }
-              }}
-            >
-              <Sparkles className="size-3.5" />
-              فحص تفاصيل المكونات وهادر الطهي
-            </Button>
+          <div className="rounded-xl border border-border/80 bg-card p-4">
+            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+              <Scale className="size-4 text-primary" />
+              وصفات الأطباق وتكلفتها
+            </h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              تكلفة مكونات كل طبق مع ما يُفقد منها في الطهي، وهامش الربح من سعر بيعه
+            </p>
           </div>
 
+          {recipesQuery.isError && <ErrorBox message={(recipesQuery.error as Error).message} onRetry={() => recipesQuery.refetch()} />}
+          {recipesQuery.data?.length === 0 && <Nothing text="لا توجد وصفات مسجلة." />}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {recipes.map((r) => {
               const isOptimal = r.cost_status === "optimal";
@@ -507,28 +473,28 @@ export default function RestaurantTablesPage() {
                       </div>
 
                       <Badge
-                        variant={isOptimal ? "success" : isHigh ? "destructive" : "warning"}
+                        variant={r.food_cost_pct === null ? "outline" : isOptimal ? "success" : isHigh ? "destructive" : "warning"}
                         className="h-5 px-2 text-[10px] font-bold"
                       >
-                        تكلفة {r.food_cost_pct}%
+                        {r.food_cost_pct === null ? "بلا سعر بيع" : `تكلفة ${r.food_cost_pct}%`}
                       </Badge>
                     </div>
 
                     <div className="mt-4 grid grid-cols-2 gap-2 text-xs border-y border-border/50 py-3">
                       <div>
                         <span className="text-[11px] text-muted-foreground">سعر البيع:</span>
-                        <p className="num text-base font-bold text-foreground">{moneyEGP(r.sale_price)}</p>
+                        <p className="num text-base font-bold text-foreground">{r.sale_price > 0 ? money(r.sale_price) : "—"}</p>
                       </div>
                       <div>
                         <span className="text-[11px] text-muted-foreground">تكلفة المكونات:</span>
                         <p className="num text-base font-bold text-amber-600 dark:text-amber-400">
-                          {moneyEGP(r.calculated_cost)}
+                          {money(r.calculated_cost)}
                         </p>
                       </div>
                       <div>
                         <span className="text-[11px] text-muted-foreground">هامش الربح:</span>
                         <p className="num font-semibold text-emerald-600 dark:text-emerald-400">
-                          {r.margin_pct}% ({moneyEGP(r.sale_price - r.calculated_cost)})
+                          {r.margin_pct === null ? "—" : `${r.margin_pct}% (${money(r.sale_price - r.calculated_cost)})`}
                         </p>
                       </div>
                       <div>
@@ -549,7 +515,7 @@ export default function RestaurantTablesPage() {
                       className="flex-1 h-8 text-xs font-semibold gap-1"
                     >
                       <Layers className="size-3" />
-                      عرض شجرة BOM
+                      المكونات
                     </Button>
 
                     <Button
@@ -557,26 +523,21 @@ export default function RestaurantTablesPage() {
                       size="sm"
                       onClick={async () => {
                         sound.click();
-                        setIsDepleting(true);
+                        setIsCalculating(true);
                         try {
-                          const res = await api.post<any>("/modules/restaurant/recipes/deplete", {
-                            order_number: `#SIM-${Math.floor(100 + Math.random() * 900)}`,
-                            items: [{ recipe_id: r.id, qty: 1 }],
-                          });
-                          sound.success();
-                          setDepletionResult(res);
-                          toast("success", `تم محاكاة خصم مكونات «${r.menu_item_name}» بنجاح`);
+                          const res = await api.post<IngredientsNeeded>("/modules/restaurant/recipes/deplete", { items: [{ recipe_id: r.id, qty: 1 }] });
+                          setNeeded({ ...res, dish: r.menu_item_name });
                         } catch (err: any) {
-                          toast("error", err.message || "فشل خصم المكونات");
+                          toast("error", err.message || "تعذر حساب المكونات");
                         } finally {
-                          setIsDepleting(false);
+                          setIsCalculating(false);
                         }
                       }}
-                      disabled={isDepleting}
-                      className="h-8 text-xs font-bold gap-1 bg-amber-600 hover:bg-amber-700 text-white"
+                      disabled={isCalculating}
+                      className="h-8 text-xs font-bold gap-1"
                     >
-                      <TrendingDown className="size-3" />
-                      خصم تلقائي
+                      <Scale className="size-3" />
+                      احتياج وجبة
                     </Button>
                   </div>
                 </Card>
@@ -593,10 +554,10 @@ export default function RestaurantTablesPage() {
             <div>
               <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
                 <Trash2 className="size-4 text-rose-500" />
-                سجل الهادر والتالف الغذائي وتكاليف الفاقد (Food Waste Log)
+                سجل الهادر والتالف
               </h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                توثيق أسباب التلف (هادر تحضير، انتهاء صلاحية، تلف تخزين) لحساب الخسائر وضبط المخزون
+                ما تلف وسببه وتكلفته كما سُجّل. لا يُخصم من المخزون.
               </p>
             </div>
 
@@ -613,7 +574,9 @@ export default function RestaurantTablesPage() {
             </Button>
           </div>
 
-          <div className="rounded-xl border border-border/80 overflow-hidden bg-card">
+          {wasteQuery.isError && <ErrorBox message={(wasteQuery.error as Error).message} onRetry={() => wasteQuery.refetch()} />}
+          {wasteQuery.data?.count === 0 && <Nothing text="لم يُسجَّل هادر بعد." />}
+          <div className={cn("rounded-xl border border-border/80 overflow-hidden bg-card", !wasteData.count && "hidden")}>
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead className="bg-muted/50 border-b border-border/60 text-muted-foreground font-semibold">
@@ -635,7 +598,7 @@ export default function RestaurantTablesPage() {
                         {w.qty} {w.unit}
                       </td>
                       <td className="p-3 num font-bold text-rose-600 dark:text-rose-400">
-                        {moneyEGP(w.estimated_cost)}
+                        {money(w.estimated_cost)}
                       </td>
                       <td className="p-3">
                         <Badge
@@ -667,24 +630,24 @@ export default function RestaurantTablesPage() {
       <Modal
         open={!!selectedRecipe}
         onClose={() => setSelectedRecipe(null)}
-        title={selectedRecipe ? `شجرة مكونات طبق: ${selectedRecipe.menu_item_name}` : ""}
+        title={selectedRecipe ? `مكونات طبق: ${selectedRecipe.menu_item_name}` : ""}
       >
         {selectedRecipe && (
           <div className="flex flex-col gap-4 text-xs">
             <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted p-3 text-center">
               <div>
                 <span className="text-[11px] text-muted-foreground">سعر البيع</span>
-                <p className="num text-base font-bold text-foreground">{moneyEGP(selectedRecipe.sale_price)}</p>
+                <p className="num text-base font-bold text-foreground">{selectedRecipe.sale_price > 0 ? money(selectedRecipe.sale_price) : "—"}</p>
               </div>
               <div>
                 <span className="text-[11px] text-muted-foreground">إجمالي تكلفة المكونات</span>
                 <p className="num text-base font-bold text-amber-600 dark:text-amber-400">
-                  {moneyEGP(selectedRecipe.calculated_cost)}
+                  {money(selectedRecipe.calculated_cost)}
                 </p>
               </div>
               <div>
                 <span className="text-[11px] text-muted-foreground">نسبة تكلفة الطعام</span>
-                <p className="num text-base font-bold text-primary">{selectedRecipe.food_cost_pct}%</p>
+                <p className="num text-base font-bold text-primary">{selectedRecipe.food_cost_pct === null ? "—" : `${selectedRecipe.food_cost_pct}%`}</p>
               </div>
             </div>
 
@@ -707,8 +670,8 @@ export default function RestaurantTablesPage() {
                         {ing.qty_per_portion} {ing.unit}
                       </td>
                       <td className="p-2.5 num text-amber-600 font-semibold">{ing.yield_loss_pct}%</td>
-                      <td className="p-2.5 num">{moneyEGP(ing.unit_cost)}</td>
-                      <td className="p-2.5 num font-bold text-foreground">{moneyEGP(ing.line_cost)}</td>
+                      <td className="p-2.5 num">{money(ing.unit_cost)}</td>
+                      <td className="p-2.5 num font-bold text-foreground">{money(ing.line_cost)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -725,42 +688,32 @@ export default function RestaurantTablesPage() {
         )}
       </Modal>
 
-      {/* Depletion Result Modal */}
-      <Modal
-        open={!!depletionResult}
-        onClose={() => setDepletionResult(null)}
-        title="تقرير الخصم التلقائي للمكونات (Backflushing)"
-      >
-        {depletionResult && (
+      {/* What one meal needs */}
+      <Modal open={!!needed} onClose={() => setNeeded(null)} title={needed ? `ما تحتاجه وجبة واحدة: ${needed.dish}` : ""}>
+        {needed && (
           <div className="flex flex-col gap-4 text-xs">
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-emerald-800 dark:text-emerald-300">
-              <div className="flex items-center gap-2 font-bold text-sm">
-                <CheckCircle2 className="size-4" />
-                <span>{depletionResult.detail}</span>
-              </div>
-              <p className="mt-1 text-xs">
-                إجمالي تكلفة المواد المسحوبة من المخزن: <strong>{moneyEGP(depletionResult.total_depleted_cost)}</strong>
-              </p>
-            </div>
+            <p className="text-muted-foreground">
+              تكلفة المكونات <strong className="text-foreground">{money(needed.total_depleted_cost)}</strong>. هذا حساب فقط، ولا يُخصم شيء من المخزون.
+            </p>
 
             <div className="rounded-xl border border-border/80 overflow-hidden">
               <table className="w-full text-right text-xs">
                 <thead className="bg-muted/60 border-b border-border/60 text-muted-foreground font-semibold">
                   <tr>
                     <th className="p-2.5">المكون الأولي</th>
-                    <th className="p-2.5">الكمية المخصومة</th>
-                    <th className="p-2.5">التكلفة المحسوبة</th>
+                    <th className="p-2.5">الكمية المطلوبة</th>
+                    <th className="p-2.5">التكلفة</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50">
-                  {depletionResult.depleted_ingredients?.map((item: any, i: number) => (
+                  {needed.depleted_ingredients.map((item, i) => (
                     <tr key={i}>
                       <td className="p-2.5 font-semibold text-foreground">{item.raw_item_name}</td>
                       <td className="p-2.5 num font-bold text-primary">
                         {item.total_qty_depleted} {item.unit}
                       </td>
                       <td className="p-2.5 num font-bold text-amber-600 dark:text-amber-400">
-                        {moneyEGP(item.total_cost)}
+                        {money(item.total_cost)}
                       </td>
                     </tr>
                   ))}
@@ -771,116 +724,7 @@ export default function RestaurantTablesPage() {
         )}
       </Modal>
 
-      {/* Record Waste Modal */}
-      <Modal
-        open={isRecordingWaste}
-        onClose={() => setIsRecordingWaste(false)}
-        title="تسجيل هادر أو تالف جديد"
-      >
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            sound.click();
-            try {
-              await api.post("/modules/restaurant/waste", wasteForm);
-              sound.success();
-              toast("success", `تم تسجيل هادر ${wasteForm.item_name} بنجاح`);
-              await queryClient.invalidateQueries({ queryKey: ["restaurant-waste"] });
-              setIsRecordingWaste(false);
-              setWasteForm({ item_name: "", qty: 1, unit: "كجم", estimated_cost: 0, reason: "prep_waste", notes: "" });
-            } catch (err: any) {
-              toast("error", err.message || "فشل تسجيل الهادر");
-            }
-          }}
-          className="flex flex-col gap-3 text-xs"
-        >
-          <div>
-            <label className="font-semibold text-foreground">اسم الصنف أو المادة الأولية *</label>
-            <input
-              required
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
-              placeholder="مثال: صدور دجاج متبلة، طماطم فريش..."
-              value={wasteForm.item_name}
-              onChange={(e) => setWasteForm({ ...wasteForm, item_name: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-foreground">الكمية التالفة *</label>
-              <input
-                type="number"
-                step="any"
-                required
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-xs num"
-                value={wasteForm.qty}
-                onChange={(e) => setWasteForm({ ...wasteForm, qty: parseFloat(e.target.value) || 0 })}
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-foreground">الوحدة *</label>
-              <select
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
-                value={wasteForm.unit}
-                onChange={(e) => setWasteForm({ ...wasteForm, unit: e.target.value })}
-              >
-                <option value="كجم">كجم</option>
-                <option value="قطعة">قطعة</option>
-                <option value="لتر">لتر</option>
-                <option value="عبوة">عبوة</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="font-semibold text-foreground">التكلفة التقديرية (ج.م) *</label>
-              <input
-                type="number"
-                step="any"
-                required
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-xs num"
-                value={wasteForm.estimated_cost}
-                onChange={(e) => setWasteForm({ ...wasteForm, estimated_cost: parseFloat(e.target.value) || 0 })}
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-foreground">سبب التلف *</label>
-              <select
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
-                value={wasteForm.reason}
-                onChange={(e) => setWasteForm({ ...wasteForm, reason: e.target.value })}
-              >
-                <option value="prep_waste">هادر تحضير وتشغيل</option>
-                <option value="expired">انتهاء صلاحية</option>
-                <option value="spoiled">تلف وسوء تخزين</option>
-                <option value="customer_return">مرتجع من العميل</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="font-semibold text-foreground">ملاحظات توضيحية</label>
-            <input
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
-              placeholder="سبب التلف أو الملاحظة الفنية للشيف..."
-              value={wasteForm.notes}
-              onChange={(e) => setWasteForm({ ...wasteForm, notes: e.target.value })}
-            />
-          </div>
-
-          <div className="mt-2 flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setIsRecordingWaste(false)}>
-              إلغاء
-            </Button>
-            <Button type="submit" size="sm" className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
-              تأكيد تسجيل الهادر
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <WasteDialog open={isRecordingWaste} onClose={() => setIsRecordingWaste(false)} />
 
       {/* Table Detail / Order Modal */}
       <Modal
@@ -894,7 +738,7 @@ export default function RestaurantTablesPage() {
               <div className="rounded-lg bg-muted p-2.5">
                 <span className="text-muted-foreground">الحالة الحالية: </span>
                 <strong className={`font-bold ${selectedTable.status === "occupied" ? "text-amber-600" : "text-emerald-600"}`}>
-                  {selectedTable.status === "occupied" ? "مشغولة حالياً" : "فارغة ومتاحة"}
+                  {selectedTable.status === "occupied" ? "مشغولة حالياً" : selectedTable.status === "reserved" ? "محجوزة" : "فارغة ومتاحة"}
                 </strong>
               </div>
               <div className="rounded-lg bg-muted p-2.5">
@@ -908,17 +752,18 @@ export default function RestaurantTablesPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">إجمالي حساب الطاولة:</span>
                   <strong className="num text-xl font-black text-amber-600 dark:text-amber-400">
-                    {moneyEGP(selectedTable.order_total)}
+                    {money(selectedTable.order_total)}
                   </strong>
                 </div>
                 <div className="flex items-center justify-between text-muted-foreground text-[11px] pt-1 border-t border-border/40">
-                  <span>الضيوف الجالسين: <strong className="text-foreground">{selectedTable.guests} أفراد</strong></span>
-                  <span>وقت الجلوس: <strong className="text-foreground">{selectedTable.opened_at || "الآن"}</strong></span>
+                  <span>الضيوف الجالسين: <strong className="text-foreground">{selectedTable.guests || "—"}</strong></span>
+                  <span>وقت الجلوس: <strong className="text-foreground">{selectedTable.opened_at || "—"}</strong></span>
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs text-muted-foreground">
-                الطاولة فارغة ونظيفة، جاهزة لاستقبال زبائن جدد أو تسكين حجز مسبق.
+              <div>
+                <label htmlFor="table-guests" className="mb-1 block text-xs font-semibold text-foreground">عدد الضيوف *</label>
+                <Input id="table-guests" type="number" min={1} step={1} className="num" value={guests} onChange={(e) => setGuests(e.target.value)} />
               </div>
             )}
 
@@ -929,22 +774,15 @@ export default function RestaurantTablesPage() {
                     <Button
                       type="button"
                       variant="outline"
+                      disabled={selectedTable.order_total <= 0}
                       className="flex-1 h-9 text-xs font-semibold gap-1.5"
                       onClick={() => {
                         sound.click();
-                        setGuestCheckData({
-                          tableNumber: selectedTable.number,
-                          section: selectedTable.section,
-                          serverName: "محمد الشافعي (كابتن صالة)",
-                          guests: selectedTable.guests || 2,
-                          openedAt: selectedTable.opened_at || undefined,
-                          subtotal: selectedTable.order_total || 240.0,
-                          serviceChargePercent: 12,
-                        });
+                        setCheckTable(selectedTable);
                       }}
                     >
                       <Printer className="size-3.5 text-amber-500" />
-                      طباعة بون الحساب (Guest Check)
+                      طباعة بون الحساب
                     </Button>
 
                     <Button
@@ -986,7 +824,7 @@ export default function RestaurantTablesPage() {
                 <div className="flex gap-2">
                   <Button
                     type="button"
-                    disabled={isUpdatingTable}
+                    disabled={isUpdatingTable || !(Number.isInteger(Number(guests)) && Number(guests) >= 1)}
                     className="flex-1 h-9 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
                     onClick={async () => {
                       setIsUpdatingTable(true);
@@ -995,9 +833,8 @@ export default function RestaurantTablesPage() {
                         const timeStr = formatTime(new Date()).replace(/[\u2066-\u2069]/g, ""); // stored: only its words
                         await api.post(`/modules/restaurant/tables/${selectedTable.id}/status`, {
                           status: "occupied",
-                          guests: selectedTable.capacity,
+                          guests: Number(guests),
                           opened_at: timeStr,
-                          order_total: 180.0,
                         });
                         sound.success();
                         toast("success", `تم تسكين الضيوف وفتح طاولة ${selectedTable.number} بنجاح`);
@@ -1027,12 +864,7 @@ export default function RestaurantTablesPage() {
         )}
       </Modal>
 
-      {/* Guest Check Print Modal */}
-      <RestaurantGuestCheckModal
-        open={!!guestCheckData}
-        onClose={() => setGuestCheckData(null)}
-        data={guestCheckData}
-      />
+      <GuestCheckModal tableId={checkTable?.id ?? null} onClose={() => setCheckTable(null)} />
     </div>
   );
 }
