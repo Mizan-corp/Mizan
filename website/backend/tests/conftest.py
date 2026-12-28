@@ -51,3 +51,15 @@ def _no_arrival_notices(request):
     from unittest.mock import AsyncMock, patch
     with patch("app.platform.site.arrivals.tell", new=AsyncMock()):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _no_customer_messages(request):
+    """An order also queues what the shop tells the customer (platform/messaging). Left out in the same way:
+    `drives_messages = True` for a class that drives it (test_public_orders_rls_pg.py)."""
+    if getattr(request.cls, "drives_messages", False):
+        yield
+        return
+    from unittest.mock import AsyncMock, patch
+    with patch("app.platform.messaging.queue.offer", new=AsyncMock()):
+        yield

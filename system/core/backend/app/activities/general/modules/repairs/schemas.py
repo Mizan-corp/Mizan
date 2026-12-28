@@ -5,7 +5,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.platform.messaging.consent import ConsentOut
 
 
 class TicketIn(BaseModel):
@@ -126,22 +125,6 @@ class HistoryOut(BaseModel):
     since: str | None
     older: bool
     time_zone: str
-
-
-class MessageOut(BaseModel):
-    id: str  # price, received, update, ready, delivered or general (messages.py)
-    text: str
-    text_en: str
-
-
-class MessagesOut(BaseModel):
-    """The messages ready to send about a ticket. `whatsapp`: the digits of the customer's number for
-    wa.me, or null when it can't be one; `lang`: the language the customer's name is written in."""
-    whatsapp: str | None
-    lang: Literal["ar", "en"]
-    suggested: str
-    items: list[MessageOut]
-    consent: ConsentOut | None  # what they answered to being messaged; null: nobody asked
 
 
 class ReceiptSettings(BaseModel):

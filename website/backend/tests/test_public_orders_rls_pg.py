@@ -53,6 +53,8 @@ def post(fields: dict, ip: str, cookies: dict | None = None):
 
 @unittest.skipUnless(DB_URL, 'needs a migrated Postgres (DATABASE_URL or MIZAN_SIMPLE_DB)')
 class TwoShopsOrdersTests(unittest.IsolatedAsyncioTestCase):
+    drives_messages = True
+
     async def asyncSetUp(self):
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -202,6 +204,28 @@ class TwoShopsOrdersTests(unittest.IsolatedAsyncioTestCase):
 
         with (patch.object(consent, 'record', side_effect=RuntimeError(f'no room for {self.e164}')),
               self.assertLogs('mizan.site.checkout', 'ERROR') as log):
+            _, code, _ = await self.order(b, updates='yes')
+        self.assertTrue(await self.rows('SELECT 1 FROM storefront_orders WHERE tenant_id = :t AND order_number = :n', t=b.tid, n=code))
+        self.assertNotIn(self.phone[1:], ' '.join(log.output))
+
+    async def test_a_new_order_waits_to_be_answered_unless_the_customer_said_no(self):
+        """The queue holds «وصلنا الطلب» for the shop, and an order never depends on it."""
+        from app.platform.messaging import queue
+
+        a, b = self.shops
+
+        async def waiting(shop):
+            return [(r.message, r.status, r.order_number) for r in await self.rows(
+                'SELECT m.message, m.status, o.order_number FROM customer_messages m JOIN storefront_orders o ON o.id = m.record_id'
+                ' WHERE m.tenant_id = :t', t=shop.tid)]
+
+        _, first, _ = await self.order(a)
+        self.assertEqual((await waiting(a), await waiting(b)), ([('order.received', 'waiting', first)], []))
+        await self.order(a, updates='no')
+        self.assertEqual(len(await waiting(a)), 1)
+
+        with (patch.object(queue, '_offer', side_effect=RuntimeError(f'no room for {self.e164}')),
+              self.assertLogs('mizan.messaging', 'WARNING') as log):
             _, code, _ = await self.order(b, updates='yes')
         self.assertTrue(await self.rows('SELECT 1 FROM storefront_orders WHERE tenant_id = :t AND order_number = :n', t=b.tid, n=code))
         self.assertNotIn(self.phone[1:], ' '.join(log.output))

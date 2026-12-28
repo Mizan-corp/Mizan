@@ -4,9 +4,9 @@ import {useUILang} from '../studio/uiStrings';
 import Shell from './Shell';
 import {t,tf} from './simpleStrings';
 import {needsWarehouse,orderErrorText,warehouseFix,type StockWarehouseChoice,type WarehouseFix} from './orderWarehouse';
-import {deliveryText,ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,belowZeroLine,canCancel,countsOf,coverText,defaultReply,linesText,money,newLines,newTotal,nextAction,
- replyIds,replyLang,replyText,sinceText,statusText,statusTone,waLink,waitingLine,waitingLines,whenText,
- type Lang,type ReplyId,type SectionName,type ShopName,type Suggestion,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
+import {deliveryText,ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,belowZeroLine,canCancel,countsOf,coverText,linesText,money,newLines,newTotal,nextAction,
+ repliesTo,replyLang,sinceText,statusText,statusTone,waLink,waitingLine,waitingLines,whenText,
+ type Lang,type SectionName,type ShopName,type Suggestion,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
 import './today.css';
 
 const WA=<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.1-1.2-.2-.2-.4-.3Z"/></svg>;
@@ -46,10 +46,14 @@ export function TodayCard({counts,onOpen}:{counts:TodayData|null;onOpen:()=>void
 }
 
 /** Pick a ready reply, in the customer's language, then open WhatsApp with it written. */
-function ReplySheet({item,shop,arabic,onClose}:{item:TodayItem;shop:ShopName;arabic:boolean;onClose:()=>void}){
+function ReplySheet({item,shop,arabic,client,onClose}:{item:TodayItem;shop:ShopName;arabic:boolean;client:TodayClient;onClose:()=>void}){
  const [lang,setLang]=useState<Lang>(()=>replyLang(item,arabic));
- const [reply,setReply]=useState<ReplyId>(()=>defaultReply(item));
- const href=waLink(item,shop,lang,reply);
+ const {first,items}=repliesTo(item,shop);
+ const [reply,setReply]=useState(first);
+ const chosen=items.find(r=>r.id===reply)??items[0];
+ const text=chosen?lang==='ar'?chosen.text:chosen.text_en:'';
+ const href=waLink(item.wa,text);
+ function opened(){if(item.kind==='order'&&chosen)void client.messageOpened(item.id,chosen.id,lang).catch(()=>{});setTimeout(onClose,0)}
  useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};document.addEventListener('keydown',esc);return()=>document.removeEventListener('keydown',esc)},[onClose]);
  return <div className="sm-sheet-wrap" role="presentation" onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
   <div className="sm-sheet td-reply" role="dialog" aria-modal="true" aria-labelledby="td-reply-title">
@@ -63,12 +67,13 @@ function ReplySheet({item,shop,arabic,onClose}:{item:TodayItem;shop:ShopName;ara
     {item.lang&&<small>{item.lang==='en'?t('العميل كتب بالإنجليزي'):t('العميل كتب بالعربي')}</small>}
    </div>
    <div className="sm-opts sm-opts-tight" role="radiogroup" aria-label={t('رد جاهز')}>
-    {replyIds(item).map(id=><button key={id} type="button" role="radio" aria-checked={reply===id} className={'sm-opt'+(reply===id?' on':'')} onClick={()=>setReply(id)}>
-     <i className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{t(REPLY_LABEL[id])}</b></span></button>)}
+    {items.map(({id,label})=><button key={id} type="button" role="radio" aria-checked={reply===id} className={'sm-opt'+(reply===id?' on':'')} onClick={()=>setReply(id)}>
+     <i className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{label}</b></span></button>)}
    </div>
-   <p className="td-reply-text" dir={lang==='ar'?'rtl':'ltr'} lang={lang} aria-label={t('الرسالة')}>{replyText(item,reply,lang,shop)}</p>
+   <p className="td-reply-text" dir={lang==='ar'?'rtl':'ltr'} lang={lang} aria-label={t('الرسالة')}>{text}</p>
+   {item.kind==='order'&&item.messages.consent?.agreed===false&&<small className="sm-hint">{t('مش عايز رسايل على واتساب.')}</small>}
    <small className="sm-hint">{t('تقدر تعدّلها في واتساب قبل ما تبعت.')}</small>
-   {href&&<a className="mz-btn td-wa big sm-wide" href={href} target="_blank" rel="noopener" onClick={()=>setTimeout(onClose,0)}>{WA}<span>{t('افتح واتساب')}</span></a>}
+   {href&&<a className="mz-btn td-wa big sm-wide" href={href} target="_blank" rel="noopener" onClick={opened}>{WA}<span>{t('افتح واتساب')}</span></a>}
   </div>
  </div>;
 }
@@ -95,11 +100,12 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
  const [below,setBelow]=useState('');
  const step=nextAction(item);
  async function move(to:string,done:string,note=''){
-  if(item.kind==='order')setBelow(belowZeroLine((await client.orderStatus(item.id,to,note||undefined)).below_zero));
+  const out=item.kind==='order'?await client.orderStatus(item.id,to,note||undefined):null;
+  if(out)setBelow(belowZeroLine(out.below_zero));
   else if(item.kind==='request')await client.requestStatus(item.id,'contacted');
   else if(item.kind==='message')await client.messageRead(item.id);
   setFix(null);setAsking(false);setWhy('');
-  onChange(afterStep(item,to,note),done);
+  onChange(afterStep(item,to,note,out?.messages),done);
  }
  async function run(to:string,done:string,note=''){
   if(busy)return;
@@ -163,7 +169,7 @@ function Item({item,now,shop,arabic,client,onChange}:{item:TodayItem;now:Date;sh
   {fix&&<WarehouseStep fix={fix.fix} busy={busy} onChoose={c=>void choose(c)}/>}
   {below&&<p className="sm-err td-below" role="status" dir="auto">{below}</p>}
   {error&&<p className="sm-err" role="alert">{error}</p>}
-  {replying&&<ReplySheet item={item} shop={shop} arabic={arabic} onClose={()=>setReplying(false)}/>}
+  {replying&&<ReplySheet item={item} shop={shop} arabic={arabic} client={client} onClose={()=>setReplying(false)}/>}
  </li>;
 }
 

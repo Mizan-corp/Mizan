@@ -2,6 +2,7 @@
 // siteJsonRequest is the module's shared fetch helper: siteCustomers.ts uses it too.
 // Site-origin orders are managed here while the records stay in the storefront
 // module's tables; the suspended public commerce routes are untouched.
+import type { OpenedMessage, ReadyMessages } from "@app/components/CustomerMessages";
 import type { Consent } from "@app/components/MessageConsent";
 import type { Stage, StageEvent, StageHistory, StageMove } from "@app/framework/stages";
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
@@ -24,11 +25,8 @@ export type SiteOrder = {
   customer_name: string;
   customer_phone: string;
   customer_email: string | null;
-  /** For the ready WhatsApp message: the number wa.me takes, and the language the customer wrote in. */
-  wa?: string | null;
-  lang?: "ar" | "en" | null;
-  /** What they answered to being messaged about their orders; null when nobody asked. */
-  consent?: Consent | null;
+  /** What the shop can tell them now, and what they answered to being messaged. */
+  messages?: ReadyMessages;
   delivery_type: string;
   delivery_address: string | null;
   /** The delivery zone chosen at checkout, as it was named then (ADR-020 P2-D4). */
@@ -61,11 +59,9 @@ export type SiteOrdersList = {
   page_size: number;
   statuses: string[];
   stages?: OrderStage[];
-  /** The shop's name, as its messages to customers give it in each language. */
-  shop?: { ar: string; en: string };
 };
 
-export type StatusResult = { ok: boolean; status: string; payment_status: string; moves?: OrderMove[] };
+export type StatusResult = { ok: boolean; status: string; payment_status: string; moves?: OrderMove[]; messages?: ReadyMessages };
 
 export async function siteJsonRequest<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
   const headers = siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === "undefined" ? "" : document.cookie);
@@ -95,6 +91,9 @@ export function createSiteOrdersClient({ baseUrl }: { baseUrl: string }) {
       siteJsonRequest<StatusResult>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status, ...notes }),
     history: (orderId: string) => siteJsonRequest<StageHistory>(baseUrl, "GET", `/site/orders/${orderId}/history`),
     setConsent: (orderId: string, agreed: boolean) => siteJsonRequest<Consent>(baseUrl, "PUT", `/site/orders/${orderId}/consent`, { agreed }),
+    messageOpened: (orderId: string, message: string, lang: OpenedMessage["lang"]) =>
+      siteJsonRequest<{ ok: boolean }>(baseUrl, "POST", "/customer-messages/opened",
+        { record: "website_order", record_id: orderId, message, lang } satisfies OpenedMessage),
     ...stockWarehouseCalls(<T>(method: string, path: string, body?: unknown) => siteJsonRequest<T>(baseUrl, method, path, body)),
   };
 }

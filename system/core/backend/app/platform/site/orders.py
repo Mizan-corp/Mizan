@@ -29,17 +29,15 @@ from app.activities.general.modules.storefront.service import (
     apply_order_stock_effect,
     order_stock_change,
 )
-from app.core.language import customer_lang
 from app.db.base import get_db
 from app.dependencies import require_perm, verify_warehouse_access
 from app.framework import stages as S
 from app.platform.auth.models.user import User
-from app.platform.messaging import consent
+from app.platform.messaging import consent, queue
 from app.platform.settings import countries
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
-from app.platform.settings.countries.phone import wa_digits
-from app.platform.settings.shop_name import shop_of
+from app.platform.site.order_messages import RECORD, messages_of
 from app.platform.site.order_names import english_today, line_arabic, line_english, zone_english
 
 orders_router = APIRouter(prefix="/site/orders", tags=["Site orders"])
@@ -47,9 +45,6 @@ orders_router = APIRouter(prefix="/site/orders", tags=["Site orders"])
 # The shop's first warehouse when it has none: the one tap on the first confirm makes it.
 FIRST_WAREHOUSE_NAME = "المحل"
 FIRST_WAREHOUSE_CODE = "SHOP"
-
-
-RECORD = "website_order"
 
 
 class OrderStatusIn(BaseModel):
@@ -128,25 +123,15 @@ def _tenant_id(user: User) -> uuid.UUID:
     return tid
 
 
-def _wa(phone: str | None, country: str | None) -> str | None:
-    """The number wa.me takes, or None when it can't be a whole one."""
-    digits = wa_digits(phone, country)
-    return digits if digits and 8 <= len(digits) <= 15 else None
-
-
-def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}, {}), country: str | None = None,
-           consents: dict | None = None) -> dict:
+def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}, {}), messages: dict | None = None) -> dict:
     return {
         "id": str(o.id),
         "order_number": o.order_number,
         "customer_name": o.customer_name,
         "customer_phone": o.customer_phone,
-        # For the ready WhatsApp message: the number wa.me takes, and the language they wrote in.
-        "wa": _wa(o.customer_phone, country),
-        "lang": customer_lang(o.customer_name, o.delivery_address, o.notes),
         "customer_email": o.customer_email,
-        # What they answered to being messaged (platform/messaging); null: nobody asked.
-        "consent": (consents or {}).get(o.customer_phone),
+        # What the shop can tell them now, and whether they agreed to it (platform/messaging).
+        "messages": messages,
         "delivery_type": o.delivery_type,
         "delivery_address": o.delivery_address,
         # The delivery zone chosen at checkout and its name then (ADR-020 P2-D4).
@@ -207,11 +192,8 @@ async def list_orders(
     stmt = stmt.order_by(StorefrontOrder.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     orders = (await db.execute(stmt)).scalars().all()
     english = await english_today(db, orders)
-    country = await countries.workspace_country(db)
-    consents = await consent.of(db, [o.customer_phone for o in orders])
-    return {"items": [_order(o, stages, english, country, consents) for o in orders], "page": page, "page_size": page_size,
-            # The shop as its ready WhatsApp messages name it, in each language.
-            "shop": {lang: (await shop_of(db, lang))["name"] for lang in ("ar", "en")},
+    messages = await messages_of(db, orders, stages)
+    return {"items": [_order(o, stages, english, messages[o.id]) for o in orders], "page": page, "page_size": page_size,
             "statuses": [st["id"] for st in stages if not st["hidden"]],
             "stages": [S.stage_out(st) for st in stages]}
 
@@ -271,12 +253,13 @@ async def update_order_status(
         await notify("site_order.completed", db, order=order, user_id=getattr(user, "id", None), warehouse_id=warehouse_id)
     elif was_done and stage["kind"] != "done":
         await notify("site_order.reopened", db, order=order, user_id=getattr(user, "id", None))
+    await queue.offer(db, RECORD, order)
     await db.commit()
     if stage["kind"] == "done" and not was_done:
         from app.platform.billing.services.invoice_notice import after_sale
         await after_sale(db, _tenant_id(user))
     return {"ok": True, "status": order.status, "payment_status": order.payment_status, "below_zero": below_zero,
-            "moves": S.moves_from(stages, order.status)}
+            "moves": S.moves_from(stages, order.status), "messages": (await messages_of(db, [order], stages))[order.id]}
 
 
 @orders_router.put("/{order_id}/consent", response_model=consent.ConsentOut)

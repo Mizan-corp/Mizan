@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { Button, ErrorBox, Modal, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import CustomerMessages, { type MessageLang } from "@app/components/CustomerMessages";
-import { addErpStrings, useErpText } from "@app/lib/erpStrings";
+import { addErpStrings, erpText, useErpText } from "@app/lib/erpStrings";
 import { syncUILang } from "@app/platform/site/studio/uiStrings";
 import type { SaleRow } from "../api";
 
@@ -43,7 +43,7 @@ export function InvoiceMessageDialog({ sale, onClose, onPdf }: { sale: Sale | nu
     <Modal open={!!sale} onClose={onClose} title={tf("ابعت {n} واتساب", { n: sale?.invoice_number ?? "" })}>
       {query.isError ? <ErrorBox message={(query.error as Error).message} onRetry={() => void query.refetch()} /> : !m || !sale ? <Spinner /> : (
         <div className="flex flex-col gap-3 text-sm">
-          <CustomerMessages messages={{ ...m, items: m.items.map((i) => ({ ...i, label: t(LABELS[i.id]) })) }} lang={lang ?? m.lang} onLang={setLang}
+          <CustomerMessages messages={{ ...m, items: m.items.map((i) => ({ ...i, name: LABELS[i.id], name_en: erpText("en", LABELS[i.id]) })) }} lang={lang ?? m.lang} onLang={setLang}
             langLabel={t("لغة الرسالة")} noNumber={t("العميل مالوش رقم واتساب كامل هنا. اختار المحادثة بنفسك في واتساب.")} anyChat>
             <Button variant="outline" onClick={() => onPdf(sale)}><Download className="size-4" /> {t("نزّل ملف PDF")}</Button>
           </CustomerMessages>

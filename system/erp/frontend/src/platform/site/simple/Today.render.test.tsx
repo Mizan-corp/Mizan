@@ -8,7 +8,7 @@ import {rememberSimpleLang} from './simpleStrings';
 import type {SimpleState} from './simpleApi';
 import type {CheckItem,PublishState} from './publishModel';
 import type {Today} from './todayModel';
-import {message,order,request,tracking} from './todayFixture';
+import {confirmedMessages,message,order,request,tracking} from './todayFixture';
 
 // Typed mocks of GET /site/simple/today and the existing ERP endpoints its steps call: the same
 // shapes test_simple_today_pg.py pins on the server.
@@ -38,7 +38,8 @@ beforeEach(()=>{
   'GET /site/simple/publish':()=>({json:published}),
   'GET /site/simple/today':(_b,q)=>({json:q.includes('items=false')?{...full,items:null}:full}),
   'POST /site/simple/today/seen':()=>({json:{since:NOW}}),
-  'POST /site/orders/o1/status':b=>({json:{ok:true,status:(b as {status:string}).status,payment_status:'unpaid'}}),
+  'POST /site/orders/o1/status':b=>({json:{ok:true,status:(b as {status:string}).status,payment_status:'unpaid',messages:{...confirmedMessages,consent:{agreed:false,source:'team',by:'منى',at:NOW}}}}),
+  'POST /customer-messages/opened':()=>({json:{ok:true}}),
   'PATCH /helpdesk/enquiries/r1/status':()=>({json:{status:'contacted'}}),
   'POST /site/forms/submissions/m1/read':()=>({json:{read_at:NOW}}),
  };
@@ -97,15 +98,17 @@ describe('«اللي وصلك من موقعك»',()=>{
   expect(within(sheet).getByRole('radio',{name:'وصلنا الطلب'}).getAttribute('aria-checked')).toBe('true');
   let wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
   expect(wa.target).toBe('_blank');
-  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=أهلاً منى علي، معاك وريا. طلبك وصلنا، ورقمه ORD-202612-4919، والمطلوب عند الاستلام 1,855 ج.م. هنراجعه ونأكّده معاك قريب.');
-  fireEvent.click(within(sheet).getByRole('radio',{name:'خرج للتوصيل'}));
-  wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
-  expect(decodeURIComponent(wa.href)).toContain('طلبك رقم ORD-202612-4919 خرج للتوصيل وهيوصلك قريب. المطلوب عند الاستلام 1,855 ج.م.');
+  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=أهلاً منى علي، معاك وريا. طلبك وصلنا، ورقمه ORD-202612-4919.');
+  // Only what is true of the order now: it isn't confirmed or on its way.
+  expect(within(sheet).getAllByRole('radio').map(r=>r.textContent)).toEqual(['وصلنا الطلب','تواصل عادي']);
+  fireEvent.click(within(sheet).getByRole('radio',{name:'تواصل عادي'}));
   fireEvent.click(within(sheet).getByRole('button',{name:'English'}));
   wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
-  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon. Amount due on delivery: 1,855 EGP.');
-  fireEvent.click(within(sheet).getByRole('button',{name:'اقفل'}));
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=Hello منى علي, this is Wirya. About your order ORD-202612-4919 from our website.');
+  // Opening the chat tells the server which message went out, so it no longer waits.
+  fireEvent.click(wa);
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.find(c=>c.path==='/customer-messages/opened')?.body).toEqual({record:'website_order',record_id:'o1',message:'order.about',lang:'en'});
   expect((within(o).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/website/orders');
   expect((within(rows[2]).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/helpdesk');
 
@@ -125,6 +128,12 @@ describe('«اللي وصلك من موقعك»',()=>{
   expect(within(o).queryByText('جديد')).toBeNull();
   fireEvent.click(within(o).getByRole('button',{name:'ابدأ التحضير'}));
   await waitFor(()=>expect(within(o).getByRole('button',{name:'خرج للتوصيل'})).toBeTruthy());
+  // The step brought the messages that fit it, and the customer has since asked for none.
+  fireEvent.click(within(o).getByRole('button',{name:'كلّم العميل على واتساب'}));
+  const after=await screen.findByRole('dialog',{name:'ابعت للعميل على واتساب'});
+  expect(within(after).getByRole('radio',{name:'اتأكد الطلب'}).getAttribute('aria-checked')).toBe('true');
+  expect(within(after).getByText('مش عايز رسايل على واتساب.')).toBeTruthy();
+  fireEvent.click(within(after).getByRole('button',{name:'اقفل'}));
 
   fireEvent.click(within(rows[2]).getByRole('button',{name:'اتكلمت معاه'}));
   await waitFor(()=>expect(within(rows[2]).getByText('اتكلمنا معاه')).toBeTruthy());

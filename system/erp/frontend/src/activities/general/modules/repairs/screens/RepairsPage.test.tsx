@@ -374,8 +374,8 @@ describe("RepairsPage", () => {
   });
 
   const MESSAGES = {
-    whatsapp: "201001234567", lang: "ar", suggested: "received",
-    items: [{ id: "received", text: "استلمنا جهازك", text_en: "We received your device" }, { id: "general", text: "بخصوص جهازك", text_en: "About your device" }],
+    whatsapp: "201001234567", lang: "ar", suggested: "repair.received", consent: null,
+    items: [{ id: "repair.received", name: "استلمنا الجهاز", name_en: "We received it", text: "استلمنا جهازك", text_en: "We received your device" }, { id: "repair.general", name: "رسالة عامة", name_en: "General message", text: "بخصوص جهازك", text_en: "About your device" }],
   };
 
   it("offers the message and the receipt as soon as a ticket is booked", async () => {

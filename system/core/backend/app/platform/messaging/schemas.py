@@ -1,0 +1,52 @@
+"""Messaging: what the API takes and answers."""
+from __future__ import annotations
+
+import uuid
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.platform.messaging.consent import ConsentOut
+
+
+class MessageText(BaseModel):
+    id: str  # framework/messages.py: Message.id
+    name: str
+    name_en: str
+    text: str
+    text_en: str
+
+
+class ReadyMessages(BaseModel):
+    """The messages ready to send about a record. `whatsapp`: the digits of the customer's number for
+    wa.me, or null when it can't be one; `lang`: the language they wrote in, null when they wrote no
+    letters; `consent`: what they answered to being messaged, null when nobody asked."""
+    whatsapp: str | None
+    lang: Literal["ar", "en"] | None
+    suggested: str | None
+    items: list[MessageText]
+    consent: ConsentOut | None
+
+
+class OpenedIn(BaseModel):
+    """The message someone opened in WhatsApp, and in which language."""
+    record: str = Field(max_length=32)
+    record_id: uuid.UUID
+    message: str = Field(max_length=64)
+    lang: Literal["ar", "en"]
+
+
+class SwitchOut(BaseModel):
+    id: str
+    record: str
+    name: str
+    name_en: str
+    on: bool
+
+
+class SwitchesOut(BaseModel):
+    items: list[SwitchOut]
+
+
+class SwitchIn(BaseModel):
+    on: bool

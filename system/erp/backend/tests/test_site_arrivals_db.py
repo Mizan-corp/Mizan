@@ -56,5 +56,6 @@ async def test_an_order_carries_what_its_ready_message_needs():
     await _order(env, "mouse")
     async with _client() as c:
         out = (await c.get("/site/orders", headers=_auth(env["clerk"], env["tenant_id"]))).json()
-    assert (out["items"][0]["wa"], out["items"][0]["lang"]) == ("201012345678", "ar")
-    assert out["shop"]["ar"] == out["shop"]["en"] and out["shop"]["ar"].startswith("Shop ")
+    said = out["items"][0]["messages"]
+    assert (said["whatsapp"], said["lang"], said["suggested"]) == ("201012345678", "ar", "order.received")
+    assert "معاك Shop " in said["items"][0]["text"] and "this is Shop " in said["items"][0]["text_en"]

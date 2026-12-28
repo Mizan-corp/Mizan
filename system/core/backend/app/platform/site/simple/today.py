@@ -39,6 +39,7 @@ from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
 from app.platform.site.arrivals import waiting_messages, waiting_orders, waiting_requests
+from app.platform.site.order_messages import messages_of
 from app.platform.site.order_names import english_today, line_arabic, line_english, zone_english
 
 from .kit import whatsapp_digits
@@ -174,7 +175,7 @@ async def _stage_notes(db: AsyncSession, orders) -> dict[uuid.UUID, str]:
 
 
 def _order(o, since, stages: list[dict], names: dict[str, dict], stage_note: str | None = None,
-           english=({}, {}, {})) -> dict:
+           english=({}, {}, {}), messages: dict | None = None) -> dict:
     from app.framework.stages import CLOSED
 
     # Both names of each line and of the zone (E1-06); the screen shows its language's.
@@ -196,6 +197,7 @@ def _order(o, since, stages: list[dict], names: dict[str, dict], stage_note: str
         "zone": getattr(o, "zone_name", None),
         "zone_en": zone_english(o, english[1]),
         "name": o.customer_name or "", "phone": o.customer_phone or "", "wa": wa_digits(o.customer_phone),
+        "messages": messages,
         # The customer's own note from the checkout, and the team's note on the latest move.
         "address": o.delivery_address, "note": o.notes, "stage_note": stage_note, "lines": lines,
         "delivery": o.delivery_type or "delivery",
@@ -274,7 +276,8 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
             names = stage_names(stages)
             moved = await _stage_notes(db, rows)
             english = await english_today(db, rows)
-            items += [_order(o, since, stages, names, moved.get(o.id), english) for o in rows]
+            ready = await messages_of(db, rows, stages)
+            items += [_order(o, since, stages, names, moved.get(o.id), english, ready[o.id]) for o in rows]
     else:
         sections["orders"] = {"allowed": False}
 

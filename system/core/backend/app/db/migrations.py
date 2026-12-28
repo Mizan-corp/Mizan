@@ -6621,3 +6621,48 @@ MIGRATIONS.append(("v184_message_consents", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
         WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+# The queue of messages to customers about their orders and devices (app/platform/messaging): one row
+# per message, with no name, number or text in it. `once` keeps a message from being queued twice.
+MIGRATIONS.append(("v188_customer_messages", """
+    SET LOCAL lock_timeout = '3s';
+    CREATE TABLE IF NOT EXISTS customer_messages (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        record varchar(32) NOT NULL,
+        record_id uuid NOT NULL,
+        message varchar(64) NOT NULL,
+        version smallint NOT NULL,
+        once varchar(160) NOT NULL,
+        provider varchar(16) NOT NULL,
+        status varchar(16) NOT NULL,
+        reason varchar(64),
+        lang varchar(2),
+        attempts smallint NOT NULL DEFAULT 0,
+        next_try_at timestamptz,
+        provider_ref varchar(128),
+        cost numeric(12, 6),
+        currency varchar(3),
+        user_id uuid,
+        user_name varchar(128),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        expires_at timestamptz NOT NULL,
+        sent_at timestamptz,
+        delivered_at timestamptz,
+        read_at timestamptz,
+        CONSTRAINT customer_messages_status_check
+            CHECK (status IN ('queued', 'waiting', 'sent', 'delivered', 'read', 'failed', 'skipped')),
+        CONSTRAINT customer_messages_cost_check CHECK ((cost IS NULL) = (currency IS NULL))
+    );
+    ALTER TABLE customer_messages ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_customer_messages_tenant_id ON customer_messages (tenant_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_messages_once ON customer_messages (tenant_id, once);
+    CREATE INDEX IF NOT EXISTS ix_customer_messages_open ON customer_messages (tenant_id, status, created_at);
+    CREATE INDEX IF NOT EXISTS ix_customer_messages_record ON customer_messages (tenant_id, record, record_id);
+    ALTER TABLE customer_messages ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE customer_messages FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON customer_messages;
+    CREATE POLICY tenant_isolation ON customer_messages
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

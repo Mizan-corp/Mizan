@@ -152,7 +152,7 @@ async def test_the_electronics_stages_follow_the_price(shops):  # noqa: F811
         assert (await c.post(f"{path}/stage", json={"stage": "repairing"}, headers=h["desk"])).status_code == 200
         more = (await _price(c, ticket, h["boss"], "2000")).json()["item"]
         assert (more["stage"], more["price"]["state"]) == ("repairing", "asked")
-        assert (await c.get(f"{path}/messages", headers=h["desk"])).json()["suggested"] == "price"
+        assert (await c.get(f"{path}/messages", headers=h["desk"])).json()["suggested"] == "repair.price"
         assert (await _answer(c, ticket, h["desk"], more["price"])).json()["item"]["stage"] == "repairing"
         # Without a price the stages move by hand, as before.
         plain = await _book(c, h["desk"])
@@ -166,7 +166,7 @@ async def test_the_message_asks_for_the_exact_price(shops):  # noqa: F811
         price = (await _price(c, ticket, h["boss"], "1850", note="تغيير الشاشة")).json()["item"]["price"]
         out = (await c.get(f"/repairs/tickets/{ticket['id']}/messages", headers=h["desk"])).json()
         ask = out["items"][0]
-        assert (out["suggested"], ask["id"]) == ("price", "price")
+        assert (out["suggested"], ask["id"]) == ("repair.price", "repair.price")
         code = ticket["tracking_code"]
         assert ask["text"] == f"أهلاً منى، معاك Repairs. تكلفة إصلاح جهازك لابتوب Dell (كود {code}): 1,850 ج.م. تغيير الشاشة. موافق نبدأ؟ رد علينا هنا."
         assert "costs 1,850 EGP. تغيير الشاشة. Shall we start? Reply here." in ask["text_en"]

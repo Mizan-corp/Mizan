@@ -1,0 +1,143 @@
+"""The queue: which message each order and device calls for now, and what became of it (README.md).
+
+A module calls `offer` after a record of its changes. The queue keeps no name, number or text: they
+are read from the record when the message is shown or sent, so what waits is always true of it.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.framework.messages import LANGS, Message, Messages, Ready, source_of, sources
+from app.platform.messaging import consent, providers
+from app.platform.messaging.models import OPEN, CustomerMessage
+from app.platform.settings import countries
+from app.platform.settings.branding import upsert_setting
+from app.platform.settings.models import StoreSetting
+from app.platform.tenancy.context import bound_tenant_id
+
+logger = logging.getLogger("mizan.messaging")
+
+SETTING_KEY = "messages.on"
+NEWER = "newer"  # skipped: the record moved on before anyone sent it
+
+
+# ── What to say ──────────────────────────────────────────────────────────────────────────────
+
+async def written(db: AsyncSession, source: Messages, ready: dict[uuid.UUID, Ready]) -> dict[uuid.UUID, dict]:
+    """The messages ready to send about each record, in both languages, as the screens show them."""
+    country = await countries.workspace_country(db)
+    answers = await consent.of(db, [r.phone for r in ready.values()])
+    out = {}
+    for record_id, r in ready.items():
+        number = consent.key(r.phone, country)
+        said = [m for m in (source.get(i) for i in r.says) if m is not None]
+        out[record_id] = {
+            "whatsapp": number[1:] if number else None, "lang": r.lang, "suggested": said[0].id if said else None,
+            "consent": answers.get(r.phone),
+            "items": [{"id": m.id, "name": m.name, "name_en": m.name_en, "text": m.text("ar", r.values),
+                       "text_en": m.text("en", r.values)} for m in said]}
+    return out
+
+
+# ── The shop's switches ──────────────────────────────────────────────────────────────────────
+
+async def _choices(db: AsyncSession) -> dict[str, bool]:
+    stored = await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == bound_tenant_id(), StoreSetting.key == SETTING_KEY))
+    return json.loads(stored) if stored else {}
+
+
+async def switches(db: AsyncSession) -> list[dict]:
+    """Every message that can be queued, and whether it is."""
+    chosen = await _choices(db)
+    return [{"id": m.id, "record": s.record, "name": m.name, "name_en": m.name_en, "on": chosen.get(m.id, m.on)}
+            for s in await sources(db) for m in s.messages if m.on is not None]
+
+
+async def switch(db: AsyncSession, message_id: str, on: bool) -> bool:
+    """Queue this message from now on, or don't. What already waits stays. False: no such message."""
+    if message_id not in {m["id"] for m in await switches(db)}:
+        return False
+    await upsert_setting(db, SETTING_KEY, json.dumps({**await _choices(db), message_id: on}))
+    return True
+
+
+# ── The queue ────────────────────────────────────────────────────────────────────────────────
+
+def _once(message: Message, record_id: uuid.UUID, ready: Ready) -> str:
+    """A message goes once for a record, however often the record comes back to it."""
+    return ":".join(filter(None, (message.id, str(record_id), ready.about)))
+
+
+async def offer(db: AsyncSession, record: str, row) -> None:
+    """Queue what `row`, an order or a ticket, calls for now, and drop what waited about where it was before. Runs in the
+    caller's transaction and never fails it: an order is never lost to a message."""
+    await db.flush()  # the row itself, which gets its id here: its own failure is the caller's, not ours to hide
+    try:
+        async with db.begin_nested():
+            await _offer(db, record, row.id)
+    except Exception as e:
+        logger.warning("Could not queue a customer's message about a %s: %s", record, type(e).__name__)
+
+
+async def _offer(db: AsyncSession, record: str, record_id: uuid.UUID) -> None:
+    source = await source_of(db, record)
+    ready = (await source.ready(db, [record_id])).get(record_id) if source else None
+    message = source.get(ready.says[0]) if ready and ready.says else None
+    once = _once(message, record_id, ready) if message else ""
+    M = CustomerMessage
+    await db.execute(update(M).where(M.tenant_id == bound_tenant_id(), M.record == record, M.record_id == record_id,
+                                     M.status.in_(OPEN), M.once != once).values(status="skipped", reason=NEWER))
+    if message is None or not (await _choices(db)).get(message.id, message.on):
+        return
+    if consent.key(ready.phone, await countries.workspace_country(db)) is None:
+        return
+    provider = await providers.provider_of(db)
+    answer = (await consent.of(db, [ready.phone])).get(ready.phone)
+    if (answer is None and provider.needs_yes) or (answer and not answer["agreed"]):
+        return
+    fresh = {"provider": provider.id, "status": "queued", "reason": None, "version": message.version,
+             "expires_at": datetime.now(UTC) + message.lasts}
+    # Already sent, or already waiting: nothing to add. Dropped when the record moved on, and it is back.
+    row = (await db.execute(
+        insert(M).values(tenant_id=bound_tenant_id(), record=record, record_id=record_id, message=message.id, once=once, **fresh)
+        .on_conflict_do_update(index_elements=[M.tenant_id, M.once], set_=fresh,
+                               where=(M.status == "skipped") & (M.reason == NEWER))
+        .returning(M), execution_options={"populate_existing": True})).scalar_one_or_none()
+    if row is not None:
+        _apply(row, await provider.take(db, message, ready))
+        await db.flush()
+
+
+def _apply(row: CustomerMessage, outcome: providers.Outcome) -> None:
+    row.status, row.reason, row.next_try_at = outcome.status, outcome.reason, outcome.next_try_at
+    row.provider_ref = outcome.ref or row.provider_ref
+    if outcome.cost is not None:
+        row.cost, row.currency = outcome.cost, outcome.currency
+    if outcome.status == "sent":
+        row.sent_at = datetime.now(UTC)
+
+
+async def opened(db: AsyncSession, source: Messages, record_id: uuid.UUID, message_id: str, lang: str, user) -> bool:
+    """Someone of the team opened WhatsApp with this message written, from any screen: it no longer waits.
+    False when there is no such record or message in the workspace."""
+    ready = (await source.ready(db, [record_id])).get(record_id)
+    message = source.get(message_id)
+    if ready is None or message is None or lang not in LANGS:
+        return False
+    now, M = datetime.now(UTC), CustomerMessage
+    done = {"provider": providers.ONE_TAP.id, "status": "sent", "reason": None, "lang": lang, "version": message.version,
+            "user_id": user.id, "user_name": user.full_name, "sent_at": now}
+    await db.execute(
+        insert(M).values(tenant_id=bound_tenant_id(), record=source.record, record_id=record_id, message=message.id,
+                         once=_once(message, record_id, ready), expires_at=now + message.lasts, **done)
+        # One a provider already delivered stays as the provider left it.
+        .on_conflict_do_update(index_elements=[M.tenant_id, M.once], set_=done, where=M.status.notin_(("delivered", "read"))))
+    return True
