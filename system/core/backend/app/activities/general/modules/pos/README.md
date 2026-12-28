@@ -52,7 +52,10 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
 - **Shifts:** a sale goes into the cashier's open shift; if its own has closed it goes into the one open
   now, or waits for one. A shift can be opened without a connection; closing or handing over one waits
   until this device's sales are sent.
-- **Time:** an invoice gets its number and date when it is sent; its notes say when it was sold.
+- **Time:** an invoice gets its number when it is sent and keeps the time it was sold: the till's clock,
+  corrected by the server's at the last sync. The server takes it when it can be true, up to 7 days back
+  (`sales/services/sold_at.py`); otherwise the invoice is dated when it arrived. Its notes say the till's
+  time either way. A shift opened without a connection starts when it was opened, by the same rule.
 - **Reopening the app** without a connection needs the service worker: a production build over HTTPS (or
   localhost).
 

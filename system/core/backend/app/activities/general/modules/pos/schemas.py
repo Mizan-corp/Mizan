@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from app.activities.general.modules.pos.models import DrawerTxType, ManualDrawerTxType, ShiftStatus
 
@@ -14,6 +14,8 @@ class ShiftOpen(BaseModel):
     initial_amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="عهدة الدرج الافتتاحية")
     warehouse_id: uuid.UUID
     supervisor_id: uuid.UUID | None = None
+    # When the till opened it without a connection.
+    opened_at: AwareDatetime | None = None
 
 
 class ShiftClose(BaseModel):

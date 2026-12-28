@@ -72,7 +72,7 @@ import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
 import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { useDiscountLimit, usePosSettings } from "./api";
-import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
+import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "./offlineTill";
 import { useNoPrice } from "./noPrice";
 import "./posStrings";
 import {
@@ -113,7 +113,7 @@ const LEGACY_HELD_KEY = "vendora.held_bills";
 function buildSaleBody(args: {
   warehouseId: string; shiftId: string | null; mode: "retail" | "wholesale";
   customerId: string; cart: CartItem[]; payment: ReturnType<typeof usePayment>["request"];
-  extra?: Record<string, string>; localId: string; overridePrice: boolean; wholeDiscount: Decimal;
+  extra?: Record<string, string>; localId: string; overridePrice: boolean; wholeDiscount: Decimal; soldAt?: string;
 }) {
   return {
     warehouse_id: args.warehouseId,
@@ -133,6 +133,7 @@ function buildSaleBody(args: {
     // The device's id for this sale, the same on every retry and in the offline queue: the
     // server records it once (SAL-2).
     local_id: args.localId,
+    created_at: args.soldAt,
   };
 }
 
@@ -603,12 +604,12 @@ export default function PosPage() {
     broughtBackAs.current = null;
   }, [cart, mode, customerId, isCredit, saleDiscount]);
 
-  const body = () => {
+  const body = (soldAt?: string) => {
     if (!localIdRef.current) localIdRef.current = newLocalId();
     return buildSaleBody({
       warehouseId, shiftId: shift.data && shift.data.id !== LOCAL_SHIFT ? shift.data.id : null, mode, customerId, cart,
       payment: payment.request, extra: pharmacy ? rx : undefined,
-      localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole,
+      localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole, soldAt,
     });
   };
 
@@ -636,7 +637,7 @@ export default function PosPage() {
     return {
       payload: {
         ...payload,
-        notes: `بيع دون اتصال ${writeWhen(new Date(), "ar", "short")}`,
+        notes: `بيع دون اتصال ${writeWhen(new Date(tillTime(catalogue)), "ar", "short")}`,
         items: payload.items.map((i) => ({ ...i, offer: offerFor(catalogue, i.product_id) })),
       },
       in_shift: !!shift.data,
@@ -657,8 +658,8 @@ export default function PosPage() {
     networkMode: "always",
     onMutate: () => setPaying(true),
     mutationFn: async (): Promise<{ id: string; sale: SaleResult } | { id: string; saved: { total: string; change: string } }> => {
-      const payload = body();
       const catalogue = await keptCatalogue(warehouseId);
+      const payload = body(tillTime(catalogue));
       const online = isReachable();
       if (!online) refuseHere(catalogue, payload);
       beingPaid(payload.local_id);
@@ -779,7 +780,7 @@ export default function PosPage() {
           noteConnection(false);
         }
       }
-      await savePendingShift({ ...start, at: new Date().toISOString() });
+      await savePendingShift({ ...start, at: tillTime(await keptCatalogue(openShiftFor!.id)) });
       toast("info", t("فُتحت الوردية على هذا الجهاز، وتُسجَّل عند عودة الاتصال"));
     },
     onSuccess: () => {
