@@ -1,0 +1,53 @@
+{
+  "name": {
+    "ar": "محتاج إيه؟",
+    "en": "What do you need?"
+  },
+  "variant": "intent-grid",
+  "content": {
+    "title": {
+      "ar": "محتاج إيه؟",
+      "en": "What do you need?"
+    },
+    "items": [
+      {
+        "id": "i_needa",
+        "icon": "ShoppingBag",
+        "title": {
+          "ar": "عايز أشتري",
+          "en": "I want to buy"
+        },
+        "hint": {
+          "ar": "كل المنتجات",
+          "en": "All the products"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          }
+        }
+      },
+      {
+        "id": "i_needb",
+        "icon": "MessageCircle",
+        "title": {
+          "ar": "عندي سؤال",
+          "en": "I have a question"
+        },
+        "hint": {
+          "ar": "كلّمنا على واتساب",
+          "en": "Message us on WhatsApp"
+        },
+        "link": {
+          "to": {
+            "kind": "whatsapp"
+          }
+        }
+      }
+    ]
+  },
+  "settings": {
+    "columns": 2
+  }
+}

@@ -1,0 +1,22 @@
+{#- allwirya.live's «كيف نعمل»: a card for each name in `group`, numbered from one. A step without a name goes with the
+    one before it; the first icon in a card is the card's. With no names at all it is one card. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% set all = namespace(names=[], now="") %}
+{%- for it in c.steps or [] %}{% if it.group is shown %}{% set all.now = it.group | tx | string %}{% endif %}{% if all.now not in all.names %}{% set all.names = all.names + [all.now] %}{% endif %}{% endfor %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "h3") }}
+<div class="mz-st-cols{% if all.names | length == 1 %} mz-st-cols--1{% endif %}" data-mz-items>
+{%- for name in all.names %}
+{%- set mine = namespace(now="", n=0, icon=None, title=None, steps=[]) %}
+{%- for it in c.steps %}{% if it.group is shown %}{% set mine.now = it.group | tx | string %}{% endif %}{% if mine.now == name %}{% set mine.steps = mine.steps + [it] %}{% if it.icon and not mine.icon %}{% set mine.icon = it.icon %}{% endif %}{% if it.group is shown and not mine.title %}{% set mine.title = it.group %}{% endif %}{% endif %}{% endfor %}
+<div class="mz-st-col">
+{%- if mine.title %}<{{ h["steps.group"] }} class="mz-st-group">{% if mine.icon %}{{ icon(mine.icon) }}{% endif %}{{ mine.title | tx }}</{{ h["steps.group"] }}>{% endif %}
+{%- set tag = "p" if mine.title else h["steps.title"] %}
+<ol class="mz-st-list">
+{%- for it in mine.steps %}
+<li><span class="mz-st-number" aria-hidden="true">{{ loop.index }}</span><div><{{ tag }} class="mz-st-title">{{ it.title | tx }}</{{ tag }}>{% if it.text is shown %}<div class="mz-st-text mz-prose">{{ it.text | rich }}</div>{% endif %}</div></li>
+{%- endfor %}
+</ol></div>
+{%- endfor %}
+</div>
+</div>

@@ -1,0 +1,27 @@
+{
+  "name": {
+    "ar": "شريط بيودّي",
+    "en": "A bar that leads on"
+  },
+  "variant": "link-bar",
+  "content": {
+    "items": [
+      {
+        "id": "i_askbar",
+        "icon": "Search",
+        "title": {
+          "ar": "مش لاقي اللي بتدور عليه؟ اسألنا",
+          "en": "Can't find it? Ask us"
+        },
+        "link": {
+          "to": {
+            "kind": "whatsapp"
+          }
+        }
+      }
+    ]
+  },
+  "settings": {
+    "spacing": "s"
+  }
+}
