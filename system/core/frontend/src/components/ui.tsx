@@ -56,7 +56,7 @@ export function Button({
     <motion.button
       whileTap={{ scale: 0.97 }}
       transition={{ duration: 0.08 }}
-      className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 text-sm font-medium transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 ${styles} ${sizeStyle} ${className}`}
+      className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 text-sm font-medium transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${styles} ${sizeStyle} ${className}`}
       {...(props as React.ComponentProps<typeof motion.button>)}
     >
       {children}
@@ -190,7 +190,7 @@ export function Modal({
                     onClose();
                   }}
                   aria-label={t("common.closeWindow")}
-                  className="tactile-btn flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:scale-95 max-sm:-my-1.5 max-sm:-me-3 max-sm:size-11"
+                  className="tactile-btn flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:scale-95 pointer-coarse:-my-1.5 pointer-coarse:-me-1.5 pointer-coarse:size-11"
                 >
                   <X size={18} />
                 </button>

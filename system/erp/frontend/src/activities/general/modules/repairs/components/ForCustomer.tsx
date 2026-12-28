@@ -33,7 +33,7 @@ export default function ForCustomer({ ticket, api, quiet, onSent }: { ticket: Ti
 
   const speaks = lang ?? (messages ? messages.lang ?? "ar" : undefined);
   const receipt = (
-    <Button type="button" variant="outline" className="pointer-coarse:h-11" onClick={() => void printDocument(`/repairs/tickets/${ticket.id}/receipt`, { lang: speaks })}>
+    <Button type="button" variant="outline" onClick={() => void printDocument(`/repairs/tickets/${ticket.id}/receipt`, { lang: speaks })}>
       <Printer data-icon="inline-start" />
       {t("اطبع إيصال الاستلام")}
     </Button>

@@ -42,7 +42,7 @@ export default function MessageConsent({ consent, save }: { consent: Consent | n
         </span>
       )}
       {save && choices.map(([agreed, label]) => (
-        <Button key={label} type="button" variant="link" size="sm" className="h-auto p-0 pointer-coarse:min-h-11" disabled={state === "busy"} onClick={() => void answer(agreed)}>
+        <Button key={label} type="button" variant="link" size="sm" className="h-auto p-0" disabled={state === "busy"} onClick={() => void answer(agreed)}>
           {t(label)}
         </Button>
       ))}
