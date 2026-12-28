@@ -1,0 +1,26 @@
+import { Lock } from "lucide-react";
+import { Card } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
+import { useSaleQueue } from "@app/lib/saleSync";
+import "../posStrings";
+
+/** In place of the products and the cart: known before a sale is started, not when the customer pays. Why, and what
+ * to do, is in the banner above it. */
+export function SellingEnded() {
+  const { t, tf } = useErpText();
+  const saved = useSaleQueue().mine.length;
+  return (
+    <Card className="mx-auto flex w-full max-w-xl flex-col items-center gap-3 p-6 text-center sm:p-8">
+      <span className="grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive-ink"><Lock className="size-6" aria-hidden /></span>
+      <div role="alert" className="flex flex-col gap-2">
+        <h2 className="text-lg font-bold">{t("البيع متوقف")}</h2>
+        <p className="text-sm leading-7">{t("يفتح لوحده هنا بعد التجديد.")}</p>
+      </div>
+      {saved > 0 && (
+        <p className="text-sm leading-7 text-muted-foreground">
+          {tf("على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.", { n: saved })}
+        </p>
+      )}
+    </Card>
+  );
+}

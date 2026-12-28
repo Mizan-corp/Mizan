@@ -99,10 +99,12 @@ export function NotificationCenter() {
     staleTime: 10000,
   });
 
-  // Run alert scanner once on mount
+  // Run alert scanner once on mount, and show what it found
   useEffect(() => {
-    api.post("/notifications/generate-system-alerts", {}).catch(() => {});
-  }, []);
+    api.post<{ generated_count: number }>("/notifications/generate-system-alerts", {})
+      .then((r) => { if (r.generated_count) void queryClient.invalidateQueries({ queryKey: ["notifications"] }); })
+      .catch(() => {});
+  }, [queryClient]);
 
   // 2. Mark Single as Read
   const markReadMutation = useMutation({

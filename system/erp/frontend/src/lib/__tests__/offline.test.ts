@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, isUnreachable } from "@/lib/api";
 import {
-  alone, isRefusal, newLocalId, type NewSale, NotKept, type QueuedSale, type RecordIo, recordSale, type SendIo, sendSales, whenReleased, withLocalId,
+  alone, isRefusal, newLocalId, type NewSale, NotKept, type QueuedSale, type RecordIo, recordSale, type SendIo, sendSales, whenReleased, withAge, withLocalId,
 } from "../offline";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -47,6 +47,7 @@ describe("sending the saved sales", () => {
         return { id: p.local_id, invoice_number: `INV-${[...recorded.keys()].indexOf(p.local_id) + 1}` };
       }),
       currentShift: async () => (shift ? { id: shift } : null),
+      planEnded: async () => false,
       get: async (id: string) => queue.get(id),
       change: async (id: string, next: (s: QueuedSale) => QueuedSale | undefined) => {
         const now = queue.has(id) ? next(queue.get(id)!) : undefined;
@@ -55,6 +56,24 @@ describe("sending the saved sales", () => {
     } satisfies SendIo;
     return { io, queue, recorded };
   }
+
+  it("says how long ago each was sold", async () => {
+    const saved = sale("1", { savedAt: "2026-12-28T10:00:00.000Z" });
+    expect(withAge(saved, Date.parse("2026-12-28T11:30:00.500Z"))).toEqual({ ...saved.payload, saved_seconds_ago: 5400 });
+    expect(withAge(saved, Date.parse("2026-12-28T09:00:00Z")).saved_seconds_ago).toBe(0); // the clock was set back
+  });
+
+  it("keeps a sale the ended plan refuses, to send it after the renewal; any other refusal needs someone", async () => {
+    const sales = [sale("1", { unfinished: true }), sale("2")]; // the first one's page went away while it was sent
+    const { io, queue } = world(sales);
+    io.post.mockImplementationOnce(async () => { throw new ApiError(403, "انتهى الاشتراك"); });
+    expect(await sendSales(sales, { ...io, planEnded: async () => true })).toMatchObject({ sent: 1, failed: 0, finished: 0, stopped: null });
+    expect(queue.get("1")).toMatchObject({ status: "waiting", needs_renewal: true, unfinished: true, error: "انتهى الاشتراك" });
+    expect(queue.has("2")).toBe(false); // the next one may be from before the end
+    io.post.mockImplementationOnce(async () => { throw new ApiError(403, "لا صلاحية"); });
+    await sendSales([sale("1")], io);
+    expect(queue.get("1")).toMatchObject({ status: "failed", needs_renewal: false, error: "لا صلاحية" });
+  });
 
   it("empties the queue in order", async () => {
     const sales = [sale("1"), sale("2")];

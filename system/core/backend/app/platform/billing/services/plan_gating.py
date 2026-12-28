@@ -32,15 +32,22 @@ def _aware(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
+def ends_at(tenant: Tenant) -> datetime | None:
+    """When the trial or the paid period ends; None for a plan without an end."""
+    return _aware(tenant.trial_ends_at if tenant.plan == "trial" else getattr(tenant, "paid_until", None))
+
+
 def lapse(tenant: Tenant, now: datetime | None = None) -> str | None:
     """Why the workspace is read-only: "trial" (the trial ended) or "paid" (the paid period
     ended, no grace, #66); None while it is writable."""
-    now = now or datetime.now(UTC)
-    if tenant.plan == "trial":
-        end = _aware(tenant.trial_ends_at)
-        return "trial" if end and now > end else None
-    end = _aware(getattr(tenant, "paid_until", None))
-    return "paid" if end and now > end else None
+    end = ends_at(tenant)
+    if end is None or (now or datetime.now(UTC)) <= end:
+        return None
+    return "trial" if tenant.plan == "trial" else "paid"
+
+
+# A change proven to be made before the end, and sent after it, is taken for this long.
+LATE_DAYS = 7
 
 
 READ_ONLY_DETAIL = {
@@ -49,8 +56,9 @@ READ_ONLY_DETAIL = {
 }
 
 
-async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
-    """Verify the workspace is not suspended and its trial or paid period has not ended."""
+async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUID, *, made_at: datetime | None = None) -> Tenant:
+    """Verify the workspace is not suspended and its trial or paid period has not ended. A change made before the
+    end (`made_at`, which the caller has to prove) is still taken for LATE_DAYS after it."""
     tenant = await get_tenant_by_id(db, tenant_id)
 
     if tenant.status == "suspended":
@@ -59,8 +67,10 @@ async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUI
             detail="تم تعليق مساحة العمل من قبل إدارة المنصة. يرجى مراجعة الدعم الفني.",
         )
     reason = lapse(tenant)
-    if reason:
-        raise HTTPException(status_code=403, detail=READ_ONLY_DETAIL[reason])
+    end = ends_at(tenant)
+    late = made_at is not None and end is not None and made_at <= end and datetime.now(UTC) <= end + timedelta(days=LATE_DAYS)
+    if reason and not late:
+        raise HTTPException(status_code=403, detail=READ_ONLY_DETAIL[reason], headers={"X-Mizan-Read-Only": reason})
     return tenant
 
 

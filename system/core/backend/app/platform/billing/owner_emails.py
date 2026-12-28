@@ -13,9 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger("mizan.billing_emails")
 
-TRIAL_WARN_DAYS = 3
-PAID_WARN_DAYS = 7
-
 
 def _panel(path: str = "/") -> str:
     from app.core.config import settings
@@ -64,16 +61,18 @@ async def email_receipt(db: AsyncSession, invoice) -> bool:
         return False
 
 
-async def billing_reminders(db: AsyncSession) -> dict:
-    """Trials ending in 3 days or ended, paid periods ending in 7 days or ended: one email each
-    (per workspace and end date) to the owner's verified address."""
+async def billing_reminders(db: AsyncSession, now: datetime | None = None) -> dict:
+    """Trials and paid periods ending in 7, 3 and 1 days, and ended: one email each (per workspace and end date)
+    to the owner's verified address."""
     from app.platform.auth.models.owner import OwnerAccount
     from app.platform.auth.services.owner_mail import send_once
+    from app.platform.billing.services.end_notice import days_left, warn_step
+    from app.platform.billing.services.plan_gating import ends_at
     from app.platform.notifications.emails import reminder_email
     from app.platform.tenancy.models import Tenant
 
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-    now = datetime.now(UTC)
+    now = now or datetime.now(UTC)
     rows = (await db.execute(
         select(Tenant, OwnerAccount).join(OwnerAccount, OwnerAccount.id == Tenant.owner_account_id)
         .where(Tenant.deployment_mode == "cloud_saas", OwnerAccount.email_verified_at.is_not(None), OwnerAccount.is_active)
@@ -81,26 +80,22 @@ async def billing_reminders(db: AsyncSession) -> dict:
     )).all()
     sent = 0
     for tenant, owner in rows:
-        if tenant.plan == "trial" and tenant.trial_ends_at:
-            end, warn = tenant.trial_ends_at, TRIAL_WARN_DAYS
-            kinds = ("trial_ending", "trial_expired")
-        elif tenant.plan != "trial" and tenant.paid_until:
-            end, warn = tenant.paid_until, PAID_WARN_DAYS
-            kinds = ("paid_ending", "paid_expired")
-        else:
+        end = ends_at(tenant)
+        if end is None:
             continue
+        kind, ref = "trial" if tenant.plan == "trial" else "paid", f"{tenant.id}:{end:%Y-%m-%d}"
         if now >= end:
             if now - end > timedelta(days=7):
                 continue  # long gone: don't start mailing about it now
-            kind = kinds[1]
-        elif end - now <= timedelta(days=warn):
-            kind = kinds[0]
+            kind += "_expired"
+        elif step := warn_step(end, now):
+            kind, ref = f"{kind}_ending", f"{ref}:{step}"
         else:
             continue
-        days = max(0, (end - now).days)
+        days = max(0, days_left(end, now))
         subject, html, plain = reminder_email(kind, owner.full_name, tenant.name, days, _panel(f"/workspaces/{tenant.id}"))
         try:
-            if await send_once(db, owner, kind, f"{tenant.id}:{end:%Y-%m-%d}", subject, html, plain):
+            if await send_once(db, owner, kind, ref, subject, html, plain):
                 sent += 1
         except Exception as e:
             logger.warning("Reminder %s for %s failed: %s", kind, tenant.id, e)

@@ -91,6 +91,8 @@ class SaleCreate(BaseModel):
     # offline queue): sending it again returns the sale already recorded (SAL-2). Whether stock
     # may go below zero is decided on the server, never by the client.
     local_id: uuid.UUID | None = None
+    # Sent from the device's queue: how long ago the till saved it (pos/offline.saved_at).
+    saved_seconds_ago: int | None = Field(default=None, ge=0, le=10 * 366 * 86400)
 
 
 class UpdateSaleItem(SaleItemCreate):

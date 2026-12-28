@@ -115,6 +115,19 @@ async def ensure_workspace_open(db: AsyncSession, user: User) -> None:
 READ_ONLY_ALLOWED = ("/auth/", "/notifications", "/billing")
 
 
+def decides_after_end(endpoint):
+    """Marks a route that decides itself what it still takes after the plan's end, with
+    check_tenant_active_and_writable(made_at=...)."""
+    endpoint.decides_after_end = True
+    return endpoint
+
+
+def allowed_after_end(endpoint):
+    """Marks a route that works after the plan's or the licence's end: it only finishes what was begun before it."""
+    endpoint.allowed_after_end = True
+    return endpoint
+
+
 async def ensure_workspace_writable(db: AsyncSession, user: User, request: Request) -> None:
     """A workspace whose trial or paid period has ended is read-only (#66): writes are refused,
     reading and exporting keep working, data is kept. On-site installs follow their licence."""
@@ -123,7 +136,8 @@ async def ensure_workspace_writable(db: AsyncSession, user: User, request: Reque
     path, root = request.scope.get("path", ""), request.scope.get("root_path", "")
     if root and path.startswith(root):
         path = path[len(root):]
-    if path.startswith(READ_ONLY_ALLOWED):
+    endpoint = request.scope.get("endpoint")
+    if path.startswith(READ_ONLY_ALLOWED) or hasattr(endpoint, "decides_after_end") or hasattr(endpoint, "allowed_after_end"):
         return
     from app.platform.billing.services.plan_gating import READ_ONLY_DETAIL, lapse
     from app.platform.tenancy.models import Tenant

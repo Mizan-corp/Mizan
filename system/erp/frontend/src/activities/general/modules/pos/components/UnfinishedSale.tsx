@@ -71,6 +71,7 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
             {checking ? t("لا تسجّلها مرة أخرى حتى يظهر رقمها.")
               : sale.status === "recorded" ? <>{t("رقمها")} <strong className="num whitespace-nowrap font-mono">{sale.recorded?.invoice_number}</strong>{t("، فلا تسجّلها مرة أخرى.")}</>
                 : sale.status === "failed" ? sale.error
+                  : sale.needs_renewal ? t("تُرسل بعد تجديد الاشتراك، فلا تسجّلها مرة أخرى.")
                   : sale.needs_shift ? t("تُرسل عندما تفتح وردية، فلا تسجّلها مرة أخرى.")
                     : t("لم تُرسل بعد، وستُرسل وحدها، فلا تسجّلها مرة أخرى.")}
           </p>

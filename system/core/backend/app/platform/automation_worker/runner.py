@@ -93,8 +93,9 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
             db, "settings",
             tenant_id=tenant.id,
             title=("انتهاء فترة الاشتراك التجريبي", "The free trial has ended"),
-            body=(f"انتهت الفترة التجريبية لمنشأة '{tenant.name}'. يرجى ترقية باقتك للاستمرار بالوصول الكامل لجميع العمليات.",
-                  f"The free trial of '{tenant.name}' has ended. Upgrade your plan to keep full access to everything."),
+            body=(f"انتهت الفترة التجريبية لـ«{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، والبيانات محفوظة. يشترك صاحب المحل من لوحة المالك.",
+                  f"The free trial of “{tenant.name}” has ended: the workspace is now read-only and the data is kept. "
+                  "The owner subscribes from the owner portal."),
             type="billing_alert",
             severity="warning",
         )
@@ -116,9 +117,9 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
             db, "settings",
             tenant_id=tenant.id,
             title=("انتهت فترة الاشتراك المدفوعة", "The paid subscription has ended"),
-            body=(f"انتهت فترة اشتراك «{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، وبياناتك محفوظة. جدّد الاشتراك من لوحة المالك.",
-                  f"The subscription of “{tenant.name}” has ended: the workspace is now read-only and your data is kept. "
-                  "Renew it from the owner portal."),
+            body=(f"انتهت فترة اشتراك «{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، والبيانات محفوظة. يجدّده صاحب المحل من لوحة المالك.",
+                  f"The subscription of “{tenant.name}” has ended: the workspace is now read-only and the data is kept. "
+                  "The owner renews it from the owner portal."),
             type="billing_alert",
             severity="error",
         )
