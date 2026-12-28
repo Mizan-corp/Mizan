@@ -9,7 +9,7 @@ and admin apps, and rebuilds all of them.
   middleware, CORS, CSRF, error handling and `/health`.
 - `app/core/`: config, errors, pagination, rate limiting. `app/dependencies.py`: the current
   user and `require_perm`. `app/middleware.py`: CSRF.
-- `app/models/registry.py` (imports every model so the schema is complete), `app/db/` (engine,
+- `app/models/registry.py` (finds every module's models, so the schema is complete), `app/db/` (engine,
   the migrations' executor and their history, baseline schema, bootstrap).
 - `app/framework/`: the module runtime (loader, variants and hooks, screens, scaffold) and the
   package format shared with the SDK (`manifest.py`, `package.py`).

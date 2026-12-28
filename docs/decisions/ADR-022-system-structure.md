@@ -319,7 +319,7 @@ What the core offers, and the central list each one ends. **Works** means the sc
 | Printed documents | A route in the module with a print token; templates in `print/` | Works | Sale, purchase, stock, shift and dispatch pages in `printing/routes/` move to their modules |
 | Customer tracking | `site/tracking.py` | Works | |
 | Events, variants | `listeners.py`, `variants/*/hooks.py` | Works | |
-| **Models** | `models.py` or `models/` | Core | The list in `models/registry.py` |
+| **Models** | `models.py` or `models/` | Works | |
 | **Migrations** | `migrations/` (D11) | Core | `db/migrations.py`, frozen as history |
 | **Settings** | `settings.json`, `settings.py`, `ui/settings/*.tsx` | Core | `SettingsPage.tsx`, `WorkspaceSettings.tsx`, `settingsStrings.ts`; `settings_schema` only shrinks |
 | **Translations** | `ui/i18n/en.json` | Core | `stageStrings.ts`, `settingsStrings.ts`, `erpStrings.ts`; the catalogue leaves the Studio (`uiStrings.ts`) for `framework/` |
@@ -399,7 +399,7 @@ A contribution point is built in the first PR that needs it, and that PR moves o
 |---|---|---|
 | 1 | D12's test and both lists, with #582 | This lane |
 | 2 | Migrations per module (D11) | This lane, own PR |
-| 3 | Models found by the loader; `registry.py` goes | This lane, own PR |
+| 3 | Models found by the loader; `models/registry.py` names only the core's own, which an on-site build can't find by looking | This lane, own PR |
 | 4 | Settings: the frame and `settings.json`; Till and Stock first | Settings lane |
 | 5 | Translations, then permissions and records in the manifest | This lane; the next lane that adds a role or a stage uses them |
 | 6 | Jobs, notices, search, usage, sample data, `workspace.created` | With the first slice that touches each |
