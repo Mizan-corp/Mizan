@@ -1,6 +1,6 @@
 """The products page's Excel download, and the stock page's."""
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
@@ -26,7 +26,7 @@ StockState = Literal["in_stock", "low_stock", "out_of_stock", "out_here", "uncou
 @router.get("/export/products", include_in_schema=False)
 async def export_products(search: Search = None, category_id: uuid.UUID | None = None, subcategory_id: uuid.UUID | None = None,
                           status: Literal["active", "inactive", "all"] = "all",
-                          ids: list[uuid.UUID] | None = Query(None, max_length=100),
+                          ids: Annotated[list[uuid.UUID] | None, Query(max_length=100)] = None,
                           db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
     """The products the list shows with these filters; the cost price only with `reports:finance` (as
     the stock export)."""
