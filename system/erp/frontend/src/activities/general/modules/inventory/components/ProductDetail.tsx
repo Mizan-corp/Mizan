@@ -1,6 +1,6 @@
 // One product's card (INV-9): its stock per branch, extra barcodes, picture, movement log and
 // purchase prices, and stopping or bringing it back. Opened from the products screen.
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Barcode, ImagePlus, Pencil, Power, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -14,10 +14,15 @@ import { NO_QUANTITY, imageSrc, movementLabel, unitCost } from "../lib";
 import "../inventoryStrings";
 import { LabelsDialog } from "./LabelsDialog";
 import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
+import { Shortage } from "./Shortage";
 
 type Tab = "stock" | "barcodes" | "image" | "movements" | "prices";
 
-export function ProductDetailModal({ productId, onClose, onEdit }: { productId: string | null; onClose: () => void; onEdit: (p: Product) => void }) {
+export function ProductDetailModal({ productId, onClose, onEdit, site }: {
+  productId: string | null; onClose: () => void; onEdit: (p: Product) => void;
+  /** Its «يظهر في الموقع» switch, which a phone's list has no room for. */
+  site?: ReactNode;
+}) {
   const can = useAuth((s) => s.can);
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -76,10 +81,11 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
               </Button>
             </div>
           </div>
+          {p.is_active && site && <div className="md:hidden">{site}</div>}
           <div className="flex flex-wrap gap-1" role="tablist">
             {tabs.map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${tab === k ? "bg-elevated text-ink" : "text-muted hover:text-ink"}`}>
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold max-md:min-h-11 max-md:text-sm ${tab === k ? "bg-elevated text-ink" : "text-muted hover:text-ink"}`}>
                 {label}
               </button>
             ))}
@@ -120,6 +126,7 @@ function StockByBranch({ product }: { product: Product }) {
           <span lang={lang(r.warehouse_name)}>{r.warehouse_name}</span>
           {r.qty == null
             ? <span className="text-xs text-muted">{t(NO_QUANTITY[never_count ? "never_count" : "uncounted"])}</span>
+            : Number(r.qty) < 0 ? <Shortage qty={r.qty} />
             : <span className="num font-bold">{fq(r.qty)} <span className="text-xs font-normal text-muted" lang={lang(unit)}>{unit}</span></span>}
         </li>
       ))}

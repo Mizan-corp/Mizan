@@ -1,6 +1,4 @@
 /* Repair tickets: the stage ladder and its choices. */
-.repairs-search{max-width:520px}
-.repairs-search input{width:100%}
 .repairs-current{display:block;line-height:1.5}
 .repairs-ladder{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-top:6px}
 .repairs-seg{height:8px;border-radius:999px;background:var(--border,#e6e0ef)}
