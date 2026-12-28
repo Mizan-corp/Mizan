@@ -207,17 +207,18 @@ def update_to_newer(env: dict, home: Path, install_dir: Path, tmp: Path, *, brok
     state_file.write_text(json.dumps(state), encoding="utf-8")
 
     r = subprocess.run([str(install_dir / "server" / f"mizan-server{EXE}"), "update", "--yes"], env=env, text=True,
-                       encoding="utf-8", errors="replace", capture_output=True, timeout=1800)
+                       encoding="utf-8", errors="replace", capture_output=True, timeout=900)
     print(r.stdout[-3000:], r.stderr[-3000:], sep="\n")
     # On Windows the command hands over and returns at once: wait for the outcome.
     log, last = home / "logs" / "update.log", {}
-    deadline = time.time() + 900
+    deadline = time.time() + (600 if WINDOWS else 10)
     while time.time() < deadline and last.get("to") != newer:
         time.sleep(3)
-        last = (json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}).get("last_update") or {}
+        state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
+        last = state.get("last_update") or {}
     said = log.read_text(encoding="utf-8", errors="replace")[-4000:] if log.exists() else ""
     if last.get("to") != newer:
-        raise SystemExit(f"update: no outcome after 15 minutes ({r.returncode}):\n{said}")
+        raise SystemExit(f"update: its outcome isn't in {state_file} ({r.returncode}), which holds {sorted(state)}:\n{said}")
     return newer, last, said
 
 
@@ -340,6 +341,9 @@ def check_failed_update(tmp: Path) -> None:
 
     # What a restart writes by itself (jobs, sessions) says nothing about the update.
     before = contents_of_database(home, install_dir)
+    # The administrator's commands run as root; the service must still read what they write.
+    if subprocess.run([str(server), "backup-to", str(home / "copies")], env=env).returncode != 0:
+        raise SystemExit("failed update: the folder for copies of the backups wasn't set")
     if subprocess.run([str(server), "restart"], env=env).returncode != 0:
         raise SystemExit("failed update: the service didn't restart")
     signed_in()
@@ -365,6 +369,17 @@ def check_failed_update(tmp: Path) -> None:
                                      capture_output=True).stdout)
     if not info.get("service_running") or info.get("version") != current:
         raise SystemExit(f"failed update: the service isn't running {current}: {info}")
+    # The outcome is there for the shop to see, also once the service has written its own state again.
+    state: dict = {}
+    for _ in range(60):
+        state = json.loads((home / "mizan" / "state.json").read_text(encoding="utf-8"))
+        if (state.get("last_check_in_attempt_at") or "") > last["at"]:
+            break
+        time.sleep(2)
+    else:
+        raise SystemExit(f"failed update: the service hasn't checked in since: {state}")
+    if (state.get("last_update") or {}).get("to") != newer or not state.get("update_available"):
+        raise SystemExit(f"failed update: the service lost what the update wrote; its state holds {sorted(state)}")
     print(f"✔ failed update: {current} is running again; {len(quiet)} of {len(found)} tables compared, all as they were "
           f"({last.get('error')})", flush=True)
 

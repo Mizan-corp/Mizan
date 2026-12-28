@@ -71,13 +71,39 @@ jobs:
         run: python installer/build.py
 
       - name: Smoke test (everything the checkout has, install, run, sign in, products and sales · single device and LAN · update to a newer release)
+        timeout-minutes: 25
         run: python installer/ci_smoke.py
 
       - name: A failed update puts the old version back (real background service)
+        timeout-minutes: 20
         shell: bash
         run: |
           if [ "${{ matrix.platform }}" = linux ]; then sudo --preserve-env=CI,PYTHONIOENCODING "$(which python)" installer/ci_smoke.py --service
           else python installer/ci_smoke.py --service; fi
+
+      - name: What the test installs logged
+        if: failure()
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/smoke-logs"; mkdir -p "$out"
+          if [ "${{ matrix.platform }}" = linux ]; then
+            sudo journalctl -u mizan --no-pager -n 1000 > "$out/service.txt" || true
+            ps axo pid,ppid,user,etime,stat,args > "$out/processes.txt"
+            sudo cp -r /var/lib/mizan/logs /var/lib/mizan/mizan/state.json "$out" || true
+            sudo find /tmp -path "/tmp/mizan-smoke-*" -name "*.log" -exec cp --parents {} "$out" \; || true
+            sudo chown -R "$(id -u)" "$out"
+          else
+            tasklist //V > "$out/processes.txt" || true
+            cp -r "$PROGRAMDATA/Mizan/logs" "$PROGRAMDATA/Mizan/mizan/state.json" "$out" || true
+            (cd "$TEMP" && find . -path "./mizan-smoke-*" -name "*.log" -exec cp --parents {} "$out" \;) || true
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-logs-${{ matrix.platform }}
+          path: ${{ runner.temp }}/smoke-logs
+          retention-days: 5
 
       - uses: actions/upload-artifact@v4
         with:

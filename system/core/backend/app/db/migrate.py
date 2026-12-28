@@ -147,9 +147,11 @@ async def run_foundation(engine: AsyncEngine) -> None:
         await _execute_script(conn, FOUNDATION_SQL)
 
 
-async def apply_migrations(engine: AsyncEngine, *, migrations=None, say: Callable[[str], None] = print) -> list[str]:
+async def apply_migrations(engine: AsyncEngine, *, migrations=None, say: Callable[[str], None] = print,
+                           starting: Callable[[str], None] = lambda _: None) -> list[str]:
     """Apply the pending migrations in order, each in its own transaction with its schema_migrations
-    row; the first failure raises MigrationError. Returns the ids applied now."""
+    row; the first failure raises MigrationError. Returns the ids applied now. `starting` is told each
+    one before it runs."""
     migrations = MIGRATIONS if migrations is None else migrations
     async with engine.begin() as conn:
         await conn.execute(text("CREATE TABLE IF NOT EXISTS schema_migrations "
@@ -160,6 +162,7 @@ async def apply_migrations(engine: AsyncEngine, *, migrations=None, say: Callabl
     for mid, sql in migrations:
         if mid not in pending:
             continue
+        starting(f"{mid} ({len(done) + 1} of {len(pending)})")
         try:
             async with engine.begin() as conn:
                 if sql.startswith("python:"):

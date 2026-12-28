@@ -6,6 +6,10 @@ import hashlib
 import io
 import json
 import os
+import subprocess
+import sys
+import time
+import types
 import zipfile
 from pathlib import Path
 
@@ -54,7 +58,8 @@ def fakes(monkeypatch):
     monkeypatch.setattr(service, "control", control)
     monkeypatch.setattr(postgres, "start", lambda cfg: calls["pg"].append("start"))
     monkeypatch.setattr(postgres, "stop", lambda cfg: calls["pg"].append("stop"))
-    monkeypatch.setattr(postgres, "restore", lambda cfg, src: calls.__setitem__("restored", src))
+    monkeypatch.setattr(postgres, "end_sessions", lambda cfg: calls["pg"].append("end_sessions"))
+    monkeypatch.setattr(postgres, "restore", lambda cfg, src: calls["pg"].append("restore") or calls.__setitem__("restored", src))
     monkeypatch.setattr(update, "_record", lambda outcome: calls["records"].append(outcome))
 
     def migrate(cfg):
@@ -162,6 +167,91 @@ def test_a_roll_back_that_can_t_restore_still_starts_the_old_version(tmp_path, f
     assert "didn't answer" in error and str(tmp_path / "b.dump") in error  # both what failed and where the data is
 
 
+def test_nobody_is_connected_when_the_old_data_is_put_back(tmp_path, fakes, monkeypatch):
+    cfg = make_cfg(tmp_path)
+    archive = tmp_path / "p.zip"
+    archive.write_bytes(payload_zip("1.1.0"))
+    staged = update.stage(cfg, archive, {"version": "1.1.0"})
+
+    def hung(cfg):
+        raise update.UpdateError("The migrations were stopped at v9: it did nothing for 15 minutes")
+
+    monkeypatch.setattr(update, "_migrate", hung)
+    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert fakes["pg"][-4:] == ["start", "end_sessions", "restore", "stop"]
+    assert fakes["service"][-1] == "start" and "v9" in fakes["records"][-1]["error"]
+
+
+# ── Migrations that hang ─────────────────────────────────────────────────────────────────────
+
+def session(pid: int, state: str = "active", wait: str | None = None, *, query: str = "ALTER TABLE sales", blocked_by=()) -> dict:
+    return {"pid": pid, "state": state, "wait": wait, "changed": "12:00", "query": query, "blocked_by": list(blocked_by)}
+
+
+def watch(tmp_path, monkeypatch, seconds: float, sessions, **limits) -> tuple[subprocess.Popen, float]:
+    """_migrate over a program that names one migration, then takes `seconds`; `sessions`: what the database shows."""
+    monkeypatch.setattr(update, "WATCH_EVERY", 0.05)
+    for name, value in {"LOCK_WAIT": 60, "NOTHING_MOVES": 60, "OVERALL": 60, **limits}.items():
+        monkeypatch.setattr(update, name, value)
+    monkeypatch.setattr(postgres, "sessions", lambda cfg: sessions() if callable(sessions) else sessions)
+    started = []
+    real = subprocess.Popen
+
+    def popen(args, **kwargs):
+        kwargs["stdout"].write(b"step: v9_big_one (1 of 2)\n")
+        kwargs["stdout"].flush()
+        code = f"import time; time.sleep({seconds}); print('{{\"ok\": true}}')"
+        started.append(real([sys.executable, "-X", "utf8", "-c", code], **kwargs))
+        return started[-1]
+
+    import app.onprem
+
+    state = types.SimpleNamespace(licence_key=lambda: "key")
+    monkeypatch.setitem(sys.modules, "app.onprem.state", state)
+    monkeypatch.setattr(app.onprem, "state", state, raising=False)
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    began = time.time()
+    try:
+        update._migrate(make_cfg(tmp_path))
+    finally:
+        monkeypatch.setattr(subprocess, "Popen", real)
+        assert started[0].poll() is not None, "the migrations are still running"
+    return started[0], time.time() - began
+
+
+def test_a_long_migration_that_works_is_left_alone(tmp_path, monkeypatch):
+    """Far past both limits, but its query runs."""
+    _, took = watch(tmp_path, monkeypatch, 2, [session(1)], LOCK_WAIT=0.3, NOTHING_MOVES=0.3)
+    assert took >= 2
+    assert "Migrating: v9_big_one (1 of 2)" in (tmp_path / "data" / "logs" / "update.log").read_text(encoding="utf-8")
+
+
+def test_many_short_queries_count_as_work(tmp_path, monkeypatch):
+    """Never caught running one, but the session's last change moves on."""
+    ticks = iter(range(10_000))
+    watch(tmp_path, monkeypatch, 1.5, lambda: [{**session(1, "idle in transaction"), "changed": str(next(ticks))}], NOTHING_MOVES=0.3)
+
+
+def test_a_wait_for_a_lock_nobody_gives_up_is_stopped(tmp_path, monkeypatch):
+    stuck = [session(1, wait="Lock", blocked_by=[2]), session(2, "idle in transaction", query="UPDATE sales SET x = 1")]
+    with pytest.raises(update.UpdateError, match=r"v9_big_one.*lock held by: UPDATE sales SET x = 1"):
+        watch(tmp_path, monkeypatch, 30, stuck, LOCK_WAIT=0.3)
+
+
+def test_a_lock_held_by_a_query_that_works_is_waited_for(tmp_path, monkeypatch):
+    watch(tmp_path, monkeypatch, 1.5, [session(1, wait="Lock", blocked_by=[2]), session(2)], LOCK_WAIT=0.3)
+
+
+def test_migrations_that_do_nothing_are_stopped(tmp_path, monkeypatch):
+    with pytest.raises(update.UpdateError, match="v9_big_one.*did nothing"):
+        watch(tmp_path, monkeypatch, 30, [session(1, "idle in transaction")], NOTHING_MOVES=0.3)
+
+
+def test_there_is_an_overall_limit(tmp_path, monkeypatch):
+    with pytest.raises(update.UpdateError, match="v9_big_one.*wasn't finished"):
+        watch(tmp_path, monkeypatch, 30, [session(1)], OVERALL=0.3)
+
+
 def test_a_program_folder_in_use_changes_nothing(tmp_path, fakes, monkeypatch):
     cfg = make_cfg(tmp_path)
     archive = tmp_path / "p.zip"
@@ -199,10 +289,6 @@ def test_installs_without_a_service_are_updated_in_place(tmp_path, fakes, monkey
 
 
 def test_apply_waits_for_the_command_that_started_it():
-    import subprocess
-    import sys
-    import time
-
     import threading
 
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.2)"])

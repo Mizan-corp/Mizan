@@ -35,9 +35,15 @@ from app.onprem import state
 logger = logging.getLogger("mizan.onprem.setup")
 
 
+def step(what: str) -> None:
+    """Where the setup is, for whoever ran it: an update follows it (mizan_server/update.py, _watch)."""
+    print(f"step: {what}", flush=True)
+
+
 async def build_schema(workspace_id: uuid.UUID, workspace_name: str) -> list[str]:
     """Create or bring up to date the schema. Returns the migrations applied now."""
     load_all_models()
+    step("tables")
     await bootstrap(engine)  # a new install: the baseline schema and the models' tables
     async with engine.begin() as conn:
         # An update: tables of models added since. Unlike production (app.factory.prepare_tables),
@@ -53,8 +59,11 @@ async def build_schema(workspace_id: uuid.UUID, workspace_name: str) -> list[str
             {"id": workspace_id, "name": workspace_name},
         )
 
+    step("foundation")
     await run_foundation(engine)
-    return await apply_migrations(engine, say=logger.info)
+    applied = await apply_migrations(engine, say=logger.info, starting=step)
+    step("workspace")
+    return applied
 
 
 async def create_workspace(payload: dict, *, admin_username: str, admin_password: str, admin_name: str, demo: bool) -> dict:

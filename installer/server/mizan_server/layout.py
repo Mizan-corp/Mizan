@@ -136,6 +136,9 @@ class Config:
         self.data.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+        if not IS_WINDOWS and os.geteuid() == 0:  # the service reads it as its own user, the data folder's
+            folder = self.data.stat()
+            os.chown(tmp, folder.st_uid, folder.st_gid)
         os.replace(tmp, path)
         if IS_WINDOWS:
             _restrict_windows(path)

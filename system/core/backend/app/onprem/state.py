@@ -19,6 +19,11 @@ def _write(name: str, text: str) -> None:
     path = data_dir() / name
     tmp = path.with_suffix(".tmp")
     tmp.write_text(text, encoding="utf-8")
+    # Written by root (an update, `sudo mizan-server …`), it stays the service's own user's: a file the
+    # service can't read counts as empty, and its next check-in would write over everything in it.
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        folder = path.parent.stat()
+        os.chown(tmp, folder.st_uid, folder.st_gid)
     os.replace(tmp, path)
     try:
         os.chmod(path, 0o600)
