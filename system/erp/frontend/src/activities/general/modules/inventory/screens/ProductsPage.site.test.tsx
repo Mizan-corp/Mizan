@@ -43,7 +43,7 @@ vi.mock("@activities/general/modules/inventory/components/ProductAddress", () =>
 
 import { ApiError } from "@/lib/api";
 import ProductsPage from "./ProductsPage";
-import { SITE_CONSENT_VERSION, SITE_WORDING_ID } from "../components/ProductSite";
+import { SITE_CONSENT_VERSION, SITE_WORDING, SITE_WORDING_ID } from "../components/ProductSite";
 
 const P1 = "00000000-0000-4000-8000-000000000001";
 const P2 = "00000000-0000-4000-8000-000000000002";
@@ -271,6 +271,8 @@ describe("the products list on a phone", () => {
     fireEvent.click(within(list).getByRole("button", { name: /قهوة/ }));
     const own = within(await screen.findByRole("dialog")).getByLabelText("يظهر في الموقع") as HTMLInputElement;
     expect(own.checked).toBe(false);
+    // One line about the switch; the text the consent is recorded under is behind «تفاصيل».
+    expect(screen.getByText(SITE_WORDING.ar).closest("details")!.open).toBe(false);
     fireEvent.click(own);
     await waitFor(() => expect(state.put).toHaveBeenCalledWith(expect.stringContaining("site"), expect.objectContaining({ changes: [{ product_id: P2, on_site: true }] })));
   });

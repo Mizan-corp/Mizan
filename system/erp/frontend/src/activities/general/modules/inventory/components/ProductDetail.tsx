@@ -14,6 +14,7 @@ import { NO_QUANTITY, imageSrc, movementLabel, unitCost } from "../lib";
 import "../inventoryStrings";
 import { LabelsDialog } from "./LabelsDialog";
 import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
+import { Shortage } from "./Shortage";
 
 type Tab = "stock" | "barcodes" | "image" | "movements" | "prices";
 
@@ -125,6 +126,7 @@ function StockByBranch({ product }: { product: Product }) {
           <span lang={lang(r.warehouse_name)}>{r.warehouse_name}</span>
           {r.qty == null
             ? <span className="text-xs text-muted">{t(NO_QUANTITY[never_count ? "never_count" : "uncounted"])}</span>
+            : Number(r.qty) < 0 ? <Shortage qty={r.qty} />
             : <span className="num font-bold">{fq(r.qty)} <span className="text-xs font-normal text-muted" lang={lang(unit)}>{unit}</span></span>}
         </li>
       ))}

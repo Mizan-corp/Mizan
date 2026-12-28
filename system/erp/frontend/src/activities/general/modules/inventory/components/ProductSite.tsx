@@ -99,7 +99,12 @@ export function ProductSiteSwitch({ id, checked, onChange }: { id: string; check
     <div className="flex items-start justify-between gap-3 rounded-lg border border-line/80 bg-elevated/40 p-3">
       <div className="min-w-0">
         <label htmlFor={id} className="block text-sm font-semibold text-foreground">{L("يظهر في الموقع", "Shows on the site")}</label>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{en ? SITE_WORDING.en : SITE_WORDING.ar}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{L("بيظهر للزبون في موقعك، ولو قفلته يفضل يتباع في الكاشير.", "Customers see it on your site. Turned off, it still sells at the till.")}</p>
+        {/* The whole text the switch records consent under stays one tap away. */}
+        <details className="text-xs leading-relaxed text-muted-foreground">
+          <summary className="flex w-fit cursor-pointer items-center underline underline-offset-4 max-md:min-h-11">{L("تفاصيل", "Details")}</summary>
+          <p className="mt-0.5">{en ? SITE_WORDING.en : SITE_WORDING.ar}</p>
+        </details>
       </div>
       <Switch id={id} checked={checked} onCheckedChange={(v: boolean) => onChange(v)} aria-label={L("يظهر في الموقع", "Shows on the site")} />
     </div>

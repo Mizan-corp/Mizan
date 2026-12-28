@@ -34,6 +34,7 @@ import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@a
 import { NO_QUANTITY, imageSrc, parseNumber, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
+import { Shortage } from "@activities/general/modules/inventory/components/Shortage";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import {
   BackorderSwitch, KindSelect, LeadDaysField, NeverCountSwitch, OpeningQtyField, leadDaysBody, leadDaysProblem, type ProductKind,
@@ -122,7 +123,6 @@ export default function ProductsPage() {
   const noCost = asksQty && !!opening?.gt(0) && !price(form.cost_price)?.gt(0);
   const noQuantity = (p: Product) => t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"]);
   /** Sold past zero: how much is missing. */
-  const shortage = (p: Product) => <span className="font-medium text-destructive-ink">{L(`ناقص ${fq(-Number(p.current_qty))}`, `Short by ${fq(-Number(p.current_qty))}`)}</span>;
   const cats = useCategories();
   const subs = useSubcategories();
   const subName = new Map((subs.data ?? []).map((s) => [s.id, named(s.name, s.name_en)]));
@@ -429,7 +429,7 @@ export default function ProductsPage() {
                           <SampleTag show={p.is_demo} className="mt-0.5" />
                           <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground lg:hidden">
                             {p.current_qty == null ? <span>{noQuantity(p)}</span>
-                              : Number(p.current_qty) < 0 && shortage(p)}
+                              : Number(p.current_qty) < 0 && <Shortage qty={p.current_qty} />}
                           </span>
                         </div>
                       </div>
@@ -438,7 +438,7 @@ export default function ProductsPage() {
                       (p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—")}</TableCell>
                     <TableCell className="num text-end font-semibold">{money(p.retail_price)}</TableCell>
                     <TableCell className="num text-end">{money(p.wholesale_price)}</TableCell>
-                    <TableCell className="num hidden lg:table-cell text-end">{Number(p.current_qty) < 0 ? shortage(p) : p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></>
+                    <TableCell className="num hidden lg:table-cell text-end">{Number(p.current_qty) < 0 ? <Shortage qty={p.current_qty} /> : p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></>
                       : <span className="text-xs text-muted-foreground">{noQuantity(p)}</span>}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1">
@@ -471,7 +471,7 @@ export default function ProductsPage() {
                            : <ProductThumb src={imageSrc(p.image_url, apiUrl)} />}
                          amount={<Money value={Number(p.retail_price)} />}
                          details={[p.is_demo && <SampleTag show />,
-                                   p.current_qty == null ? noQuantity(p) : short ? shortage(p) : <bdi>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></bdi>]}
+                                   p.current_qty == null ? noQuantity(p) : short ? <Shortage qty={p.current_qty} /> : <bdi>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></bdi>]}
                          aside={onSiteIds.has(p.id) && L("على الموقع", "On the site")} />
               );
             })}
