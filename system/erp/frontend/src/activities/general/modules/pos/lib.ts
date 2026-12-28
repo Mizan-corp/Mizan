@@ -5,6 +5,7 @@ import Decimal from "decimal.js";
 import { D } from "@/lib/format";
 import { countForm } from "@app/lib/countForm";
 import { parseNumber } from "../inventory/lib";
+import { readMoney, UNREAD } from "./money";
 
 export type Can = (perm: string) => boolean;
 
@@ -90,6 +91,9 @@ export function discountOf(d: Discount | null | undefined, amount: Decimal): Dec
   return Decimal.min(cents(d.kind === "percent" ? amount.times(d.value).div(100) : D(d.value)), cents(amount));
 }
 
+/** A discount in pounds above what it comes off: refused, not cut down to all of it. */
+export const tooMuch = (d: Discount | null | undefined, amount: Decimal): boolean => d?.kind === "amount" && D(d.value).gt(cents(amount));
+
 /** A typed discount: «10%» or «10٪» is a percentage whatever `kind` is chosen; empty or 0 is none. */
 export function readDiscount(text: string, kind: Discount["kind"]): { discount: Discount | null } | { issue: "invalid" } {
   const percent = /[%٪]/.test(text);
@@ -159,15 +163,6 @@ export function paymentGate(hasShift: boolean | undefined, requireActiveShift: b
   if (hasShift) return { canPay: true, cashAllowed: true, message: null };
   if (requireActiveShift) return { canPay: false, cashAllowed: false, message: SHIFT_REQUIRED };
   return { canPay: true, cashAllowed: false, message: CASH_NEEDS_SHIFT };
-}
-
-/** What is typed in an amount box, as a number can be read from it at every key: Arabic digits become Latin,
- * and what isn't part of an amount is left out. */
-export function typedAmount(raw: string): string {
-  const s = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
-    .replace(/٫/g, ".").replace(/[^\d.]/g, "");
-  const [whole, ...rest] = s.split(".");
-  return rest.length ? `${whole || "0"}.${rest.join("").slice(0, 2)}` : whole;
 }
 
 /** A gap below this between the total and what was received is rounding: the server's own number too
@@ -248,18 +243,17 @@ export const canCancelTx = (tx: DrawerTx, shiftOpen: boolean, approver: boolean)
 
 /** The count against what the drawer should hold: shortage (−), surplus (+) or none. */
 export function closeDifference(counted: string, expected: string | number): { value: Decimal; label: string } | null {
-  if (counted.trim() === "" || !Number.isFinite(Number(counted))) return null;
-  const value = D(counted).minus(D(expected));
+  const value = readMoney(counted).amount?.minus(D(expected));
+  if (!value) return null;
   return { value, label: value.isZero() ? "مطابق" : value.lt(0) ? "عجز" : "زيادة" };
 }
 
 /** What stays for the next shift: between zero and the count (POS-5). */
 export function nextDayIssue(counted: string, keep: string): string | null {
-  if (keep.trim() === "") return null;
-  const k = Number(keep);
-  if (!Number.isFinite(k) || k < 0) return "المبلغ المتروك في الدرج غير صحيح";
-  if (Number.isFinite(Number(counted)) && k > Number(counted)) return "المبلغ المتروك أكبر من الرصيد المعدود";
-  return null;
+  const { amount, unread } = readMoney(keep);
+  if (unread) return UNREAD;
+  const count = readMoney(counted).amount;
+  return amount && count && amount.gt(count) ? "المبلغ المتروك أكبر من الرصيد المعدود" : null;
 }
 
 const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"];

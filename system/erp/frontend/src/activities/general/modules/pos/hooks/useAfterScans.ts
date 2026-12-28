@@ -32,10 +32,8 @@ export function useAfterScans<T>(run: (next: T) => void) {
       if (!added) setNext(null);
       answered((n) => n + 1);
     },
-    after(what: T) {
-      if (lookingUp.current) setNext({ what });
-      else run(what);
-    },
+    /** Now, or once the scans have their answers: always with the cart as it is by then. */
+    after: (what: T) => setNext({ what }),
     drop() {
       cart.current += 1;
       lookingUp.current = 0;
