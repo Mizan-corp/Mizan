@@ -166,4 +166,22 @@ def dump(cfg: Config, target: Path) -> Path:
 
 
 def restore(cfg: Config, source: Path) -> None:
-    _run(cfg, [tool(cfg, "pg_restore"), *_conn(cfg), "--clean", "--if-exists", "--no-owner", "-d", cfg.db_name, str(source)])
+    """Make the database exactly what the backup holds.
+
+    It is restored beside the current one and takes its name only once it is whole, so a backup that can't
+    be read changes nothing. `pg_restore --clean` into the current database can't drop a table that a newer
+    version's tables point at: an update that failed after its migrations left the two versions mixed."""
+    fresh, old = f"{cfg.db_name}_restoring", f"{cfg.db_name}_replaced"
+    for leftover in (fresh, old):  # of a restore that was cut off
+        _run(cfg, [tool(cfg, "dropdb"), *_conn(cfg), "--if-exists", "--force", leftover])
+    _run(cfg, [tool(cfg, "createdb"), *_conn(cfg), fresh])
+    try:
+        _run(cfg, [tool(cfg, "pg_restore"), *_conn(cfg), "--no-owner", "--exit-on-error", "-d", fresh, str(source)])
+        _run(cfg, [tool(cfg, "psql"), *_conn(cfg), "-d", "postgres", "-qtA", "-v", "ON_ERROR_STOP=1", "--single-transaction",
+                   "-c", f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{cfg.db_name}'",
+                   "-c", f'ALTER DATABASE "{cfg.db_name}" RENAME TO "{old}"',
+                   "-c", f'ALTER DATABASE "{fresh}" RENAME TO "{cfg.db_name}"'])
+    except PostgresError:
+        _run(cfg, [tool(cfg, "dropdb"), *_conn(cfg), "--if-exists", "--force", fresh], check=False)
+        raise
+    _run(cfg, [tool(cfg, "dropdb"), *_conn(cfg), "--if-exists", "--force", old], check=False)

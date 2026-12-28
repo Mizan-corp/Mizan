@@ -288,13 +288,20 @@ def apply(cfg: Config, staged: Path, backup: Path) -> bool:
         _wait_stopped(cfg)
         shutil.rmtree(cfg.install, ignore_errors=True)
         os.replace(previous, cfg.install)
+        error = str(e)[:300]
         if migrated:
-            postgres.start(cfg)
-            postgres.restore(cfg, backup)
-            postgres.stop(cfg)
+            try:
+                postgres.start(cfg)
+                postgres.restore(cfg, backup)
+                postgres.stop(cfg)
+            except postgres.PostgresError as failed:
+                # The database is still the one the new version migrated, which the old one runs on too
+                # (migrations stay backward compatible): start it, and say where the backup is.
+                _log(cfg, f"The database wasn't restored ({failed}); its backup is {backup}")
+                error += f" · the database wasn't restored; its backup is {backup}"
         if managed:
             service.control(cfg, "start")
-        _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": str(e)[:300]})
+        _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": error})
         return False
 
     shutil.rmtree(previous, ignore_errors=True)

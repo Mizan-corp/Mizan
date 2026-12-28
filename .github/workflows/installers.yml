@@ -73,6 +73,12 @@ jobs:
       - name: Smoke test (everything the checkout has, install, run, sign in, products and sales · single device and LAN · update to a newer release)
         run: python installer/ci_smoke.py
 
+      - name: A failed update puts the old version back (real background service)
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = linux ]; then sudo --preserve-env=CI,PYTHONIOENCODING "$(which python)" installer/ci_smoke.py --service
+          else python installer/ci_smoke.py --service; fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: mizan-installers-${{ matrix.platform }}

@@ -203,7 +203,11 @@ def cmd_backup(a) -> int:
         if was_running:
             service.control(cfg, "stop")
         try:
+            from mizan_server import update
+
+            _app_env(cfg)
             restore_backup(cfg, Path(a.file))
+            update._migrate(cfg)  # a backup made by an older version: bring it up to this one
         finally:
             if was_running:
                 service.control(cfg, "start")

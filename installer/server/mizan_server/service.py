@@ -52,9 +52,8 @@ def install(cfg: Config) -> str:
     if not shutil.which("systemctl"):
         return "manual"  # no systemd: the user starts `mizan-server run` themselves
     user = os.geteuid() != 0
-    unit_dir = Path.home() / ".config" / "systemd" / "user" if user else Path("/etc/systemd/system")
-    unit_dir.mkdir(parents=True, exist_ok=True)
-    (unit_dir / f"{NAME}.service").write_text(_unit(cfg, user), encoding="utf-8")
+    _unit_path(user).parent.mkdir(parents=True, exist_ok=True)
+    _unit_path(user).write_text(_unit(cfg, user), encoding="utf-8")
     _systemctl("daemon-reload", user=user)
     r = _systemctl("enable", "--now", NAME, user=user)
     if r.returncode != 0:
@@ -112,8 +111,18 @@ def _install_windows(cfg: Config) -> str:
     return "windows-service"
 
 
+def _unit_path(user: bool) -> Path:
+    return (Path.home() / ".config" / "systemd" / "user" if user else Path("/etc/systemd/system")) / f"{NAME}.service"
+
+
+def _runs_this_install(cfg: Config, user: bool) -> bool:
+    """The service has one name on a computer: another install's must not be stopped, started or removed."""
+    unit = _unit_path(user)
+    return unit.is_file() and f'MIZAN_CONFIG={cfg.data / "config.json"}"' in unit.read_text(encoding="utf-8")
+
+
 def control(cfg: Config, action: str) -> bool:
-    """start | stop | restart | status → True if it succeeded / is running."""
+    """start | stop | restart | status → True if it succeeded / is running. False when this install has no service."""
     if IS_WINDOWS:
         winsw = cfg.install / "server" / "mizan-service.exe"
         if not winsw.exists():
@@ -124,6 +133,8 @@ def control(cfg: Config, action: str) -> bool:
     if not shutil.which("systemctl"):
         return False
     user = os.geteuid() != 0
+    if not _runs_this_install(cfg, user):
+        return False
     verb = "is-active" if action == "status" else action
     return _systemctl(verb, NAME, user=user).returncode == 0
 
@@ -139,7 +150,8 @@ def uninstall(cfg: Config) -> None:
     if not shutil.which("systemctl"):
         return
     user = os.geteuid() != 0
+    if not _runs_this_install(cfg, user):
+        return
     _systemctl("disable", "--now", NAME, user=user)
-    unit = (Path.home() / ".config" / "systemd" / "user" if user else Path("/etc/systemd/system")) / f"{NAME}.service"
-    unit.unlink(missing_ok=True)
+    _unit_path(user).unlink(missing_ok=True)
     _systemctl("daemon-reload", user=user)

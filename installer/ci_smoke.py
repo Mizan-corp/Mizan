@@ -9,8 +9,15 @@ for this run, then:
    hooks, site sections, print templates, jobs (`mizan-server contents`);
 1. single device: `payload/server/mizan-server install`, run, health, sign-in, products and sales;
 2. LAN: the one-file `dist/MizanSetup-*` headless install (unpacks its embedded
-   payload), run, HTTPS health, sign-in, products and sales, the tills' certificate download.
+   payload), run, HTTPS health, sign-in, products and sales, the tills' certificate download;
+3. on that server: a restore over a database a newer version changed, then an update.
 No background service is registered; everything lives in a temporary folder.
+
+    python installer/ci_smoke.py --service
+
+Only on a CI machine, as root or administrator: installs as a shop does, in the real folders with
+the real background service, then offers an update that can't start. The old version must be
+running again, on the data it had.
 """
 from __future__ import annotations
 
@@ -175,13 +182,13 @@ def signed_release(release: dict) -> str:
     return f"{body}.{b64(KEY.sign(body.encode()))}"
 
 
-def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path) -> None:
-    """#89: offer a release one version newer (this build with a bumped VERSION), update to it
-    with `mizan-server update --yes`, then run the new version: healthy, sign-in, version shown."""
+def update_to_newer(env: dict, home: Path, install_dir: Path, tmp: Path, *, broken: bool = False) -> tuple[str, dict, str]:
+    """Offer this build with a bumped VERSION, as Mizan Cloud does, and take it with `mizan-server update --yes`.
+    Returns the version offered, the recorded outcome and the log. broken: without its modules' manifests, so
+    it migrates and then refuses to start (system_api/router.py)."""
     import hashlib
     import zipfile
 
-    print("\n▸ update: to a newer release", flush=True)
     current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
     parts = current.split("-")[0].split(".")
     newer = ".".join([*parts[:-1], str(int(parts[-1]) + 1)])
@@ -189,7 +196,7 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
     payload = BUILD / "payload"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(payload.rglob("*")):
-            if f.is_file() and f.name != "VERSION":
+            if f.is_file() and f.name != "VERSION" and not (broken and f.name == "manifest.json" and "app" in f.parts):
                 z.write(f, f.relative_to(payload).as_posix())
         z.writestr("VERSION", newer)
     release = {"version": newer, "platform": "windows" if WINDOWS else "linux", "url": archive.as_uri(),
@@ -199,27 +206,32 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
     state["update_available"] = {"version": newer, "release": signed_release(release)}
     state_file.write_text(json.dumps(state), encoding="utf-8")
 
-    server = install_dir / "server" / f"mizan-server{EXE}"
-    r = subprocess.run([str(server), "update", "--yes"], env=env, text=True, encoding="utf-8", errors="replace",
-                       capture_output=True, timeout=1200)
+    r = subprocess.run([str(install_dir / "server" / f"mizan-server{EXE}"), "update", "--yes"], env=env, text=True,
+                       encoding="utf-8", errors="replace", capture_output=True, timeout=1800)
     print(r.stdout[-3000:], r.stderr[-3000:], sep="\n")
-    log = home / "logs" / "update.log"
-    if r.returncode != 0:
-        raise SystemExit(f"update failed ({r.returncode}):\n{log.read_text(encoding='utf-8', errors='replace')[-3000:] if log.exists() else ''}")
     # On Windows the command hands over and returns at once: wait for the outcome.
+    log, last = home / "logs" / "update.log", {}
     deadline = time.time() + 900
-    while time.time() < deadline:
-        last = (json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}).get("last_update") or {}
-        if last.get("to") == newer:
-            break
+    while time.time() < deadline and last.get("to") != newer:
         time.sleep(3)
-    else:
-        raise SystemExit("update: no outcome after 15 minutes")
+        last = (json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}).get("last_update") or {}
+    said = log.read_text(encoding="utf-8", errors="replace")[-4000:] if log.exists() else ""
+    if last.get("to") != newer:
+        raise SystemExit(f"update: no outcome after 15 minutes ({r.returncode}):\n{said}")
+    return newer, last, said
+
+
+def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path) -> None:
+    """#89: update to a release one version newer, then run it: healthy, sign-in, version shown."""
+    print("\n▸ update: to a newer release", flush=True)
+    current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
+    newer, last, said = update_to_newer(env, home, install_dir, tmp)
     if not last.get("ok"):
-        raise SystemExit(f"update failed: {last.get('error')}\n{log.read_text(encoding='utf-8', errors='replace')[-3000:] if log.exists() else ''}")
+        raise SystemExit(f"update failed: {last.get('error')}\n{said}")
     if (install_dir / "VERSION").read_text(encoding="utf-8").strip() != newer:
         raise SystemExit("update: the program folder wasn't replaced")
 
+    server = install_dir / "server" / f"mizan-server{EXE}"
     run_log = home / "run-updated.log"
     with open(run_log, "w") as out:
         proc = subprocess.Popen([str(server), "run"], env=env, stdout=out, stderr=subprocess.STDOUT)
@@ -244,8 +256,124 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
         subprocess.run([str(pg_ctl), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
 
 
+def psql(home: Path, install_dir: Path, sql: str) -> str:
+    cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
+    r = subprocess.run([str(install_dir / "pgsql" / "bin" / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(cfg["db_port"]), "-U", "mizan",
+                        "-d", "mizan", "-qtA", "-v", "ON_ERROR_STOP=1", "-f", "-"], input=sql, text=True, encoding="utf-8", errors="replace",
+                       capture_output=True, env={**os.environ, "PGPASSWORD": cfg["db_password"], "PGCLIENTENCODING": "UTF8"})
+    if r.returncode != 0:
+        raise SystemExit(f"psql failed ({r.returncode}): {r.stderr[-1500:]}")
+    return r.stdout.strip()
+
+
+def check_restore(env: dict, home: Path, install_dir: Path) -> None:
+    """A restore makes the database exactly what the backup held, whatever a newer version added since: what
+    an update that fails after its migrations relies on."""
+    print("\n▸ restore: over a database a newer version changed", flush=True)
+
+    def run(*args: str) -> None:
+        r = subprocess.run([str(install_dir / "server" / f"mizan-server{EXE}"), *args], env=env, text=True, encoding="utf-8",
+                           errors="replace", capture_output=True)
+        if r.returncode != 0:
+            raise SystemExit(f"mizan-server {args[0]} failed ({r.returncode}):\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}")
+
+    run("backup")  # leaves PostgreSQL running
+    backup = max((home / "backups").glob("mizan-*.dump"))
+    psql(home, install_dir, "CREATE TABLE newer_version (user_id uuid PRIMARY KEY REFERENCES users(id)); "
+         "INSERT INTO newer_version SELECT id FROM users; UPDATE users SET full_name = 'after the backup'")
+    run("restore", str(backup))
+    left = psql(home, install_dir, "SELECT coalesce(to_regclass('newer_version')::text, 'no table'), "
+                "(SELECT count(*) FROM users WHERE full_name = 'after the backup'), (SELECT count(*) > 0 FROM users)")
+    if left != "no table|0|t":
+        raise SystemExit(f"restore: the database isn't what the backup held: {left}")
+    print("✔ restore: the database is what the backup held", flush=True)
+
+
+def contents_of_database(home: Path, install_dir: Path) -> dict[str, str]:
+    """Every table → a hash of its rows, and the schema's own. A CHECK counts by its name: PostgreSQL writes
+    the same rule in another form once it has been dumped and restored."""
+    names = psql(home, install_dir, "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1").splitlines()
+    rows = psql(home, install_dir, "\n".join(
+        f"SELECT '{n}', md5(coalesce(string_agg(t::text, E'\\n' ORDER BY t::text), '')) FROM public.\"{n}\" t;" for n in names)
+        + "\nSELECT 'the schema', md5(string_agg(c, E'\\n' ORDER BY c)) FROM (SELECT table_name || column_name || data_type AS c FROM "
+        "information_schema.columns WHERE table_schema = 'public' UNION ALL SELECT conrelid::regclass || conname || "
+        "CASE contype WHEN 'c' THEN '' ELSE pg_get_constraintdef(oid) END FROM pg_constraint WHERE connamespace = 'public'::regnamespace "
+        "UNION ALL SELECT tablename || indexname FROM pg_indexes WHERE schemaname = 'public') s;")
+    return dict(line.split("|", 1) for line in rows.splitlines())
+
+
+def check_failed_update(tmp: Path) -> None:
+    """A shop's own install, service and all, offered a version that can't start."""
+    print("\n▸ failed update: with the background service", flush=True)
+    if not os.environ.get("CI"):
+        raise SystemExit("--service installs the real `mizan` service: only on a CI machine")
+    setup = next((BUILD / "dist").glob(f"MizanSetup-*{EXE}" if WINDOWS else "MizanSetup-*-linux"))
+    install_dir = Path(os.environ["ProgramFiles"]) / "Mizan" if WINDOWS else Path("/opt/mizan")
+    home = Path(os.environ["ProgramData"]) / "Mizan" if WINDOWS else Path("/var/lib/mizan")
+    server, base = install_dir / "server" / f"mizan-server{EXE}", "http://127.0.0.1:47900"
+    env = {**os.environ, "MIZAN_INSTALL_DIR": str(install_dir), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+
+    def logs() -> str:
+        return "\n".join(f"--- {f.name}\n{f.read_text(encoding='utf-8', errors='replace')[-2000:]}"
+                         for f in sorted((home / "logs").glob("*")) if f.is_file())
+
+    def signed_in() -> str:
+        for _ in range(60):
+            try:
+                status, body = request(f"{base}/api/auth/login", {"username": "owner", "password": PASSWORD})
+                if status == 200:
+                    return json.loads(body)["access_token"]
+            except OSError:
+                pass
+            time.sleep(2)
+        raise SystemExit(f"failed update: {base} doesn't answer or sign in\n{logs()}")
+
+    r = subprocess.run([str(setup), "install", "--licence", licence("desktop"), "--port", "47900", "--admin-username", "owner",
+                        "--app-env", "development", "--cloud-url", "http://127.0.0.1:9", "--licence-public-key", PUBLIC],
+                       env=env, text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=1200)
+    print(r.stdout[-1500:], r.stderr[-1500:], sep="\n")
+    if r.returncode != 0:
+        raise SystemExit(f"failed update: the install failed ({r.returncode})\n{logs()}")
+    status, body = request(f"{base}/api/products", {"name": "Kept", "retail_price": "10"}, token=signed_in())
+    if status not in (200, 201):
+        raise SystemExit(f"failed update: adding a product answered {status}: {body[:300]!r}")
+
+    # What a restart writes by itself (jobs, sessions) says nothing about the update.
+    before = contents_of_database(home, install_dir)
+    if subprocess.run([str(server), "restart"], env=env).returncode != 0:
+        raise SystemExit("failed update: the service didn't restart")
+    signed_in()
+    after_restart = contents_of_database(home, install_dir)
+    quiet = {n: h for n, h in after_restart.items() if before.get(n) == h}
+    if missing := {"the schema", "schema_migrations", "products", "tenants", "warehouses", "safes"} - set(quiet):
+        raise SystemExit(f"failed update: a restart alone changed {sorted(missing)}")
+
+    current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
+    newer, last, said = update_to_newer(env, home, install_dir, tmp, broken=True)
+    print(said)
+    if last.get("ok") is not False:
+        raise SystemExit(f"failed update: {newer} can't start and was recorded as {last}")
+    if (now := (install_dir / "VERSION").read_text(encoding="utf-8").strip()) != current:
+        raise SystemExit(f"failed update: the program folder holds {now}, not {current}")
+    status, body = request(f"{base}/api/products", token=signed_in())
+    if status != 200 or b"Kept" not in body:
+        raise SystemExit(f"failed update: products answered {status} without the product: {body[:300]!r}")
+    found = contents_of_database(home, install_dir)
+    if changed := sorted(n for n, h in quiet.items() if found.get(n) != h):
+        raise SystemExit(f"failed update: the data isn't what it was: {changed}")
+    info = json.loads(subprocess.run([str(server), "status", "--json"], env=env, text=True, encoding="utf-8", errors="replace",
+                                     capture_output=True).stdout)
+    if not info.get("service_running") or info.get("version") != current:
+        raise SystemExit(f"failed update: the service isn't running {current}: {info}")
+    print(f"✔ failed update: {current} is running again; {len(quiet)} of {len(found)} tables compared, all as they were "
+          f"({last.get('error')})", flush=True)
+
+
 def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="mizan-smoke-"))
+    if "--service" in sys.argv[1:]:
+        check_failed_update(tmp)
+        return 0
     common = ["--admin-username", "owner", "--no-service", "--app-env", "development",
               "--cloud-url", "http://127.0.0.1:9", "--licence-public-key", PUBLIC]
 
@@ -266,6 +394,7 @@ def main() -> int:
     env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_INSTALL_DIR": str(install_dir), "MIZAN_ADMIN_PASSWORD": PASSWORD}
     check("LAN (MizanSetup)", [str(setup), "install", "--licence", licence("lan"), "--port", "8543", *common],
           env, "https://127.0.0.1:8543", home, install_dir / "server" / f"mizan-server{EXE}", lan=True)
+    check_restore(env, home, install_dir)
     check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp)
 
     print("\n✔ Smoke test passed")
