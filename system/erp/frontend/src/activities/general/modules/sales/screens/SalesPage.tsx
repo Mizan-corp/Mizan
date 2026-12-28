@@ -15,7 +15,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import {
   CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
 } from "lucide-react";
-import { api, downloadExport, openPrintDoc } from "@/lib/api";
+import { api, downloadExport } from "@/lib/api";
 import { D, dateTime, dayHeading, formatDateTime, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowMenu } from "@/components/app/list";
@@ -33,7 +33,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
 import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
-import { printReceipt } from "@app/lib/documents";
+import { printReceipt, printSale, receiptParams } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
 import "../salesStrings";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
@@ -167,7 +167,7 @@ export default function SalesPage() {
     downloadExport("/export/sales", { from_date: from || undefined, to_date: to || undefined }, "sales.xlsx").catch(onFail);
   };
   function downloadPdf(row: Pick<SaleRow, "id" | "invoice_number">) {
-    downloadExport(`/invoices/${row.id}/pdf`, undefined, `invoice-${row.invoice_number}.pdf`).catch(onFail);
+    downloadExport(`/invoices/${row.id}/pdf`, receiptParams(), `invoice-${row.invoice_number}.pdf`).catch(onFail);
   }
 
   const rows = list.data?.items ?? [];
@@ -213,7 +213,7 @@ export default function SalesPage() {
       <RowMenu label={tf("إجراءات {number}", { number: inv.invoice_number })}>
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={() => setDetailId(inv.id)}>عرض التفاصيل</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openPrintDoc(`/print/sale/${inv.id}`).catch(onFail)}>
+          <DropdownMenuItem onClick={() => printSale(inv.id)}>
             <Printer /> طباعة A4
           </DropdownMenuItem>
           {hasReceipt(inv) && (
@@ -536,7 +536,7 @@ export default function SalesPage() {
               )}
 
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => openPrintDoc(`/print/sale/${d.id}`).catch(onFail)}>
+                <Button onClick={() => printSale(d.id)}>
                   <Printer data-icon="inline-start" /> طباعة A4
                 </Button>
                 {hasReceipt(d) && (
