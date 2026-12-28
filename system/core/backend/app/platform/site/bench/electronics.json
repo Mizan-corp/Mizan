@@ -9,6 +9,16 @@
   "settings": {
     "helpdesk": {"service_catalog": true}
   },
+  "profile": {
+    "name": "متجر إلكترونيات تجريبي", "name_en": "Example electronics shop",
+    "phone": "062 300 0000", "whatsapp": "01000000000",
+    "greeting_ar": "أهلاً، عايز أسأل عن منتج في المتجر التجريبي.", "greeting_en": "Hello, I'd like to ask about a product in the example shop.",
+    "email": "shop@example.com", "address": "1 شارع التجربة، السويس", "address_en": "1 Example Street, Suez",
+    "map_url": "https://maps.google.com/?q=29.9668,32.5498",
+    "facebook": "https://www.facebook.com/example", "instagram": "https://www.instagram.com/example",
+    "review_url": "https://search.google.com/local/writereview?placeid=example",
+    "commercial_register": "10001", "tax_number": "100-200-300"
+  },
   "branch": {"code": "WH1", "name": "الفرع الرئيسي"},
   "brands": [
     "Dell", "HP", "Lenovo", "ASUS", "Kingston", "Crucial", "AMD", "Intel", "Corsair", "Samsung",

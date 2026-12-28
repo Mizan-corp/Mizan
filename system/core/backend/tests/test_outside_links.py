@@ -28,6 +28,8 @@ ALLOWED = (
     'https://google.com/maps?q=30,31',
     'https://www.google.com/maps',
     'https://maps.google.com/?q=30.0,32.5',
+    'https://g.page/r/CxYz123/review',             # a shop's Google review page (PLAN E1-07)
+    'https://search.google.com/local/writereview?placeid=ChIJ',
     'https://maps.app.goo.gl/AbC123xyz',
     'https://goo.gl/maps/xyz',
     'https://www.facebook.com/wirya.store',
@@ -48,6 +50,8 @@ REFUSED = (
     'https://web.whatsapp.com/send?phone=2010',  # not on the list
     'https://www.google.com/search?q=wirya',     # google.com only under /maps
     'https://www.google.com/mapsevil',
+    'https://g.page/alnour',
+    'https://search.google.com/search?q=wirya',
     'https://goo.gl/abc',                        # goo.gl only under /maps
     'https://evil.test/maps',
     'https://l.facebook.com/l.php?u=https://evil.test',

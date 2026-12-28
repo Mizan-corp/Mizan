@@ -46,7 +46,7 @@ from jinja2 import FunctionLoader, StrictUndefined, TemplateNotFound, pass_conte
 from jinja2.sandbox import SandboxedEnvironment
 from markupsafe import Markup, escape
 
-from . import themes
+from . import shop_details, themes
 from .documents import TEMPLATES, is_schema2
 from .icons import icon
 from .outside_links import allowed_outside
@@ -222,7 +222,7 @@ def environment() -> SandboxedEnvironment:
                        action=_page_call("action"), target=_page_call("href"), search_target=_page_call("search_target"),
                        other_languages=_page_call("other_languages"), is_current=_page_call("is_current"),
                        parent=_page_call("parent"), lit_tab=_page_call("lit_tab"),
-                       crumbs=_page_call("crumbs"))
+                       crumbs=_page_call("crumbs"), shop_details=_page_call("shop_details"))
     return env
 
 
@@ -259,6 +259,8 @@ class PageRender:
     pages: Mapping[str, str] = field(default_factory=dict)
     served: frozenset[str] | None = None
     contacts: Mapping[str, str] = field(default_factory=dict)
+    # What the shop shows of its business profile (shop_details.py), for the footer.
+    details: Mapping = field(default_factory=dict)
     record_href: Callable[[str, str], str | None] | None = None
     data: Mapping[str, Mapping[str, list]] = field(default_factory=dict)
     media: Mapping[str, Mapping] = field(default_factory=dict)
@@ -447,7 +449,7 @@ class PageRender:
             base = self.contacts.get("whatsapp")
             if not (isinstance(base, str) and allowed_outside(base)):
                 return None
-            message = self.plain(to.get("text"))
+            message = self.plain(to.get("text")) or self.plain(self.contacts.get("greeting"))
             if message:
                 base += ("&" if "?" in base else "?") + "text=" + quote(message)
             return base, True
@@ -520,6 +522,12 @@ class PageRender:
         return {"name": name, "href": target[0], "external": target[1], "label": self.ui(name),
                 "icon": {"account": "user", "saved": "heart"}.get(name, name), "count": self.counts.get(name),
                 "text": self.contacts.get("phone") if name == "phone" else None}
+
+    def shop_details(self, part: str) -> list:
+        """The business profile's lines for a footer that wrote none: "lines", "socials" or "legal"."""
+        if part == "legal":
+            return shop_details.legal_lines(self.details, self.lang)
+        return (shop_details.footer_lines if part == "lines" else shop_details.footer_socials)(self.details)
 
     def search_target(self) -> dict | None:
         """Where the search field sends its words: the search page, else the shop's list."""
@@ -920,11 +928,12 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
                       here: str | None = None, prefixed: bool = False,
-                      counts: Mapping[str, int] | None = None) -> str:
+                      counts: Mapping[str, int] | None = None, details: Mapping | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
-    `counts`: the visitor's own numbers for the header's badges ({"cart": 2})."""
+    `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
+    shop shows of its business profile, where the site has none of its own."""
     from sqlalchemy import text
 
     from app.framework.activation import get_active_modules
@@ -935,7 +944,8 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
         "SELECT id, kind, template, slug, is_home, published_tree FROM site_pages"
         " WHERE tenant_id = :t AND kind <> 'template' AND status = 'published' AND published_tree IS NOT NULL"
     ), {"t": tenant_id})).all()
-    site = next((r.published_tree for r in rows if r.kind == "site"), None)
+    details = details or {}
+    site = shop_details.with_identity(next((r.published_tree for r in rows if r.kind == "site"), None), details)
     groups = {r.template: r.published_tree for r in rows if r.kind == "group"}
     served = served if served is not None else {r.slug for r in rows if r.kind == "page"}
     pages = {str(r.id): ("" if r.is_home else r.slug) for r in rows if r.kind == "page" and r.slug in served}
@@ -946,7 +956,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     chosen = lang if lang in languages else languages[0]
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
-                      served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed,
+                      served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
                       counts=dict(counts or {}), place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
