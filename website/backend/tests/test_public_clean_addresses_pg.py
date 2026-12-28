@@ -113,6 +113,69 @@ class CleanAddressTests(unittest.IsolatedAsyncioTestCase):
     def client(self):
         return httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url=f'https://{self.host}')
 
+    async def move(self, new, follow=True):
+        """The shop's URL name becomes `new`; `follow=False` as it was before its site went along."""
+        from app.platform.tenancy.models import Tenant
+        from app.platform.tenancy.service import change_slug
+
+        async with self.sm() as s:
+            shop = await s.get(Tenant, self.tid)
+            if follow:
+                await change_slug(s, shop, new)
+            else:
+                shop.slug = new
+            await s.commit()
+
+    async def answers(self, *slugs):
+        out = []
+        for slug in slugs:
+            transport = httpx.ASGITransport(app=self.app)
+            async with httpx.AsyncClient(transport=transport, base_url=f'https://{slug}-c.example') as c:
+                out.append((await c.get('/about')).status_code)
+        return out
+
+    async def test_the_site_follows_the_shops_new_address(self):
+        new = self.slug + 'x'
+        await self.move(new)
+        self.assertEqual(await self.answers(new, self.slug), [200, 404])
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url=f'https://{new}-c.example') as c:
+            html = (await c.get('/en/about')).text
+        self.assertIn(f'<link rel="canonical" href="https://{new}-c.example/en/about">', html)
+        self.assertNotIn(f'{self.host}', html)
+        await self.move(self.slug)
+        self.assertEqual(await self.answers(self.slug, new), [200, 404], 'and back')
+
+    async def test_pages_left_on_an_address_do_not_stop_the_shop_that_has_it_now(self):
+        from sqlalchemy import text
+
+        from app.platform.tenancy.models import Tenant
+
+        new, other = self.slug + 'x', uuid.uuid4()
+        async with self.sm() as s:
+            s.add(Tenant(id=other, name='Left', slug=self.slug + 'y', active_modules=['website']))
+            await s.flush()
+            await s.execute(text("INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled)"
+                                 " VALUES (:t, :h, :s, 'about', true)"), {'t': other, 'h': f'{new}-c.example', 's': new})
+            await s.commit()
+        try:
+            await self.move(new)
+            self.assertEqual(await self.answers(new), [200])
+        finally:
+            async with self.engine.begin() as conn:
+                await conn.execute(text('DELETE FROM tenants WHERE id = :t'), {'t': other})
+
+    async def test_v198_brings_back_a_site_whose_address_had_changed(self):
+        from app.db.migrate import _execute_script
+        from app.db.migrations import MIGRATIONS
+
+        new = self.slug + 'x'
+        await self.move(new, follow=False)
+        self.assertEqual(await self.answers(new, self.slug), [404, 404])
+        for _ in range(2):  # and running it again changes nothing
+            async with self.engine.begin() as conn:
+                await _execute_script(conn, dict(MIGRATIONS)['v198_sites_follow_address'])
+            self.assertEqual(await self.answers(new, self.slug), [200, 404])
+
     async def test_each_page_has_one_clean_address_per_language(self):
         origin = f'https://{self.host}'
         async with self.client() as c:
