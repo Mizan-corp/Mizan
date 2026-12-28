@@ -101,7 +101,8 @@ export function Panel({
   );
 }
 
-export function Meter({ label, used, max, limit }: { label: string; used: number; max: number; limit: keyof PlanLimits }) {
+/** Neutral, full too: using all of a plan is no fault, and the brand's maroon reads as red. It warns past the limit, or when `near`. */
+export function Meter({ label, used, max, limit, near }: { label: string; used: number; max: number; limit: keyof PlanLimits; near?: boolean }) {
   const unlimited = !max || isUnlimited(limit, max);
   const pct = unlimited ? 0 : Math.min(100, Math.round((used / max) * 100));
   return (
@@ -113,7 +114,7 @@ export function Meter({ label, used, max, limit }: { label: string; used: number
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-sand" role="meter" aria-valuenow={used} aria-valuemax={max} aria-label={label}>
-        <div className={cn("h-full rounded-full", pct >= 90 ? "bg-bad" : pct >= 70 ? "bg-warn" : "bg-wine")} style={{ width: `${unlimited ? 4 : Math.max(pct, 2)}%` }} />
+        <div className={cn("h-full rounded-full", near || (!unlimited && used > max) ? "bg-warn" : "bg-mute")} style={{ width: `${unlimited ? 4 : Math.max(pct, 2)}%` }} />
       </div>
     </div>
   );

@@ -453,7 +453,7 @@ function Storage({ id }: { id: string }) {
         <span className="data text-ink">{size(s.used_bytes)} <span className="text-mute">/ {size(s.limit_bytes)}</span></span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-sand" role="meter" aria-valuenow={s.percent} aria-valuemax={100} aria-label="مساحة التخزين">
-        <div className={cn("h-full rounded-full", s.state === "full" ? "bg-bad" : s.state === "warn" ? "bg-warn" : "bg-wine")}
+        <div className={cn("h-full rounded-full", s.state === "full" ? "bg-bad" : s.state === "warn" ? "bg-warn" : "bg-mute")}
           style={{ width: `${Math.max(2, Math.min(100, s.percent))}%` }} />
       </div>
       {s.state !== "ok" && (
@@ -893,10 +893,11 @@ export default function Workspace() {
             <Meter label="المستخدمون" limit="max_users" used={quotas.users.used} max={quotas.users.max} />
             <Meter label="الفروع" limit="max_branches" used={quotas.branches.used} max={quotas.branches.max} />
             <div>
-              <Meter label="فواتير البيع المؤكدة هذا الشهر" limit="max_monthly_sales" used={quotas.monthly_sales.used} max={quotas.monthly_sales.max} />
+              <Meter label="فواتير البيع المؤكدة هذا الشهر" limit="max_monthly_sales" used={quotas.monthly_sales.used} max={quotas.monthly_sales.max} near={!!quotas.monthly_sales.notice} />
               {quotas.monthly_sales.notice && (
                 <p role="status" className="mt-2 rounded-lg bg-sand/60 px-3 py-2.5 text-sm leading-relaxed text-ink-2">
-                  {quotas.monthly_sales.notice === "reached" ? "وصلت إلى حد فواتير الباقة هذا الشهر." : "اقتربت من حد فواتير الباقة هذا الشهر."}{" "}
+                  {quotas.monthly_sales.used > quotas.monthly_sales.max ? "تجاوزت حد فواتير الباقة هذا الشهر."
+                    : quotas.monthly_sales.notice === "reached" ? "وصلت إلى حد فواتير الباقة هذا الشهر." : "اقتربت من حد فواتير الباقة هذا الشهر."}{" "}
                   البيع مستمر ولا يتوقف. لو كان هذا حجم مبيعاتك كل شهر، فباقة أكبر تناسبك.
                 </p>
               )}

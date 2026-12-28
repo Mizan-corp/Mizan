@@ -30,13 +30,13 @@ import Workspace from "./Workspace";
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000 + 3_600_000).toISOString();
 const TOGGLE = "غيّر باقتك أو جدّدها";
 
-function show(w: Partial<W>, query = "") {
+function show(w: Partial<W>, query = "", used: object = {}) {
   state.detail = {
     workspace: {
       id: "t1", name: "محل النور", slug: "alnour", sector: "clothing", status: "active", plan: "pro", monthly_price_egp: 899,
       trial_ends_at: null, trial_days_left: null, paid_until: inDays(40), users_count: 2, deployment_mode: "cloud_saas", licence: null, ...w,
     },
-    quotas: { users: { used: 2, max: 10 }, branches: { used: 1, max: 3 }, monthly_sales: { used: 5, max: 5000, notice: null } },
+    quotas: { users: { used: 2, max: 10 }, branches: { used: 1, max: 3 }, monthly_sales: { used: 5, max: 5000, notice: null }, ...used },
     installations: [], invoices: [], is_read_only: false,
   };
   render(
@@ -80,6 +80,22 @@ describe("the workspace's page", () => {
     show({}, "?plan=pro");
     expect(screen.getByRole("heading", { name: "كيف تدفع" })).toBeTruthy();
     expect(screen.getByRole("button", { name: TOGGLE }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each([
+    ["all of the plan's branches", "الفروع", { branches: { used: 1, max: 1 } }, false],
+    ["most of its users", "المستخدمون", { users: { used: 9, max: 10 } }, false],
+    ["more branches than it has", "الفروع", { branches: { used: 2, max: 1 } }, true],
+    ["sales near the month's limit", "فواتير البيع المؤكدة هذا الشهر", { monthly_sales: { used: 4100, max: 5000, notice: "near" } }, true],
+  ])("a usage bar with %s", (_, name, used, warns) => {
+    show({}, "", used);
+    const bar = screen.getByRole("meter", { name }).firstElementChild!.className;
+    expect([bar.includes("bg-warn"), bar.includes("bg-bad")]).toEqual([warns, false]);
+  });
+
+  it.each([[84, "near", "اقتربت من حد"], [100, "reached", "وصلت إلى حد"], [112, "reached", "تجاوزت حد"]])("says where %i of 100 sales stands", (used, notice, said) => {
+    show({}, "", { monthly_sales: { used, max: 100, notice } });
+    expect(screen.getByRole("status").textContent).toContain(`${said} فواتير الباقة هذا الشهر. البيع مستمر`);
   });
 
   it("keeps the settings and the storage's detail closed", () => {
