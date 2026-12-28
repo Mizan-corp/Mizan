@@ -6,17 +6,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAfterScans } from "../hooks/useAfterScans";
 
 const paid = vi.fn();
-let till: { scan: (name: string) => (found: boolean) => Promise<void>; pay: () => void };
+let till: { scan: (name: string) => (found: boolean) => Promise<void>; pay: () => void; clear: () => void };
 function Till() {
   const [cart, setCart] = useState<string[]>([]);
   const scans = useAfterScans((what: "pay") => paid(what, cart));
   till = {
     pay: () => scans.after("pay"),
+    clear: () => { scans.drop(); setCart([]); },
     scan(name) {
       let answer!: (found: boolean) => void;
       const asked = new Promise<boolean>((r) => { answer = r; });
-      void scans.scanning(async () => {
-        const found = await asked;
+      void scans.scanning(async (dropped) => {
+        const found = (await asked) && !dropped();
         if (found) setCart((c) => [...c, name]);
         return found;
       });
@@ -52,4 +53,16 @@ it("doesn't pay when one of them added nothing, until asked again", async () => 
   expect(paid).not.toHaveBeenCalled();
   act(() => till.pay());
   expect(paid.mock.calls).toEqual([["pay", ["rice"]]]);
+});
+
+it("forgets the scans a cleared cart was waiting for, and still waits for the next cart's", async () => {
+  const rice = till.scan("rice");
+  act(() => { till.pay(); till.clear(); });
+  expect(screen.getByText("ready")).toBeTruthy();
+  const tea = till.scan("tea");
+  act(() => till.pay());
+  await rice(true);
+  expect(paid).not.toHaveBeenCalled();
+  await tea(true);
+  expect(paid.mock.calls).toEqual([["pay", ["tea"]]]);
 });

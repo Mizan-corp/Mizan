@@ -295,10 +295,10 @@ export default function PosPage() {
     ).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; });
   }
 
-  const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning(() => addScanned(typed, sure, last)); };
+  const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning((dropped) => addScanned(dropped, typed, sure, last)); };
 
   /** False when it added nothing. */
-  async function addScanned(typed: string, sure = true, last?: string): Promise<boolean> {
+  async function addScanned(dropped: () => boolean, typed: string, sure = true, last?: string): Promise<boolean> {
     const { times, code } = splitScan(typed);
     if (!code) return false;
     const behind = last === code ? undefined : last;
@@ -311,6 +311,7 @@ export default function PosPage() {
     };
     try {
       const r = (await lookUp(code)) ?? (behind ? await lookUp(behind) : null);
+      if (dropped()) return false;
       if (!r) {
         // A name and Enter: not a scan. It goes back, with the products it found.
         if (/[^!-~]|^\D+$/.test(code) && !behind) {
@@ -331,7 +332,7 @@ export default function PosPage() {
         ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
         : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
     } catch (e) {
-      miss({ code: behind ?? code, why: "error", error: (e as Error).message });
+      if (!dropped()) miss({ code: behind ?? code, why: "error", error: (e as Error).message });
     }
     return false;
   }
@@ -1660,6 +1661,7 @@ export default function PosPage() {
         onClose={() => setConfirmClear(false)}
         onConfirm={() => {
           sound.click();
+          scans.drop();
           setCart([]);
           setSaleDiscount(null);
           setCustomerId("");
