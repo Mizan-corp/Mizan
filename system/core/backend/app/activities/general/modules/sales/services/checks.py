@@ -218,25 +218,35 @@ def cash_involved(*, payments=None, is_credit=False, paid_amount=None, wallet_id
 
 
 async def sale_shift(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UUID, shift_id: uuid.UUID | None,
-                     *, cash: bool, require_setting: bool = True, may_have_closed: bool = False) -> uuid.UUID | None:
+                     *, cash: bool, require_setting: bool = True, sold_at=None) -> uuid.UUID | None:
     """The shift a sale goes into: the one named, if it is the user's, open and in the sale's
     branch; otherwise the user's open shift in that branch. Cash can't be taken without one; with
     `require_active_shift` on (the default), no sale can. The shift row is share-locked so it
-    can't be closed while the sale is written. With `may_have_closed` (a sale the till dates itself), one
-    whose own shift closed before it was sent goes into the open one."""
+    can't be closed while the sale is written.
+    `sold_at` is the till's time for a sale sent later. Its shift may have closed since: made before that, its
+    cash was in the drawer when it was counted, and it goes on that shift (pos/recount.py corrects the
+    difference); made after, it goes into the open one."""
     from app.activities.general.modules.pos.models import Shift, ShiftStatus
+    from app.activities.general.modules.pos.offline import SLACK
 
     if shift_id is not None:
-        shift = (await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update(read=True))).scalar_one_or_none()
+        # A closed shift stays closed, and is written to: locked for that from the start, as two sales sharing
+        # the lock would each wait for the other.
+        closed = await db.scalar(select(Shift.status).where(Shift.id == shift_id)) == ShiftStatus.closed
+        shift = (await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update(read=not closed)
+                                  .execution_options(populate_existing=True))).scalar_one_or_none()
         if shift is None:
             raise NotFoundError("الوردية غير موجودة")
         if shift.cashier_id != user_id:
             raise BusinessError("هذه الوردية لا تخصك")
-        if shift.status != ShiftStatus.open and not may_have_closed:
+        if shift.status != ShiftStatus.open and sold_at is None:
             raise BusinessError("هذه الوردية مغلقة — افتح وردية جديدة")
         if shift.warehouse_id != warehouse_id:
             raise BusinessError("هذه الوردية مفتوحة في فرع غير فرع الفاتورة")
         if shift.status == ShiftStatus.open:
+            return shift.id
+        # The shift's own times bound it, however long the till was away: the 7 days are for the sale's date (sold_at.py).
+        if shift.closed_at and shift.started_at - SLACK <= sold_at <= shift.closed_at:
             return shift.id
     found = (await db.execute(
         select(Shift.id).where(Shift.cashier_id == user_id, Shift.warehouse_id == warehouse_id,

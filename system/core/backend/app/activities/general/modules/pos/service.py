@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -12,7 +12,8 @@ from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
 from app.framework.events import notify
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
-from app.activities.general.modules.pos.offline import within
+from app.activities.general.modules.pos.offline import away_since, within
+from app.platform.tenancy.clock import today
 from app.platform.tenancy.context import bound_tenant_id
 
 if TYPE_CHECKING:
@@ -36,8 +37,8 @@ async def _find_employee_by_user_id(db: AsyncSession, user_id: uuid.UUID):
     return result.scalar_one_or_none()
 
 
-async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None):
-    """Record shift variance as payroll advance/deduction."""
+async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None, on: date | None = None, why: str = ""):
+    """Record shift variance as payroll advance/deduction, today or `on`."""
     if difference == 0:
         return
     record_type = "خصم" if difference < 0 else "مكافأة"
@@ -46,13 +47,13 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
         return
     branch = (await db.execute(sqlt("SELECT name FROM warehouses WHERE id = :id"), {"id": shift.warehouse_id})).scalar()
     opened = shift.started_at.strftime("%Y-%m-%d") if shift.started_at else ""
-    note = f"فرق عجز/زيادة الدرج — وردية {branch or 'الفرع'} {opened}".strip()
+    note = f"فرق عجز/زيادة الدرج — وردية {branch or 'الفرع'} {opened}{why}".strip()
     emp_id = await _find_employee_by_user_id(db, shift.cashier_id)
     if emp_id:
         await db.execute(sqlt("""
             INSERT INTO hr_advances (id, employee_id, amount, note, record_type, date, created_by)
-            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, NOW(), :uid)
-        """), {"eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
+            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, :on, :uid)
+        """), {"on": on or today(), "eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
 
 
 async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None,
@@ -412,8 +413,19 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     cash_in_drawer = expected
     variance = (shift.closing_balance - expected) if shift.closing_balance is not None else None
 
+    late = (await db.execute(sqlt("""
+        SELECT COUNT(DISTINCT s.id) AS n, COALESCE(SUM(dt.amount), 0) AS cash
+          FROM sales s LEFT JOIN drawer_transactions dt ON dt.ref_id = s.id AND dt.shift_id = s.shift_id AND dt.type = 'sale'
+               AND COALESCE(dt.payment_method, 'cash') <> 'wallet' AND dt.cancelled_at IS NULL
+         WHERE s.tenant_id = :t AND s.shift_id = :s AND s.received_at > :closed"""),
+        {"t": bound_tenant_id(), "s": shift_id, "closed": shift.closed_at})).one() if shift.closed_at else None
+
     return {
         "shift_id": shift_id,
+        "late_count": late.n if late else 0,
+        "late_cash": late.cash if late else Decimal("0"),
+        "pay_to_settle": shift.pay_to_settle,
+        "till_away_since": away_since(shift),
         "initial_amount": shift.initial_amount,
         "sales_total": sales,
         "returns_total": returns,

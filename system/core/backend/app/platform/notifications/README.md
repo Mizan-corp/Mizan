@@ -22,6 +22,7 @@ each person who holds the permission their own, and the workspace's owner:
 | The plan: trial, subscription, invoice limit | `billing_alert` | `settings` |
 | Storage | `storage_alert` | `settings` |
 | A customer's answer to a repair price | `repair_price` | `repairs:view`, `repairs:manage` |
+| A closed shift's difference changed | `shift_alert` | `supervise`, and whoever closed it |
 | Books and balances differ | `accounting_reconciliation` | `accounting:view` |
 | An invoice emailed | `invoice_sent` | whoever sent it |
 | Clinic referral, emergency access | `clinic_referral`, `clinic_break_glass` | the doctor, `clinic:privacy` |

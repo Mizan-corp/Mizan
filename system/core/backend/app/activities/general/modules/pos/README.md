@@ -49,9 +49,17 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   for 7 days even if the price has changed; nothing else the till says about prices is trusted.
 - **Stock and credit:** what the last sync says the server would refuse is refused at the counter. If the
   stock went elsewhere meanwhile, the sale is refused when sent, and says so.
-- **Shifts:** a sale goes into the cashier's open shift; if its own has closed it goes into the one open
-  now, or waits for one. A shift can be opened without a connection; closing or handing over one waits
-  until this device's sales are sent.
+- **Shifts:** a sale goes into the shift it was made in, even if that closed before the sale was sent: its
+  cash was in the drawer when it was counted. The closed shift's expected cash and difference are worked out
+  again (`recount.py`), the change goes to the ledger, and to the cashier's pay where the closing put the
+  difference, unless that month's payroll is approved or paid: then it is left to settle (`pay_to_settle`).
+  Whoever closed the shift and the supervisors are told, and its details say what arrived and what the
+  difference was. A shift the nightly job closed was never counted and stays without a difference. A sale made
+  after its shift was closed from another device goes into the cashier's open shift, or waits for one. A shift
+  can be opened without a connection; closing or handing over one waits until this device's sales are sent.
+- **Closing from another device:** each sync marks the user's open shift (`till_seen_at`). When its till hasn't
+  been heard from for 10 minutes, the closing and hand-over dialogs say since when, on any other device: it may
+  hold sales not sent yet. It doesn't stop the closing.
 - **Time:** an invoice gets its number when it is sent and keeps the time it was sold: the till's clock,
   corrected by the server's at the last sync. The server takes it when it can be true, up to 7 days back
   (`sales/services/sold_at.py`); otherwise the invoice is dated when it arrived. Its notes say the till's

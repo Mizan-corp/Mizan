@@ -55,6 +55,11 @@ class Shift(TenantScoped, Base):
     next_day_drawer: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     deposit_received_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     deposit_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # When the till that sells on it last synced (offline.py).
+    till_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # What a sale that arrived after the closing took from the cashier's pay of a month already approved or paid
+    # (below zero: the cashier has it to settle). Pay itself isn't touched (recount.py).
+    pay_to_settle: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default="0")
     closed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -26,6 +26,8 @@ OFFER_DAYS = 7
 LATE = timedelta(minutes=1)
 # How far a till's corrected clock may still be off: a time this close outside a limit is moved to it.
 SLACK = timedelta(minutes=5)
+# A till syncs every 5 minutes while it is on screen. Not heard from for this long, it may hold sales it couldn't send.
+AWAY = timedelta(minutes=10)
 
 
 def within(claimed: datetime | None, first: datetime | None, now: datetime) -> datetime | None:
@@ -109,3 +111,20 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
                       "current_qty": str(r["current_qty"]),
                       "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at)} for r in rows],
     }
+
+
+async def till_seen(db: AsyncSession, user, warehouse_id: uuid.UUID, at: str) -> None:
+    """The till of the user's open shift synced now: whoever closes the shift from another device is told when it
+    last did (`away_since`). A shift a sale is holding right now is skipped, not waited for."""
+    await db.execute(text("""
+        UPDATE shifts SET till_seen_at = :at WHERE id = (
+            SELECT id FROM shifts WHERE tenant_id = :t AND cashier_id = :u AND warehouse_id = :w AND status = 'open'
+               FOR UPDATE SKIP LOCKED)"""),
+        {"at": datetime.fromisoformat(at), "t": bound_tenant_id(), "u": user.id, "w": warehouse_id})
+    await db.commit()
+
+
+def away_since(shift) -> datetime | None:
+    """When the till of an open shift was last heard from, if that is too long ago to be sure it sent everything."""
+    seen = shift.till_seen_at
+    return seen if shift.closed_at is None and seen and datetime.now(UTC) - seen > AWAY else None

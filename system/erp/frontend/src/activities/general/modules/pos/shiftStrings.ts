@@ -96,6 +96,15 @@ addErpStrings({
   "خصومات الوردية: {amount}، مخصومة بالفعل من المبيعات ومن المتوقع في الدرج.":
     "Discounts this shift: {amount}, already taken off sales and the expected cash.",
   "منها خصم تقريب {amount}.": "Of that, {amount} rounded off.",
+  "فواتير بيعت في هذه الوردية ووصلت بعد إغلاقها: {n}، نقديتها {cash}. حُسبت في المتوقع.":
+    "Sales made in this shift that arrived after it closed: {n}, with {cash} in cash. They are counted in the expected cash.",
+  "كان الفرق {before}، وأصبح {now}.": "The difference was {before} and is now {now}.",
+  "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. صِلها بالإنترنت أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
+    "This shift’s till last connected {when} and may hold sales not sent yet. Connect it first if you can: otherwise their cash shows as a surplus until they arrive.",
+  "راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.":
+    "That month’s pay was already approved or paid and didn’t change: the cashier has {amount} to settle.",
+  "عجز {amount}": "{amount} short",
+  "زيادة {amount}": "{amount} over",
   "المبيعات حسب طريقة الدفع": "Sales by payment method",
   "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.":
     "Only cash is in the drawer; wallets, bank and credit are not.",

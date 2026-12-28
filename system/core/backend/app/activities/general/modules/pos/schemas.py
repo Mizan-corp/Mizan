@@ -92,6 +92,11 @@ class ShiftSummary(BaseModel):
     # Taken off the shift's sales: already out of the sales and of the cash expected.
     discounts_total: Decimal = Decimal("0")
     rounding_total: Decimal = Decimal("0")  # part of discounts_total
+    # Sales made before it closed that arrived after, and their cash: already in expected_balance and variance.
+    late_count: int = 0
+    late_cash: Decimal = Decimal("0")
+    till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
+    pay_to_settle: Decimal = Decimal("0")  # below zero: the cashier's, from a month whose pay is closed
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None

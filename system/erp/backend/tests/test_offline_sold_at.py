@@ -108,21 +108,6 @@ async def test_a_sale_of_a_closed_month_is_dated_when_it_arrives():
         current_tenant_id.set(None)
 
 
-async def test_its_shift_closed_since_the_open_one_takes_it_and_the_closed_count_stays():
-    env = await _env()
-    now = datetime.now(UTC)
-    await _opened(env, now - 9 * HOUR)
-    async with _client() as c:
-        h = env["h"]["cashier"]
-        await c.post(f"/shifts/{env['shift']}/close", json={"closing_balance": "1100"}, headers=h)
-        before = (await c.get(f"/shifts/{env['shift']}/summary", headers=h)).json()
-        new = (await c.post("/shifts/open", json={"warehouse_id": str(env["wh"]), "initial_amount": "0"}, headers=h)).json()
-        sale = await _sell(c, env, now - 2 * HOUR)  # it still names the shift it was made in
-        assert (_time(sale["created_at"]), sale["shift_id"]) == (now - 2 * HOUR, new["id"])
-        assert (await c.get(f"/shifts/{env['shift']}/summary", headers=h)).json() == before
-        assert D((await c.get(f"/shifts/{new['id']}/summary", headers=h)).json()["expected_balance"]) == D("100")
-
-
 async def test_a_shift_opened_without_a_connection_starts_when_it_was_opened():
     env = await _env()
     now = datetime.now(UTC)
