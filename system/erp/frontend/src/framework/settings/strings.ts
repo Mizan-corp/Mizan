@@ -44,4 +44,10 @@ addErpStrings({
   "متظبطة إزاي دلوقتي": "How things are set now",
   "ناقص حاجة": "Something is missing",
   "مقفول": "Off",
+  "جملة جاهزة:": "Ready to use:",
+  "لغة المعاينة": "Preview language",
+  "مقدرناش نجيب الشكل.": "We couldn't draw it.",
+  "جرّب تاني": "Try again",
+  "تمام، مش هنسأل عنه تاني.": "Noted. We won't ask again.",
+  "رجّعه": "Undo",
 });

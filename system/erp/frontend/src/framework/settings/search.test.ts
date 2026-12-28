@@ -30,6 +30,7 @@ describe("search in the settings", () => {
     ["ضريبه القيمه", "settings.vat_registered"], ["vat", "settings.vat_registered"], ["عملة", "settings.currency"],
     ["موظف", "staff"], ["باسورد", "staff"], ["password", "staff"], ["فرع", "branches"], ["warehouse", "branches"], ["موديول", "modules"],
     ["الوان", "look/theme"], ["ألوان", "look/theme"],
+    ["ريسيت", "sales.header_note"], ["سياسة الاسترجاع", "sales.footer_note"], ["returns policy", "sales.footer_note"], ["شروط الصيانة", "repairs.terms"], ["warranty", "repairs.terms"], ["a5", "repairs.paper"],
     ["المخزون", "stock"], ["till", "till"], ["receipts", "receipts"],
   ])("«%s» finds %s first", (text, id) => expect(first(text)).toBe(id));
 

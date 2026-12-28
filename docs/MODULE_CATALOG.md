@@ -152,7 +152,7 @@ Turns on: `pos`, `inventory`, `sales`, `finance`, `hr`. Adapts: `pos`.
 |---|---|---|
 | `fawry` | Fawry payments |  |
 | `instapay` | InstaPay payments |  |
-| `pos_hardware` | POS Hardware & Thermal Printing | طابعة إيصالات الكاشير: ورق 80 مم أو 58 مم، وما يُكتب أعلى الإيصال وأسفله، من شاشة نقطة البيع (F10). |
+| `pos_hardware` | POS Hardware & Thermal Printing | طابعة إيصالات المحل: ورق 80 مم أو 58 مم من الإعدادات أو من الكاشير (F10)، والكلام اللي على الإيصال من الإعدادات. |
 | `webhooks` | Integration engine and webhooks |  |
 | `whatsapp_gateway` | WhatsApp Business & Digital Receipt Dispatch | إرسال إيصالات رقمية وفواتير تلقائياً إلى WhatsApp العملاء عند إتمام البيع أو طلب المتجر، مع قوالب رسائل قابلة للتخصيص. |
 

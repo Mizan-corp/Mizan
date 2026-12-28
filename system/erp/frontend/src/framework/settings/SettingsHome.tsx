@@ -1,12 +1,15 @@
 import { Check, ChevronLeft, ChevronRight, CircleAlert, ExternalLink } from "lucide-react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/kit/button";
 import { iconFor } from "@app/lib/nav";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
-import { useDeclared, useShown } from "./data";
+import { useDeclared, useSettingsKey, useShown } from "./data";
 import { FindBox } from "./FindBox";
 import { addressOf, entriesOf, type Entry, find, marked, openAt } from "./search";
 import type { SettingsAnswer } from "./types";
@@ -114,11 +117,29 @@ function ToFinish({ answer }: { answer: SettingsAnswer }) {
   const { t, en } = useErpText();
   const tx = useDeclared();
   const { tenantTo } = useTenantNav();
+  const qc = useQueryClient(), key = useSettingsKey();
+  // The button goes with its question: whoever pressed it goes on from what is left.
+  const answered = useRef(false);
+  useEffect(() => {
+    if (!answered.current) return;
+    answered.current = false;
+    (document.getElementById("to-finish") ?? document.getElementById("set-now"))?.focus();
+  }, [answer]);
+  // "The shop has none": kept for the whole shop, and undone from the message that says so.
+  const none = useMutation({
+    mutationFn: (said: { page: string; none: boolean }) => api.put("/settings/none", said),
+    onSuccess: (_, said) => {
+      answered.current = said.none;
+      void qc.invalidateQueries({ queryKey: key });
+      if (said.none) toast.success(t("تمام، مش هنسأل عنه تاني."), { action: { label: t("رجّعه"), onClick: () => none.mutate({ ...said, none: false }) } });
+    },
+    onError: (e) => toast.error((e as Error).message || t("ماتحفظش. جرّب تاني.")),
+  });
   const todo = answer.checks.filter((c) => !c.done), done = answer.checks.filter((c) => c.done);
   if (!todo.length) return null;
   return (
     <section aria-labelledby="to-finish" className="mt-8">
-      <h2 id="to-finish" className={cn(LEAD, "mb-2.5")}>{t("كمّل دول الأول")}</h2>
+      <h2 id="to-finish" tabIndex={-1} className={cn("outline-none", LEAD, "mb-2.5")}>{t("كمّل دول الأول")}</h2>
       <div className={PANEL}>
         <ul>
           {todo.map((c) => (
@@ -127,6 +148,12 @@ function ToFinish({ answer }: { answer: SettingsAnswer }) {
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{tx(c, "title")}</p>
                 <p className="text-[13px] leading-relaxed text-muted-foreground">{tx(c, "help")}</p>
+                {c.none && (
+                  <button type="button" disabled={none.isPending} onClick={() => none.mutate({ page: c.page, none: true })}
+                    className="-ms-1 mt-0.5 min-h-11 rounded-md px-1 text-start text-[13px] text-muted-foreground underline underline-offset-3 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:min-h-8">
+                    {tx(c, "none")}
+                  </button>
+                )}
               </div>
               <Button variant="outline" className="h-11 shrink-0 bg-card px-4 md:h-10" nativeButton={false}
                 render={<Link to={tenantTo(addressOf(answer.pages.find((p) => p.id === c.page)!))} aria-label={`${t("كمّلها")}: ${tx(c, "title")}`} />}>{t("كمّلها")}</Button>
@@ -151,7 +178,7 @@ function Now({ answer }: { answer: SettingsAnswer }) {
   const Go = en ? ChevronRight : ChevronLeft;
   return (
     <section aria-labelledby="set-now" className="mt-8">
-      <h2 id="set-now" className={cn(LEAD, "mb-2.5")}>{t("متظبطة إزاي دلوقتي")}</h2>
+      <h2 id="set-now" tabIndex={-1} className={cn("outline-none", LEAD, "mb-2.5")}>{t("متظبطة إزاي دلوقتي")}</h2>
       <div className="max-lg:space-y-3.5 lg:columns-2 lg:gap-x-10">
         {answer.groups.map((group) => (
           <section key={group.id} aria-labelledby={`group-${group.id}`} className="break-inside-avoid max-lg:overflow-hidden max-lg:rounded-lg max-lg:border max-lg:border-border max-lg:bg-card lg:pb-4.5">

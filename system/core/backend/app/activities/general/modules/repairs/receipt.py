@@ -10,7 +10,7 @@ other; A5 and the rolls are one copy that both sign.
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -47,6 +47,7 @@ WORDS = {
     "shop_sign": ("توقيع المحل", "Shop’s signature"),
     "cut": ("قص هنا", "Cut here"),
     "cancelled": ("ملغاة", "CANCELLED"),
+    "sample": ("نموذج، مش إيصال", "SAMPLE, not a receipt"),
     "yes": ("أيوه", "Yes"),
 }
 SHEETS = ("A5", "A4")
@@ -91,6 +92,13 @@ _ROLL = """.track{border:solid #000;border-width:.5mm 0;text-align:center;margin
 .signs{display:flex;justify-content:space-between}.sign{width:47%;border-top:.3mm solid #000;padding-top:1.5mm;margin-top:13mm;text-align:center;font-size:9pt}
 """
 _ROLL_58 = ".track b{font-size:15pt}.facts dt,.terms,.sign{font-size:8.5pt}"
+
+
+def _sample_fit(terms: str) -> str:
+    """What _FIT sees in the browser, for a sample, which runs no script: a line of an A4 copy's conditions
+    holds some 85 letters, and the copies share a page up to 8 lines, or 14 set closer."""
+    lines = sum(-(-len(line) // 85) or 1 for line in terms.split("\n"))
+    return "one" if lines <= 8 else "one tight" if lines <= 14 else ""
 
 
 async def settings_of(db: AsyncSession) -> ReceiptSettings:
@@ -154,19 +162,28 @@ def _facts(ticket: RepairTicket, fields: list[dict], en: bool) -> Html:
     return Html(f'<dl class="facts">{"".join(drawn)}</dl>')
 
 
-async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None = None) -> str:
+async def sample(db: AsyncSession, own: ReceiptSettings, lang: str) -> str:
+    """The receipt with these settings, saved or not, for a made-up customer and device: to look at."""
+    en = lang == "en"
+    ticket = RepairTicket(tracking_code="K7M4-29QX", customer_name="Hossam Adel" if en else "حسام عادل", customer_phone="01000000000",
+                          device_label="HP ProBook 450", fault="The screen stays dark" if en else "الشاشة مش بتنوّر", created_at=datetime.now(UTC))
+    return await receipt_html(db, ticket, lang, sample_of=own)
+
+
+async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None = None, *, sample_of: ReceiptSettings | None = None) -> str:
+    """`sample_of`: only to look at, with those settings; it says so, and runs no script."""
     lang = lang or lang_of(ticket)
     en = lang == "en"
 
     def w(key: str) -> str:
         return h(WORDS[key][en])
 
-    own = await settings_of(db)
+    own = sample_of or await settings_of(db)
     rolled = own.paper not in SHEETS
     shop = await sheet.shop_on_paper(db, lang, black=rolled)
     zone = ZoneInfo(await countries.workspace_time_zone(db))
     title, number = WORDS["title"][en], ticket.tracking_code
-    void = WORDS["cancelled"][en] if ticket.cancelled_at else ""
+    void = WORDS["sample"][en] if sample_of else WORDS["cancelled"][en] if ticket.cancelled_at else ""
     facts = _facts(ticket, await fields_of(db), en)
     said = (en and own.terms_en) or own.terms
     terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""
@@ -180,7 +197,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
         others = Html(" · ".join(f"{h(who)} {code(phone)}".strip() for who, phone in shop.contacts if phone != shop.phone))
         return roll.page(shop, title, number, roll.heading(shop, others), roll.about(title, "", (roll.moment(ticket.created_at, lang, zone),), void),
                          f'<div class="track">{label}</div>', facts, terms, signs, follow,
-                         width=own.paper, css=_ROLL + (_ROLL_58 if own.paper == "58mm" else ""))
+                         width=own.paper, dialog=not sample_of, css=_ROLL + (_ROLL_58 if own.paper == "58mm" else ""))
 
     def top(whose: str = "") -> Html:
         return sheet.heading(shop, title, under=(sheet.moment(ticket.created_at, lang, zone), whose), void=void)
@@ -197,4 +214,6 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
                 f'<div class="cut"><span>{w("cut")}</span></div>'
                 f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{agree("customer_sign")}</section>')
         css, fit = _A4, _FIT
-    return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css), f'<main class="copies">{body}</main>{sheet.when_ready(fit)}')
+    copies = f'<main class="copies">{body}</main>'
+    return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css),
+                       f'<div class="{_sample_fit(said)}">{copies}</div>' if sample_of else copies + sheet.when_ready(fit))

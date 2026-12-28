@@ -12,6 +12,10 @@ the owner's own folder. This file collects what is declared and names none of it
                             async now(db) -> {page id: (Arabic, English)}, how a page is set when its
                             settings aren't declared here; what is declared says so itself ("now")
                             async checks(db) -> [Check], what a shop has to finish before it works well
+                            async none(db, has_none), the answer to a Check that offers one, remembered
+  for a section with a "preview"
+                            async preview(db, section id, values, lang, user) -> Preview, what these values
+                            would make, saved or not; `values` holds all the person may see, by full name
 
 A setting's full name is `<owner>.<key>`. An owner that is a module is there only while the module is
 on: its pages, sections and settings are then absent from the answer, so the app has nothing to show,
@@ -65,6 +69,16 @@ class Check:
     title_en: str = ""
     help: str = ""  # and what goes wrong until then
     help_en: str = ""
+    none: str = ""  # what a shop taps that has none and never will ("The shop has no address")
+    none_en: str = ""
+
+
+@dataclass(frozen=True)
+class Preview:
+    """What a section's settings make, as a page to look at. In millimetres; a roll has no height."""
+    html: str
+    width: int
+    height: int | None = None
 
 
 def counted(n: int, one: str, two: str, few: str, many: str) -> str:
@@ -232,14 +246,52 @@ def problem(setting: dict, value: Any) -> tuple[str, str] | None:
             return f"أكتر حاجة {high}.", f"{high} at most."
         return None
     if kind in ("text", "long_text"):
-        if isinstance(value, str) and len(value) > SETTING_TEXT_MAX:
-            return f"طويل: لحد {SETTING_TEXT_MAX} حرف.", f"Too long: {SETTING_TEXT_MAX} characters at most."
+        longest = setting.get("max", SETTING_TEXT_MAX)
+        if isinstance(value, str) and len(value) > longest:
+            return f"طويل: لحد {longest} حرف.", f"Too long: {longest} characters at most."
         right = isinstance(value, str)
     elif kind == "boolean":
         right = isinstance(value, bool)
     else:
         right = value in [o["value"] for o in setting["options"]]
     return None if right else ("القيمة دي مش من الاختيارات.", "This isn't one of the choices.")
+
+
+def _refuse_wrong(changes: dict[str, Any], declared: dict[str, dict]) -> None:
+    """A setting that isn't among the `declared` ones is a KeyError; a wrong value is Refused."""
+    if unknown := [name for name in changes if name not in declared]:
+        raise KeyError(unknown[0])
+    if problems := {name: why for name, value in changes.items() if (why := problem(declared[name], value))}:
+        raise Refused(problems)
+
+
+async def preview(db: AsyncSession, user, section: str, typed: dict[str, Any], lang: str) -> Preview:
+    """What the settings of `section` ("<page>/<section>") would make with what is `typed` on its page.
+    Saves nothing. A section the person can't see, or one without a preview, is a KeyError."""
+    seen = await pages(db, user)
+    page, _, sid = section.partition("/")
+    if not any(s["page"] == page and s["id"] == sid and s.get("preview") for s in seen["sections"]):
+        raise KeyError(section)
+    declared = {s["name"]: s for panel in seen["sections"] if panel["page"] == page for s in panel["settings"] if s["type"] in STORED_TYPES}
+    _refuse_wrong(typed, declared)
+    values = {**seen["values"], **{n: declared[n]["default"] if v is None else v for n, v in typed.items()}}
+    owner = next(o for o in owners() for s in o.declared.get("sections", []) if (s["page"], s["id"]) == (page, sid) and s.get("preview"))
+    return await owner.code().preview(db, sid, values, lang, user)
+
+
+async def none(db: AsyncSession, user, page: str, has_none: bool) -> None:
+    """The shop's answer to a Check of `page` that offers one: it has none, or it has after all. The
+    caller commits. A KeyError when nothing there asks, or the person can't see the page."""
+    from app.platform.audit.service import log
+
+    if any(p["id"] == page for p in (await pages(db, user))["pages"]):
+        for owner in owners():
+            code = owner.code()
+            if hasattr(code, "none") and any(c.page == page and (c.none or not has_none) for c in await code.checks(db)):
+                await code.none(db, has_none)
+                await log(db, "settings", "change", user.id, user.full_name, changes={f"{owner.id}.none": {"from": not has_none, "to": has_none}})
+                return
+    raise KeyError(page)
 
 
 async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any]:
@@ -250,11 +302,9 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
 
     before = await pages(db, user)
     open_to_them = {s["name"]: s for panel in before["sections"] for s in panel["settings"] if s["type"] in STORED_TYPES}
-    unknown = [name for name in changes if name not in open_to_them]
-    if unknown or not open_to_them:
-        raise KeyError(*unknown[:1])
-    if problems := {name: why for name, value in changes.items() if (why := problem(open_to_them[name], value))}:
-        raise Refused(problems)
+    if not open_to_them:
+        raise KeyError
+    _refuse_wrong(changes, open_to_them)
     named = _by_owner(changes)
     for owner in owners():
         if not (keys := named.get(owner.id)):

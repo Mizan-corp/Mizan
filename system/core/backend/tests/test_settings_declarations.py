@@ -24,14 +24,17 @@ TYPES = {*SHOWN_TYPES, "link"}
 # Every key a declaration may hold: one the frame doesn't know would be ignored without a word.
 KEYS = {
     "group": {"id", "order", "folded", "title", "title_en"},
-    "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "to", "permission", "words", "only"},
+    "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "to", "permission", "words", "only", "preview"},
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
-                "optional", "only", "settings"},
+                "optional", "only", "preview", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
-                "options", "min", "max", "unit", "unit_en", "placeholder", "ltr", "to", "also_on", "now", "now_en"},
-    "option": {"value", "label", "label_en", "help", "help_en"},
+                "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "to", "also_on", "now", "now_en"},
+    "option": {"value", "label", "label_en", "help", "help_en", "mm"},
+    # What a page's settings make, shown beside it: the box is the page's, each document in it a section's.
+    "preview box": {"title", "title_en", "open", "open_en", "note", "note_en", "source"},
+    "preview": {"title", "title_en", "note", "note_en"},
 }
-TEXTS = ("title", "intro", "note", "label", "help", "unit")
+TEXTS = ("title", "intro", "note", "label", "help", "unit", "open")
 
 OWNERS = {o.id: o for o in owners()}
 GROUPS = [(o, g) for o in owners() for g in o.declared.get("groups", [])]
@@ -50,6 +53,8 @@ def _all_entries():
     yield from (("group", f"{o.id}: group {g['id']}", g) for o, g in GROUPS)
     yield from (("page", f"{o.id}: page {p['id']}", p) for o, p in PAGES)
     yield from (("section", f"{o.id}: section {s['page']}/{s['id']}", s) for o, s in SECTIONS)
+    yield from (("preview box", f"{o.id}: page {p['id']}'s preview", p["preview"]) for o, p in PAGES if "preview" in p)
+    yield from (("preview", f"{o.id}: section {s['page']}/{s['id']}'s preview", s["preview"]) for o, s in SECTIONS if "preview" in s)
     for o, _, s in SETTINGS:
         yield "setting", _name(o, s), s
         yield from (("option", f"{_name(o, s)}: {opt.get('value')}", opt) for opt in s.get("options", []))
@@ -77,6 +82,26 @@ def test_names_are_unique():
     twice = [f"{mid}.{f['key']}" for mid, m in manifest_index().items() for f in m.get("settings_schema", [])
              if any(o.id == mid and s["key"] == f["key"] for o, _, s in SETTINGS)]
     assert twice == []
+
+
+def test_a_preview_is_whole():
+    # Every section's document has the page's box to be in, all its words, and someone who draws it.
+    wrong = [f"{where}: {sorted(KEYS[what] - set(entry))}" for what, where, entry in _all_entries() if what.startswith("preview") and KEYS[what] - set(entry)]
+    shows = {s["page"] for _, s in SECTIONS if "preview" in s}
+    assert shows and shows == {p["id"] for _, p in PAGES if "preview" in p}
+    wrong += [f"page {p['id']}: no page {p['preview']['source']}" for _, p in PAGES if "preview" in p and p["preview"]["source"] not in PAGE_OWNER]
+    wrong += [f"{o.id}: {s['page']}/{s['id']} is shown by the owner that places it, in its settings.py" for o, s in SECTIONS
+              if "preview" in s and ("order" not in s or not hasattr(o.code(), "preview"))]
+    assert wrong == []
+
+
+def test_only_an_empty_text_is_offered_words():
+    # Said in the shop's name: its own tap writes them, and what it saves can't be refused.
+    wrong = [f"{_name(o, s)}: suggest" for o, _, s in SETTINGS if "suggest" in s and (
+        s["type"] not in ("text", "long_text") or s["default"] or frame.problem(s, s["suggest"]))]
+    # A module's own store takes a shorter text: a longer one is kept by its settings.py.
+    wrong += [f"{_name(o, s)}: max" for o, _, s in SETTINGS if s["type"] in ("text", "long_text") and "max" in s and not o.code()]
+    assert wrong == []
 
 
 def test_every_default_fits_its_setting():
@@ -262,9 +287,10 @@ def test_every_screen_led_to_exists():
 
 def test_the_answer_says_every_key():
     # The routes name their fields: a key left out there would never reach the app.
-    from app.platform.settings.pages_router import GroupOut, OptionOut, PageOut, SectionOut, SettingOut
+    from app.platform.settings.pages_router import GroupOut, OptionOut, PageOut, PreviewBox, PreviewTab, SectionOut, SettingOut
 
-    for what, model in (("group", GroupOut), ("page", PageOut), ("section", SectionOut), ("setting", SettingOut), ("option", OptionOut)):
+    for what, model in (("group", GroupOut), ("page", PageOut), ("section", SectionOut), ("setting", SettingOut), ("option", OptionOut),
+                        ("preview box", PreviewBox), ("preview", PreviewTab)):
         more = {"name"} if what == "setting" else set()
         assert set(model.model_fields) == KEYS[what] - set(frame.NOT_SENT) | more, what
 

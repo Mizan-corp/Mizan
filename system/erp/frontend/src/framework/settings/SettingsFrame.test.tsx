@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arabicShown } from "@app/testing/arabicShown";
 import type { SettingsAnswer, SettingsViewProps } from "./types";
 
-const state = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
-vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: { get: state.get, put: state.put } }));
+const state = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: state }));
 vi.mock("@/stores/auth", () => {
   const session = { user: { id: "u1" }, tenant: null };
   return { useAuth: Object.assign((sel: (s: unknown) => unknown) => sel(session), { getState: () => session }) };
@@ -244,6 +244,79 @@ describe("the settings pages", () => {
     await screen.findByRole("alertdialog");
     expect(screen.getByText("Old")).toBeTruthy();
     expect(arabicShown()).toEqual([]);
+  });
+});
+
+describe("what a page makes", () => {
+  const drawn = { ...say("صورة القمر", "The moon's picture", "title"), ...say("شوف القمر", "See the moon", "open"), ...say("المقاس من", "Its size is from", "note"), source: "tides" };
+  const made = (name: string) => ({ ...say(name, `${name} en`, "title"), ...say(`${name} مثال.`, `${name} is made up.`, "note") });
+  const MADE = {
+    ...ANSWER,
+    pages: [page("light", "near", { preview: drawn }), page("tides", "near")],
+    sections: [
+      { ...ANSWER.sections[0], preview: made("بدر") },
+      { page: "light", id: "dark", order: 2, ...say("الضلمة", "The dark", "title"), preview: made("هلال"), settings: [setting("craters", "text", { suggest: "حفرة كبيرة" }), setting("note", "text")] },
+      ANSWER.sections[2],
+    ],
+    values: { ...ANSWER.values, "moon.craters": "", "moon.note": "" },
+  } as unknown as SettingsAnswer;
+  const pictures = () => [...document.querySelectorAll("iframe")].map((f) => f.getAttribute("srcdoc"));
+  const asked = () => state.post.mock.lastCall?.[1] as { section: string; lang: string; values: Record<string, unknown> };
+  beforeEach(() => { state.post.mockReset().mockImplementation(async (_: string, { section, lang }: { section: string; lang: string }) => ({ html: `<p>${section} ${lang}</p>`, width: 80, height: null })); });
+
+  it("is drawn from what is typed and not saved, for the section one works in, in either language", async () => {
+    mount("/settings/light", MADE);
+    await waitFor(() => expect(pictures()).toContain("<p>light/all ar</p>"));
+    expect(asked().values).toEqual({ "moon.shines": true, "moon.size": 5, "moon.poem": "", "moon.phase": "full", "moon.craters": "", "moon.note": "" });
+    const field = screen.getByLabelText("اسم craters");
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "كبيرة" } });
+    await waitFor(() => expect(asked()).toMatchObject({ section: "light/dark", values: { "moon.craters": "كبيرة" } }));
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    await waitFor(() => expect(pictures()).toContain("<p>light/dark en</p>"));
+    expect(state.put).not.toHaveBeenCalled();
+    expect([...document.querySelectorAll("iframe")].map((f) => f.getAttribute("sandbox")).join()).not.toContain("allow-scripts");
+  });
+
+  it("says where the rest comes from, or what is missing there", async () => {
+    mount("/settings/light", MADE);
+    const box = await screen.findByRole("complementary", { name: "صورة القمر" });
+    expect(within(box).getByRole("link", { name: "اكتب ارتفاع البحر" }).getAttribute("href")).toBe("/settings/tides");
+    cleanup();
+    mount("/settings/light", { ...MADE, checks: [] });
+    expect((await screen.findByRole("complementary", { name: "صورة القمر" })).textContent).toContain("بدر مثال. المقاس من صفحة tides");
+  });
+
+  it("can be asked for again when it doesn't come, and keeps the page usable", async () => {
+    state.post.mockRejectedValueOnce(new ApiError(500, "x"));
+    mount("/settings/light", MADE);
+    fireEvent.click(await screen.findByRole("button", { name: "جرّب تاني" }));
+    await waitFor(() => expect(pictures()).toContain("<p>light/all ar</p>"));
+    expect(screen.queryByText("مقدرناش نجيب الشكل.")).toBeNull();
+  });
+
+  it("offers words for an empty text: one tap writes them, and only that", async () => {
+    mount("/settings/light", MADE);
+    const offer = await screen.findByRole("button", { name: /حفرة كبيرة/ });
+    expect(screen.getByLabelText<HTMLInputElement>("اسم craters").value).toBe("");
+    fireEvent.click(offer);
+    expect(screen.getByLabelText<HTMLInputElement>("اسم craters").value).toBe("حفرة كبيرة");
+    expect(screen.queryByRole("button", { name: /حفرة كبيرة/ })).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/values", { values: { "moon.craters": "حفرة كبيرة" } }));
+  });
+});
+
+describe("something the shop has none of", () => {
+  it("is said once from the first page", async () => {
+    mount("/settings", { ...ANSWER, checks: [{ ...ANSWER.checks[0], ...say("مفيش بحر", "There is no sea", "none") }, ANSWER.checks[1]] } as SettingsAnswer);
+    const none = await screen.findByRole("button", { name: "مفيش بحر" });
+    state.put.mockResolvedValueOnce({ ok: true });
+    state.get.mockResolvedValue({ ...ANSWER, checks: [] });
+    fireEvent.click(none);
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/none", { page: "tides", none: true }));
+    await waitFor(() => expect(screen.queryByText("كمّل دول الأول")).toBeNull());
+    expect(document.activeElement?.id).toBe("set-now");
   });
 });
 

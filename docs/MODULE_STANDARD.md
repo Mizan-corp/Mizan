@@ -127,7 +127,7 @@ link (`also_on`), never as a second control.
 |---|---|
 | page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view` |
 | section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional` |
-| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now` |
+| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now` |
 | types | `boolean`, `choice`, `text`, `long_text`, `number`, `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
 | group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
 
@@ -145,6 +145,13 @@ link (`also_on`), never as a second control.
   `["لازم وردية", "من غير وردية"]` (on, off), anything else as a text with `{value}` in it. What isn't declared as a setting (how many
   people, which branches) comes from the owner's `settings.py`: `async now(db) -> {page id: (ar, en)}`. What a shop has to finish
   before it works well comes from `async checks(db) -> [framework.settings.Check]`: looked up in its data, never ticked by hand.
+  A shop may truly have none of it: a `Check` with `none` offers that answer («مفيش عنوان للمحل»), and the owner's
+  `async none(db, has_none)` remembers it.
+- **A preview** beside a page: the page says so in `preview` (`title`, `open`: the button on a phone, `note` and `source`: the page the rest
+  comes from), and each section that makes something has its own `preview` (`title`, `note`: what isn't real in it). Its owner draws it, in
+  `settings.py`: `async preview(db, section, values, lang, user) -> framework.settings.Preview(html, width, height)`, in millimetres, from
+  the values on the page, saved or not. It saves nothing, and its scripts don't run.
+- **Words to tap** (`suggest`) under an empty text: what we would write for the shop is never there by itself.
 - **Search** is over `words`, labels, help, options and titles, in both languages at once (`src/framework/settings/search.ts`). Ctrl+K finds
   the same things.
 - **A component of its own** (`view`): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
@@ -154,7 +161,7 @@ link (`also_on`), never as a second control.
 - **No pointless repeats:** a panel with one setting shows no heading (the frame leaves it out), and a `view` doesn't open with
   the page's title or intro again.
 
-`GET /settings/pages` answers what one may see, with the values, how each page is set (`now`) and what is to finish (`checks`). `PUT /settings/values` saves `{"values": {"<owner>.<key>": …}}`, all or none; a
+`GET /settings/pages` answers what one may see, with the values, how each page is set (`now`) and what is to finish (`checks`). `POST /settings/preview` draws a section from `{"section": "<page>/<section>", "lang", "values"}`, and `PUT /settings/none` keeps `{"page", "none"}`. `PUT /settings/values` saves `{"values": {"<owner>.<key>": …}}`, all or none; a
 refused value is a 422 with `problems: {"<owner>.<key>": {"ar", "en"}}`. `system/core/backend/tests/test_settings_declarations.py`
 holds every declaration to the rules above.
 

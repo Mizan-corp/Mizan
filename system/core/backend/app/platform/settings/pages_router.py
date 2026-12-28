@@ -1,4 +1,5 @@
 """The settings pages (framework/settings.py): what this person may see of them, and one save for all."""
+from dataclasses import asdict
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -30,6 +31,26 @@ class GroupOut(BaseModel):
     folded: bool | None = None
 
 
+class PreviewBox(BaseModel):
+    """Beside a page: what its settings make. `open` is the button that shows it on a phone; the line under
+    it ends with a link to the page `source`, where the rest of it comes from."""
+    title: str
+    title_en: str
+    open: str
+    open_en: str
+    note: str
+    note_en: str
+    source: str
+
+
+class PreviewTab(BaseModel):
+    """What one section makes: its name in the box, and what isn't real in it."""
+    title: str
+    title_en: str
+    note: str
+    note_en: str
+
+
 class PageOut(BaseModel):
     """`view`: a screen of its owner's, inside Settings. `to`: one that is elsewhere for now."""
     id: str
@@ -43,17 +64,21 @@ class PageOut(BaseModel):
     words: str | None = None
     view: str | None = None
     to: str | None = None
+    preview: PreviewBox | None = None
 
 
 class OptionOut(BaseModel):
+    """`mm`: the width of a paper roll, drawn beside its name."""
     value: str
     label: str
     label_en: str
     help: str | None = None
     help_en: str | None = None
+    mm: int | None = None
 
 
 class SettingOut(BaseModel):
+    """`max` of a text is its longest. `suggest`: words to put in an empty text with a tap, never by themselves."""
     name: str
     key: str
     type: Literal["boolean", "choice", "text", "long_text", "number", "fact", "link"]
@@ -70,6 +95,7 @@ class SettingOut(BaseModel):
     unit: str | None = None
     unit_en: str | None = None
     placeholder: str | None = None
+    suggest: str | None = None
     ltr: bool | None = None
     to: str | None = None
     also_on: list[str] | None = None
@@ -86,6 +112,7 @@ class SectionOut(BaseModel):
     words: str | None = None
     advanced: bool | None = None
     view: str | None = None
+    preview: PreviewTab | None = None
     settings: list[SettingOut]
 
 
@@ -101,7 +128,8 @@ class PagesOut(ValuesOut):
 
 
 class CheckOut(BaseModel):
-    """Something the shop has to finish: `title` says what while it isn't done, `name` once it is."""
+    """Something the shop has to finish: `title` says what while it isn't done, `name` once it is. `none`:
+    what to tap for a shop that has none ("" when it isn't offered)."""
     page: str
     done: bool
     name: str
@@ -110,6 +138,8 @@ class CheckOut(BaseModel):
     title_en: str
     help: str
     help_en: str
+    none: str
+    none_en: str
 
 
 class SettingsOut(PagesOut):
@@ -123,6 +153,37 @@ class ValuesIn(BaseModel):
     values: dict[str, Any]
 
 
+class PreviewIn(ValuesIn):
+    """`section`: "<page>/<section>"; `values`: what is typed on the page and not saved."""
+    section: str
+    lang: Literal["ar", "en"] = "ar"
+
+
+class PreviewOut(BaseModel):
+    """A page to show in a frame, without scripts. Its paper in millimetres; a roll has no height."""
+    html: str
+    width: int
+    height: int | None
+
+
+class NoneIn(BaseModel):
+    page: str
+    none: bool
+
+
+class DoneOut(BaseModel):
+    ok: bool = True
+
+
+def refused(e: settings.Refused) -> JSONResponse:
+    """A 422 that names each setting, so the message goes beside its field."""
+    return JSONResponse(status_code=422, content={
+        "detail": str(e), "problems": {name: {"ar": ar, "en": en} for name, (ar, en) in e.problems.items()}})
+
+
+NOT_YOURS = "الإعداد ده مش متاح ليك."
+
+
 @router.get("/pages", response_model=SettingsOut, response_model_exclude_unset=True)
 async def get_pages(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """The settings pages, their sections and the present values: those of the modules that are on, as
@@ -133,16 +194,36 @@ async def get_pages(db: AsyncSession = Depends(get_db), user: User = Depends(get
 
 @router.put("/values", response_model=ValuesOut)
 async def put_values(data: ValuesIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """Save what changed on any of the pages, all or none. A refused value is a 422 that names the
-    setting, so the message goes beside its field."""
+    """Save what changed on any of the pages, all or none."""
     try:
         values = await settings.save(db, user, data.values)
     except KeyError:
         await db.rollback()
-        raise HTTPException(403, "الإعداد ده مش متاح ليك.") from None
+        raise HTTPException(403, NOT_YOURS) from None
     except settings.Refused as e:
         await db.rollback()
-        return JSONResponse(status_code=422, content={
-            "detail": str(e), "problems": {name: {"ar": ar, "en": en} for name, (ar, en) in e.problems.items()}})
+        return refused(e)
     await db.commit()
     return {"values": values}
+
+
+@router.post("/preview", response_model=PreviewOut)
+async def post_preview(data: PreviewIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """What a section's settings would make with what is typed on its page. Saves nothing."""
+    try:
+        return asdict(await settings.preview(db, user, data.section, data.values, data.lang))
+    except KeyError:
+        raise HTTPException(403, NOT_YOURS) from None
+    except settings.Refused as e:
+        return refused(e)
+
+
+@router.put("/none", response_model=DoneOut)
+async def put_none(data: NoneIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """"The shop has none": answers what the first page asks to finish, once for the whole shop."""
+    try:
+        await settings.none(db, user, data.page, data.none)
+    except KeyError:
+        raise HTTPException(403, NOT_YOURS) from None
+    await db.commit()
+    return DoneOut()

@@ -138,6 +138,15 @@
           "words": "تصنيف قسم فئة تبويب اصناف category categories group items"
         }
       ]
+    },
+    {
+      "page": "receipts",
+      "id": "labels",
+      "order": 95,
+      "permission": "settings",
+      "note": "ملصقات الباركود مقاسها بتختاره وانت بتطبعها من شاشة الأصناف، وبيتحفظ على الجهاز اللي عليه الطابعة.",
+      "note_en": "You choose a barcode label's size when you print it from Items. It is remembered on the computer with the printer.",
+      "words": "ملصقات باركود استيكر مقاس ليبل barcode label sticker size paper printer"
     }
   ]
 }
