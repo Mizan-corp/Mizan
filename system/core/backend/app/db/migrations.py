@@ -6666,3 +6666,35 @@ MIGRATIONS.append(("v188_customer_messages", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
         WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+# The notifications Mizan writes by itself were the whole workspace's, so a cashier read each day's sales
+# total. They go to the people they are for now (app/platform/notifications/write.py); the ones written
+# before go to the same people, each keeping what they had read or removed. Those sent by hand stay shared.
+MIGRATIONS.append(("v186_notices_to_their_people", """
+    WITH old AS (
+        SELECT n.*, CASE
+            WHEN n.type = 'system' AND n.title = 'تقرير الأداء والعمليات اليومي' THEN ARRAY['reports']
+            WHEN n.type = 'low_stock' THEN ARRAY['inventory']
+            WHEN n.type = 'storefront_order' AND n.link LIKE '/website%' THEN ARRAY['site.orders']
+            WHEN n.type IN ('storefront_order', 'invoice_sent') THEN ARRAY['sales']
+            WHEN n.type IN ('billing_alert', 'storage_alert') THEN ARRAY['settings']
+            WHEN n.type = 'repair_price' THEN ARRAY['repairs:view', 'repairs:manage']
+        END AS permissions
+        FROM notifications n WHERE n.user_id IS NULL
+    ), given AS (
+        INSERT INTO notifications (id, tenant_id, user_id, type, severity, title, title_en, body, body_en,
+                                   link, data_json, is_read, read_at, created_at)
+        SELECT gen_random_uuid(), o.tenant_id, u.id, o.type, o.severity, o.title, o.title_en, o.body, o.body_en,
+               o.link, o.data_json, o.is_read OR st.read_at IS NOT NULL, COALESCE(st.read_at, o.read_at), o.created_at
+          FROM old o
+          JOIN users u ON u.tenant_id = o.tenant_id AND u.is_active
+          LEFT JOIN notification_user_states st ON st.notification_id = o.id AND st.user_id = u.id
+         WHERE o.permissions IS NOT NULL AND st.hidden_at IS NULL
+           AND (u.owner_account_id IS NOT NULL OR EXISTS (
+                SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+                 WHERE a.tenant_id = o.tenant_id AND a.user_id = u.id AND a.is_active
+                   AND (a.valid_from IS NULL OR a.valid_from <= now()) AND (a.valid_until IS NULL OR a.valid_until > now())
+                   AND r.grants ?| o.permissions))
+    )
+    DELETE FROM notifications n USING old o WHERE n.id = o.id AND o.permissions IS NOT NULL;
+"""))

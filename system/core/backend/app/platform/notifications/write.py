@@ -5,6 +5,10 @@ when it has them, else the Arabic as written (the rows from before v170 have onl
 Every place that notifies calls `add_notification` with each text as an (Arabic, English) pair;
 tests/test_notification_english.py holds them to it. The English carries the shop's data as the shop
 wrote it (a customer's name, a product with no English name).
+
+A notification without a user is read by everyone in the workspace, the cashiers too. What Mizan tells
+a shop by itself goes to the people it is for: `notify_people`, by the permission that opens what it is
+about (tests/test_notification_recipients.py in the ERP).
 """
 from __future__ import annotations
 
@@ -31,6 +35,28 @@ def add_notification(db: AsyncSession, *, tenant_id: uuid.UUID, title: Words, bo
     )
     db.add(notification)
     return notification
+
+
+async def people(db: AsyncSession, tenant_id: uuid.UUID, *permissions: str) -> list[uuid.UUID]:
+    """The workspace's active users who may see something: one of their roles has any of
+    `permissions`, or they own the workspace."""
+    return list((await db.execute(text("""
+        SELECT u.id FROM users u
+        WHERE u.tenant_id = :t AND u.is_active AND (u.owner_account_id IS NOT NULL OR EXISTS (
+            SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+            WHERE a.tenant_id = :t AND a.user_id = u.id AND a.is_active
+              AND (a.valid_from IS NULL OR a.valid_from <= now()) AND (a.valid_until IS NULL OR a.valid_until > now())
+              AND r.grants ?| CAST(:p AS text[])))
+    """), {"t": tenant_id, "p": list(permissions)})).scalars().all())
+
+
+async def notify_people(db: AsyncSession, *permissions: str, tenant_id: uuid.UUID, title: Words, body: Words,
+                        **more) -> list[uuid.UUID]:
+    """`add_notification` to each of `people`; returns them. The caller commits."""
+    ids = await people(db, tenant_id, *permissions)
+    for user_id in ids:
+        add_notification(db, tenant_id=tenant_id, user_id=user_id, title=title, body=body, **more)
+    return ids
 
 
 async def claim_alert(db: AsyncSession, tenant_id: uuid.UUID, type: str, within: timedelta) -> bool:

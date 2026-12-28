@@ -16,20 +16,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.services import reports
-from app.platform.notifications.write import add_notification, count
+from app.platform.notifications.write import count, notify_people
 
 logger = logging.getLogger("mizan.accounting")
 NOTIFICATION_TYPE = "accounting_reconciliation"
 LINK = "/accounting/reports?tab=reconciliation"
-
-
-async def _recipients(db: AsyncSession, tenant_id: uuid.UUID) -> list[uuid.UUID]:
-    return list((await db.execute(text("""
-        SELECT DISTINCT u.id FROM users u
-        JOIN user_role_assignments a ON a.user_id = u.id AND a.is_active
-        JOIN sys_roles r ON r.id = a.role_id
-        WHERE u.tenant_id = :t AND u.is_active AND r.grants @> CAST(:perm AS jsonb)
-    """), {"t": tenant_id, "perm": json.dumps(["accounting:view"])})).scalars().all())
 
 
 def _summary(rec: dict) -> str:
@@ -73,10 +64,9 @@ async def check_workspace(db: AsyncSession, tenant_id: uuid.UUID) -> dict | None
         data = json.loads(json.dumps({"differences": [{k: i[k] for k in ("key", "ledger", "operational", "difference")}
                                                       for i in rec["differences"]], "parties": len(rec["parties"])},
                                      default=str))
-        for user_id in await _recipients(db, tenant_id):
-            add_notification(db, tenant_id=tenant_id, user_id=user_id, type=NOTIFICATION_TYPE, severity="warning",
-                             title=("فروق بين الدفاتر والأرصدة", "The books and the balances differ"),
-                             body=(body, body_en), link=LINK, data=data)
+        await notify_people(db, "accounting:view", tenant_id=tenant_id, type=NOTIFICATION_TYPE, severity="warning",
+                            title=("فروق بين الدفاتر والأرصدة", "The books and the balances differ"),
+                            body=(body, body_en), link=LINK, data=data)
         await db.flush()
     return rec
 

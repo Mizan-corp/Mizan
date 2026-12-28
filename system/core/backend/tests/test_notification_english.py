@@ -22,7 +22,7 @@ SOURCES = (BACKEND / "app", ROOT / "admin" / "backend" / "admin_api", ROOT / "ow
            ROOT / "website" / "backend" / "website_api")
 HELPER = "system/core/backend/app/platform/notifications/write.py"
 MIGRATIONS = "system/core/backend/app/db/migrations.py"
-CALLS = {"add_notification", "notify_users", "notify_privacy_officers"}
+CALLS = {"add_notification", "notify_people", "notify_users", "notify_privacy_officers"}
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 APP = "system/core/backend/app/"
 CLINIC = APP + "activities/healthcare/modules/healthcare_clinic/"
@@ -75,7 +75,8 @@ def _calls():
             visit(child, params, where)
 
     for where, tree in _trees():
-        visit(tree, set(), where)
+        if where != HELPER:  # notify_people there passes on what it was given
+            visit(tree, set(), where)
     return found
 
 
@@ -120,6 +121,14 @@ def test_each_notification_gives_its_arabic_and_its_english():
             if any(ARABIC.search(s) for s in _strings(en)):
                 wrong.append(f"{where} {fn}(): {name}'s English has Arabic in it: {_strings(en)}")
     assert wrong == []
+
+
+def test_only_a_change_of_activity_goes_to_everyone():
+    """A notification with no user is read by every cashier, so Mizan writes one for what changes everyone's
+    screens and nothing else: the rest name their people (notify_people, or a user_id)."""
+    shared = [where.rsplit(":", 1)[0] for where, fn, call, _ in _calls()
+              if fn == "add_notification" and not {"user_id", None} & {k.arg for k in call.keywords}]
+    assert shared == ["admin/backend/admin_api/routers/activity_changes.py"]
 
 
 def test_the_helper_writes_both_languages():

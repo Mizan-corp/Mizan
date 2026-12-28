@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.notifications.write import add_notification, count
+from app.platform.notifications.write import add_notification, count, notify_people, people
 from app.activities.general.modules.inventory.services.stock import count_low_stock
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
@@ -89,9 +89,8 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
     for tenant in expired_tenants:
         tenant.status = "expired"
 
-        # Emit high-priority in-app alert
-        add_notification(
-            db,
+        await notify_people(
+            db, "settings",
             tenant_id=tenant.id,
             title=("انتهاء فترة الاشتراك التجريبي", "The free trial has ended"),
             body=(f"انتهت الفترة التجريبية لمنشأة '{tenant.name}'. يرجى ترقية باقتك للاستمرار بالوصول الكامل لجميع العمليات.",
@@ -113,8 +112,8 @@ async def enforce_subscription_expiry(db: AsyncSession) -> dict[str, Any]:
     ))).scalars().all()
     for tenant in paid:
         tenant.status = "expired"
-        add_notification(
-            db,
+        await notify_people(
+            db, "settings",
             tenant_id=tenant.id,
             title=("انتهت فترة الاشتراك المدفوعة", "The paid subscription has ended"),
             body=(f"انتهت فترة اشتراك «{tenant.name}» وأصبحت مساحة العمل للقراءة فقط، وبياناتك محفوظة. جدّد الاشتراك من لوحة المالك.",
@@ -137,11 +136,12 @@ def _now() -> datetime.datetime:
 
 
 async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
-    """Tells every active workspace its day: net sales by the reports' rule, and how many products are
-    low (inventory/services/stock.LOW_STOCK). The nightly timer fires at midnight in Cairo (01:00 in summer), when the
-    shop's new day has no sales yet, so the day is the one six hours ago: the day that just ended."""
+    """Tells every active workspace's people who may see its reports (`reports`) their day: net sales by
+    the reports' rule, and how many products are low (inventory/services/stock.LOW_STOCK). The nightly timer
+    fires at midnight in Cairo (01:00 in summer), when the shop's new day has no sales yet, so the day is the
+    one six hours ago: the day that just ended."""
     from app.activities.general.modules.reporting.service import workspace_day_sales
-    from app.platform.billing.services.invoice_notice import PLANS_PAGE, invoice_limit_state, people
+    from app.platform.billing.services.invoice_notice import PLANS_PAGE, RUNS, invoice_limit_state
     from app.platform.tenancy.clock import local_date
 
     day = local_date(_now() - datetime.timedelta(hours=6))
@@ -168,12 +168,12 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
         else:
             low_ar, low_en = "لا توجد أصناف تحتاج تزويد.", "No items need restocking."
 
-        # Near the plan's monthly invoices, those who run the workspace read it in the digest too, and only
-        # they do: that night the digest is each person's own instead of a shared one.
+        # Near the plan's monthly invoices, those of them who run the workspace read it here too.
         plan = await invoice_limit_state(db, tenant_id, day)
-        for user_id, runs in (await people(db, tenant_id) if plan else [(None, False)]):
+        run_it = set(await people(db, tenant_id, RUNS)) if plan else set()
+        for user_id in await people(db, tenant_id, "reports"):
             plan_ar = plan_en = ""
-            if runs:
+            if user_id in run_it:
                 used, limit = f"{plan['used']:,}", f"{plan['max']:,}"
                 plan_ar = f" فواتير الشهر في الباقة: {used} من {limit}، والبيع مستمر بعد الحد. ترقية الباقة من صفحة الباقات."
                 plan_en = f" The month's invoices in your plan: {used} of {limit}. Sales carry on past the limit; upgrade from the plans page."
@@ -185,7 +185,7 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
                 body=(f"ملخص يوم {date}: {sales_ar}. {low_ar}{plan_ar}", f"{date}: {sales_en}. {low_en}{plan_en}"),
                 type="system",
                 severity="info",
-                link=PLANS_PAGE if runs else None,
+                link=PLANS_PAGE if user_id in run_it else None,
             )
 
     await db.commit()

@@ -20,7 +20,7 @@ from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.notifications.models.device_token import DeviceToken
 from app.platform.notifications.models.notification import Notification, NotificationUserState
-from app.platform.notifications.write import add_notification, claim_alert, count
+from app.platform.notifications.write import add_notification, claim_alert, count, notify_people
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 
@@ -279,11 +279,13 @@ async def generate_system_alerts(
     1. Low stock products alert.
     2. Pending web storefront orders.
     3. Subscription trial expiry reminder.
+    Whoever opens the ERP runs it; each alert goes to the people it is for (notify_people), and the
+    counts it answers are the caller's own.
     One alert of each kind per workspace in 20 hours, also when several people open the ERP at once
     (claim_alert, #556).
     """
     now = datetime.now(UTC)
-    generated_count = 0
+    told: list[uuid.UUID] = []  # who got an alert, once per alert
 
     # 1. Low stock, by the one rule (inventory/services/stock.LOW_STOCK), unless the workspace switched
     # reorder alerts off (inventory setting `enable_reorder_alerts`, INV-10).
@@ -300,8 +302,8 @@ async def generate_system_alerts(
             low_count = await count_low_stock(db)
             sample_names = "، ".join([str(p.name) for p in low_stock_prods])
             sample_en = ", ".join([str(p.name_en or p.name) for p in low_stock_prods])
-            add_notification(
-                db,
+            told += await notify_people(
+                db, "inventory",
                 tenant_id=current_user.tenant_id,
                 type="low_stock",
                 severity="warning",
@@ -312,7 +314,6 @@ async def generate_system_alerts(
                 link="/inventory",
                 data={"count": low_count},
             )
-            generated_count += 1
 
     # 2. Storefront pending orders
     try:
@@ -325,8 +326,9 @@ async def generate_system_alerts(
         pending_orders_count = (await db.execute(pending_stmt)).scalar() or 0
         if pending_orders_count > 0:
             if await claim_alert(db, current_user.tenant_id, "storefront_order", ALERT_AGAIN_AFTER):
-                add_notification(
-                    db,
+                site = "website" in await get_active_modules(db)
+                told += await notify_people(
+                    db, "site.orders" if site else "sales",
                     tenant_id=current_user.tenant_id,
                     type="storefront_order",
                     severity="info",
@@ -334,14 +336,15 @@ async def generate_system_alerts(
                     body=(f"لديك {pending_orders_count} طلبات واردة من المتجر الإلكتروني بانتظار موافقة التجهيز والشحن.",
                           f"You have {count(pending_orders_count, 'online shop order')} waiting to be approved for "
                           "preparing and shipping."),
-                    link="/website/orders" if "website" in await get_active_modules(db) else "/storefront",
+                    link="/website/orders" if site else "/storefront",
                     data={"pending_count": pending_orders_count},
                 )
-                generated_count += 1
     except Exception as e:
         logger.debug(f"Storefront check skipped: {e}")
 
-    # 3. Tenant subscription / trial check
+    # 3. Tenant subscription / trial check, for those who run the workspace
+    from app.platform.billing.services.invoice_notice import RUNS, tell_invoice_limit
+
     tenant = await db.get(Tenant, current_user.tenant_id)
     paid_end = tenant.paid_until if tenant and tenant.plan != "trial" else None
     if paid_end:
@@ -350,8 +353,8 @@ async def generate_system_alerts(
         left = (paid_end - now).days
         if left <= 7:  # #66: a week of reminders, then read-only on the end date
             if await claim_alert(db, current_user.tenant_id, "billing_alert", ALERT_AGAIN_AFTER):
-                add_notification(
-                    db,
+                told += await notify_people(
+                    db, RUNS,
                     tenant_id=current_user.tenant_id,
                     type="billing_alert",
                     severity="warning" if left > 0 else "error",
@@ -366,7 +369,6 @@ async def generate_system_alerts(
                     link="/pricing",
                     data={"remaining_days": left},
                 )
-                generated_count += 1
     if tenant and tenant.plan == "trial" and tenant.trial_ends_at:
         trial_end = tenant.trial_ends_at
         if trial_end.tzinfo is None:
@@ -374,8 +376,8 @@ async def generate_system_alerts(
         remaining_days = (trial_end - now).days
         if remaining_days <= 5:
             if await claim_alert(db, current_user.tenant_id, "billing_alert", ALERT_AGAIN_AFTER):
-                add_notification(
-                    db,
+                told += await notify_people(
+                    db, RUNS,
                     tenant_id=current_user.tenant_id,
                     type="billing_alert",
                     severity="warning" if remaining_days > 0 else "error",
@@ -386,22 +388,16 @@ async def generate_system_alerts(
                     link="/pricing",
                     data={"remaining_days": remaining_days},
                 )
-                generated_count += 1
 
     # 4. The month's invoices against the plan's, for those who run the workspace (never a refusal).
-    from app.platform.billing.services.invoice_notice import tell_invoice_limit
-
-    if tenant and await tell_invoice_limit(db, tenant.id):
-        generated_count += 1
+    if tenant:
+        told += await tell_invoice_limit(db, tenant.id)
 
     await db.commit()
+    generated_count = told.count(current_user.id)
 
     # Recalculate unread count
-    unread_stmt = select(func.count(Notification.id)).where(
-        Notification.tenant_id == current_user.tenant_id,
-        Notification.is_read.is_(False),
-    )
-    unread_count = (await db.execute(unread_stmt)).scalar() or 0
+    unread_count = await db.scalar(_visible(select(func.count()), current_user).where(_IS_READ.is_(False))) or 0
 
     return {
         "ok": True,

@@ -224,7 +224,8 @@ async def test_reorder_alerts_follow_the_setting():
     await _exec(env, "UPDATE products SET reorder_point = 50 WHERE id = :p", p=env["product"])
 
     async def alerts():
-        return await _scalar(env, "SELECT COUNT(*) FROM notifications WHERE type = 'low_stock'")
+        return await _scalar(env, "SELECT COUNT(*) FROM notifications WHERE type = 'low_stock' AND user_id = :u",
+                             u=env["users"]["manager"])
 
     await _exec(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (:i, :t, 'mod_settings_inventory', :v)",
                 i=uuid.uuid4(), v=json.dumps({"enable_reorder_alerts": False}))

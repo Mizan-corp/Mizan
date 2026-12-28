@@ -21,6 +21,7 @@ from app.platform.automation_worker.runner import run_job
 from app.platform.billing.services import plan_gating
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_ready_sales_pos import _body, _client, _env, _sql, cleanup_db_connections  # noqa: F401
+from tests.test_route_security_sweep import _user
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -187,13 +188,15 @@ async def _digests(env) -> dict[str, list[str]]:
             assert (await run_job("generate_daily_metrics_digest", s))["status"] == "success"
     out = {}
     async with _client() as c:
-        for who in ("manager", "cashier"):
+        for who in ("manager", "accountant", "cashier"):
             items = (await c.get("/notifications", headers=env["h"][who])).json()["items"]
             out[who] = [(n["body"], n["body_en"]) for n in items if n["type"] == "system"]
     return out
 
 
 async def _in_december(env, n: int) -> None:
+    """`n` sales in the month of NIGHTLY, and an accountant: they read reports and don't run the workspace."""
+    env["h"]["accountant"] = await _user(env["tid"], "accountant")
     async with _client() as c:
         for _ in range(n):
             await _sell(c, env)
@@ -205,10 +208,12 @@ async def test_the_digest_says_it_to_those_who_run_the_workspace_only(limit_of):
     await _in_december(env, 4)
     limit_of(5)
     got = await _digests(env)
-    # One digest each, the same but for the line; the month is the one of the day it tells about.
-    [(ar, en)], [(ar_cashier, en_cashier)] = got["manager"], got["cashier"]
-    assert ar == ar_cashier + " فواتير الشهر في الباقة: 4 من 5، والبيع مستمر بعد الحد. ترقية الباقة من صفحة الباقات."
-    assert en == en_cashier + " The month's invoices in your plan: 4 of 5. Sales carry on past the limit; upgrade from the plans page."
+    # One digest each, the same but for the line; the month is the one of the day it tells about. It has the
+    # day's sales in it, so a cashier gets none.
+    [(ar, en)], [(ar_accountant, en_accountant)] = got["manager"], got["accountant"]
+    assert ar == ar_accountant + " فواتير الشهر في الباقة: 4 من 5، والبيع مستمر بعد الحد. ترقية الباقة من صفحة الباقات."
+    assert en == en_accountant + " The month's invoices in your plan: 4 of 5. Sales carry on past the limit; upgrade from the plans page."
+    assert got["cashier"] == []
 
 
 async def test_the_digest_doesnt_mention_it_under_80_percent(limit_of):
@@ -216,5 +221,5 @@ async def test_the_digest_doesnt_mention_it_under_80_percent(limit_of):
     await _in_december(env, 3)
     limit_of(5)
     got = await _digests(env)
-    assert got["manager"] == got["cashier"] and len(got["manager"]) == 1
+    assert got["manager"] == got["accountant"] and len(got["manager"]) == 1 and got["cashier"] == []
     assert "الباقة" not in got["manager"][0][0]

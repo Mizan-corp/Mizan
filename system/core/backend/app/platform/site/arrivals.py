@@ -9,18 +9,18 @@ arrival is, and whatever fails here is only logged, so it can never lose an orde
 """
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from dataclasses import dataclass
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
+from app.platform.notifications.write import add_notification, people
 from app.platform.settings import countries
 from app.platform.settings.countries import money
 
@@ -78,22 +78,8 @@ def words(kind: str, record, country: str | None) -> tuple[tuple[str, str], tupl
             (f"من {name}: {service}. راجعه ورد عليه.", f"From {name}: {service}. Review it and get back to them."))
 
 
-async def people(db: AsyncSession, tenant_id: uuid.UUID, permission: str) -> list[uuid.UUID]:
-    """The active users who handle it: one of their roles has `permission`, or they own the workspace."""
-    return list((await db.execute(text("""
-        SELECT u.id FROM users u
-        WHERE u.tenant_id = :t AND u.is_active AND (u.owner_account_id IS NOT NULL OR EXISTS (
-            SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
-            WHERE a.tenant_id = :t AND a.user_id = u.id AND a.is_active
-              AND (a.valid_from IS NULL OR a.valid_from <= now()) AND (a.valid_until IS NULL OR a.valid_until > now())
-              AND r.grants @> CAST(:p AS jsonb)))
-    """), {"t": tenant_id, "p": json.dumps([permission])})).scalars().all())
-
-
 async def tell(db: AsyncSession, tenant_id: uuid.UUID, kind: str, record) -> None:
     """Notify the people who handle this arrival. The caller has flushed or will commit `record`."""
-    from app.platform.notifications.write import add_notification
-
     await db.flush()  # the arrival itself: its own failure is the caller's, not ours to hide
     try:
         async with db.begin_nested():

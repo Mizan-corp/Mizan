@@ -470,10 +470,10 @@ async def storefront_checkout(
 
     # Trigger In-App Notification for Merchant ERP
     try:
-        from app.platform.notifications.write import add_notification
+        from app.platform.notifications.write import notify_people
 
-        add_notification(
-            db,
+        await notify_people(
+            db, "sales",
             tenant_id=tenant.id,
             type="storefront_order",
             severity="info",

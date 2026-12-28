@@ -174,7 +174,7 @@ async def ensure_room(db: AsyncSession, incoming: int) -> None:
 
 async def measure_all(db: AsyncSession) -> int:
     """Nightly: measure every active workspace, and warn those past 80%."""
-    from app.platform.notifications.write import add_notification
+    from app.platform.notifications.write import notify_people
     from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
     tenants = (await db.execute(text("SELECT id FROM tenants WHERE status <> 'deleted'"))).scalars().all()
@@ -188,8 +188,8 @@ async def measure_all(db: AsyncSession) -> int:
             """), {"t": tid})
             if not recent:
                 full = u["state"] == "full"
-                add_notification(
-                    db, tenant_id=tid, type="storage_alert", severity="error" if full else "warning", link="/settings",
+                await notify_people(
+                    db, "settings", tenant_id=tid, type="storage_alert", severity="error" if full else "warning", link="/settings",
                     title=("مساحة التخزين ممتلئة" if full else "مساحة التخزين تقترب من الحد",
                            "Storage is full" if full else "Storage is nearly full"),
                     body=(f"تستخدم منشأتك {u['percent']}% من مساحة التخزين. حرّر مساحة أو رقِّ الباقة من لوحة المالك."

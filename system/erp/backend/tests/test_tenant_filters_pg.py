@@ -27,6 +27,7 @@ import main  # noqa: F401  (loads every model)
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.context import UnfilteredTenantWrite, bind_tenant, current_tenant_id, unfiltered_write
 from app.platform.tenancy.models import Tenant
+from tests.test_route_security_sweep import _user
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 
@@ -176,6 +177,8 @@ async def test_one_workspaces_storage_alert_does_not_silence_anothers():
     from app.framework import storage
 
     a, b = await _two_workspaces()
+    for tid in (a, b):  # whoever runs the workspace gets it
+        await _user(tid, "manager")
     await _as(a, "INSERT INTO notifications (id, tenant_id, type, severity, title, body, link, is_read)"
                  " VALUES (gen_random_uuid(), :t, 'storage_alert', 'warning', 'x', 'x', '/settings', false)", t=a)
     warning = AsyncMock(return_value={"state": "warning", "percent": 85})

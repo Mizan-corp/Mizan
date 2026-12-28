@@ -381,12 +381,12 @@ async def check_low_stock_and_notify(
     warehouse_id: uuid.UUID,
 ):
     """
-    After a sale: when a product just sold is low now (LOW_STOCK), an in-app notification for managers
-    and, where set up, an email. Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
+    After a sale: when a product just sold is low now (LOW_STOCK), an in-app notification for those who
+    keep the stock (`inventory`) and, where set up, an email to the managers. Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
     """
     from datetime import timedelta
 
-    from app.platform.notifications.write import add_notification, claim_alert, count
+    from app.platform.notifications.write import claim_alert, count, notify_people
 
     if not await reorder_alerts_enabled(db):
         return
@@ -400,8 +400,8 @@ async def check_low_stock_and_notify(
 
     sample_str = "، ".join([f"{p.name} (رصيد: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
     sample_en = ", ".join([f"{p.name_en or p.name} (in stock: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
-    add_notification(
-        db,
+    await notify_people(
+        db, "inventory",
         tenant_id=tenant_id,
         type="low_stock",
         severity="warning",

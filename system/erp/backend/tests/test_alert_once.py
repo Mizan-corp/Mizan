@@ -26,7 +26,9 @@ async def _low_shop() -> dict:
 
 
 async def _alerts(env, kind="low_stock") -> int:
-    return (await _rows(env, "SELECT COUNT(*) AS n FROM notifications WHERE type = :k", k=kind))[0].n
+    """How many the manager reads: each of the people an alert is for has their own."""
+    return (await _rows(env, "SELECT COUNT(*) AS n FROM notifications WHERE type = :k AND (user_id IS NULL OR user_id = :u)",
+                        k=kind, u=env["users"]["manager"]))[0].n
 
 
 async def _scan(c, env):
