@@ -133,9 +133,9 @@ function getInitialLayout(): LayoutMode {
 }
 
 function getInitialPalette(): ThemePalette {
-  if (typeof window === "undefined") return "slate";
+  if (typeof window === "undefined") return "mizan";
   const saved = (localStorage.getItem(PALETTE_KEY) ?? localStorage.getItem("vendora.palette")) as ThemePalette;
-  return ["mizan", "slate", "cobalt", "emerald", "amber", "monokai"].includes(saved) ? saved : "slate";
+  return ["mizan", "slate", "cobalt", "emerald", "amber", "monokai"].includes(saved) ? saved : "mizan";
 }
 
 function getInitialThemeMode(): ThemeMode {
