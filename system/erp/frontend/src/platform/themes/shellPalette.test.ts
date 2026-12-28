@@ -85,3 +85,14 @@ describe("Mizan's own palette", () => {
     expect(BUTTON).not.toMatch(/hover:bg-primary\/\d/);
   });
 });
+
+describe("muted, the surface and the text", () => {
+  const theme = CSS.match(/@theme[^{]*\{[^}]*\}/g)!.join("\n");
+
+  it("bg-muted is the quiet surface and text-muted the quiet text", () => {
+    // One name for both painted every bg-muted the text's grey (found 28 Dec 2026, there since October).
+    expect(theme.match(/--color-muted:[^;]+;/g)).toEqual(["--color-muted: var(--muted);"]);
+    expect(theme).toContain("--text-color-muted: var(--vk-muted);");
+    expect(CSS).toContain("--vk-muted: var(--muted-foreground);");
+  });
+});
