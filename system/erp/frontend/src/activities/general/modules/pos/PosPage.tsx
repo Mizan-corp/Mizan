@@ -51,6 +51,7 @@ import {
 import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
+import { useAfterScans } from "./hooks/useAfterScans";
 import { usePayment } from "./hooks/usePayment";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
@@ -294,9 +295,12 @@ export default function PosPage() {
     ).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; });
   }
 
-  async function scanBarcode(typed: string, sure = true, last?: string) {
+  const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning(() => addScanned(typed, sure, last)); };
+
+  /** False when it added nothing. */
+  async function addScanned(typed: string, sure = true, last?: string): Promise<boolean> {
     const { times, code } = splitScan(typed);
-    if (!code) return;
+    if (!code) return false;
     const behind = last === code ? undefined : last;
     // Now, not when the answer comes: the next code may be half typed by then.
     setSearch("");
@@ -313,22 +317,23 @@ export default function PosPage() {
           sound.error();
           if (!barcodeRef.current?.value) setSearch(typed);
         } else miss({ code: behind ?? code, why: sure ? "unknown" : "cut" });
-        return;
+        return false;
       }
       const whole = behind ?? code;
       setMissed((m) => m.filter((x) => !x.code.includes(whole) && !(x.why === "cut" && whole.includes(x.code))));
       const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
       if ("qty" in read) {
         addToCart(r.product, read.qty, r.available);
-      } else {
-        sound.error();
-        toast("warning", read.issue === "whole"
-          ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
-          : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
+        return true;
       }
+      sound.error();
+      toast("warning", read.issue === "whole"
+        ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
+        : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
     } catch (e) {
       miss({ code: behind ?? code, why: "error", error: (e as Error).message });
     }
+    return false;
   }
 
   const [queueOpen, setQueueOpen] = useState(false);
@@ -338,8 +343,8 @@ export default function PosPage() {
   const [hardwareModalOpen, setHardwareModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
 
-  const scans = !ended && !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen && !unfinished;
-  useBarcodeReader(scanBarcode, { box: barcodeRef, enabled: scans });
+  const scannable = !ended && !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen && !unfinished;
+  useBarcodeReader(scanBarcode, { box: barcodeRef, enabled: scannable });
 
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
@@ -402,7 +407,17 @@ export default function PosPage() {
     requestAnimationFrame(() => document.getElementById("pos-credit-customer")?.focus());
   }
 
-  function openPaymentModal(asCredit = false) {
+  const scans = useAfterScans((next: { credit: boolean } | { cash: number | "all" } | "hold") => {
+    if (next === "hold") handleHoldBill();
+    else if ("credit" in next) openPaymentModal(next.credit);
+    else {
+      payment.payBy(false);
+      handleQuickTender(next.cash === "all" ? total.toNumber() : next.cash);
+      setPayOpen(true);
+    }
+  });
+
+  function openPaymentModal(asCredit: boolean) {
     if (!cart.length || !gate.canPay) {
       sound.error();
       if (gate.message) toast("warning", gate.message);
@@ -477,17 +492,17 @@ export default function PosPage() {
         if (payOpen) {
           if (!payBlocked) pay(); else sound.error();
         } else {
-          openPaymentModal(false);
+          scans.after({ credit: false });
         }
       } else if (e.key === "F3") {
         e.preventDefault();
         if (!payOpen) {
-          openPaymentModal(true);
+          scans.after({ credit: true });
         }
       } else if (e.key === "F4") {
         e.preventDefault();
         if (cart.length) {
-          handleHoldBill();
+          scans.after("hold");
         } else if (held.length) {
           sound.click();
           setResumeOpen(true);
@@ -843,13 +858,13 @@ export default function PosPage() {
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => barcodeRef.current?.focus()}>
             <Kbd>F1</Kbd> بحث
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => openPaymentModal(false)}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => scans.after({ credit: false })}>
             <Kbd>F2</Kbd> كاش
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => openPaymentModal(true)}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => scans.after({ credit: true })}>
             <Kbd>F3</Kbd> آجل
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => (cart.length ? handleHoldBill() : setResumeOpen(true))}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => (cart.length ? scans.after("hold") : setResumeOpen(true))}>
             <Kbd>F4</Kbd> {cart.length ? "تعليق" : "استئناف"}
             {held.length > 0 && <span className="num size-4 rounded-full bg-warning/20 text-warning-ink text-[10px] font-black grid place-items-center">{held.length}</span>}
           </span>
@@ -932,7 +947,7 @@ export default function PosPage() {
           <div className="precision-surface rounded-xl p-3">
             <div className="flex flex-wrap items-center gap-2">
               <form
-                onSubmit={(e) => { e.preventDefault(); if (scans) scanBarcode(barcodeRef.current?.value ?? ""); }}
+                onSubmit={(e) => { e.preventDefault(); if (scannable) scanBarcode(barcodeRef.current?.value ?? ""); }}
                 className="flex min-w-[260px] flex-1 items-center gap-2"
               >
                 <InputGroup className="h-10 pointer-coarse:h-12 flex-1 bg-background border-line focus-within:border-primary">
@@ -1296,11 +1311,7 @@ export default function PosPage() {
                     <button
                       key={val}
                       type="button"
-                      onClick={() => {
-                        payment.payBy(false);
-                        handleQuickTender(val);
-                        setPayOpen(true);
-                      }}
+                      onClick={() => scans.after({ cash: val })}
                       className="tactile-btn num flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center font-mono text-[11px] font-bold hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition"
                     >
                       {val}
@@ -1308,11 +1319,7 @@ export default function PosPage() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => {
-                      payment.payBy(false);
-                      handleQuickTender(total.toNumber());
-                      setPayOpen(true);
-                    }}
+                    onClick={() => scans.after({ cash: "all" })}
                     className="tactile-btn flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition"
                   >
                     بالضبط
@@ -1326,7 +1333,7 @@ export default function PosPage() {
                   variant="outline"
                   className="tactile-btn text-xs px-3 pointer-coarse:h-12"
                   disabled={!cart.length}
-                  onClick={handleHoldBill}
+                  onClick={() => scans.after("hold")}
                   title="تعليق الفاتورة [F4]"
                 >
                   <Pause size={14} />
@@ -1337,8 +1344,9 @@ export default function PosPage() {
                 <Button
                   className="tactile-btn flex-1 font-bold py-2.5 text-sm shadow-md pointer-coarse:h-12"
                   disabled={!cart.length || !gate.canPay}
-                  onClick={() => openPaymentModal(false)}
+                  onClick={() => scans.after({ credit: false })}
                 >
+                  {scans.waiting && <Spinner />}
                   <span>إتمام الدفع</span>
                   <Kbd className="ms-1.5">F2</Kbd>
                 </Button>
@@ -1359,7 +1367,7 @@ export default function PosPage() {
             <Button
               variant="outline"
               className="tactile-btn h-10 pointer-coarse:h-12 px-3 text-xs"
-              onClick={handleHoldBill}
+              onClick={() => scans.after("hold")}
               title="تعليق الفاتورة"
             >
               <Pause size={14} />
@@ -1369,8 +1377,9 @@ export default function PosPage() {
           <Button
             className="tactile-btn h-10 pointer-coarse:h-12 px-4 font-bold text-sm shadow-md"
             disabled={!cart.length || !gate.canPay}
-            onClick={() => openPaymentModal(false)}
+            onClick={() => scans.after({ credit: false })}
           >
+            {scans.waiting && <Spinner />}
             <span>إتمام الدفع</span>
           </Button>
         </div>

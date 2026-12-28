@@ -84,6 +84,38 @@ def test_scans_in_a_row_are_all_added_while_the_first_is_looked_up(page: Page, g
     expect(_quantity(page, goods[first])).to_have_value("2")
 
 
+def test_paying_waits_for_the_scans_before_it(page: Page, goods, asked):
+    """F2 right behind the last scan took the money without it, and put it in the next customer's cart."""
+    held: list[Route] = []
+    first, second, third = goods
+    for code in (second, third):
+        page.route(f"**/pos/scan/{code}**", lambda route: held.append(route))
+    pay = page.get_by_role("dialog", name="إتمام الدفع والمحاسبة")
+    _scan(page, first)
+    expect(_quantity(page, goods[first])).to_have_value("1")
+    _scan(page, second)
+    page.keyboard.press("F2")
+    page.keyboard.press("F2")
+    page.wait_for_timeout(300)
+    expect(pay).to_be_hidden()
+    held.pop().continue_()
+    expect(pay).to_be_visible()
+    expect(pay.get_by_placeholder("0.00").first).to_have_value("20.00")
+    page.keyboard.press("Escape")
+    expect(pay).to_be_hidden()
+
+    # Holding the bill waits too: the product stays with its own customer.
+    page.get_by_label(BOX).focus()
+    _scan(page, third)
+    page.keyboard.press("F4")
+    page.wait_for_timeout(300)
+    expect(_quantity(page, goods[first])).to_have_count(1)
+    held.pop().continue_()
+    expect(page.get_by_role("button", name="حذف الصنف")).to_have_count(0)
+    page.keyboard.press("F4")
+    expect(page.get_by_role("dialog", name="الفواتير المعلقة")).to_contain_text("3 أصناف")
+
+
 def test_a_code_no_product_has_stays_on_screen_until_it_is_read(page: Page, goods, asked):
     code, name = next(iter(goods.items()))
     unknown = ["6299999000014", "SKU-404"]
