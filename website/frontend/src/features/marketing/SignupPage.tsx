@@ -22,6 +22,7 @@ import { appUrl } from "@/lib/urls";
 import { ALL_ACTIVITIES, TRIAL_SUMMARY } from "@/lib/plans";
 import { toOwnerPanel, useOwner } from "@app/lib/ownerSession";
 import { track } from "@app/analytics";
+import { ConsentBanner } from "@app/analytics/ConsentBanner";
 
 export default function SignupPage() {
   const { locale, dir } = useTranslation();
@@ -103,14 +104,15 @@ export default function SignupPage() {
   return (
     <div
       dir={dir}
-      className={`min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#FAF6F0] text-[#262321] ${
+      className={`min-h-screen grid grid-cols-1 content-start lg:content-normal lg:grid-cols-12 bg-[#FAF6F0] text-[#262321] ${
         isAr ? "font-body" : "font-sans"
       }`}
     >
-      {/* ── LEFT PANEL: Deep Merlot Architectural Brand Cover (#35151D) ── */}
-      <div className="lg:col-span-5 bg-[#35151D] text-[#FAF6F0] hero-concentric-arcs p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-e border-[#481822]">
+      {/* ── LEFT PANEL: Deep Merlot Architectural Brand Cover (#35151D). On a phone it dissolves
+          (`contents`): its header stays on top, the form comes next, its words go under the form. ── */}
+      <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:justify-between lg:relative lg:overflow-hidden lg:border-e lg:border-[#481822] lg:bg-[#35151D] lg:p-16 text-[#FAF6F0] hero-concentric-arcs">
         {/* Top Header */}
-        <div className="flex items-center justify-between z-10">
+        <div className="order-1 lg:order-none flex items-center justify-between z-10 bg-[#35151D] px-5 py-3 sm:px-8 lg:bg-transparent lg:p-0">
           <Link to="/" aria-label={isAr ? "ميزان ERP: الصفحة الرئيسية" : "Mizan ERP: home"}>
             <MizanLogo size="lg" theme="dark" locale={locale} />
           </Link>
@@ -126,8 +128,8 @@ export default function SignupPage() {
         </div>
 
         {/* Center Brand Statement matching Image 4 */}
-        <div className="my-auto py-12 space-y-4 text-center z-10 max-w-sm mx-auto">
-          <div className="flex justify-center mb-6">
+        <div className="order-3 lg:order-none mx-4 w-auto max-w-md space-y-4 rounded-3xl bg-[#35151D] p-6 text-center z-10 sm:mx-auto sm:w-full lg:my-auto lg:max-w-sm lg:rounded-none lg:bg-transparent lg:px-0 lg:py-12">
+          <div className="hidden justify-center mb-6 lg:flex">
             <div className="p-4 rounded-3xl bg-white/5 border border-white/10 shadow-2xl backdrop-blur-md">
               <MizanLogo size="xl" variant="icon" theme="dark" />
             </div>
@@ -165,8 +167,10 @@ export default function SignupPage() {
           </div>
         </div>
 
+        <ConsentBanner inPage className="hidden lg:block lg:mb-6 z-10" />
+
         {/* Bottom Status */}
-        <div className="pt-6 border-t border-white/10 flex items-center justify-between text-xs text-[#E7D6C1]/60 z-10 font-mono">
+        <div className="hidden pt-6 border-t border-white/10 lg:flex items-center justify-between text-xs text-[#E7D6C1]/60 z-10 font-mono">
           <span>© {__BUILD_YEAR__} Mizan ERP</span>
           <span className="flex items-center gap-1.5 text-[#27835C]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#27835C]" />
@@ -176,8 +180,8 @@ export default function SignupPage() {
       </div>
 
       {/* ── RIGHT PANEL: Warm Ivory Form Area (#FAF6F0) ── */}
-      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12 lg:p-16">
-        <div className="w-full max-w-md space-y-8 bg-[#FFFFFF] p-8 sm:p-10 rounded-3xl border border-[#DECFC0] shadow-xl">
+      <div className="order-2 lg:order-none lg:col-span-7 flex items-center justify-center p-4 sm:p-12 lg:p-16">
+        <div className="w-full max-w-md space-y-6 sm:space-y-8 bg-[#FFFFFF] p-5 sm:p-10 rounded-3xl border border-[#DECFC0] shadow-xl">
           <div className="space-y-2 text-start">
             <h1
               className={`text-2xl sm:text-3xl font-semibold text-[#262321] tracking-tight ${
@@ -220,7 +224,7 @@ export default function SignupPage() {
               <label htmlFor="reg-username" className="text-xs font-semibold text-[#262321]">
                 {isAr ? "اسم المستخدم أو المعرف" : "Username"}
               </label>
-              <div className="relative">
+              <div dir="ltr" className="relative">
                 <AtSign className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-[#77716E]" />
                 <input
                   id="reg-username"
@@ -229,7 +233,7 @@ export default function SignupPage() {
                   onChange={(e) => setUsername(e.target.value)}
                   required
                   autoComplete="username"
-                  placeholder={isAr ? "مثال: mizan_admin" : "e.g. mizan_admin"}
+                  placeholder="ahmed_kamal"
                   className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors font-mono"
                 />
               </div>
@@ -240,12 +244,11 @@ export default function SignupPage() {
                 <label htmlFor="reg-email" className="text-xs font-semibold text-[#262321]">
                   {isAr ? "البريد الإلكتروني" : "Email"}
                 </label>
-                <div className="relative">
+                <div dir="ltr" className="relative">
                   <Mail className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-[#77716E]" />
                   <input
                     id="reg-email"
                     type="email"
-                    dir="ltr"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -259,12 +262,11 @@ export default function SignupPage() {
                 <label htmlFor="reg-phone" className="text-xs font-semibold text-[#262321]">
                   {isAr ? "رقم الهاتف" : "Phone"}
                 </label>
-                <div className="relative">
+                <div dir="ltr" className="relative">
                   <Phone className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-[#77716E]" />
                   <input
                     id="reg-phone"
                     type="tel"
-                    dir="ltr"
                     inputMode="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -284,7 +286,7 @@ export default function SignupPage() {
               <label htmlFor="reg-password" className="text-xs font-semibold text-[#262321]">
                 {isAr ? "كلمة المرور" : "Password"}
               </label>
-              <div className="relative">
+              <div dir="ltr" className="relative">
                 <Lock className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-[#77716E]" />
                 <input
                   id="reg-password"
@@ -338,6 +340,7 @@ export default function SignupPage() {
           </div>
         </div>
       </div>
+      <ConsentBanner inPage className="order-4 mx-4 my-4 max-w-md sm:mx-auto sm:w-full lg:hidden" />
     </div>
   );
 }
