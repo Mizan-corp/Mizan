@@ -2,6 +2,7 @@
   "id": "healthcare",
   "family": "health",
   "order": 10,
+  "offered": false,
   "name": "عيادات ومراكز طبية ومستشفيات",
   "name_en": "Healthcare",
   "description": "ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي",

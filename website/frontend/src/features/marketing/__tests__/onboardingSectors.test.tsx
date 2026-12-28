@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom";
 
 const state = vi.hoisted(() => ({ locale: "ar" as "ar" | "en", answer: null as null | (() => void), fails: false }));
-const OFFERED = ["retail", "pharmacy", "healthcare", "plumbing", "electrical", "tiles", "paint"];
+const OFFERED = ["retail", "pharmacy", "plumbing", "electrical", "tiles", "paint"];
 
 const { BRANDING, sent } = vi.hoisted(() => ({
   sent: vi.fn(async () => { throw new Error("offline"); }),

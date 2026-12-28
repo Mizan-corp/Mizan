@@ -8,7 +8,7 @@
 **One system for every kind of business.**
 
 An Arabic-first, multi-tenant ERP that shapes itself around the business using it,
-whether that's a corner shop, a pharmacy, a clinic or a building-supplies store.
+whether that's a corner shop, a pharmacy or a building-supplies store.
 
 [![CI/CD](https://github.com/mizan-corp/Mizan/actions/workflows/ci.yml/badge.svg)](https://github.com/mizan-corp/Mizan/actions/workflows/ci.yml)
 &nbsp;![RTL](https://img.shields.io/badge/Arabic-RTL%20first-651E2C)
@@ -38,7 +38,7 @@ Egyptian payroll law, Vodafone Cash / InstaPay wallets and thermal receipts with
 ## How it works: three questions
 
 ```
-  ① What does your business do?     →  pharmacy, restaurant, retail, clinic, factory …
+  ① What does your business do?     →  retail, pharmacy, building materials, paint, tiles …
   ② How do you want to start?       →  empty, or with sample data to look around
   ③ What should it look like?       →  a theme, your logo, the features you want
                                        ↓
@@ -75,17 +75,12 @@ Same engine, same data, **a different tool for every trade.**
 
 ### Industry modules: switched on by your activity
 
-Mizan's long-term map covers **30 business types**. Each one is a self-contained module
-that plugs into the shared core.
+Each one is a self-contained module that plugs into the shared core.
 
 | Family | Modules |
 |---|---|
-| **Shops & dining** | Retail POS · Supermarket fast-scan · Restaurant & café · Kitchen display (KDS) · Pharmacy |
-| **Distribution** | Wholesale · Logistics & fleet · 3PL warehousing (WMS) · E-commerce · Online storefront |
-| **Services** | Clinic & hospital · Law firm · Travel agency · Hotel (PMS) · Gym · Salon & spa · Creative/translation agency · Field service · School · Professional services |
-| **Manufacturing** | Discrete assembly · Food & beverage (HACCP) · Pharmaceutical (GMP) · Printing & packaging |
-| **Projects & land** | Construction · Real estate · Agriculture · Energy & power plants |
-| **Specialised** | Banking · Insurance · Government & NGOs · Entertainment & events · Oil & gas |
+| **Shops** | Retail POS · Supermarket fast-scan · Pharmacy · Building materials, plumbing, electrical, tiles and paint · Repairs · Online storefront |
+| **Not finished** | Restaurant & café · Kitchen display (KDS) · Clinic · Dental clinic · Clothing |
 | **Connectors** | WhatsApp Business receipts · Thermal printers & barcode scanners · Paymob (subscriptions) · Fawry, InstaPay and ETA e-invoicing planned |
 
 Each business activity is **one self-contained folder**: its modules, how it adapts other
@@ -281,8 +276,8 @@ The full canon lives in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md),
 | Status | What |
 |---|---|
 | ✅ **Live** | Multi-tenant SaaS · self-serve signup & onboarding · owner panel with multiple workspaces per owner · POS (online + offline) · sales · inventory · purchasing · customers & suppliers · finance & ledger · HR & payroll · reports · notifications · storefront · thermal printing & barcode scanning · Arabic/English · admin panel · plan limits · workspace suspension |
-| 🧱 **Working, being deepened** | Pharmacy · clinic (billing, clinical roles, FEFO dispensing, claims) |
-| 🪴 **Not finished, not offered at sign-up** | Restaurant & kitchen display · repair & electronics shop · dental clinic · clothing shop |
+| 🧱 **Working, being deepened** | Pharmacy (batches, FEFO dispensing) |
+| 🪴 **Not finished, not offered at sign-up** | Restaurant & kitchen display · repair & electronics shop · clinic & medical centre · dental clinic · clothing shop |
 | ✅ **Developer platform** | Developer portal and docs at dev.allmizan.live (English, Arabic) · signed community modules installed from file, with scope approval · `/ext/v1` and signed webhooks · theme packs · activity packages (built, checked and signed; running one in a workspace comes with #107) · `mizan` CLI · packages by kind (`.mzmo` module, `.mzba` activity, `.mzth` theme; `.mzm` still read) in signed format 2 (the kind is signed) · marketplace review, free listings only · publishing needs accepting the developer terms (terms text: not written yet). Compiled (WebAssembly) modules are **design only**: [`docs/wasm-sandbox-design.md`](docs/wasm-sandbox-design.md); no community code runs on a workspace yet. GitHub sign-in for developers: planned, not built |
 | 🔌 **In progress** | WhatsApp receipts (configured and logged; live sending queued) · Paymob payments (built and tested against signed callbacks; needs the production keys) · subscription expiry (paid periods are tracked; lapsing to read-only isn't automatic yet) · the module marketplace and paid modules/themes (#105, after Paymob) |
 | ✅ **On site** | Single-device and LAN workspaces: licences bound to one computer, Mizan Setup for Windows and Linux (built and smoke-tested in CI), `mizan.local`, daily and on-demand local backups, updates with automatic rollback, the in-app network page ([installer/](installer/README.md)) |

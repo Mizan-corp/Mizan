@@ -98,7 +98,6 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
       items: [
         { href: "/industries", label: "Retail & Supermarkets" },
         { href: "/industries", label: "Building Materials & Finishing" },
-        { href: "/industries", label: "Clinics & Healthcare" },
         { href: "/industries", label: "Restaurants & Cafes", soon: true },
       ],
     },
@@ -141,7 +140,6 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
       items: [
         { href: "/industries", label: "التجزئة والسوبرماركت" },
         { href: "/industries", label: "مواد البناء والتشطيبات" },
-        { href: "/industries", label: "العيادات والرعاية الصحية" },
         { href: "/industries", label: "المطاعم والكافيهات", soon: true },
       ],
     },
@@ -513,11 +511,6 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
                     {isAr ? "مواد البناء والتشطيبات" : "Building Materials & Finishing"}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "العيادات والمراكز الطبية" : "Clinics & Medical Centres"}
                   </Link>
                 </li>
                 <li>

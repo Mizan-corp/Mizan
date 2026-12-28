@@ -31,8 +31,8 @@ COPY = {
         "en": ("Mizan features", "Accounting, POS, inventory, purchasing, HR"),
     },
     "industries": {
-        "ar": ("ميزان لنشاطك", "تجزئة، صيدليات، عيادات، ومواد بناء"),
-        "en": ("Built for your trade", "Retail, pharmacies, clinics and building materials"),
+        "ar": ("ميزان لنشاطك", "تجزئة، صيدليات، ومواد بناء"),
+        "en": ("Built for your trade", "Retail, pharmacies and building materials"),
     },
     "pricing": {
         "ar": ("أسعار واضحة بالجنيه المصري", "تجربة مجانية 14 يومًا بدون وسيلة دفع"),

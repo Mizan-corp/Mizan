@@ -119,7 +119,7 @@ async def test_rejecting_needs_a_reason_and_one_open_request_at_a_time():
     owner, tenant = await pharmacy_workspace()
     change_id = await ask(tenant.id, owner.id, "retail", "delete")
     with pytest.raises(HTTPException) as second:  # one open request per workspace
-        await ask(tenant.id, owner.id, "healthcare")
+        await ask(tenant.id, owner.id, "plumbing")
     assert second.value.status_code == 409
     h = await admin_headers()
     async with client() as c:
@@ -131,4 +131,4 @@ async def test_rejecting_needs_a_reason_and_one_open_request_at_a_time():
         assert (await db.get(Tenant, tenant.id)).sector == "pharmacy"
         assert await db.scalar(select(changes.ActivityChange.decision_note).where(changes.ActivityChange.id == change_id)) == "Talk to us first"
     # After a decision, a new request is allowed.
-    assert await ask(tenant.id, owner.id, "healthcare")
+    assert await ask(tenant.id, owner.id, "plumbing")

@@ -585,7 +585,7 @@ export default function OnboardingWizard() {
                     type="text"
                     value={sectorSearch}
                     onChange={(e) => setSectorSearch(e.target.value)}
-                    placeholder={L("ابحث عن نشاطك (مثال: سوبرماركت، صيدلية، عيادة، مواد بناء...)", "Search (for example: supermarket, pharmacy, clinic, paint)")}
+                    placeholder={L("ابحث عن نشاطك (مثال: سوبرماركت، صيدلية، مواد بناء...)", "Search (for example: supermarket, pharmacy, paint)")}
                     className="w-full h-10 rounded-xl border border-line bg-background pe-9 ps-9 text-xs font-medium placeholder:text-muted-foreground/60 focus:border-primary focus:outline-hidden focus:ring-1 focus:ring-primary transition"
                   />
                   {sectorSearch && (

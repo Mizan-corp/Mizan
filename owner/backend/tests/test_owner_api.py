@@ -358,7 +358,7 @@ async def test_owners_ask_to_change_the_activity():
         r = await c.post(base, headers=h, json={"to": "retail", "data_mode": "keep", "note": "we sell other things now"})
         assert r.status_code == 201, r.text
         assert r.json()["change"]["status"] == "requested" and r.json()["change"]["to"]["id"] == "retail"
-        assert (await c.post(base, headers=h, json={"to": "healthcare"})).status_code == 409  # one at a time
+        assert (await c.post(base, headers=h, json={"to": "plumbing"})).status_code == 409  # one at a time
         assert (await c.get(base, headers=h)).json()["change"]["status"] == "requested"
 
         assert (await c.delete(base, headers=h)).status_code == 204
@@ -378,7 +378,7 @@ async def test_new_workspaces_take_only_offered_activities():
     async with client() as c:
         h = await login(c, owner)
         assert (await c.get("/account/workspaces", headers=h)).json()["offered"] == OFFERED
-        assert "retail" in OFFERED and "restaurant" not in OFFERED
+        assert "retail" in OFFERED and not {"restaurant", "healthcare", "dental", "fashion"} & set(OFFERED)
         r = await c.post("/account/workspaces", headers=h, json={"name": "Second shop", "sector": "restaurant"})
         assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
         assert len((await c.get("/account/workspaces", headers=h)).json()["items"]) == 1
