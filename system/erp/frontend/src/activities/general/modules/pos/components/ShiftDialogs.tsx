@@ -1,6 +1,7 @@
 // The shifts screen's dialogs (POS-8): closing (alone or with a manager who receives the cash),
 // revenue delivery to a safe with a manager's approval, handing the drawer to a colleague, and a
 // shift's summary. Approvers and colleagues come from /shifts/{id}/people (the server's rules).
+import type Decimal from "decimal.js";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -13,6 +14,7 @@ import { useIssues } from "../hooks/useIssues";
 import { RED_WHEN_WRONG, Under, wrong } from "./Under";
 import "../shiftStrings";
 import { UnsentNotice, useUnsentSales } from "./SavedSales";
+import { TillAway } from "./TillAway";
 
 export interface Shift {
   id: string;
@@ -29,6 +31,8 @@ export interface Shift {
   notes: string | null;
   started_at: string;
   closed_at: string | null;
+  /** Empty when the nightly job closed it: nobody counted the drawer. */
+  closed_by?: string | null;
 }
 
 export interface PaymentLine { method: string; wallet_name: string | null; count: number; total: string | number }
@@ -44,6 +48,13 @@ export interface ShiftSummary {
   revenue_delivery_total: string;
   discounts_total?: string;
   rounding_total?: string;
+  /** Sales made before it closed that arrived after, and their cash: already in the expected and the variance. */
+  late_count?: number;
+  late_cash?: string;
+  /** Its till was last heard from then, and may hold sales not sent yet. */
+  till_away_since?: string | null;
+  /** Below zero: what the cashier has to settle, as the pay of that month was already approved or paid. */
+  pay_to_settle?: string;
   expected_balance: string;
   wallet_total: string | null;
   closing_balance: string | null;
@@ -68,6 +79,25 @@ function usePeople(shiftId: string | null) {
 
 function refreshShift(qc: ReturnType<typeof useQueryClient>) {
   for (const key of ["shift", "shifts", "shift-txs", "shift-summary", "safes", "shift-people"]) qc.invalidateQueries({ queryKey: [key] });
+}
+
+/** Sales that arrived after their shift closed changed its difference: how many, their cash, and what it was. */
+export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean }) {
+  const { t, tf } = useErpText();
+  if (!s.late_count) return null;
+  const was = D(s.variance).plus(D(s.late_cash));
+  const words = (v: Decimal) => v.isZero() ? t("مطابق") : tf(v.lt(0) ? "عجز {amount}" : "زيادة {amount}", { amount: moneyEGP(v.abs()) });
+  return (
+    <p className="rounded-lg border border-line bg-muted/40 p-2.5 text-xs leading-5 text-muted-foreground">
+      {tf("فواتير بيعت في هذه الوردية ووصلت بعد إغلاقها: {n}، نقديتها {cash}. حُسبت في المتوقع.", { n: s.late_count, cash: moneyEGP(s.late_cash ?? 0) })}
+      {counted && D(s.late_cash).gt(0) && <> {tf("كان الفرق {before}، وأصبح {now}.", { before: words(was), now: words(D(s.variance)) })}</>}
+      {!D(s.pay_to_settle).isZero() && (
+        <strong className="mt-1 block text-warning-ink">
+          {tf("راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.", { amount: moneyEGP(D(s.pay_to_settle).abs()) })}
+        </strong>
+      )}
+    </p>
+  );
 }
 
 /** The figures of a shift: what came in and out of the drawer and how its sales were paid. */
@@ -201,6 +231,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
     <Modal open={!!shift} onClose={onClose} title={closer ? tf("إغلاق وردية {name}", { name: shift?.cashier_name ?? "—" }) : t("إغلاق الوردية")} wide>
       <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) close.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} />
+        <TillAway since={summary?.till_away_since} warehouseId={shift?.warehouse_id} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">{t("جارٍ حساب ملخص الوردية…")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -326,7 +357,7 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
 
 // ── Handover ──────────────────────────────────────────────────────────────────────────────────
 
-export function HandoverModal({ shift, expected, onClose }: { shift: Shift | null; expected: string | undefined; onClose: () => void }) {
+export function HandoverModal({ shift, expected, awaySince, onClose }: { shift: Shift | null; expected: string | undefined; awaySince?: string | null; onClose: () => void }) {
   const qc = useQueryClient();
   const { t, tf } = useErpText();
   const { toast } = useToast();
@@ -358,6 +389,7 @@ export function HandoverModal({ shift, expected, onClose }: { shift: Shift | nul
     <Modal open={!!shift} onClose={onClose} title={t("تسليم العهدة لزميل")}>
       <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) handover.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} />
+        <TillAway since={awaySince} warehouseId={shift?.warehouse_id} />
         <p className="text-xs text-muted-foreground">
           {t("تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم والفرق على صاحب الوردية.")}
         </p>
@@ -429,6 +461,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
                   )}
                 </p>
               )}
+              <LateSales s={summary.data} counted={!!shift.closed_by} />
               {onCloseShift && <Button variant="outline" className="h-11 self-start" onClick={onCloseShift}>{t("عدّ الدرج وإغلاق الوردية")}</Button>}
             </>
           )}

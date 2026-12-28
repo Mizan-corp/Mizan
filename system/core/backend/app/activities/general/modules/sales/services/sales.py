@@ -10,7 +10,8 @@ from app.core.exceptions import BusinessError
 from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
-from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
+from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.recount import recount
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.framework.events import notify
 from app.framework.hooks import emit
@@ -669,7 +670,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     checks.totals(sorted_items, data.discount_amount)
     shift_id = await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=checks.cash_involved(
         payments=payments, is_credit=data.is_credit, paid_amount=data.paid_amount, wallet_id=data.wallet_id,
-        payment_method=data.payment_method), may_have_closed=data.created_at is not None)
+        payment_method=data.payment_method), sold_at=data.created_at)
     if data.is_credit or any(p.method == "credit" for p in payments or []):
         await _lock_account(db, data.customer_id)
     received = await db.scalar(select(func.now()))
@@ -735,6 +736,8 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     paid = {"payments": getattr(data, "payments", None), "paid_amount": getattr(data, "paid_amount", None)}
     await _accept_gap(db, sale, sale_items, **paid)
     await _record_payments(db, sale, cashier_id, **paid)
+    if shift_id and await db.scalar(select(Shift.status).where(Shift.id == shift_id)) == ShiftStatus.closed:
+        await recount(db, sale)
 
     # Auto-archive within the same transaction
     from app.platform.archive.models import ArchivedDocument, DocType
