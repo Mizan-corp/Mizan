@@ -4,7 +4,7 @@ import httpx
 import pytest
 from playwright.sync_api import Browser
 
-from conftest import API, erp_login, workspace_url
+from conftest import API, erp_login, erp_sign_in, workspace_url
 
 NAME = "شركة النصر للمقاولات العمومية والتوريدات الكهربائية"
 
@@ -63,11 +63,7 @@ def test_what_a_list_is_read_for_is_on_the_phone(browser: Browser, shop, lang):
     try:
         context.add_init_script(f"localStorage.setItem('mizan.locale', '{lang}')")
         page = context.new_page()
-        page.goto(workspace_url(shop["slug"], "/login"))
-        page.locator("input[type=text], input[autocomplete=username]").first.fill(shop["login"])
-        page.locator("input[type=password]").first.fill(shop["password"])
-        page.locator("button[type=submit]").last.click()
-        page.wait_for_url(lambda url: "/login" not in url)
+        assert erp_sign_in(page, shop).ok
         for path, texts in lists.items():
             page.goto(workspace_url(shop["slug"], path))
             page.locator("main").get_by_text(NAME).first.wait_for()
