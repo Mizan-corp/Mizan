@@ -63,6 +63,28 @@ SPECS = [
      "desc": "برتقالي ماندين جريء. تركيبة أصلية من ألوان Open Color (MIT)."},
 ]
 
+# Red, pink and orange sit next to the error colour, and Open Color's own red is the error colour: every
+# button of a red shop looked like an error. These brands move away from it (or, for orange, the error
+# does); tests/test_theme_error_distance.py holds every palette to that.
+OVERRIDES = {
+    "ruby": {
+        "light": {"background": "#FAF7F6", "primary": "#8A1538", "secondary": "#F6E7EA", "secondary-foreground": "#7A1231",
+                  "accent": "#F1DADF", "accent-foreground": "#6E102C", "border": "#E9DADC", "input": "#E9DADC",
+                  "ring": "#8A1538", "chart-1": "#8A1538", "chart-2": "#C2607A", "sidebar": "#6E102C",
+                  "sidebar-primary": "#C2607A", "sidebar-accent": "#8A1538", "sidebar-border": "#8A1538", "sidebar-ring": "#C2607A"},
+        "dark": {"primary": "#FAA2C1", "ring": "#FAA2C1", "chart-1": "#FAA2C1", "chart-2": "#C2607A",
+                 "sidebar-primary": "#FAA2C1", "sidebar-ring": "#FAA2C1"},
+    },
+    "rose": {
+        "light": {"primary": "#C2255C", "ring": "#C2255C", "chart-1": "#C2255C"},
+        "dark": {"primary": "#FCC2D7", "ring": "#FCC2D7", "chart-1": "#FCC2D7", "sidebar-primary": "#FCC2D7",
+                 "sidebar-ring": "#FCC2D7"},
+    },
+    "tangerine": {
+        "light": {"destructive": "#B4123F"},
+    },
+}
+
 GRAY = OC["gray"]  # neutral scale shared by every palette
 
 def _lum(hex_color: str) -> float:
@@ -173,6 +195,8 @@ def build(spec: dict) -> None:
             seen.add(fam)
             refs.append({"ref": FAMILY_REF[fam]})
     colors = {"light": light(oc), "dark": dark(oc)}
+    for mode, own in OVERRIDES.get(spec["id"], {}).items():
+        colors[mode].update(own)
     theme = {
         "id": spec["id"], "name": spec["name"], "name_en": spec["name_en"], "version": "1.0.0",
         "kind": "theme", "description": spec["desc"],
