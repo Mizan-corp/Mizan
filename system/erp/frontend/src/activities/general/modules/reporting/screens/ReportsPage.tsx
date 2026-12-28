@@ -152,7 +152,7 @@ export default function ReportsPage() {
       />
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="h-auto flex-wrap">
+        <TabsList className="h-auto flex-wrap *:h-auto pointer-coarse:*:min-h-11">
           {tabs.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
         </TabsList>
       </Tabs>
