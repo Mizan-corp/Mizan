@@ -84,6 +84,12 @@
     "component": "ClinicHealthcarePage"
   },
   {
+    "path": "customer-messages",
+    "perm": "",
+    "module": null,
+    "component": "CustomerMessagesPage"
+  },
+  {
     "path": "customers",
     "perm": "customers",
     "module": null,

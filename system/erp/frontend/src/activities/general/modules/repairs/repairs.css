@@ -1,8 +1,4 @@
-/* Repair tickets: the stage filter, the stage ladder and its choices. */
-.repairs-chips{display:flex;flex-wrap:wrap;gap:8px}
-.repairs-chip{border:1px solid var(--border,#d9cbea);border-radius:999px;background:var(--muted,#faf7ff);color:inherit;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
-.repairs-chip[aria-pressed="true"]{background:var(--primary,#5b1533);border-color:var(--primary,#5b1533);color:var(--primary-foreground,#fff);font-weight:600}
-.repairs-chip:disabled{opacity:.55;cursor:wait}
+/* Repair tickets: the stage ladder and its choices. */
 .repairs-search{max-width:520px}
 .repairs-search input{width:100%}
 .repairs-current{display:block;line-height:1.5}

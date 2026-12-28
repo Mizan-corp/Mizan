@@ -90,6 +90,11 @@ def _sources() -> tuple[tuple[str, Messages], ...]:
     return tuple((module_id, mod.MESSAGES) for module_id, mod in found if hasattr(mod, "MESSAGES"))
 
 
+def senders() -> tuple[tuple[str, str], ...]:
+    """(module id, who of the team may send its messages), for every module that has them."""
+    return tuple((module_id, source.permission) for module_id, source in _sources())
+
+
 async def sources(db: AsyncSession) -> list[Messages]:
     """The messages of the bound workspace's active modules."""
     from app.framework.activation import get_active_modules

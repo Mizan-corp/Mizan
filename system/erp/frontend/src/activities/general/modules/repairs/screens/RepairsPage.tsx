@@ -20,6 +20,8 @@ import {
 } from "@/components/kit/dialog";
 import { Input } from "@/components/kit/input";
 import { Textarea } from "@/components/kit/textarea";
+import { Select } from "@/components/ui";
+import Choices from "@app/components/Choices";
 import { CustomFieldInput } from "@app/framework/forms";
 import { useAuth } from "@/stores/auth";
 import type { Stage } from "@app/framework/stages";
@@ -242,23 +244,19 @@ export default function RepairsPage() {
         </div>
       </div>
 
-      <div className="repairs-chips" role="group" aria-label={t("فلتر المرحلة")}>
-        {chipFilters.map((chip) => (
-          <button
-            key={chip.value}
-            type="button"
-            className="repairs-chip"
-            aria-pressed={filter === chip.value}
-            onClick={() => setFilter(chip.value)}
-          >
-            {chip.label}
-          </button>
-        ))}
+      {/* On a phone the stages would push the tickets off the screen. */}
+      <Select className="h-11 md:hidden" aria-label={t("فلتر المرحلة")} value={filter} onChange={(e) => setFilter(e.target.value)}>
+        {chipFilters.map((chip) => <option key={chip.value} value={chip.value}>{chip.value === "all" ? t("كل المراحل") : chip.label}</option>)}
+      </Select>
+      <div className="hidden md:block">
+        <Choices label={t("فلتر المرحلة")} picked={filter} onPick={(value) => value !== null && setFilter(value)}
+          options={chipFilters.map((chip) => ({ id: chip.value, name: chip.label }))} />
       </div>
 
       <div className="repairs-search">
         <Input
           type="search"
+          className="pointer-coarse:h-11"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t("ابحث بالكود أو الرقم أو الجهاز")}
@@ -386,12 +384,10 @@ export default function RepairsPage() {
                   autoComplete="off"
                 />
               </label>
-              <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-labelledby="maint-messages">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span id="maint-messages">{t("يحب نبعتله أخبار جهازه على واتساب؟")}</span>
-                {([[true, "أيوه"], [false, "لأ"]] as const).map(([value, label]) => (
-                  <button key={label} type="button" className="repairs-chip" aria-pressed={messagesOk === value}
-                    onClick={() => setMessagesOk(messagesOk === value ? null : value)}>{t(label)}</button>
-                ))}
+                <Choices labelledBy="maint-messages" picked={messagesOk === null ? null : messagesOk ? "yes" : "no"}
+                  onPick={(answer) => setMessagesOk(answer === null ? null : answer === "yes")} options={[{ id: "yes", name: t("أيوه") }, { id: "no", name: t("لأ") }]} />
               </div>
               {builtFrom.length === 0 && deviceField}
               {builtFrom.length === 0 && faultField}

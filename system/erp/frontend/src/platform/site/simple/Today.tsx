@@ -7,6 +7,7 @@ import {needsWarehouse,orderErrorText,warehouseFix,type StockWarehouseChoice,typ
 import {deliveryText,ASK_OWNER,ERP_PATH,KIND_LABEL,NEW_BADGE,SECTIONS,SECTION_LABEL,SECTION_OF,afterStep,belowZeroLine,canCancel,countsOf,coverText,linesText,money,newLines,newTotal,nextAction,
  repliesTo,replyLang,sinceText,statusText,statusTone,waLink,waitingLine,waitingLines,whenText,
  type Lang,type SectionName,type ShopName,type Suggestion,type Today as TodayData,type TodayClient,type TodayItem} from './todayModel';
+import {messageText} from '../../../components/messageText';
 import './today.css';
 
 const WA=<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.1-1.2-.2-.2-.4-.3Z"/></svg>;
@@ -70,7 +71,7 @@ function ReplySheet({item,shop,arabic,client,onClose}:{item:TodayItem;shop:ShopN
     {items.map(({id,label})=><button key={id} type="button" role="radio" aria-checked={reply===id} className={'sm-opt'+(reply===id?' on':'')} onClick={()=>setReply(id)}>
      <i className="sm-dot" aria-hidden/><span className="sm-opt-t"><b>{label}</b></span></button>)}
    </div>
-   <p className="td-reply-text" dir={lang==='ar'?'rtl':'ltr'} lang={lang} aria-label={t('الرسالة')}>{text}</p>
+   <p className="td-reply-text" dir={lang==='ar'?'rtl':'ltr'} lang={lang} aria-label={t('الرسالة')}>{messageText(text)}</p>
    {item.kind==='order'&&item.messages.consent?.agreed===false&&<small className="sm-hint">{t('مش عايز رسايل على واتساب.')}</small>}
    <small className="sm-hint">{t('تقدر تعدّلها في واتساب قبل ما تبعت.')}</small>
    {href&&<a className="mz-btn td-wa big sm-wide" href={href} target="_blank" rel="noopener" onClick={opened}>{WA}<span>{t('افتح واتساب')}</span></a>}

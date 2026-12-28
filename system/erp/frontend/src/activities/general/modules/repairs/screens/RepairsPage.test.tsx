@@ -120,6 +120,9 @@ describe("RepairsPage", () => {
     await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "repairing", search: "" }));
     fireEvent.click(screen.getByRole("button", { name: "ملغي" }));
     await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "cancelled", search: "" }));
+    // A phone picks from a list.
+    fireEvent.change(screen.getByRole("combobox", { name: "فلتر المرحلة" }), { target: { value: "all" } });
+    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "all", search: "" }));
   });
 
   it("searches by code or phone", async () => {

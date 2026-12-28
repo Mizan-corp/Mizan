@@ -141,7 +141,7 @@ export function ListState({
           <EmptyDescription>{t('common.loadFailedHint')}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" onClick={onRetry}>
+          <Button variant="outline" className="pointer-coarse:h-11" onClick={onRetry}>
             <RotateCcw data-icon="inline-start" />
             {t('common.retry')}
           </Button>

@@ -45,7 +45,7 @@ export function InvoiceMessageDialog({ sale, onClose, onPdf }: { sale: Sale | nu
         <div className="flex flex-col gap-3 text-sm">
           <CustomerMessages messages={{ ...m, items: m.items.map((i) => ({ ...i, name: LABELS[i.id], name_en: erpText("en", LABELS[i.id]) })) }} lang={lang ?? m.lang} onLang={setLang}
             langLabel={t("لغة الرسالة")} noNumber={t("العميل مالوش رقم واتساب كامل هنا. اختار المحادثة بنفسك في واتساب.")} anyChat>
-            <Button variant="outline" onClick={() => onPdf(sale)}><Download className="size-4" /> {t("نزّل ملف PDF")}</Button>
+            <Button variant="outline" className="pointer-coarse:h-11" onClick={() => onPdf(sale)}><Download className="size-4" /> {t("نزّل ملف PDF")}</Button>
           </CustomerMessages>
           <p className="m-0 text-xs text-muted-foreground">{t("نزّل الملف وأرفقه في المحادثة: الرسالة مش بتبعته لوحدها.")}</p>
         </div>

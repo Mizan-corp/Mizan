@@ -2,6 +2,7 @@
 import { addStrings } from "@app/platform/site/studio/uiStrings";
 
 addStrings({
+  "تغيير": "Change",
   "ما اتسألش لو يحب رسايل على واتساب.": "Hasn’t been asked about WhatsApp messages.",
   "موافق يوصله رسايل على واتساب.": "Agreed to WhatsApp messages.",
   "وافق": "They agreed",

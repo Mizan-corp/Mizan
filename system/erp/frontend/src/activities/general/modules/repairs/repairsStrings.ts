@@ -13,6 +13,7 @@ addStrings({
     "Customers’ devices you are repairing. Each ticket has a code; if you have a website, the customer follows the device with it.",
   "تذكرة جديدة": "New ticket",
   "فلتر المرحلة": "Filter by stage",
+  "كل المراحل": "All stages",
   "ابحث بالكود أو الرقم أو الجهاز": "Search by code, number or device",
   "لسه مفيش تذاكر صيانة": "No repair tickets yet",
   "أول ما تستلم جهاز، اعمل تذكرة من «تذكرة جديدة» وهتظهر هنا بكود تتبع.":
