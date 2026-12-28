@@ -32,12 +32,13 @@ export async function idb<T>(store: string, mode: IDBTransactionMode, fn: (s: ID
     return await new Promise<T>((resolve, reject) => {
       const sale = store === SALE_QUEUE;
       const t = db.transaction(store, mode, sale ? { durability: "strict" } : undefined);
-      // Aborted, so that a sale said not to be kept isn't written after all.
-      if (sale) timer = setTimeout(() => t.abort(), PATIENCE_MS);
+      // Aborted, so that a sale said not to be kept isn't written after all. One already being committed
+      // can't be: abort() throws, and the sale is waited for, since it may well be kept.
+      if (sale) timer = setTimeout(() => { try { t.abort(); } catch { /* it completes, or aborts by itself */ } }, PATIENCE_MS);
       const req = fn(t.objectStore(store));
       t.oncomplete = () => resolve(req.result as T);
-      t.onerror = () => reject(t.error);
-      t.onabort = () => reject(t.error);
+      // A request's error aborts it too, and only then does the transaction say which.
+      t.onabort = () => reject(t.error ?? new Error("IndexedDB doesn't answer"));
     });
   } finally {
     clearTimeout(timer);
