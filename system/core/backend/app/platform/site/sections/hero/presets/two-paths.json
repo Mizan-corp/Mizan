@@ -1,0 +1,126 @@
+{
+  "name": {
+    "ar": "صيانة ومتجر جنب بعض",
+    "en": "Repairs and shop side by side"
+  },
+  "variant": "split-paths",
+  "content": {
+    "title": {
+      "ar": "صيانة أجهزتك،",
+      "en": "We fix your devices,"
+    },
+    "accent": {
+      "ar": "أو جهاز جديد بسعر واضح.",
+      "en": "or find you a new one at a clear price."
+    },
+    "lead": {
+      "ar": "<p>الصيانة والمتجر في مكان واحد، وتقدر تسأل قبل ما تيجي.</p>",
+      "en": "<p>Repairs and a shop in one place, and you can ask before you come.</p>"
+    },
+    "cards": [
+      {
+        "id": "i_repair",
+        "tone": "dark",
+        "icon": "Wrench",
+        "title": {
+          "ar": "الصيانة",
+          "en": "Repairs"
+        },
+        "text": {
+          "ar": "جهاز عطلان أو بطيء؟",
+          "en": "Broken or slow?"
+        },
+        "points": [
+          {
+            "id": "i_pnt1",
+            "text": {
+              "ar": "السعر قبل أي إصلاح",
+              "en": "The price before any repair"
+            }
+          },
+          {
+            "id": "i_pnt2",
+            "text": {
+              "ar": "تتبع جهازك برقم التذكرة",
+              "en": "Track it by ticket code"
+            }
+          }
+        ],
+        "actions": [
+          {
+            "id": "i_book",
+            "link": {
+              "label": {
+                "ar": "احجز صيانة",
+                "en": "Book a repair"
+              },
+              "to": {
+                "kind": "template",
+                "template": "booking"
+              },
+              "style": "primary"
+            }
+          },
+          {
+            "id": "i_trck",
+            "link": {
+              "label": {
+                "ar": "تتبع جهازك",
+                "en": "Track a repair"
+              },
+              "to": {
+                "kind": "template",
+                "template": "track"
+              },
+              "style": "secondary"
+            }
+          }
+        ]
+      },
+      {
+        "id": "i_shop",
+        "tone": "light",
+        "icon": "ShoppingBag",
+        "title": {
+          "ar": "أجهزة وقطع",
+          "en": "Devices and parts"
+        },
+        "text": {
+          "ar": "لابتوبات وقطع غيار وإكسسوارات.",
+          "en": "Laptops, parts and accessories."
+        },
+        "note": {
+          "ar": "الاستلام من المحل متاح",
+          "en": "Pickup from the shop is available"
+        },
+        "actions": [
+          {
+            "id": "i_shopnow",
+            "link": {
+              "label": {
+                "ar": "تسوّق الآن",
+                "en": "Shop now"
+              },
+              "to": {
+                "kind": "template",
+                "template": "shop"
+              },
+              "style": "primary"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "data": {
+    "cards.i_shop.products": {
+      "source": "inventory.products",
+      "mode": "query",
+      "limit": 3
+    }
+  },
+  "settings": {
+    "surface": "ink",
+    "height": "auto"
+  }
+}

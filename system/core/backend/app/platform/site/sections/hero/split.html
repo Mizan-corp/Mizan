@@ -1,0 +1,17 @@
+{#- The words beside a photo; each path is a row that leads to its first button's place. -#}
+{% from "partials/hero.html" import hero_eyebrow, hero_lead, hero_title with context %}
+<div class="mz-band"><div class="mz-wrap mz-hero mz-hero--split{% if not media_file(c.photo) %} mz-hero--alone{% endif %}{% if s.settings.height == "screen" %} mz-hero--screen{% endif %}">
+<div class="mz-hero-words">
+{{ hero_eyebrow(c) }}
+{{ hero_title(c, h.title, ids.title) }}
+{{ hero_lead(c) }}
+{%- if c.cards %}
+<ul class="mz-hero-rows">
+{%- for k in c.cards %}{% set to = target(k.actions[0].link.to) if k.actions and k.actions[0].link else None %}
+<li class="mz-hero-row">{% if k.icon %}<span class="mz-path-icon">{{ icon(k.icon) }}</span>{% endif %}<span class="mz-hero-row-words"><{{ h["cards.title"] }}>{% if to %}<a class="mz-card-link" href="{{ to[0] }}"{% if to[1] %} rel="noopener"{% endif %}>{{ k.title | tx }}</a>{% else %}{{ k.title | tx }}{% endif %}</{{ h["cards.title"] }}>{% if k.text is shown %}<span>{{ k.text | tx }}</span>{% endif %}</span>{% if to %}<span class="mz-go">{{ icon("back") }}</span>{% endif %}</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+</div>
+{%- if media_file(c.photo) %}<div class="mz-hero-side">{{ image(c.photo, eager=True, sizes="(min-width:1024px) 45vw,100vw") }}</div>{% endif %}
+</div></div>

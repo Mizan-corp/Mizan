@@ -366,18 +366,19 @@ Motion: DT `pop-in` 220 ms, `panel-in` / `panel-out` 220 / 160 ms; mirrored in A
 ### `hero`: Hero
 Where: pages, templates (above the core) · Today: **block** `shop_hero` (dark band, two CTAs, ≤ 4 feature
 cards); **simple** `banner`
-Variants: `split-paths` (AW home: textured band, two-tone title, 1–3 path cards each with a card style
-`dark-photo` / `light` / `light-thumbs`) · `promise-side-panel` (AW services: promise copy and guarantees,
-with a side slot that holds a `guided-picker`) · `photo-bottom-text` (DT: full-viewport photo, gradient,
-text at the bottom, scroll cue) · `glass-card-over-photo` (ZY: full-screen photo, title bottom-start on a
-dark glass card) · `slideshow` (JZ: slides with separate phone images, fade, autoplay with a progress dot)
+Variants: `split-paths` (AW home: textured band, two-tone title, 1–3 path cards) · `banner` (the photo across
+the page, the words over its foot, each path its first button) · `split` (the words beside a photo, each path a
+row), these three from the approved editor mockup · later: `promise-side-panel` (AW services: promise copy and
+guarantees, with a side slot that holds a `guided-picker`) · `photo-bottom-text` (DT: full-viewport photo,
+gradient, text at the bottom, scroll cue) · `glass-card-over-photo` (ZY: full-screen photo, title bottom-start
+on a dark glass card) · `slideshow` (JZ: slides with separate phone images, fade, autoplay with a progress dot)
 · `band-feature-cards` (Mizan today: `shop_hero`)
-Content: `slides` list 1–6 {`eyebrow` text, `title` text 120, `lead` rich_text 300, `media` media,
-`media_phone` media?, `actions` list ≤ 3 {link with style}}; `cards` list ≤ 4 {`style` choice, `icon` icon,
-`title` text, `text` text, `media` media?, `link` link, `thumbs` (data slot)}; `side` (a `guided-picker`
-section id or a contact panel). Single-image variants draw the first slide; extra slides are "not shown".
-Data: static; card thumbnails bind to `inventory.products` (`query` featured / category / `pick`, limit 3);
-token `{catalog.min_price}` (AW «تبدأ من»)
+Content: `eyebrow`, `title` text 120, `accent` text 80 (the end of the title, in the accent colour), `lead` rich_text
+300, `pill` link and `pill_icon`, `photo` media, `cards` list ≤ 3 {`tone` choice (`light` | `dark`), `icon`, `title`,
+`text`, `points` list ≤ 4, `photo`, `products` list ≤ 3 {`photo`, `link`} (data slot), `note`, `actions` list ≤ 2
+{link with style, `icon`}}; `slideshow` adds a list of further slides
+Data: static; a card's `products` bind to `inventory.products` (`query` or `pick`, limit 3), those without a photo
+left out; later the token `{catalog.min_price}` in `note` (AW «تبدأ من»)
 Settings: surface, height (`auto`, `screen`), text position, overlay strength, show scroll cue
 Runtime: `carousel` (slideshow only)
 Motion: entrance `rise`, `line-reveal`; scroll `photo-settle` (ZY 1.06 → 1 over 1.4 s; DT Ken Burns 1.1 →
@@ -391,8 +392,9 @@ Variants: `band` (AW inner pages; Mizan `page_band` normal) · `band-compact` (A
 category: photo on the far side, fact chips) · `band-actions` (AW contact: call / WhatsApp / map buttons
 under the lead) · `split-panel` (DT: full-screen inner hero, title at the bottom, bordered side panel) ·
 `simple` (DT, ZY title + count, JZ centred crumbs + title, AW title + lead on cart and checkout)
-Content: heading (empty title = page or route record title); `media` media?; `chips` list ≤ 4 {icon,
-token text}; `actions` list ≤ 3; `panel` rich_text?
+Built: the first five and `simple`. An empty title is the page's or the record's (`title_from_page`)
+Content: `eyebrow`, `title`, `lead`, `photo` media?; `chips` list ≤ 4 {`icon`, `text`}; `actions` list ≤ 3 {`link`, `icon`};
+later `panel` rich_text?
 Data: route record (category name, description and image; service name and price); `{listing.count}`
 Settings: surface, breadcrumbs, size
 Runtime: none

@@ -1,0 +1,29 @@
+{
+  "name": {
+    "ar": "تواصل معنا",
+    "en": "Contact"
+  },
+  "variant": "band-actions",
+  "content": {
+    "actions": [
+      {
+        "id": "i_actwa",
+        "link": {
+          "label": {
+            "ar": "راسلنا على واتساب",
+            "en": "Message us on WhatsApp"
+          },
+          "to": {
+            "kind": "whatsapp"
+          },
+          "style": "whatsapp"
+        },
+        "icon": "MessageCircle"
+      }
+    ]
+  },
+  "settings": {
+    "surface": "ink",
+    "breadcrumbs": true
+  }
+}

@@ -20,6 +20,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlencode
 
 from markupsafe import Markup
@@ -56,7 +57,11 @@ MENUS = {"main": {"items": [
 ROWS = {"inventory.shop_categories": [
     {"key": f"c{n}", "name": {"ar": ar, "en": en}, "href": f"/category/{n}"} for n, (ar, en) in enumerate((
         ("لابتوبات", "Laptops"), ("قطع ومكونات", "Parts"), ("وحدات تخزين", "Storage"), ("شاشات", "Monitors"),
-        ("إكسسوارات", "Accessories"), ("شبكات", "Networking")), 1)]}
+        ("إكسسوارات", "Accessories"), ("شبكات", "Networking")), 1)],
+    "inventory.products": [
+        {"key": f"p{n}", "name": {"ar": f"منتج للتجربة {n}", "en": f"Example product {n}"}, "href": f"/product/{n}", "price": None,
+         "image": {"src": f"/uploads/gallery/product-{n}.webp", "alt": ""}} for n in (1, 2, 3)]}
+PHOTOS = Path(__file__).resolve().parent / "assets" / "gallery"  # the example photos (/uploads/gallery/), drawn for it
 
 
 def _rows(source: str, lang: str) -> list[dict]:

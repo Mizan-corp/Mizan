@@ -171,7 +171,7 @@ SURFACE_PAIRS = (
     *((role, on, TEXT) for role in ("fg", "heading", "muted", "link", "success", "warning", "danger")
       for on in ("bg", "surface-2")),
     ("primary-fg", "primary", TEXT), ("primary-fg", "primary-hover", TEXT),
-    ("ring", "bg", UI), ("border-strong", "bg", UI), ("border-strong", "surface-2", UI),
+    ("ring", "bg", UI), ("accent", "bg", TEXT), ("border-strong", "bg", UI), ("border-strong", "surface-2", UI),
 )
 
 
@@ -192,7 +192,7 @@ def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
     primary, ink = c["primary"], c["ink"]
 
     def surface(bg: str, card: str, fg: str | None, heading: str | None, muted: str | None, link: str,
-                border: str | None, fill: str, on_fill: str) -> dict[str, str]:
+                border: str | None, fill: str, on_fill: str, accent: str | None = None) -> dict[str, str]:
         on = (bg, card)
         fg = fg if _reads(fg, on) else next((x for x in (on_text(bg), WHITE, BLACK) if _reads(x, on)), None)
         if fg is None:  # a card too far from its surface for one text colour: the card gives way
@@ -211,6 +211,7 @@ def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
             "muted": muted if _reads(muted, on) else _quietest(fg, bg, (card,), TEXT, 0.6),
             "border": border or mix(bg, fg, 0.16), "border-strong": _quietest(fg, bg, (card,), UI, 0.8),
             "link": moved(link), "ring": _toward_contrast(link, (bg,), UI),
+            "accent": moved(accent or link),
             "primary": fill, "primary-hover": hover, "primary-fg": on_fill,
             **{k: moved(c[k]) for k in ("success", "warning", "danger")},
         }
@@ -222,7 +223,7 @@ def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
                             ("soft", c.get("soft", mix(c["background"], primary, 0.1))))}
     on_ink = _toward_contrast(primary, (ink,), UI)
     out["ink"] = surface(ink, c.get("ink_card", mix(ink, WHITE, 0.08)), c.get("on_ink", WHITE), WHITE,
-                         c.get("on_ink_muted"), primary, None, on_ink, _label(on_ink, ink))
+                         c.get("on_ink_muted"), c.get("on_ink_link", primary), None, on_ink, _label(on_ink, ink), accent=on_ink)
     # On the brand colour itself the button turns round: the text colour filled, the brand on it.
     turned = on_primary
     out["brand"] = surface(primary, mix(primary, BLACK if luminance(on_primary) > 0.5 else WHITE, 0.1), on_primary, None,

@@ -1,0 +1,60 @@
+{
+  "name": {
+    "ar": "عنوان فوق صورة",
+    "en": "Title over a photo"
+  },
+  "variant": "banner",
+  "content": {
+    "title": {
+      "ar": "صيانة أجهزتك،",
+      "en": "We fix your devices,"
+    },
+    "accent": {
+      "ar": "أو جهاز جديد بسعر واضح.",
+      "en": "or find you a new one at a clear price."
+    },
+    "lead": {
+      "ar": "<p>الصيانة والمتجر في مكان واحد، وتقدر تسأل قبل ما تيجي.</p>",
+      "en": "<p>Repairs and a shop in one place, and you can ask before you come.</p>"
+    },
+    "cards": [
+      {
+        "id": "i_shop",
+        "tone": "light",
+        "icon": "ShoppingBag",
+        "title": {
+          "ar": "أجهزة وقطع",
+          "en": "Devices and parts"
+        },
+        "text": {
+          "ar": "لابتوبات وقطع غيار وإكسسوارات.",
+          "en": "Laptops, parts and accessories."
+        },
+        "note": {
+          "ar": "الاستلام من المحل متاح",
+          "en": "Pickup from the shop is available"
+        },
+        "actions": [
+          {
+            "id": "i_shopnow",
+            "link": {
+              "label": {
+                "ar": "تسوّق الآن",
+                "en": "Shop now"
+              },
+              "to": {
+                "kind": "template",
+                "template": "shop"
+              },
+              "style": "primary"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "surface": "ink",
+    "height": "auto"
+  }
+}

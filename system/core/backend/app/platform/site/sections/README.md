@@ -53,6 +53,11 @@ that lead somewhere), `action(name)` (account, saved, compare, cart, whatsapp, p
 count), `search_target()`, `other_languages()`, `target(to)`, `is_current(href)` and `icon(name)`. Each answers
 `None` or nothing where the site has no page for it, so a part never draws a dead link.
 
+A type at the top of a page may set `title_from_page`: an empty `title` is then the page's own, and still its
+`h1`. `crumbs()` is the way to the page. A full-width dark band wraps its content in `<div class="mz-band">`, which
+draws the theme's texture; `.mz-accent` is the accent colour, readable as text on every surface. The gallery's
+example photos are `/uploads/gallery/{dark,product-1,product-2,product-3}.webp`, served in development only.
+
 Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| plain` (an
 attribute); `x is shown` says whether a field has copy in the page's language. Links go through
 `partials/link.html`, which draws nothing when the target does not resolve. The shared partials in

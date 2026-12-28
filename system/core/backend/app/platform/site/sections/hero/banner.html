@@ -1,0 +1,11 @@
+{#- The photo across the page, the words over its foot; each path is its first button. -#}
+{% from "partials/hero.html" import hero_eyebrow, hero_lead, hero_title with context %}
+{% from "partials/link.html" import link_to with context %}
+<div class="mz-band mz-hero-stage{% if s.settings.height == "screen" %} mz-hero-stage--screen{% endif %}">
+{%- if media_file(c.photo) %}<div class="mz-hero-photo">{{ image(c.photo, eager=True) }}</div>{% endif %}
+<div class="mz-wrap mz-hero mz-hero--banner">
+{{ hero_eyebrow(c) }}
+{{ hero_title(c, h.title, ids.title) }}
+{{ hero_lead(c) }}
+{%- if c.cards %}<p class="mz-actions">{% for k in c.cards %}{% if k.actions %}{{ link_to(k.actions[0].link, i=k.actions[0].icon) }}{% endif %}{% endfor %}</p>{% endif %}
+</div></div>

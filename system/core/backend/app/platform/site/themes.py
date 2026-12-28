@@ -33,6 +33,13 @@ _SHADOWS = {
 }
 # fast, base and sheet (what opens over the page), as measured on allwirya.live (ADR-021 D9).
 _DURATIONS = {"none": ("0ms", "0ms", "0ms"), "calm": ("180ms", "250ms", "360ms"), "lively": ("180ms", "250ms", "360ms")}
+# The faint pattern on dark bands (the hero, page headers): a chip's outline, tilted and staggered.
+_CHIP = ("M-15-9a6 6 0 0 1 6-6H9a6 6 0 0 1 6 6V9a6 6 0 0 1-6 6H-9a6 6 0 0 1-6-6zM-5-5H5V5H-5zM-7-15v-6M7-15v-6M-7 15v6M7 15v6"
+         "M-15-7h-6M-15 7h-6M15-7h6M15 7h6")
+_TEXTURES = {"none": "none", "chips": (
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='120' fill='none' stroke='%23fff' "
+    "stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath transform='translate(40 32) rotate(-24)' "
+    f"d='{_CHIP}'/%3E%3Cpath transform='translate(124 92) rotate(-24)' d='{_CHIP}'/%3E%3C/svg%3E\")")}
 _TRACKING = {"normal": "0", "tight": "-.02em"}
 _NOT_LENGTHS = ("heading_weight", "arabic", "latin", "tracking")
 _LENGTHS = {"type": "text", "space": "gap", "shape": "radius"}
@@ -89,6 +96,7 @@ def stylesheet(theme: dict) -> str:
         "font": typefaces.stack(theme["type"]["arabic"], theme["type"]["latin"]),
         "heading-weight": str(theme["type"]["heading_weight"]), "tracking": _TRACKING[theme["type"]["tracking"]],
         "shadow-paper": _SHADOWS[theme["depth"]["shadow"]][0], "shadow-raised": _SHADOWS[theme["depth"]["shadow"]][1],
+        "texture": _TEXTURES[theme["depth"]["texture"]],
         **dict(zip(("dur-fast", "dur-base", "dur-sheet"), _DURATIONS[theme["motion"]["personality"]])),
         "motion": "0" if theme["motion"]["personality"] == "none" else "1",
         "ease": "cubic-bezier(.16,1,.3,1)",

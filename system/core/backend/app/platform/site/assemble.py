@@ -85,6 +85,14 @@ UI = {
     "share": {"ar": "مشاركة", "en": "Share"},
     "link_copied": {"ar": "تم نسخ الرابط", "en": "Link copied"},
     "tabs": {"ar": "التنقل السريع", "en": "Quick navigation"},
+    "home": {"ar": "الرئيسية", "en": "Home"},
+    "you_are_here": {"ar": "مكانك في الموقع", "en": "You are here"},
+    "crumb_shop": {"ar": "المتجر", "en": "Shop"},
+    "crumb_cart": {"ar": "السلة", "en": "Cart"},
+    "crumb_account": {"ar": "حسابي", "en": "My account"},
+    "crumb_service-list": {"ar": "الخدمات", "en": "Services"},
+    "crumb_track": {"ar": "تتبع الأجهزة", "en": "Repair tracking"},
+    "crumb_article-list": {"ar": "المقالات", "en": "Articles"},
     "menu": {"ar": "القائمة", "en": "Menu"},
     "categories_button": {"ar": "الأقسام", "en": "Categories"},
     "back_to_top": {"ar": "ارجع لأول الصفحة", "en": "Back to top"},
@@ -213,7 +221,8 @@ def environment() -> SandboxedEnvironment:
                        image=_image, stars=_stars, icon=icon, menu=_page_call("menu"), brand=_page_call("brand"),
                        action=_page_call("action"), target=_page_call("href"), search_target=_page_call("search_target"),
                        other_languages=_page_call("other_languages"), is_current=_page_call("is_current"),
-                       parent=_page_call("parent"), lit_tab=_page_call("lit_tab"))
+                       parent=_page_call("parent"), lit_tab=_page_call("lit_tab"),
+                       crumbs=_page_call("crumbs"))
     return env
 
 
@@ -528,6 +537,19 @@ class PageRender:
                 return target[0]
         return self.home or self.internal("/")
 
+    def crumbs(self) -> list[dict]:
+        """The way to this page: home, the pages above it that this site has, and the page itself."""
+        if self.place == "home":
+            return []
+        above, place = [], self.place
+        while place in PARENTS:
+            place = next((t for t in PARENTS[place] if self.href({"kind": "template", "template": t})), None)
+            if place is None:
+                break
+            above.insert(0, {"label": self.ui(f"crumb_{place}"), "href": self.href({"kind": "template", "template": place})[0]})
+        first = [{"label": self.ui("home"), "href": self.home}] if self.home else []
+        return [*first, *above, {"label": self.title, "href": None}]
+
     def lit_tab(self, tabs) -> str | None:
         """The id of the tab lit on this page: the shell's own choice, else the tab that leads here, else
         the one this kind of page belongs to (a category under the shop)."""
@@ -569,7 +591,8 @@ def _headings(t: SectionType, has_h1: bool) -> dict[str, str]:
 
 
 def _draws_title(t: SectionType, v: Variant, section: dict, page: PageRender) -> bool:
-    return "title" in v.renders and "title" in t.headings and page.shown((section.get("content") or {}).get("title"))
+    return "title" in v.renders and "title" in t.headings and (
+        page.shown((section.get("content") or {}).get("title")) or (t.title_from_page and bool(page.title)))
 
 
 @dataclass
@@ -616,6 +639,8 @@ def _draw_variant(s: _Section, v: Variant, page: PageRender, *, uid: str, has_h1
             cap = v.capacity(key)
             value = value[:cap] if cap else value
         content[key] = value
+    if t.title_from_page and "title" in v.renders and not page.shown(content.get("title")):
+        content["title"] = page.title
     settings = {k: None for k in t.settings}
     settings.update(t.settings_defaults())
     settings.update({k: val for k, val in (section.get("settings") or {}).items() if k in t.settings})
@@ -751,9 +776,6 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
         owner = next((s for s in sections if s.type.id == core), None)
     elif caption is None and sections:
         owner = sections[0]
-    h1_owner = owner if owner is not None and _draws_title(owner.type, owner.variant, owner.section, page) else None
-    main = "".join((caption(s.section) if caption else "") + draw_section(s, page, has_h1=s is h1_owner)
-                   for s in sections)
 
     identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
     page.identity, page.home = identity, home
@@ -763,6 +785,9 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     page.title = page_title
     page.share_url = page.address(canonical, page.lang) if canonical else ""
     site_name = page.plain(identity.get("name"))
+    h1_owner = owner if owner is not None and _draws_title(owner.type, owner.variant, owner.section, page) else None
+    main = "".join((caption(s.section) if caption else "") + draw_section(s, page, has_h1=s is h1_owner)
+                   for s in sections)
     h1 = "" if h1_owner is not None else str(Markup('<h1 class="mz-sr">{}</h1>').format(page_title))
     drawers = [_prepare(x, types, page) for x in (groups.get("overlays") or {}).get("sections") or []]
     page.drawers = frozenset(s.variant.id for s in drawers if s and s.type.id == "nav-drawer")
@@ -930,10 +955,10 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
 
         from .storefront.registry import collection_registry
         context = SourceContext(tenant_id, chosen, frozenset(await get_active_modules(db)), audience="public")
-        page.data = await resolve_data(collection_registry(db), context, [s for d in bound for s in d["sections"]])
+        page.data = await resolve_data(collection_registry(db, link_products=True), context, [s for d in bound for s in d["sections"]])
         for row in (r for slots in page.data.values() for rows in slots.values() for r in rows if r["href"]):
             row["href"] = page.internal(row["href"])
-    page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values()))
+    page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values(), page.data))
     home = page.internal("/") if has_home else None
     return render_page(doc, page, types=types, title=titles, site=site, groups=groups, canonical=canonical, home=home,
                        indexable=indexable)
