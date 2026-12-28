@@ -1,10 +1,11 @@
 // Contract between the backend module manifests and the ERP frontend (docs/modular-core-exploration.md,
 // migration step 1). Pure checks over files: no behaviour change.
 //  1. every screen an active manifest declares has a route (App.tsx or its module);
-//  2. every active module has a frontend index.ts (ModuleDefinition) in the expected folder.
+//  2. every active module has a frontend index.ts (ModuleDefinition) in the expected folder;
+//  3. a planned module has no screen: 24 hospital ones did, and told every clinic things nobody had measured.
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { moduleDefinitions } from "./registry";
 
 const ROOT = resolve(__dirname, "../../../../..");
@@ -23,7 +24,10 @@ function manifests(dir: string, out: Manifest[] = []): Manifest[] {
   return out;
 }
 
-const active = manifests(BACKEND).filter((m) => m.status === "active" && m.id);
+const all = manifests(BACKEND);
+const active = all.filter((m) => m.status === "active" && m.id);
+// The archive's screen is live in the app itself; the old storefront's is opened by nothing.
+const PLANNED_WITH_SCREENS = ["documents", "storefront"];
 const appSource = readFileSync(join(FRONTEND, "App.tsx"), "utf8");
 // Routes live in App.tsx or, since migration step 2, in a module's index.ts (ModuleDefinition.routes).
 const routes = new Set([
@@ -67,5 +71,15 @@ describe("module contract", () => {
     expect(tables.filter((t) => !t.words).map((t) => t.id)).toEqual([]);
     const ranks = moduleDefinitions.flatMap((m) => Object.values(m.samples?.counts ?? {}).map((w) => w.rank));
     expect(new Set(ranks).size).toBe(ranks.length);
+  });
+
+  it("no planned module has a screen", () => {
+    const planned = all.filter((m) => m.status === "planned" && m.kind === "business" && !PLANNED_WITH_SCREENS.includes(m.id));
+    expect(planned.length).toBeGreaterThan(20);
+    const found = planned.flatMap((m) => {
+      const folder = dirname(indexPath(m) as string);
+      return (existsSync(folder) ? readdirSync(folder, { recursive: true }) : []).map(String).filter((f) => f.endsWith(".tsx")).map((f) => `${m.id}/${f}`);
+    });
+    expect(found).toEqual([]);
   });
 });

@@ -26,18 +26,18 @@ export default function ClinicKpis() {
   return (
     <QueryState query={{ ...queries.summary, isLoading: false }} what="مؤشرات اليوم" className="">
     <div className={`grid grid-cols-2 ${wards ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-3 sm:gap-4`}>
-      <Kpi label="مواعيد وكشوفات اليوم" icon={<Calendar className="size-4" />} value={summary.today_appointments_count}>
-        <span className="num font-semibold text-primary">{summary.waiting_queue_count}</span> في صالة الانتظار
+      <Kpi label="مواعيد وكشوفات اليوم" icon={<Calendar className="size-4" />} value={summary?.today_appointments_count ?? "…"}>
+        <span className="num font-semibold text-primary">{summary?.waiting_queue_count ?? "…"}</span> في صالة الانتظار
       </Kpi>
       {wards && (
-        <Kpi label="إشغال أسِرّة التنويم والأجنحة" icon={<Bed className="size-4" />} value={`${summary.bed_occupancy_percent}%`}>
-          <span className="num font-semibold">{summary.occupied_beds}</span> شاغر من <span className="num font-semibold">{summary.total_beds}</span> سرير
+        <Kpi label="إشغال أسِرّة التنويم والأجنحة" icon={<Bed className="size-4" />} value={summary ? `${summary.bed_occupancy_percent}%` : "…"}>
+          <span className="num font-semibold">{summary?.occupied_beds ?? "…"}</span> مشغول من <span className="num font-semibold">{summary?.total_beds ?? "…"}</span> سرير
         </Kpi>
       )}
-      <Kpi label="سجلات المرضى النشطة (Master Index)" icon={<Users className="size-4" />} value={summary.total_registered_patients}>
-        ملف طبي إلكتروني معتمد
+      <Kpi label="المرضى المسجَّلون" icon={<Users className="size-4" />} value={summary?.total_registered_patients ?? "…"}>
+        كل من له ملف في العيادة
       </Kpi>
-      <Kpi label="الفحوصات والتحاليل المعلقة" icon={<Microscope className="size-4" />} value={summary.pending_lab_orders_count}>
+      <Kpi label="الفحوصات والتحاليل المعلقة" icon={<Microscope className="size-4" />} value={summary?.pending_lab_orders_count ?? "…"}>
         بانتظار الاعتماد المخبري
       </Kpi>
     </div>

@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-02",
-  "nav_items": [
-    {
-      "label": "تسجيل وهوية المرضى (MPI)",
-      "path": "/clinic/patient_identity",
-      "icon": "Users"
-    }
-  ],
   "settings_schema": [
     {
       "key": "patient_identity_auto_notify",

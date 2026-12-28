@@ -32,17 +32,16 @@ is read and written per patient; the rules are in `service.py`:
 
 ## Screen (system/erp/frontend/src/activities/healthcare/modules/healthcare_clinic/)
 
-- `ClinicHealthcarePage.tsx`: routing (`?tab=`, `/clinic/:moduleSlug`), permissions, data and the
+- `ClinicHealthcarePage.tsx`: routing (`?tab=`), permissions, data and the
   open dialog only; `ClinicContext.tsx` (typed `useClinic()`) hands them to the parts.
 - `types.ts`: the API records (Patient, Appointment, Encounter, Prescription, LabOrder, Bed,
   Invoice, Claim, Clinician); `useClinicData.ts`: the queries; `useClinicActions.ts`: row actions
   and the mutation helper (typed toasts with the server's `detail`); `permissions.ts`:
-  `useClinicPerms()`; `healthcareModules.ts`: the suite's 24 standalone screens.
+  `useClinicPerms()`.
 - `tabs/`: one file per tab. `components/`: the dialogs (`RegisterPatientDialog`,
   `BookAppointmentDialog`, `EncounterDialog`, `PrescriptionDialog`, `LabOrderDialog`,
   `AdmitBedDialog`, `LabResultDialog`, each owning its form and request; `ClinicDialogs` picks the
-  open one), the page parts (`ClinicHeader`, `ClinicKpis`, `HealthcareSuiteNav`, `ClinicTabsBar`,
-  `StandaloneModuleView`), and the #113 dialogs (`BreakGlassDialog`, `CareTeamDialog`).
+  open one), the page parts (`ClinicHeader`, `ClinicKpis`, `ClinicTabsBar`), and the #113 dialogs (`BreakGlassDialog`, `CareTeamDialog`).
 
 ## Errors and feedback (#48)
 

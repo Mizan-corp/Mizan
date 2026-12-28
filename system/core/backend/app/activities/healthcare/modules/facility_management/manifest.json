@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-01",
-  "nav_items": [
-    {
-      "label": "إدارة المنشآت والمرافق الصحية",
-      "path": "/clinic/facility_management",
-      "icon": "Building2"
-    }
-  ],
   "settings_schema": [
     {
       "key": "facility_management_auto_notify",

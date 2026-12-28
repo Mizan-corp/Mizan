@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-04",
-  "nav_items": [
-    {
-      "label": "الأطباء والكوادر الطبية",
-      "path": "/clinic/medical_staff",
-      "icon": "UserCheck"
-    }
-  ],
   "settings_schema": [
     {
       "key": "medical_staff_auto_notify",
