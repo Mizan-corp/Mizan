@@ -1,0 +1,34 @@
+{#- allwirya.live's services on its home page. The first tile is as tall as the others together. A tile with a photo is
+    dark on every background: its words sit on the photo. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/link.html" import link_to with context %}
+{% from "partials/service_card.html" import service_price, service_tiles with context %}
+{% from "partials/ticket.html" import example_ticket with context %}
+{% set below = {"h1": "h2", "h2": "h3"} %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "display") }}
+<ul class="mz-bt mz-bt--{{ c.tiles | length }}" data-mz-items>
+{%- for t in c.tiles %}{% set photo = t.kind != "example" and media_file(t.photo) %}{% set rows = s.data.get("tiles." ~ t.id ~ ".services") or [] %}
+<li class="mz-bt-tile mz-bt-tile--{{ t.kind }}{% if photo %} mz-bt-tile--dark mz-surface-ink{% endif %}">
+{%- if photo %}<div class="mz-bt-photo">{{ image(t.photo, sizes="(min-width:1024px) " ~ ("58vw" if loop.first else "42vw") ~ ",100vw") }}</div>{% endif %}
+<div class="mz-bt-words">
+{%- if t.kind == "photo" and (t.badge is shown or rows) %}
+<p class="mz-bt-badge">{{ icon(t.icon) }}<span>{% if t.badge is shown %}{{ t.badge | tx }}{% else %}{{ rows[0].name }}{% endif %}{% if rows and rows[0].price_kind %}:{% endif %}</span>{% if rows %} {{ service_price(rows[0]) }}{% endif %}</p>
+{%- elif t.icon or t.badge is shown %}
+<p class="mz-bt-badge mz-bt-badge--plain">{% if t.icon %}<span class="mz-bt-icon">{{ icon(t.icon) }}</span>{% endif %}{% if t.badge is shown %}<span>{{ t.badge | tx }}</span>{% endif %}</p>
+{%- endif %}
+<div class="mz-bt-say"><{{ h["tiles.title"] }} class="mz-bt-title">{{ t.title | tx }}</{{ h["tiles.title"] }}>
+{%- if t.text is shown %}<div class="mz-bt-text mz-prose">{{ t.text | rich }}</div>{% endif %}</div>
+{%- if t.kind == "list" and (rows or t.points) %}
+<ul class="mz-bt-rows">
+{%- for p in rows %}<li><span>{{ p.name }}</span>{{ service_price(p) }}</li>{% endfor %}
+{%- if not rows %}{% for p in t.points %}<li><span>{{ p.label | tx }}</span></li>{% endfor %}{% endif %}
+</ul>
+{%- endif %}
+{%- if t.kind == "example" and t.points %}{{ example_ticket(t.points, t.code, t.device) }}{% endif %}
+{%- if t.link %}<p class="mz-bt-go">{{ link_to(t.link, i=t.action_icon, arrow="all") }}</p>{% endif %}
+</div></li>
+{%- endfor %}
+</ul>
+{{ service_tiles(s.data.get("services"), c.service_link, below[h.title] if c.title is shown else h.title) }}
+</div>

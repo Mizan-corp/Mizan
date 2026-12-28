@@ -1,0 +1,79 @@
+{
+  "name": {
+    "ar": "الخدمات بأسعارها",
+    "en": "Services and prices"
+  },
+  "variant": "compact-priced",
+  "content": {
+    "eyebrow": {
+      "ar": "الورشة",
+      "en": "The workshop"
+    },
+    "title": {
+      "ar": "خدماتنا",
+      "en": "Our services"
+    },
+    "link": {
+      "label": {
+        "ar": "كل الخدمات",
+        "en": "All services"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "bar_icon": "Stethoscope",
+    "bar": {
+      "label": {
+        "ar": "ما مشكلة جهازك؟ اعرف الخدمة المناسبة",
+        "en": "What's wrong with it? Find the right service"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "shortcuts": [
+      {
+        "id": "i_track",
+        "icon": "Package",
+        "link": {
+          "label": {
+            "ar": "تتبّع جهازك",
+            "en": "Follow your device"
+          },
+          "to": {
+            "kind": "template",
+            "template": "track"
+          },
+          "style": "link"
+        }
+      },
+      {
+        "id": "i_book",
+        "icon": "Wrench",
+        "link": {
+          "label": {
+            "ar": "احجز صيانة",
+            "en": "Book a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "booking"
+          },
+          "style": "link"
+        }
+      }
+    ]
+  },
+  "settings": {},
+  "data": {
+    "services": {
+      "source": "helpdesk.service_prices",
+      "mode": "query"
+    }
+  }
+}
