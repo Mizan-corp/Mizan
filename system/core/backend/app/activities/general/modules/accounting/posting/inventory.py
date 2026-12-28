@@ -6,6 +6,7 @@ unit cost (the product's average cost when none was given, see inventory stock._
     written up (adjustment in):           Dr inventory / Cr other income
     opening stock entered after the ledger's opening entry: Dr inventory / Cr opening balance equity
     (before it, the opening entry itself takes the stock in at average cost, so nothing is posted)
+Movements made together (a count of many products) share one entry.
 Not posted here: purchases and sales (posted with their documents), purchase returns (with the
 return), transfers between branches (one inventory account).
 
@@ -31,23 +32,34 @@ async def _opening_in_force(db: AsyncSession, tid) -> bool:
     return entry is not None
 
 
-async def on_stock_adjusted(db: AsyncSession, *, movement, user_id=None, **_) -> None:
-    kind = str(movement.movement_type).split(".")[-1]
-    if kind not in KINDS:
+async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -> None:
+    """One entry for movements made together in one branch, a line pair per kind; its source is the first
+    of them that it values."""
+    posted, values = [], {}
+    for mv in movements:
+        kind = str(mv.movement_type).split(".")[-1]
+        value = (Decimal(str(mv.qty or 0)) * Decimal(str(mv.unit_cost or 0))).quantize(Decimal("0.01"))
+        if kind in KINDS and value > 0:
+            posted.append((mv, kind, value))
+    if not posted:
         return
-    value = (Decimal(str(movement.qty or 0)) * Decimal(str(movement.unit_cost or 0))).quantize(Decimal("0.01"))
-    if value <= 0:
-        return
-    tid = tenant_of(movement)
-    if kind == "opening_stock" and not await _opening_in_force(db, tid):
-        return
-    inventory = await role(db, tid, "inventory")
-    inbound = kind in CREDIT_ROLE
-    other = await role(db, tid, CREDIT_ROLE.get(kind, "inventory_loss"))
-    lines = [dr(inventory, value), cr(other, value)] if inbound else [dr(other, value), cr(inventory, value)]
-    await post(db, tid, "stock_movement", movement.id, "adjust", today(), lines,
-               memo=f"{KINDS[kind]}" + (f" — {movement.note}" if movement.note else ""),
-               warehouse_id=movement.warehouse_id, user_id=user_id or movement.created_by)
+    tid = tenant_of(posted[0][0])
+    if any(kind == "opening_stock" for _, kind, _ in posted) and not await _opening_in_force(db, tid):
+        posted = [p for p in posted if p[1] != "opening_stock"]
+        if not posted:
+            return
+    for _, kind, value in posted:
+        values[kind] = values.get(kind, Decimal("0")) + value
+    inventory, lines = await role(db, tid, "inventory"), []
+    for kind, value in values.items():
+        other = await role(db, tid, CREDIT_ROLE.get(kind, "inventory_loss"))
+        lines += [dr(inventory, value), cr(other, value)] if kind in CREDIT_ROLE else [dr(other, value), cr(inventory, value)]
+    first, notes = posted[0][0], {mv.note for mv, _, _ in posted}
+    memo = [" + ".join(KINDS[k] for k in values), *(n for n in notes if n and len(notes) == 1)]
+    if len(posted) > 1:
+        memo.append(f"عدد الأصناف: {len(posted)}")
+    await post(db, tid, "stock_movement", first.id, "adjust", today(), lines, memo=" — ".join(memo),
+               warehouse_id=first.warehouse_id, user_id=user_id or first.created_by)
 
 
 async def on_stock_resetting(db: AsyncSession, *, warehouse_id, movement_ids, **_) -> None:
