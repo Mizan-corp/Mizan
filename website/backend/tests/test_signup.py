@@ -1,7 +1,9 @@
 """Signup collects the owner's email and phone and sends the code to verify the email (#72)."""
+import json
 import os
 import re
 import uuid
+from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -89,6 +91,7 @@ async def test_signup_takes_email_and_phone_and_sends_a_code(inbox):
 async def test_signup_offers_only_finished_activities(inbox):
     """PLAN E1-08: the wizard lists what /platform/branding offers, and sign-up refuses an activity
     marked "offered": false before any account or mail."""
+    import app.catalog as app_catalog
     from app.catalog import activities
     from app.catalog.sectors import NOT_OFFERED, OFFERED, SECTORS
     from app.db.base import AsyncSessionLocal
@@ -103,6 +106,13 @@ async def test_signup_offers_only_finished_activities(inbox):
         assert offered == OFFERED and "retail" in offered and "restaurant" not in offered
         r = await c.post("/platform/signup", json=body)
         assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED
+        # Every other one too, by its own id or an old name of it, whatever the page let through.
+        old = json.loads((Path(app_catalog.__file__).parent / "legacy_ids.json").read_text(encoding="utf-8"))["legacy_activities"]
+        closed = {a for a in SECTORS if a not in OFFERED}
+        assert {"restaurant", "healthcare", "dental"} <= closed
+        for sector in sorted(closed | {name for name, now in old.items() if now in closed}):
+            r = await c.post("/platform/signup", json={**body, "sector": sector})
+            assert r.status_code == 422 and r.json()["detail"] == NOT_OFFERED, sector
     assert inbox == []
     async with AsyncSessionLocal() as db:
         assert await db.scalar(text("SELECT count(*) FROM owner_accounts WHERE login = :l"), {"l": f"su_{tag}"}) == 0

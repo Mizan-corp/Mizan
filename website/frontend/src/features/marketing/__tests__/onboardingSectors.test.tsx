@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ locale: "ar" as "ar" | "en", answer: null as null | (() => void), fails: false }));
+const state = vi.hoisted(() => ({ locale: "ar" as "ar" | "en", answer: null as null | (() => void), fails: false, offered: undefined as string[] | undefined }));
 const OFFERED = ["retail", "pharmacy", "plumbing", "electrical", "tiles", "paint"];
 
 const { BRANDING, sent } = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: {
     get: vi.fn(() => new Promise((resolve, reject) => {
-      state.answer = () => (state.fails ? reject(new Error("offline")) : resolve({ ...BRANDING, offered: OFFERED }));
+      state.answer = () => (state.fails ? reject(new Error("offline")) : resolve({ ...BRANDING, offered: state.offered }));
     })),
     post: sent,
   },
@@ -42,7 +42,7 @@ import { startingSector } from "../sectorCards";
 import OnboardingWizard from "../OnboardingWizard";
 
 beforeEach(() => {
-  Object.assign(state, { locale: "ar", answer: null, fails: false });
+  Object.assign(state, { locale: "ar", answer: null, fails: false, offered: OFFERED });
   sessionStorage.setItem("mizan.owner", JSON.stringify({ full_name: "x", username: "x", password: "x", email: "x@example.com", phone: "0100" }));
 });
 afterEach(cleanup);
@@ -60,8 +60,7 @@ describe("the activity a link starts on", () => {
     expect(startingSector("nonsense", OFFERED)).toBe("retail");
     expect(startingSector("", OFFERED)).toBe("retail");
     expect(startingSector(null, OFFERED)).toBe("retail");
-    expect(startingSector("constructor", undefined)).toBe("retail");
-    expect(startingSector("nonsense", undefined)).toBe("retail"); // before the server says what is offered
+    expect(startingSector("retail", [])).toBe(""); // nothing on offer: no card, never a built-in one
     expect(startingSector("retail", ["pharmacy"])).toBe("pharmacy");
     expect(startingSector("paint", ["some_new_one", "pharmacy"])).toBe("pharmacy"); // one with a card
   });
@@ -78,19 +77,47 @@ describe("the activity step", () => {
     expect(chosen()[0]).toContain(name);
   });
 
-  it("has one selected while the list is on its way, and when it never comes", async () => {
-    state.fails = true;
-    open("?sector=nonsense");
-    expect(chosen()).toHaveLength(1);
+  const cards = () => screen.queryAllByRole("button", { name: /تجارة، تجزئة|صيدليات|مطاعم|عيادات|عيادة أسنان|محل ملابس/ });
+  const next = () => screen.getByRole("button", { name: /التالي/ }) as HTMLButtonElement;
+
+  it.each(["", "?sector=restaurant", "?sector=dental", "?sector=pharmacy"])("%s shows no activity until the server says which are on offer", async (query) => {
+    open(query);
+    expect(cards()).toEqual([]);
+    expect(screen.queryAllByRole("button", { pressed: true })).toEqual([]);
+    expect(next().disabled).toBe(true);
     await answered();
+    expect(cards().map((c) => c.textContent).join()).not.toMatch(/مطاعم|عيادات|أسنان|ملابس/);
     expect(chosen()).toHaveLength(1);
+    expect(next().disabled).toBe(false);
   });
 
-  it("keeps a card picked before the list came", async () => {
-    open("?sector=restaurant");
-    fireEvent.click(screen.getByRole("button", { name: /صيدليات/ }));
+  it.each([["no answer", null], ["an answer without the list", undefined], ["an empty list", []]])("%s: says so, and trying again brings the list", async (_, offered) => {
+    if (offered === null) state.fails = true;
+    else state.offered = offered;
+    open("?sector=paint");
     await answered();
-    expect(chosen()[0]).toContain("صيدليات");
+    expect(screen.getByRole("alert").textContent).toContain("ما اتحملتش");
+    expect(cards()).toEqual([]);
+    expect(next().disabled).toBe(true);
+    Object.assign(state, { fails: false, offered: OFFERED });
+    fireEvent.click(screen.getByRole("button", { name: "جرّب تاني" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await answered();
+    expect(chosen()[0]).toContain("دهانات"); // the link's own activity
+    expect(next().disabled).toBe(false);
+  });
+
+  it.each([
+    ["ar", "صيدلية", "صيدليات"], ["ar", "سوبرماركت", "تجارة، تجزئة"], ["ar", "مواد بناء", "سباكة"], ["ar", "ادوات كهربائيه", "أدوات كهربائية"],
+    ["en", "supermarket", "Retail"], ["en", "pharmacy", "Pharmacy"], ["en", "paint", "Paints"],
+  ] as const)("finds what it gives as an example (%s: %s)", async (locale, search, name) => {
+    state.locale = locale;
+    open();
+    await answered();
+    fireEvent.change(screen.getByPlaceholderText(locale === "ar" ? /ابحث عن نشاطك/ : /^Search/), { target: { value: search } });
+    expect(screen.getByRole("button", { name: new RegExp(name) })).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText(locale === "ar" ? /ابحث عن نشاطك/ : /^Search/), { target: { value: "xyz" } });
+    expect(screen.queryByRole("button", { name: new RegExp(name) })).toBeNull();
   });
 
   it("offers each building trade on its own, with no English in the Arabic step", async () => {
