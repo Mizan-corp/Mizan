@@ -181,13 +181,14 @@ async def _check_refs(db: AsyncSession, tenant_id: uuid.UUID, lines: list[dict],
 
 def _theirs(branches: Branches, user, params: dict, lines: str = "acc_draft_lines", owner: str = "draft_id") -> str:
     """An `AND` filter on drafts `d` (or entries and their lines): every branch it names, on the draft or on
-    a line, is read; one that names none is its author's."""
+    a line, is read; one that names none is its author's, and a draft also its last editor's."""
     if branches.everything:
         return ""
     params.update(scope_wh=list(branches.warehouses), scope_me=user.id, scope_alone=branches.alone)
+    wrote = "d.created_by" if owner == "entry_id" else "d.created_by, d.updated_by"
     named = f"SELECT d.warehouse_id UNION ALL SELECT x.warehouse_id FROM {lines} x WHERE x.tenant_id = d.tenant_id AND x.{owner} = d.id"
     return f""" AND NOT EXISTS (SELECT 1 FROM ({named}) n(id) WHERE n.id IS NOT NULL AND NOT n.id = ANY(:scope_wh))
-                AND (:scope_alone OR d.created_by = :scope_me OR EXISTS (SELECT 1 FROM ({named}) n(id) WHERE n.id IS NOT NULL))"""
+                AND (:scope_alone OR :scope_me IN ({wrote}) OR EXISTS (SELECT 1 FROM ({named}) n(id) WHERE n.id IS NOT NULL))"""
 
 
 async def draft_in_reach(db: AsyncSession, draft_id: uuid.UUID, user) -> None:

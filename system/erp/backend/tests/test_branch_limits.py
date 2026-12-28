@@ -239,8 +239,9 @@ async def test_a_shop_with_one_branch_keeps_its_papers_that_name_none():
         alone = await _env()
         await _all_modules_on(alone["tid"])
         keeper = await _user(alone["tid"], "storekeeper")
-        for table in ("user_warehouses", "stock_movements", "stock_balances"):
-            await _sql(alone, f"DELETE FROM {table} WHERE warehouse_id = ANY(:w)", w=[alone["wh2"], alone["wh3"]])
+        await _sql(alone, "DELETE FROM user_warehouses WHERE warehouse_id = ANY(:w)", w=[alone["wh2"], alone["wh3"]])
+        for table in ("stock_movements", "stock_balances"):
+            await _sql(alone, f"DELETE FROM {table} WHERE tenant_id = :t AND warehouse_id = ANY(:w)", t=alone["tid"], w=[alone["wh2"], alone["wh3"]])
         await _sql(alone, "DELETE FROM warehouses WHERE tenant_id = :t AND id = ANY(:w)", t=alone["tid"], w=[alone["wh2"], alone["wh3"]])
         await _sql(alone, "INSERT INTO user_warehouses (user_id, warehouse_id) SELECT id, :w FROM users WHERE tenant_id = :t ON CONFLICT DO NOTHING", w=alone["wh"], t=alone["tid"])
         await _sql(alone, "INSERT INTO archived_documents (id, tenant_id, doc_number, doc_type, amount, metadata) VALUES (gen_random_uuid(), :t, 'OLD-1', 'other', 5, '{}')", t=alone["tid"])

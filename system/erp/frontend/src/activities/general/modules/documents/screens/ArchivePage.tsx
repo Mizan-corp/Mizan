@@ -20,6 +20,7 @@ const TYPES = [
   { v: "purchase_invoice", l: "فاتورة شراء" },
   { v: "dispatch_order", l: "إذن صرف" },
   { v: "goods_receipt", l: "استلام بضاعة" },
+  { v: "stock_request", l: "طلب مخزون" },
   { v: "shift_report", l: "تقرير وردية" },
   { v: "shift_handover", l: "تسليم عهدة" },
   { v: "inventory_report", l: "جرد مخزون" },
