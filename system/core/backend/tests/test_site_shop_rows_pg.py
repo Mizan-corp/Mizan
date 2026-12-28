@@ -58,7 +58,7 @@ class ShopRowsTests(unittest.IsolatedAsyncioTestCase):
         from sqlalchemy import text
 
         async with self.engine.begin() as conn:
-            for table in ('store_settings', 'products', 'categories'):
+            for table in ('store_settings', 'workspace_files', 'products', 'categories'):
                 await conn.execute(text(f'DELETE FROM {table} WHERE tenant_id = :t'), {'t': self.tid})
             await conn.execute(text('DELETE FROM tenants WHERE id = :t'), {'t': self.tid})
         await self.engine.dispose()
@@ -120,6 +120,26 @@ class ShopRowsTests(unittest.IsolatedAsyncioTestCase):
         rows = await self.read('inventory.category_photos', hidden=('ج1',))
         self.assertEqual([(r['name'], r['count'], r['image']) for r in rows], [('أ', '5', None), ('ب', '3', None), ('ج', '5', None)])
         self.assertTrue(all(r['href'].startswith('/category/') for r in rows))
+
+    async def test_a_category_shows_its_own_photo_before_one_of_its_products(self):
+        from sqlalchemy import text
+
+        a, b, c = (str(self.categories[k]) for k in 'أبج')
+        photo = f'/uploads/t/{self.tid}/product_image/%s.webp'
+        async with self.engine.begin() as conn:
+            for owner, name in ((f'category-{a}', 'own'), (str(self.ids['وسط']), 'product'), (str(self.ids['اتنين']), 'two')):
+                await conn.execute(text("INSERT INTO workspace_files (id, tenant_id, kind, owner_id, url, size, content_type)"
+                                        " VALUES (gen_random_uuid(), :t, 'product_image', :o, :u, 1, 'image/webp')"),
+                                   {'t': self.tid, 'o': owner, 'u': photo % name})
+            for product, name in (('وسط', 'product'), ('اتنين', 'two')):
+                await conn.execute(text('UPDATE products SET image_url = :u WHERE id = :i AND tenant_id = :t'),
+                                   {'u': photo % name, 'i': self.ids[product], 't': self.tid})
+            # ج names a file that isn't its own upload: refused, as on a product.
+            for category, name in ((a, 'own'), (c, 'own')):
+                await conn.execute(text('UPDATE categories SET image_url = :u WHERE id = :i AND tenant_id = :t'),
+                                   {'u': photo % name, 'i': category, 't': self.tid})
+        rows = await self.read('inventory.category_photos')
+        self.assertEqual([r['image'] and r['image']['src'].rsplit('/', 1)[1] for r in rows], ['own.webp', 'two.webp', None])
 
 
 if __name__ == '__main__':

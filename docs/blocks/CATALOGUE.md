@@ -724,7 +724,7 @@ Motion: hover per card (ZY `lift` −4 px 250 ms + `zoom` 1.03 / 700 ms + altern
 ### `category-nav`: Categories
 Where: pages, templates · Today: **block** `category_tiles` (name, address word and count, no image,
 `INV/storefront/catalog.py:486-491`); **simple** `categories`; **built** `photo-strip`, from
-`inventory.category_photos` (the photo of the category's newest product, until M2-02 gives it one of its own)
+`inventory.category_photos` (the category's own photo, else the one of its newest product that has one, else an icon)
 Variants: `photo-strip` (AW home: round on phones, squares from 640 px, 7 columns from 1024 px) · `pills`
 (AW shop pills; JZ «Find your fit» chips) · `photo-cards` (AW categories page with counts; ZY and JZ
 collections pages; Mizan today) · `circles` (ZY story circles with a ring) · `tall-glass-label` (ZY tall

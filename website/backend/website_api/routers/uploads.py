@@ -25,7 +25,8 @@ route serves a file only when ALL of these hold:
    - product_image: the inventory storefront's own exposure rules would show
      it right now - a v1+ display consent with show_image for the owning
      product, the product selected for website publication and active, and
-     its stored image_url matching exactly.
+     its stored image_url matching exactly; a category's own photo, while the
+     site shows the category.
 
 Everything else - wrong shape, non-public kind, unrecorded URL, unreferenced
 asset, missing file - gets the one generic 404: no existence oracle.
@@ -107,6 +108,8 @@ async def _site_image_referenced(db: AsyncSession, tid: str, host: str, url: str
 
 async def _product_image_public(db: AsyncSession, tid: str, owner_id: str | None, url: str) -> bool:
     """Mirrors the inventory storefront provider's exposure conditions."""
+    if str(owner_id or "").startswith("category-"):
+        return await _category_photo_public(db, tid, owner_id, url)
     try:
         owner = uuid.UUID(str(owner_id or ""))
     except (ValueError, TypeError):
@@ -135,6 +138,23 @@ async def _product_image_public(db: AsyncSession, tid: str, owner_id: str | None
         )
     )
     return image_url == url
+
+
+async def _category_photo_public(db: AsyncSession, tid: str, owner_id: str, url: str) -> bool:
+    from app.activities.general.modules.inventory.storefront import rows
+    from app.framework.activation import get_active_modules
+    from app.framework.storefront_runtime import SourceContext, SourceUnavailable
+    from app.platform.tenancy.context import current_tenant_id
+
+    tenant = uuid.UUID(tid)
+    bound = current_tenant_id.set(tenant)
+    try:
+        ctx = SourceContext(tenant, "en", frozenset(await get_active_modules(db)), audience="public")
+        return await rows.category_photo_shown(db, ctx, owner_id, url)
+    except SourceUnavailable:
+        return False
+    finally:
+        current_tenant_id.reset(bound)
 
 
 async def _public_host_for(db: AsyncSession, tid: str) -> str:

@@ -10,6 +10,11 @@ from app.platform.tenancy.context import TenantScoped
 from app.db.base import Base
 
 
+def category_photo_owner(category_id) -> str:
+    """The file owner (workspace_files.owner_id) of a category's own photo; a product's is the product's id."""
+    return f"category-{category_id}"
+
+
 class Category(TenantScoped, Base):
     __tablename__ = "categories"
 

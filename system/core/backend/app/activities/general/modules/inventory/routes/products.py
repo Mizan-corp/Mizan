@@ -55,6 +55,17 @@ async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     await product_service.delete_category(db, cat_id)
 
 
+@router.post("/categories/{cat_id}/image", response_model=CategoryOut)
+async def upload_category_image(cat_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+    contents = await _picture(db, file)
+    return await product_service.upload_category_image(db, cat_id, contents, file.filename or "img.png", file.content_type)
+
+
+@router.delete("/categories/{cat_id}/image", status_code=204)
+async def remove_category_image(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+    await product_service.remove_category_image(db, cat_id)
+
+
 # ── Subcategories ────────────────────────────────────────────────────────────
 @router.get("/subcategories", response_model=list[SubcategoryOut])
 async def list_subcategories(category_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), _=Depends(can_read)):
@@ -164,8 +175,8 @@ ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 
 
-@router.post("/products/{product_id}/image")
-async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+async def _picture(db: AsyncSession, file: UploadFile) -> bytes:
+    """An uploaded picture's bytes, once its type, its size and the workspace's storage allow it."""
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(400, "نوع الملف غير مدعوم. الأنواع المسموحة: JPEG, PNG, GIF, WebP")
     contents = await file.read()
@@ -174,6 +185,12 @@ async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(..
     await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
     if len(contents) > MAX_UPLOAD_SIZE:
         raise HTTPException(400, "حجم الملف يتجاوز 5 ميجابايت")
+    return contents
+
+
+@router.post("/products/{product_id}/image")
+async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+    contents = await _picture(db, file)
     image_url = await product_service.upload_product_image(db, product_id, contents, file.filename or "img.png", file.content_type)
     return {"image_url": image_url}
 
