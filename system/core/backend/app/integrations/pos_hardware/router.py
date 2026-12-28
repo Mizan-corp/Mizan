@@ -1,6 +1,7 @@
 """API router for POS Hardware & Thermal Printing module."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -97,6 +98,8 @@ async def update_hardware_config(
     else:
         for k, v in payload.model_dump().items():
             setattr(profile, k, v)
+    # Saved by someone, the defaults included: a new shop's printer step is done (tenancy/first_steps.py).
+    profile.updated_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(profile)

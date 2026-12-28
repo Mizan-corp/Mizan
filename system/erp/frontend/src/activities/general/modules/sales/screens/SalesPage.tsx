@@ -28,6 +28,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { ConfirmDialog, ErrorBox, Input, Modal, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
+import { useBranch } from "@app/components/AppShell";
+import { useTenantNav } from "@app/lib/tenant";
+import { useCurrentShift } from "../../pos/api";
 import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary } from "../api";
 import { printReceipt } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
@@ -60,6 +63,8 @@ export default function SalesPage() {
   const can = useAuth((s) => s.can);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const { tenantTo } = useTenantNav();
+  const { branchId } = useBranch();
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim());
   const [view, setView] = useState<View>("invoices");
@@ -92,6 +97,11 @@ export default function SalesPage() {
     queryFn: () => api.get<SaleDetail>(`/sales/${detailId}`),
     enabled: !!detailId,
   });
+
+  // Selling needs an open shift: with no sales yet and none open, that is the next step.
+  const noSales = view === "invoices" && list.data?.items.length === 0;
+  const shift = useCurrentShift(noSales && can("pos") && can("shifts") ? branchId : null);
+  const startAtShift = noSales && shift.isSuccess && !shift.data;
 
   const refresh = () => {
     for (const key of ["sales", "sale", "sales-summary", "shift", "customers"]) qc.invalidateQueries({ queryKey: [key] });
@@ -239,12 +249,14 @@ export default function SalesPage() {
         isEmpty={rows.length === 0}
         onRetry={() => list.refetch()}
         emptyIcon={Receipt}
-        emptyTitle={filtered ? "لا توجد نتائج" : view === "invoices" ? "لا توجد فواتير بعد" : "لا توجد عروض أسعار أو مسودات"}
-        emptyDescription={filtered ? "لا توجد مستندات تطابق البحث أو الفترة — وسّع التصفية أو امسحها." : "ستظهر المستندات هنا بمجرد تسجيلها من نقطة البيع."}
+        emptyTitle={filtered ? "لا توجد نتائج" : view === "invoices" ? "لسه مفيش مبيعات" : "لا توجد عروض أسعار أو مسودات"}
+        emptyDescription={filtered ? "لا توجد مستندات تطابق البحث أو الفترة — وسّع التصفية أو امسحها." : view === "invoices" && startAtShift ? "افتح وردية، وأول بيعة من الكاشير هتظهر هنا." : "ستظهر المستندات هنا بمجرد تسجيلها من نقطة البيع."}
         emptyAction={filtered ? (
           <Button variant="outline" onClick={() => { setSearchInput(""); setFrom(""); setTo(""); }}>مسح التصفية</Button>
+        ) : startAtShift ? (
+          <Button nativeButton={false} render={<Link to={tenantTo("/shifts")} />}>افتح وردية</Button>
         ) : can("pos") ? (
-          <Button nativeButton={false} render={<Link to="/pos" />}>
+          <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />}>
             <ShoppingCart data-icon="inline-start" />
             ابدأ البيع
           </Button>

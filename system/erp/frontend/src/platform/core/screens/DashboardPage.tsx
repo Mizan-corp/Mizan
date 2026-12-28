@@ -19,6 +19,7 @@ import { SECTOR_BADGES } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { FirstSteps } from "@app/platform/core/components/FirstSteps";
 import { HomeInvoiceLimitNotice } from "@app/components/HomeInvoiceLimitNotice";
 import { widgetComponent } from "@app/framework/registry";
 import { useRoleScreens, type DashboardWidget } from "@app/lib/nav";
@@ -100,6 +101,7 @@ export default function DashboardPage() {
       </div>
 
       <HomeInvoiceLimitNotice />
+      <FirstSteps />
 
       {/* ── The role's main screen ── */}
       {homeScreen && (

@@ -319,12 +319,15 @@ export default function ProductsPage() {
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data!.items.length ? (
         <Empty
-          text={filtered ? t("لا توجد نتائج") : status === "inactive" ? t("لا توجد أصناف موقوفة") : t("لا توجد منتجات بعد")}
-          hint={filtered ? t("لا يوجد صنف يطابق البحث أو التصنيف — امسح التصفية وحاول مجددًا.") : status === "inactive" ? undefined : t("أضف أول منتج لتبدأ الكتالوج.")}
+          text={filtered ? t("لا توجد نتائج") : status === "inactive" ? t("لا توجد أصناف موقوفة") : L("لسه مفيش أصناف", "No products yet")}
+          hint={filtered ? t("لا يوجد صنف يطابق البحث أو التصنيف — امسح التصفية وحاول مجددًا.") : status === "inactive" ? undefined : L("ضيف أول صنف بنفسك، أو هات أصنافك كلها من ملف Excel.", "Add your first one, or bring them all from an Excel file.")}
           action={filtered ? (
             <Button variant="outline" onClick={() => { setSearch(""); setCategoryId(""); setPage(1); }}>{t("مسح التصفية")}</Button>
           ) : status === "active" ? (
-            <Button onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={openNew}><Plus size={16} /> {L("ضيف أول صنف", "Add your first product")}</Button>
+              <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet size={16} /> {L("استيراد من Excel", "Import from Excel")}</Button>
+            </div>
           ) : undefined}
         />
       ) : (
