@@ -10,7 +10,7 @@ and admin apps, and rebuilds all of them.
 - `app/core/`: config, errors, pagination, rate limiting. `app/dependencies.py`: the current
   user and `require_perm`. `app/middleware.py`: CSRF.
 - `app/models/registry.py` (imports every model so the schema is complete), `app/db/` (engine,
-  ordered migrations in `db/migrations.py`, baseline schema, bootstrap).
+  the migrations' executor and their history, baseline schema, bootstrap).
 - `app/framework/`: the module runtime (loader, variants and hooks, screens, scaffold) and the
   package format shared with the SDK (`manifest.py`, `package.py`).
 - `app/platform/`: the engines every workspace has (auth, permissions, tenancy, printing,

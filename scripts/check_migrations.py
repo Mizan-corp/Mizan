@@ -22,6 +22,10 @@ release's site steps: `site upgrade-documents --dry-run`, `site census` and `sit
       compares tables, columns, types, defaults, NOT NULL, indexes, unique, check and foreign-key
       constraints and row-level security. A difference not in its ALLOWED list fails.
 
+Before the databases it compares the migration files with <commit> (ADR-022 D11). Refused: one already there
+that was edited, renamed or deleted (deleting its owner's whole folder is fine); a new one dated before its
+owner's newest there, or in the future; and a new entry in the old list, app/db/migrations.py.
+
 Either run failing, a migration failing, a model table or column missing, a schema difference, or a
 TenantScoped table without row-level security afterwards (app.db.migrate --check-rls, SYSTEM-REVIEW
 R4) fails the check. The Unit tests job (.github/workflows/ci.yml) runs it on every pull request.
@@ -31,14 +35,23 @@ not touched.
 from __future__ import annotations
 
 import argparse
+import ast
 import asyncio
+import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "system" / "core" / "backend"))
+
+from app.framework.migrations import NAME, owners, read, written_on  # noqa: E402  (standard library only)
+
+APP = "system/core/backend/app"
 EMPTY, PREVIOUS, BY_MIGRATIONS = "migrate_check_empty", "migrate_check_previous", "migrate_check_by_migrations"
 
 BUILD_PREVIOUS = """
@@ -147,14 +160,65 @@ def resolve_base(base: str) -> str:
     return subprocess.run(["git", "rev-parse", base], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def _old_entries(source: str) -> list[str]:
+    """The ids written in app/db/migrations.py."""
+    return [node.elts[0].value for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[0], ast.Constant)
+            and re.match(r"v\d", str(node.elts[0].value))]
+
+
+def history_problems(base: str, root: Path = ROOT, today: date | None = None) -> list[str]:
+    """What the migration files of `root` break against the commit `base` (ADR-022 D11)."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+
+    today = today or (datetime.now(UTC) + timedelta(hours=14)).date()  # the latest date anywhere
+    there: dict[str, str] = {}  # id → its content's hash, at the base
+    for line in git("ls-tree", "-r", base, "--", APP).splitlines():
+        meta, _, path = line.partition("\t")
+        *_, owner, folder, name = path.split("/")
+        if folder == "migrations" and NAME.fullmatch(name):
+            there[f"{owner}/{name}"] = meta.split()[2]
+    newest: dict[str, str] = {}
+    for mid in there:
+        owner, _, name = mid.partition("/")
+        newest[owner] = max(newest.get(owner, ""), name[:11])
+
+    out, here = [], {m.id: m for m in read(root / APP)}
+    kept = {folder.name for folder in owners(root / APP)}
+    for mid, blob in sorted(there.items()):
+        if mid not in here:
+            if mid.partition("/")[0] in kept:
+                out.append(f"{mid}: deleted or renamed; databases have it already")
+        else:
+            data = here[mid].path.read_bytes()
+            if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != blob:  # noqa: S324 (git's own hash)
+                out.append(f"{mid}: edited; databases that ran it won't run it again: write a new one")
+    for mid, m in sorted(here.items()):
+        if mid in there:
+            continue
+        if m.path.name[:11] <= newest.get(m.owner, ""):
+            out.append(f"{mid}: dated before {m.owner}'s newest ({newest[m.owner]}): give it today's date")
+        if (day := written_on(m.path.name)) and day > today:
+            out.append(f"{mid}: dated in the future: every later one of {m.owner} would need a false date too")
+    old = f"{APP}/db/migrations.py"
+    before = set(_old_entries(git("show", f"{base}:{old}")))
+    out += [f"{mid}: {old} takes no new entry; write <owner's folder>/migrations/<yyyymmdd>_<nn>_<what>.sql"
+            for mid in _old_entries((root / old).read_text(encoding="utf-8")) if mid not in before]
+    return out
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     p.add_argument("--server", required=True, help="postgresql://user:password@host:port (no database)")
     p.add_argument("--base", default="", help="the previous release's commit (default: origin/master)")
     args = p.parse_args()
     server = args.server.rstrip("/")
+    base = resolve_base(args.base)
+    say(f"the migration files against {base[:12]}")
+    failures = history_problems(base)
+    print("\n".join(failures) or "no file on it was changed, and every new one is dated after its owner's newest", flush=True)
     asyncio.run(recreate(server, EMPTY, PREVIOUS, BY_MIGRATIONS))
-    failures = []
 
     say(f"(a) an empty database: {EMPTY}")
     if release_migrate(f"{server}/{EMPTY}").returncode != 0:
@@ -179,7 +243,6 @@ def main() -> int:
         if diff.returncode != 0:
             failures.append("(c) the migrations and the models build different schemas (above)")
 
-    base = resolve_base(args.base)
     say(f"(b) the previous release's database: {PREVIOUS}, built by {base[:12]}")
     with tempfile.TemporaryDirectory(prefix="mizan-previous-") as tmp:
         previous = Path(tmp) / "previous"

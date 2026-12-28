@@ -34,6 +34,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from app.db.migrations import APP_ROLE_GRANTS, FOUNDATION_SQL, MIGRATIONS
+from app.framework.migrations import problems, table_owners
 
 BASELINE = Path(__file__).resolve().parent / "baseline_schema.sql"
 # Objects only the baseline makes (no model or migration does): their absence means it never ran.
@@ -52,6 +53,14 @@ class MigrationError(RuntimeError):
                          f"{type(error).__name__}: {error}")
 
 
+class MigrationsRefused(MigrationError):
+    """A module's or platform part's migration file breaks the rules (ADR-022 D11); nothing was run."""
+
+    def __init__(self, found: list[str]) -> None:
+        self.migration = "migration files"
+        RuntimeError.__init__(self, "refused, and nothing was run:\n" + "\n".join(f"  {p}" for p in found))
+
+
 class SchemaWithoutBaseline(MigrationError):
     """The database has the models' tables but not the baseline schema, and no migration recorded."""
 
@@ -62,6 +71,11 @@ class SchemaWithoutBaseline(MigrationError):
             f"{', '.join(missing)}) and no migration recorded. It was built by create_all alone, so its "
             f"legacy tables lack the baseline's defaults, keys and sequences. Drop it and run the migrate "
             f"command on the empty database, which loads the baseline first (docs/DATABASE_DESIGN.md).")
+
+
+def refuse_bad_files() -> None:
+    if found := problems(table_owners()):
+        raise MigrationsRefused(found)
 
 
 async def baseline_missing(conn: AsyncConnection) -> list[str]:
@@ -152,7 +166,9 @@ async def apply_migrations(engine: AsyncEngine, *, migrations=None, say: Callabl
     """Apply the pending migrations in order, each in its own transaction with its schema_migrations
     row; the first failure raises MigrationError. Returns the ids applied now. `starting` is told each
     one before it runs."""
-    migrations = MIGRATIONS if migrations is None else migrations
+    if migrations is None:
+        refuse_bad_files()
+        migrations = MIGRATIONS
     async with engine.begin() as conn:
         await conn.execute(text("CREATE TABLE IF NOT EXISTS schema_migrations "
                                 "(id text PRIMARY KEY, applied_at timestamptz DEFAULT now())"))
@@ -252,6 +268,7 @@ async def _main(args: argparse.Namespace) -> int:
 
     try:
         if args.status:
+            refuse_bad_files()  # before the caller takes a backup and asks to go on
             async with engine.connect() as conn:
                 print(json.dumps(await status(conn)))
             return 0
