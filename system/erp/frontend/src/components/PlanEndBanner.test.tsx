@@ -72,7 +72,7 @@ describe("the plan-end banner", () => {
   it("is in English in English mode, on the till too", async () => {
     useI18nStore.setState({ locale: "en" });
     await show({ ended: "paid", pays: true });
-    render(<><SellingEnded why="paid" pays /><SellingEnded why="trial" pays={false} /><SellingEnded why="licence" pays={false} /></>);
+    render(<SellingEnded />);
     expect(arabicShown()).toEqual([]);
   });
 });
