@@ -167,6 +167,7 @@ CHECKED_INSIDE = {
     ("GET", "/print/inventory/{warehouse_id}"): _PRINT.format("inventory or reports, in a branch the user reaches"),
     ("GET", "/print/pdf/archive/{doc_id}"): _PRINT.format("as /print/archive/{doc_id}"),
     ("GET", "/print/pdf/dispatch/{doc_number}"): _PRINT.format("as /print/dispatch/{doc_number}"),
+    ("GET", "/inventory/labels/print"): _PRINT.format("inventory or purchases; the products are read in the workspace"),
     ("GET", "/print/pdf/handover/{doc_number}"): _PRINT.format("as /print/handover/{doc_number}"),
     ("GET", "/print/pdf/inventory/{warehouse_id}"): _PRINT.format("as /print/inventory/{warehouse_id}"),
     ("GET", "/print/pdf/purchase/{po_id}"): _PRINT.format("as /print/purchase/{po_id}"),

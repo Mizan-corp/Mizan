@@ -2,7 +2,7 @@
 // purchase prices, and stopping or bringing it back. Opened from the products screen.
 import { useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Pencil, Power, Trash2 } from "lucide-react";
+import { Barcode, ImagePlus, Pencil, Power, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, apiUrl } from "@/lib/api";
 import { date as fmtDate, dateTime, money, qty as fq } from "@/lib/format";
@@ -12,6 +12,7 @@ import type { MovementRow, Paged, ProductDetail as Product } from "../api";
 import { useErpText } from "@app/lib/erpStrings";
 import { imageSrc, movementLabel } from "../lib";
 import "../inventoryStrings";
+import { LabelsDialog } from "./LabelsDialog";
 import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
 
 type Tab = "stock" | "barcodes" | "image" | "movements" | "prices";
@@ -23,6 +24,7 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
   const { t, tf, named } = useErpText();
   const [tab, setTab] = useState<Tab>("stock");
   const [confirmStop, setConfirmStop] = useState(false);
+  const [labels, setLabels] = useState(false);
   const product = useQuery({
     queryKey: ["product", productId],
     queryFn: () => api.get<Product>(`/products/${productId}`),
@@ -46,6 +48,7 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
   ];
 
   return (
+    <>
     <Modal open={!!productId} onClose={() => { setTab("stock"); onClose(); }} title={p ? name : t("الصنف")} wide>
       {product.isLoading ? (
         <div className="flex flex-col gap-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-40 w-full" /></div>
@@ -61,7 +64,10 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
               {p.avg_cost != null && <span>{t("متوسط التكلفة")} <span className="num font-bold text-ink">{money(p.avg_cost)}</span></span>}
               {p.is_active ? <Badge tone="success">{t("نشط")}</Badge> : <Badge tone="danger">{t("صنف موقوف")}</Badge>}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {p.is_active && (
+                <Button variant="outline" size="sm" onClick={() => setLabels(true)}><Barcode className="size-4" /> {t("ملصقات الباركود")}</Button>
+              )}
               <Button variant="outline" size="sm" onClick={() => onEdit(p)}><Pencil className="size-4" /> {t("تعديل")}</Button>
               <Button variant={p.is_active ? "ghost" : "outline"} size="sm" disabled={setActive.isPending}
                       onClick={() => (p.is_active ? setConfirmStop(true) : setActive.mutate(true))}>
@@ -89,6 +95,8 @@ export function ProductDetailModal({ productId, onClose, onEdit }: { productId: 
         </div>
       ) : null}
     </Modal>
+      <LabelsDialog items={labels && productId ? [{ id: productId, copies: 1 }] : null} onClose={() => setLabels(false)} />
+    </>
   );
 }
 

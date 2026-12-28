@@ -260,4 +260,29 @@ addErpStrings({
     "The category and its subcategories are deleted. It is refused while an active product uses them; inactive products are left without a category.",
   "يُحذف التصنيف الفرعي. يُرفض الحذف إذا ارتبط به صنف نشط؛ الأصناف الموقوفة تبقى بلا تصنيف.":
     "The subcategory is deleted. It is refused while an active product uses it; inactive products are left without a category.",
+
+  // Barcode labels (LabelsDialog)
+  "ملصقات الباركود": "Barcode labels",
+  "طباعة ملصقات الباركود": "Print barcode labels",
+  "مقاس الملصق (مم)": "Label size (mm)",
+  "رول ملصقات": "Label roll",
+  "ورق ملصقات A4": "A4 label sheets",
+  "A4: {n} ملصق ({size})": "A4: {n} labels ({size})",
+  "لغة الملصق": "Label language",
+  "ابدأ من الملصق رقم": "Start at label no.",
+  "السعر": "Price",
+  "اسم المحل": "Shop name",
+  "أصناف من غير باركود: {n}. نعمل لها أرقام خاصة بمحلك، والكاشير هيقراها.":
+    "Products with no barcode: {n}. We can give them numbers of your own, which the till reads.",
+  "اعمل الباركود": "Make barcodes",
+  "من غير باركود": "No barcode",
+  "الباركود طويل على المقاس ده. اختار مقاس أعرض.": "The barcode is too long for this size. Choose a wider one.",
+  "الباركود ده مينفعش يتطبع: فيه حروف عربي أو طويل زيادة.": "This barcode can’t be printed: it has Arabic letters or is too long.",
+  "عدد ملصقات {name}": "Labels for {name}",
+  "في نافذة الطباعة اختار ورق A4 ومقياس 100%، من غير هوامش.": "In the print window choose A4 paper and a 100% scale, with no margins.",
+  "في نافذة الطباعة اختار طابعة الملصقات ومقاس الورق نفسه، من غير هوامش.":
+    "In the print window choose the label printer and the same paper size, with no margins.",
+  "اطبع الملصقات ({n})": "Print labels ({n})",
+  "الحد الأقصى {n} ملصق في المرة": "At most {n} labels at a time",
+  "الملصقات لحد {n} صنف في المرة": "Labels for up to {n} products at a time",
 });

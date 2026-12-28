@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { BilingualField } from "@app/framework/BilingualField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileSpreadsheet, ImageOff, Plus, Tags } from "lucide-react";
+import { Barcode, FileSpreadsheet, ImageOff, Plus, Tags } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
@@ -27,6 +27,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
 import { imageSrc, subcategoriesOf } from "@activities/general/modules/inventory/lib";
+import { LabelsDialog, MAX_LABEL_PRODUCTS } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import { LeadDaysField, BackorderSwitch, TrackingSwitch, leadDaysBody, leadDaysProblem } from "@activities/general/modules/inventory/components/ProductSwitches";
@@ -81,6 +82,7 @@ export default function ProductsPage() {
   const [onSite, setOnSite] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [siteSettings, setSiteSettings] = useState(false);
+  const [labels, setLabels] = useState(false);
   const [importing, setImporting] = useState(false);
   const { L } = useSiteText();
   const { locale, t, tf, named, lang } = useErpText();
@@ -239,7 +241,7 @@ export default function ProductsPage() {
     onError: (e) => toast("error", (e as Error).message),
   });
   // Ticks only make sense where the switches apply, and only for active products.
-  const ticks = !!siteState && status === "active";
+  const ticks = status === "active";
   const pageIds = (list.data?.items ?? []).map((p) => p.id);
 
   const totalPages = list.data?.pages ?? 1;
@@ -294,8 +296,16 @@ export default function ProductsPage() {
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate(true)}>{L("اعرضها في الموقع", "Put on the site")}</Button>
-            <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => bulk.mutate(false)}>{L("شيلها من الموقع", "Take off the site")}</Button>
+            {selected.length > MAX_LABEL_PRODUCTS && <span className="text-muted-foreground">{tf("الملصقات لحد {n} صنف في المرة", { n: MAX_LABEL_PRODUCTS })}</span>}
+            <Button size="sm" variant="outline" disabled={selected.length > MAX_LABEL_PRODUCTS} onClick={() => setLabels(true)}>
+              <Barcode className="size-4" /> {t("ملصقات الباركود")}
+            </Button>
+            {siteState && (
+              <>
+                <Button size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate(true)}>{L("اعرضها في الموقع", "Put on the site")}</Button>
+                <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => bulk.mutate(false)}>{L("شيلها من الموقع", "Take off the site")}</Button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -399,6 +409,7 @@ export default function ProductsPage() {
 
       <CatalogSettings open={catalog} onClose={() => setCatalog(false)} />
 
+      <LabelsDialog items={labels ? selected.map((id) => ({ id, copies: 1 })) : null} onClose={() => setLabels(false)} />
       <ProductDetailModal productId={openId} onClose={() => setOpenId(null)} onEdit={(p) => openEdit(p as Product)} />
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? t("تعديل صنف") : t("صنف جديد")}>
