@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import { api } from "@/lib/api";
+import { parseNumber } from "@/lib/format";
 import { Input } from "@/components/kit/input";
 import { useDialogMutation } from "../useClinicActions";
 import { ClinicModal, ModalActions } from "./ClinicModal";
+import NumberBox from "./NumberBox";
 import { labelClass, selectClass } from "./formStyles";
 
 const BLOOD_GROUPS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
@@ -42,7 +44,7 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
         chronic_conditions: form.chronic_conditions,
         insurance_provider: form.insurance_provider,
         insurance_policy_no: form.insurance_policy_no || "N/A",
-        copay_percent: parseFloat(form.copay_percent) || 0,
+        copay_percent: parseNumber(form.copay_percent, 2)?.toNumber() ?? 0,
       }),
       `تم فتح ملف المريض بنجاح برقم: ${mrn}`,
       "تعذر حفظ ملف المريض على الخادم",
@@ -123,9 +125,9 @@ export default function RegisterPatientDialog({ onClose }: { onClose: () => void
               onChange={(e) => set({ insurance_provider: e.target.value })} className="h-9 text-xs" />
           </div>
           <div>
-            <label className={labelClass}>نسبة التحمل %</label>
-            <Input type="number" value={form.copay_percent}
-              onChange={(e) => set({ copay_percent: e.target.value })} className="h-9 text-xs font-mono" />
+            <label htmlFor="patient-copay" className={labelClass}>نسبة التحمل %</label>
+            <NumberBox id="patient-copay" value={form.copay_percent} onChange={(copay_percent) => set({ copay_percent })}
+              max={100} wrong="اكتب رقم من 0 لـ 100 بس." className="h-9 text-xs font-mono" />
           </div>
         </div>
 
