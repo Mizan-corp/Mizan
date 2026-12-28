@@ -1,7 +1,7 @@
 /**
  * Website tab «التوصيل» (ADR-020 P2-D4): the delivery zones the checkout offers with their fees,
  * and pickup at the shop. The checkout prices every order on the server from these rows; a site
- * with no active zone and pickup off keeps taking orders with no delivery fee.
+ * with no active zone and pickup off tells the customer that delivery is agreed with the shop.
  */
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

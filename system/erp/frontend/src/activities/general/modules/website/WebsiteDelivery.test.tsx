@@ -32,7 +32,7 @@ describe("Website tab delivery", () => {
     state.addZone.mockResolvedValue({ ...NONE, zones: [SUEZ] });
     renderWithQuery(<WebsiteDelivery apiBase="/api" />);
     const section = await loaded();
-    expect(within(section).getByText("التوصيل مش متظبط: الطلبات بتتسجل من غير مصاريف توصيل.")).toBeTruthy();
+    expect(within(section).getByText("التوصيل مش متظبط: الموقع بيقول للعميل إنكم هتتفقوا معاه على التوصيل.")).toBeTruthy();
     fireEvent.click(within(section).getByRole("button", { name: /منطقة توصيل/ }));
     fireEvent.change(within(section).getByLabelText("اسم المنطقة"), { target: { value: "السويس" } });
     fireEvent.change(within(section).getByLabelText("مصاريف التوصيل (ج.م)"), { target: { value: "50" } });
@@ -133,7 +133,7 @@ describe("Website tab delivery", () => {
     expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "12.50" })).toBe("توصيل لـ «السويس»: 12.50 ج.م");
     expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "0.00" })).toBe("توصيل لـ «السويس»: مجاني");
     expect(deliveryLine({ delivery_type: "pickup", zone_name: null, delivery_fee: "0.00" })).toBe("استلام من المحل");
-    expect(deliveryLine({ delivery_type: "delivery", zone_name: null, delivery_fee: "0.00" })).toBe("");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: null, delivery_fee: "0.00" })).toBe("التوصيل: اتفق عليه مع العميل");
   });
 
   it("an order says its zone and fee in English, by the zone's English name when it has one (E1-06b)", () => {

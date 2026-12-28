@@ -1103,6 +1103,8 @@ _COPY.update({
     "subtotal": ("المنتجات", "Items"),
     "delivery_fee": ("التوصيل", "Delivery"),
     "total": ("الإجمالي", "Total"),
+    "total_goods": ("الإجمالي من غير التوصيل", "Total before delivery"),
+    "agree_delivery": ("هنتفق عليه معاك", "We'll agree it with you"),
     "free": ("مجاني", "Free"),
     "order_done": ("طلبك وصلنا", "We have your order"),
     "order_delivered": ("الطلب اتسلّم", "This order was delivered"),
@@ -1117,6 +1119,8 @@ _COPY.update({
     "order_stage": ("حالة الطلب", "Order status"),
     "next_title": ("اللي هيحصل بعد كده", "What happens next"),
     "next_1": ("هنكلمك نأكد الطلب والعنوان.", "We call you to confirm the order and the address."),
+    "next_1_agree": ("هنكلمك نأكد الطلب والعنوان، ونتفق على التوصيل ومصاريفه.",
+                     "We call you to confirm the order and the address, and agree delivery and its cost."),
     "next_2": ("بنجهّز الطلب ونبعته مع المندوب، أو تستلمه من المحل.", "We prepare it and send it with the courier, or you pick it up at the shop."),
     "next_3": ("بتدفع لما تستلم.", "You pay when you receive it."),
     "zone": ("المنطقة", "Area"),
@@ -1184,8 +1188,11 @@ def _summary_aside(summary: dict | None, lang: str, delivery=None) -> str:
     except (InvalidOperation, TypeError, ValueError):
         subtotal = None
     if not choices or subtotal is None:
+        # No zone and no pickup set: nobody has said what delivery costs (site/delivery.py).
+        agree = "" if isinstance(delivery, dict) else (
+            f'<p class="mz-co-sum-fee"><span>{R._esc(_t(lang, "delivery_fee"))}</span><bdi>{R._esc(_t(lang, "agree_delivery"))}</bdi></p>')
         return (f'<aside class="mz-co-sum" aria-label="{R._esc(_t(lang, "summary"))}"><h2>{R._esc(_t(lang, "summary"))}</h2>'
-                f'<ul>{rows}</ul><p class="mz-co-sum-total"><span>{R._esc(_t(lang, "subtotal"))}</span>'
+                f'<ul>{rows}</ul>{agree}<p class="mz-co-sum-total"><span>{R._esc(_t(lang, "total_goods" if agree else "subtotal"))}</span>'
                 f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p></aside>')
     from app.platform.site.delivery import pickup_days_text, zone_days_text
     currency = delivery.get("currency") if isinstance(delivery.get("currency"), str) else "EGP"
@@ -1239,10 +1246,12 @@ def confirmation_html(conf: dict, c: dict, lang: str) -> str:
     else:
         where = zone_name({"name": conf.get("zone_name"), "name_en": conf.get("zone_name_en")}, lang)
     fee = conf.get("fee")
+    # Delivery with no zone and no fee: none was set when the order was placed, which isn't the same as free.
+    agree = conf.get("delivery_type") != "pickup" and not fee and not conf.get("zone_name")
     totals = (f'<p><span>{R._esc(_t(lang, "subtotal"))}</span><bdi>{R._esc(conf.get("subtotal") or "")}</bdi></p>'
               + (f'<p><span>{R._esc(_t(lang, "delivery_fee"))}' + (f' · <span dir="auto">{R._esc(where)}</span>' if where else "")
-                 + f'</span><bdi>{R._esc(fee if fee else _t(lang, "free"))}</bdi></p>')
-              + f'<p class="mz-co-sum-total"><span>{R._esc(_t(lang, "total"))}</span><bdi>{R._esc(conf.get("total") or "")}</bdi></p>')
+                 + f'</span><bdi>{R._esc(fee if fee else _t(lang, "agree_delivery" if agree else "free"))}</bdi></p>')
+              + f'<p class="mz-co-sum-total"><span>{R._esc(_t(lang, "total_goods" if agree else "total"))}</span><bdi>{R._esc(conf.get("total") or "")}</bdi></p>')
     stage = conf.get("stage") if isinstance(conf.get("stage"), dict) else None
     stage_name = ((stage.get("name_en") if not _is_ar(lang) and stage.get("name_en") else stage.get("name"))
                   if stage else None)
@@ -1251,7 +1260,7 @@ def confirmation_html(conf: dict, c: dict, lang: str) -> str:
     # What happens next (and the shop's thank-you, which says it) is over once the order is done or cancelled.
     kind = stage.get("kind") if stage else None
     closed = kind in ("done", "cancelled")
-    nxt = "".join(f'<li>{_g("check")}<span>{R._esc(_t(lang, k))}</span></li>' for k in ("next_1", "next_2", "next_3"))
+    nxt = "".join(f'<li>{_g("check")}<span>{R._esc(_t(lang, k))}</span></li>' for k in ("next_1_agree" if agree else "next_1", "next_2", "next_3"))
     nxt_html = "" if closed else f'<h3>{R._esc(_t(lang, "next_title"))}</h3><ul class="mz-order-next">{nxt}</ul>'
     wa = _wa(_t(lang, "ask_order_text", n=conf.get("number")))
     ask = (f'<a class="mz-btn mz-btn-wa" href="{R._esc(wa)}">{_g("whatsapp")}<span>{R._esc(_t(lang, "ask_order"))}</span></a>'

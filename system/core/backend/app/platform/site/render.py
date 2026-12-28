@@ -1694,6 +1694,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             if fname == "address" and isinstance(delivery, dict):
                 parts.append(_delivery_choices(delivery, lang, node_id, draft.get("delivery"),
                                                bad_text if bad_field == "delivery" else None))
+            elif fname == "address" and isinstance(checkout, dict) and not stepped:
+                # No zone and no pickup set (site/delivery.py). The stepped checkout says it in its summary.
+                parts.append("<p>" + ("هنتفق معاك على التوصيل ومصاريفه بعد الطلب." if lang == "ar"
+                                      else "We'll agree delivery and its cost with you after you order.") + "</p>")
             field_id = f"mz-f-{node_id}-{fname}"
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             req = " required" if frequired else ""

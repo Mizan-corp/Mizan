@@ -9,6 +9,7 @@ os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from decimal import Decimal  # noqa: E402
+from html import unescape  # noqa: E402
 
 from app.platform.site import render  # noqa: E402
 from app.platform.site.delivery import delivery_charge, zone_fee  # noqa: E402
@@ -49,9 +50,14 @@ def test_english_names_and_amounts():
     assert ">الأربعين<" in html   # a zone with no English name keeps its own
 
 
-def test_no_delivery_options_keep_the_checkout_as_it_was():
-    html = render.render_document(TREE, META, lang="ar", checkout={"post_base": "/cart/s/checkout/checkout"})
-    assert "mz-delivery" not in html
+def test_with_no_zone_and_no_pickup_the_customer_reads_that_delivery_is_agreed():
+    """It said nothing here and «مجاني» once ordered: a promise the shop never made."""
+    for lang, words in (("ar", "هنتفق معاك على التوصيل ومصاريفه بعد الطلب."), ("en", "We'll agree delivery and its cost with you after you order.")):
+        html = render.render_document(TREE, META, lang=lang, checkout={"post_base": "/cart/s/checkout/checkout"})
+        assert "mz-delivery" not in html
+        assert unescape(html).count(words) == 1 and "مجاني" not in html
+        assert words not in unescape(checkout(lang))
+    assert "هنتفق معاك" not in render.render_document(TREE, META, lang="ar")   # the Studio's sample
 
 
 def test_the_delivery_refusals_answer_on_the_checkout_form():
