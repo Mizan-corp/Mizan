@@ -35,4 +35,13 @@ describe("marketing claims", () => {
       for (const b of banned) expect(b.test(text), `${f}: ${b}`).toBe(false);
     }
   });
+
+  it("doesn't advertise clinics while healthcare isn't offered at sign-up", () => {
+    const activity = join(__dirname, "../../../../../system/core/backend/app/activities/healthcare/activity.json");
+    if (JSON.parse(readFileSync(activity, "utf8")).offered !== false) return;
+    // plans.ts names the activity for the workspaces already on it.
+    for (const f of files.filter((f) => !f.endsWith("plans.ts"))) {
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/عيادات|العيادة|المراكز الطبية|مجمع طبي|\bclinics?\b|medical (cent(re|er)|polyclinic)/i);
+    }
+  });
 });

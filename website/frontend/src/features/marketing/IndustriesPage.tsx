@@ -3,7 +3,6 @@ import { Link } from "@app/seo/LocaleLink";
 import {
   ShoppingCart,
   UtensilsCrossed,
-  Stethoscope,
   HardHat,
   Check,
   ArrowRight,
@@ -65,29 +64,6 @@ export default function IndustriesPage() {
         "Supplier accounts and payments",
         "Scrap and breakage cost write-offs",
         "Each supplier's prices per item, with history",
-      ],
-    },
-    {
-      id: "clinic",
-      icon: Stethoscope,
-      comingSoon: false,
-      titleAr: "العيادات والمراكز الطبية والمختبرات",
-      titleEn: "Clinics, Medical Centers & Labs",
-      taglineAr: "الملفات الطبية الإلكترونية (EMR)، حجز المواعيد والكشوفات، والروشتات الرقمية.",
-      taglineEn: "Electronic Medical Records (EMR), appointment scheduling, and digital prescription workflows.",
-      descAr: "نظام إداري وطبي متكامل للمجمعات الطبية والعيادات التخصصية، يدعم تنظيم جدول الأطباء، السجل المرضي الموحد لكل مريض، وإرسال الروشتة إلكترونياً لصيدلية المركز.",
-      descEn: "Clinical and administrative management for clinics: patient files, doctors' appointments, prescriptions sent to the centre's pharmacy, lab orders, billing and insurance claims.",
-      featuresAr: [
-        "سجل مرضي إلكتروني شامل لكل مريض يوثق الزيارات والتشخيص",
-        "جدول مواعيد الأطباء والحجوزات",
-        "روشتات رقمية تصل إلى صيدلية المركز، وطلبات التحاليل",
-        "فواتير العيادة ومطالبات التأمين",
-      ],
-      featuresEn: [
-        "Comprehensive patient history and diagnostic records",
-        "Doctors' appointments and bookings",
-        "Prescriptions sent to the centre's pharmacy, and lab orders",
-        "Clinic billing and insurance claims",
       ],
     },
     {
@@ -157,14 +133,14 @@ export default function IndustriesPage() {
 
           <p className="max-w-2xl mx-auto text-xs sm:text-sm text-[#55504D] leading-relaxed">
             {isAr
-              ? "متاح للاشتراك الآن: التجزئة والسوبرماركت، الصيدليات، العيادات والمراكز الطبية، ومحلات مواد البناء والدهانات والسيراميك والأدوات الكهربائية. المطاعم والكافيهات قريبًا."
-              : "Open for sign-up now: retail and supermarkets, pharmacies, clinics and medical centres, and building-materials, paint, tile and electrical-supply shops. Restaurants and cafes are coming soon."}
+              ? "متاح للاشتراك الآن: التجزئة والسوبرماركت، الصيدليات، ومحلات مواد البناء والدهانات والسيراميك والأدوات الكهربائية. المطاعم والكافيهات قريبًا."
+              : "Open for sign-up now: retail and supermarkets, pharmacies, and building-materials, paint, tile and electrical-supply shops. Restaurants and cafes are coming soon."}
           </p>
         </div>
 
         {/* 2. Photographic Industry Cards Grid matching Image 4 (Row 1, Screen 5) */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
             {industries.map((ind) => {
               const Icon = ind.icon;
               const isSelected = activeTab === ind.id;
@@ -172,7 +148,7 @@ export default function IndustriesPage() {
                 <button
                   key={ind.id}
                   onClick={() => setActiveTab(ind.id)}
-                  className={`p-4 sm:p-5 rounded-3xl border text-center transition-all flex flex-col items-center justify-center gap-3 ${
+                  className={`last:odd:col-span-2 sm:last:odd:col-span-1 p-4 sm:p-5 rounded-3xl border text-center transition-all flex flex-col items-center justify-center gap-3 ${
                     isSelected
                       ? "bg-[#FFFFFF] border-[#651E2C] shadow-lg ring-1 ring-[#651E2C] -translate-y-1"
                       : "bg-[#FFFFFF]/70 border-[#DECFC0] hover:bg-[#FFFFFF] hover:border-[#B86B76]"

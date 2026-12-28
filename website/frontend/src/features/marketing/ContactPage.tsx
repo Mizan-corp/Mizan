@@ -340,7 +340,7 @@ export default function ContactPage() {
                         >
                           <option value="retail">{isAr ? "التجزئة والمتاجر والمعارض (Retail & Trade)" : "Retail & Commercial Showrooms"}</option>
                           <option value="materials">{isAr ? "مواد البناء والتشطيبات والعدد (Building Materials)" : "Building Materials & Hardware"}</option>
-                          <option value="healthcare">{isAr ? "المجمعات الطبية والعيادات والصيدليات (Healthcare & Clinics)" : "Healthcare & Medical Polyclinics"}</option>
+                          <option value="pharmacy">{isAr ? "الصيدليات (Pharmacies)" : "Pharmacies"}</option>
                           <option value="hospitality">{isAr ? "المطاعم والكافيهات (Restaurants & Cafes) — قريبًا" : "Restaurants & Cafes (coming soon)"}</option>
                         </select>
                       </div>

@@ -16,7 +16,7 @@ SCALES = ["small", "medium", "large"]
 # keeps an activity out until it is finished. The admin panel, tenancy.service.create_workspace and
 # tests still create any of SECTORS, and workspaces already on one keep running.
 OFFERED = [a for a in SECTORS if activities()[a].get("offered", True)]
-NOT_OFFERED = "هذا النشاط غير متاح بعد (قريبًا). This activity isn't available yet (coming soon)."
+NOT_OFFERED = "هذا النشاط غير متاح للتسجيل. This activity isn't open for sign-up."
 
 SECTOR_PRIMARY_MODULES: dict[str, list[str]] = {a: activities()[a]["modules"] for a in SECTORS}
 

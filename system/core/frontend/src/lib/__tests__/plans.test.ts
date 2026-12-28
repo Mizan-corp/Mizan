@@ -73,7 +73,7 @@ const offered = readdirSync(ACTIVITIES, { withFileTypes: true })
 describe("Sign-up's cards", () => {
   it("reads the catalogue", () => {
     expect(offered.map((a) => a.id)).toEqual(expect.arrayContaining(
-      ["electrical", "healthcare", "paint", "pharmacy", "plumbing", "retail", "tiles"]));
+      ["electrical", "paint", "pharmacy", "plumbing", "retail", "tiles"]));
   });
 
   it.each(offered.map((a) => [a.id, a] as const))("%s has its own card, named as in the catalogue", (id, activity) => {
