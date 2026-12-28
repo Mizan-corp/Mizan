@@ -8,9 +8,9 @@
  *   اعتماد الإغلاق والتوريد بكلمة مرور مدير؛ ملخص وردية زميل للمشرف وحده.
  * Required states: loading, error (retry), no open shift (open form), open shift, empty history
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Banknote, Clock, CloudOff, LockKeyhole, Printer, Undo2, Unlock } from "lucide-react";
+import { ArrowLeftRight, Banknote, Clock, CloudOff, LockKeyhole, Printer, ShoppingCart, Undo2, Unlock } from "lucide-react";
 import { Button as KitButton } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
@@ -24,6 +24,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
+import "../shiftStrings";
 import {
   CloseShiftModal, HandoverModal, RevenueDeliveryModal, type Shift, ShiftSummaryModal, type ShiftSummary, SummaryView,
 } from "../components/ShiftDialogs";
@@ -43,10 +44,10 @@ export default function ShiftsPage() {
   const can = useAuth((s) => s.can);
   const user = useAuth((s) => s.user);
   const approver = canApprove(!!user?.is_manager, can);
-  const { t } = useErpText();
+  const { t, tf } = useErpText();
   const reachable = useConnection((s) => s.reachable);
   const supervisor = !!user?.is_manager || can("supervise");
-  const { warehouses, branchId, setBranchId, noBranch, branchError, reloadBranches } = useBranch();
+  const { branchId, noBranch, branchError, reloadBranches } = useBranch();
   const [openAmount, setOpenAmount] = useState("0");
   const [tx, setTx] = useState({ type: "expense", amount: "", note: "", method: "cash", wallet_id: "", category_id: "" });
   const [cancelling, setCancelling] = useState<Tx | null>(null);
@@ -57,6 +58,8 @@ export default function ShiftsPage() {
   const [historyPage, setHistoryPage] = useState(0);
 
   const wid = branchId ?? "";
+  // The branch is chosen in the top bar; another branch starts from its newest shifts.
+  useEffect(() => setHistoryPage(0), [wid]);
 
   const current = useQuery({
     queryKey: ["shift", "current", wid],
@@ -94,7 +97,7 @@ export default function ShiftsPage() {
   };
   const openShift = useMutation({
     mutationFn: () => api.post("/shifts/open", { warehouse_id: wid, initial_amount: openAmount || "0" }),
-    onSuccess: () => { toast("success", "فُتحت الوردية"); refresh(); },
+    onSuccess: () => { toast("success", t("فُتحت الوردية")); refresh(); },
   });
   const addTx = useMutation({
     mutationFn: () =>
@@ -107,14 +110,14 @@ export default function ShiftsPage() {
         category_id: tx.type === "expense" && tx.category_id ? tx.category_id : null,
       }),
     onSuccess: () => {
-      toast("success", "سُجِّلت الحركة");
-      setTx((t) => ({ ...t, amount: "", note: "" }));
+      toast("success", t("سُجِّلت الحركة"));
+      setTx((v) => ({ ...v, amount: "", note: "" }));
       refresh();
     },
   });
   const cancelTx = useMutation({
     mutationFn: (id: string) => api.del(`/shifts/transactions/${id}`),
-    onSuccess: () => { toast("success", "أُلغيت الحركة"); setCancelling(null); refresh(); },
+    onSuccess: () => { toast("success", t("أُلغيت الحركة")); setCancelling(null); refresh(); },
     onError: (e) => { setCancelling(null); toast("error", (e as Error).message); },
   });
 
@@ -144,65 +147,64 @@ export default function ShiftsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">الورديات</h1>
-          <p className="text-sm text-muted-foreground">درج الكاشير في الفرع: حركاته، توريده، تسليمه وإغلاقه</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("الورديات")}</h1>
+          <p className="text-sm text-muted-foreground">{t("درج الكاشير في الفرع: حركاته، توريده، تسليمه وإغلاقه")}</p>
         </div>
-        {branchError ? (
-          <ErrorBox message={branchError.message} onRetry={() => reloadBranches()} />
-        ) : (
-          <Select aria-label="الفرع" value={wid} className="w-auto" disabled={!wid}
-                  onChange={(e) => { setBranchId(e.target.value); setHistoryPage(0); }}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        )}
+        {branchError && <ErrorBox message={branchError.message} onRetry={() => reloadBranches()} />}
       </div>
 
       {current.isLoading || (!wid && !branchError) ? (
-        <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+        <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
           <Skeleton className="h-10 w-full" />
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
         </div>
       ) : current.isError ? (
         <ErrorBox message={(current.error as Error).message} onRetry={() => current.refetch()} />
       ) : !shift ? (
-        <Card className="space-y-4">
-          <p className="flex items-center gap-2 font-bold"><Unlock size={18} /> لا توجد وردية مفتوحة لك في هذا الفرع</p>
+        <Card className="space-y-4 p-4 sm:p-5">
+          <p className="flex items-center gap-2 font-bold"><Unlock size={18} /> {t("لا توجد وردية مفتوحة لك في هذا الفرع")}</p>
           <form
             onSubmit={(e) => { e.preventDefault(); if (!openShift.isPending && wid) openShift.mutate(); }}
-            className="flex flex-wrap items-end gap-3"
+            className="flex flex-col gap-3 sm:max-w-sm"
           >
             <div>
-              <label htmlFor="open-amount" className="mb-1 block text-sm font-medium">العهدة الافتتاحية (ج.م)</label>
-              <Input id="open-amount" autoFocus className="num w-40 font-bold" inputMode="decimal" value={openAmount}
-                     onChange={(e) => setOpenAmount(e.target.value)} />
+              <label htmlFor="open-amount" className="mb-1 block text-sm font-medium">{t("العهدة الافتتاحية (ج.م)")}</label>
+              <Input id="open-amount" autoFocus onFocus={(e) => e.currentTarget.select()} className="num h-11 font-bold" inputMode="decimal" value={openAmount}
+                     aria-describedby="open-amount-hint" onChange={(e) => setOpenAmount(e.target.value)} />
+              <p id="open-amount-hint" className="mt-1 text-xs text-muted-foreground">{t("النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.")}</p>
             </div>
-            <Button type="submit" className="h-10 font-bold" disabled={openShift.isPending || !wid || !(Number(openAmount || 0) >= 0)}>
-              {openShift.isPending ? <Spinner /> : "فتح الوردية"}
+            <Button type="submit" className="h-11 font-bold" disabled={openShift.isPending || !wid || !(Number(openAmount || 0) >= 0)}>
+              {openShift.isPending ? <Spinner /> : t("فتح الوردية")}
             </Button>
           </form>
           {openShift.isError && <ErrorBox message={(openShift.error as Error).message} />}
         </Card>
       ) : (
-        <Card className="space-y-5">
+        <Card className="space-y-5 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="flex items-center gap-2 font-bold text-success-ink"><Clock size={18} /> وردية مفتوحة</p>
-              <p className="text-xs text-muted-foreground">منذ {dateTime(shift.started_at)}{shift.cashier_name ? ` · ${shift.cashier_name}` : ""}</p>
+              <p className="flex items-center gap-2 font-bold text-success-ink"><Clock size={18} /> {t("وردية مفتوحة")}</p>
+              <p className="text-xs text-muted-foreground">{tf("منذ {when}", { when: dateTime(shift.started_at) })}{shift.cashier_name ? ` · ${shift.cashier_name}` : ""}</p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => printDocument(`/print/shift/${shift.id}`)}>
-                <Printer size={16} /> تقرير الوردية
-              </Button>
-              <Button variant="outline" onClick={() => setDelivering(true)} disabled={!summary.data || D(expected ?? 0).lte(0)}>
-                <Banknote size={16} /> توريد إلى خزنة
-              </Button>
-              <Button variant="outline" onClick={() => setHanding(true)} disabled={!summary.data}>
-                <ArrowLeftRight size={16} /> تسليم العهدة
-              </Button>
-              <Button variant="danger" onClick={() => setClosing(true)}>
-                <LockKeyhole size={16} /> إغلاق الوردية
-              </Button>
-            </div>
+            {can("pos") && (
+              <KitButton nativeButton={false} render={<TenantLink to="/pos" />} className="h-11 font-bold max-sm:w-full">
+                <ShoppingCart className="size-4" /> {t("ابدأ البيع")}
+              </KitButton>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <Button variant="outline" className="max-sm:h-11" onClick={() => printDocument(`/print/shift/${shift.id}`)}>
+              <Printer size={16} /> {t("تقرير الوردية")}
+            </Button>
+            <Button variant="outline" className="max-sm:h-11" onClick={() => setDelivering(true)} disabled={!summary.data || D(expected ?? 0).lte(0)}>
+              <Banknote size={16} /> {t("توريد إلى خزنة")}
+            </Button>
+            <Button variant="outline" className="max-sm:h-11" onClick={() => setHanding(true)} disabled={!summary.data}>
+              <ArrowLeftRight size={16} /> {t("تسليم العهدة")}
+            </Button>
+            <Button variant="outline" className="border-destructive/40 text-destructive-ink max-sm:h-11" onClick={() => setClosing(true)}>
+              <LockKeyhole size={16} /> {t("إغلاق الوردية")}
+            </Button>
           </div>
 
           {summary.isLoading ? (
@@ -212,101 +214,105 @@ export default function ShiftsPage() {
           ) : summary.data && <SummaryView s={summary.data} />}
 
           <div className="rounded-xl border border-line p-3">
-            <p className="mb-2 text-sm font-bold">حركة درج جديدة</p>
+            <p className="mb-2 text-sm font-bold">{t("حركة درج جديدة")}</p>
             <form
               onSubmit={(e) => { e.preventDefault(); if (!addTx.isPending && txReady) addTx.mutate(); }}
-              className="flex flex-wrap items-end gap-2"
+              className="grid grid-cols-2 items-end gap-3 max-sm:[&_input]:h-11 max-sm:[&_select]:h-11 lg:flex"
             >
               <div>
-                <label htmlFor="tx-type" className="mb-1 block text-xs text-muted-foreground">النوع</label>
-                <Select id="tx-type" value={tx.type} onChange={(e) => setTx({ ...tx, type: e.target.value })} className="w-auto">
-                  {MANUAL_TYPES.map((t) => <option key={t} value={t}>{TX_LABEL[t]}</option>)}
+                <label htmlFor="tx-type" className="mb-1 block text-xs text-muted-foreground">{t("النوع")}</label>
+                <Select id="tx-type" value={tx.type} onChange={(e) => setTx({ ...tx, type: e.target.value })}>
+                  {MANUAL_TYPES.map((type) => <option key={type} value={type}>{t(TX_LABEL[type])}</option>)}
                 </Select>
               </div>
               <div>
-                <label htmlFor="tx-amount" className="mb-1 block text-xs text-muted-foreground">المبلغ</label>
-                <Input id="tx-amount" className="num w-32 font-bold" inputMode="decimal" value={tx.amount}
+                <label htmlFor="tx-amount" className="mb-1 block text-xs text-muted-foreground">{t("المبلغ")}</label>
+                <Input id="tx-amount" className="num font-bold lg:w-32" inputMode="decimal" value={tx.amount}
                        onChange={(e) => setTx({ ...tx, amount: e.target.value })} />
               </div>
               <div>
-                <label htmlFor="tx-method" className="mb-1 block text-xs text-muted-foreground">من</label>
-                <Select id="tx-method" value={tx.method} onChange={(e) => setTx({ ...tx, method: e.target.value })} className="w-auto">
-                  <option value="cash">الدرج (نقدي)</option>
-                  <option value="wallet">محفظة</option>
+                <label htmlFor="tx-method" className="mb-1 block text-xs text-muted-foreground">{t("من")}</label>
+                <Select id="tx-method" value={tx.method} onChange={(e) => setTx({ ...tx, method: e.target.value })}>
+                  <option value="cash">{t("الدرج (نقدي)")}</option>
+                  <option value="wallet">{t("محفظة")}</option>
                 </Select>
               </div>
               {tx.method === "wallet" && (
                 <div>
-                  <label htmlFor="tx-wallet" className="mb-1 block text-xs text-muted-foreground">المحفظة</label>
-                  <Select id="tx-wallet" value={tx.wallet_id} onChange={(e) => setTx({ ...tx, wallet_id: e.target.value })} className="w-auto">
-                    <option value="">— اختر —</option>
+                  <label htmlFor="tx-wallet" className="mb-1 block text-xs text-muted-foreground">{t("المحفظة")}</label>
+                  <Select id="tx-wallet" value={tx.wallet_id} onChange={(e) => setTx({ ...tx, wallet_id: e.target.value })}>
+                    <option value="">{t("— اختر —")}</option>
                     {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </Select>
                 </div>
               )}
               {tx.type === "expense" && !categories.isError && (
                 <div>
-                  <label htmlFor="tx-cat" className="mb-1 block text-xs text-muted-foreground">بند المصروف</label>
+                  <label htmlFor="tx-cat" className="mb-1 block text-xs text-muted-foreground">{t("بند المصروف")}</label>
                   <Select id="tx-cat" value={tx.category_id} onChange={(e) => setTx({ ...tx, category_id: e.target.value })}
-                          className="w-auto" disabled={categories.isLoading}>
-                    <option value="">بدون بند</option>
+                          disabled={categories.isLoading}>
+                    <option value="">{t("بدون بند")}</option>
                     {expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </Select>
                 </div>
               )}
-              <div className="min-w-48 flex-1">
-                <label htmlFor="tx-note" className="mb-1 block text-xs text-muted-foreground">البيان</label>
+              <div className="col-span-2 lg:flex-1">
+                <label htmlFor="tx-note" className="mb-1 block text-xs text-muted-foreground">{t("البيان")}</label>
                 <Input id="tx-note" maxLength={1000} value={tx.note} onChange={(e) => setTx({ ...tx, note: e.target.value })} />
               </div>
-              <Button type="submit" variant="outline" disabled={addTx.isPending || !txReady}>
-                {addTx.isPending ? <Spinner /> : "إضافة"}
+              <Button type="submit" variant="outline" className="col-span-2 max-sm:h-11" disabled={addTx.isPending || !txReady}>
+                {addTx.isPending ? <Spinner /> : t("إضافة")}
               </Button>
             </form>
             {addTx.isError && <p className="mt-2 text-sm text-destructive-ink">{(addTx.error as Error).message}</p>}
           </div>
 
           <div>
-            <p className="mb-2 text-sm font-bold">حركات الدرج</p>
+            <p className="mb-2 text-sm font-bold">{t("حركات الدرج")}</p>
             {txs.isLoading ? (
               <Skeleton className="h-20 w-full" />
             ) : txs.isError ? (
               <ErrorBox message={(txs.error as Error).message} onRetry={() => txs.refetch()} />
             ) : !txs.data?.length ? (
-              <Empty text="لا توجد حركات بعد" hint="تظهر هنا المبيعات النقدية والمرتجعات والإيداعات والمصروفات والسحوبات." />
+              <Empty text={t("لا توجد حركات بعد")} hint={t("تظهر هنا المبيعات النقدية والمرتجعات والإيداعات والمصروفات والسحوبات.")} />
             ) : (
               <div className="overflow-x-auto rounded-xl border border-line">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-line bg-muted/40 text-xs text-muted-foreground">
-                      <th className="p-2 text-start">الوقت</th>
-                      <th className="p-2 text-start">الحركة</th>
-                      <th className="p-2 text-start">البيان</th>
-                      <th className="p-2 text-end">المبلغ</th>
+                      <th className="hidden p-2 text-start sm:table-cell">{t("الوقت")}</th>
+                      <th className="p-2 text-start">{t("نوع الحركة")}</th>
+                      <th className="hidden p-2 text-start sm:table-cell">{t("البيان")}</th>
+                      <th className="p-2 text-end">{t("المبلغ")}</th>
                       <th className="p-2" />
                     </tr>
                   </thead>
                   <tbody>
-                    {txs.data.map((t) => {
-                      const cancelled = !!t.cancelled_at;
+                    {txs.data.map((row) => {
+                      const cancelled = !!row.cancelled_at;
                       return (
-                        <tr key={t.id} className={`border-b border-line/60 last:border-0 ${cancelled ? "opacity-60" : ""}`}>
-                          <td className="num p-2 text-xs text-muted-foreground">{dateTime(t.created_at)}</td>
+                        <tr key={row.id} className={`border-b border-line/60 last:border-0 ${cancelled ? "opacity-60" : ""}`}>
+                          <td className="num hidden p-2 text-xs text-muted-foreground sm:table-cell">{dateTime(row.created_at)}</td>
                           <td className="p-2">
                             <span className="flex flex-wrap items-center gap-1">
-                              <Badge tone={txIn(t.type) ? "success" : t.type === "expense" ? "danger" : "warning"}>{TX_LABEL[t.type] ?? t.type}</Badge>
-                              {t.payment_method === "wallet" && <Badge tone="muted">محفظة</Badge>}
-                              {cancelled && <Badge tone="muted">ملغاة</Badge>}
+                              <Badge tone={txIn(row.type) ? "success" : "warning"}>{t(TX_LABEL[row.type] ?? row.type)}</Badge>
+                              {row.payment_method === "wallet" && <Badge tone="muted">{t("محفظة")}</Badge>}
+                              {cancelled && <Badge tone="muted">{t("ملغاة")}</Badge>}
+                            </span>
+                            <span className="mt-1 block text-xs text-muted-foreground sm:hidden">
+                              {[catName(row.category_id), row.note].filter(Boolean).join(" · ")}
+                              <span className="block"><span className="num">{dateTime(row.created_at)}</span></span>
                             </span>
                           </td>
-                          <td className="p-2 text-xs text-muted-foreground">
-                            {[catName(t.category_id), t.note].filter(Boolean).join(" · ") || "—"}
+                          <td className="hidden p-2 text-xs text-muted-foreground sm:table-cell">
+                            {[catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—"}
                           </td>
-                          <td className={`num p-2 text-end font-bold ${cancelled ? "line-through" : ""}`}>
-                            {txIn(t.type) ? "+" : "−"} {money(t.amount)}
+                          <td className={`num whitespace-nowrap p-2 text-end font-bold ${cancelled ? "line-through" : ""}`}>
+                            {txIn(row.type) ? "+" : "−"} {money(row.amount)}
                           </td>
                           <td className="p-2 text-end">
-                            {canCancelTx(t, shift.status === "open", approver) && (
-                              <Button variant="ghost" size="sm" aria-label={`إلغاء الحركة ${money(t.amount)}`} onClick={() => setCancelling(t)}>
+                            {canCancelTx(row, shift.status === "open", approver) && (
+                              <Button variant="ghost" size="sm" className="max-sm:size-11" aria-label={`${t("إلغاء الحركة")} ${money(row.amount)}`} onClick={() => setCancelling(row)}>
                                 <Undo2 className="size-4 text-destructive" />
                               </Button>
                             )}
@@ -322,27 +328,29 @@ export default function ShiftsPage() {
         </Card>
       )}
 
-      <Card>
-        <h2 className="mb-3 font-bold">سجل الورديات</h2>
+      <Card className="p-4 sm:p-5">
+        <h2 className="mb-3 font-bold">{t("سجل الورديات")}</h2>
         {history.isLoading ? (
-          <div className="grid place-items-center p-6"><Spinner /></div>
+          <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
+            {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}
+          </div>
         ) : history.isError ? (
           <ErrorBox message={(history.error as Error).message} onRetry={() => history.refetch()} />
         ) : !history.data?.length ? (
-          <Empty text={historyPage ? "لا توجد ورديات أخرى" : "لا توجد ورديات بعد في هذا الفرع"} />
+          <Empty text={historyPage ? t("لا توجد ورديات أخرى") : t("لا توجد ورديات بعد في هذا الفرع")} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-xs text-muted-foreground">
-                  <th className="p-2 text-start">الكاشير</th>
-                  <th className="p-2 text-start">الافتتاح</th>
-                  <th className="p-2 text-start">الإغلاق</th>
-                  <th className="p-2 text-end">العهدة</th>
-                  <th className="p-2 text-end">المتوقع</th>
-                  <th className="p-2 text-end">المعدود</th>
-                  <th className="p-2 text-end">الفرق</th>
-                  <th className="p-2 text-start">الحالة</th>
+                  <th className="p-2 text-start">{t("الكاشير")}</th>
+                  <th className="hidden p-2 text-start md:table-cell">{t("الافتتاح")}</th>
+                  <th className="hidden p-2 text-start md:table-cell">{t("الإغلاق")}</th>
+                  <th className="hidden p-2 text-end md:table-cell">{t("العهدة")}</th>
+                  <th className="hidden p-2 text-end md:table-cell">{t("المتوقع")}</th>
+                  <th className="hidden p-2 text-end md:table-cell">{t("المعدود")}</th>
+                  <th className="p-2 text-end">{t("الفرق")}</th>
+                  <th className="p-2 text-start">{t("الحالة")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -353,17 +361,22 @@ export default function ShiftsPage() {
                   return (
                     <tr key={s.id} className={`border-b border-line/60 last:border-0 ${open ? "cursor-pointer hover:bg-muted/40" : ""}`}
                         onClick={() => open && setViewing(s)}>
-                      <td className="p-2">{s.cashier_name ?? "—"}</td>
-                      <td className="num p-2 text-xs text-muted-foreground">{dateTime(s.started_at)}</td>
-                      <td className="num p-2 text-xs text-muted-foreground">{s.closed_at ? dateTime(s.closed_at) : "—"}</td>
-                      <td className="num p-2 text-end">{money(s.initial_amount)}</td>
-                      <td className="num p-2 text-end">{s.expected_balance != null ? money(s.expected_balance) : "—"}</td>
-                      <td className="num p-2 text-end">{s.closing_balance != null ? money(s.closing_balance) : "—"}</td>
+                      <td className="p-2">
+                        {open
+                          ? <button type="button" className="min-h-9 text-start font-medium hover:underline">{s.cashier_name ?? "—"}</button>
+                          : s.cashier_name ?? "—"}
+                        <span className="block text-xs text-muted-foreground md:hidden"><span className="num">{dateTime(s.started_at)}</span></span>
+                      </td>
+                      <td className="num hidden p-2 text-xs text-muted-foreground md:table-cell">{dateTime(s.started_at)}</td>
+                      <td className="num hidden p-2 text-xs text-muted-foreground md:table-cell">{s.closed_at ? dateTime(s.closed_at) : "—"}</td>
+                      <td className="num hidden p-2 text-end md:table-cell">{money(s.initial_amount)}</td>
+                      <td className="num hidden p-2 text-end md:table-cell">{s.expected_balance != null ? money(s.expected_balance) : "—"}</td>
+                      <td className="num hidden p-2 text-end md:table-cell">{s.closing_balance != null ? money(s.closing_balance) : "—"}</td>
                       <td className={`num p-2 text-end ${diff && diff < 0 ? "text-destructive-ink" : diff ? "text-warning-ink" : ""}`}>
-                        {diff == null ? "—" : diff === 0 ? "مطابق" : `${diff < 0 ? "عجز" : "زيادة"} ${money(Math.abs(diff))}`}
+                        {diff == null ? "—" : diff === 0 ? t("مطابق") : `${diff < 0 ? t("عجز") : t("زيادة")} ${money(Math.abs(diff))}`}
                       </td>
                       <td className="p-2">
-                        <Badge tone={s.status === "open" ? "success" : "muted"}>{s.status === "open" ? "مفتوحة" : "مغلقة"}</Badge>
+                        <Badge tone={s.status === "open" ? "success" : "muted"}>{s.status === "open" ? t("مفتوحة") : t("مغلقة")}</Badge>
                       </td>
                     </tr>
                   );
@@ -374,9 +387,9 @@ export default function ShiftsPage() {
         )}
         {(historyPage > 0 || (history.data?.length ?? 0) === HISTORY_PAGE) && (
           <div className="mt-3 flex items-center justify-center gap-3 text-sm">
-            <Button variant="outline" disabled={historyPage === 0} onClick={() => setHistoryPage((p) => p - 1)}>الأحدث</Button>
-            <span className="num text-muted-foreground">صفحة {historyPage + 1}</span>
-            <Button variant="outline" disabled={(history.data?.length ?? 0) < HISTORY_PAGE} onClick={() => setHistoryPage((p) => p + 1)}>الأقدم</Button>
+            <Button variant="outline" disabled={historyPage === 0} onClick={() => setHistoryPage((p) => p - 1)}>{t("الأحدث")}</Button>
+            <span className="num text-muted-foreground">{tf("صفحة {n}", { n: historyPage + 1 })}</span>
+            <Button variant="outline" disabled={(history.data?.length ?? 0) < HISTORY_PAGE} onClick={() => setHistoryPage((p) => p + 1)}>{t("الأقدم")}</Button>
           </div>
         )}
       </Card>
@@ -385,9 +398,9 @@ export default function ShiftsPage() {
         open={!!cancelling}
         onClose={() => setCancelling(null)}
         onConfirm={() => cancelling && !cancelTx.isPending && cancelTx.mutate(cancelling.id)}
-        title={`إلغاء حركة ${cancelling ? TX_LABEL[cancelling.type] ?? "" : ""} ${cancelling ? moneyEGP(cancelling.amount) : ""}`}
-        message="تبقى الحركة في السجل مُعلَّمة ملغاة ولا تدخل في رصيد الدرج؛ تُعكس حركة المحفظة إن وُجدت، ويعود دين العميل إن كانت تحصيلاً."
-        confirmLabel="إلغاء الحركة"
+        title={cancelling ? tf("إلغاء حركة {type} {amount}", { type: t(TX_LABEL[cancelling.type] ?? ""), amount: moneyEGP(cancelling.amount) }) : ""}
+        message={t("تبقى الحركة في السجل مُعلَّمة ملغاة ولا تدخل في رصيد الدرج؛ تُعكس حركة المحفظة إن وُجدت، ويعود دين العميل إن كانت تحصيلاً.")}
+        confirmLabel={t("إلغاء الحركة")}
       />
       <CloseShiftModal shift={closing ? shift : null} summary={summary.data} onClose={() => setClosing(false)} />
       <RevenueDeliveryModal shift={delivering ? shift : null} expected={expected} onClose={() => setDelivering(false)} />
