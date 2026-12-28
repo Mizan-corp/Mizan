@@ -5,7 +5,7 @@ import uuid
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.messaging.models import MessageConsent
@@ -31,9 +31,10 @@ class ConsentOut(BaseModel):
 
 
 def key(phone: str | None, country: str | None) -> str | None:
-    """The one way a number is written here, however it was typed: "+201012345678"."""
+    """The one way a number is written here, however it was typed: "+201012345678". None for one WhatsApp can't open: a
+    landline as it is dialled at home (no country code starts with its 0), or too few digits."""
     digits = wa_digits(phone, country)
-    return f"+{digits}" if digits and 8 <= len(digits) <= 15 else None
+    return f"+{digits}" if digits and not digits.startswith("0") and 8 <= len(digits) <= 15 else None
 
 
 async def record(db: AsyncSession, phone: str | None, agreed: bool, *, source: str, on: tuple[str, uuid.UUID],
@@ -48,6 +49,18 @@ async def record(db: AsyncSession, phone: str | None, agreed: bool, *, source: s
                           user_name=getattr(user, "full_name", None)))
     await db.flush()
     return True
+
+
+async def renumber(db: AsyncSession, on: tuple[str, uuid.UUID], old: str | None, new: str | None) -> None:
+    """The number on a record was written wrong: the answer its customer gave there goes to the right one, and the
+    stranger whose number that was isn't taken to have agreed. In the caller's transaction."""
+    country = await countries.workspace_country(db)
+    was, now = key(old, country), key(new, country)
+    if was is None or was == now:
+        return
+    given = (MessageConsent.tenant_id == bound_tenant_id(), MessageConsent.record == on[0], MessageConsent.record_id == on[1],
+             MessageConsent.phone == was)
+    await db.execute(update(MessageConsent).where(*given).values(phone=now) if now else delete(MessageConsent).where(*given))
 
 
 async def of(db: AsyncSession, phones: list[str | None]) -> dict[str, dict]:

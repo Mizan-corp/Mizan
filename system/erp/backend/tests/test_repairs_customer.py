@@ -140,7 +140,7 @@ async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: 
         await c.post(f"{path}/stage", json={"stage": "delivered"}, headers=h["desk"])
         assert (await said())["suggested"] == "repair.delivered"
 
-        latin = await _book(c, h["desk"], customer_name="Sara Ali", customer_phone="123")
+        latin = await _book(c, h["desk"], customer_name="Sara Ali", customer_phone="0227351234")
         out = (await c.get(f"/repairs/tickets/{latin['id']}/messages", headers=h["desk"])).json()
         assert (out["whatsapp"], out["lang"]) == (None, "en")
 

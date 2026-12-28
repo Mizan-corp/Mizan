@@ -9,7 +9,7 @@ import { writeWhen, type Stage } from "@app/framework/stages";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { PriceAnswer, RepairsClient, Ticket, TicketPrice } from "../api";
-import { isClosed, PRICE_STATE, priceText, type Step, typedAmount } from "../ticketView";
+import { isClosed, PRICE_STATE, priceText, type Step, typedAmount, TOUCH } from "../ticketView";
 
 const VIA: Record<NonNullable<TicketPrice["answered_via"]>, string> = {
   counter: "في المحل",
@@ -50,13 +50,13 @@ export default function TicketPriceCard({ ticket, prices, stages, next, api, onC
       {open && (
         <div className="flex flex-wrap gap-2">
           {price && can("repairs:manage") && price.state !== "approved" && (
-            <Button type="button" size="sm" variant={next === "answer" ? "default" : "outline"} onClick={() => setAnswer("approved")}>{t("العميل وافق")}</Button>
+            <Button type="button" className={TOUCH} variant={next === "answer" ? "default" : "outline"} onClick={() => setAnswer("approved")}>{t("العميل وافق")}</Button>
           )}
           {price && can("repairs:manage") && price.state !== "declined" && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setAnswer("declined")}>{t("العميل رفض")}</Button>
+            <Button type="button" className={TOUCH} variant="outline" onClick={() => setAnswer("declined")}>{t("العميل رفض")}</Button>
           )}
           {can("repairs:price") && (
-            <Button type="button" size="sm" variant={next === "price" ? "default" : "outline"} onClick={() => setPricing(true)}>
+            <Button type="button" className={TOUCH} variant={next === "price" ? "default" : "outline"} onClick={() => setPricing(true)}>
               {t(price ? "غيّر السعر" : "حدد السعر")}
             </Button>
           )}
@@ -129,7 +129,7 @@ function PriceForm({ ticket, api, onClose, onChanged }: { ticket: Ticket; api: R
       </DialogHeader>
       <label className="flex flex-col gap-1.5 text-sm" htmlFor="repair-price">
         <span>{t("المبلغ")}</span>
-        <Input id="repair-price" inputMode="decimal" autoComplete="off" dir="ltr" value={typed} onChange={(e) => setTyped(e.target.value)}
+        <Input id="repair-price" className="pointer-coarse:h-11" inputMode="decimal" autoComplete="off" dir="ltr" value={typed} onChange={(e) => setTyped(e.target.value)}
           aria-invalid={typed.trim() !== "" && !amount} />
       </label>
       <label className="flex flex-col gap-1.5 text-sm" htmlFor="repair-price-note">

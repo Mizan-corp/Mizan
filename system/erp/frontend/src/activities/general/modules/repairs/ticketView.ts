@@ -30,6 +30,9 @@ export const STEP_CHIPS: Record<string, string> = {
   cancelled: "ملغي",
 };
 
+/** Every button of these screens: 44 px where it is touched. */
+export const TOUCH = "max-md:h-11 max-md:px-4 pointer-coarse:h-11 pointer-coarse:px-4";
+
 type BadgeTone = "secondary" | "outline" | "warning" | "info" | "success" | "destructive";
 const STEP_BADGE: Record<string, BadgeTone> = {
   received: "secondary",
