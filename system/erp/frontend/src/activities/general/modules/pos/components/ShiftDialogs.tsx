@@ -145,7 +145,10 @@ function ManagerFields({ people, managerId, setManagerId, password, setPassword,
 
 // ── Close ─────────────────────────────────────────────────────────────────────────────────────
 
-export function CloseShiftModal({ shift, summary, onClose }: { shift: Shift | null; summary: ShiftSummary | undefined; onClose: () => void }) {
+/** `managerId`: the manager who closes a colleague's shift; approving it with their password isn't a choice then. */
+export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: {
+  shift: Shift | null; summary: ShiftSummary | undefined; managerId?: string; onClose: () => void;
+}) {
   const qc = useQueryClient();
   const { t, tf } = useErpText();
   const { toast } = useToast();
@@ -158,8 +161,8 @@ export function CloseShiftModal({ shift, summary, onClose }: { shift: Shift | nu
   const people = usePeople(shift && withManager ? shift.id : null);
 
   useEffect(() => {
-    setCounted(""); setKeep(""); setNotes(""); setWithManager(false); setManagerId(""); setPassword("");
-  }, [shift?.id]);
+    setCounted(""); setKeep(""); setNotes(""); setWithManager(!!closer); setManagerId(closer ?? ""); setPassword("");
+  }, [shift?.id, closer]);
 
   const diff = summary ? closeDifference(counted, summary.expected_balance) : null;
   const keepIssue = nextDayIssue(counted, keep);
@@ -182,7 +185,7 @@ export function CloseShiftModal({ shift, summary, onClose }: { shift: Shift | nu
     || (withManager && (!managerId || !password));
 
   return (
-    <Modal open={!!shift} onClose={onClose} title={t("إغلاق الوردية")} wide>
+    <Modal open={!!shift} onClose={onClose} title={closer ? tf("إغلاق وردية {name}", { name: shift?.cashier_name ?? "—" }) : t("إغلاق الوردية")} wide>
       <form className="flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (!blocked) close.mutate(); }}>
         <UnsentNotice warehouseId={shift?.warehouse_id} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">{t("جارٍ حساب ملخص الوردية…")}</p>}
@@ -206,10 +209,12 @@ export function CloseShiftModal({ shift, summary, onClose }: { shift: Shift | nu
           <label htmlFor="close-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("ملاحظات")}</label>
           <Input id="close-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={withManager} onChange={(e) => setWithManager(e.target.checked)} />
-          {t("الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة مروره")}
-        </label>
+        {closer ? <p className="text-sm">{t("تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة مرورك.")}</p> : (
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={withManager} onChange={(e) => setWithManager(e.target.checked)} />
+            {t("الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة مروره")}
+          </label>
+        )}
         {withManager && (
           <>
             <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="close" />
@@ -369,7 +374,7 @@ export function HandoverModal({ shift, expected, onClose }: { shift: Shift | nul
 
 // ── A past shift ──────────────────────────────────────────────────────────────────────────────
 
-export function ShiftSummaryModal({ shift, onClose }: { shift: Shift | null; onClose: () => void }) {
+export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shift | null; onCloseShift?: () => void; onClose: () => void }) {
   const { t, tf } = useErpText();
   const summary = useQuery({
     queryKey: ["shift-summary", shift?.id],
@@ -402,6 +407,7 @@ export function ShiftSummaryModal({ shift, onClose }: { shift: Shift | null; onC
                   )}
                 </p>
               )}
+              {onCloseShift && <Button variant="outline" className="h-11 self-start" onClick={onCloseShift}>{t("عدّ الدرج وإغلاق الوردية")}</Button>}
             </>
           )}
         </div>

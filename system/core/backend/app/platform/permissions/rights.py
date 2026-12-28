@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.auth.sessions import sessions_end_now
 from app.platform.permissions import access
 from app.platform.permissions.roles import FULL_ACCESS_ROLES, standard_permissions
 
@@ -122,9 +123,16 @@ async def role_changed(db: AsyncSession, role: dict, before: list[str]) -> None:
 
 
 async def stop(db: AsyncSession, by, target) -> None:
-    """`target` can't sign in any more."""
+    """`target` can't sign in any more, and is signed out everywhere: a session from before stays ended
+    when they are let back in."""
     held = await may_change(db, by, target)
-    target.is_active = False
+    target.is_active, target.tokens_valid_after = False, sessions_end_now()
     await db.flush()
     if _ADMIN <= held:
         await keep_an_admin(db, target.tenant_id)
+
+
+async def let_back_in(db: AsyncSession, by, target) -> None:
+    """`target` can sign in again, with the access they had."""
+    await may_change(db, by, target)
+    target.is_active = True

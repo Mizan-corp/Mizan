@@ -85,4 +85,29 @@ describe("the shifts screen", () => {
     await screen.findByLabelText("Cash counted in the drawer *");
     expect(document.body.textContent).not.toMatch(/[\u0600-\u06ff]/);
   });
+
+  it("lets a manager close a colleague's shift, always with their own password", async () => {
+    const theirs = { ...SHIFT, id: "s2", cashier_id: "u2", cashier_name: "Mona Ali" };
+    const me = { id: "u1", full_name: "Hana Aly" };
+    api.get.mockImplementation(async (path: string) => path === "/stock/warehouses" ? branches : path === "/shifts/current" ? null
+      : path.endsWith("/summary") ? SUMMARY : path.endsWith("/people") ? { approvers: [me], receivers: [] } : path === "/shifts" ? [theirs] : []);
+    api.post.mockResolvedValue({ variance: 0 });
+    await mount("ar");
+    expect((await screen.findByText("Mona Ali")).closest("button")).toBeNull(); // not for a cashier
+    cleanup();
+    auth.perms = ["shifts", "supervise"];
+    await mount("ar");
+    fireEvent.click(await screen.findByRole("button", { name: "Mona Ali" }));
+    fireEvent.click(await screen.findByRole("button", { name: "عدّ الدرج وإغلاق الوردية" }));
+    await screen.findByRole("dialog", { name: "إغلاق وردية Mona Ali" });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.change(screen.getByLabelText("النقدية المعدودة في الدرج *"), { target: { value: "200" } });
+    const close = () => screen.getByRole("button", { name: "إغلاق الوردية" }) as HTMLButtonElement;
+    expect(close().disabled).toBe(true);
+    await waitFor(() => expect((document.getElementById("close-mgr") as HTMLSelectElement | null)?.value).toBe("u1"));
+    fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "secret" } });
+    fireEvent.click(close());
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/s2/close-with-manager",
+      { closing_balance: "200", next_day_drawer: null, notes: null, manager_id: "u1", manager_password: "secret" }));
+  });
 });
