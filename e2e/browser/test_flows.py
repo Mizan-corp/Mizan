@@ -6,7 +6,9 @@ import re
 import uuid
 
 import httpx
-from conftest import ADMIN, API, OWNER, WEBSITE, erp_login, owner_sign_in, retry_after, totp_code, workspace_url
+from conftest import (
+    ADMIN, API, OWNER, WEBSITE, admin_sign_in, erp_login, erp_sign_in, owner_sign_in, submit_sign_in, totp_code,
+)
 from playwright.sync_api import Page, expect
 
 
@@ -101,13 +103,6 @@ def test_the_website_follows_the_owners_session_and_sign_out_clears_both(page: P
     expect(page.get_by_text("العودة إلى لوحتك")).to_have_count(0)
 
 
-def admin_sign_in(page: Page, admin: dict) -> None:
-    page.goto(f"{ADMIN}/")
-    page.get_by_label("Username").fill(admin["login"])
-    page.get_by_label("Password").fill(admin["password"])
-    page.get_by_role("button", name="Sign in", exact=True).click()
-
-
 def test_an_admin_turns_two_step_sign_in_on_and_off(page: Page, new_platform_admin):
     """Off by default: the password signs in. On: it takes a code from the app too, until turned off."""
     account = f"{ADMIN}/account"
@@ -135,8 +130,12 @@ def test_an_admin_turns_two_step_sign_in_on_and_off(page: Page, new_platform_adm
     sign_out()
     admin_sign_in(page, new_platform_admin)
     expect(page.get_by_text("Enter your code")).to_be_visible()
-    page.get_by_label("Code").fill(totp_code(secret, ahead=1))  # no code works twice
-    page.get_by_role("button", name="Sign in", exact=True).click()
+
+    def send_code() -> None:
+        page.get_by_label("Code").fill(totp_code(secret, ahead=1))  # no code works twice
+        page.get_by_role("button", name="Sign in", exact=True).click()
+
+    submit_sign_in(page, send_code)
     expect(page.get_by_text("Overview").first).to_be_visible(timeout=30_000)
 
     page.goto(account)
@@ -170,16 +169,7 @@ def test_a_suspended_workspace_cannot_sign_in_until_reactivated(page: Page, work
 
     # The workspace's own sign-in page refuses too (refused, not rate-limited: see erp_login).
     staff = page.context.new_page()
-    staff.goto(workspace_url(workspace["slug"], "/login"))
-    staff.locator("input").nth(0).fill(workspace["login"])
-    staff.locator("input[type=password]").fill(workspace["password"])
-    for _ in range(3):
-        with staff.expect_response(lambda r: r.url.endswith("/auth/login")) as answer:
-            staff.locator("button[type=submit]").click()
-        if answer.value.status != 429:
-            break
-        staff.wait_for_timeout(retry_after(answer.value) * 1000)
-    assert answer.value.status in (401, 403)
+    assert erp_sign_in(staff, workspace).status in (401, 403)
     staff.wait_for_timeout(1000)
     assert "/login" in staff.url
     staff.close()
