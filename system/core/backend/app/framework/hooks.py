@@ -32,12 +32,11 @@ async def workspace_activity(db: AsyncSession) -> str | None:
 
 
 def _hooks_module(module_id: str, variant_id: str):
+    from app.framework.loader import code_in
+
     data = variants.all_variants().get(module_id, {}).get(variant_id)
-    if not data or not data.get("_dir") or not (Path(data["_dir"]) / "hooks.py").is_file():  # packages have no code
-        return None
-    app_root = Path(__file__).resolve().parents[1]
-    dotted = ".".join(("app", *(Path(data["_dir"]).relative_to(app_root).parts), "hooks"))
-    return importlib.import_module(dotted)
+    dotted = code_in(Path(data["_dir"]), "hooks") if data and data.get("_dir") else None  # packages have no code
+    return importlib.import_module(dotted) if dotted else None
 
 
 async def emit(point: str, db: AsyncSession, activity_id: str | None = None, **ctx: Any) -> list:

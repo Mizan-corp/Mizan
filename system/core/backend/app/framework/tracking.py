@@ -19,7 +19,6 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 from types import ModuleType
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,11 +53,10 @@ def digits(value: str) -> str:
 @lru_cache(maxsize=1)
 def _sources() -> tuple[tuple[str, ModuleType], ...]:
     """(module id, its tracking.py), for every module that has one."""
-    from app.framework.loader import module_dirs
+    from app.framework.loader import code_in, module_dirs
 
-    app_root = Path(__file__).resolve().parents[1]
-    return tuple((module_id, importlib.import_module(".".join(("app", *path.relative_to(app_root).parts, "tracking"))))
-                 for module_id, path in sorted(module_dirs().items()) if (path / "tracking.py").is_file())
+    return tuple((module_id, importlib.import_module(dotted))
+                 for module_id, path in sorted(module_dirs().items()) if (dotted := code_in(path, "tracking")))
 
 
 def _trackers() -> list[tuple[str, Tracker]]:

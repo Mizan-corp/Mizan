@@ -7,6 +7,7 @@ API routers.
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
 import logging
 import math
@@ -152,6 +153,25 @@ def manifest_files() -> list[Path]:
     return files + manifests_in(INTEGRATIONS_DIR)
 
 
+def code_in(folder: Path, name: str) -> str | None:
+    """The dotted name to import for `name`.py in a folder under app/, or None when it has none.
+
+    Python's import system is asked, never the disk: the on-site server ships compiled modules and no .py
+    files (installer/server/mizan-server.spec), so looking for one there finds nothing. A folder outside
+    app/ is a developer's package: declarations, no code."""
+    if not folder.is_relative_to(APP_DIR):
+        return None
+    dotted = ".".join(("app", *folder.relative_to(APP_DIR).parts, name))
+    try:
+        spec = importlib.util.find_spec(dotted)
+    except ModuleNotFoundError as err:
+        if err.name and f"{dotted}.".startswith(f"{err.name}."):
+            return None  # one of the folders above it holds no code
+        raise
+    # A plain folder of that name is found too, as a namespace package: it has nothing to run.
+    return dotted if spec and (spec.origin or spec.submodule_search_locations is None) else None
+
+
 def module_dirs() -> dict[str, Path]:
     """Module id → its folder."""
     return {mid: Path(data["_dir"]) for mid, data in manifest_index().items()}
@@ -269,13 +289,12 @@ class ModuleRegistry:
             logger.info("Discovered module: %s v%s (path: %s)", manifest.id, manifest.version, entry)
 
             # The module's router.py, if it has one (activities/<activity>/modules/<module>/router.py).
-            pkg_prefix = "app." + ".".join(entry.relative_to(APP_DIR).parts)
-            if (entry / "router.py").exists():
+            if dotted := code_in(entry, "router"):
                 try:
-                    mod = importlib.import_module(f"{pkg_prefix}.router")
+                    mod = importlib.import_module(dotted)
                     if hasattr(mod, "router") and isinstance(mod.router, APIRouter):
                         self._routers[manifest.id] = mod.router
-                        logger.info("Mounted router for module: %s (%s.router)", manifest.id, pkg_prefix)
+                        logger.info("Mounted router for module: %s (%s)", manifest.id, dotted)
                 except Exception as err:
                     logger.error("Failed to load router for module %s: %s", manifest.id, err)
                     self.errors.append(f"{entry}: router failed to load: {err!r}")

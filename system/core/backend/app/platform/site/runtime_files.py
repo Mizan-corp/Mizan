@@ -87,8 +87,10 @@ def scripts(wanted=()) -> str:
 
 
 def _type_folders() -> list[Path]:
-    """Every section type's folder: the platform's and the modules' (`<folder>/site/sections/`)."""
-    return sorted({p.parent for p in APP_DIR.glob("**/site/sections/*/section.py")}, key=lambda p: p.name)
+    """Every section type's folder: the platform's and the modules' (`<folder>/site/sections/`). Told by its
+    variants' templates, which every type has: an on-site server holds no .py files (framework/loader.code_in)."""
+    return sorted({p.parent for p in APP_DIR.glob("**/site/sections/*/*.html") if not p.parent.name.startswith("_")},
+                  key=lambda p: p.name)
 
 
 @lru_cache(maxsize=1)

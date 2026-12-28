@@ -34,16 +34,16 @@ class Registry:
 
 def _folders() -> list[tuple[str | None, str, Path]]:
     """(module id or None, dotted package, folder) of every type folder, platform first."""
-    found = [(None, f"{__package__}.{d.name}", d) for d in sorted(SECTIONS_DIR.iterdir())
-             if d.is_dir() and (d / "section.py").exists()]
-    from app.framework.loader import APP_DIR, module_dirs
+    from app.framework.loader import APP_DIR, code_in, module_dirs
 
+    found = [(None, f"{__package__}.{d.name}", d) for d in sorted(SECTIONS_DIR.iterdir())
+             if d.is_dir() and code_in(d, "section")]
     for module_id, folder in sorted(module_dirs().items()):
         root = folder / "site" / "sections"
         if not root.is_dir():
             continue
         for d in sorted(root.iterdir()):
-            if d.is_dir() and (d / "section.py").exists():
+            if d.is_dir() and code_in(d, "section"):
                 found.append((module_id, "app." + ".".join(d.relative_to(APP_DIR).parts), d))
     return found
 

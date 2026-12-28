@@ -98,9 +98,15 @@ librsvg2-dev libayatana-appindicator3-dev`).
 ```bash
 python installer/build.py                    # everything for this OS → installer/build/dist/
 python installer/build.py --only web,pgsql   # parts (then run mizan-server from source)
-python installer/ci_smoke.py                 # install + run + sign in, both modes
+python installer/ci_smoke.py                 # the build has all the checkout has; install + run + sign in, both modes
 python installer/stamp.py installer/build/dist/MizanSetup-1.0.0-windows.exe "Mizan - Al Amal.mzn" "MizanSetup - Al Amal.exe"
 ```
+
+The built server holds compiled modules and data files, **no `.py` files**: code that looks for one on the
+disk finds nothing there (1.0.2 shipped with no module routes that way). Ask `app.framework.loader.code_in`,
+which asks Python's import system. `mizan-server contents` prints what a build really has; `ci_smoke.py`
+compares it with the checkout, and `system/erp/backend/tests/test_compiled_build.py` runs the lookups with
+every `.py` file hidden. A server that finds no module routes refuses to start.
 
 PyInstaller doesn't cross-compile: Windows builds come from
 `.github/workflows/installers.yml` (run on `v*` tags, pull requests touching the
