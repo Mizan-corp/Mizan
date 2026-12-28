@@ -126,3 +126,36 @@ def test_a_page_reloaded_while_paying_loses_nothing(page: Page, shop, arrives: b
     page.wait_for_timeout(1500)
     expect(page.get_by_role("dialog")).to_have_count(0)
     assert shop["sold"]() == before + 1
+
+
+# The next sale's save runs out of the time the till gives it: while it is being committed, or before it is written.
+SLOW = """(committing) => {
+  const { transaction } = IDBDatabase.prototype, { put } = IDBObjectStore.prototype, later = window.setTimeout;
+  let timer, next = false;
+  IDBDatabase.prototype.transaction = function (store, mode, ...o) { next = store === 'sale_queue' && mode === 'readwrite'; return transaction.call(this, store, mode, ...o); };
+  window.setTimeout = (f, ...a) => { if (next) { next = false; timer = f; return 0; } return later(f, ...a); };
+  IDBObjectStore.prototype.put = function (...a) {
+    const r = put.apply(this, a), out = timer; timer = undefined;
+    if (out && !committing) out();
+    if (out && committing) r.addEventListener('success', () => { const c = new MessageChannel(); c.port1.onmessage = out; c.port2.postMessage(0); });
+    return r;
+  };
+}"""
+ON_DEVICE = """() => new Promise((done) => { const o = indexedDB.open('mizan'); o.onsuccess = () => {
+  const n = o.result.transaction('sale_queue').objectStore('sale_queue').count(); n.onsuccess = () => { o.result.close(); done(n.result); }; }; })"""
+
+
+@pytest.mark.parametrize("committing", [True, False], ids=["committing", "not-written"])
+def test_a_slow_device_says_rightly_whether_it_kept_the_sale(page: Page, shop, committing):
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    _open_till(page, shop)
+    page.evaluate(SLOW, committing)
+    page.context.set_offline(True)
+    _sell(page, shop["barcode"])
+    if committing:
+        expect(page.get_by_role("dialog", name=SAVED)).to_be_visible()
+    else:
+        expect(page.get_by_text("لا تسلّم البضاعة قبل عودة الاتصال").first).to_be_visible()
+    assert page.evaluate(ON_DEVICE) == committing
+    assert errors == []
