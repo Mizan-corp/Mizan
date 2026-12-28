@@ -264,7 +264,10 @@ function PlanTab({ d }: { d: Detail }) {
 
 function ModulesTab({ d }: { d: Detail }) {
   const catalog = useModules();
-  const save = useAction(actions.setModules, { success: () => "Modules saved" });
+  const onSite = d.workspace.deployment_mode !== "cloud_saas";
+  const save = useAction(actions.setModules, {
+    success: () => (onSite ? "Saved for a new install. An installed shop keeps its own modules" : "Modules saved"),
+  });
   const initial = d.workspace.active_modules;
   const [selected, setSelected] = useState<Set<string>>(new Set(initial));
   const [filter, setFilter] = useState("");
@@ -295,7 +298,9 @@ function ModulesTab({ d }: { d: Detail }) {
     <div className="grid gap-6">
       <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a module" className="max-w-sm" aria-label="Find a module" />
       <p className="-mt-2 text-sm text-ink-2">
-        <span className="font-semibold text-ink">{selected.size} on.</span> Turn industry modules on or off for this workspace. People in the workspace see the change the next time they open it.
+        <span className="font-semibold text-ink">{selected.size} on.</span> {onSite
+          ? "This workspace runs on the shop's own computer. These modules are used when it is first installed. After that the shop turns its own on and off, and a change here doesn't reach it."
+          : "Turn industry modules on or off for this workspace. People in the workspace see the change the next time they open it."}
         {core.length > 0 && (
           <>
             {" "}

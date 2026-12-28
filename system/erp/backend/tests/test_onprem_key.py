@@ -38,9 +38,9 @@ async def shop(tmp_path, monkeypatch):
 
     class Shop:
         @staticmethod
-        def key(plan="trial", sector="retail", modules=("core", "pos", "inventory", "sales", "finance", "hr")):
+        def key(plan="trial", sector="retail", modules=("core", "pos", "inventory", "sales", "finance", "hr"), days=30):
             return keys.sign({"v": 1, "lid": str(uuid.uuid4()), "mode": "desktop", "plan": plan, "limits": get_plan_limits(plan),
-                              "valid_until": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+                              "valid_until": (datetime.now(UTC) + timedelta(days=days)).isoformat(),
                               "workspace": {"id": str(tid), "name": "محل", "slug": f"key-{tid.hex[:8]}", "sector": sector,
                                             "modules": list(modules), "palette": {"name": "mizan"}}})
 
@@ -53,6 +53,15 @@ async def shop(tmp_path, monkeypatch):
                                          admin_name="Owner", demo=False)
 
         workspace = staticmethod(row)
+
+        @staticmethod
+        async def served():
+            from app.framework.activation import get_active_modules
+            from app.platform.tenancy.context import bind_tenant
+
+            async with AsyncSessionLocal() as db:
+                await bind_tenant(db, tid)
+                return await get_active_modules(db)
 
     async with AsyncSessionLocal() as db:
         await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
@@ -77,6 +86,9 @@ async def test_an_update_keeps_the_modules_and_colours_the_shop_chose(shop):
     async with shop.workspace() as t:
         assert "accounting" in t.active_modules and "hr" not in t.active_modules
         assert (t.palette, t.plan) == ({"name": "ocean"}, "starter")
+    # What the app and the till ask for (`GET /modules`), and what routes and events go by.
+    served = await shop.served()
+    assert "accounting" in served and "hr" not in served
 
 
 async def test_a_changed_activity_still_reaches_the_shop_through_its_key(shop):
@@ -96,6 +108,22 @@ async def test_a_bigger_plan_raises_the_limits_without_an_update(shop):
     async with shop.workspace() as t:
         assert t.plan == "pro" and t.limits["max_users"] == get_plan_limits("pro")["max_users"]
         assert "hr" in t.active_modules
+
+
+async def test_a_smaller_plan_or_an_ended_licence_hides_no_module(shop):
+    """No plan holds a module, so none is taken away: a smaller plan lowers the limits, and an ended licence makes
+    the whole shop read-only, which the app says (READ_ONLY_DETAIL and the licence banner)."""
+    from app.onprem import licence
+    from app.platform.billing.plans import get_plan_limits
+
+    await shop.set_up(shop.key("pro"))
+    before = await shop.served()
+    licence.accept_key(shop.key("starter", modules=("core",), days=-1))
+    await licence.apply_plan()
+    async with shop.workspace() as t:
+        assert t.plan == "starter" and t.limits["max_users"] == get_plan_limits("starter")["max_users"]
+    assert await shop.served() == before
+    assert licence.current()["status"] == "expired" and not licence.is_writable()
 
 
 @pytest.mark.parametrize("call", ["typed in", "checked in"])
