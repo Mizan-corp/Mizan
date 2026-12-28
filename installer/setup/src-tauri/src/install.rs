@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -69,7 +69,7 @@ pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Resul
     // 2. The engine
     let mut args: Vec<String> = vec![
         "install".into(), "--json".into(),
-        "--licence".into(), opts.licence.clone(),
+        "--licence-file".into(), "-".into(), // on standard input: see below
     ];
     if let Some(u) = &opts.admin_username {
         if !u.trim().is_empty() {
@@ -90,7 +90,8 @@ pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Resul
 
     let mut cmd = Command::new(server_program(&dir));
     cmd.args(&args)
-        .env("MIZAN_ADMIN_PASSWORD", &opts.admin_password) // not on the command line
+        .env("MIZAN_ADMIN_PASSWORD", &opts.admin_password) // neither is on the command line, which others can read
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -99,6 +100,9 @@ pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Resul
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut child = cmd.spawn().map_err(|e| format!("Couldn't start the installer engine: {e}"))?;
+    if let Some(mut input) = child.stdin.take() {
+        let _ = input.write_all(opts.licence.as_bytes()); // closed here; if it ended already, its own error says why
+    }
     let stdout = child.stdout.take().unwrap();
     let mut summary = Value::Null;
     let mut last_error: Option<String> = None;
@@ -143,7 +147,8 @@ pub fn run_elevated(opts: &Options, mut emit: impl FnMut(Value)) -> Result<Value
     fs::write(&progress_file, b"").map_err(|e| e.to_string())?;
 
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let handle = crate::platform::spawn_elevated(&exe, &["--elevated-install", &opts_file.display().to_string(), &progress_file.display().to_string()])?;
+    let handle = crate::platform::spawn_elevated(&exe, &["--elevated-install", &opts_file.display().to_string(), &progress_file.display().to_string()])
+        .inspect_err(|_| { let _ = fs::remove_file(&opts_file); })?; // refused: the password doesn't stay behind
 
     let mut pos = 0u64;
     let mut summary = Value::Null;
@@ -183,7 +188,6 @@ pub fn run_elevated(opts: &Options, mut emit: impl FnMut(Value)) -> Result<Value
 
 /// The elevated side: run the job, writing progress lines to a file.
 pub fn elevated_entry(opts_file: &str, progress_file: &str) -> i32 {
-    use std::io::Write;
     let Ok(raw) = fs::read(opts_file) else { return 2 };
     let Ok(opts) = serde_json::from_slice::<Options>(&raw) else { return 2 };
     let Ok(emb) = embedded::read_self() else { return 2 };

@@ -73,7 +73,9 @@ def _app_env(cfg: Config) -> None:
 
 def cmd_install(a) -> int:
     emit = _emitter(a.json)
-    key = a.licence or (Path(a.licence_file).read_text(encoding="utf-8").strip() if a.licence_file else "")
+    key = a.licence or ""
+    if a.licence_file:
+        key = (sys.stdin.buffer.read() if a.licence_file == "-" else Path(a.licence_file).read_bytes()).decode("utf-8").strip()
     password = a.admin_password or os.environ.get("MIZAN_ADMIN_PASSWORD", "")
     if not password and not a.json and sys.stdin.isatty():
         password = getpass.getpass("Password for the admin (at least 8 characters): ")
@@ -383,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
 
     i = sub.add_parser("install", help="install (or repair) Mizan with a licence key")
     i.add_argument("--licence", help="the licence key from the owner panel")
-    i.add_argument("--licence-file", help="a .mzn licence file")
+    i.add_argument("--licence-file", help="a .mzn licence file; - reads it from standard input")
     i.add_argument("--admin-password", help="asked for when left out; or set MIZAN_ADMIN_PASSWORD")
     i.add_argument("--admin-username")
     i.add_argument("--admin-name")
