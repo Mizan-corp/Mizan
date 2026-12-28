@@ -36,21 +36,15 @@ export function useBarcodeScanner({
       const timeDiff = now - lastKeyTimeRef.current;
       lastKeyTimeRef.current = now;
 
-      // Check if user is typing in standard inputs
       const target = e.target as HTMLElement;
-      const isInput =
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable;
-
-      // Special case: Barcode input field
-      const isBarcodeInput = target.getAttribute("data-barcode-input") === "true";
 
       // If key is Enter, evaluate accumulated buffer
       if (e.key === "Enter") {
         if (bufferRef.current.length >= minChars) {
           const barcode = bufferRef.current.join("").trim();
           bufferRef.current = [];
+          // Typed fast into a quantity field: a quantity, unless it is as long as a barcode.
+          if (target.getAttribute("data-quantity-input") === "true" && barcode.length < 8) return;
           if (barcode.length >= minChars) {
             e.preventDefault();
             e.stopPropagation();
@@ -77,12 +71,9 @@ export function useBarcodeScanner({
           }
           bufferRef.current.push(e.key);
         } else {
-          // If human typing slowly inside another input, don't capture unless it's designated barcode
-          if (!isInput || isBarcodeInput) {
-            bufferRef.current = [e.key];
-          } else {
-            bufferRef.current = [];
-          }
+          // A pause: a new code may start with this key. (Dropping it lost a scan's first digit after
+          // any single key, such as + on the cart.) Slow typing never grows past one key.
+          bufferRef.current = [e.key];
         }
       }
     },

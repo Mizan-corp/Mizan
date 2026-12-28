@@ -30,9 +30,19 @@ class PriceOffer(BaseModel):
     sig: str = Field(..., max_length=64)
 
 
+def _to_the_gram(value: Decimal) -> Decimal:
+    """Quantities are kept to three decimals: more would be rounded in stock but not in the price."""
+    if value != value.quantize(Decimal("0.001")):
+        raise ValueError("الكمية حتى ثلاث خانات عشرية")
+    return value
+
+
+Quantity = Annotated[Decimal, Field(gt=0, le=MAX_QTY), AfterValidator(_to_the_gram)]
+
+
 class SaleItemCreate(BaseModel):
     product_id: uuid.UUID
-    qty: Decimal = Field(..., gt=0, le=MAX_QTY)
+    qty: Quantity
     # The product's price unless the workspace allows another (checked on the server, SAL-1).
     unit_price: Decimal = Field(..., ge=0, le=MAX_MONEY)
     unit_cost: Decimal = Field(Decimal("0"), ge=0, le=MAX_MONEY)  # ignored: the cost is the average (D5)
@@ -105,7 +115,7 @@ class ConfirmQuotationRequest(BaseModel):
 
 class PartialReturnItem(BaseModel):
     product_id: uuid.UUID
-    qty: Decimal = Field(..., gt=0, le=MAX_QTY)
+    qty: Quantity
 
 
 class PartialReturnRequest(BaseModel):

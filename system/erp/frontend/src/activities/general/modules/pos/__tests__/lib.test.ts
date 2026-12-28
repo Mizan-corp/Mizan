@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, linePrice, lineTotal, nextDayIssue,
-  paymentGate, posSettings, priceChanged,
+  paymentGate, posSettings, priceChanged, readQty, soldInFractions, splitScan, stepQty,
 } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
@@ -9,9 +9,43 @@ const product = { retail_price: "100", wholesale_price: "85" };
 
 describe("posSettings", () => {
   it("falls back to the manifest's defaults and reads saved strings", () => {
-    expect(posSettings(undefined)).toEqual({ requireActiveShift: true, allowPriceOverride: false, autoPrintReceipt: false, enableQuickNumpad: true });
+    expect(posSettings(undefined)).toMatchObject({ requireActiveShift: true, allowPriceOverride: false, autoPrintReceipt: false, enableQuickNumpad: true });
     expect(posSettings({ require_active_shift: "false", auto_print_receipt: true, enable_quick_numpad: "0", allow_price_override: "true" }))
-      .toEqual({ requireActiveShift: false, allowPriceOverride: true, autoPrintReceipt: true, enableQuickNumpad: false });
+      .toMatchObject({ requireActiveShift: false, allowPriceOverride: true, autoPrintReceipt: true, enableQuickNumpad: false });
+  });
+});
+
+describe("quantities", () => {
+  const units = posSettings(undefined).fractionalUnits;
+  it("the unit decides: weight and length in fractions, pieces whole", () => {
+    for (const unit of ["كيلو", "كيلو جرام", "كجم", "متر", "م²", "م2", "لتر", "KG", "m "]) expect(soldInFractions({ unit }, units)).toBe(true);
+    for (const unit of ["عدد", "قطعة", "علبة", "كرتونة", "لفة", ""]) expect(soldInFractions({ unit }, units)).toBe(false);
+    // What a scale weighs is sold by weight, whatever its unit says.
+    expect(soldInFractions({ unit: "عدد", extra: { scale_code: "123" } }, units)).toBe(true);
+  });
+  it("the shop's own list replaces the default", () => {
+    const own = posSettings({ fractional_units: "لفّة ، بكرة" }).fractionalUnits;
+    expect(soldInFractions({ unit: "لفه" }, own)).toBe(true);
+    expect(soldInFractions({ unit: "متر" }, own)).toBe(false);
+  });
+  it("reads what is typed, exactly", () => {
+    expect(readQty("2.5", true)).toEqual({ qty: "2.5" });
+    expect(readQty("٢٫٣٣٥", true)).toEqual({ qty: "2.335" });
+    expect(readQty("0.125", true)).toEqual({ qty: "0.125" });
+    expect(readQty("12", false)).toEqual({ qty: "12" });
+    expect(readQty("3.0", false)).toEqual({ qty: "3" });
+    expect(readQty("2.5", false)).toEqual({ issue: "whole" });
+    for (const bad of ["", "0", "-1", "abc", "1.2345", "1e3"]) expect(readQty(bad, true)).toEqual({ issue: "invalid" });
+  });
+  it("steps without binary drift, never down to nothing", () => {
+    expect(stepQty("1.005", 1)).toBe("2.005"); // 2.0049999999999994 in floats
+    expect(stepQty("2.5", -1)).toBe("1.5");
+    expect(stepQty("0.5", -1)).toBe("0.5");
+    expect(stepQty("1", -1)).toBe("1");
+  });
+  it("reads a quantity typed before the code", () => {
+    expect(splitScan("2.5*6221000000015")).toEqual({ times: "2.5", code: "6221000000015" });
+    expect(splitScan("6221000000015 ")).toEqual({ times: null, code: "6221000000015" });
   });
 });
 
@@ -22,7 +56,7 @@ describe("price override", () => {
     expect(canOverridePrice({ allowPriceOverride: false }, holder("sales:override_price"))).toBe(false);
   });
   it("uses the typed price only when allowed", () => {
-    const line = { product, qty: 2, discount: "10", price: "90" };
+    const line = { product, qty: "2", discount: "10", price: "90" };
     expect(linePrice(line, "retail", true).toString()).toBe("90");
     expect(linePrice(line, "retail", false).toString()).toBe("100");
     expect(linePrice(line, "wholesale", false).toString()).toBe("85");

@@ -3,6 +3,7 @@
 // those allowed), whether a sale can be paid without a shift, and the drawer's rows.
 import type Decimal from "decimal.js";
 import { D } from "@/lib/format";
+import { parseNumber } from "../inventory/lib";
 
 export type Can = (perm: string) => boolean;
 
@@ -13,7 +14,17 @@ export interface PosSettings {
   allowPriceOverride: boolean;
   autoPrintReceipt: boolean;
   enableQuickNumpad: boolean;
+  /** Units sold in fractions (2.5 metres), normalised; every other unit is sold whole. */
+  fractionalUnits: string[];
 }
+
+/** Until the settings are read, and the manifest's own default. */
+const FRACTIONAL_UNITS = "كيلو، كيلوجرام، كجم، كغ، جرام، جم، طن، متر، م، سم، متر مربع، م2، متر مكعب، م3، لتر، ل، مل، ياردة، قدم، "
+  + "kg، g، ton، m، cm، m2، m3، l، ml، meter، metre، liter، litre";
+
+/** A unit as written by different people: «كيلو جرام» and «كيلوجرام», «م²» and «م2». */
+export const normalUnit = (unit: string): string => unit.trim().toLowerCase()
+  .replace(/[\u064B-\u0652\u0640.\s]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/²/g, "2").replace(/³/g, "3");
 
 const on = (v: unknown, fallback: boolean): boolean => {
   if (v === undefined || v === null || v === "") return fallback;
@@ -29,6 +40,7 @@ export function posSettings(values?: Record<string, unknown> | null): PosSetting
     allowPriceOverride: on(v.allow_price_override, false),
     autoPrintReceipt: on(v.auto_print_receipt, false),
     enableQuickNumpad: on(v.enable_quick_numpad, true),
+    fractionalUnits: String(v.fractional_units ?? FRACTIONAL_UNITS).split(/[،,؛;\n]/).map(normalUnit).filter(Boolean),
   };
 }
 
@@ -37,10 +49,37 @@ export function posSettings(values?: Record<string, unknown> | null): PosSetting
 export const canOverridePrice = (s: Pick<PosSettings, "allowPriceOverride">, can: Can): boolean =>
   s.allowPriceOverride && can("sales:override_price");
 
+// ── Quantities ────────────────────────────────────────────────────────────────────────────────
+
+/** Whether a product is sold in fractions: its unit says so, or it is weighed (it has a scale code). */
+export const soldInFractions = (p: { unit: string; extra?: Record<string, unknown> }, units: string[]): boolean =>
+  units.includes(normalUnit(p.unit ?? "")) || !!p.extra?.scale_code;
+
+export type QtyIssue = "invalid" | "whole";
+
+/** A typed quantity, exact: up to three decimals (Arabic digits too), whole for what is sold whole. */
+export function readQty(text: string, fractions: boolean): { qty: string } | { issue: QtyIssue } {
+  const v = parseNumber(text);
+  if (!v || v.lte(0) || v.gt(999_999_999)) return { issue: "invalid" };
+  return fractions || v.isInteger() ? { qty: v.toString() } : { issue: "whole" };
+}
+
+/** One more or one less, never down to nothing (a line is deleted, not emptied). */
+export function stepQty(qty: string, by: 1 | -1): string {
+  const next = D(qty).plus(by);
+  return next.gt(0) ? next.toString() : qty;
+}
+
+/** «2.5*6221…» in the scan box: the quantity, then the code. */
+export function splitScan(typed: string): { times: string | null; code: string } {
+  const m = /^([^*]+)\*(.+)$/.exec(typed.trim());
+  return m ? { times: m[1], code: m[2].trim() } : { times: null, code: typed.trim() };
+}
+
 // ── Cart lines ────────────────────────────────────────────────────────────────────────────────
 
 export interface PricedProduct { retail_price: string; wholesale_price: string }
-export interface Line<P extends PricedProduct = PricedProduct> { product: P; qty: number; discount: string; price?: string }
+export interface Line<P extends PricedProduct = PricedProduct> { product: P; qty: string; discount: string; price?: string }
 
 /** The product's price: wholesale in wholesale mode when it has one, else retail. */
 export function listedPrice(p: PricedProduct, mode: "retail" | "wholesale"): Decimal {

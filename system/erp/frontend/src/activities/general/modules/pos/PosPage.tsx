@@ -34,7 +34,7 @@ import {
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, ApiError, apiUrl, isUnreachable } from "@/lib/api";
 import { printDocument, printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
-import { D, dateTime, money } from "@/lib/format";
+import { D, dateTime, money, qty as fq } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
@@ -48,6 +48,7 @@ import { useBranch } from "@app/components/AppShell";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { NoBranch } from "./components/NoBranch";
+import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel, prescriptionNeeds } from "@activities/pharmacy/variants/pos";
@@ -57,7 +58,7 @@ import { useAuth } from "@/stores/auth";
 import { usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
 import "./posStrings";
-import { canOverridePrice, linePrice, listedPrice, paymentGate, priceChanged } from "./lib";
+import { canOverridePrice, linePrice, listedPrice, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty } from "./lib";
 
 interface Warehouse { id: string; name: string }
 interface Product {
@@ -74,7 +75,8 @@ interface Customer { id: string; name: string; balance: string; credit_limit: st
 interface Wallet { id: string; name: string; type: string }
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
-interface CartItem { product: Product; qty: number; discount: string; price?: string }
+/** `qty`: exact, as text (up to three decimals). */
+interface CartItem { product: Product; qty: string; discount: string; price?: string }
 interface SplitPart { method: string; amount: string; wallet_id: string }
 interface SaleResult { id: string; invoice_number: string; status?: string; extra?: Record<string, unknown> }
 interface HeldBill { id: string; cart: CartItem[]; mode: "retail" | "wholesale"; at: string }
@@ -110,7 +112,7 @@ function buildSaleBody(args: {
     customer_id: args.customerId || null,
     items: args.cart.map((i) => ({
       product_id: i.product.id,
-      qty: String(i.qty),
+      qty: i.qty,
       unit_price: linePrice(i, args.mode, args.overridePrice).toString(),
       discount: D(i.discount).toString(),
     })),
@@ -144,9 +146,14 @@ export default function PosPage() {
   // The cart line that + / - / Delete act on: the last one scanned unless the cashier picks another (#60).
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [held, setHeld] = useState<HeldBill[]>(() => {
-    try { return JSON.parse(localStorage.getItem(HELD_KEY) ?? localStorage.getItem(LEGACY_HELD_KEY) ?? "[]"); } catch { return []; }
+    try {
+      const bills = JSON.parse(localStorage.getItem(HELD_KEY) ?? localStorage.getItem(LEGACY_HELD_KEY) ?? "[]") as HeldBill[];
+      return bills.map((b) => ({ ...b, cart: b.cart.map((i) => ({ ...i, qty: String(i.qty) })) })); // held as numbers before
+    } catch { return []; }
   });
   const [resumeOpen, setResumeOpen] = useState(false);
+  // The cart on a small screen, opened from the bottom bar.
+  const [cartOpen, setCartOpen] = useState(false);
   const [openShiftFor, setOpenShiftFor] = useState<Warehouse | null>(null);
   const [initialAmount, setInitialAmount] = useState("0");
   const barcodeRef = useRef<HTMLInputElement>(null);
@@ -234,29 +241,37 @@ export default function PosPage() {
   const gate = paymentGate(shift.isSuccess ? !!shift.data : undefined, settings.requireActiveShift);
   const canOpenShift = can("shifts");
 
-  /** Adds a product; `qty` is 1, or a weight from a scale label (retail, up to 3 decimals).
-   * `available`: the branch's stock, when known; going over it plays a warning (#61). */
-  function addToCart(p: Product, qty = 1, available?: number | null) {
-    const inCart = cart.find((x) => x.product.id === p.id)?.qty ?? 0;
-    const stock = available ?? (p.current_qty != null ? Number(p.current_qty) : null);
-    if (stock != null && Number.isFinite(stock) && inCart + qty > stock) {
-      toast("warning", stock > 0 ? `المتاح من «${p.name}» ${stock} ${p.unit} فقط في هذا الفرع` : `«${p.name}» غير متوفر في مخزون هذا الفرع`);
-    } else {
-      sound.scan();
-    }
+  /** Going over the branch's stock, when it is known, plays a warning (#61). */
+  function checkStock(p: Product, qty: Decimal, available?: string | number | null) {
+    const stock = available ?? p.current_qty;
+    if (stock == null || qty.lte(stock)) return true;
+    toast("warning", D(stock).gt(0) ? `المتاح من «${p.name}» ${fq(stock)} ${p.unit} فقط في هذا الفرع` : `«${p.name}» غير متوفر في مخزون هذا الفرع`);
+    return false;
+  }
+
+  function setQty(p: Product, qty: string) {
+    if (checkStock(p, D(qty))) sound.click();
+    setCart((c) => c.map((x) => (x.product.id === p.id ? { ...x, qty } : x)));
+  }
+
+  /** Adds a product; `qty` is 1, a quantity typed before the code, or a weight from a scale label. */
+  function addToCart(p: Product, qty = "1", available?: string | null) {
+    const inCart = cart.find((x) => x.product.id === p.id)?.qty ?? "0";
+    if (checkStock(p, D(inCart).plus(qty), available)) sound.scan();
     setSelectedId(p.id);
     setCart((c) => {
       const i = c.findIndex((x) => x.product.id === p.id);
       if (i >= 0) {
         const next = [...c];
-        next[i] = { ...next[i], qty: Math.round((next[i].qty + qty) * 1000) / 1000 };
+        next[i] = { ...next[i], qty: D(next[i].qty).plus(qty).toString() };
         return next;
       }
       return [...c, { product: p, qty, discount: "0" }];
     });
   }
 
-  async function scanBarcode(code: string) {
+  async function scanBarcode(typed: string) {
+    const { times, code } = splitScan(typed);
     if (!code) return;
     try {
       // A barcode, or (retail) a weighing-scale label with the weight in it.
@@ -267,7 +282,15 @@ export default function PosPage() {
           return hit && { ...hit, available: availableQty(hit.product, warehouseId, saved.mine)?.toString() ?? null };
         });
       if (r?.product) {
-        addToCart(r.product, Number(r.qty) || 1, r.available != null ? Number(r.available) : null);
+        const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
+        if ("qty" in read) {
+          addToCart(r.product, read.qty, r.available);
+        } else {
+          sound.error();
+          toast("warning", read.issue === "whole"
+            ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
+            : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
+        }
       } else {
         sound.error();
       }
@@ -285,8 +308,13 @@ export default function PosPage() {
 
   // Global continuous hardware barcode gun scanner listener
   useBarcodeScanner({
+    // «2.5*» typed in the box, then a scan: the reader's digits follow it there.
     onScan: (code) => {
-      scanBarcode(code);
+      // Scanned with a quantity being typed: the reader's digits are in that field too. Undo it.
+      const field = document.activeElement as HTMLElement | null;
+      if (field?.dataset.quantityInput) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const box = barcodeRef.current?.value.trim() ?? "";
+      scanBarcode(box.includes("*") && box.endsWith(code) ? box : code);
     },
     playSound: true,
     enabled: !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen,
@@ -295,6 +323,7 @@ export default function PosPage() {
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
 
+  const inFractions = (p: Product) => soldInFractions(p, settings.fractionalUnits);
   const unitPrice = (i: CartItem) => linePrice(i, mode, override);
   // VAT as the server will store it (ADR-014 D6): with prices including VAT (the default) the total
   // is unchanged and shows the tax it contains; with prices excluding VAT the tax is added on top.
@@ -343,7 +372,19 @@ export default function PosPage() {
     setIsCredit(asCredit);
     setCashInput(asCredit || !gate.cashAllowed ? "" : total.toFixed(2));
     setSplit([]);
+    setCartOpen(false);
     setPayOpen(true);
+  }
+
+  /** Out of a cart field: to the scan box, or, with the cart over it on a small screen, nowhere. */
+  function backToScan() {
+    if (cartOpen) (document.activeElement as HTMLElement | null)?.blur();
+    else barcodeRef.current?.focus();
+  }
+
+  function editQty(productId: string) {
+    setSelectedId(productId);
+    document.getElementById(quantityFieldId(productId))?.focus();
   }
 
   // Keyboard navigation & hardware hotkeys
@@ -359,11 +400,12 @@ export default function PosPage() {
       const picked = cart.findIndex((x) => x.product.id === selectedId);
       const sel = picked >= 0 ? picked : cart.length - 1;
 
-      if (cartKeys && sel >= 0 && (e.key === "+" || e.key === "-" || e.key === "Delete" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      if (cartKeys && sel >= 0 && (e.key === "+" || e.key === "-" || e.key === "*" || e.key === "Delete" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         sound.click();
-        if (e.key === "+") setCart((c) => c.map((x, j) => (j === sel ? { ...x, qty: x.qty + 1 } : x)));
-        else if (e.key === "-") setCart((c) => c.map((x, j) => (j === sel ? { ...x, qty: Math.max(1, x.qty - 1) } : x)));
+        if (e.key === "+") setQty(cart[sel].product, stepQty(cart[sel].qty, 1));
+        else if (e.key === "-") setQty(cart[sel].product, stepQty(cart[sel].qty, -1));
+        else if (e.key === "*") editQty(cart[sel].product.id);
         else if (e.key === "Delete") {
           setCart((c) => c.filter((_, j) => j !== sel));
           setSelectedId(cart[sel + 1]?.product.id ?? cart[sel - 1]?.product.id ?? null);
@@ -403,6 +445,9 @@ export default function PosPage() {
           sound.click();
           setResumeOpen(true);
         }
+      } else if (e.key === "F6") {
+        e.preventDefault();
+        if (sel >= 0 && !dialogOpen) editQty(cart[sel].product.id);
       } else if (e.key === "F7") {
         e.preventDefault();
         if (lastSale) {
@@ -433,6 +478,7 @@ export default function PosPage() {
         else if (payOpen) setPayOpen(false);
         else if (resumeOpen) setResumeOpen(false);
         else if (confirmClear) setConfirmClear(false);
+        else if (cartOpen) setCartOpen(false);
         else if (!typing && cart.length) {
           setConfirmClear(true);
         }
@@ -489,7 +535,7 @@ export default function PosPage() {
         user_name: user?.full_name,
         summary: {
           total: total.toFixed(2), cash: cash.toFixed(2), customer: customer?.name ?? null,
-          lines: cart.map((i) => ({ name: i.product.name, qty: String(i.qty), unit: i.product.unit })),
+          lines: cart.map((i) => ({ name: i.product.name, qty: i.qty, unit: i.product.unit })),
         },
       });
     } catch {
@@ -653,8 +699,8 @@ export default function PosPage() {
             <Kbd>F4</Kbd> {cart.length ? "تعليق" : "استئناف"}
             {held.length > 0 && <span className="num size-4 rounded-full bg-warning/20 text-warning-ink text-[10px] font-black grid place-items-center">{held.length}</span>}
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground" title="على السطر المحدد في السلة؛ ↑ ↓ لتغييره، Delete لحذفه">
-            <Kbd>+</Kbd><Kbd>-</Kbd> الكمية
+          <span className="inline-flex items-center gap-1 text-muted-foreground" title="على السطر المحدد في السلة؛ * لكتابة الكمية، ↑ ↓ لتغيير السطر، Delete لحذفه">
+            <Kbd>+</Kbd><Kbd>-</Kbd><Kbd>*</Kbd> الكمية
           </span>
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => lastSale && printReceipt(lastSale.id)}>
             <Kbd>F7</Kbd> آخر إيصال
@@ -796,8 +842,8 @@ export default function PosPage() {
                       className="tactile-btn group relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-card text-start transition-all hover:border-primary/60 hover:shadow-md"
                     >
                       {inCart && (
-                        <div className="num absolute top-2 end-2 z-10 flex size-6 items-center justify-center rounded-full bg-primary text-xs font-black text-primary-foreground shadow">
-                          {inCart.qty}
+                        <div className="num absolute top-2 end-2 z-10 flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-primary text-xs font-black text-primary-foreground shadow">
+                          {fq(inCart.qty)}
                         </div>
                       )}
                       <div className="relative aspect-[4/3] w-full bg-secondary/40 overflow-hidden">
@@ -839,8 +885,12 @@ export default function PosPage() {
           )}
         </div>
 
-        {/* ── Mechanical Receipt Slip (The Cart) ── */}
-        <div className="hidden lg:flex flex-col gap-3 sticky top-14 self-start max-h-[calc(100svh-4rem-3rem)] overflow-y-auto">
+        {/* ── Mechanical Receipt Slip (The Cart) ── beside the products; below lg, over them from the bottom bar */}
+        {cartOpen && <button type="button" aria-label={t("إغلاق السلة")} className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setCartOpen(false)} />}
+        <div
+          id="till-cart"
+          className={`${cartOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 z-40 mx-auto max-h-[88svh] max-w-2xl flex-col gap-3 overflow-y-auto lg:sticky lg:inset-auto lg:top-14 lg:z-auto lg:mx-0 lg:flex lg:max-h-[calc(100svh-4rem-3rem)] lg:max-w-none lg:self-start`}
+        >
           <div className="receipt-paper flex flex-1 min-h-0 flex-col rounded-2xl overflow-hidden">
             {/* Receipt Top Header */}
             <header className="border-b border-border/80 bg-card p-3.5">
@@ -877,6 +927,14 @@ export default function PosPage() {
                       <Trash2 size={14} />
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setCartOpen(false)}
+                    className="tactile-btn flex size-11 items-center justify-center rounded-md border border-line text-muted-foreground lg:hidden"
+                    aria-label={t("إغلاق السلة")}
+                  >
+                    <X size={16} />
+                  </button>
                 </div>
               </div>
             </header>
@@ -923,9 +981,9 @@ export default function PosPage() {
                         key={i.product.id}
                         aria-current={selected ? "true" : undefined}
                         onClick={() => setSelectedId(i.product.id)}
-                        className={`group -mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
+                        className={`group -mx-1.5 flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap rounded-md px-1.5 py-2 text-xs transition-colors ${selected ? "bg-primary/6 ring-1 ring-primary/25" : ""}`}
                       >
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 basis-full sm:basis-0">
                           <p className="truncate font-bold text-foreground">{i.product.name}</p>
                           {pharmacy && <DrugInfo product={i.product} compact />}
                           <div className="flex items-center gap-2 mt-0.5 font-mono text-[11px] text-muted-foreground">
@@ -968,7 +1026,8 @@ export default function PosPage() {
                               </span>
                             )}
                             <span>×</span>
-                            <span className="num font-bold text-foreground">{i.qty}</span>
+                            <span className="num font-bold text-foreground">{fq(i.qty)}</span>
+                            <span className="font-sans">{i.product.unit}</span>
                             {D(i.discount || "0").gt(0) && (
                               <span className="num text-[10px] text-emerald-600 bg-emerald-500/10 px-1 rounded">
                                 -{money(i.discount)}
@@ -978,26 +1037,23 @@ export default function PosPage() {
                         </div>
 
                         {/* Quantity Stepper & Line Total */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
                           <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5">
                             <button
                               type="button"
-                              onClick={() => {
-                                sound.click();
-                                setCart((c) => c.map((x, j) => (j === idx ? { ...x, qty: Math.max(1, x.qty - 1) } : x)));
-                              }}
+                              onClick={() => setQty(i.product, stepQty(i.qty, -1))}
                               className="tactile-btn size-7.5 pointer-coarse:size-11 rounded-md flex items-center justify-center hover:bg-card text-muted-foreground hover:text-foreground active:scale-95 transition-all"
                               aria-label="تقليل الكمية"
                             >
                               <Minus size={13} />
                             </button>
-                            <span className="num font-mono w-7 text-center font-bold text-xs">{i.qty}</span>
+                            <QuantityField
+                              id={i.product.id} name={i.product.name} unit={i.product.unit} value={i.qty} fractions={inFractions(i.product)}
+                              onSet={(qty) => setQty(i.product, qty)} onDone={backToScan}
+                            />
                             <button
                               type="button"
-                              onClick={() => {
-                                sound.click();
-                                setCart((c) => c.map((x, j) => (j === idx ? { ...x, qty: x.qty + 1 } : x)));
-                              }}
+                              onClick={() => setQty(i.product, stepQty(i.qty, 1))}
                               className="tactile-btn size-7.5 pointer-coarse:size-11 rounded-md flex items-center justify-center hover:bg-card text-muted-foreground hover:text-foreground active:scale-95 transition-all"
                               aria-label="زيادة الكمية"
                             >
@@ -1038,8 +1094,8 @@ export default function PosPage() {
                 <div className="flex justify-between text-muted-foreground">
                   <span>
                     المجموع الجزئي (
-                    {cart.every((i) => Number.isInteger(i.qty))
-                      ? `${cart.reduce((s, i) => s + i.qty, 0)} قطعة`
+                    {cart.every((i) => !inFractions(i.product))
+                      ? `${cart.reduce((s, i) => s.plus(i.qty), D(0))} قطعة`
                       : `${cart.length} ${cart.length === 1 ? "صنف" : "أصناف"}`}
                     )
                   </span>
@@ -1080,6 +1136,7 @@ export default function PosPage() {
                         handleQuickTender(val);
                         setIsCredit(false);
                         setSplit([]);
+                        setCartOpen(false);
                         setPayOpen(true);
                       }}
                       className="tactile-btn num flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center font-mono text-[11px] font-bold hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition"
@@ -1093,6 +1150,7 @@ export default function PosPage() {
                       handleQuickTender(total.toNumber());
                       setIsCredit(false);
                       setSplit([]);
+                      setCartOpen(false);
                       setPayOpen(true);
                     }}
                     className="tactile-btn flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition"
@@ -1132,10 +1190,22 @@ export default function PosPage() {
 
       {/* ── Mobile Fixed Sticky Bottom Action Bar ── */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line bg-background/95 px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden shadow-lg">
-        <div className="flex flex-col leading-tight">
-          <span className="text-[10px] text-muted-foreground font-medium">الإجمالي الصافي</span>
-          <span className="num font-mono text-lg font-black text-foreground">{money(total)} <span className="text-xs font-sans text-muted-foreground font-normal">ج.م</span></span>
-        </div>
+        <button
+          type="button"
+          onClick={() => { sound.click(); setCartOpen(true); }}
+          aria-expanded={cartOpen}
+          aria-controls="till-cart"
+          className="tactile-btn flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-line bg-card px-3 text-start"
+        >
+          <span className="relative">
+            <ShoppingCart className="size-5 text-primary" aria-hidden />
+            {cart.length > 0 && <span className="num absolute -top-2 -end-2 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{cart.length}</span>}
+          </span>
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="text-[11px] font-medium text-muted-foreground">{t("السلة")}</span>
+            <span className="num truncate font-mono text-base font-black text-foreground">{money(total)}</span>
+          </span>
+        </button>
         <div className="flex items-center gap-2">
           {cart.length > 0 && (
             <Button
@@ -1171,7 +1241,7 @@ export default function PosPage() {
               </p>
             </div>
             <div className="text-end font-mono text-xs text-muted-foreground">
-              <span>{cart.reduce((s, i) => s + i.qty, 0)} أصناف</span>
+              <span>{cart.length} {cart.length === 1 ? "صنف" : "أصناف"}</span>
             </div>
           </div>
 

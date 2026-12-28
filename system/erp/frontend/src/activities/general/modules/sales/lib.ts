@@ -2,6 +2,7 @@
 // words, which actions a user may take on it (their effective permissions, as the server checks
 // them), the body of a quotation's confirmation and of a draft's or quotation's edit.
 import { D } from "@/lib/format";
+import { parseNumber } from "../inventory/lib";
 import type { Destination, SaleRow } from "./api";
 
 export type Can = (perm: string) => boolean;
@@ -127,10 +128,11 @@ export function editBody(form: { lines: EditLine[]; discount: string; notes: str
 }
 
 /** The quantities typed for a partial return, those above zero. */
-export function returnItems(qty: Record<string, string>): { product_id: string; qty: number }[] {
-  return Object.entries(qty)
-    .map(([product_id, q]) => ({ product_id, qty: Number(q) }))
-    .filter((i) => Number.isFinite(i.qty) && i.qty > 0);
+export function returnItems(qty: Record<string, string>): { product_id: string; qty: string }[] {
+  return Object.entries(qty).flatMap(([product_id, typed]) => {
+    const q = parseNumber(typed);
+    return q?.gt(0) ? [{ product_id, qty: q.toString() }] : [];
+  });
 }
 
 export const pagesOf = (total: number, pageSize: number): number => Math.max(1, Math.ceil(total / pageSize));
