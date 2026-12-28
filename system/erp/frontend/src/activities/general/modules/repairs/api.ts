@@ -1,6 +1,7 @@
 // Repair tickets (the repairs module): the calls to /repairs/tickets, which books a device with the
 // fields the activity adds, moves it through the workspace's stages and cancels it without deleting.
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
+import type { Consent } from "@app/components/MessageConsent";
 import type { FieldDef } from "@app/lib/workspace";
 import type { Stage, StageHistory, StageMove } from "@app/framework/stages";
 
@@ -57,6 +58,8 @@ export type TicketDraft = {
   device_label: string;
   fault: string;
   extra?: Record<string, unknown>;
+  /** May the shop message them about it? Left out: they weren't asked. */
+  messages_ok?: boolean;
 };
 
 export type PriceAnswer = "approved" | "declined";
@@ -95,6 +98,7 @@ export type TicketMessages = {
   lang: "ar" | "en";
   suggested: MessageId;
   items: { id: MessageId; text: string; text_en: string }[];
+  consent: Consent | null;
 };
 
 export const PAPERS = ["80mm", "58mm", "A5", "A4"] as const;
@@ -156,6 +160,8 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price-answer`, answer),
     messages: (ticketId: string) =>
       request<TicketMessages>(baseUrl, "GET", `/repairs/tickets/${ticketId}/messages`),
+    setConsent: (ticketId: string, agreed: boolean) =>
+      request<Consent>(baseUrl, "PUT", `/repairs/tickets/${ticketId}/consent`, { agreed }),
     receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),
     saveReceiptSettings: (settings: ReceiptSettings) =>
       request<ReceiptSettings>(baseUrl, "PUT", "/repairs/settings/receipt", settings),

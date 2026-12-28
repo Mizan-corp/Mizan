@@ -24,6 +24,7 @@ from app.db.base import get_db
 from app.dependencies import get_print_user, require_perm
 from app.framework.activation import get_active_modules, require_module
 from app.platform.auth.models.user import User
+from app.platform.messaging.consent import ConsentIn, ConsentOut
 from app.platform.permissions.access import can
 from app.platform.printing.routes import PRINT_ERRORS, PrintRoute
 
@@ -88,6 +89,12 @@ async def ticket_messages(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_d
     """What the team can send the customer now, written in both languages. Nothing is sent from here:
     the screen opens WhatsApp with the text, and a person sends it."""
     return await messages.ticket_messages(db, await service.own_ticket(db, ticket_id, user))
+
+
+@tickets.put("/{ticket_id}/consent", response_model=ConsentOut)
+async def set_consent(ticket_id: uuid.UUID, data: ConsentIn, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_perm(MANAGE))):
+    return await service.set_consent(db, ticket_id, data.agreed, user)
 
 
 settings = APIRouter()

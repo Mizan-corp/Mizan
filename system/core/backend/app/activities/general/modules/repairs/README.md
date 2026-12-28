@@ -25,7 +25,9 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   shop's one roll, the till's printer setting, through platform/printing/roll.py.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. A person sends it: the screen opens WhatsApp. The
-  list offers it after a booking and after a move to a stage marked `notify`.
+  list offers it after a booking and after a move to a stage marked `notify`. With it comes what the customer
+  answered to being messaged (`platform/messaging`): asked while booking, and `PUT .../consent` when they tell the team
+  something else later.
 - **Tracking code**: `MNT-` and 8 random characters. It is the visitor's key to the ticket
   (docs/studio-maintenance-tracking-design.md D2), so it is never a sequence.
 - **The site's tracking page** reads tickets only through `tracking.py`, which the platform finds in

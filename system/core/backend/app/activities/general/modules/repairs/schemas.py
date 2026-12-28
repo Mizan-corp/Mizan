@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.platform.messaging.consent import ConsentOut
+
 
 class TicketIn(BaseModel):
     customer_name: str = Field(min_length=1, max_length=128)
@@ -16,6 +18,8 @@ class TicketIn(BaseModel):
     internal_note: str | None = Field(default=None, max_length=2000)
     # The fields the activity and the workspace add (record "repair_ticket").
     extra: dict[str, Any] | None = None
+    # May the shop message them about it? Left out: they weren't asked.
+    messages_ok: bool | None = None
 
 
 class StageMoveIn(BaseModel):
@@ -137,6 +141,7 @@ class MessagesOut(BaseModel):
     lang: Literal["ar", "en"]
     suggested: str
     items: list[MessageOut]
+    consent: ConsentOut | None  # what they answered to being messaged; null: nobody asked
 
 
 class ReceiptSettings(BaseModel):

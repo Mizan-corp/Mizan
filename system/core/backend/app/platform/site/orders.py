@@ -34,6 +34,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm, verify_warehouse_access
 from app.framework import stages as S
 from app.platform.auth.models.user import User
+from app.platform.messaging import consent
 from app.platform.settings import countries
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
@@ -133,7 +134,8 @@ def _wa(phone: str | None, country: str | None) -> str | None:
     return digits if digits and 8 <= len(digits) <= 15 else None
 
 
-def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}, {}), country: str | None = None) -> dict:
+def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}, {}), country: str | None = None,
+           consents: dict | None = None) -> dict:
     return {
         "id": str(o.id),
         "order_number": o.order_number,
@@ -143,6 +145,8 @@ def _order(o: StorefrontOrder, stages: list[dict] | None = None, english=({}, {}
         "wa": _wa(o.customer_phone, country),
         "lang": customer_lang(o.customer_name, o.delivery_address, o.notes),
         "customer_email": o.customer_email,
+        # What they answered to being messaged (platform/messaging); null: nobody asked.
+        "consent": (consents or {}).get(o.customer_phone),
         "delivery_type": o.delivery_type,
         "delivery_address": o.delivery_address,
         # The delivery zone chosen at checkout and its name then (ADR-020 P2-D4).
@@ -204,7 +208,8 @@ async def list_orders(
     orders = (await db.execute(stmt)).scalars().all()
     english = await english_today(db, orders)
     country = await countries.workspace_country(db)
-    return {"items": [_order(o, stages, english, country) for o in orders], "page": page, "page_size": page_size,
+    consents = await consent.of(db, [o.customer_phone for o in orders])
+    return {"items": [_order(o, stages, english, country, consents) for o in orders], "page": page, "page_size": page_size,
             # The shop as its ready WhatsApp messages name it, in each language.
             "shop": {lang: (await shop_of(db, lang))["name"] for lang in ("ar", "en")},
             "statuses": [st["id"] for st in stages if not st["hidden"]],
@@ -272,6 +277,24 @@ async def update_order_status(
         await after_sale(db, _tenant_id(user))
     return {"ok": True, "status": order.status, "payment_status": order.payment_status, "below_zero": below_zero,
             "moves": S.moves_from(stages, order.status)}
+
+
+@orders_router.put("/{order_id}/consent", response_model=consent.ConsentOut)
+async def set_order_consent(
+    order_id: uuid.UUID,
+    payload: consent.ConsentIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_perm("site.orders")),
+):
+    """Write down what the customer told the team since: message them about their orders, or stop."""
+    phone = (await db.execute(select(StorefrontOrder.customer_phone).where(
+        StorefrontOrder.id == order_id, StorefrontOrder.tenant_id == _tenant_id(user)))).scalar_one_or_none()
+    if phone is None:
+        raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    if not await consent.record(db, phone, payload.agreed, source="team", on=(RECORD, order_id), user=user):
+        raise HTTPException(status_code=422, detail=consent.NO_NUMBER)
+    await db.commit()
+    return (await consent.of(db, [phone]))[phone]
 
 
 @orders_router.get("/{order_id}/history")

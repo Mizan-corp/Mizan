@@ -125,4 +125,7 @@ addStrings({
   "سجّل رفضه لـ {amount}": "Save refusal of {amount}",
   "مقدرناش نسجّل رد العميل.": "We couldn’t save the customer’s answer.",
   "موافقته على السعر": "Approve the price",
+  "يحب نبعتله أخبار جهازه على واتساب؟": "Would they like updates about the device on WhatsApp?",
+  "أيوه": "Yes",
+  "لأ": "No",
 });

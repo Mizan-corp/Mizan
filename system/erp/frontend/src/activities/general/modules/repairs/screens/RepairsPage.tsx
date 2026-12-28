@@ -97,6 +97,8 @@ export default function RepairsPage() {
   // The clerk types the device once: while «الجهاز» is left as it is, it is the brand and model
   // typed under «بيانات الجهاز» (the activity names them); typing in it makes it the clerk's.
   const [deviceOwn, setDeviceOwn] = useState(false);
+  // Their answer to being messaged about the device; null while they haven't been asked.
+  const [messagesOk, setMessagesOk] = useState<boolean | null>(null);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState("");
   const editable = fields.filter((f) => !f.readonly && f.type !== "reference" && f.type !== "structured");
@@ -154,6 +156,7 @@ export default function RepairsPage() {
     setDraft({ customer_name: "", customer_phone: "", device_label: "", fault: "" });
     setExtra({});
     setDeviceOwn(false);
+    setMessagesOk(null);
     setCreateError("");
     setCreateOpen(true);
   };
@@ -172,6 +175,7 @@ export default function RepairsPage() {
         device_label: deviceLine.trim(),
         fault: draft.fault.trim(),
         ...(Object.keys(values).length ? { extra: values } : {}),
+        ...(messagesOk === null ? {} : { messages_ok: messagesOk }),
       });
       setCreateOpen(false);
       setTell({ ticket: out.item, title: t("اتسجلت التذكرة") });
@@ -382,6 +386,13 @@ export default function RepairsPage() {
                   autoComplete="off"
                 />
               </label>
+              <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-labelledby="maint-messages">
+                <span id="maint-messages">{t("يحب نبعتله أخبار جهازه على واتساب؟")}</span>
+                {([[true, "أيوه"], [false, "لأ"]] as const).map(([value, label]) => (
+                  <button key={label} type="button" className="repairs-chip" aria-pressed={messagesOk === value}
+                    onClick={() => setMessagesOk(messagesOk === value ? null : value)}>{t(label)}</button>
+                ))}
+              </div>
               {builtFrom.length === 0 && deviceField}
               {builtFrom.length === 0 && faultField}
               {editable.length > 0 && (

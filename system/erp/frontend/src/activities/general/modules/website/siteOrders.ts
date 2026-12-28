@@ -2,6 +2,7 @@
 // siteJsonRequest is the module's shared fetch helper: siteCustomers.ts uses it too.
 // Site-origin orders are managed here while the records stay in the storefront
 // module's tables; the suspended public commerce routes are untouched.
+import type { Consent } from "@app/components/MessageConsent";
 import type { Stage, StageEvent, StageHistory, StageMove } from "@app/framework/stages";
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
 import { stockWarehouseCalls } from "@app/platform/site/simple/orderWarehouse";
@@ -26,6 +27,8 @@ export type SiteOrder = {
   /** For the ready WhatsApp message: the number wa.me takes, and the language the customer wrote in. */
   wa?: string | null;
   lang?: "ar" | "en" | null;
+  /** What they answered to being messaged about their orders; null when nobody asked. */
+  consent?: Consent | null;
   delivery_type: string;
   delivery_address: string | null;
   /** The delivery zone chosen at checkout, as it was named then (ADR-020 P2-D4). */
@@ -91,6 +94,7 @@ export function createSiteOrdersClient({ baseUrl }: { baseUrl: string }) {
     updateStatus: (orderId: string, status: string, notes?: { note?: string; internal_note?: string }) =>
       siteJsonRequest<StatusResult>(baseUrl, "POST", `/site/orders/${orderId}/status`, { status, ...notes }),
     history: (orderId: string) => siteJsonRequest<StageHistory>(baseUrl, "GET", `/site/orders/${orderId}/history`),
+    setConsent: (orderId: string, agreed: boolean) => siteJsonRequest<Consent>(baseUrl, "PUT", `/site/orders/${orderId}/consent`, { agreed }),
     ...stockWarehouseCalls(<T>(method: string, path: string, body?: unknown) => siteJsonRequest<T>(baseUrl, method, path, body)),
   };
 }
