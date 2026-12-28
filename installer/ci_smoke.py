@@ -133,6 +133,8 @@ def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: P
     r = subprocess.run(cmd, env=env, text=True, encoding="utf-8", errors="replace", capture_output=True)
     print(r.stdout[-2500:], r.stderr[-2500:], sep="\n")
     if r.returncode != 0:
+        for f in home.parent.glob("progress.jsonl"):
+            print(f.read_text(encoding="utf-8", errors="replace")[-3000:])
         pgbin = server.parent.parent / "pgsql" / "bin"
         v = subprocess.run([str(pgbin / f"initdb{EXE}"), "--version"], capture_output=True, text=True)
         print(f"diagnostics: initdb --version → {v.returncode:#x} {v.stdout.strip()} {v.stderr.strip()}")
@@ -407,7 +409,12 @@ def main() -> int:
         raise SystemExit("No dist/MizanSetup-* built")
     home, install_dir = tmp / "lan", tmp / "lan-program"
     env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_INSTALL_DIR": str(install_dir), "MIZAN_ADMIN_PASSWORD": PASSWORD}
-    check("LAN (MizanSetup)", [str(setup), "install", "--licence", licence("lan"), "--port", "8543", *common],
+    # The job the setup window runs, as it hands it to its elevated copy on Windows.
+    options, progress = tmp / "options.json", tmp / "progress.jsonl"
+    options.write_text(json.dumps({"licence": licence("lan"), "admin_password": PASSWORD, "admin_username": "owner",
+                                   "install_dir": str(install_dir), "port": 8543, "demo": False, "extra_args": common[2:]}), encoding="utf-8")
+    progress.touch()
+    check("LAN (MizanSetup)", [str(setup), "--elevated-install", str(options), str(progress)],
           env, "https://127.0.0.1:8543", home, install_dir / "server" / f"mizan-server{EXE}", lan=True)
     check_restore(env, home, install_dir)
     check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp)

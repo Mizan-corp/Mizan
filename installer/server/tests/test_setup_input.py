@@ -1,5 +1,6 @@
 """The workspace step's licence and password: any value works, and none is on a command line, which every user of
 a Linux computer can read."""
+import io
 import json
 import os
 import subprocess
@@ -10,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import app.onprem
-from mizan_server import engine, update
+from mizan_server import cli, engine, update
 from mizan_server.layout import Config
 
 GIVEN = {"licence": "-a-licence", "admin-password": "-starts-with-a-dash", "admin-username": "-nour", "admin-name": "-نور"}
@@ -48,6 +49,15 @@ def test_an_update_hands_them_over_unseen(ran, tmp_path, monkeypatch):
     said = json.loads((tmp_path / "logs" / "migrate.out").read_text(encoding="utf-8"))
     assert said["given"] == {"licence": GIVEN["licence"], "admin-password": GIVEN["admin-password"]}
     assert not [a for a in ran[0] if a in GIVEN.values()]
+
+
+def test_the_setup_window_hands_the_licence_over_unseen(monkeypatch):
+    monkeypatch.setattr(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(b"MZN1.key\n"), isatty=lambda: False))
+    monkeypatch.setenv("MIZAN_ADMIN_PASSWORD", GIVEN["admin-password"])
+    got = {}
+    monkeypatch.setattr(engine, "install", lambda **given: got.update(given))
+    assert cli.main(["install", "--json", "--licence-file", "-", "--admin-username=-nour"]) == 0
+    assert (got["licence_key"], got["admin_password"], got["admin_username"]) == ("MZN1.key", GIVEN["admin-password"], "-nour")
 
 
 def test_the_step_takes_values_that_start_with_a_dash():
