@@ -71,8 +71,8 @@ describe("sending the saved sales", () => {
     expect(queue.get("1")).toMatchObject({ status: "waiting", needs_renewal: true, unfinished: true, error: "انتهى الاشتراك" });
     expect(queue.has("2")).toBe(false); // the next one may be from before the end
     io.post.mockImplementationOnce(async () => { throw new ApiError(403, "لا صلاحية"); });
-    expect(await sendSales([sale("1")], io)).toMatchObject({ failed: 1 });
-    expect(queue.get("1")).toMatchObject({ status: "failed" });
+    await sendSales([sale("1")], io);
+    expect(queue.get("1")).toMatchObject({ status: "failed", needs_renewal: false, error: "لا صلاحية" });
   });
 
   it("empties the queue in order", async () => {

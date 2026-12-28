@@ -85,6 +85,7 @@ PUBLIC = {
 # Signed-in routes without a permission, on purpose: every signed-in user may call them.
 SIGNED_IN = {
     ("GET", "/auth/me"): "one's own profile",
+    ("GET", "/billing/access"): "when the workspace becomes read-only: staff read why, and an offline till stops by it (no price or payment)",
     ("POST", "/auth/me/acting-role"): "act as another of one's own assigned roles (403 for any other)",
     ("PUT", "/auth/me/password"): "one's own password (asks for the current one)",
     ("POST", "/auth/print-token"): "a print token opens documents only, each with its own permission check",
