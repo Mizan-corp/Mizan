@@ -202,9 +202,10 @@ def history_problems(base: str, root: Path = ROOT, today: date | None = None) ->
         if (day := written_on(m.path.name)) and day > today:
             out.append(f"{mid}: dated in the future: every later one of {m.owner} would need a false date too")
     old = f"{APP}/db/migrations.py"
-    before = set(_old_entries(git("show", f"{base}:{old}")))
+    before, now = _old_entries(git("show", f"{base}:{old}")), _old_entries((root / old).read_text(encoding="utf-8"))
+    out += [f"{mid}: taken out of {old}; databases have it already" for mid in before if mid not in now]
     out += [f"{mid}: {old} takes no new entry; write <owner's folder>/migrations/<yyyymmdd>_<nn>_<what>.sql"
-            for mid in _old_entries((root / old).read_text(encoding="utf-8")) if mid not in before]
+            for mid in now if mid not in before]
     return out
 
 

@@ -4,14 +4,17 @@ app/framework/migrations.py reads and checks the files; scripts/check_migrations
 master. Both run here on small trees made for the test, and the first test on this checkout.
 """
 import asyncio
+import contextlib
 import json
 import os
 import runpy
 import shutil
 import subprocess
 import sys
+import uuid
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -121,6 +124,55 @@ def test_the_runner_refuses_before_it_touches_the_database(monkeypatch):
         asyncio.run(migrate.apply_migrations(None))
 
 
+def database(monkeypatch, *, unknown: list[str], pending: list[str]):
+    """A database with these records and these migrations still to run."""
+    async def status(conn, migrations=None):
+        return {"unknown": unknown, "pending": pending, "applied": 187}
+
+    monkeypatch.setattr(migrate, "status", status)
+
+
+@pytest.mark.parametrize("unknown", ["v250_from_another_branch", "sales/20990101_01_newer.sql", "core/20990101_01_newer.sql"])
+def test_a_database_another_version_changed_is_refused_when_there_is_something_to_run(monkeypatch, unknown):
+    database(monkeypatch, unknown=[unknown], pending=["v190_sales_rounding"])
+    with pytest.raises(migrate.UnknownState) as e:
+        asyncio.run(migrate.refuse_unknown_state(None))
+    assert str(e.value).startswith("refused, and nothing was run") and unknown in str(e.value) and "What to do" in str(e.value)
+
+
+@pytest.mark.parametrize("unknown, pending", [
+    (["v250_newer", "sales/20990101_01_newer.sql"], []),  # a release going back to older code
+    (["a_module_that_left/20260101_01_its_table.sql"], ["v190_sales_rounding"]),
+    (["v66_role_layouts"], ["v190_sales_rounding"]),
+    ([], ["v190_sales_rounding"]),
+])
+def test_going_back_a_removed_module_and_a_retired_id_are_not(monkeypatch, unknown, pending):
+    database(monkeypatch, unknown=unknown, pending=pending)
+    asyncio.run(migrate.refuse_unknown_state(None))
+
+
+def test_a_shop_is_told_who_to_contact_before_anything_is_touched(monkeypatch, capsys):
+    """The updater puts the old version back on any failure and shows the first 300 characters of the reason."""
+    from app.onprem import setup
+
+    @contextlib.asynccontextmanager
+    async def connection():
+        yield None
+
+    engine = SimpleNamespace(connect=connection)  # it may read; the first write, engine.begin(), isn't there
+    database(monkeypatch, unknown=["sales/20990101_01_newer.sql"], pending=["v190_sales_rounding"])
+    monkeypatch.setattr(setup, "engine", engine)
+
+    async def run(*_, **__):
+        await setup.build_schema(uuid.uuid4(), "Shop")
+
+    monkeypatch.setattr(setup, "run", run)
+    assert setup.main(["--licence", "x", "--admin-password", "12345678"]) == 1
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])
+    shown = f"Migrations failed: {said['error']}"[:300]
+    assert "Nothing was changed" in shown and "support@allmizan.live" in shown and shown.endswith("sales/20990101_01_newer.sql (1)")
+
+
 @pytest.fixture
 def repo(app, tmp_path):
     """The app folder in a git repository whose first commit is what master has."""
@@ -160,6 +212,11 @@ def test_against_master_dates_and_the_old_list(app, repo):
     assert "dated before sales's newest (20270110_02)" in late
     assert "dated in the future" in tomorrow
     assert old.startswith("v2_more:") and "takes no new entry" in old
+
+
+def test_against_master_the_old_list_loses_nothing(app, repo):
+    (app / "db" / "migrations.py").write_text("MIGRATIONS = []\n")
+    assert repo() == [f"v1_first: taken out of {check_migrations.APP}/db/migrations.py; databases have it already"]
 
 
 def test_a_removed_module_takes_its_files_with_it(app, repo):

@@ -18,6 +18,8 @@ never do (there is no HTTP endpoint for it).
   built by create_all alone (a database made by hand, then given the models' tables before the
   baseline): it is refused, because its legacy tables lack the baseline's defaults, keys and
   sequences and the migrations would build on a broken schema.
+- A database that has migrations this code should know and doesn't is refused when there is something to run on
+  it (`refuse_unknown_state`). With nothing to run it passes: that is a release going back to older code.
 - mizan_app's rights (#112) are granted again before and after.
 """
 from __future__ import annotations
@@ -34,7 +36,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from app.db.migrations import APP_ROLE_GRANTS, FOUNDATION_SQL, MIGRATIONS
-from app.framework.migrations import problems, table_owners
+from app.framework.migrations import owners, problems, table_owners
 
 BASELINE = Path(__file__).resolve().parent / "baseline_schema.sql"
 # Objects only the baseline makes (no model or migration does): their absence means it never ran.
@@ -61,6 +63,25 @@ class MigrationsRefused(MigrationError):
         RuntimeError.__init__(self, "refused, and nothing was run:\n" + "\n".join(f"  {p}" for p in found))
 
 
+# Ids taken out of the old list on purpose: a database that has one is still one this code knows.
+RETIRED = frozenset({"v66_role_layouts"})  # v66_workspace_layouts within a day (#103); production and shops never had it
+
+
+class UnknownState(MigrationError):
+    """The database has migrations this code should know and doesn't, and this code has some to run on it."""
+
+    def __init__(self, strange: list[str], pending: list[str]) -> None:
+        self.migration, self.strange = "unknown state", strange
+        named = ", ".join(strange[:5]) + (f" and {len(strange) - 5} more" if len(strange) > 5 else "")
+        RuntimeError.__init__(
+            self, f"refused, and nothing was run: another version of the code has changed this database.\n"
+            f"  It has {len(strange)} migration(s) this code doesn't have: {named}\n"
+            f"  This code has {len(pending)} of its own to run, and was never tested on top of those.\n"
+            f"  What to do: release code that has both, usually this branch with master merged into it.\n"
+            f"  To go back to an older release, release that commit itself: it has nothing to run, so it isn't refused.\n"
+            f"  A migration that was taken out of the code on purpose is named in RETIRED (app/db/migrate.py).")
+
+
 class SchemaWithoutBaseline(MigrationError):
     """The database has the models' tables but not the baseline schema, and no migration recorded."""
 
@@ -76,6 +97,16 @@ class SchemaWithoutBaseline(MigrationError):
 def refuse_bad_files() -> None:
     if found := problems(table_owners()):
         raise MigrationsRefused(found)
+
+
+async def refuse_unknown_state(conn: AsyncConnection) -> None:
+    """UnknownState when something is to run on a database that has migrations this code should know: of the old
+    list, or of an owner that is here. One whose owner's folder is gone was a removed module's, and stays recorded."""
+    state = await status(conn)
+    here = {folder.name for folder in owners()}
+    strange = [mid for mid in state["unknown"] if mid not in RETIRED and ("/" not in mid or mid.partition("/")[0] in here)]
+    if strange and state["pending"]:
+        raise UnknownState(strange, state["pending"])
 
 
 async def baseline_missing(conn: AsyncConnection) -> list[str]:
@@ -196,7 +227,16 @@ async def apply_migrations(engine: AsyncEngine, *, migrations=None, say: Callabl
 
 async def migrate(engine: AsyncEngine, *, foundation: bool = False, say: Callable[[str], None] = print) -> list[str]:
     """Build an empty database's starting schema, then apply the pending migrations.
-    foundation: also run the foundation SQL on a database that has a schema (local stacks, on site)."""
+    foundation: a local stack. Also run the foundation SQL on a database that has a schema, and only warn when
+    another branch has changed it."""
+    async with engine.connect() as conn:
+        try:
+            await refuse_unknown_state(conn)
+        except UnknownState as e:
+            if not foundation:
+                raise
+            say(f"  ⚠ another branch changed this database ({', '.join(e.strange[:5])}): if something looks wrong, "
+                f"rebuild it from empty")
     if await bootstrap(engine):
         say("  ✓ new database: baseline, model tables")
         foundation = True
@@ -270,6 +310,7 @@ async def _main(args: argparse.Namespace) -> int:
         if args.status:
             refuse_bad_files()  # before the caller takes a backup and asks to go on
             async with engine.connect() as conn:
+                await refuse_unknown_state(conn)
                 print(json.dumps(await status(conn)))
             return 0
         if args.check_rls:
