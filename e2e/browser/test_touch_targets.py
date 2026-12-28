@@ -23,7 +23,7 @@ def test_shared_buttons_fit_a_finger(browser: Browser, workspace, touch):
                 page.locator("[role=dialog]").wait_for()
                 page.wait_for_timeout(600)  # the dialog grows into place
             else:
-                page.locator("main [data-slot=button]").first.wait_for()
+                page.locator("main [data-slot=button]:visible").first.wait_for()  # the first one may be for wider screens
             sizes = page.evaluate(SIZES)
             assert sizes, path
             small = [s for s in sizes if min(s[1:]) < 44]
