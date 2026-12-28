@@ -337,6 +337,7 @@ async def test_taken_back_after_the_source_counted_them_on_its_shelf(env):
 async def test_products_not_counted_yet_and_services(env):
     async with _client() as c:
         pid = await _add(env, c, "كابل")
+        await _sell(env, c, pid, 1)  # sold before anyone counted it, so what is left isn't known
         await _arrive(env, pid, MovementType.purchase, 5)
         await _send(c, env, {pid: 1}, ok=400)
         service = await _add(env, c, "تركيب", kind="service")
@@ -377,7 +378,7 @@ async def test_what_is_refused_while_goods_are_on_the_way(env):
         t = await _send(c, env, {env["product"]: 10})
         await _count(env, c, {env["product"]: 0}, branch="b")
         for branch in ("a", "b"):
-            r = await c.delete(f"/stock/warehouses/{env[branch]}", headers=h)
+            r = await c.put(f"/stock/warehouses/{env[branch]}", headers=h, json={"is_active": False})
             assert r.status_code == 409 and "في الطريق" in r.json()["detail"], r.text
         r = await c.put(f"/products/{env['product']}", headers=h, json={"kind": "service"})
         assert r.status_code == 409, r.text
