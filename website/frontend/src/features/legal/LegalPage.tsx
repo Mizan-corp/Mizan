@@ -51,7 +51,7 @@ export default function LegalPage({ slug }: { slug: LegalSlug }) {
             </h1>
             <p className="mt-3 text-base leading-relaxed text-[#4D4744]">{doc.description}</p>
             <p className="mt-2 text-xs text-[#77716E]">
-              {isAr ? "سارية من" : "Effective"} {BUSINESS.effective[lang]} · {BUSINESS.seller[lang]}{isAr ? "، " : ", "}{BUSINESS.city[lang]}
+              {isAr ? "سارية من" : "Effective"} {BUSINESS.effective[slug][lang]} · {BUSINESS.seller[lang]}{isAr ? "، " : ", "}{BUSINESS.city[lang]}
             </p>
           </header>
 

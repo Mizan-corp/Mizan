@@ -120,9 +120,10 @@ async def test_writes_need_the_sessions_own_csrf_token():
         theirs = await open_session(c, await sign_in_code(other))
         only_cookie = {"Cookie": h["Cookie"]}
         body = {"full_name": "اسم جديد"}
+        other_first = "y" if h["X-CSRF-Token"][0] == "x" else "x"  # one real token in 64 starts with "x"
         for bad in (
             only_cookie,
-            {**only_cookie, "X-CSRF-Token": "x" + h["X-CSRF-Token"][1:]},
+            {**only_cookie, "X-CSRF-Token": other_first + h["X-CSRF-Token"][1:]},
             {**only_cookie, "X-CSRF-Token": theirs["X-CSRF-Token"]},
             {"Cookie": h["Cookie"] + "; csrf_token=planted", "X-CSRF-Token": "planted"},  # a planted double-submit pair
             {**only_cookie, "Authorization": "Bearer x"},  # a header next to the cookie doesn't skip the check

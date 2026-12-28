@@ -51,8 +51,9 @@ and the workspace written out. Once the payment is agreed and received, a platfo
 
 ## Still open
 
-- The terms and the refund policy (`website/frontend/src/features/legal/documents.ts`) say payment and
-  refunds go through Paymob, and write "14 days" as plain text instead of reading `plans.json`.
+- The legal pages (`website/frontend/src/features/legal/documents.ts`) write "14 days" as plain text
+  instead of reading `plans.json`. The terms and the refund policy say payment is by agreement; the
+  privacy policy still names Paymob.
 
 ## How to apply a decision
 
