@@ -1,0 +1,14 @@
+{#- allwirya.live's «اطلب أي جهاز أو قطعة»: a dark panel, the fields and the button in one line. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/form.html" import form_body with context %}
+{% set form = form_view(ids.base, s.id, c) %}
+{% set chat = resolve(c.chat) if c.chat else none %}
+{% set asked = form.fields | selectattr("kind", "in", ("text", "long_text")) | map(attribute="id") | first %}
+<div class="mz-wrap"><div class="mz-panel mz-surface-{{ s.settings.panel }} mz-rq">
+{{ section_heading(c, h.title, ids.title, "display") }}
+<div class="mz-rq-form">{{ form_body(form, c, ids.base) }}</div>
+{%- if chat or c.note is shown %}
+<div class="mz-rq-end">{% if chat %}<a class="mz-link mz-link--{{ chat.style }} mz-tap" href="{{ chat.href }}"{% if chat.external %} rel="noopener"{% endif %}{% if asked and c.chat.to.kind == "whatsapp" %} data-mz-carry="{{ asked }}"{% endif %}>{% if chat.style == "whatsapp" %}{{ icon("MessageCircle") }}{% endif %}{{ chat.label }}</a>{% endif %}
+{%- if c.note is shown %}<p class="mz-rq-note">{{ c.note | tx }}</p>{% endif %}</div>
+{%- endif %}
+</div></div>

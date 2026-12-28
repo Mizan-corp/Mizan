@@ -8,6 +8,7 @@
  * - What the server refuses is shown the same way. If it can't be reached, every word stays.
  * - Sent: the form gives way to the message that says so (`data-mz-form` names it), which gets the focus.
  *   Other modules hear `form-sent` with `{ id }`.
+ * - A WhatsApp link beside the form opens with what the visitor typed (`data-mz-carry`).
  *
  * Without this module the browser checks what it can and the page comes back from the server.
  */
@@ -121,6 +122,15 @@ async function send(form: HTMLFormElement, runtime: Runtime): Promise<void> {
   summary(form, failure);
 }
 
+/** A chat link beside a form (`data-mz-carry` names a field) takes along what the visitor typed there. */
+function carry(event: Event): void {
+  const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[data-mz-carry]');
+  if (!link) return;
+  const first = (link.dataset.mzFirst ??= link.href);
+  const typed = (link.ownerDocument.getElementById(link.dataset.mzCarry ?? '') as Control | null)?.value.trim();
+  link.href = typed ? `${first}${first.includes('text=') ? '%20' : '?text='}${encodeURIComponent(typed)}` : first;
+}
+
 export function init(runtime: Runtime): void {
   const doc = runtime.root.ownerDocument;
   const formOf = (event: Event): HTMLFormElement | null => (event.target as Element | null)?.closest?.<HTMLFormElement>(FORM) ?? null;
@@ -128,16 +138,29 @@ export function init(runtime: Runtime): void {
   const own = (form: HTMLFormElement) => { form.noValidate = true; };
 
   doc.querySelectorAll<HTMLFormElement>(FORM).forEach(own);
+  // On the way out, whatever opens it: a tap, the keyboard, or a new tab by the middle button.
+  for (const way of ['click', 'auxclick']) doc.addEventListener(way, carry);
   doc.addEventListener('focusin', (event) => {
     const form = formOf(event);
     if (form) own(form);
+  });
+  // A press on a button takes the focus first and lands after: a problem shown in between would push the
+  // button away from under it. So a field that was left is looked at once the press is over.
+  let held = false;
+  const left = new Set<Control>();
+  const look = () => setTimeout(() => {
+    if (held) return;
+    left.forEach((control) => say(control, problem(control)));
+    left.clear();
   });
   doc.addEventListener('focusout', (event) => {
     const form = formOf(event);
     const control = event.target as Control;
     // An empty field left behind is not a mistake yet.
-    if (form && control.matches('[data-mz-field] *') && control.value?.trim() && control.type !== 'checkbox') say(control, problem(control));
+    if (form && control.matches('[data-mz-field] *') && control.value?.trim() && control.type !== 'checkbox') { left.add(control); look(); }
   });
+  doc.addEventListener('pointerdown', () => { held = true; });
+  for (const end of ['pointerup', 'pointercancel']) doc.addEventListener(end, () => { held = false; look(); });
   doc.addEventListener('input', (event) => {
     const form = formOf(event);
     if (!form) return;

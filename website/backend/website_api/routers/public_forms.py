@@ -105,16 +105,16 @@ def _enabled_fields(form_node: dict) -> list[str]:
 
 
 def _form_content(tree, section_id: str) -> dict | None:
-    """The content of this page's `form` section, in its type's current shape."""
+    """The content of this page's section of that id, in its type's current shape, when it is one a visitor posts."""
     from app.platform.site.documents import is_schema2
     from app.platform.site.sections import registry
     from app.platform.site.sections.validate import upgrade_section
 
     if not is_schema2(tree):
         return None
-    found = next((s for s in tree.get("sections") or []
-                  if isinstance(s, dict) and s.get("id") == section_id and s.get("type") == "form"), None)
-    return None if found is None else upgrade_section(registry().types["form"], found).get("content") or {}
+    found = next((s for s in tree.get("sections") or [] if isinstance(s, dict) and s.get("id") == section_id), None)
+    kind = registry().types.get(found.get("type")) if found else None
+    return upgrade_section(kind, found).get("content") or {} if kind and "sent" in kind.states else None
 
 
 async def _section_form(db: AsyncSession, request: Request, row, posted, slug: str, page_path: str, section_id: str,

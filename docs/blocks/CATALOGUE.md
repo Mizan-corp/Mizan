@@ -519,15 +519,18 @@ Motion: entrance `rise`; hover `arrow-nudge`
 ### `request-form`: Request
 Where: pages, templates · Today: **block** `service_request` (posts a Help Desk enquiry,
 `site/render.py:1172`)
-Variants: `chat-prefill` (AW «اطلب أي جهاز أو قطعة»: one field typed into a WhatsApp message; a plain
-link, works without JavaScript, no form post) · `item-request` (AW service page aside: name, phone, note;
-creates a request coded `WQ-YYMM-0001` with a secret link)
-Content: heading; `field_label` text; `placeholder` text; `message` token text (`{query}`, `{item}`);
-labels; `success` text
-Data: `settings.shop` WhatsApp; `helpdesk.services` (`route` on the service template)
-Settings: channel (`whatsapp`, `form`)
+Variants: `chat-prefill` (AW «اطلب أي جهاز أو قطعة»: a dark panel, the fields and the button in one line; **in**) ·
+`item-request` (AW service page aside: name, phone, note; creates a request coded `WQ-YYMM-0001` with a secret link; M3-04)
+Content: heading; `fields` list 1–4 {`kind` choice (`text`, `long_text`, `phone`, `name`, `email`), `label` text, `example`
+text?, `required` bool}; `submit` text; `success` text; `chat` link?; `note` text? (heard, not seen, on a phone);
+`consent_text` rich_text?
+The request is posted and kept like a `form`'s, so it works without JavaScript and nothing is lost when WhatsApp isn't
+there. The WhatsApp button beside it takes along what was typed; without JavaScript it opens with its own words.
+Data: writes a submission (owner inbox) and notifies the people who handle messages; `item-request` adds
+`helpdesk.services` (`route` on the service template)
+Settings: `panel` (`ink`, `brand`, `soft`, `paper`)
 Runtime: `forms`
-Motion: none
+Motion: entrance `rise`
 
 ### `faq`: Questions
 Where: pages, templates · Today: **simple** `faq` (primitive rows)

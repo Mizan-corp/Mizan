@@ -241,5 +241,25 @@ class NotFoundTests(unittest.TestCase):
         self.assertNotIn('404', html)
 
 
+class RequestBoxTests(unittest.TestCase):
+    """`request-form`: what the shop doesn't have, asked for in one line."""
+
+    def test_the_whatsapp_button_names_the_field_it_takes_along(self):
+        html = main_of(draw(section('request-form')))
+        carried = re.search(r'<a class="mz-link mz-link--whatsapp mz-tap" href="https://wa\.me/[^"]+" rel="noopener" data-mz-carry="([^"]+)"', html)[1]
+        self.assertRegex(html, rf'<input(?=[^>]* type="text")[^>]* id="{re.escape(carried)}"')
+
+    def test_without_a_whatsapp_number_the_request_can_still_be_sent(self):
+        s = section('request-form')
+        p = PageRender(lang='ar', languages=('ar', 'en'), contacts={}, details=DETAILS, path='/x', form_base='/forms/shop/contact', served=None)
+        html = main_of(render_page({'schema': 2, 'kind': 'page', 'sections': [s]}, p, types=TYPES, home='/', title={'ar': 'س'},
+                                   site={'identity': {'name': {'ar': 'متجر'}}}))
+        self.assertNotIn('mz-link--whatsapp', html)
+        self.assertIn('<form class="mz-form" method="post"', html)
+
+    def test_an_example_is_shown_inside_the_field_in_the_pages_language(self):
+        self.assertIn('placeholder="e.g. 8 GB laptop RAM"', draw(section('request-form'), lang='en'))
+
+
 if __name__ == '__main__':
     unittest.main()
