@@ -208,7 +208,7 @@ export function NotificationCenter() {
                 ? L(`التنبيهات، ${unreadCount} غير مقروءة`, `Notifications, ${unreadCount} unread`)
                 : L("التنبيهات", "Notifications")
             }
-            className="relative flex h-8 w-8 items-center justify-center rounded-md border border-border/80 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+            className="relative flex h-8 w-8 max-lg:size-11 max-sm:border-transparent items-center justify-center rounded-md border border-border/80 text-muted-foreground transition hover:bg-accent hover:text-foreground"
           />
         }
       >

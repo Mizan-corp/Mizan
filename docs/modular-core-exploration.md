@@ -41,7 +41,6 @@ What this means in practice: "installing" a module is flipping an id in a list. 
 | Concern | File |
 |---|---|
 | Layout (sidebar, rail, top nav, topbar, mobile menu) | `system/frontend/src/components/AppShell.tsx`, `shell-parts.tsx` |
-| App launcher between Mizan apps | `components/MizanAppLauncher.tsx` |
 | Menu content | Backend `/settings/screens`, per role; icons mapped in `lib/nav.ts` |
 | Design tokens (radius, shadows, colours, brand hue) | `shared/frontend/src/styles.css` (`:root` and `data-theme` blocks) |
 | Workspace theme and brand hue | Theme pack in the auth store, applied by `lib/theme`; set by the tenant |

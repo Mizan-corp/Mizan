@@ -311,7 +311,7 @@ What the core offers, and the central list each one ends. **Works** means the sc
 | Point | File in the module | Today | The central list that goes |
 |---|---|---|---|
 | Found, routes | `manifest.json`, `router.py` | Works | |
-| Menu | manifest `screens` | Works | Names left in `MizanAppLauncher.tsx`, `lib/tenant.tsx`, `stores/modules.ts` |
+| Menu | manifest `screens` | Works | Names left in `lib/tenant.tsx`, `stores/modules.ts` |
 | App pages | `ui/index.ts` `routes` | Works | Pages still written in `App.tsx`. `routeTable.baseline.json` fails for any new page today; it keeps only `App.tsx`'s own |
 | Dashboard widgets | manifest `widgets`, `ui/index.ts` | Works | |
 | Stage lists | `variants/*/variant.json` | Works | |

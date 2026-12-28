@@ -6,23 +6,9 @@ typing `/helpdesk`.
 
 ## What changed
 
-The ERP shell has two navigation surfaces: the app switcher (the grid of app tiles behind the
-launcher button in the header) and the left navigation, which the backend builds from the
-activity's layout. The Help Desk had no tile in the app switcher at all, so it was reachable
-only by route.
-
-`system/erp/frontend/src/components/MizanAppLauncher.tsx` now carries a Help Desk tile:
-
-| field | value |
-| --- | --- |
-| id | `helpdesk` |
-| label | مكتب الخدمات والدعم |
-| labelEn | Help Desk |
-| to | `/helpdesk` |
-
-The tile shows both the Arabic name and the English one, like every other app tile, and it
-appears only where the Help Desk module is installed: the launcher filters tiles by the
-workspace's active modules, so a workspace without the module never sees it.
+The screen is in the left navigation, which the backend builds from the activity's layout. A tile
+was also added to the grid of apps in the header; that grid was removed on 2026-12-28, because
+every tile opened a screen the menu already has.
 
 ## The left navigation
 
@@ -53,9 +39,6 @@ the module, or a role without `helpdesk:view`, never sees the entry.
 
 ## Tests
 
-- `system/erp/frontend/src/components/MizanAppLauncher.test.tsx` pins the tile: it exists once,
-  its two labels are the Arabic and English names, and it points at `/helpdesk`. It also renders
-  the launcher with the module installed and follows the tile's link to `/helpdesk`.
 - `system/core/backend/tests/test_menu_placement.py` pins the rule: an activity that places the
   screen keeps its own group, an activity that never placed it still shows it, a saved role
   layout that predates the install does not hide it, a screen with no declared group lands in the
