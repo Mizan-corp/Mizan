@@ -103,6 +103,10 @@ quotations, `DRF-` drafts (a draft gets its invoice number only when it is confi
 `sales:cancel` (manager, admin) cancels; `sales:return` (cashier, manager, admin) returns, refunding
 cash from the user's own open shift in the sale's branch — never another cashier's.
 
+A return is dated today, whatever month the sale is of. A sale of a closed month is returned, never cancelled
+(nor its website order taken back a step): cancelling would change that month's reports. While this month is
+closed, all three are refused.
+
 ## Audit
 Every write logs its audit row inside its own transaction: create, draft, draft update
 (`update_draft`), confirm draft, quotation create / update / confirm / delete, cancel, full and
