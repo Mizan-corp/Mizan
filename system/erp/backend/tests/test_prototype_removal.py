@@ -44,6 +44,16 @@ async def fresh_engine():
 
 # ── the lists (no database) ────────────────────────────────────────────────────────────────────
 
+# The hospital prototypes, removed after v175 ran. They were on from 7 to 14 November 2026, so a list may still
+# name one: it is read without it.
+HOSPITAL = {
+    "admissions", "appointments", "beds", "consultation", "electronic_prescriptions", "emergency", "emr",
+    "equipment_maintenance", "facility_management", "health_insurance", "hospital_analytics", "hospital_pharmacy",
+    "laboratory", "medical_accounting", "medical_billing", "medical_staff", "medical_supplies", "medical_workforce",
+    "nursing", "patient_identity", "patient_notifications", "patient_portal", "radiology", "surgery", "telemedicine",
+}
+
+
 def _array_after(marker: str) -> set[str]:
     """The ids of the ARRAY literal that ends with `marker` in v175."""
     return set(re.findall(r"'([\w.:-]+)'", V175[:V175.index(marker)].rsplit("ARRAY[", 1)[1]))
@@ -59,11 +69,14 @@ def test_a_removed_module_or_activity_is_not_a_current_one():
 
 def test_a_list_that_names_a_removed_module_is_read_without_it():
     assert canonical_modules(["core", "travel", "pos", "cst", "hot_pms", "healthcare_clinic"]) == ["core", "pos", "clinic"]
+    assert canonical_modules(["clinic", *HOSPITAL, "hlt_emr"]) == ["clinic"]
 
 
 def test_the_migration_and_the_catalogue_name_the_same_ids():
     # field_service is the one with a successor: a list that names it is read as `repairs`.
-    assert _array_after("]::text[] AS modules") == removed_modules() | {"field_service"}
+    since = HOSPITAL | {m for m in removed_modules() if m.startswith("hlt_")}
+    assert _array_after("]::text[] AS modules") == (removed_modules() - since) | {"field_service"}
+    assert HOSPITAL <= removed_modules()
     assert canonical_modules(["core", "field_service"]) == ["core", "repairs"]
     assert _array_after("]::text[] AS activities") == set(legacy_activities())
     gone = _array_after("]::text[] AS ids")
