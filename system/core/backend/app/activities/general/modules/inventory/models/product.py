@@ -90,7 +90,13 @@ class Product(TenantScoped, Base):
     reorder_point: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=0)
     reorder_qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=0)
     reorder_level: Mapped[int] = mapped_column(Integer, default=5, server_default=text("5"))
+    # 'tracked' once a branch has counted it (services/stock.mark_known); per branch, see
+    # WarehouseProductStatus.
     stock_status: Mapped[str] = mapped_column(String(32), default="untracked")
+    # 'stocked' or 'service': a service has no stock at all (v177). Not `product_type`, the garment's cut.
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="stocked", server_default=text("'stocked'"))
+    # The owner won't count it: it sells like any product not counted yet and is never asked for.
+    never_count: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     # A shop may sell this product past zero on purpose (made to order, dropship).
     # Read by the storefront stock guard (storefront/stock.py); a real column, not an
     # extra key, so every workspace has it whatever activity variant it runs.

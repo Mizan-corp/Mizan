@@ -7,7 +7,7 @@ extra) or by its name, as the person chooses, and is updated (only the cells tha
 left alone. Opening stock goes through the same path as «رصيد افتتاحي» by hand
 (stock.record_movement, permission inventory:opening, an open month): it moves the balances,
 the average cost and, once the ledger has its opening entry, the books. A product that already
-has movements in a warehouse gets no opening stock there (importing the same file twice never
+is counted in a warehouse gets no opening stock there (importing the same file twice never
 doubles the stock).
 """
 from __future__ import annotations
@@ -156,7 +156,8 @@ class _Ctx:
     categories: dict[str, uuid.UUID]
     subcategories: dict[tuple[uuid.UUID, str], uuid.UUID]
     sub_by_name: dict[str, list[tuple[uuid.UUID, uuid.UUID]]]
-    moved: set[tuple[uuid.UUID, uuid.UUID]]
+    counted: set[tuple[uuid.UUID, uuid.UUID]]        # (product, warehouse) whose balance is known
+    recorded: dict[tuple[uuid.UUID, uuid.UUID], Decimal]  # what came in where it isn't
     can_opening: bool
     seen_barcodes: dict[str, int] = field(default_factory=dict)
     seen_names: dict[str, int] = field(default_factory=dict)
@@ -182,8 +183,8 @@ class ProductImporter:
     notes = (
         ("عمود «الرصيد الافتتاحي» واحد لكل مخزن: الكمية اللي في المخزن ده يوم البداية. محتاج صلاحية «الرصيد الافتتاحي للمخزون».",
          "One «Opening stock» column per warehouse: the quantity in that warehouse on the first day. Needs the «Opening stock» permission."),
-        ("صنف ليه حركات في مخزن قبل كده مش بياخد رصيد افتتاحي فيه تاني (عشان الرصيد ما يتضاعفش لو رفعت الملف مرتين).",
-         "A product that already has movements in a warehouse gets no opening stock there (uploading the same file twice never doubles the stock)."),
+        ("صنف اتجرد في مخزن قبل كده مش بياخد رصيد افتتاحي فيه تاني (عشان الرصيد ما يتضاعفش لو رفعت الملف مرتين).",
+         "A product already counted in a warehouse gets no opening stock there (uploading the same file twice never doubles the stock)."),
     )
 
     def __init__(self) -> None:
@@ -271,16 +272,19 @@ class ProductImporter:
         sub_by_name: dict[str, list] = {}
         for sid, cid, name in subs:
             sub_by_name.setdefault(normalize_name(name), []).append((sid, cid))
-        moved = {(r[0], r[1]) for r in (await db.execute(text(
-            "SELECT DISTINCT product_id, warehouse_id FROM stock_movements WHERE tenant_id = :tid"),
+        counted = {(r[0], r[1]) for r in (await db.execute(text(
+            "SELECT product_id, warehouse_id FROM warehouse_product_status WHERE tenant_id = :tid AND status = 'tracked'"),
             {"tid": bound_tenant_id()})).all()}
+        recorded = {(r[0], r[1]): Decimal(r[2]) for r in (await db.execute(text(
+            "SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :tid AND qty > 0"),
+            {"tid": bound_tenant_id()})).all() if (r[0], r[1]) not in counted}
         brands = {normalize_name(n): i for i, n in (await db.execute(select(Brand.id, Brand.name))).all()}
         return _Ctx(user=user, options=options, file_name=getattr(self, "file_name", ""), warehouses=self._warehouses, fields=self._fields,
                     brands=brands, specs=getattr(self, "_specs", {}),
                     by_barcode=by_barcode, by_name=by_name, products=info,
                     categories={normalize_name(n): i for i, n in cats},
                     subcategories={(cid, normalize_name(n)): sid for sid, cid, n in subs},
-                    sub_by_name=sub_by_name, moved=moved, can_opening=can(user, "inventory:opening"))
+                    sub_by_name=sub_by_name, counted=counted, recorded=recorded, can_opening=can(user, "inventory:opening"))
 
     async def check(self, db: AsyncSession, ctx: _Ctx, row: Row) -> None:
         v = row.values
@@ -418,9 +422,9 @@ class ProductImporter:
             qty = row.values.get(key)
             if not qty:
                 continue
-            if row.target is not None and (row.target, w.id) in ctx.moved:
-                row.warnings.append(Msg(f"الصنف ليه حركات في «{w.name}» قبل كده، فالرصيد الافتتاحي ليه اتجاهل — استخدم التسويات",
-                                        f"The product already has movements in «{w.name}», so its opening stock there is ignored: use an adjustment"))
+            if row.target is not None and ((row.target, w.id) in ctx.counted or qty <= ctx.recorded.get((row.target, w.id), 0)):
+                row.warnings.append(Msg(f"الصنف ليه رصيد مسجل في «{w.name}» قبل كده، فالرصيد الافتتاحي ليه اتجاهل — صحّحه بالجرد",
+                                        f"The product already has recorded stock in «{w.name}», so its opening stock there is ignored: correct it with a count"))
                 continue
             opening.append((w.id, qty))
         if opening and row.action == "create" and "cost_price" not in row.values:
@@ -578,6 +582,7 @@ class ProductImporter:
         effects["movements"] = []
         for warehouse_id, qty in row.data.get("opening") or []:
             cost = v.get("cost_price") if v.get("cost_price") is not None else Decimal("0")
+            qty -= ctx.recorded.get((p.id, warehouse_id), 0)  # bought since, where it wasn't counted
             data = StockMovementCreate(product_id=p.id, warehouse_id=warehouse_id, movement_type=MovementType.opening_stock,
                                        qty=qty, unit_cost=cost, note=note)
             mv = await stock_service.record_movement(db, data, user.id)
@@ -689,9 +694,9 @@ class ProductImporter:
         touched = sorted({r.product_id for r in existing}, key=str)
         if touched:
             await db.execute(text("""
-                DELETE FROM warehouse_product_status s WHERE s.tenant_id = :tid AND s.product_id = ANY(:ids)
-                  AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = s.product_id AND m.warehouse_id = s.warehouse_id)
-            """), {"tid": bound_tenant_id(), "ids": touched})
+                DELETE FROM warehouse_product_status s WHERE s.tenant_id = :tid
+                  AND (s.product_id, s.warehouse_id) IN (SELECT * FROM unnest(CAST(:ps AS uuid[]), CAST(:ws AS uuid[])))
+            """), {"tid": bound_tenant_id(), "ps": [r.product_id for r in existing], "ws": [r.warehouse_id for r in existing]})
             await db.execute(text("""
                 DELETE FROM stock_balances b WHERE b.tenant_id = :tid AND b.product_id = ANY(:ids) AND b.qty = 0
                   AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = b.product_id AND m.warehouse_id = b.warehouse_id)
@@ -702,7 +707,7 @@ class ProductImporter:
             if off:
                 await db.execute(text("""
                     UPDATE products SET stock_status = 'untracked' WHERE id = ANY(:ids)
-                      AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = products.id)
+                      AND NOT EXISTS (SELECT 1 FROM warehouse_product_status s WHERE s.product_id = products.id AND s.status = 'tracked')
                 """), {"ids": off})
         # 2. Products the import changed: each field back to what it was, unless it was changed again.
         restored = 0

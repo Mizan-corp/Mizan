@@ -30,15 +30,16 @@ const row = (id: string, name: string, name_en: string | null, here: string, tot
 const LOW = [row("p1", "ماوس", "Mouse", "0.000", "3.000", "10.000", "low"), row("p2", "كيبورد", null, "0.000", "0.000", "0.000", "low")];
 const OUT = row("p3", "شاشة", "Screen", "0.000", "40.000", "10.000", "out_here");
 const product = (id: string, name: string, extra = {}) =>
-  ({ id, name, code: id, slug: null, barcode: null, unit: "عدد", retail_price: "10", wholesale_price: "9", cost_price: "5", stock_status: "tracked", reorder_point: "0", ...extra });
+  ({ id, name, code: id, slug: null, barcode: null, unit: "عدد", retail_price: "10", wholesale_price: "9", cost_price: "5", reorder_point: "0", ...extra });
 
 function mount(ui: React.ReactElement, rows: unknown[] = [...LOW, OUT]) {
   state.get.mockImplementation((url: string) => {
     if (url === "/stock/low-stock") return Promise.resolve(rows);
     if (url === "/stock/valuation") return Promise.resolve({ total_cost_value: 0, total_retail_value: 0, product_count: 0 });
-    if (url === "/products") return Promise.resolve({ total: 6, pages: 1, items: [
+    if (url === "/products") return Promise.resolve({ total: 8, pages: 1, items: [
       product("p1", "ماوس", { reorder_point: "10" }), product("p2", "كيبورد"), product("p3", "شاشة", { reorder_point: "10" }),
-      product("p4", "كابل", { reorder_point: "10" }), product("p5", "سماعة"), product("p6", "تركيب", { stock_status: "untracked" })] });
+      product("p4", "كابل", { reorder_point: "10" }), product("p5", "سماعة"), product("p6", "تركيب", { kind: "service" }),
+      product("p7", "كابل شحن"), product("p8", "مسامير", { never_count: true })] });
     return Promise.reject(new Error("unexpected " + url));
   });
   // p4 has 6 here against a point of 10, and the server says all branches have enough; p5 has 1, no point.
@@ -56,11 +57,16 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale:
 
 describe("stockStatus", () => {
   it("is what the server says of the product, not the branch's quantity against a number", () => {
-    expect(stockStatus({ stock_status: "tracked" }, LOW[0])).toBe("low_stock");
-    expect(stockStatus({ stock_status: "tracked" }, LOW[1])).toBe("out_of_stock");
-    expect(stockStatus({ stock_status: "tracked" }, OUT)).toBe("out_here");
-    expect(stockStatus({ stock_status: "tracked" }, undefined)).toBe("in_stock");
-    expect(stockStatus({ stock_status: "untracked" }, undefined)).toBe("untracked");
+    expect(stockStatus({}, true, LOW[0])).toBe("low_stock");
+    expect(stockStatus({}, true, LOW[1])).toBe("out_of_stock");
+    expect(stockStatus({}, true, OUT)).toBe("out_here");
+    expect(stockStatus({}, true, undefined)).toBe("in_stock");
+  });
+
+  it("claims nothing where the branch hasn't counted, not even of a product low elsewhere", () => {
+    expect(stockStatus({}, false, LOW[0])).toBe("uncounted");
+    expect(stockStatus({ never_count: true }, false, undefined)).toBe("never_count");
+    expect(stockStatus({ kind: "service" }, false, undefined)).toBe("service");
   });
 });
 
@@ -104,8 +110,8 @@ describe("the inventory page", () => {
   });
 
   it.each([
-    ["ar", { ماوس: "وصل لحد الطلب", كيبورد: "نفد الرصيد", شاشة: "خلص في الفرع ده", كابل: "متوفر", سماعة: "متوفر", تركيب: "رصيده مش متابَع" }],
-    ["en", { ماوس: "At reorder point", كيبورد: "Out of stock", شاشة: "Out in this branch", كابل: "In stock", سماعة: "In stock", تركيب: "Not tracked" }],
+    ["ar", { ماوس: "وصل لحد الطلب", كيبورد: "نفد الرصيد", شاشة: "خلص في الفرع ده", كابل: "متوفر", سماعة: "متوفر", تركيب: "خدمة", "كابل شحن": "لسه ما اتجردش", مسامير: "ما بيتعدّش" }],
+    ["en", { ماوس: "At reorder point", كيبورد: "Out of stock", شاشة: "Out in this branch", كابل: "In stock", سماعة: "In stock", تركيب: "Service", "كابل شحن": "Not counted yet", مسامير: "Never counted" }],
   ] as const)("marks each product in the table by the same rule (%s)", async (locale, marks) => {
     useI18nStore.setState({ locale });
     mount(<InventoryPage />);
@@ -113,6 +119,14 @@ describe("the inventory page", () => {
       const tr = (await screen.findByText(name)).closest("tr")!;
       await waitFor(() => expect(tr.textContent).toContain(mark));
     }
+  });
+
+  it("shows no quantity and no value where the branch hasn't counted", async () => {
+    mount(<InventoryPage />);
+    const cells = (await screen.findByText("كابل شحن")).closest("tr")!.querySelectorAll("td");
+    await waitFor(() => expect(cells[7].textContent).toBe("لسه ما اتجردش"));
+    // Two texts in the quantity's cell: the dash, and on a phone, where the mark is out of sight, the reason.
+    expect([cells[2].textContent, cells[6].textContent]).toEqual(["—لسه ما اتجردش", "—"]);
   });
 
   it("clears a reorder point with 0, which it saved as 5, and shows none as none", async () => {

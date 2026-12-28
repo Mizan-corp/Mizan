@@ -84,7 +84,9 @@ export function LowStock() {
                   <p className="mt-0.5 text-[10px] text-muted-foreground">{tf("وحدة القياس: {unit}", { unit: p.unit })}</p>
                 </div>
                 <div className="text-end">
-                  <span className="num font-mono text-xs font-black text-destructive-ink"><Num value={qty(p.current_qty)} /></span>
+                  {p.current_qty == null
+                    ? <span className="text-[10px] text-muted-foreground">{t("لسه ما اتجردش")}</span>
+                    : <span className="num font-mono text-xs font-black text-destructive-ink"><Num value={qty(p.current_qty)} /></span>}
                   <span className="ms-1 text-[10px] text-muted-foreground">{tf("من {total} في كل الفروع", { total: qty(p.total_qty) })}</span>
                 </div>
               </li>

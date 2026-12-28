@@ -21,6 +21,7 @@ from sqlalchemy import text
 
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+from app.activities.general.modules.inventory.services.stock import mark_known
 from app.db.base import AsyncSessionLocal
 from app.activities.general.modules.sales.models.sale import Sale, SaleStatus
 from app.platform.automation_worker import runner
@@ -47,6 +48,8 @@ async def _product(env, name: str, point, stock: dict, *, tracked=True, active=T
                           is_active=active, reorder_point=point)
         s.add(product)
         await s.flush()
+        if tracked:
+            await mark_known(s, product.id, [env[w] for w in stock])
         for warehouse, qty in stock.items():
             s.add(StockBalance(tenant_id=env["tenant_id"], product_id=product.id, warehouse_id=env[warehouse], qty=qty))
         await s.commit()

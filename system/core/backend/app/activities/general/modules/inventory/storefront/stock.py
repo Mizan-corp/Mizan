@@ -15,10 +15,11 @@ or the workspace declares that field).
 """
 import uuid
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, func, select
 
 from app.activities.general.modules.inventory.models.product import Product
-from app.activities.general.modules.inventory.models.stock import IN_TYPES, StockMovement
+from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
 
 
 IN_STOCK, ON_ORDER, OUT_OF_STOCK = "in_stock", "on_order", "out_of_stock"
@@ -71,20 +72,18 @@ async def stock_state(db, tenant_id, product_id):
     tracked, backorder = row[0], row[1] is True
     if tracked != "tracked":
         return None, backorder
-    balance = await db.scalar(select(func.coalesce(func.sum(case(
-        (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty),
-        else_=-StockMovement.qty)), 0)).where(
-        StockMovement.tenant_id == tenant_id,
-        StockMovement.product_id == product_id))
+    balance = dict((await db.execute(_balance_query(tenant_id, [product_id]))).all()).get(product_id)
     return int(balance or 0), backorder
 
 
 def _balance_query(tenant_id, product_ids):
-    return (select(StockMovement.product_id, func.coalesce(func.sum(case(
-        (StockMovement.movement_type.in_(IN_TYPES), StockMovement.qty),
-        else_=-StockMovement.qty)), 0))
-        .where(StockMovement.tenant_id == tenant_id, StockMovement.product_id.in_(product_ids))
-        .group_by(StockMovement.product_id))
+    """What the branches that counted a product hold of it together (services/stock.py)."""
+    return (select(StockBalance.product_id, func.sum(StockBalance.qty))
+            .join(WarehouseProductStatus, and_(WarehouseProductStatus.product_id == StockBalance.product_id,
+                                               WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id))
+            .where(StockBalance.tenant_id == tenant_id, StockBalance.product_id.in_(product_ids),
+                   WarehouseProductStatus.status == "tracked")
+            .group_by(StockBalance.product_id))
 
 
 async def availability_for(db, tenant_id, rows) -> dict:

@@ -166,14 +166,19 @@ async def test_without_accounting_nothing_is_posted_and_the_order_completes():
 
 
 async def test_taking_on_an_order_that_leaves_stock_below_zero_says_which():
-    # sf2 trial: an uncounted product (no stock ever recorded) went to -1 without a word.
+    # sf2 trial: a product went to -1 without a word. Only a counted one can (v177), where the shop allows it.
     from app.activities.general.modules.inventory.models.product import Product
+    from app.activities.general.modules.inventory.services.stock import mark_known
+    from app.framework.loader import registry
     env = await _shop(accounting=False)
     pid, oid = uuid.uuid4(), uuid.uuid4()
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
         s.add(Product(id=pid, tenant_id=env["tenant_id"], name="ماوس لوجيتك B100", code=f"B-{pid.hex[:6]}",
-                      retail_price=D("265"), stock_status="untracked", is_active=True))
+                      retail_price=D("265"), is_active=True))
+        await s.flush()
+        await mark_known(s, pid, [env["warehouse_id"]])
+        await registry.save_settings(s, "inventory", {"prevent_negative_stock": False})
         s.add(StorefrontOrder(
             id=oid, tenant_id=env["tenant_id"], order_number=f"ORD-202612-{oid.hex[:4]}", customer_name="منى",
             customer_phone="01001234567", delivery_type="pickup", subtotal=265.0, delivery_fee=0.0,

@@ -16,8 +16,8 @@ import { ProductPicker } from "../components/ProductPicker";
 import { componentsCost, parseNumber } from "../lib";
 
 interface Line { product_id: string; name: string; qty: string }
-/** What the availability route answers when no item's stock is tracked (nothing limits the count). */
-const UNTRACKED = 999;
+/** What the availability route answers when every item is a service or not counted here (nothing limits it). */
+const UNCOUNTED = 999;
 interface Form { id?: string; name: string; description: string; items: Line[] }
 
 export default function CollectionsPage() {
@@ -176,7 +176,7 @@ function CollectionCard({ c, warehouseId, manage, onEdit, onDelete }: {
           ) : <p className="text-[11px] text-muted"><span className="num">{(c.items ?? []).length}</span> صنف</p>}
         </div>
         {avail.isLoading ? <Skeleton className="h-6 w-20" /> : avail.isError ? <Badge tone="danger">تعذر حساب المتاح</Badge>
-          : (avail.data?.can_make ?? 0) >= UNTRACKED ? <Badge tone="muted">أصنافها لا يُتتبع رصيدها</Badge>
+          : (avail.data?.can_make ?? 0) >= UNCOUNTED ? <Badge tone="muted">أصنافها خدمات أو لسه ما اتجردتش</Badge>
           : <Badge tone={avail.data && avail.data.can_make > 0 ? "success" : "warning"}>يمكن تجميع <span className="num">{avail.data?.can_make ?? 0}</span></Badge>}
       </div>
     </section>

@@ -21,7 +21,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, record_movement
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -83,9 +83,11 @@ async def _check_refs(db: AsyncSession, *, warehouse_id=None, supplier_id=None, 
         raise NotFoundError(SUPPLIER_NOT_FOUND)
     ids = list({*product_ids})
     if ids:
-        found = (await db.execute(text("SELECT id FROM products WHERE id = ANY(:ids)"), {"ids": ids})).scalars().all()
-        if len(set(found)) != len(ids):
+        found = (await db.execute(text("SELECT id, name, kind FROM products WHERE id = ANY(:ids)"), {"ids": ids})).all()
+        if len(found) != len(ids):
             raise NotFoundError("صنف غير موجود")
+        if service := next((p for p in found if p.kind == SERVICE), None):
+            raise HTTPException(400, f"{no_stock(service.name)}، فمش بتتطلب في أمر شراء. سجّل تكلفتها كمصروف.")
 
 
 def _one_line_per_product(items) -> None:

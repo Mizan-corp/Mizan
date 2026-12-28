@@ -22,19 +22,39 @@ Documents copy it onto their lines when they are made; changing it never changes
   movement, updates `stock_balances` atomically and runs the variant's batch rules. Balances are never
   clamped: `stock_balances.qty` is always the sum of the product's movements in that warehouse.
 - **Out-movements are checked** (`sale`, `damage`, `adjustment_out`, `transfer_out`, `return_out`):
-  the balance row is locked and a tracked product can't go below zero (400, Arabic). Exceptions: the
-  product is untracked (`products.stock_status = 'untracked'`, e.g. a service; decided by the product,
-  never by a missing `warehouse_product_status` row), the workspace switched off
-  `prevent_negative_stock`, or the calling document passes `allow_negative` (offline sale sync).
-  Transfers and dispatches always need the stock, whatever the setting.
+  the balance row is locked and a product the branch has counted can't go below zero (400, Arabic).
+  Exceptions: the workspace switched off `prevent_negative_stock`, or the calling document passes
+  `allow_negative` (offline sale sync). Transfers and dispatches always need the stock, whatever the
+  setting. What a branch hasn't counted sells freely (below).
 - **By hand** (`POST /stock/movements`, `POST /stock/adjustment/bulk`): only `adjustment_in`,
   `adjustment_out` and `damage` (posted to the ledger as `stock.adjusted`), and `opening_stock` with
   the `inventory:opening` permission. Purchases, sales, returns and transfers are refused (400): they
   come from their documents. Costs and prices are ≥ 0; the warehouse must be active and one the user
-  works in.
+  works in. On a product the branch hasn't counted, `adjustment_in` and `adjustment_out` are refused
+  (400): there is no number to adjust, and one written up would read as a gain.
 - **Opening stock** is not posted while the ledger has no opening entry (the opening entry takes the
   stock in at average cost, ADR-014 D10); entered after it, it posts Dr inventory / Cr opening balance
   equity.
+- **Goods and services:** `products.kind` is `stocked` or `service`. A service has no movement, no balance,
+  no count and no line in any stock report. (`product_type` is something else: a garment's cut.)
+- **Counted, per branch** (`warehouse_product_status`, v177): `tracked` means the branch knows its balance,
+  since `known_since`, last counted at `counted_at`. Any other product there is **not counted yet**: it sells
+  freely, never reads as zero or out of stock, is never low, and is listed as needing a count unless
+  `products.never_count` is set. `products.stock_status` is `tracked` once any branch has counted it. SQL
+  that adds up stock reads `stock.COUNTED_BALANCES`, never `stock_balances` alone.
+  - A balance becomes known by a count, by opening stock or an adjustment, and by goods arriving where the
+    product never moved before. A product whose first movement ever is a purchase is known in every branch:
+    zero in the others. A return says nothing.
+  - Selling more than is recorded where it isn't counted: the rest goes in first as opening stock at the
+    same cost, so the balance is never below zero and the first count is never short by what was sold.
+- **Counting** (`GET /inventory/stock/uncounted?warehouse_id=`, `POST /inventory/stock/counts`): anyone with
+  `inventory`. The first count is opening stock at cost, never a gain; a later one is an adjustment. A line
+  that changes a number the books hold (a later count that differs, or a first one below what is recorded)
+  needs `inventory:approve_count`. Without it that line answers `needs_approval`, isn't saved and is kept in
+  the audit log; the other lines are saved. `first_only` leaves what was counted meanwhile as it is
+  (`already_counted`): for saying there are none here of several products at once.
+- **A sale made offline before a count and sent after it** (`apply_movement(happened_at=)`) doesn't lower the
+  counted number: `stock.missed_by_count`.
 - **Transfers** (`POST /stock/transfer`): two different active warehouses, both reachable by the user;
   a `transfer_out` and its `transfer_in` with one reference (the same batches arrive), audited; the
   route commits.
@@ -46,7 +66,7 @@ Documents copy it onto their lines when they are made; changing it never changes
   balance) or an open shift can't be deactivated (409).
 - **Valuation** (`GET /stock/valuation`) is at the weighted average cost (`avg_cost`, ADR-014 D5), the
   listed `cost_price` only for a product that never had a costed receipt; it needs `inventory` or
-  `reports`. Movements need `inventory`, low stock `inventory` or `purchases`.
+  `reports`. It leaves out what the branch hasn't counted and says how many products that is (`uncounted`). Movements need `inventory`, low stock `inventory` or `purchases`.
 
 ## Who reads the catalogue (INV-8)
 - Products (`GET /products`, `/products/{id}`, `/products/barcode/{code}`), categories, subcategories,
@@ -139,8 +159,8 @@ that doesn't send them keeps the stored ones (it used to zero them).
 ## Known limits
 - Labels print the price of one unit, without naming the unit.
 - A receipt's labels are counted from its quantities: 2.5 kg gives 3.
-- The availability of a collection whose items are all untracked is answered as 999 (the screen
-  shows «not tracked»).
+- The availability of a collection whose items are all services or not counted is answered as 999 (the
+  screen says so).
 - Workspaces whose balances were clamped at zero before this rule keep those rows: history is not
   rewritten. A clamped row shows `stock_balances.qty` above the sum of its movements; correct it with an
   adjustment after a count.

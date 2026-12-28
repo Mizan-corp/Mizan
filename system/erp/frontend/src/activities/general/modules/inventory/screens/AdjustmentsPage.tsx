@@ -1,6 +1,6 @@
-// Stock entered by hand (INV-9): adjustments after a count, damage (with its reason), opening stock
-// (its own permission), and transfers between two branches. Adjustments and damage post to the
-// ledger (stock.adjusted); purchases, sales and returns only come from their documents.
+// Stock entered by hand (INV-9): a count of what is on the shelf, adjustments, damage (with its reason),
+// opening stock (its own permission), and transfers between two branches. Adjustments and damage post to
+// the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, ClipboardEdit, X } from "lucide-react";
@@ -10,27 +10,33 @@ import { dateTime, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
 import { Button, Card, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
-import { type MovementRow, type Paged, type ProductRow, useWarehouses } from "../api";
+import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ProductPicker } from "../components/ProductPicker";
-import { HAND_MOVEMENTS, type HandMovement, handMovementIssues, movementLabel, parseNumber } from "../lib";
+import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, parseNumber } from "../lib";
+import { useErpText } from "@app/lib/erpStrings";
+import "../inventoryStrings";
 
 const PAGE = 20;
 
-function useAvailable(productId: string | undefined, warehouseId: string) {
-  return useQuery({
+/** What the branch has of a product: null when it hasn't counted it (or it is a service), undefined until known. */
+function useAvailable(productId: string | undefined, warehouseId: string): number | null | undefined {
+  const balance = useQuery({
     queryKey: ["stock", "available", productId, warehouseId],
     queryFn: () => api.post<Record<string, number>>(`/stock/balance/bulk?warehouse_id=${warehouseId}`, [productId]),
     enabled: !!productId && !!warehouseId,
   });
+  return productId && balance.data ? balance.data[productId] ?? null : undefined;
 }
 
-function PickedProduct({ product, onClear, available }: { product: ProductRow; onClear: () => void; available?: number }) {
+function PickedProduct({ product, onClear, available }: { product: ProductRow; onClear: () => void; available?: number | null }) {
+  const { t } = useErpText();
   return (
     <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-elevated/40 px-3 py-2 text-sm">
       <span className="min-w-0 truncate font-semibold">{product.name}</span>
       <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
-        {available !== undefined && <>المتاح <span className="num font-bold text-ink">{fq(available)}</span> {product.unit}</>}
+        {available === null && <span>{t(NO_QUANTITY[product.kind === "service" ? "service" : "uncounted"])}</span>}
+        {available != null && <>المتاح <span className="num font-bold text-ink">{fq(available)}</span> {product.unit}</>}
         <button type="button" className="rounded p-1 hover:bg-elevated" onClick={onClear} aria-label="تغيير الصنف"><X className="size-3.5" /></button>
       </span>
     </div>
@@ -45,7 +51,7 @@ export default function AdjustmentsPage() {
   const branch = wid || branchId || warehouses.data?.[0]?.id || "";
   return (
     <div className="flex flex-col gap-6">
-      <InventoryHeader title="التسويات والتحويلات" subtitle="تسوية الجرد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب، ونقل البضاعة بين الفروع" />
+      <InventoryHeader title="التسويات والتحويلات" subtitle="جرد الموجود، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب، ونقل البضاعة بين الفروع" />
       {warehouses.isError ? (
         <ErrorBox message={(warehouses.error as Error).message} onRetry={() => warehouses.refetch()} />
       ) : (
@@ -70,19 +76,37 @@ export default function AdjustmentsPage() {
 function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t, tf } = useErpText();
   const warehouses = useWarehouses();
-  const empty = { type: "adjustment_out" as HandMovement, warehouse_id: "", qty: "", unit_cost: "", note: "", batch: "", expiry: "" };
+  const empty = { type: "count" as HandMovement, warehouse_id: "", qty: "", unit_cost: "", note: "", batch: "", expiry: "" };
   const [f, setF] = useState(empty);
   const [product, setProduct] = useState<ProductRow | null>(null);
   const { branchId } = useBranch();
   const warehouseId = f.warehouse_id || branchId || warehouses.data?.[0]?.id || "";
   const available = useAvailable(product?.id, warehouseId);
   const inbound = f.type === "adjustment_in" || f.type === "opening_stock";
+  // More or less than what? The server refuses it too.
+  const uncounted = available === null && (f.type === "adjustment_in" || f.type === "adjustment_out");
   const types = HAND_MOVEMENTS.filter((m) => m.type !== "opening_stock" || canOpening);
   const issues = handMovementIssues({ type: f.type, product_id: product?.id ?? "", warehouse_id: warehouseId, qty: f.qty, unit_cost: f.unit_cost, note: f.note });
 
   const send = useMutation({
-    mutationFn: () => api.post("/stock/movements", {
+    mutationFn: async () => {
+      if (f.type === "count") {
+        const [line] = (await saveCount({
+          warehouse_id: warehouseId, note: f.note.trim() || null,
+          items: [{ product_id: product!.id, qty: parseNumber(f.qty)!.toString(),
+                    ...(f.unit_cost.trim() ? { unit_cost: parseNumber(f.unit_cost, 2)!.toString() } : {}) }],
+        })).items;
+        if (line.status === "needs_approval") {
+          throw new Error(line.before === null
+            ? tf("كتبت {counted}، وده أقل من المسجل. محتاج اعتماد المدير، ولسه ما اتحفظش.", { counted: fq(line.counted) })
+            : tf("المسجل {before} والموجود {counted}. الفرق ده محتاج اعتماد المدير، ولسه ما اتحفظش.",
+                             { before: fq(line.before), counted: fq(line.counted) }));
+        }
+        return;
+      }
+      await api.post("/stock/movements", {
       product_id: product!.id,
       warehouse_id: warehouseId,
       movement_type: f.type,
@@ -91,23 +115,24 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       note: f.note.trim() || null,
       batch_number: inbound && f.batch.trim() ? f.batch.trim() : null,
       expiry_date: inbound && f.expiry ? f.expiry : null,
-    }),
+      });
+    },
     onSuccess: () => {
-      toast("success", "سُجّلت الحركة");
+      toast("success", f.type === "count" ? t("اتحفظ الجرد") : "سُجّلت الحركة");
       setF({ ...empty, type: f.type, warehouse_id: f.warehouse_id });
       setProduct(null);
-      for (const k of ["stock", "movements-ledger", "inventory-ledger-balances", "valuation", "low-stock"]) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of STOCK_KEYS) qc.invalidateQueries({ queryKey: [k] });
     },
   });
 
   return (
-    <Card className="flex flex-col gap-4">
-      <p className="flex items-center gap-2 font-bold"><ClipboardEdit className="size-5" /> تسوية أو تالف</p>
+    <Card className="flex flex-col gap-4 p-4">
+      <p className="flex items-center gap-2 font-bold"><ClipboardEdit className="size-5" /> {t("جرد أو تسوية أو تالف")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="adj-type" className="mb-1 block text-xs font-semibold text-muted">نوع الحركة</label>
           <Select id="adj-type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as HandMovement })}>
-            {types.map((m) => <option key={m.type} value={m.type}>{m.label}</option>)}
+            {types.map((m) => <option key={m.type} value={m.type}>{t(m.label)}</option>)}
           </Select>
         </div>
         <div>
@@ -117,16 +142,16 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
           </Select>
         </div>
       </div>
-      <p className="text-[11px] text-muted">{HAND_MOVEMENTS.find((m) => m.type === f.type)?.hint}</p>
+      <p className="text-[11px] text-muted">{t(HAND_MOVEMENTS.find((m) => m.type === f.type)?.hint ?? "")}</p>
       {product
-        ? <PickedProduct product={product} onClear={() => setProduct(null)} available={available.data ? Number(available.data[product.id] ?? 0) : undefined} />
+        ? <PickedProduct product={product} onClear={() => setProduct(null)} available={available} />
         : <ProductPicker id="adj-product" onPick={setProduct} />}
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="adj-qty" className="mb-1 block text-xs font-semibold text-muted">الكمية *</label>
+          <label htmlFor="adj-qty" className="mb-1 block text-xs font-semibold text-muted">{f.type === "count" ? t("الموجود") : "الكمية"} *</label>
           <Input id="adj-qty" className="num" inputMode="decimal" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
         </div>
-        {inbound && (
+        {(inbound || f.type === "count") && (
           <div>
             <label htmlFor="adj-cost" className="mb-1 block text-xs font-semibold text-muted">تكلفة الوحدة (فارغة: متوسط التكلفة)</label>
             <Input id="adj-cost" className="num" inputMode="decimal" value={f.unit_cost} onChange={(e) => setF({ ...f, unit_cost: e.target.value })} />
@@ -153,9 +178,10 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
                placeholder={f.type === "damage" ? "مثال: كسر أثناء النقل" : "مثال: فرق جرد نهاية الشهر"} />
       </div>
       {send.isError && <ErrorBox message={(send.error as Error).message} />}
+      {uncounted && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «جرد» واكتب الموجود.")}</p>}
       {issues.length > 0 && (f.qty || product) && <p className="text-xs text-muted">ناقص: {issues.join("، ")}</p>}
-      <Button className="h-10 w-full font-bold" disabled={issues.length > 0 || send.isPending} onClick={() => send.mutate()}>
-        {send.isPending ? <Spinner /> : "تسجيل الحركة"}
+      <Button className="h-10 w-full font-bold" disabled={issues.length > 0 || uncounted || send.isPending} onClick={() => send.mutate()}>
+        {send.isPending ? <Spinner /> : f.type === "count" ? t("احفظ الجرد") : "تسجيل الحركة"}
       </Button>
     </Card>
   );
@@ -164,6 +190,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
 function TransferForm() {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t } = useErpText();
   const warehouses = useWarehouses();
   const list = warehouses.data ?? [];
   const [from, setFrom] = useState("");
@@ -177,7 +204,7 @@ function TransferForm() {
   const available = useAvailable(product?.id, source);
   const q = parseNumber(qtyText);
   const same = !!source && source === target;
-  const ready = !!product && !!q && q.gt(0) && !same && !!target;
+  const ready = !!product && !!q && q.gt(0) && !same && !!target && available !== null;
 
   const send = useMutation({
     mutationFn: () => api.post<{ detail: string }>("/stock/transfer", {
@@ -186,12 +213,12 @@ function TransferForm() {
     onSuccess: () => {
       toast("success", "تم التحويل");
       setQty(""); setNote(""); setProduct(null);
-      for (const k of ["stock", "movements-ledger", "inventory-ledger-balances", "valuation"]) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of STOCK_KEYS) qc.invalidateQueries({ queryKey: [k] });
     },
   });
 
   return (
-    <Card className="flex flex-col gap-4">
+    <Card className="flex flex-col gap-4 p-4">
       <p className="flex items-center gap-2 font-bold"><ArrowLeftRight className="size-5" /> تحويل بين الفروع</p>
       {list.length < 2 ? (
         <Empty text="يلزم فرعان على الأقل" hint="أضف مخزناً أو فرعاً آخر من «المخازن والفروع» لتنقل البضاعة بينهما." />
@@ -213,7 +240,7 @@ function TransferForm() {
           </div>
           {same && <p className="text-xs text-destructive">اختر مخزناً آخر للوجهة.</p>}
           {product
-            ? <PickedProduct product={product} onClear={() => setProduct(null)} available={available.data ? Number(available.data[product.id] ?? 0) : undefined} />
+            ? <PickedProduct product={product} onClear={() => setProduct(null)} available={available} />
             : <ProductPicker id="tr-product" onPick={setProduct} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -225,6 +252,7 @@ function TransferForm() {
               <Input id="tr-note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
           </div>
+          {available === null && product?.kind !== "service" && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.")}</p>}
           <p className="text-[11px] text-muted">التحويل لا يغيّر قيمة المخزون في الدفاتر؛ للتحويل بمستند مرقّم استخدم «إذن صرف» في العمليات المخزنية.</p>
           {send.isError && <ErrorBox message={(send.error as Error).message} />}
           <Button className="h-10 w-full font-bold" disabled={!ready || send.isPending} onClick={() => send.mutate()}>

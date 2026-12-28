@@ -30,7 +30,7 @@ export default function SuggestionsPage() {
     <div className="flex flex-col gap-6">
       <PurchasesHeader
         title="اقتراحات الشراء"
-        subtitle="الأصناف المتتبعة التي وصل رصيدها في كل الفروع إلى حد إعادة الطلب أو أقل (حتى 500 صنف)"
+        subtitle="الأصناف المتجردة التي وصل رصيدها في كل الفروع إلى حد إعادة الطلب أو أقل (حتى 500 صنف)"
         actions={canBuy && (
           <Button disabled={!picked.length} onClick={() => setLines(rows.filter((r) => picked.includes(r.id)).map(suggestionLine))}>
             <Plus className="size-4" /> أمر شراء للمحدد ({picked.length})

@@ -29,8 +29,9 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
 import { InventoryHeader } from "./components/InventoryHeader";
 import { LowStockList } from "./components/LowStockList";
+import { UncountedList } from "./components/UncountedList";
 import "./inventoryStrings";
-import { stockStatus, type StockStatus } from "./lib";
+import { NO_QUANTITY, stockStatus, type StockStatus, unitCost } from "./lib";
 
 interface Product {
   id: string;
@@ -45,7 +46,8 @@ interface Product {
   /** Weighted average cost (the ledger's value); 0 until the first costed receipt. */
   avg_cost?: string | null;
   reorder_point?: string | number | null;
-  stock_status?: string | null;
+  kind?: string | null;
+  never_count?: boolean | null;
 }
 
 interface Movement {
@@ -59,7 +61,10 @@ interface Movement {
 }
 
 export default function InventoryPage() {
-  const [tab, setTab] = useState<"valuation" | "low" | "movements">("valuation");
+  const [tab, setTab] = useState<"valuation" | "low" | "uncounted" | "movements">("valuation");
+  // Opened from the figure at the top: on a phone the list is below all of them.
+  const [jump, setJump] = useState(0);
+  const { t, tf } = useErpText();
   const { warehouses, branchId, setBranchId } = useBranch();
   const { tenantTo } = useTenantNav();
   const wid = branchId ?? (warehouses[0]?.id || "");
@@ -68,7 +73,7 @@ export default function InventoryPage() {
   const valuationQuery = useQuery({
     queryKey: ["valuation", wid],
     queryFn: () =>
-      api.get<{ total_cost_value: number; total_retail_value: number; product_count: number }>("/stock/valuation", {
+      api.get<{ total_cost_value: number; total_retail_value: number; product_count: number; uncounted: number }>("/stock/valuation", {
         warehouse_id: wid,
       }),
     enabled: !!wid,
@@ -82,6 +87,8 @@ export default function InventoryPage() {
   const expectedProfit = retailVal - costVal;
   const profitMarginPercent = costVal > 0 ? ((expectedProfit / costVal) * 100).toFixed(1) : "0";
   const lowCount = lowStockQuery.data?.filter((r) => r.state === "low").length ?? 0;
+  // Left out of the values above: the branch hasn't counted them, so nobody knows how many there are.
+  const uncounted = valuationQuery.data?.uncounted ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -164,11 +171,16 @@ export default function InventoryPage() {
         </Card>
 
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">الأصناف المتتبعة</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("أصناف اتجردت")}</p>
           <p className="num mt-1 text-xl font-bold tracking-tight text-foreground">
             {valuationQuery.data?.product_count ?? 0}
           </p>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">صنف مسجل في هذا المخزن</p>
+          {uncounted > 0 ? (
+            <button type="button" onClick={() => { sound.click(); setTab("uncounted"); setJump((n) => n + 1); }}
+                    className="mt-1 text-start text-[10px] font-semibold text-primary underline underline-offset-2">
+              {tf("لسه ما اتجردش ومش محسوب في القيمة: {n}", { n: uncounted })}
+            </button>
+          ) : <p className="mt-1 text-[10px] text-muted-foreground/80">{t("كل أصناف الفرع معدودة")}</p>}
         </Card>
 
         <Card className={`p-4 ${lowCount > 0 ? "border-amber-500/40 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}>
@@ -189,7 +201,7 @@ export default function InventoryPage() {
 
       {/* Central View Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => {
               sound.click();
@@ -230,6 +242,27 @@ export default function InventoryPage() {
           <button
             onClick={() => {
               sound.click();
+              setJump(0);
+              setTab("uncounted");
+            }}
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              tab === "uncounted"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            <span>{t("لسه ما اتجردش")}</span>
+            {uncounted > 0 && (
+              <span className={`num flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+                tab === "uncounted" ? "bg-white text-primary" : "bg-muted-foreground/20 text-foreground"}`}>
+                {uncounted}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => {
+              sound.click();
               setTab("movements");
             }}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
@@ -255,6 +288,9 @@ export default function InventoryPage() {
       {/* Tab Panels */}
       {tab === "valuation" && <DetailedLedgerTab wid={wid} />}
       {tab === "low" && <LowStockList wid={wid} />}
+      {tab === "uncounted" && wid && (
+        <UncountedList key={wid} jump={jump} wid={wid} branch={warehouses.find((w: { id: string; name: string }) => w.id === wid)?.name ?? ""} />
+      )}
       {tab === "movements" && <MovementsAuditTab wid={wid} />}
     </div>
   );
@@ -334,16 +370,15 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
 
   // Combine product details with current warehouse balance
   const rows = products.map((p) => {
-    const rawQty = balances[p.id];
-    const qty = typeof rawQty === "number" ? rawQty : 0;
+    // The branch's balances name only what it has counted; the rest isn't known, which isn't zero.
+    const qty = typeof balances[p.id] === "number" ? balances[p.id] : null;
     const reorderPoint = Number(p.reorder_point || 0); // 0: none set
-    // Valued at the average cost, as the ledger is; the listed cost only before any costed receipt.
-    const cost = Number(p.avg_cost || 0) > 0 ? Number(p.avg_cost) : Number(p.cost_price || 0);
+    const cost = unitCost(p);
     const retail = Number(p.retail_price || 0);
-    const totalValuation = qty * cost;
+    const totalValuation = qty === null || cost === null ? null : qty * cost;
 
     // The server's rule, never this branch's quantity against a number; unknown until it answers.
-    const status: StockStatus | null = lowStock.data ? stockStatus(p, lowById.get(p.id)) : null;
+    const status: StockStatus | null = lowStock.data && balancesQuery.data ? stockStatus(p, qty !== null, lowById.get(p.id)) : null;
 
     return {
       ...p,
@@ -404,6 +439,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
             <option value="low_stock">{t("وصل لحد الطلب")}</option>
             <option value="out_of_stock">{t("نفد الرصيد")}</option>
             <option value="out_here">{t("خلص في الفرع ده")}</option>
+            <option value="uncounted">{t(NO_QUANTITY.uncounted)}</option>
           </Select>
 
           <Button
@@ -561,9 +597,13 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
                             : "text-foreground"
                         }`}
                       >
-                        {fq(r.currentQty)}
+                        {r.currentQty !== null ? fq(r.currentQty) : <>
+                          <span className="hidden sm:inline">—</span>
+                          {/* On a phone the status column is out of sight, so the reason is said here. */}
+                          {r.status && r.status in NO_QUANTITY && <span className="text-[10px] font-normal text-muted-foreground sm:hidden">{t(NO_QUANTITY[r.status as keyof typeof NO_QUANTITY])}</span>}
+                        </>}
                       </span>
-                      <span className="ms-1 text-[10px] text-muted-foreground">{r.unit}</span>
+                      {r.currentQty !== null && <span className="ms-1 text-[10px] text-muted-foreground">{r.unit}</span>}
                     </TableCell>
 
                     {/* Reorder Point */}
@@ -573,7 +613,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
 
                     {/* Unit Cost */}
                     <TableCell className="num p-3 font-medium text-foreground">
-                      {moneyEGP(r.unitCost)}
+                      {r.unitCost === null ? "—" : moneyEGP(r.unitCost)}
                     </TableCell>
 
                     {/* Unit Retail */}
@@ -583,7 +623,7 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
 
                     {/* Total Valuation */}
                     <TableCell className="num p-3 font-bold text-foreground">
-                      {moneyEGP(r.totalValuation)}
+                      {r.totalValuation === null ? "—" : moneyEGP(r.totalValuation)}
                     </TableCell>
 
                     {/* Stock Status Badge */}
@@ -600,8 +640,8 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
                         </Badge>
                       ) : r.status === "out_here" ? (
                         <Badge variant="outline" className="h-5 px-2 text-[10px] font-bold">{t("خلص في الفرع ده")}</Badge>
-                      ) : r.status === "untracked" ? (
-                        <span className="text-[10px] text-muted-foreground">{t("رصيده مش متابَع")}</span>
+                      ) : r.status === "uncounted" || r.status === "never_count" || r.status === "service" ? (
+                        <span className="text-[10px] text-muted-foreground">{t(NO_QUANTITY[r.status])}</span>
                       ) : r.status === "in_stock" ? (
                         <Badge variant="success" className="h-5 gap-1 px-2 text-[10px] font-semibold">
                           <CheckCircle2 className="size-3" />

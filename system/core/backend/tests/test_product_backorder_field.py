@@ -1,7 +1,7 @@
 """The product form carries the two switches the stock guard depends on.
 
 A per-product backorder setting nobody can save is not a setting. The flag is the
-product's own `allow_backorder` column, next to `stock_status`, and the product
+product's own `allow_backorder` column, and the product
 form is where a merchant turns it on. The field is declared by the inventory
 module's manifest, so every workspace's product form shows it, and its key is the
 one the storefront stock guard reads - pinned here so the two cannot drift apart.
@@ -41,12 +41,13 @@ class ProductBackorderFieldTests(unittest.TestCase):
         self.assertFalse(field.get("hidden"))
         self.assertFalse(field.get("locked"))
 
-    def test_the_product_form_declares_the_tracking_switch(self):
-        # The guard only applies to a product that is stock-counted, and nothing in
-        # the ERP could mark one: without this field the guard could never fire.
-        self.assertIn("stock_status", self.fields)
-        self.assertTrue(self.fields["stock_status"].get("label"))
-        self.assertFalse(self.fields["stock_status"].get("hidden"))
+    def test_the_product_form_can_make_a_product_counted(self):
+        # The guard only applies to a counted product. The form counts one by its first
+        # quantity; whether it has stock at all, and is counted, are switches of their own.
+        for key in ("opening_qty", "kind", "never_count"):
+            self.assertTrue(self.fields[key].get("label"))
+            self.assertFalse(self.fields[key].get("hidden"))
+        self.assertNotIn("stock_status", self.fields)
 
     def test_the_flag_is_a_product_column_the_api_can_set_and_read(self):
         # The save path is the products API: a column that the schemas do not carry

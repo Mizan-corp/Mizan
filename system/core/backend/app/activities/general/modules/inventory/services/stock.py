@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select, text
@@ -8,6 +9,7 @@ from app.core.exceptions import BusinessError
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
 from app.platform.tenancy.context import bound_tenant_id
 
 
@@ -64,11 +66,85 @@ def _qty_text(q) -> str:
     return f"{Decimal(str(q)).normalize():f}"
 
 
-async def is_untracked(db: AsyncSession, product_id: uuid.UUID) -> bool:
-    """A product whose stock isn't tracked (a service, or a product never stocked anywhere): decided
-    by the product itself (`products.stock_status`), never by a missing per-warehouse status row."""
-    status = await db.scalar(text("SELECT stock_status FROM products WHERE id = :id"), {"id": product_id})
-    return status == "untracked"
+# ── What a branch knows of a product's stock (v177) ─────────────────────────────────────────────
+# A service (`products.kind`) has none. A product is counted per branch: its warehouse_product_status row
+# says 'tracked' and its balance there is known, zero included. Anywhere else it is "not counted yet": it
+# sells freely and no quantity is claimed for it. `products.stock_status` follows: 'tracked' once a branch
+# has counted it. SQL that adds up stock reads COUNTED_BALANCES (binding `:tid`), never stock_balances alone.
+SERVICE = "service"
+COUNTED_BALANCES = """(SELECT sb.* FROM stock_balances sb JOIN warehouse_product_status st
+               ON st.product_id = sb.product_id AND st.warehouse_id = sb.warehouse_id AND st.status = 'tracked'
+             WHERE sb.tenant_id = :tid AND st.tenant_id = :tid)"""
+
+
+async def branch_state(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID):
+    """(name, kind, never_count, counted, known_since, counted_at) of a product in a branch: `known_since`
+    is when its balance there became known, `counted_at` its last count."""
+    return (await db.execute(text("""
+        SELECT p.name, p.kind, p.never_count, COALESCE(s.status = 'tracked', false) AS counted, s.known_since, s.counted_at
+          FROM products p LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w
+         WHERE p.id = :p"""), {"p": product_id, "w": warehouse_id})).one_or_none()
+
+
+async def is_service(db: AsyncSession, product_id: uuid.UUID) -> bool:
+    return await db.scalar(text("SELECT kind FROM products WHERE id = :id"), {"id": product_id}) == SERVICE
+
+
+async def is_counted(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID) -> bool:
+    here = await branch_state(db, product_id, warehouse_id)
+    return here is not None and here.counted
+
+
+async def mark_known(db: AsyncSession, product_id: uuid.UUID, warehouse_ids: list[uuid.UUID]) -> None:
+    """The product's balance is known in these branches from now on."""
+    await db.execute(text("""
+        INSERT INTO warehouse_product_status (warehouse_id, product_id, status, known_since)
+        SELECT w, :p, 'tracked', now() FROM unnest(CAST(:ws AS uuid[])) AS w
+        ON CONFLICT (warehouse_id, product_id) DO UPDATE SET status = 'tracked', known_since = now()
+         WHERE warehouse_product_status.status <> 'tracked'"""), {"p": product_id, "ws": list(warehouse_ids)})
+    await db.execute(text("UPDATE products SET stock_status = 'tracked', never_count = false "
+                          "WHERE id = :p AND (stock_status <> 'tracked' OR never_count)"), {"p": product_id})
+
+
+async def forget(db: AsyncSession, product_id: uuid.UUID) -> None:
+    """No branch claims a quantity of the product any more. What is recorded stays, and sales use it up."""
+    await db.execute(text("UPDATE warehouse_product_status SET status = 'untracked', known_since = NULL, counted_at = NULL "
+                          "WHERE tenant_id = :t AND product_id = :p AND status = 'tracked'"), {"t": bound_tenant_id(), "p": product_id})
+    await db.execute(text("UPDATE products SET stock_status = 'untracked' WHERE id = :p"), {"p": product_id})
+
+
+async def _arrived(db: AsyncSession, mv: StockMovement, kind: str, here) -> None:
+    """Stock came into a branch that hadn't counted the product. Entered as its stock, the balance is
+    known. Bought or transferred, it is known only where the product never moved before: a branch that
+    sold it uncounted has more on its shelves than what arrived. Bought as the product's first movement
+    ever, it is known everywhere: zero in the other branches. A return says nothing."""
+    branches = [mv.warehouse_id]
+    if kind in ("purchase", "transfer_in"):
+        if here.never_count:
+            return
+        moved = (await db.execute(text("SELECT DISTINCT warehouse_id FROM stock_movements WHERE tenant_id = :t AND product_id = :p AND id <> :m"),
+                                  {"t": bound_tenant_id(), "p": mv.product_id, "m": mv.id})).scalars().all()
+        if mv.warehouse_id in moved:
+            return
+        if kind == "purchase" and not moved:
+            branches = (await db.execute(text("SELECT id FROM warehouses WHERE tenant_id = :t"),
+                                         {"t": bound_tenant_id()})).scalars().all()
+    elif kind not in (OPENING_TYPE, "adjustment_in"):
+        return
+    await mark_known(db, mv.product_id, branches)
+
+
+def missed_by_count(here, happened_at) -> MovementType | None:
+    """How goods that left at `happened_at` are taken in first, when the branch's number was set after
+    that without them (a sale made offline, sent later): as opening stock when nothing was known yet, as
+    found stock when a later count had written them off. None: the number includes them."""
+    if happened_at is None or not here.counted:
+        return None
+    if here.known_since is not None and happened_at < here.known_since:
+        return MovementType.opening_stock
+    if here.counted_at is not None and happened_at < here.counted_at:
+        return MovementType.adjustment_in
+    return None
 
 
 async def negative_stock_allowed(db: AsyncSession) -> bool:
@@ -83,21 +159,31 @@ async def negative_stock_allowed(db: AsyncSession) -> bool:
     return str(value).strip().lower() in ("false", "0", "no", "off")
 
 
-async def _check_available(db: AsyncSession, product_id, warehouse_id, qty, kind: str, allow_negative: bool) -> None:
-    """Before stock leaves: lock the balance row and refuse when it doesn't cover the quantity, unless
-    the product is untracked, the caller allows it (a document that decided so) or the workspace
-    allows negative stock."""
-    if kind in COSTED_OUT_TYPES:
-        # Same lock order as a receipt: the product first, then the balance (see _movement_cost).
-        await db.execute(text("SELECT 1 FROM products WHERE id = :pid FOR UPDATE"), {"pid": product_id})
-    balance = await get_balance(db, product_id, warehouse_id, for_update=True)
+async def _check_available(db: AsyncSession, here, balance: Decimal, qty, allow_negative: bool) -> None:
+    """Refuse counted stock that doesn't cover what leaves, unless the caller allows it (a document that
+    decided so) or the workspace allows negative stock."""
     qty = Decimal(str(qty))
-    if balance >= qty or allow_negative:
+    if balance >= qty or allow_negative or await negative_stock_allowed(db):
         return
-    if await is_untracked(db, product_id) or await negative_stock_allowed(db):
+    raise BusinessError(f"الرصيد غير كافٍ من «{here.name}» في هذا المخزن: المتاح {_qty_text(balance)} والمطلوب {_qty_text(qty)}")
+
+
+async def check_transfer(db: AsyncSession, product_id, warehouse_id, qty, warehouse_name: str) -> None:
+    """What a branch sends must be there, whatever the negative-stock setting (the balance row is locked)."""
+    here = await branch_state(db, product_id, warehouse_id)
+    if here.kind == SERVICE:
+        raise BusinessError(no_stock(here.name))
+    balance = await get_balance(db, product_id, warehouse_id, for_update=True)
+    if balance >= qty:
         return
-    name = await db.scalar(text("SELECT name FROM products WHERE id = :id"), {"id": product_id}) or ""
-    raise BusinessError(f"الرصيد غير كافٍ من «{name}» في هذا المخزن: المتاح {_qty_text(balance)} والمطلوب {_qty_text(qty)}")
+    if not here.counted:
+        raise BusinessError(f"«{here.name}» لسه ما اتجردش في «{warehouse_name}»، فمش معروف فيه كام. اجرده هناك الأول وبعدين حوّل منه.")
+    raise BusinessError(f"الرصيد غير كافٍ من «{here.name}» في المخزن «{warehouse_name}»: "
+                        f"المتاح {_qty_text(balance)} والمطلوب {_qty_text(qty)}")
+
+
+def no_stock(name: str) -> str:
+    return f"«{name}» خدمة، ومالهاش مخزون"
 
 
 def is_inbound(movement_type) -> bool:
@@ -117,6 +203,7 @@ ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
 # own permission; purchases, sales, returns and transfers only come from their documents.
 HAND_TYPES = ADJUSTMENT_TYPES
 OPENING_TYPE = "opening_stock"
+UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد"
 
 
 async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_cost) -> Decimal:
@@ -169,47 +256,56 @@ async def _movement_cost(db: AsyncSession, product_id, movement_type, qty, unit_
 async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement_type, qty, unit_cost=None,
                          unit_price=None, created_by=None, ref_id=None, ref_type=None, sale_id=None,
                          purchase_id=None, note=None, lot: dict | None = None,
-                         allow_negative: bool = False, mark_tracked: bool = True) -> tuple[StockMovement, list]:
+                         allow_negative: bool = False, happened_at: datetime | None = None) -> tuple[StockMovement, list]:
     """The one way stock changes: the movement, its balance, and the inventory variant's rules
     (batches: a pharmacy receives stock into a batch and takes it out by first expiry, ADR-006
     phase 4). `lot` carries batch details for stock coming in. Returns the movement and the
     batches it was taken from or put into (empty when the workspace doesn't track batches).
 
-    Stock coming in makes the product tracked, unless the caller passes `mark_tracked=False`:
-    goods put back by undoing an outbound document (a cancelled website order) return the
-    product to the state it was in, so an untracked product does not become tracked at zero.
+    A service has no stock: refused. Stock coming in may make the branch's balance known (_arrived).
 
-    Stock going out is checked first (_check_available): a tracked product can't go below zero
-    unless the workspace allows negative stock or the caller passes `allow_negative`. The balance
-    is never clamped, so it always equals the sum of the movements.
+    Stock going out is checked first (_check_available): a product counted in this branch can't go
+    below zero unless the workspace allows negative stock or the caller passes `allow_negative`. The
+    balance is never clamped, so it always equals the sum of the movements. Where the product isn't
+    counted, what leaves beyond the recorded balance was on the shelf: it is taken in first as opening
+    stock at the same cost, so the balance never goes below zero and the ledger's inventory account
+    holds only what is recorded. The same for goods that left (`happened_at`) before a count that
+    didn't see them (missed_by_count). The movement carries that time; left out, it is now.
 
     The movement's unit_cost is decided here (ADR-014 D5): the given cost for costed inbound
     stock (purchases, opening stock, returns at the sold line's cost, adjustments with a cost),
     the product's average cost for everything else, including every sale."""
     kind = str(movement_type).split(".")[-1]
+    if kind in COSTED_OUT_TYPES:
+        # Same lock order as a receipt: the product first, then the balance (see _movement_cost).
+        await db.execute(text("SELECT 1 FROM products WHERE id = :pid FOR UPDATE"), {"pid": product_id})
+    balance = await get_balance(db, product_id, warehouse_id, for_update=True) if kind in OUT_TYPES else None
+    here = await branch_state(db, product_id, warehouse_id)  # after the lock: a count may just have ended
+    if here is not None and here.kind == SERVICE:
+        raise BusinessError(no_stock(here.name))
+    refs = {"created_by": created_by, "ref_id": ref_id, "ref_type": ref_type, "sale_id": sale_id, "purchase_id": purchase_id,
+            **({"created_at": happened_at} if happened_at is not None else {})}
     if kind in OUT_TYPES:
-        await _check_available(db, product_id, warehouse_id, qty, kind, allow_negative)
+        missed = missed_by_count(here, happened_at)
+        if missed is not None:
+            await _take_in(db, product_id, warehouse_id, missed, qty, refs)
+        elif not here.counted:
+            await _take_in(db, product_id, warehouse_id, MovementType.opening_stock, Decimal(str(qty)) - balance, refs)
+        else:
+            await _check_available(db, here, balance, qty, allow_negative)
     unit_cost = await _movement_cost(db, product_id, movement_type, qty, unit_cost)
     mv = StockMovement(
         product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
-        unit_cost=unit_cost, unit_price=unit_price, note=note, created_by=created_by,
-        ref_id=ref_id, ref_type=ref_type, sale_id=sale_id, purchase_id=purchase_id,
+        unit_cost=unit_cost, unit_price=unit_price, note=note, **refs,
     )
     db.add(mv)
     inbound = is_inbound(movement_type)
     await _update_stock_balance(db, product_id, warehouse_id, qty if inbound else -qty)
-    if inbound and mark_tracked:
-        # Mark the product as tracked in this warehouse (and the company view) once stock arrives.
-        await db.execute(text("""
-            INSERT INTO warehouse_product_status (warehouse_id, product_id, status)
-            VALUES (:wid, :pid, 'tracked')
-            ON CONFLICT (warehouse_id, product_id) DO UPDATE SET status = 'tracked'
-        """), {"wid": warehouse_id, "pid": product_id})
-        await db.execute(text("UPDATE products SET stock_status = 'tracked' WHERE id = :pid AND stock_status = 'untracked'"),
-                         {"pid": product_id})
     from app.framework.hooks import emit
 
     await db.flush()
+    if inbound and not here.counted:
+        await _arrived(db, mv, kind, here)
     results = await emit("inventory.after_movement", db, movement=mv, inbound=inbound, lot=lot)
     if kind in ADJUSTMENT_TYPES or kind == OPENING_TYPE:
         # Stock written up or off by hand, or opening stock: modules that follow it (the ledger,
@@ -218,6 +314,21 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
 
         await notify("stock.adjusted", db, movement=mv, user_id=created_by)
     return mv, (results[0] or []) if results else []
+
+
+async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict) -> None:
+    """Goods that were there though no number said so, recorded at the cost they are about to leave at.
+    They go in no batch: a workspace that keeps batches still sells only what is in one."""
+    if qty <= 0:
+        return
+    mv = StockMovement(product_id=product_id, warehouse_id=warehouse_id, movement_type=movement_type, qty=qty,
+                       unit_cost=await _movement_cost(db, product_id, movement_type, qty, None), note=UNCOUNTED_NOTE, **refs)
+    db.add(mv)
+    await _update_stock_balance(db, product_id, warehouse_id, qty)
+    await db.flush()
+    from app.framework.events import notify
+
+    await notify("stock.adjusted", db, movement=mv, user_id=refs["created_by"])
 
 
 async def record_movement(db: AsyncSession, data, created_by: uuid.UUID, ref_id=None, ref_type=None,
@@ -253,10 +364,7 @@ async def transfer_stock(db: AsyncSession, data, user) -> dict:
     product = await db.scalar(select(Product.name).where(Product.id == data.product_id))
     if product is None:
         raise NotFoundError("الصنف غير موجود")
-    balance = await get_balance(db, data.product_id, data.from_warehouse_id, for_update=True)
-    if balance < data.qty:
-        raise BusinessError(f"الرصيد غير كافٍ من «{product}» في المخزن «{names[data.from_warehouse_id]}»: "
-                            f"المتاح {_qty_text(balance)} والمطلوب {_qty_text(data.qty)}")
+    await check_transfer(db, data.product_id, data.from_warehouse_id, data.qty, names[data.from_warehouse_id])
     ref_id = uuid.uuid4()
     _, taken = await apply_movement(db, product_id=data.product_id, warehouse_id=data.from_warehouse_id,
                                     movement_type=MovementType.transfer_out, qty=data.qty, note=data.note,
@@ -298,7 +406,7 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
 
 
 async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
-    """Get inventory valuation — uses maintained balances for O(n) query (n = products with stock)."""
+    """The branch's stock at cost and at retail, from the maintained balances of the products it counted."""
     result = await db.execute(
         select(
             # At the average cost the ledger values stock at (ADR-014 D5); the listed cost only for a
@@ -308,9 +416,19 @@ async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
             func.count(Product.id).label("product_count"),
         )
         .join(StockBalance, Product.id == StockBalance.product_id)
-        .where(StockBalance.warehouse_id == warehouse_id, StockBalance.qty > 0)
+        .join(WarehouseProductStatus, (WarehouseProductStatus.product_id == StockBalance.product_id)
+              & (WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id))
+        .where(StockBalance.warehouse_id == warehouse_id, StockBalance.qty > 0, WarehouseProductStatus.status == "tracked")
     )
     return result.one()
+
+
+async def uncounted_products(db: AsyncSession) -> dict[uuid.UUID, int]:
+    """Per branch, how many active products it hasn't counted: what a report of its stock leaves out."""
+    return dict((await db.execute(text("""
+        SELECT w.id, COUNT(p.id) FROM warehouses w JOIN products p ON p.tenant_id = w.tenant_id AND p.is_active AND p.kind <> 'service'
+        LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = w.id AND s.status = 'tracked'
+        WHERE w.tenant_id = :tid AND s.product_id IS NULL GROUP BY w.id"""), {"tid": bound_tenant_id()})).all())
 
 
 async def reorder_alerts_enabled(db: AsyncSession) -> bool:
@@ -326,13 +444,13 @@ async def reorder_alerts_enabled(db: AsyncSession) -> bool:
 
 
 # The one rule for "low" (the inventory list and its badge, the home's card, the alerts, the digest,
-# the purchase suggestions, the company overview): an active, tracked product whose stock in all
-# branches together (`b.qty`, IN_ALL_BRANCHES) is at or below the reorder point the owner set; with no
+# the purchase suggestions, the company overview): an active, tracked product whose stock in all the
+# branches that counted it (`b.qty`, IN_ALL_BRANCHES) is at or below the reorder point the owner set; with no
 # point (0), only when it has run out. `products.reorder_level` (5 on every product nobody set) is not
 # read any more.
 LOW_STOCK = """p.is_active AND p.stock_status = 'tracked'
           AND COALESCE(b.qty, 0) <= GREATEST(COALESCE(p.reorder_point, 0), 0)"""
-IN_ALL_BRANCHES = """LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM stock_balances WHERE tenant_id = :tid GROUP BY product_id) b
+IN_ALL_BRANCHES = f"""LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM {COUNTED_BALANCES} c WHERE tenant_id = :tid GROUP BY product_id) b
                ON b.product_id = p.id"""
 
 
@@ -360,16 +478,17 @@ async def low_stock_products(db: AsyncSession, limit: int = 50, among: list[uuid
 
 
 async def branch_low_stock(db: AsyncSession, warehouse_id: uuid.UUID) -> list:
-    """What a branch's screen lists: the products that are low (`state` "low"), then those at zero here
-    while other branches have them and that aren't low ("out_here": a transfer, not an order). Each with
-    this branch's quantity (`here`) and all branches' (`qty`)."""
+    """What a branch's screen lists: the products that are low (`state` "low"), then those counted at zero
+    here while other branches have them and that aren't low ("out_here": a transfer, not an order). Each with
+    this branch's quantity (`here`, null where it hasn't counted the product) and all branches' (`qty`)."""
     return (await db.execute(text(f"""
-        SELECT p.id, p.name, p.name_en, p.unit, COALESCE(h.qty, 0) AS here, COALESCE(b.qty, 0) AS qty,
+        SELECT p.id, p.name, p.name_en, p.unit, CASE WHEN s.product_id IS NOT NULL THEN COALESCE(h.qty, 0) END AS here, COALESCE(b.qty, 0) AS qty,
                COALESCE(p.reorder_point, 0) AS reorder_point, CASE WHEN {LOW_STOCK} THEN 'low' ELSE 'out_here' END AS state
         FROM products p {IN_ALL_BRANCHES}
         LEFT JOIN stock_balances h ON h.product_id = p.id AND h.warehouse_id = :w AND h.tenant_id = :tid
+        LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
         WHERE p.tenant_id = :tid AND (({LOW_STOCK})
-           OR (p.is_active AND p.stock_status = 'tracked' AND COALESCE(h.qty, 0) <= 0 AND COALESCE(b.qty, 0) > 0))
+           OR (p.is_active AND s.product_id IS NOT NULL AND COALESCE(h.qty, 0) <= 0 AND COALESCE(b.qty, 0) > 0))
         ORDER BY state, COALESCE(b.qty, 0), p.name
     """), {"tid": bound_tenant_id(), "w": warehouse_id})).all()
 

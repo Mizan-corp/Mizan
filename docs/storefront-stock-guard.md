@@ -10,10 +10,9 @@ negative in silence.
 `app/activities/general/modules/inventory/storefront/stock.py`
 
 - `stock_state(db, tenant_id, product_id)` returns `(available, allow_backorder)`. `available`
-  is `None` for a product that is not stock-counted (`Product.stock_status` other
-  than `tracked`), otherwise the movement balance the POS itself sells against:
-  the sum of incoming movement types minus the sum of outgoing ones, across
-  warehouses. It mirrors the availability rule the card reader already applies
+  is `None` for a service and for a product no branch has counted yet
+  (`Product.stock_status` other than `tracked`), otherwise the balances of the
+  branches that counted it, added up. It mirrors the availability rule the card reader already applies
   (`cards._availability`), which answers in-stock/out-of-stock; this one answers
   with the number a quantity has to fit into.
 - `exceeds_available(available, requested, allow_backorder)` is the decision, kept
@@ -78,21 +77,23 @@ page through it, and any other value renders nothing.
 
 ## Setting it per product
 
-Two switches on the ERP's product form, both declared by the inventory module's
-manifest (`forms.product.fields`) and rendered by the product screen
+Fields on the ERP's product form, declared by the inventory module's manifest
+(`forms.product.fields`) and rendered by the product screen
 (`components/ProductSwitches.tsx`):
 
-- «يتتبع المخزون» - `stock_status`. Only a tracked product is counted, and only a
-  tracked product can be refused. An untracked product is always sellable.
+- «منتج ولا خدمة» - `kind`. A service has no stock, so it is never refused.
+- «ما تعدّوش» - `never_count`. The owner won't count it: always sellable, and never
+  on the list of what needs a count.
+- «عندك كام منه دلوقتي؟» - `opening_qty`, only while adding. Empty: not counted
+  yet, so always sellable; 0: counted, and there are none.
 - «السماح بالبيع عند نفاد المخزون» - `allow_backorder` (a product column, added by
   migration `v144_products_allow_backorder`). A tracked product that may be sold
   past zero on purpose.
 
 Each reads the stored value when the form opens and sends a real value either way,
-so turning one back off reaches the server. The products API carries both as
-columns: `stock_status` on create is fixed at `untracked` (it is set on the update
-path), `allow_backorder` on both, and both come back on every product read.
+so turning one back off reaches the server. `stock_status` is `tracked` once any
+branch has counted the product; the counts themselves are per branch
+(`warehouse_product_status`, the inventory module's README).
 
-A shop that never marks anything tracked gets no refusals and no change in
-behaviour: the guard is inert until the merchant turns tracking on, product by
-product.
+A shop that never counts anything gets no refusals: the guard is inert until a
+branch counts, product by product.

@@ -44,7 +44,57 @@ addErpStrings({
   "متوفر": "In stock",
   "وصل لحد الطلب": "At reorder point",
   "نفد الرصيد": "Out of stock",
-  "رصيده مش متابَع": "Not tracked",
+  "لسه ما اتجردش": "Not counted yet",
+  "ما بيتعدّش": "Never counted",
+  "خدمة": "Service",
+  "أصناف اتجردت": "Products counted",
+  "كل أصناف الفرع معدودة": "Everything in this branch is counted",
+  "لسه ما اتجردش ومش محسوب في القيمة: {n}": "Not counted yet, and not in the value: {n}",
+
+  // What a product is to the stock, on its form (ProductSwitches)
+  "منتج له مخزون": "Product with stock",
+  "خدمة، زي التركيب أو الصيانة": "Service, like installing or repairing",
+  "الخدمة بتتباع من غير مخزون ولا جرد.": "A service sells with no stock and nothing to count.",
+  "لحاجة ما بتتعدّش زي المسامير: بتتباع عادي ومن غير رصيد.": "For things nobody counts, like screws: they sell as usual, with no stock shown.",
+  "في أنهي فرع": "In which branch",
+  "اكتب رقم، أو سيبها فاضية.": "Write a number, or leave it empty.",
+  "سيبها فاضية لو لسه ما عدّيتوش: هيتباع عادي لحد ما تجرده. واكتب 0 لو مفيش منه.":
+    "Leave it empty if you haven't counted yet: it sells as usual until you do. Write 0 if there are none.",
+
+  // Counting a branch: the «لسه ما اتجردش» tab and the adjustments screen
+  "الأصناف دي بتتباع عادي، بس محدش يعرف باقي منها كام. عدّ الموجود واكتبه: من بعدها الرصيد بيتحسب لوحده.":
+    "These sell as usual, but nobody knows how many are left. Count what is there and write it: from then on the stock keeps itself.",
+  "دول محتاجين اعتماد المدير عشان أقل من المسجل، ولسه ما اتحفظوش:": "These are below what is recorded, so a manager has to approve them. They are not saved yet:",
+  "{name}: كتبت {counted}": "{name}: you wrote {counted}",
+  "مفيش منهم هنا": "None of these here",
+  "مفيش منهم هنا ({n})": "None of these here ({n})",
+  "احفظ الجرد": "Save the count",
+  "احفظ الجرد ({n})": "Save the count ({n})",
+  "أي صنف جديد من غير كمية هيظهر هنا.": "Any new product without a quantity will show here.",
+  "تحديد كل أصناف الصفحة": "Select every product on this page",
+  "تحديد {name}": "Select {name}",
+  "اتباع منه": "Sold",
+  "اتباع {n}": "{n} sold",
+  "الموجود": "On the shelf",
+  "الموجود من {name}": "{name} on the shelf",
+  "مفيش منهم في «{branch}»؟": "None of these in “{branch}”?",
+  "عدد الأصناف: {n}. رصيدهم في الفرع ده هيبقى صفر، ومش هيتباعوا منه لحد ما يجيلهم بضاعة أو تجردهم.":
+    "Products: {n}. Their stock in this branch becomes zero, and they won't sell from it until goods come in or you count them.",
+  "أيوه، مفيش": "Yes, none",
+  "اتجرد في «{branch}»: {n}": "{n} counted in “{branch}”",
+  "حد غيرك جردهم قبلك، ورصيدهم فضل زي ما هو: {n}": "Someone else counted these first, and their stock stays as it was: {n}",
+  "كتبت {counted}، وده أقل من المسجل. محتاج اعتماد المدير، ولسه ما اتحفظش.":
+    "You wrote {counted}, which is below what is recorded. A manager has to approve it. It is not saved yet.",
+  "المسجل {before} والموجود {counted}. الفرق ده محتاج اعتماد المدير، ولسه ما اتحفظش.":
+    "{before} recorded, {counted} found. A manager has to approve this difference; it is not saved yet.",
+  "اتحفظ الجرد": "The count is saved",
+  "جرد أو تسوية أو تالف": "Count, adjust or write off",
+  "جرد": "Count",
+  "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل.":
+    "Write what is on the shelf now. The first count is opening stock at its cost; later ones correct the recorded stock.",
+  "الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «جرد» واكتب الموجود.":
+    "This product isn't counted here yet, so there is no stock to adjust. Choose “Count” and write what is there.",
+  "الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.": "This product isn't counted yet in the branch you are sending from. Count it first.",
   "مفيش حد": "None",
 
   // Products: the list

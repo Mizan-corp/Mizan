@@ -26,7 +26,7 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 TITLES = {
     "name": "الاسم", "company": "الشركة", "unit": "الوحدة", "retail_price": "سعر البيع", "wholesale_price": "سعر الجملة",
-    "cost_price": "سعر التكلفة", "category": "التصنيف", "subcategory": "التصنيف الفرعي", "stock_status": "تتبع المخزون",
+    "cost_price": "سعر التكلفة", "category": "التصنيف", "subcategory": "التصنيف الفرعي", "stock_status": "الجرد",
     "invoice_number": "رقم الفاتورة", "date": "التاريخ", "customer": "العميل", "total": "الإجمالي",
     "discount_amount": "خصم الفاتورة", "net_total": "الصافي", "paid_amount": "المدفوع", "is_credit": "آجل",
     "payment_method": "طريقة الدفع", "cashier": "الكاشير", "status": "الحالة", "warehouse": "الفرع", "qty": "الكمية",
@@ -37,7 +37,7 @@ TITLES = {
 }
 STATUSES = {"confirmed": "مؤكدة", "returned": "مرتجع", "draft": "مسودة", "approved": "معتمد", "rejected": "مرفوض",
             "cancelled": "ملغى", "received": "مستلم", "partial": "مستلم جزئيًا", "pending": "قيد الانتظار",
-            "tracked": "متتبع", "untracked": "غير متتبع"}
+            "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة"}
 METHODS = {"cash": "نقدي", "card": "بطاقة", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
            "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام"}
 SOURCES = {"till": "المحل", "website": "الموقع", "phone": "التليفون"}
@@ -183,7 +183,8 @@ async def export_products(db: AsyncSession = Depends(get_db), user: User = Depen
     cost = ", p.cost_price" if can(user, FINANCE) else ""
     data = await _sheet(db, f"""
         SELECT p.name, p.company, p.unit, p.retail_price, p.wholesale_price{cost},
-               c.name as category, s.name as subcategory, p.stock_status, p.extra
+               c.name as category, s.name as subcategory,
+               CASE WHEN p.kind = 'service' THEN 'service' WHEN p.never_count THEN 'never_count' ELSE p.stock_status END AS stock_status, p.extra
         FROM products p
         LEFT JOIN subcategories s ON s.id = p.subcategory_id
         LEFT JOIN categories c ON c.id = COALESCE(p.category_id, s.category_id)
@@ -219,7 +220,7 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
 @router.get("/stock")
 async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm("inventory"))):
-    """Each tracked product in each branch, its quantity from the maintained balances
+    """Each product in each branch that has counted it, its quantity from the maintained balances
     (`stock_balances`, not a sum over every movement, REP-14)."""
     scope = await branch_scope(db, user, warehouse_id)
     params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
@@ -228,8 +229,9 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession =
     data = await _sheet(db, f"""
         SELECT p.name, p.company, w.name AS warehouse, COALESCE(b.qty, 0) AS qty, p.unit, p.retail_price{cost}, p.extra
         FROM products p CROSS JOIN warehouses w
+        JOIN warehouse_product_status st ON st.product_id = p.id AND st.warehouse_id = w.id AND st.status = 'tracked'
         LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = w.id
-        WHERE p.tenant_id = :tid AND w.tenant_id = :tid AND p.stock_status = 'tracked'{scope.sql('w.id', params)}
+        WHERE p.tenant_id = :tid AND w.tenant_id = :tid{scope.sql('w.id', params)}
         ORDER BY p.name, w.name LIMIT :lim
     """, params, "المخزون", "product", user)
     return _download(data, "stock.xlsx")

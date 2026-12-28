@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
+from app.activities.general.modules.inventory.services.stock import SERVICE, apply_movement, check_transfer, get_balance, no_stock
 from app.activities.general.modules.operations.schemas import DispatchRequest, OperationItem, StockRequestRequest
 from app.dependencies import verify_warehouse_access
 from app.platform.archive.models import ArchivedDocument, DocType
@@ -48,6 +48,8 @@ async def _products(db: AsyncSession, items: list[OperationItem]) -> dict[uuid.U
     found = {p.id: p for p in (await db.execute(select(Product).where(Product.id.in_(ids)))).scalars()}
     if missing := ids - set(found):
         raise HTTPException(404, f"صنف غير موجود ({len(missing)})")
+    if service := next((p for p in found.values() if p.kind == SERVICE), None):
+        raise HTTPException(400, no_stock(service.name))
     return found
 
 
@@ -69,9 +71,7 @@ async def dispatch(db: AsyncSession, data: DispatchRequest, user) -> dict:
     total_qty, items_detail = Decimal("0"), []
     for item in data.items:
         prod = products[item.product_id]
-        balance = await get_balance(db, item.product_id, data.from_warehouse_id, for_update=True)
-        if balance < item.qty:
-            raise HTTPException(400, f"رصيد غير كافٍ للمنتج {prod.name} — المتاح {balance}")
+        await check_transfer(db, item.product_id, data.from_warehouse_id, item.qty, from_wh.name)
         # Stock really moves now (it used to record the movements but not the balances).
         _, taken = await apply_movement(db, product_id=item.product_id, warehouse_id=data.from_warehouse_id,
                                         movement_type=MovementType.transfer_out, qty=item.qty, ref_id=ref_id,

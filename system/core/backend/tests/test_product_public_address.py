@@ -170,7 +170,7 @@ class RenameKeepsTheAddressTests(unittest.IsolatedAsyncioTestCase):
 
     def product(self, slug):
         return SimpleNamespace(id=PID, name="ماوس", slug=slug, code=None, barcode=None, is_active=True,
-                               subcategory_id=None, category_id=None, extra={}, retail_price=10)
+                               subcategory_id=None, category_id=None, extra={}, retail_price=10, kind="stocked", never_count=False)
 
     async def test_a_rename_alone_keeps_the_stored_address(self):
         p = self.product("logitech-b100")

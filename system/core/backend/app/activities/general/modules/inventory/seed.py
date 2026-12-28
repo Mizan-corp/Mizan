@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.activities.general.modules.inventory.models.product import Category, Product, Subcategory
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
+from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
 from app.activities.general.modules.inventory.services.warehouses import MAIN_BRANCH, ensure_main_branch
 
 BRANCH_NAMES = [MAIN_BRANCH, "فرع المعادي", "فرع مدينة نصر", "فرع 6 أكتوبر", "فرع مدينة نصر الجديدة"]
@@ -64,12 +65,14 @@ async def seed_catalog(db, ctx) -> None:
 
 
 async def seed_stock(db, ctx) -> None:
-    """Opening stock per branch, with a few low-stock items for the dashboard."""
-    rng, balances = ctx.rng, []
+    """Opening stock per branch, counted there, with a few low-stock items for the dashboard."""
+    rng, balances, counted = ctx.rng, [], []
     for w in ctx.warehouses:
         for p in ctx.products:
             qty = Decimal(rng.randrange(0, 220))
             if rng.random() < 0.12:
                 qty = Decimal(rng.randrange(0, 4))
             balances.append(StockBalance(product_id=p.id, warehouse_id=w.id, qty=qty, is_demo=True))
+            counted.append(WarehouseProductStatus(product_id=p.id, warehouse_id=w.id, status="tracked"))
     db.add_all(balances)
+    db.add_all(counted)

@@ -22,6 +22,9 @@ vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
   useToast: () => ({ toast: state.toast }),
 }));
+vi.mock("@app/components/AppShell", () => ({
+  useBranch: () => ({ branchId: "w1", warehouses: [{ id: "w1", name: "المعادي" }, { id: "w2", name: "الدقي" }] }),
+}));
 vi.mock("@activities/general/modules/inventory/components/ProductDetail", () => ({
   ProductDetailModal: ({ productId, onEdit }: any) => productId ? <button type="button" onClick={() => onEdit(state.row)}>عدّل من الكارت</button> : null,
 }));
@@ -87,6 +90,37 @@ describe("the product form's website part", () => {
     expect(state.post).toHaveBeenCalledWith("/products", expect.objectContaining({ brand_id: BRAND, compare_at_price: "20000",
       lead_days_min: 2, lead_days_max: 4 }));
   }, 15_000); // the whole form, typed field by field: already ~4.5 s on a quiet machine
+
+  it("sends what is on the shelf with a new product, only when it was written and there is stock to have", async () => {
+    serve();
+    state.post.mockResolvedValue({ id: NEW });
+    mount();
+    fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    await waitFor(() => expect(document.getElementById("f-product-opening_qty")).toBeTruthy());
+    fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "كابل" } });
+    fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "50" } });
+    const save = screen.getByRole("button", { name: "حفظ الصنف" }) as HTMLButtonElement;
+    const qty = () => document.getElementById("f-product-opening_qty") as HTMLInputElement | null;
+    fireEvent.change(qty()!, { target: { value: "كتير" } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(qty()!, { target: { value: "٠" } });
+    fireEvent.change(screen.getByLabelText("في أنهي فرع"), { target: { value: "w2" } });
+    // A service or a product nobody counts isn't asked, and what was typed before isn't sent.
+    fireEvent.change(document.getElementById("f-product-kind")!, { target: { value: "service" } });
+    expect([qty(), document.getElementById("f-product-never_count")]).toEqual([null, null]);
+    fireEvent.click(save);
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith("/products", expect.objectContaining({ kind: "service", never_count: false })));
+    expect(state.post.mock.calls[0][1]).not.toHaveProperty("opening_qty");
+
+    fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+    await waitFor(() => expect(qty()).toBeTruthy());
+    fireEvent.change(document.getElementById("f-product-name")!, { target: { value: "شاحن" } });
+    fireEvent.change(document.getElementById("f-product-retail_price")!, { target: { value: "50" } });
+    fireEvent.change(qty()!, { target: { value: "٠" } });
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+    await waitFor(() => expect(state.post).toHaveBeenLastCalledWith("/products", expect.objectContaining({
+      kind: "stocked", opening_qty: "0", opening_warehouse_id: "w1" })));
+  }, 15_000);
 
   it("adds a new brand from the field itself", async () => {
     serve();

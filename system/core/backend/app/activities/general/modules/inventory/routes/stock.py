@@ -8,8 +8,9 @@ from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User, user_warehouses
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate, StockMovementOut, TransferRequest
+from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
 from app.activities.general.modules.inventory.schemas.warehouse import WarehouseCreate, WarehouseUpdate
+from app.activities.general.modules.inventory.services import counting
 from app.activities.general.modules.inventory.services import stock as stock_service
 from app.activities.general.modules.inventory.services import warehouses as warehouses_service
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
@@ -17,6 +18,8 @@ from app.platform.audit.service import log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/stock", tags=["stock"])
+# New routes answer under the module's own path (ADR-022 D1); the older ones move there later.
+counts = APIRouter(prefix="/inventory/stock", tags=["stock"])
 
 
 @router.get("/warehouses", response_model=list[dict])
@@ -69,7 +72,8 @@ async def delete_warehouse(wh_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @router.post("/balance/bulk")
 async def get_balance_bulk(warehouse_id: uuid.UUID, product_ids: list[uuid.UUID] = Body(..., max_length=1000), db: AsyncSession = Depends(get_db),
                            current_user: User = Depends(require_perm(*READ_PERMISSIONS))):
-    """POST body: list of product UUIDs. Returns {product_id: qty} plus a __tracked__ map."""
+    """POST body: list of product UUIDs. Returns {product_id: qty} of those the branch has counted, plus a
+    __tracked__ map (false: not counted there, or a service)."""
     from sqlalchemy import text as sqlt
 
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
@@ -80,11 +84,11 @@ async def get_balance_bulk(warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]
         select(StockBalance.product_id, StockBalance.qty)
         .where(StockBalance.warehouse_id == warehouse_id, StockBalance.product_id.in_(product_ids))
     )
-    out = {str(row.product_id): float(row.qty) for row in result.all()}
     st_rows = (await db.execute(sqlt(
         "SELECT product_id FROM warehouse_product_status WHERE warehouse_id=:wid AND status='tracked' AND product_id = ANY(:ids)"
     ), {"wid": warehouse_id, "ids": list(product_ids)})).fetchall()
     raised = {str(r[0]) for r in st_rows}
+    out = {str(row.product_id): float(row.qty) for row in result.all() if str(row.product_id) in raised}
     out["__tracked__"] = {str(pid): str(pid) in raised for pid in product_ids}
     return out
 
@@ -92,10 +96,12 @@ async def get_balance_bulk(warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]
 @router.post("/balance/total")
 async def get_total_balance_bulk(product_ids: list[uuid.UUID] = Body(..., max_length=1000), db: AsyncSession = Depends(get_db),
                                  _=Depends(require_perm(*READ_PERMISSIONS))):
-    """Total stock across ALL warehouses. POST body: list of product UUIDs."""
+    """Total stock across all the branches that counted each product (left out: counted nowhere). POST
+    body: list of product UUIDs."""
     from sqlalchemy import func
 
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+    from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
     if not product_ids:
         return {}
     result = await db.execute(
@@ -103,7 +109,9 @@ async def get_total_balance_bulk(product_ids: list[uuid.UUID] = Body(..., max_le
             StockBalance.product_id,
             func.coalesce(func.sum(StockBalance.qty), 0).label("qty")
         )
-        .where(StockBalance.product_id.in_(product_ids))
+        .join(WarehouseProductStatus, (WarehouseProductStatus.product_id == StockBalance.product_id)
+              & (WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id))
+        .where(StockBalance.product_id.in_(product_ids), WarehouseProductStatus.status == "tracked")
         .group_by(StockBalance.product_id)
     )
     return {str(row.product_id): float(row.qty) for row in result.all()}
@@ -111,22 +119,26 @@ async def get_total_balance_bulk(product_ids: list[uuid.UUID] = Body(..., max_le
 
 @router.get("/balance/breakdown/{product_id}")
 async def get_balance_breakdown(product_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm(*READ_PERMISSIONS))):
-    """Stock per warehouse for a single product — uses maintained balances."""
-    from sqlalchemy import func
+    """Stock per warehouse for a single product, from the maintained balances; `qty` is null where the
+    branch hasn't counted it."""
+    from sqlalchemy import case, func
 
     from fastapi import HTTPException
 
     from app.activities.general.modules.inventory.models.product import Product
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+    from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
     if await db.scalar(select(Product.id).where(Product.id == product_id)) is None:
         raise HTTPException(404, "الصنف غير موجود")
     rows = await db.execute(
         select(
             Warehouse.name.label("warehouse_name"),
             Warehouse.warehouse_type,
-            func.coalesce(StockBalance.qty, 0).label("qty")
+            case((WarehouseProductStatus.status == "tracked", func.coalesce(StockBalance.qty, 0))).label("qty")
         )
         .outerjoin(StockBalance, (StockBalance.product_id == product_id) & (StockBalance.warehouse_id == Warehouse.id))
+        .outerjoin(WarehouseProductStatus, (WarehouseProductStatus.product_id == product_id)
+                   & (WarehouseProductStatus.warehouse_id == Warehouse.id))
         .order_by(Warehouse.name)
     )
     return [dict(r._mapping) for r in rows.fetchall()]
@@ -148,7 +160,6 @@ async def _check_hand_movement(db: AsyncSession, user: User, item: StockMovement
     The warehouse must exist, be active and be one the user works in; the product must exist."""
     from fastapi import HTTPException
 
-    from app.activities.general.modules.inventory.models.product import Product
     from app.core.exceptions import NotFoundError
     from app.platform.permissions.access import can
 
@@ -165,8 +176,12 @@ async def _check_hand_movement(db: AsyncSession, user: User, item: StockMovement
     if not w.is_active:
         raise HTTPException(400, f"المخزن «{w.name}» موقوف")
     await verify_warehouse_access(db, user, item.warehouse_id)
-    if not await db.scalar(select(Product.id).where(Product.id == item.product_id)):
+    here = await stock_service.branch_state(db, item.product_id, item.warehouse_id)
+    if here is None:
         raise NotFoundError("الصنف غير موجود")
+    if kind in ("adjustment_in", "adjustment_out") and here.kind != stock_service.SERVICE and not here.counted:
+        # More or less than what? Written up it would be a gain, though the goods were always there.
+        raise HTTPException(400, f"«{here.name}» لسه ما اتجردش في «{w.name}»، فمفيش رصيد يتعدّل. اجرده الأول.")
 
 
 @router.post("/movements", response_model=StockMovementOut)
@@ -271,7 +286,7 @@ async def transfer(data: TransferRequest, db: AsyncSession = Depends(get_db), cu
 async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "purchases"))):
     """The products that are low by the one rule (`state` "low": all branches together against the
     reorder point), then those at zero in this branch while others have them ("out_here"), each with
-    this branch's quantity (`current_qty`) and the total."""
+    this branch's quantity (`current_qty`, null where it hasn't counted the product) and the total."""
     await verify_warehouse_access(db, current_user, warehouse_id)
     return [{"product_id": str(r.id), "product_name": r.name, "name_en": r.name_en, "current_qty": r.here, "total_qty": r.qty,
              "reorder_point": r.reorder_point, "unit": r.unit, "state": r.state}
@@ -280,7 +295,31 @@ async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.get("/valuation")
 async def valuation(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "reports"))):
-    """The warehouse's stock at average cost (as the ledger values it) and at retail price."""
+    """The branch's counted stock at average cost and at retail price, and how many products it leaves out
+    because the branch hasn't counted them (`uncounted`)."""
     await verify_warehouse_access(db, current_user, warehouse_id)
     row = await stock_service.get_valuation(db, warehouse_id)
-    return {"total_cost_value": row.cost_value or 0, "total_retail_value": row.retail_value or 0, "product_count": row.product_count or 0}
+    return {"total_cost_value": row.cost_value or 0, "total_retail_value": row.retail_value or 0, "product_count": row.product_count or 0,
+            "uncounted": (await stock_service.uncounted_products(db)).get(warehouse_id, 0)}
+
+
+@counts.get("/uncounted", response_model=UncountedPage)
+async def uncounted(warehouse_id: uuid.UUID, search: str = Query("", max_length=200), page: int = Query(1, ge=1),
+                    page_size: int = Query(50, ge=1, le=200), db: AsyncSession = Depends(get_db),
+                    current_user: User = Depends(require_perm("inventory", counting.APPROVE))):
+    """The products this branch hasn't counted yet, the most sold first; `total` is how many."""
+    await verify_warehouse_access(db, current_user, warehouse_id)
+    return await counting.uncounted(db, warehouse_id, search=search, page=page, page_size=page_size)
+
+
+@counts.post("/counts", response_model=CountOut)
+async def count(data: CountIn, db: AsyncSession = Depends(get_db),
+                current_user: User = Depends(require_perm("inventory", counting.APPROVE)),
+                _=Depends(require_open_period)):
+    """What was found on the shelf, line by line. Each line answers with a `status`: `saved`;
+    `needs_approval` (it changes a balance the books hold and the user lacks `inventory:approve_count`:
+    not saved, kept in the audit log); or `already_counted` (`first_only`, left as it was)."""
+    await verify_warehouse_access(db, current_user, data.warehouse_id)
+    items = await counting.count(db, data, current_user)
+    await db.commit()
+    return {"items": items}

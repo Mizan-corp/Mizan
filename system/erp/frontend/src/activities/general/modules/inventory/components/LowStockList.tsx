@@ -37,7 +37,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
               return (
                 <TableRow key={r.product_id} className="border-b border-border/40 text-xs last:border-0 hover:bg-muted/30">
                   <TableCell className="p-3 font-semibold text-foreground"><span lang={lang(name)}>{name}</span></TableCell>
-                  <TableCell className="num p-3 text-center font-bold text-destructive-ink">{fq(r.current_qty)}</TableCell>
+                  <TableCell className="num p-3 text-center font-bold text-destructive-ink">{r.current_qty == null ? <span className="font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span> : fq(r.current_qty)}</TableCell>
                   <TableCell className="num p-3 text-center font-bold text-foreground">{fq(r.total_qty)}</TableCell>
                   <TableCell className="num p-3 text-center text-muted-foreground">{Number(r.reorder_point) > 0 ? fq(r.reorder_point) : t("مفيش حد")}</TableCell>
                   <TableCell className="p-3 text-muted-foreground"><span lang={lang(r.unit)}>{r.unit}</span></TableCell>

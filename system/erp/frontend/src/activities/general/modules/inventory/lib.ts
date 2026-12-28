@@ -44,8 +44,10 @@ export function signedQty(type: string, qty: string | number): Decimal {
   return movementLabel(type).inbound ? q : q.neg();
 }
 
-/** Movements entered by hand (the server refuses the others): what each means for the books. */
+/** Stock entered by hand: a count of what is on the shelf, and the movements the server takes (it refuses
+ *  the others), with what each means for the books. */
 export const HAND_MOVEMENTS = [
+  { type: "count", label: "جرد", hint: "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل." },
   { type: "adjustment_in", label: "تسوية بالزيادة", hint: "وُجدت كمية زائدة في الجرد: تدخل المخزن وتُسجَّل ربح تسوية." },
   { type: "adjustment_out", label: "تسوية بالنقص", hint: "عجز في الجرد: تخرج من المخزن وتُسجَّل خسارة مخزون." },
   { type: "damage", label: "تالف", hint: "بضاعة تالفة أو منتهية: تخرج من المخزن وتُسجَّل خسارة مخزون." },
@@ -60,7 +62,7 @@ export function handMovementIssues(m: { type: HandMovement; product_id: string; 
   if (!m.product_id) out.push("اختر الصنف");
   if (!m.warehouse_id) out.push("اختر المخزن");
   const q = parseNumber(m.qty);
-  if (!q || q.lte(0)) out.push("أدخل كمية أكبر من صفر");
+  if (m.type === "count" ? !q : !q || q.lte(0)) out.push(m.type === "count" ? "اكتب الموجود (0 لو مفيش)" : "أدخل كمية أكبر من صفر");
   if (m.unit_cost.trim() && parseNumber(m.unit_cost, 2) === null) out.push("تكلفة الوحدة غير صحيحة");
   if ((m.type === "damage" || m.type === "adjustment_out") && !m.note.trim()) out.push("اكتب السبب");
   return out;
@@ -112,13 +114,26 @@ export function publicAddressKey(value: string | null | undefined): string {
     .replace(/-{2,}/g, "-").slice(0, 120).replace(/^-+|-+$/g, "");
 }
 
-export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "out_here" | "untracked";
+export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "out_here" | "uncounted" | "never_count" | "service";
 
-/** A product's stock mark: what the server says of it (`row`, from /stock/low-stock), so every screen
- * shows the same. A service or an untracked product has none to run out of. */
-export function stockStatus(product: { stock_status?: string | null }, row: LowStockRow | undefined): StockStatus {
-  if (product.stock_status === "untracked") return "untracked";
+/** A product's stock mark in a branch: what the server says of it (`row`, from /stock/low-stock), so every
+ * screen shows the same. A service has no stock, and what the branch hasn't counted isn't known: neither
+ * is ever low or out. */
+export function stockStatus(product: { kind?: string | null; never_count?: boolean | null }, counted: boolean, row: LowStockRow | undefined): StockStatus {
+  if (product.kind === "service") return "service";
+  if (!counted) return product.never_count ? "never_count" : "uncounted";
   if (!row) return "in_stock";
   if (row.state === "out_here") return "out_here";
   return Number(row.total_qty) <= 0 ? "out_of_stock" : "low_stock";
 }
+
+/** What one unit cost, as the ledger values it: the average of what was received, or the cost written on the
+ *  product before any receipt with a cost. Null: no cost is known, which isn't zero (screens show «—»). */
+export function unitCost(p: { avg_cost?: string | null; cost_price?: string | null }): number | null {
+  return Number(p.avg_cost) || Number(p.cost_price) || null;
+}
+
+/** How a product with no known quantity reads. */
+export const NO_QUANTITY: Record<"uncounted" | "never_count" | "service", string> = {
+  uncounted: "لسه ما اتجردش", never_count: "ما بيتعدّش", service: "خدمة",
+};

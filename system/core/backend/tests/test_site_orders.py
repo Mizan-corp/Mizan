@@ -419,7 +419,7 @@ class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
         # Lines whose product was deleted need no warehouse at all.
         self.assertIsNone(service.order_stock_change(make_order(items=[make_item(product_id=None)]), "confirmed"))
 
-    async def test_cancel_after_preparing_puts_back_where_it_left_untracked_stays(self):
+    async def test_cancel_after_preparing_puts_back_where_it_left(self):
         left = uuid.uuid4()
         order = make_order(status="out_for_delivery", items=[make_item(unit_cost=7.5)])
         with patch(_APPLY_MOVEMENT, new=AsyncMock(return_value=(SimpleNamespace(unit_cost=7.5), []))) as am:
@@ -428,7 +428,6 @@ class StockAcrossStepsTests(unittest.IsolatedAsyncioTestCase):
         kw = am.call_args.kwargs
         self.assertEqual(kw["warehouse_id"], left)
         self.assertTrue(str(kw["movement_type"]).endswith("return_in"))
-        self.assertIs(kw["mark_tracked"], False)
         self.assertIsNone(order.items[0].unit_cost)
 
     async def test_cancel_with_no_known_warehouse_is_a_409(self):

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// The two per-product switches the storefront's stock rules depend on: tracking and
-// backorders, both real product columns. Each shows the stored value and reports both
-// directions, so a flag can be turned back off.
+// What a product is to the stock, on its form: goods or a service, never counted, its first count, and
+// backorders. All real product columns; each switch shows the stored value and reports both directions, so
+// a flag can be turned back off.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -11,28 +11,44 @@ vi.mock("@/components/kit/switch", () => ({
   ),
 }));
 
-import { LeadDaysField, BackorderSwitch, TrackingSwitch, leadDaysBody, leadDaysProblem } from "../ProductSwitches";
+import { BackorderSwitch, KindSelect, LeadDaysField, NeverCountSwitch, OpeningQtyField, leadDaysBody, leadDaysProblem } from "../ProductSwitches";
 
 afterEach(cleanup);
 
-describe("the product tracking switch", () => {
-  it("reads the stored column: on only for tracked", () => {
-    const { rerender } = render(<TrackingSwitch id="t" tracked="untracked" onChange={() => {}} />);
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
-    rerender(<TrackingSwitch id="t" tracked={undefined} onChange={() => {}} />);
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
-    rerender(<TrackingSwitch id="t" tracked="tracked" onChange={() => {}} />);
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+describe("what a product is to the stock", () => {
+  it("is goods or a service, and a service says it has no stock", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<KindSelect id="k" value="stocked" onChange={onChange} />);
+    expect(screen.queryByText(/من غير مخزون/)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "service" } });
+    expect(onChange).toHaveBeenCalledWith("service");
+    rerender(<KindSelect id="k" value="service" onChange={onChange} />);
+    expect(screen.getByText("الخدمة بتتباع من غير مخزون ولا جرد.")).toBeTruthy();
   });
 
-  it("reports both directions", () => {
+  it("may be never counted, both ways", () => {
     const onChange = vi.fn();
-    const { rerender } = render(<TrackingSwitch id="t" tracked="untracked" onChange={onChange} />);
+    const { rerender } = render(<NeverCountSwitch id="n" value={undefined} onChange={onChange} />);
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(onChange).toHaveBeenCalledWith(true);
-    rerender(<TrackingSwitch id="t" tracked="tracked" onChange={onChange} />);
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    rerender(<NeverCountSwitch id="n" value={true} onChange={onChange} />);
     fireEvent.click(screen.getByRole("checkbox"));
     expect(onChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("takes the first count, says empty isn't zero, and asks for a branch only when there are several", () => {
+    const onChange = vi.fn();
+    const one = [{ id: "a", name: "الفرع" }], two = [...one, { id: "b", name: "المخزن" }];
+    const { rerender } = render(<OpeningQtyField id="q" qty="" warehouseId="a" warehouses={one} onChange={onChange} />);
+    expect(screen.getByText(/سيبها فاضية لو لسه ما عدّيتوش/)).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "٥" } });
+    expect(onChange).toHaveBeenLastCalledWith("٥", "a");
+    rerender(<OpeningQtyField id="q" qty="كتير" warehouseId="a" warehouses={two} onChange={onChange} />);
+    expect(screen.getByRole("alert").textContent).toContain("اكتب رقم");
+    fireEvent.change(screen.getByLabelText("في أنهي فرع"), { target: { value: "b" } });
+    expect(onChange).toHaveBeenLastCalledWith("كتير", "b");
   });
 });
 

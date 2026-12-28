@@ -83,6 +83,9 @@ class SubcategoryOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+ProductKind = Literal["stocked", "service"]
+
+
 class ProductCreate(_LeadDays):
     model_config = _TRIM
     # Optional (INV-9): a workspace that hasn't made categories yet can still add products.
@@ -112,10 +115,17 @@ class ProductCreate(_LeadDays):
     reorder_qty: Decimal = Field(default=Decimal("0"), ge=0, le=QTY_MAX)
     reorder_level: int = Field(default=5, ge=0, le=1_000_000_000)
     tax_code: TaxCode = "standard"
-    # As on ProductUpdate; stock coming in turns it on (services/stock.apply_movement).
-    stock_status: str = Field(default="untracked", pattern="^(tracked|untracked)$")
     # The shop may sell this product past zero on purpose; the storefront guard reads it.
     allow_backorder: bool = False
+    kind: ProductKind = "stocked"
+    # The owner won't count it: never asked for, and it sells like any product not counted yet.
+    never_count: bool = False
+    # How many are on the shelf in this branch now (its first count): empty, not counted yet; 0, none.
+    # The branch may be left out in a workspace that has only one.
+    opening_qty: Decimal | None = Field(None, ge=0, le=QTY_MAX)
+    opening_warehouse_id: uuid.UUID | None = None
+    # "tracked" without a quantity: counted at zero in every branch.
+    stock_status: str = Field(default="untracked", pattern="^(tracked|untracked)$")
     # The brand and the shop's own previous price (ADR-020 P2-D1).
     brand_id: uuid.UUID | None = None
     compare_at_price: Decimal | None = Field(None, gt=0, le=PRICE_MAX)
@@ -153,8 +163,10 @@ class ProductUpdate(_LeadDays):
     reorder_point: Decimal | None = Field(None, ge=0, le=QTY_MAX)
     reorder_qty: Decimal | None = Field(None, ge=0, le=QTY_MAX)
     reorder_level: int | None = Field(default=None, ge=0, le=1_000_000_000)
-    # "untracked": stock isn't followed for this product (a service); sales don't check its balance.
+    # "tracked": counted at zero in every branch that hasn't counted it; "untracked": counted nowhere.
     stock_status: str | None = Field(default=None, pattern="^(tracked|untracked)$")
+    kind: ProductKind | None = None
+    never_count: bool | None = None
     # The shop may sell this product past zero on purpose; the storefront guard reads it.
     allow_backorder: bool | None = None
     # The brand and the shop's own previous price (ADR-020 P2-D1); null keeps them, the clear_*
@@ -205,6 +217,8 @@ class ProductOut(BaseModel):
     reorder_qty: Decimal
     reorder_level: int = 5
     stock_status: str = "untracked"
+    kind: ProductKind = "stocked"
+    never_count: bool = False
     allow_backorder: bool = False
     tax_code: str = "standard"
     brand_id: uuid.UUID | None = None

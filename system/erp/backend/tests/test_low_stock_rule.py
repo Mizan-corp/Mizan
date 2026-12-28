@@ -14,6 +14,7 @@ import pytest
 
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
+from app.activities.general.modules.inventory.services.stock import mark_known
 from app.db.base import AsyncSessionLocal
 from app.platform.automation_worker.runner import run_job
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
@@ -57,6 +58,8 @@ async def _shop() -> tuple[dict, dict]:
             s.add(p)
             await s.flush()
             ids[name] = p.id
+            if name != "خدمة":  # counted in both branches: at zero where nothing came
+                await mark_known(s, p.id, [env["a"], env["b"]])
             for warehouse, qty in (("a", a), ("b", b)):
                 if qty is not None:
                     s.add(StockBalance(tenant_id=env["tenant_id"], product_id=p.id, warehouse_id=env[warehouse], qty=qty))
