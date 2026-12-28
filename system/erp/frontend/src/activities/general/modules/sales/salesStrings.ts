@@ -24,6 +24,7 @@ addErpStrings({
   "مستند مرتجع": "Return",
   "ملغاة": "Cancelled",
   "عرض سعر": "Quotation",
+  "اتكتبت {when}": "Written {when}",
   "مسودة": "Draft",
   "حُذف المستند {number}": "{number} deleted",
   "حُذف عرض السعر {number}": "{number} deleted",

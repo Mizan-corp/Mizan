@@ -108,7 +108,7 @@ async def list_drafts(limit: int = Query(100, ge=1, le=200), offset: int = Query
 
 
 @router.put("/{sale_id}/confirm", response_model=SaleOut)
-async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos"))):
+async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     """Confirm a draft sale — deduct stock, assign invoice number."""
     await _sale_in_reach(db, sale_id, current_user)
     await _writable(db, current_user)
@@ -342,7 +342,7 @@ async def create_quotation(data: SaleCreate, db: AsyncSession = Depends(get_db),
 
 
 @router.post("/{sale_id}/confirm-quotation", response_model=SaleOut)
-async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | None = None, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("quotations", "sales"))):
+async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | None = None, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("quotations", "sales")), _=Depends(require_open_period)):
     """A quotation becomes a confirmed sale; its money goes into the user's own open shift's
     drawer, a safe, a wallet, or the customer's account."""
     await _sale_in_reach(db, sale_id, current_user)

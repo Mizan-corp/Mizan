@@ -181,6 +181,8 @@ class SaleOut(BaseModel):
     created_at: datetime
     # When it reached the server: later than created_at for a sale made without a connection.
     received_at: datetime | None = None
+    # When it was written, if it was a quotation or a draft first: created_at is when it was confirmed.
+    drafted_at: datetime | None = None
     items: list[SaleItemOut] = []
     model_config = {"from_attributes": True}
 

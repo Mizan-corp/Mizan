@@ -415,6 +415,14 @@ async def delete_draft_or_quotation(db: AsyncSession, sale_id: uuid.UUID, user_i
     await db.commit()
 
 
+async def _sold_now(db: AsyncSession, sale: Sale) -> None:
+    """A quotation or a draft is sold the moment it is confirmed: every report, the VAT return and the plan's
+    invoices go by that day, and the day it was written stays in `drafted_at`. Before its stock leaves, as in
+    create_sale."""
+    now = await db.scalar(select(func.now()))
+    sale.drafted_at, sale.created_at = sale.created_at, now
+
+
 async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID,
                             destination: str = "drawer", safe_id: uuid.UUID | None = None, actor=None,
                             wallet_id: uuid.UUID | None = None) -> Sale:
@@ -432,6 +440,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
         raise BusinessError("لا يُؤكَّد بهذه الطريقة إلا عرض السعر")
     actor = await checks.load_actor(db, user_id, actor)
     quotation_number = sale.invoice_number
+    await _sold_now(db, sale)
     if destination == "wallet":
         if not wallet_id:
             raise BusinessError("يجب اختيار المحفظة")
@@ -463,6 +472,12 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
 
     # ── Cash destination: drawer (user's open shift) or safe ─────────────
     net_total = _d(sale.net_total)
+
+    async def in_their_shift() -> None:
+        """On credit or to a wallet, it is in the user's shift like any sale, if they have one open: who
+        confirms in the office may not. A safe's is in none: its money is kept as cash, and never was in a drawer."""
+        sale.shift_id = await checks.sale_shift(db, user_id, sale.warehouse_id, None, cash=False, require_setting=False)
+
     if destination == "credit":
         sale.is_credit = True
         sale.payment_method = "credit"
@@ -472,6 +487,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
         await _check_credit_limit(db, sale.customer_id, net_total)
         await _add_payment(db, sale.id, "credit", net_total)
         await _change_customer_balance(db, sale.customer_id, net_total)
+        await in_their_shift()
         sale.paid_amount = Decimal("0")
     elif net_total:
         if destination == "safe":
@@ -496,6 +512,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
             await _add_payment(db, sale.id, "wallet", net_total, wallet_id=wallet_id)
             sale.payment_method = "wallet"
             sale.wallet_id = wallet_id
+            await in_their_shift()
         else:
             # drawer → user's own open shift in this warehouse (SAL-3)
             shift_id = await checks.sale_shift(db, user_id, sale.warehouse_id, None, cash=True)
@@ -578,6 +595,7 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
         raise BusinessError("لا يُؤكَّد بهذه الطريقة إلا المسودة")
     actor = await checks.load_actor(db, user_id, actor)
     draft_number = sale.invoice_number
+    await _sold_now(db, sale)
     sale.shift_id = await checks.sale_shift(
         db, user_id, sale.warehouse_id, None,
         cash=checks.cash_involved(is_credit=sale.is_credit, wallet_id=sale.wallet_id, payment_method=sale.payment_method))

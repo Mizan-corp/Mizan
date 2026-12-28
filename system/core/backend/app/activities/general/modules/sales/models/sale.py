@@ -78,6 +78,8 @@ class Sale(TenantScoped, Base):
     # `received_at` (services/sold_at.py); documents not made at the till have none.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When it was written, for a sale that began as a quotation or a draft: it was sold when it was confirmed.
+    drafted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     @property
     def sold_offline_at(self) -> datetime | None:
