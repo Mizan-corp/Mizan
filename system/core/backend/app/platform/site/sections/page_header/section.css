@@ -1,0 +1,41 @@
+.mz-s.mz-s--page-header{padding-block:0}
+.mz-ph{display:flow-root}
+.mz-ph .mz-eyebrow{margin-block-end:1rem}
+.mz-ph-title{max-inline-size:20em;text-wrap:balance}
+.mz-ph-lead{max-inline-size:42rem;margin-block-start:1rem;color:var(--mz-muted);font-size:var(--mz-text-lead);line-height:1.65}
+.mz-ph--large{padding-block:5rem}
+.mz-ph--large .mz-ph-title{font-size:var(--mz-text-h1)}
+.mz-ph--compact{padding-block:3rem 2.25rem}
+.mz-ph--compact .mz-ph-title{font-size:var(--mz-text-h2)}
+.mz-ph--compact .mz-ph-lead{margin-block-start:.75rem;font-size:1.0625rem}
+.mz-ph--narrow{max-inline-size:calc(48rem + 2 * var(--mz-gutter))}
+.mz-ph--simple{padding-block:2.5rem 1.5rem}
+.mz-ph--simple .mz-ph-title{font-size:var(--mz-text-h2)}
+.mz-ph--large .mz-actions{margin-block-start:2rem}
+.mz-ph--large .mz-actions .mz-link{min-block-size:3.5rem;padding-inline:1.75rem}
+.mz-crumbs{margin-block-end:2rem}
+.mz-ph--compact .mz-crumbs{margin-block-end:1.5rem}
+.mz-crumbs ol{display:flex;flex-wrap:wrap;gap:0 .5rem;list-style:none;margin:0;padding:0;font-size:.9375rem}
+.mz-crumbs li{display:inline-flex;align-items:center;gap:.5rem;min-inline-size:0}
+.mz-crumbs a{padding-block:.4rem;color:var(--mz-muted);text-decoration:none}
+.mz-crumbs a:hover{color:var(--mz-heading);text-decoration:underline;text-underline-offset:.25em}
+.mz-crumbs [aria-current]{color:var(--mz-heading);font-weight:600}
+.mz-crumbs .mz-i{inline-size:.875rem;block-size:.875rem;color:var(--mz-muted);rotate:-90deg}
+[dir=rtl] .mz-crumbs .mz-i{rotate:90deg}
+.mz-ph-chips{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;margin:1.25rem 0 0;padding:0}
+.mz-ph-chips li{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .8rem;border-radius:999px;background:color-mix(in srgb,var(--mz-heading) 9%,transparent);color:var(--mz-heading);font-size:.8125rem;font-weight:600}
+.mz-ph-chips .mz-i{color:var(--mz-accent)}
+.mz-ph-photo{position:absolute;inset-block:0;inset-inline-end:0;z-index:-1;inline-size:min(58%,52rem)}
+.mz-ph-photo img{inline-size:100%;block-size:100%;object-fit:cover}
+.mz-ph-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,var(--mz-bg),color-mix(in srgb,var(--mz-bg) 60%,transparent) 35%,color-mix(in srgb,var(--mz-bg) 10%,transparent))}
+[dir=rtl] .mz-ph-photo::after{background:linear-gradient(to left,var(--mz-bg),color-mix(in srgb,var(--mz-bg) 60%,transparent) 35%,color-mix(in srgb,var(--mz-bg) 10%,transparent))}
+/* phones and tablets: words only; the photo would sit behind them, and isn't even downloaded */
+@media (max-width:1023.98px){.mz-ph-photo{display:none}}
+@media (max-width:767.98px){
+.mz-ph.mz-ph{padding-block:1.25rem 1.5rem}
+.mz-ph .mz-eyebrow{display:none}
+.mz-ph.mz-ph .mz-ph-title{font-size:1.625rem;line-height:1.25}
+.mz-ph.mz-ph .mz-ph-lead{margin-block-start:.5rem;font-size:.9375rem}
+.mz-ph.mz-ph .mz-crumbs{margin-block-end:1rem}
+.mz-ph--large .mz-actions .mz-link{flex:1 1 auto}
+}

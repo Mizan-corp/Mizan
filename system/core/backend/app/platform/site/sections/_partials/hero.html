@@ -1,0 +1,10 @@
+{#- What the hero's layouts share: its words. -#}
+{% macro hero_title(c, tag, id) -%}
+<{{ tag }} class="mz-hero-title" id="{{ id }}">{{ c.title | tx }}{% if c.accent is shown %} <span class="mz-accent">{{ c.accent | tx }}</span>{% endif %}</{{ tag }}>
+{%- endmacro %}
+{% macro hero_lead(c) -%}
+{% if c.lead is shown %}<div class="mz-hero-lead mz-prose">{{ c.lead | rich }}</div>{% endif %}
+{%- endmacro %}
+{% macro hero_eyebrow(c) -%}
+{% if c.eyebrow is shown %}<p class="mz-eyebrow mz-eyebrow--rule">{{ c.eyebrow | tx }}</p>{% endif %}
+{%- endmacro %}

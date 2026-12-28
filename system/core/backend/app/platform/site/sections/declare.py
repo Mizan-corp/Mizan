@@ -93,6 +93,8 @@ class SectionType:
     migrations: dict[int, Callable[[dict], dict]] = field(default_factory=dict)
     # The phone shell's setting that picks the variant on each page (site/shell.py), over the stored one.
     variant_from: str | None = None
+    # Its empty `title` is the page's own (or its record's).
+    title_from_page: bool = False
     # Filled by the registry: the module that ships the type (None: the platform), its presets,
     # its fixtures (one per schema version) and the folder its variant templates are read from.
     module: str | None = None

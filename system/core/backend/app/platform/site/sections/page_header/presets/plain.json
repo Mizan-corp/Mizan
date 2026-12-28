@@ -1,0 +1,12 @@
+{
+  "name": {
+    "ar": "عنوان بس",
+    "en": "Just a title"
+  },
+  "variant": "simple",
+  "content": {},
+  "settings": {
+    "surface": "default",
+    "breadcrumbs": true
+  }
+}

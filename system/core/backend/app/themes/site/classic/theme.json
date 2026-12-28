@@ -52,7 +52,8 @@
     "chip": "999px"
   },
   "depth": {
-    "shadow": "soft"
+    "shadow": "soft",
+    "texture": "none"
   },
   "motion": {
     "personality": "calm",

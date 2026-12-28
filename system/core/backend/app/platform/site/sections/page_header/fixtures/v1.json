@@ -1,0 +1,89 @@
+{
+  "id": "s_pagehead01",
+  "type": "page-header",
+  "type_version": 1,
+  "variant": "band",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "المتجر",
+      "en": "Shop"
+    },
+    "title": {
+      "ar": "أجهزة وقطع وإكسسوارات",
+      "en": "Devices, parts and accessories"
+    },
+    "lead": {
+      "ar": "<p>أسعار مكتوبة على كل منتج، وتقدر تسأل قبل ما تطلب.</p>",
+      "en": "<p>A price on every product, and you can ask before you order.</p>"
+    },
+    "photo": {
+      "kind": "image",
+      "file": "/uploads/gallery/dark.webp",
+      "alt": {
+        "ar": "لوحة إلكترونية",
+        "en": "A circuit board"
+      }
+    },
+    "chips": [
+      {
+        "id": "i_chip1",
+        "icon": "Truck",
+        "text": {
+          "ar": "توصيل أو استلام",
+          "en": "Delivery or pickup"
+        }
+      },
+      {
+        "id": "i_chip2",
+        "icon": "ShieldCheck",
+        "text": {
+          "ar": "ضمان مكتوب",
+          "en": "A written warranty"
+        }
+      }
+    ],
+    "actions": [
+      {
+        "id": "i_actwa",
+        "link": {
+          "label": {
+            "ar": "راسلنا على واتساب",
+            "en": "Message us on WhatsApp"
+          },
+          "to": {
+            "kind": "whatsapp"
+          },
+          "style": "whatsapp"
+        },
+        "icon": "MessageCircle"
+      },
+      {
+        "id": "i_acttrk",
+        "link": {
+          "label": {
+            "ar": "تتبع جهازك",
+            "en": "Track a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "track"
+          },
+          "style": "secondary"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "surface": "ink",
+    "breadcrumbs": true
+  }
+}

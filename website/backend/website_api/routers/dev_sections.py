@@ -4,7 +4,7 @@ Development only: in production every address here is a 404. The gallery page ca
 its frame is a section page served under the public pages' CSP, framed by the gallery only.
 """
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 from app.core.config import settings
 from app.platform.site import gallery
@@ -50,3 +50,13 @@ async def gallery_frame(theme: str = "classic", lang: str = "ar", only: str | No
     except KeyError:
         raise HTTPException(404, "No such entry") from None
     return HTMLResponse(html, headers=_FRAME_HEADERS)
+
+
+@router.get("/uploads/gallery/{name}")
+async def gallery_photo(name: str):
+    """The gallery's example photos, at an address its sections may show."""
+    _check("classic", "ar")
+    path = next((p for p in gallery.PHOTOS.glob("*.webp") if p.name == name), None)
+    if path is None:
+        raise HTTPException(404, "Not found")
+    return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "no-store"})

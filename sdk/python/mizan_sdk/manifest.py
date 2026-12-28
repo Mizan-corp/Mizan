@@ -304,7 +304,7 @@ def contrast(a: str, b: str) -> float | None:
 # fixed; every other role, and any that would read badly, is derived (platform/site/tokens.py).
 SITE_THEME_COLORS = {"primary": True, "ink": True, "background": True, **dict.fromkeys((
     "ink_card", "card", "paper", "soft", "foreground", "heading", "muted", "border", "link",
-    "on_ink", "on_ink_muted", "success", "warning", "danger"), False)}
+    "on_ink", "on_ink_muted", "on_ink_link", "success", "warning", "danger"), False)}
 SITE_THEME_LENGTHS = {
     "type": ("body", "lead", "small", "h3", "h2", "h1"),
     "space": ("gutter", "wrap", "section", "xs", "s", "m", "l", "xl"),
@@ -314,7 +314,7 @@ SITE_THEME_LENGTHS = {
 SITE_TYPEFACES = ("plex-arabic", "cairo", "alexandria", "exo-2")
 SITE_THEME_CHOICES = {
     "type": {"arabic": SITE_TYPEFACES[:3], "latin": SITE_TYPEFACES, "tracking": ("normal", "tight")},
-    "depth": {"shadow": ("none", "soft", "deep")},
+    "depth": {"shadow": ("none", "soft", "deep"), "texture": ("none", "chips")},
     "motion": {"personality": ("none", "calm", "lively")},
 }
 _SITE_HEX = re.compile(r"#[0-9A-Fa-f]{6}")

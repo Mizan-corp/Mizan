@@ -1,0 +1,14 @@
+{#- The parts of a page header. -#}
+{% macro breadcrumbs() -%}
+{%- if s.settings.breadcrumbs %}{% set way = crumbs() %}{% if way | length > 1 %}
+<nav class="mz-crumbs" aria-label="{{ ui("you_are_here") }}"><ol>{% for x in way %}<li>{% if x.href %}<a href="{{ x.href }}">{{ x.label }}</a>{{ icon("chevron") }}{% else %}<span aria-current="page">{{ x.label }}</span>{% endif %}</li>{% endfor %}</ol></nav>
+{%- endif %}{% endif %}
+{%- endmacro %}
+{% macro words() -%}
+{%- if c.eyebrow is shown %}<p class="mz-eyebrow mz-eyebrow--rule">{{ c.eyebrow | tx }}</p>{% endif %}
+<{{ h.title }} class="mz-ph-title" id="{{ ids.title }}">{{ c.title | tx }}</{{ h.title }}>
+{%- if c.lead is shown %}<div class="mz-ph-lead mz-prose">{{ c.lead | rich }}</div>{% endif %}
+{%- endmacro %}
+{% macro chips() -%}
+{%- if c.chips %}<ul class="mz-ph-chips">{% for x in c.chips %}<li>{{ icon(x.icon) }}{{ x.text | tx }}</li>{% endfor %}</ul>{% endif %}
+{%- endmacro %}

@@ -21,7 +21,8 @@
     "border": "#D5E0E6",
     "link": "#00668A",
     "on_ink": "#E3EEF3",
-    "on_ink_muted": "#A9C4CF"
+    "on_ink_muted": "#A9C4CF",
+    "on_ink_link": "#7FD6F7"
   },
   "type": {
     "arabic": "cairo",
@@ -54,7 +55,8 @@
     "chip": "999px"
   },
   "depth": {
-    "shadow": "deep"
+    "shadow": "deep",
+    "texture": "chips"
   },
   "motion": {
     "personality": "lively",

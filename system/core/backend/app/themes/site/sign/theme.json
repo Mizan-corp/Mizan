@@ -52,7 +52,8 @@
     "chip": "4px"
   },
   "depth": {
-    "shadow": "none"
+    "shadow": "none",
+    "texture": "none"
   },
   "motion": {
     "personality": "none",

@@ -221,6 +221,33 @@ class CategoryAddressTests(unittest.IsolatedAsyncioTestCase):
                 await s.execute(text('DELETE FROM site_carts WHERE tenant_id = :t'), {'t': t})
                 await s.commit()
 
+    async def test_a_sections_chosen_products_link_to_their_pages(self):
+        """hero (PLAN M1-23a): bound products carry their public address in a section, and still none for
+        today's repeats over them; none at all while the site has no product page."""
+        from sqlalchemy import text
+
+        from app.framework.storefront_runtime import SourceContext
+        from app.platform.site.storefront.registry import product_links
+        from app.platform.tenancy.context import bind_tenant, current_tenant_id
+
+        t = self.tids[self.slug]
+        async with self.sm() as s:
+            await bind_tenant(s, t)
+            try:
+                pid = str((await s.execute(text('SELECT id FROM products WHERE tenant_id = :t'), {'t': t})).scalar_one())
+                context = SourceContext(t, 'ar', frozenset({'inventory', 'website'}), audience='public')
+                ask = lambda **kw: product_links(s, **kw)(context, 'inventory', 'products', [pid])  # noqa: E731
+                self.assertEqual(await ask(link_products=True), {})
+                await s.execute(text(
+                    "INSERT INTO site_pages (id, tenant_id, slug, titles, status, published_tree, is_home)"
+                    " VALUES (:id, :t, 'product', '{}', 'published', CAST(:tr AS jsonb), false)"),
+                    {'id': uuid.uuid4(), 't': t, 'tr': json.dumps(tree())})
+                self.assertEqual({k: unquote(v) for k, v in (await ask(link_products=True)).items()}, {pid: f'/product/dell-{self.slug}'})
+                self.assertEqual(await ask(), {})
+            finally:
+                await s.rollback()
+                current_tenant_id.set(None)
+
     async def test_each_category_answers_on_its_readable_address(self):
         async with self.client() as c:
             for path in ('/category/لابتوبات', '/en/category/لابتوبات', '/category/monitors', '/category/mice'):

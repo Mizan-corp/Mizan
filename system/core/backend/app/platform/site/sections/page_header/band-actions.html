@@ -1,0 +1,4 @@
+{% from "partials/page_header.html" import breadcrumbs, chips, words with context %}
+{% from "partials/link.html" import link_to with context %}
+<div class="mz-band"><div class="mz-wrap mz-ph mz-ph--large">{{ breadcrumbs() }}{{ words() }}
+{%- if c.actions %}<p class="mz-actions">{% for a in c.actions %}{{ link_to(a.link, i=a.icon) }}{% endfor %}</p>{% endif %}</div></div>
