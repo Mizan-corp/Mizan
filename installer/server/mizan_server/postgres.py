@@ -2,10 +2,12 @@
 from this machine (127.0.0.1, password auth), never on the network."""
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from mizan_server.layout import EXE, IS_WINDOWS, Config
@@ -157,6 +159,38 @@ def ensure_database(cfg: Config) -> None:
                    f"SELECT 1 FROM pg_database WHERE datname = '{cfg.db_name}'"])
     if r.stdout.strip() != "1":
         _run(cfg, [tool(cfg, "createdb"), *_conn(cfg), cfg.db_name])
+
+
+def sessions(cfg: Config) -> list[dict]:
+    """Who is connected to Mizan's database, and what each is doing; [] when it can't be asked."""
+    r = _run(cfg, [tool(cfg, "psql"), *_conn(cfg), "-d", "postgres", "-qtAc",
+                   "SELECT coalesce(json_agg(json_build_object('pid', pid, 'state', state, 'wait', wait_event_type, "
+                   "'changed', state_change, 'query', left(regexp_replace(query, '\\s+', ' ', 'g'), 160), "
+                   "'blocked_by', pg_blocking_pids(pid)) ORDER BY pid), '[]') FROM pg_stat_activity "
+                   f"WHERE datname = '{cfg.db_name}' AND backend_type = 'client backend'"],
+             env={"PGCONNECT_TIMEOUT": "10"}, check=False)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
+
+
+def end_sessions(cfg: Config, timeout: float = 30) -> None:
+    """End every session on Mizan's database and wait until none is left. One that doesn't end when asked
+    goes with the server, which is started again. PostgresError when there still is one."""
+    count = f"SELECT count(*) FROM pg_stat_activity WHERE datname = '{cfg.db_name}'"
+
+    def left() -> int:
+        return int(_run(cfg, [tool(cfg, "psql"), *_conn(cfg), "-d", "postgres", "-qtAc", count]).stdout.strip())
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        _run(cfg, [tool(cfg, "psql"), *_conn(cfg), "-d", "postgres", "-qtAc",
+                   f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{cfg.db_name}'"])
+        if not left():
+            return
+        time.sleep(0.5)
+    _run(cfg, [tool(cfg, "pg_ctl"), "stop", "-D", str(cfg.pgdata), "-m", "immediate", "-w", "-t", "60"])
+    start(cfg)
+    if n := left():
+        raise PostgresError(f"{n} sessions are still connected to the database")
 
 
 def dump(cfg: Config, target: Path) -> Path:

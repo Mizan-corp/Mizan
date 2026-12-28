@@ -13,7 +13,8 @@
 service, moves the program folder aside (<program>.previous), copies the new one in (keeping
 files the payload doesn't have, such as the desktop app), runs the migrations, starts the service
 and waits for it to answer. Any failure puts the previous folder back, restores the backup when
-the migrations had started, and starts the old version again. The outcome is kept in the
+the migrations had started, and starts the old version again. Migrations that hang are a failure
+too: they are followed while they run (`_watch`), and the log names each one. The outcome is kept in the
 install's state (`last_update`), shown by `mizan-server status` and the app.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ import json
 import os
 import secrets
 import shutil
+import signal
 import subprocess
 import time
 import urllib.request
@@ -34,6 +36,14 @@ from mizan_server import postgres, service
 from mizan_server.layout import EXE, IS_WINDOWS, Config, version
 
 PLATFORM = "windows" if IS_WINDOWS else "linux"
+
+
+# When the migrations count as hung. How long they take says little: on a slow computer with a big database
+# one may rightly take hours. What counts is whether anything still moves.
+WATCH_EVERY = 2.0
+LOCK_WAIT = 5 * 60  # they wait for a lock and nothing else works: the service is stopped, nobody will let go of it
+NOTHING_MOVES = 15 * 60  # no query running, started or ended, and no new step
+OVERALL = 8 * 3600
 
 
 class UpdateError(Exception):
@@ -161,11 +171,12 @@ def backup_now(cfg: Config) -> Path:
 
 
 def launch_apply(cfg: Config, staged: Path, backup: Path) -> None:
-    """Start the release's own apply-update, detached. It waits for this process to end first:
-    on Windows a running mizan-server.exe keeps its program folder from being moved."""
+    """Start the release's own apply-update, detached. On Windows it waits for this process to end first:
+    a running mizan-server.exe keeps its program folder from being moved."""
     exe = staged / "server" / f"mizan-server{EXE}"
-    cmd = [str(exe), "--data-dir", str(cfg.data), "apply-update", "--from", str(staged), "--backup", str(backup),
-           "--wait-pid", str(os.getpid())]
+    cmd = [str(exe), "--data-dir", str(cfg.data), "apply-update", "--from", str(staged), "--backup", str(backup)]
+    if IS_WINDOWS:
+        cmd += ["--wait-pid", str(os.getpid())]
     log = open(cfg.data / "logs" / "update.log", "a", encoding="utf-8")  # noqa: SIM115 (the child keeps it)
     if IS_WINDOWS:
         flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | NO_WINDOW
@@ -224,12 +235,80 @@ def _migrate(cfg: Config) -> None:
             # Only used when the workspace has no admin, which an installed one always has.
             "--admin-password", secrets.token_urlsafe(18)]
     env = {**os.environ, **cfg.app_environment(), "MIZAN_CONFIG": str(cfg.data / "config.json")}
-    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
-                       creationflags=0x08000000 if IS_WINDOWS else 0)
-    lines = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
+    logs = cfg.data / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    out, err = logs / "migrate.out", logs / "migrate.err"
+    with open(out, "wb") as o, open(err, "wb") as e:
+        proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=o, stderr=e, env=env, start_new_session=not IS_WINDOWS,
+                                creationflags=0x08000000 if IS_WINDOWS else 0)
+        try:
+            _watch(cfg, proc, out)
+        except BaseException:
+            _end(proc)
+            raise
+    said, errors = (f.read_text(encoding="utf-8", errors="replace") for f in (out, err))
+    lines = [ln for ln in said.splitlines() if ln.startswith("{")]
     result = json.loads(lines[-1]) if lines else {}
-    if r.returncode != 0 or not result.get("ok", False):
-        raise UpdateError("Migrations failed: " + (result.get("error") or (r.stderr or r.stdout).strip()[-500:]))
+    if proc.returncode != 0 or not result.get("ok", False):
+        raise UpdateError("Migrations failed: " + (result.get("error") or (errors or said).strip()[-500:]))
+
+
+def _watch(cfg: Config, proc: subprocess.Popen, out: Path) -> None:
+    """Follow the migrations until they end, naming each in the log. UpdateError when they have hung."""
+    last, spent, quiet, told = time.monotonic(), 0.0, 0.0, 0.0
+    before, logged, step = None, 0, "the start"
+    while True:
+        try:
+            proc.wait(WATCH_EVERY)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        now = time.monotonic()
+        passed, last = min(now - last, 15 * WATCH_EVERY), now  # a computer that slept hasn't been stuck
+        spent += passed
+
+        steps = [ln[6:] for ln in out.read_text(encoding="utf-8", errors="replace").splitlines() if ln.startswith("step: ")]
+        for step in steps[logged:]:
+            _log(cfg, f"Migrating: {step}")
+        logged = len(steps)
+        found = postgres.sessions(cfg)
+        waiting = [s for s in found if s["wait"] == "Lock"]
+        working = any(s["state"] == "active" and s["wait"] != "Lock" for s in found)
+        now_seen = (logged, [(s["pid"], s["changed"]) for s in found])
+        quiet = 0.0 if working or now_seen != before else quiet + passed
+        before = now_seen
+
+        problem = None
+        if waiting and quiet > LOCK_WAIT:
+            holders = {pid for s in waiting for pid in s["blocked_by"]}
+            held = "; ".join(s["query"] for s in found if s["pid"] in holders) or "another program"
+            problem = f"waited {quiet / 60:.0f} minutes for a lock held by: {held}"
+        elif quiet > NOTHING_MOVES:
+            problem = f"did nothing for {quiet / 60:.0f} minutes"
+        elif spent > OVERALL:
+            problem = f"wasn't finished after {spent / 3600:.0f} hours"
+        if problem:
+            raise UpdateError(f"The migrations were stopped at {step}: it {problem}")
+        if spent - told > 300:
+            told = spent
+            _log(cfg, f"Still at {step} after {spent / 60:.0f} minutes ({'waiting for a lock' if waiting else 'working' if working else 'quiet'})")
+
+
+def _end(proc: subprocess.Popen) -> None:
+    """Stop the migrations and whatever they started, and wait until they are gone."""
+    if proc.poll() is not None:
+        return
+    if IS_WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        proc.wait(60)
+    except subprocess.TimeoutExpired:
+        pass  # its database sessions are ended before anything is put back
 
 
 def apply(cfg: Config, staged: Path, backup: Path) -> bool:
@@ -292,6 +371,7 @@ def apply(cfg: Config, staged: Path, backup: Path) -> bool:
         if migrated:
             try:
                 postgres.start(cfg)
+                postgres.end_sessions(cfg)  # none of the new version's may still write
                 postgres.restore(cfg, backup)
                 postgres.stop(cfg)
             except postgres.PostgresError as failed:

@@ -83,7 +83,9 @@ under `<data>/updates/<version>` and lets *that* version's `mizan-server apply-u
 switch: stop the service, move the program folder to `<program>.previous`, copy the new one in
 (keeping the desktop app), run the migrations, start and wait for it to answer. Any failure
 restores the previous folder (and the database backup if migrations had started) and starts
-the old version again. Log: `<data>/logs/update.log`; outcome in `mizan-server status`
+the old version again. Migrations may take as long as they work; they count as hung, and are
+stopped, when they wait 5 minutes for a lock nobody releases, do nothing for 15, or aren't done
+after 8 hours. Log, with each migration's name: `<data>/logs/update.log`; outcome in `mizan-server status`
 (`last_update`). Tested end to end by `ci_smoke.py` on Windows and Linux.
 
 The single-device app window (`Mizan.exe` / `mizan-app`) isn't in the payload and is kept; it's
