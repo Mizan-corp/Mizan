@@ -107,7 +107,8 @@ export default function LoginPage(props: LoginPageProps = {}) {
       const fallback = isAr
         ? "تعذر تسجيل الدخول، تأكد من صحة البيانات والمحاولة مجدداً"
         : "Failed to sign in. Please check your credentials.";
-      setError(err instanceof ApiError ? err.message : fallback);
+      const wrong = !isAr && err instanceof ApiError && err.status === 401; // the server says it in Arabic
+      setError(wrong ? "The username or password is wrong." : err instanceof ApiError ? err.message : fallback);
     } finally {
       setBusy(false);
     }

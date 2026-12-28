@@ -5,6 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.auth.security import create_access_token, hash_password, verify_password
 from app.platform.auth.models.user import User
 
+# The same words whichever of the two is wrong.
+WRONG = "اسم المستخدم أو كلمة المرور غير صحيحة"
+
 
 async def authenticate(db: AsyncSession, username: str, password: str, tenant_slug: str | None = None) -> User:
     from sqlalchemy import text
@@ -24,7 +27,7 @@ async def authenticate(db: AsyncSession, username: str, password: str, tenant_sl
         result = await db.execute(stmt)
         user = result.scalar_one_or_none()
         if not user or not verify_password(password, user.password_hash):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG)
         return user
 
     # No tenant_slug provided:
@@ -33,7 +36,7 @@ async def authenticate(db: AsyncSession, username: str, password: str, tenant_sl
     users = result.scalars().all()
 
     if not users:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG)
 
     # If multiple accounts have this username across different tenants:
     if len(users) > 1:
@@ -45,7 +48,7 @@ async def authenticate(db: AsyncSession, username: str, password: str, tenant_sl
     # Exactly one user found
     user = users[0]
     if not verify_password(password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG)
     return user
 
 

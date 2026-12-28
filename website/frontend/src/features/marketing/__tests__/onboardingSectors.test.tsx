@@ -43,6 +43,7 @@ import OnboardingWizard from "../OnboardingWizard";
 
 beforeEach(() => {
   Object.assign(state, { locale: "ar", answer: null, fails: false, offered: OFFERED });
+  sessionStorage.clear();
   sessionStorage.setItem("mizan.owner", JSON.stringify({ full_name: "x", username: "x", password: "x", email: "x@example.com", phone: "0100" }));
 });
 afterEach(cleanup);
