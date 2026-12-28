@@ -4,10 +4,17 @@ import os
 
 import pytest
 
+from app.platform.auth.routes import auth
 from tests.test_empty_start import _rows, made  # noqa: F401  (the fixture)
-from tests.test_user_rights import CLERK, PASSWORD, shop  # noqa: F401  (the fixture)
+from tests.test_user_rights import CLERK, PASSWORD, app, shop  # noqa: F401  (the fixture)
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+
+
+@pytest.fixture(autouse=True)
+def sign_in_freely(monkeypatch):
+    """The whole suite signs in from one address, and may have used up its ten a minute."""
+    monkeypatch.setitem(app.dependency_overrides, auth.login_limiter, lambda: None)
 
 
 async def _sign_in(s, name):
