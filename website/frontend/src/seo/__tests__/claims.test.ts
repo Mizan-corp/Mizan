@@ -51,12 +51,18 @@ describe("marketing claims", () => {
     expect(found).toEqual([]);
   });
 
-  it("doesn't advertise clinics while healthcare isn't offered at sign-up", () => {
-    const activity = join(__dirname, "../../../../../system/core/backend/app/activities/healthcare/activity.json");
-    if (JSON.parse(readFileSync(activity, "utf8")).offered !== false) return;
-    // plans.ts names the activity for the workspaces already on it.
-    for (const f of files.filter((f) => !f.endsWith("plans.ts"))) {
-      expect(readFileSync(f, "utf8"), f).not.toMatch(/عيادات|العيادة|المراكز الطبية|مجمع طبي|\bclinics?\b|medical (cent(re|er)|polyclinic)/i);
+  // An activity that isn't offered at sign-up isn't on the site at all, except to say Mizan doesn't suit it yet.
+  it.each([
+    [["healthcare", "dental"], /عيادات|عيادة|العيادة|المراكز الطبية|مجمع طبي|أسنان|\bclinics?\b|\bdent(al|ists?)\b|medical (cent(re|er)|polyclinic)/i],
+    [["restaurant"], /مطعم|مطاعم|كافيه|المطبخ|الطاولات|خصم المكونات|وصفات|\bKDS\b|\brestaurants?\b|\bcaf[eé]s?\b|\bkitchen|\brecipes?\b/i],
+  ])("doesn't advertise %s while sign-up doesn't offer it", (ids, words) => {
+    const activity = (id: string) => join(__dirname, `../../../../../system/core/backend/app/activities/${id}/activity.json`);
+    if (ids.some((id) => JSON.parse(readFileSync(activity(id), "utf8")).offered !== false)) return;
+    for (const f of files) {
+      const text = readFileSync(f, "utf8")
+        .replace(/SECTOR_(BADGES|PRIMARY_ROUTES)[^}]*}/g, "") // the ERP's, for workspaces already on it
+        .split("\n").filter((l) => !/لا يناسبك الآن|isn't for you today/.test(l)).join("\n");
+      expect(text.match(words)?.[0], f).toBeUndefined();
     }
   });
 });

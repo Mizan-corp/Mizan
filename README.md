@@ -49,9 +49,9 @@ Egyptian payroll law, Vodafone Cash / InstaPay wallets and thermal receipts with
 The chosen **business activity** is the key. It decides which modules switch on, what the
 screens look like, and how you work in them. The point-of-sale module, for example:
 
-| A restaurant sees | A retail shop sees | A pharmacy sees |
-|---|---|---|
-| a floor plan, open tickets, a kitchen display | a two-pane checkout, barcode + numpad, `F2` `F3` `Esc` | a search-first drug list, batch expiry colours, substitutes |
+| A retail shop sees | A pharmacy sees |
+|---|---|
+| a two-pane checkout, barcode + numpad, `F2` `F3` `Esc` | a search-first drug list, batch expiry colours, substitutes |
 
 Same engine, same data, **a different tool for every trade.**
 

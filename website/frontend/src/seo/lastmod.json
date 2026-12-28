@@ -28,143 +28,139 @@
     "date": "2026-12-28"
   },
   "/docs": {
-    "hash": "48b9f197a1488200",
+    "hash": "dcb3606650a1d4b7",
     "date": "2026-12-28"
   },
   "/docs/admin/company-management": {
-    "hash": "5dcc6aed900e9a7f",
+    "hash": "949844fb4ff0d55a",
     "date": "2026-12-28"
   },
   "/docs/admin/data-import-export": {
-    "hash": "b20d4a8301fe41db",
+    "hash": "e5ec0b05e8169e74",
     "date": "2026-12-28"
   },
   "/docs/admin/developer-modules": {
-    "hash": "f0e3cf6ab10943f6",
+    "hash": "2c25c0d128d50290",
     "date": "2026-12-28"
   },
   "/docs/admin/module-config": {
-    "hash": "b5d8c955bb3fbbe8",
+    "hash": "fa17ea3a817b4766",
     "date": "2026-12-28"
   },
   "/docs/admin/tenant-settings": {
-    "hash": "f6083dfeb2886108",
+    "hash": "ec07444d8fccdf5b",
     "date": "2026-12-28"
   },
   "/docs/admin/themes": {
-    "hash": "a79c757a6b0efe45",
+    "hash": "8639acd1b4be3c60",
     "date": "2026-12-28"
   },
   "/docs/admin/users-permissions": {
-    "hash": "ad467ffa705ad775",
+    "hash": "3a657c19afc38dfe",
     "date": "2026-12-28"
   },
   "/docs/company-settings": {
-    "hash": "40a205d7590ad59d",
+    "hash": "022d8d81eb45e886",
     "date": "2026-12-28"
   },
   "/docs/create-account": {
-    "hash": "d3c60124ce5240bb",
+    "hash": "07266731512ecf7d",
     "date": "2026-12-28"
   },
   "/docs/create-company": {
-    "hash": "c14735b3bd1fa776",
+    "hash": "abf2a5b9dcb11ad7",
     "date": "2026-12-28"
   },
   "/docs/dashboard": {
-    "hash": "50e270f5fb188d9e",
+    "hash": "c1d5a37aa943a045",
     "date": "2026-12-28"
   },
   "/docs/deploy/backup-restore": {
-    "hash": "be80751f47f2783c",
+    "hash": "00f25bb17495e82c",
     "date": "2026-12-28"
   },
   "/docs/deploy/install": {
-    "hash": "f783e50dd3df1f68",
+    "hash": "64f1f0fbadbd8790",
     "date": "2026-12-28"
   },
   "/docs/deploy/lan": {
-    "hash": "5e9c150f52b62a59",
+    "hash": "53a91564902ac274",
     "date": "2026-12-28"
   },
   "/docs/deploy/manage": {
-    "hash": "8e4f7a5f58f3d13b",
+    "hash": "065ffcc74586d07e",
     "date": "2026-12-28"
   },
   "/docs/deploy/modes": {
-    "hash": "858522daecf3e7ed",
+    "hash": "e8eda38e2cf48759",
     "date": "2026-12-28"
   },
   "/docs/first-steps": {
-    "hash": "b425e5732bc1096a",
+    "hash": "6772337617c882db",
     "date": "2026-12-28"
   },
   "/docs/introduction": {
-    "hash": "0809b30284e15ca0",
+    "hash": "047baf9529a798d8",
     "date": "2026-12-28"
   },
   "/docs/modules/accounting": {
-    "hash": "72c26ae9c888e24c",
+    "hash": "f1ca53ae8773a2b9",
     "date": "2026-12-28"
   },
   "/docs/modules/hr": {
-    "hash": "bfb4061a7a7eff77",
+    "hash": "2e0aff1ff5d66a4a",
     "date": "2026-12-28"
   },
   "/docs/modules/inventory": {
-    "hash": "2e54422db3985051",
+    "hash": "92b341382d08624d",
     "date": "2026-12-28"
   },
   "/docs/modules/pos": {
-    "hash": "8a2be5b19724b296",
+    "hash": "d39fec7a983e7a6d",
     "date": "2026-12-28"
   },
   "/docs/modules/purchasing": {
-    "hash": "07f0c2453cc97af5",
-    "date": "2026-12-28"
-  },
-  "/docs/modules/restaurant": {
-    "hash": "1fe9ca72dd78fd8d",
+    "hash": "34f3f1b094258ea8",
     "date": "2026-12-28"
   },
   "/docs/navigation": {
-    "hash": "783d5d825bd0dccb",
+    "hash": "d0e6c5eef1d99f52",
     "date": "2026-12-28"
   },
   "/docs/notifications": {
-    "hash": "5352687480774e77",
+    "hash": "751866cb6173e261",
     "date": "2026-12-28"
   },
   "/docs/overview": {
-    "hash": "e7cdad11a879dc38",
+    "hash": "39b7ed63fb5d1602",
     "date": "2026-12-28"
   },
   "/docs/search-filters": {
-    "hash": "2110aa3a3b631db5",
+    "hash": "0aa8c0eee1f900c5",
     "date": "2026-12-28"
   },
   "/docs/support/contact": {
-    "hash": "d8df330ef151572a",
+    "hash": "a8bb1bd36f2f5462",
     "date": "2026-12-28"
   },
   "/docs/support/faq": {
-    "hash": "f754a1c45d3fa3c6",
+    "hash": "89b8052f788daaa5",
     "date": "2026-12-28"
   },
   "/docs/support/release-notes": {
-    "hash": "16adfb228673f906",
+    "hash": "611408ea519717f0",
     "date": "2026-12-28"
   },
   "/docs/support/troubleshooting": {
-    "hash": "6eb75727b81e6c5d",
+    "hash": "b1b242aeb4fc72fe",
     "date": "2026-12-28"
   },
   "/docs/users-roles": {
-    "hash": "a5d328d2dec21ae5",
+    "hash": "95db5d563dc3147c",
     "date": "2026-12-28"
   },
   "/docs/workspace-setup": {
-    "hash": "f30263e408439f87",
+    "hash": "d6fb526e364dcf76",
     "date": "2026-12-28"
   },
   "/en": {

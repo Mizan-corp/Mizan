@@ -4,6 +4,7 @@ would, and fails on any SEO regression (ADR-016):
 - robots.txt and every sitemap parse; every sitemap URL answers 200 with a unique <title>,
   description and canonical (= the URL itself), one <h1>, hreflang pairs that point back;
 - unknown addresses answer 404, trailing slashes and /index.html 301 to the canonical address;
+- pages of activities not on offer 302 to the home page;
 - with --browser, every page opens in Chromium without a hydration error or an uncaught error.
 
     python3 scripts/crawl-check.py http://127.0.0.1:18092 [--host allmizan.live] [--browser]
@@ -140,6 +141,7 @@ def main() -> int:
 
     for path, want in [("/this-page-does-not-exist", 404), ("/en/nope", 404), ("/blog/nope", 404), ("/docs/nope", 404),
                        ("/pricing/", 301), ("/en/pricing/", 301), ("/index.html", 301), ("/features/details", 301),
+                       ("/docs/modules/restaurant", 302),
                        ("/signup", 200)]:
         st, hdrs, html = fetch(args.base, args.host, path)
         if st != want:
