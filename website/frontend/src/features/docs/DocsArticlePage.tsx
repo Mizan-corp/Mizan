@@ -267,7 +267,7 @@ export default function DocsArticlePage({ sections = DOC_SECTIONS, base = "/docs
               {helpText?.title ?? (isAr ? "هل تحتاج لمساعدة مطور مخصصة؟" : "Need custom developer assistance?")}
             </Link>
             <span className="text-[10px] text-[#77716E] block mt-1">
-              {helpText?.hint ?? (isAr ? "تواصل مباشرة مع مهندسي النظام" : "Direct access to our systems architects")}
+              {helpText?.hint ?? (isAr ? "راسلنا على واتساب أو من صفحة التواصل" : "Message us on WhatsApp or from the contact page")}
             </span>
           </div>
         </div>

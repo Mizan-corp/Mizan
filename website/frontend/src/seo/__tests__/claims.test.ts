@@ -8,15 +8,25 @@ describe("marketing claims", () => {
     join(__dirname, "../../features"),
     join(__dirname, "../../../../../system/core/frontend/src/lib/plans.ts"),
     join(__dirname, "../../../../../system/core/backend/app/catalog/plans.json"),
+    join(__dirname, "../../../../../system/core/frontend/src/features/billing"),
+    join(__dirname, "../pages.ts"),
+    join(__dirname, "../../../public/llms.txt"),
   ];
   const files: string[] = [];
   const collect = (p: string) => {
     if (statSync(p).isDirectory()) readdirSync(p).forEach((f) => collect(join(p, f)));
-    else if (/\.(ts|tsx)$|plans\.json$/.test(p) && !p.includes("__tests__") && !p.includes("/developers/")) files.push(p);
+    else if (/\.(ts|tsx|txt)$|plans\.json$/.test(p) && !p.includes("__tests__") && !p.includes("/developers/")) files.push(p);
   };
   roots.forEach(collect);
   const banned = [/ZATCA/, /متوافق[ةه]? مع (منظومة )?ETA/, /ETA[- ]?(tax-)?compliant/i, /e-Invoice compliance/i,
-    /99\.9/, /1,500\+|\+1,500/, /Neon/, /24\/7/, /مدار الساعة/, /sub-?(10ms|2s|second)/i];
+    /99\.9/, /1,500\+|\+1,500/, /Neon/, /24\/7/, /مدار الساعة/, /sub-?(10ms|2s|second)/i,
+    /HIPAA|SOC ?2|ISO ?27001/i, /\bSLA\b/, /systems operational/i, /most popular|الأكثر (طلب|اختيار)/i, /Argon2/i, /secured by Paymob|آمنة عبر Paymob/i,
+    /أقل من (ثاني|دقيق)|ثانيتين/, /bank reconciliation|تسوية بنكية/i, /compound units|الوحدات المركبة/i,
+    // The cloud till saves nothing when the network drops, sells whole numbers only and gives no discount.
+    /offline-ready|(kept|keeps sales) (when|on)|كاشير يعمل بدون إنترنت|(تُحفظ|تحفظ|حفظ) (الفاتورة|الفواتير)|لا تضيع/i, /sold by the metre|أصناف بالمتر/i,
+    /main screens in English|الشاشات الأساسية بالإنجليزية/i,
+    // The till prints an A4 page: no layout for receipt rolls (platform/printing/routes/sale.py).
+    /(58|80) ?(mm|مم)/i, /thermal receipt|إيصال(ات)? حراري|طابعة حرارية/i];
   it("doesn't claim ETA/ZATCA compliance, uptime, customer counts or other unsupported features", () => {
     for (const f of files) {
       const text = readFileSync(f, "utf8");

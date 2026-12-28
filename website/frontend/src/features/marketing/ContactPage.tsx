@@ -74,7 +74,7 @@ export default function ContactPage() {
           <div className="mx-auto max-w-3xl text-center space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#E7D6C1] bg-white/80 px-4 py-1.5 text-xs font-semibold text-[#651E2C] shadow-xs">
               <Headphones className="size-3.5 text-[#B86B76]" />
-              <span>{isAr ? "فريق الاستشارات الهندسية والمبيعات" : "Engineering Consultation & Advisory"}</span>
+              <span>{isAr ? "تواصل معنا" : "Contact Mizan"}</span>
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-[#262321] leading-[1.15]">
@@ -93,8 +93,8 @@ export default function ContactPage() {
 
             <p className="mx-auto max-w-2xl text-base text-[#77716E] font-body leading-relaxed">
               {isAr
-                ? "سواء كنت ترغب في جدولة عرض توضيحي حي (Live Demo)، بحث متطلبات الربط السحابي، أو استكشاف خطط المؤسسات، مهندسونا مستعدون لمساعدتك."
-                : "Whether scheduling a live architectural walkthrough, planning legacy data migration, or configuring custom enterprise infrastructure, we are here."}
+                ? "للعرض التوضيحي أو نقل بياناتك أو باقة المؤسسات أو الدعم، اكتب لنا هنا ونكمل على واتساب."
+                : "For a walkthrough, bringing your data over, the Enterprise plan or support, write to us here and we'll continue on WhatsApp."}
             </p>
           </div>
 

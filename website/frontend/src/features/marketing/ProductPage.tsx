@@ -28,8 +28,8 @@ export default function ProductPage() {
     {
       titleAr: "1. حركة بيع في الكاشير (POS)",
       titleEn: "1. Cashier Point of Sale Transaction",
-      descAr: "يمسح الكاشير باركود المنتج ويصدر الفاتورة ويطبع الإيصال الحراري.",
-      descEn: "The cashier scans the barcode, issues the invoice and prints the thermal receipt.",
+      descAr: "يمسح الكاشير باركود المنتج ويصدر الفاتورة ويطبعها.",
+      descEn: "The cashier scans the barcode, issues the invoice and prints it.",
       badge: "POS Terminal",
     },
     {
@@ -210,8 +210,8 @@ export default function ProductPage() {
                 </div>
                 <p className="text-xs sm:text-sm text-[#55504D] leading-relaxed">
                   {isAr
-                    ? "يعمل مع أجهزتك الحالية: أي طابعة إيصالات حرارية معرّفة على الجهاز (80mm أو 58mm)، قارئات الباركود، وملصقات باركود موازين الوزن في محلات التجزئة."
-                    : "Works with the hardware you already have: any thermal receipt printer installed on the computer (80mm or 58mm), barcode scanners, and the barcode labels of retail weighing scales."}
+                    ? "يعمل مع أجهزتك الحالية: قارئات الباركود، وملصقات باركود موازين الوزن في محلات التجزئة، والطباعة على أي طابعة معرّفة على الجهاز."
+                    : "Works with the hardware you already have: barcode scanners, the barcode labels of retail weighing scales, and printing on any printer installed on the computer."}
                 </p>
               </div>
             </div>
@@ -230,8 +230,8 @@ export default function ProductPage() {
             </h2>
             <p className="text-xs sm:text-sm text-[#77716E]">
               {isAr
-                ? "شاهد كيف تنتقل حركة البيع الواحدة بين نقاط البيع والمخزن والمالية والرواتب آلياً"
-                : "Observe how a single cashier transaction propagates across inventory, GL, and HR"}
+                ? "شاهد كيف تنتقل حركة البيع الواحدة بين نقطة البيع والمخزن والمالية ووردية الكاشير آلياً"
+                : "Observe how a single cashier transaction reaches the stock, the ledger and the cashier's shift"}
             </p>
           </div>
 

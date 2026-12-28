@@ -164,8 +164,8 @@ export default function PricingPage({
             <Sparkles className="size-3.5 text-primary" />
             <span>
               {isAr
-                ? "باقات اشتراك مرنة بالجنيه المصري — تفعيل فوري وبوابات سداد متعددة"
-                : "Flexible Egyptian Pound pricing — Instant activation & local gateways"}
+                ? "باقات اشتراك مرنة بالجنيه المصري"
+                : "Flexible pricing in Egyptian pounds"}
             </span>
           </div>
 
@@ -318,7 +318,7 @@ export default function PricingPage({
                 >
                   {isPopular && (
                     <div className="absolute -top-3.5 start-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-[11px] font-bold text-primary-foreground shadow-xs">
-                      {isAr ? "الباقة الأكثر اختياراً" : "Most Popular Choice"}
+                      {isAr ? "نرشّحها" : "Recommended"}
                     </div>
                   )}
 
@@ -393,7 +393,7 @@ export default function PricingPage({
                             : "Current Active Plan"
                           : user
                           ? isAr
-                            ? "ترقية واشتراك فوري"
+                            ? "الترقية والاشتراك"
                             : "Upgrade & Subscribe"
                           : ownerPanel
                           ? isAr

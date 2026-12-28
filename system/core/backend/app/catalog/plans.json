@@ -75,7 +75,7 @@
           "500 فاتورة بيع شهريًا",
           "5 جيجابايت تخزين",
           "إدارة المخزون والموردين والعملاء",
-          "طباعة إيصالات حرارية 80mm/58mm",
+          "طباعة الفواتير",
           "أرشفة إلكترونية ونسخ احتياطي"
         ],
         "en": [
@@ -84,7 +84,7 @@
           "500 sales invoices a month",
           "5 GB storage",
           "Inventory, suppliers and customers",
-          "80mm/58mm thermal receipt printing",
+          "Invoice printing",
           "Electronic archive and backups"
         ]
       }
@@ -97,8 +97,8 @@
       "popular": true,
       "limits": { "max_users": 15, "max_branches": 3, "max_monthly_sales": 5000, "max_storage_mb": 20480 },
       "tagline": {
-        "ar": "الأكثر طلبًا — للمحلات والصيدليات والعيادات النامية",
-        "en": "Most popular: growing shops, pharmacies and clinics"
+        "ar": "للمحلات والصيدليات والعيادات النامية",
+        "en": "For growing shops, pharmacies and clinics"
       },
       "features": {
         "ar": [
@@ -156,15 +156,11 @@
   ],
   "comparison": [
     {
-      "label": { "ar": "حفظ الفواتير عند انقطاع الإنترنت", "en": "Sales kept when the internet drops" },
-      "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
-    },
-    {
       "label": { "ar": "عزل بيانات كل منشأة (RLS)", "en": "Each business's data isolated (RLS)" },
       "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },
     {
-      "label": { "ar": "شاشة المطبخ KDS", "en": "Kitchen display (KDS)" },
+      "label": { "ar": "شاشة المطبخ KDS للمطاعم (قريبًا)", "en": "Kitchen display for restaurants (coming soon)" },
       "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },
     {

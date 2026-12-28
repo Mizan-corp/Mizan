@@ -157,7 +157,7 @@ export default function SignupPage() {
             </div>
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-              <span>{isAr ? "كاشير سريع يحفظ الفواتير عند انقطاع النت" : "A fast till that keeps sales when offline"}</span>
+              <span>{isAr ? "كاشير سريع بالباركود" : "A fast barcode till"}</span>
             </div>
             <div className="flex items-center gap-2">
               <Check className="h-4 w-4 text-[#27835C] shrink-0" />

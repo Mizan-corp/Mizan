@@ -314,7 +314,7 @@ function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
                 {isCurrent ? (
                   <span className="rounded-md bg-wine-soft px-2 py-0.5 text-xs font-semibold text-wine">باقتك الحالية</span>
                 ) : (
-                  p.popular && <span className="rounded-md bg-sand px-2 py-0.5 text-xs font-semibold text-ink-2">الأكثر اختيارًا</span>
+                  p.popular && <span className="rounded-md bg-sand px-2 py-0.5 text-xs font-semibold text-ink-2">نرشّحها</span>
                 )}
               </div>
               <div className="mt-3 flex items-baseline gap-1">

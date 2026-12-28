@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/kit/button";
 import { MarketingLayout } from "./MarketingLayout";
 import { useTranslation } from "@/i18n";
+import { TRIAL_DAYS } from "@/lib/plans";
 
 export default function IndustriesPage() {
   const { locale } = useTranslation();
@@ -28,20 +29,10 @@ export default function IndustriesPage() {
       comingSoon: false,
       titleAr: "التجزئة والسوبرماركت والمعارض",
       titleEn: "Retail, Supermarkets & Showrooms",
-      taglineAr: "سرعة في طوابير الكاشير، ربط الموازين والباركود، وتنبيهات نواقص الأرفف اللحظية.",
-      taglineEn: "High-speed cashier checkout, scales and barcode integration, and live stock shortage alerts.",
+      taglineAr: "بيع سريع بالباركود، وقراءة ملصقات الموازين، وتنبيهات نواقص الأصناف.",
+      taglineEn: "Fast barcode checkout, scale-label reading, and low-stock alerts.",
       descAr: "صُممت حزمة التجزئة خصيصاً للمتاجر الاستهلاكية، معارض الأجهزة، ومحلات السوبرماركت المزدحمة. تقرأ ملصقات باركود موازين الوزن للمواد الطازجة، وتصدر الفواتير بسرعة، وتحدّث أرصدة المستودعات فورياً.",
       descEn: "For busy shops, supermarkets and showrooms: reads the barcode labels of weighing scales, fast invoicing, and stock that updates in every branch as you sell.",
-      metricsAr: [
-        { label: "سرعة الفاتورة", value: "< ثانيتين" },
-        { label: "دقة المخزون", value: "99.8%" },
-        { label: "إغلاق الوردية", value: "دقيقة واحدة" },
-      ],
-      metricsEn: [
-        { label: "Checkout Speed", value: "< 2s" },
-        { label: "Stock Accuracy", value: "99.8%" },
-        { label: "Shift Close", value: "1 min" },
-      ],
       featuresAr: [
         "دعم قراءة باركود الأوزان للمواد الطازجة",
         "تقسيم طرق الدفع (نقدي / فيزا / آجل)",
@@ -61,31 +52,21 @@ export default function IndustriesPage() {
       comingSoon: false,
       titleAr: "مواد البناء والأدوات الصحية والكهرباء",
       titleEn: "Building Materials & Contracting Supplies",
-      taglineAr: "تحويل الوحدات المركبة (أمتار، لفات، شكائر)، يومية الموردين، وتتبع الهالك والتوالف.",
-      taglineEn: "Compound units conversion (meters, coils, bags), vendor credit ledgers, and scrap write-offs.",
+      taglineAr: "حسابات الموردين، وتسجيل الهالك والتوالف.",
+      taglineEn: "Supplier accounts, and scrap write-offs.",
       descAr: "حل متخصص لشركات وتجار الأسمنت، السيراميك، الأدوات الصحية، السباكة، والأسلاك والإنارة. يتابع آلاف الأصناف وأرصدتها في كل مخزن، والبيع الآجل لعملائك من المقاولين.",
       descEn: "For building materials, hardware, plumbing and electrical merchants: thousands of items with their stock in every warehouse, and selling on credit to contractors.",
-      metricsAr: [
-        { label: "معاملات الوحدات", value: "آلية فورية" },
-        { label: "مطابقة الموردين", value: "100%" },
-        { label: "نمط أوفلاين", value: "بدون انقطاع" },
-      ],
-      metricsEn: [
-        { label: "Unit Conversion", value: "Instant" },
-        { label: "Vendor Audit", value: "100%" },
-        { label: "Offline Mode", value: "Uninterrupted" },
-      ],
       featuresAr: [
         "البيع الآجل وكشف حساب لكل عميل",
         "متابعة حسابات الموردين والمدفوعات",
         "تسجيل كسر السيراميك وتوالف الأنابيب والأسلاك",
-        "طباعة إيصالات حرارية 80mm",
+        "أسعار كل مورد لكل صنف وسجل الأسعار",
       ],
       featuresEn: [
         "Credit sales and a statement per customer",
         "Supplier accounts and payments",
         "Scrap and breakage cost write-offs",
-        "80mm thermal receipt printing",
+        "Each supplier's prices per item, with history",
       ],
     },
     {
@@ -98,26 +79,16 @@ export default function IndustriesPage() {
       taglineEn: "Electronic Medical Records (EMR), appointment scheduling, and digital prescription workflows.",
       descAr: "نظام إداري وطبي متكامل للمجمعات الطبية والعيادات التخصصية، يدعم تنظيم جدول الأطباء، السجل المرضي الموحد لكل مريض، وإرسال الروشتة إلكترونياً لصيدلية المركز.",
       descEn: "Clinical and administrative management for clinics: patient files, doctors' appointments, prescriptions sent to the centre's pharmacy, lab orders, billing and insurance claims.",
-      metricsAr: [
-        { label: "أرشفة السجلات", value: "سحابية مشفرة" },
-        { label: "زمن الانتظار", value: "انخفاض 40%" },
-        { label: "تكامل الصيدلية", value: "آلي فوري" },
-      ],
-      metricsEn: [
-        { label: "EMR Archival", value: "HIPAA Compliant" },
-        { label: "Wait Times", value: "-40% reduction" },
-        { label: "Pharmacy Link", value: "Instant" },
-      ],
       featuresAr: [
         "سجل مرضي إلكتروني شامل لكل مريض يوثق الزيارات والتشخيص",
         "جدول مواعيد الأطباء والحجوزات",
-        "طباعة الروشتات الرقمية وطلبات التحاليل والأشعة المعتمدة",
+        "روشتات رقمية تصل إلى صيدلية المركز، وطلبات التحاليل",
         "فواتير العيادة ومطالبات التأمين",
       ],
       featuresEn: [
         "Comprehensive patient history and diagnostic records",
         "Doctors' appointments and bookings",
-        "Digital prescriptions and lab test requests printing",
+        "Prescriptions sent to the centre's pharmacy, and lab orders",
         "Clinic billing and insurance claims",
       ],
     },
@@ -131,16 +102,6 @@ export default function IndustriesPage() {
       taglineEn: "Floorplan table mapping, real-time Kitchen Displays (KDS), and raw ingredients recipe costing.",
       descAr: "منظومة لقطاع الأغذية والمشروبات تربط الطاولات وشاشات المطبخ والكاشير، مع وصفات الأصناف وخصم مقاديرها من المخزن.",
       descEn: "For restaurants and cafés: tables, kitchen display screens and the till together, with recipes that take their ingredients out of stock.",
-      metricsAr: [
-        { label: "ترحيل الطلب", value: "فوري لحظي" },
-        { label: "خفض الهدر", value: "حتى 18%" },
-        { label: "شاشات المطبخ", value: "تفاعلية باللمس" },
-      ],
-      metricsEn: [
-        { label: "Ticket Routing", value: "Instant" },
-        { label: "Waste Reduction", value: "Up to 18%" },
-        { label: "KDS Screens", value: "Touch-first" },
-      ],
       featuresAr: [
         "شاشات مطبخ تفاعلية ملونة تصنف الطلبات وتحدد مدة التحضير",
         "مخطط تفاعلي لحالة الطاولات (مشغولة، فارغة، قيد التحاسب)",
@@ -164,16 +125,6 @@ export default function IndustriesPage() {
       taglineEn: "Bill of Materials (BOM), work orders, machine/labor cost tracking, and production stage audits.",
       descAr: "حزمة للمصانع والورش: شجرة مكونات المنتج، مراكز العمل، أوامر الإنتاج ومراحلها، وفحوصات الجودة.",
       descEn: "For factories and workshops: bills of materials, work centres, production orders and their stages, and quality checks.",
-      metricsAr: [
-        { label: "تتبع شجرة المواد", value: "دقة 100%" },
-        { label: "أوامر التشغيل", value: "لحظية" },
-        { label: "حساب التكلفة", value: "آلي بالكامل" },
-      ],
-      metricsEn: [
-        { label: "BOM Precision", value: "100%" },
-        { label: "Work Orders", value: "Real-time" },
-        { label: "Unit Costing", value: "Automated" },
-      ],
       featuresAr: [
         "شجرة مكونات المنتج (BOM)",
         "أوامر تشغيل ومتابعة مراحل الإنتاج من المادة الخام للتام",
@@ -197,16 +148,6 @@ export default function IndustriesPage() {
       taglineEn: "Client contracts, billable hours, engagement letters, and cost-center project profitability.",
       descAr: "لمكاتب المحاسبة والاستشارات وشركات البرمجيات ووكالات الدعاية: ساعات العمل القابلة للفوترة، عقود العملاء ورصيد كل عقد، والمواعيد النهائية.",
       descEn: "For accounting firms, consultancies, software and creative agencies: billable hours, client engagements and their retainer balance, and deadlines.",
-      metricsAr: [
-        { label: "تتبع الساعات", value: "دقيق لحظياً" },
-        { label: "أرباح المشروعات", value: "كشف فوري" },
-        { label: "إصدار المطالبات", value: "دوري آلي" },
-      ],
-      metricsEn: [
-        { label: "Time Tracking", value: "Precision live" },
-        { label: "Project P&L", value: "Real-time" },
-        { label: "Retainer Invoicing", value: "Automated" },
-      ],
       featuresAr: [
         "تسجيل ساعات عمل الاستشاريين القابلة للفوترة",
         "عقود العملاء (Retainer) والخصم من رصيدها",
@@ -221,6 +162,18 @@ export default function IndustriesPage() {
       ],
     },
   ];
+
+  const trialFacts = isAr
+    ? [
+        { value: String(TRIAL_DAYS), label: "يومًا تجربة مجانية" },
+        { value: "0", label: "ج.م لبدء التجربة، بدون بطاقة دفع" },
+        { value: "3", label: "طرق تشغيل: سحابي، جهاز، شبكة" },
+      ]
+    : [
+        { value: String(TRIAL_DAYS), label: "day free trial" },
+        { value: "0", label: "EGP to start, no payment card" },
+        { value: "3", label: "ways to run: cloud, PC, LAN" },
+      ];
 
   const currentInd = industries.find((i) => i.id === activeTab) || industries[0];
 
@@ -349,24 +302,28 @@ export default function IndustriesPage() {
 
               {/* Metrics & CTA Box (5 Cols) */}
               <div className="lg:col-span-5 rounded-2xl border border-[#DECFC0] bg-[#FAF0E4]/70 p-6 space-y-6">
-                <div className="text-xs font-bold uppercase tracking-wider text-[#77716E] border-b border-[#DECFC0] pb-2">
-                  {isAr ? "أثر المنظومة بالأرقام" : "Measurable Business Impact"}
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 text-center">
-                  {(isAr ? currentInd.metricsAr : currentInd.metricsEn).map((m, idx) => (
-                    <div key={idx} className="space-y-1">
-                      <div className="text-base sm:text-lg font-bold font-mono text-[#651E2C]">
-                        {m.value}
-                      </div>
-                      <div className="text-[11px] text-[#77716E] leading-tight">
-                        {m.label}
-                      </div>
+                {!currentInd.comingSoon && (
+                  <>
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#77716E] border-b border-[#DECFC0] pb-2">
+                      {isAr ? "جرّبه على نشاطك" : "Try it on your business"}
                     </div>
-                  ))}
-                </div>
 
-                <div className="pt-2">
+                    <div className="grid grid-cols-3 gap-3 text-center">
+                      {trialFacts.map((m) => (
+                        <div key={m.label} className="space-y-1">
+                          <div className="text-base sm:text-lg font-bold font-mono text-[#651E2C]">
+                            {m.value}
+                          </div>
+                          <div className="text-[11px] text-[#77716E] leading-tight">
+                            {m.label}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <div className={currentInd.comingSoon ? "" : "pt-2"}>
                   {currentInd.comingSoon ? (
                     <div className="w-full rounded-full border border-[#DECFC0] bg-[#FFFFFF] py-3 px-4 text-center text-xs font-semibold text-[#77716E]">
                       {isAr ? "قريبًا: هذا النشاط غير متاح للاشتراك حاليًا" : "Coming soon: not open for sign-up yet"}
@@ -395,19 +352,19 @@ export default function IndustriesPage() {
               isAr ? "font-serif-ar" : "font-serif-en"
             }`}
           >
-            {isAr ? "هل يتبع نشاطك قطاعاً مخصصاً آخر؟" : "Have a Custom Enterprise Vertical?"}
+            {isAr ? "نشاطك غير موجود هنا؟" : "Don't see your trade here?"}
           </h2>
           <p className="text-xs sm:text-sm text-[#77716E]">
             {isAr
-              ? "فريق مهندسي ميزان جاهز لتخصيص الوحدات ونماذج الفواتير وحقول البيانات وفقاً للوائح نشاطك الدقيقة."
-              : "Our solutions architects can configure bespoke modules, workflows, and custom forms for your unique industry."}
+              ? "اشرح لنا طريقة عملك ونخبرك بما يغطيه ميزان اليوم. ويمكن لأي مطوّر أن يبني وحدة لنشاطك على منصة المطورين."
+              : "Tell us how you work and we'll say what Mizan covers today. Any developer can also build a module for your trade on the developer platform."}
           </p>
           <div className="pt-2">
             <Link
               to="/contact"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#651E2C] hover:underline"
             >
-              <span>{isAr ? "تواصل مع مستشار الحلول" : "Speak to an Industry Specialist"}</span>
+              <span>{isAr ? "تواصل معنا" : "Contact us"}</span>
               {isAr ? <ArrowLeft className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
             </Link>
           </div>

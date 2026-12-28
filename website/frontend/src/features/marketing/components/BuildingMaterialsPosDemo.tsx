@@ -21,7 +21,7 @@ export interface CartItem {
 }
 
 const CATALOG_ITEMS: Omit<CartItem, "qty">[] = [
-  { id: "item-1", name: "ماسورة PVC الشريف 3 بوصة (4 بار)", barcode: "622104019201", unit: "متر", unitPrice: 420 },
+  { id: "item-1", name: "ماسورة PVC الشريف 3 بوصة (4 بار)", barcode: "622104019201", unit: "قطعة", unitPrice: 420 },
   { id: "item-2", name: "خلاط مياه حوض نحاس تركي ثقيل", barcode: "622104019202", unit: "قطعة", unitPrice: 1250 },
   { id: "item-3", name: "لفة سلك سويدي معزول 2.5 مم (100 م)", barcode: "622104019203", unit: "لفة", unitPrice: 980 },
   { id: "item-4", name: "شيكارة أسمنت بورتلاندي 50 كجم", barcode: "622104019204", unit: "شيكارة", unitPrice: 195 },
@@ -29,7 +29,7 @@ const CATALOG_ITEMS: Omit<CartItem, "qty">[] = [
 ];
 
 const INITIAL_CART: CartItem[] = [
-  { id: "item-1", name: "ماسورة PVC الشريف 3 بوصة (4 بار)", barcode: "622104019201", unit: "متر", qty: 2, unitPrice: 420 },
+  { id: "item-1", name: "ماسورة PVC الشريف 3 بوصة (4 بار)", barcode: "622104019201", unit: "قطعة", qty: 2, unitPrice: 420 },
   { id: "item-2", name: "خلاط مياه حوض نحاس تركي ثقيل", barcode: "622104019202", unit: "قطعة", qty: 1, unitPrice: 1250 },
   { id: "item-3", name: "لفة سلك سويدي معزول 2.5 مم (100 م)", barcode: "622104019203", unit: "لفة", qty: 1, unitPrice: 980 },
 ];
@@ -178,11 +178,11 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
             mobileTab === "receipt" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground"
           }`}
         >
-          الإيصال الحراري (80mm) {isPrinted && <Check className="inline h-3.5 w-3.5 ms-1 text-success" />}
+          الإيصال {isPrinted && <Check className="inline h-3.5 w-3.5 ms-1 text-success" />}
         </button>
       </div>
 
-      {/* Grid: POS Cart Lines vs Live Thermal Receipt */}
+      {/* Grid: POS Cart Lines vs Receipt */}
       <div className={`grid grid-cols-1 ${compact ? "lg:grid-cols-1" : "lg:grid-cols-12"} divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-border`}>
         {/* Left: Cart Table / Item List */}
         <div className={`${mobileTab === "cart" ? "block" : "hidden"} lg:block ${compact ? "p-4 space-y-3" : "lg:col-span-7 p-4 sm:p-5 space-y-3"}`}>
@@ -267,11 +267,11 @@ export function BuildingMaterialsPosDemo({ compact = false }: PosDemoProps) {
           </div>
         </div>
 
-        {/* Right: Actual Thermal Receipt Slip Preview (80mm) */}
+        {/* Right: Receipt Preview */}
         <div className={`${mobileTab === "receipt" ? "block" : "hidden"} lg:block ${compact ? "p-4 bg-muted/20" : "lg:col-span-5 p-4 sm:p-5 bg-muted/20 space-y-3"}`}>
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-muted-foreground">
-              معاينة الإيصال الحراري (80mm)
+              معاينة الإيصال
             </span>
             {isPrinted ? (
               <Badge variant="outline" className="border-success/40 text-success bg-success/10 text-xs">

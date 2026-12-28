@@ -41,8 +41,8 @@ export const BLOG_POSTS: BlogPost[] = [
     date: "28 أكتوبر 2026",
     published: "2026-10-28",
     author: {
-      name: "فريق هندسة النواة",
-      role: "Core Architecture Team",
+      name: "ميزان",
+      role: "Mizan ERP",
       avatar: "/assets/marketing/avatar-1.webp",
     },
     content: {
@@ -60,7 +60,7 @@ export const BLOG_POSTS: BlogPost[] = [
             "عند وصول أي طلب إلى واجهة FastAPI، يقوم وسيط المصادقة باستخراج tenant_id الموثق من توكن الـ JWT، ثم يرسل أمراً فورياً لجلسة قاعدة البيانات قبل تنفيذ أي استعلام:",
           codeBlock: {
             lang: "sql",
-            code: "-- ضبط معرف المنشأة الحالية في متغير الجلسة\nSET LOCAL app.current_tenant_id = 'c935140b-71a2-4c28-9bc3-7a9120489912';\n\n-- الآن، حتى لو قام المطور بكتابة SELECT * FROM products بدون WHERE،\n-- فإن المحرك يطبق السياسة تلقائياً ويعيد فقط منتجات هذه المنشأة!\nSELECT id, name, price FROM products;",
+            code: "-- ضبط معرف المنشأة الحالية في متغير الجلسة\nSET LOCAL app.tenant_id = 'c935140b-71a2-4c28-9bc3-7a9120489912';\n\n-- الآن، حتى لو قام المطور بكتابة SELECT * FROM products بدون WHERE،\n-- فإن المحرك يطبق السياسة تلقائياً ويعيد فقط منتجات هذه المنشأة!\nSELECT id, name, price FROM products;",
           },
         },
         {
@@ -86,8 +86,8 @@ export const BLOG_POSTS: BlogPost[] = [
     date: "19 أكتوبر 2026",
     published: "2026-10-19",
     author: {
-      name: "مستشار حلول الأعمال",
-      role: "Enterprise Solutions Consultant",
+      name: "ميزان",
+      role: "Mizan ERP",
       avatar: "/assets/marketing/avatar-3.webp",
     },
     content: {
@@ -109,44 +109,5 @@ export const BLOG_POSTS: BlogPost[] = [
         "المستقبل ينتمي للأنظمة الرشيقة التي تنمو مع المنشأة خطوة بخطوة بدلاً من إرهاقها بتكاليف تأسيسية باهظة.",
     },
   },
-  {
-    slug: "offline-first-cashier-velocity",
-    title: "كاشير لا يضيّع فاتورة عند انقطاع الإنترنت: كيف يحفظ ميزان المبيعات ويزامنها",
-    titleEn: "A till that never loses a sale when the internet drops: how Mizan keeps and syncs sales",
-    excerpt:
-      "كيف يحفظ ميزان فواتير الكاشير على الجهاز عند انقطاع الإنترنت ويرسلها دون تكرار عند عودته، ومتى تختار تشغيله بدون إنترنت بالكامل.",
-    category: "retail",
-    categoryLabel: "التجزئة والكاشير",
-    readTime: "6 دقائق",
-    date: "12 أكتوبر 2026",
-    published: "2026-10-12",
-    author: {
-      name: "مهندس أداء النظم",
-      role: "Performance Engineering",
-      avatar: "/assets/marketing/avatar-4.webp",
-    },
-    content: {
-      intro:
-        "توقف الكاشير لدقيقة واحدة في سوبرماركت أو صيدلية في ساعة الذروة قد يعني خسارة عملاء وتكدس الطوابير. لذلك لا يضيّع ميزان أي فاتورة إذا انقطع الإنترنت لحظة الدفع.",
-      bodySections: [
-        {
-          title: "1. طابور فواتير على الجهاز",
-          text:
-            "إذا تعذر الوصول إلى الخادم عند إتمام البيع، تُحفظ الفاتورة في طابور على الجهاز (IndexedDB). لكل فاتورة معرّف فريد يُنشأ على الجهاز قبل أول محاولة، فلا تُسجَّل مرتين مهما أُعيد إرسالها.",
-        },
-        {
-          title: "2. المزامنة عند عودة الاتصال",
-          text:
-            "عند عودة الاتصال تُرسل الفواتير المحفوظة تلقائيًا. وإذا رفض الخادم فاتورة لسبب حقيقي (كنفاد الكمية) تظهر للكاشير ليقرر بشأنها، بدل إعادة المحاولة بلا نهاية.",
-        },
-        {
-          title: "3. وإذا كان الإنترنت ضعيفًا دائمًا",
-          text:
-            "على السحابة يحتاج البحث عن الأصناف ومسح الباركود إلى الاتصال. فإذا كان الإنترنت في منطقتك غير مستقر، اختر عند إنشاء مساحة العمل التشغيل على جهاز واحد أو على شبكة المحل: يعمل ميزان عندها بالكامل بدون إنترنت.",
-        },
-      ],
-      conclusion:
-        "بهذا تجمع بين سهولة النظام السحابي واطمئنانك إلى أن فاتورة واحدة لن تضيع وقت الزحمة.",
-    },
-  },
+  // The post on a till that keeps sales offline was withdrawn: the cloud till doesn't yet. nginx sends its address to /blog.
 ];

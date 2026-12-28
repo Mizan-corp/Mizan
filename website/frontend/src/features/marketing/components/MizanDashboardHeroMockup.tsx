@@ -9,11 +9,11 @@ import {
   Package,
   Layers,
   Users,
-  Briefcase,
+  BarChart3,
   FileText,
   Settings,
-  CheckCircle2,
   Clock,
+  Info,
 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { MizanLogo } from "@/components/MizanLogo";
@@ -170,12 +170,12 @@ export function MizanDashboardHeroMockup() {
               </button>
 
               <button
-                onClick={() => setActiveMenu("projects")}
+                onClick={() => setActiveMenu("reports")}
                 className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[#E7D6C1]/75 hover:bg-white/5 hover:text-[#FAF6F0] transition-colors"
               >
                 <span className="flex items-center gap-2.5">
-                  <Briefcase className="h-3.5 w-3.5" />
-                  <span>{isAr ? "المشاريع" : "Projects"}</span>
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  <span>{isAr ? "التقارير" : "Reports"}</span>
                 </span>
                 <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
@@ -482,17 +482,17 @@ export function MizanDashboardHeroMockup() {
         </div>
       </motion.div>
 
-      {/* ── FLOATING ELEMENT 4: All Systems Operational Pill ── */}
+      {/* ── FLOATING ELEMENT 4: says the numbers are an example ── */}
       <motion.div
         animate={floatAnim1}
         transition={floatTrans1}
-        className={`hidden sm:flex absolute -bottom-5 ${
+        className={`flex absolute -bottom-5 ${
           isAr ? "-end-2 sm:-end-4" : "-end-2 sm:-end-4"
         } z-30 rounded-full border border-[#E6DCD2]/90 bg-[#FFFFFF] px-3.5 py-1.5 shadow-lg items-center gap-2`}
       >
-        <CheckCircle2 className="h-4 w-4 text-[#27835C]" />
+        <Info className="h-4 w-4 text-[#651E2C]" />
         <span className="text-xs font-semibold text-[#262321]">
-          {isAr ? "تمت العملية بنجاح" : "All systems operational"}
+          {isAr ? "بيانات توضيحية" : "Sample data"}
         </span>
       </motion.div>
     </div>

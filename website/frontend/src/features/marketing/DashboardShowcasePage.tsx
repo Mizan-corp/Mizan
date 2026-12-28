@@ -50,10 +50,10 @@ export default function DashboardShowcasePage() {
       isPositive: true,
     },
     {
-      titleAr: "نسبة دقة المخزون",
-      titleEn: "Inventory Accuracy",
-      value: "98.7%",
-      change: "+0.5%",
+      titleAr: "أصناف عند حد الطلب",
+      titleEn: "Items to Reorder",
+      value: "12",
+      change: "-3",
       isPositive: true,
     },
   ];
@@ -101,8 +101,8 @@ export default function DashboardShowcasePage() {
     setPrintedReceipt(true);
     toast.success(
       isAr
-        ? "تم إرسال نبضة الطباعة الحرارية المباشرة بنجاح!"
-        : "Thermal receipt printed with native ESC/POS pulse!"
+        ? "هذه معاينة فقط: لم يُرسل شيء إلى الطابعة."
+        : "This is only a preview: nothing was sent to a printer."
     );
     setTimeout(() => setPrintedReceipt(false), 3000);
   };
@@ -204,7 +204,7 @@ export default function DashboardShowcasePage() {
                   }`}
                 >
                   <Printer className="size-3.5 me-1.5" />
-                  <span>{printedReceipt ? (isAr ? "تم إرسال النبضة!" : "Pulsed!") : isAr ? "طباعة تجريبية" : "Test Print"}</span>
+                  <span>{printedReceipt ? (isAr ? "معاينة فقط" : "Preview only") : isAr ? "طباعة تجريبية" : "Test Print"}</span>
                 </Button>
               </MizanMagnetic>
             </div>

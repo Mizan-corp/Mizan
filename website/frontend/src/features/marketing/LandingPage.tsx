@@ -75,11 +75,11 @@ export default function LandingPage() {
       id: "sales",
       titleEn: "Sales & POS Terminal",
       titleAr: "المبيعات ونقاط البيع السريعة",
-      descEn: "Fast barcode checkout, 80mm and 58mm thermal receipts, split payments and held bills. If the internet drops at checkout, the sale is kept on the device and sent when it's back.",
-      descAr: "بيع سريع بالباركود، إيصالات حرارية 80mm و58mm، الدفع بأكثر من طريقة، وتعليق الفواتير. وإذا انقطع الإنترنت عند الدفع تُحفظ الفاتورة على الجهاز وتُرسل عند عودته.",
+      descEn: "Fast barcode checkout, invoice printing, split payments and held bills.",
+      descAr: "بيع سريع بالباركود، طباعة الفاتورة، الدفع بأكثر من طريقة، وتعليق الفواتير.",
       icon: Zap,
-      statsEn: "Sales kept when offline",
-      statsAr: "الفاتورة لا تضيع عند انقطاع النت",
+      statsEn: "Split payments",
+      statsAr: "الدفع بأكثر من طريقة",
     },
     {
       id: "inventory",
@@ -326,7 +326,7 @@ export default function LandingPage() {
                 <p className="text-sm sm:text-base text-[#55504D] leading-relaxed max-w-xl">
                   {isAr
                     ? "من المنظومة المرنة إلى التقارير الذكية، يمنحك ميزان الأدوات التي تحتاجها لإدارة أعمالك بكفاءة وتحقيق أهدافك بثقة."
-                    : "From finance to HR, inventory to projects — Mizan brings everything together with unmatched flexibility and ease of use."}
+                    : "From finance to HR, inventory to sales: Mizan brings it together in one system, and you switch on only what you need."}
                 </p>
 
                 {/* 3 Pillars List */}
@@ -376,8 +376,8 @@ export default function LandingPage() {
                       </h3>
                       <p className="text-xs sm:text-sm text-[#77716E]">
                         {isAr
-                          ? "بياناتك دائماً في أمان."
-                          : "Your data, always protected."}
+                          ? "بيانات كل منشأة معزولة عن غيرها."
+                          : "Kept apart from every other business's data."}
                       </p>
                     </div>
                   </div>
@@ -545,11 +545,11 @@ export default function LandingPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-                        <span>{isAr ? "سجل تدقيق كامل للعمليات Audit" : "Full Operation Audit Logging"}</span>
+                        <span>{isAr ? "سجل بالعمليات المهمة ومن نفّذها" : "A log of important actions and who did them"}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <Check className="h-4 w-4 text-[#27835C] shrink-0" />
-                        <span>{isAr ? "دعم كامل للغة العربية والإنجليزية" : "Full RTL / LTR Bilingualism"}</span>
+                        <span>{isAr ? "بالعربية، والإنجليزية قيد الإضافة" : "In Arabic; English is in progress"}</span>
                       </div>
                     </div>
                   </div>
@@ -577,8 +577,8 @@ export default function LandingPage() {
               </h2>
               <p className="text-xs sm:text-sm text-[#77716E]">
                 {isAr
-                  ? "امسح باركود الأصناف بالزر، راقب احتساب الضريبة بدقة 14%، ثم أخرج الفاتورة للإيصال الحراري بنمط أوفلاين."
-                  : "Simulate barcode scanning, observe accurate 14% VAT calculation, and issue an 80mm thermal receipt."}
+                  ? "امسح باركود الأصناف بالزر، راقب احتساب الضريبة 14%، ثم أصدر الفاتورة."
+                  : "Simulate barcode scanning, watch the 14% VAT add up, and issue the invoice."}
               </p>
             </div>
 
@@ -666,7 +666,7 @@ export default function LandingPage() {
                     {plan.popular && (
                       <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10">
                         <span className="rounded-full bg-[#651E2C] text-[#FAF6F0] px-4 py-1 text-xs font-semibold shadow-md">
-                          {isAr ? "الأكثر طلباً" : "Most Popular"}
+                          {isAr ? "نرشّحها" : "Recommended"}
                         </span>
                       </div>
                     )}

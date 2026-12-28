@@ -41,15 +41,15 @@ export function MizanScrollStory() {
       id: "pos",
       badgeAr: "المرحلة الأولى: نقطة البيع",
       badgeEn: "Stage 1: Fast Checkout",
-      titleAr: "بيع سريع بالباركود وإيصال حراري فوري",
-      titleEn: "Fast barcode checkout and an instant thermal receipt",
+      titleAr: "بيع سريع بالباركود وفاتورة فورية",
+      titleEn: "Fast barcode checkout and an instant invoice",
       descAr:
-        "يمرر الكاشير الباركود، فتصدر الفاتورة وتُطبع، وتنتقل العملية فوراً لكافة أقسام المنظومة.",
+        "يمرر الكاشير الباركود، فتصدر الفاتورة، وتنتقل العملية فوراً لكافة أقسام المنظومة.",
       descEn:
-        "The cashier scans the barcode, the receipt prints, and the sale flows straight into every other module.",
-      metricLabelAr: "عرض الإيصال الحراري",
-      metricLabelEn: "Thermal receipt width",
-      metricVal: "80/58mm",
+        "The cashier scans the barcode, the invoice is issued, and the sale flows straight into every other module.",
+      metricLabelAr: "الدفع بأكثر من طريقة",
+      metricLabelEn: "Split payments",
+      metricVal: "✓",
       icon: ShoppingCart,
       renderVisual: (ar) => (
         <div className="space-y-4">
@@ -172,7 +172,7 @@ export function MizanScrollStory() {
               </span>
             </div>
             <span className="text-[10px] font-mono font-bold bg-[#27835C]/10 text-[#27835C] px-2 py-0.5 rounded-full">
-              {ar ? "متزن 100%" : "BALANCED"}
+              {ar ? "متزن" : "BALANCED"}
             </span>
           </div>
 
@@ -316,8 +316,8 @@ export function MizanScrollStory() {
         </h2>
         <p className="text-sm sm:text-base text-[#77716E] leading-relaxed">
           {isAr
-            ? "شاهد كيف تتدفق البيانات تلقائياً بين موديولات ميزان بدون تدخل يدوي وبدون فقدان مليم واحد."
-            : "See how a sale flows through Mizan's modules without anyone typing it twice."}
+            ? "شاهد كيف تتدفق البيانات تلقائياً بين موديولات ميزان بدون تدخل يدوي. الأرقام هنا توضيحية."
+            : "See how a sale flows through Mizan's modules without anyone typing it twice. The numbers here are examples."}
         </p>
       </div>
 
