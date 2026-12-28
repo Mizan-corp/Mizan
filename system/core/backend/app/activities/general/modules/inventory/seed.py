@@ -13,6 +13,8 @@ from app.activities.general.modules.inventory.models.warehouse_product_status im
 from app.activities.general.modules.inventory.services.warehouses import MAIN_BRANCH, ensure_main_branch
 
 BRANCH_NAMES = [MAIN_BRANCH, "فرع المعادي", "فرع مدينة نصر", "فرع 6 أكتوبر", "فرع مدينة نصر الجديدة"]
+# What a sample's name adds to the item's, and its price against the item's: an offer is the cheapest.
+VARIANTS = [("", "1"), (" — جودة أولى", "1.05"), (" (عرض خاص)", "0.9"), (" — سوق محلي", "1.15"), (" — استيراد", "1.2")]
 
 
 async def seed_warehouses(db, ctx) -> None:
@@ -33,6 +35,7 @@ async def seed_warehouses(db, ctx) -> None:
 async def seed_catalog(db, ctx) -> None:
     """The activity's catalogue (category -> item names) as products with prices."""
     rng, categories, products = ctx.rng, [], []
+    prices: dict[str, Decimal] = {}  # an item's own price, the same for all its variants
     for cat_seq, (cat_name, items) in enumerate(ctx.catalog, start=1):
         cat = Category(id=ctx.new_id(), name=cat_name, code=f"C{cat_seq:02d}", is_demo=True)
         sub = Subcategory(id=ctx.new_id(), category=cat, name=cat_name, code=f"S{cat_seq:02d}", is_demo=True)
@@ -43,13 +46,11 @@ async def seed_catalog(db, ctx) -> None:
             item = items[j % len(items)]
             # An item is a name, or (name, retail price) when the activity knows realistic prices.
             base_name, price = (item, None) if isinstance(item, str) else item
-            variant = ["", " — جودة أولى", " (عرض خاص)", " — سوق محلي", " — استيراد"][len(products) % 5]
-            if price is not None:
-                retail = (Decimal(str(price)) * Decimal(str(1 + (len(products) % 5) * 0.05))).quantize(Decimal("0.25"))
-                cost = (retail / Decimal("1.25")).quantize(Decimal("0.25"))
-            else:
-                cost = Decimal(rng.randrange(15, 900))
-                retail = (cost * Decimal("1.35")).quantize(Decimal("0.25"))
+            variant, times = VARIANTS[len(products) % len(VARIANTS)]
+            if base_name not in prices:
+                prices[base_name] = Decimal(str(price)) if price is not None else rng.randrange(15, 900) * Decimal("1.35")
+            retail = (prices[base_name] * Decimal(times)).quantize(Decimal("0.25"))
+            cost = (retail / Decimal("1.35" if price is None else "1.25")).quantize(Decimal("0.25"))
             products.append(Product(
                 id=ctx.new_id(), subcategory_id=sub.id, category_id=cat.id, name=base_name + variant,
                 code=f"P{len(products)+1:04d}", barcode=f"62{rng.randrange(10**11, 10**12)}",
