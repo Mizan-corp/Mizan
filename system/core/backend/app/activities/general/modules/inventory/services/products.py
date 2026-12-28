@@ -72,13 +72,13 @@ async def _commit_or_conflict(db: AsyncSession, message: str, record=None) -> No
     """Commit, with what `record()` writes in the audit trail once the row is in; a unique index refusing
     the row (two requests at once) is a 409, not a 500."""
     try:
-        if record is not None:
-            await db.flush()
-            await record()
-        await db.commit()
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         raise ConflictError(message) from None
+    if record is not None:
+        await record()
+    await db.commit()
 
 
 # What a product's ids name, for its audit rows.

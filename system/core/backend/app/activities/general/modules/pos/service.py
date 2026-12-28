@@ -96,11 +96,11 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
     db.add(shift)
     try:
         await db.flush()
-        await audit_log(db, "shift", "open", cashier_id, None, shift.id, {"initial_amount": str(initial_amount)}, branch_id=warehouse_id)
-        await db.commit()
     except IntegrityError:
         await db.rollback()
         raise BusinessError("لديك وردية مفتوحة بالفعل في هذا الفرع")
+    await audit_log(db, "shift", "open", cashier_id, None, shift.id, {"initial_amount": str(initial_amount)}, branch_id=warehouse_id)
+    await db.commit()
     await db.refresh(shift)
     return shift
 
