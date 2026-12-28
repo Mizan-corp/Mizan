@@ -73,7 +73,7 @@ pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Resul
     ];
     if let Some(u) = &opts.admin_username {
         if !u.trim().is_empty() {
-            args.extend(["--admin-username".into(), u.trim().to_string()]);
+            args.push(format!("--admin-username={}", u.trim()));
         }
     }
     if let Some(p) = opts.port {
