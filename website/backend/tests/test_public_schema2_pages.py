@@ -187,6 +187,56 @@ class Schema2RouteTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(f'<meta name="robots" content="{robots}">', body)
             self.assertEqual(getattr(req.state, public_robots._INDEXABLE, False), on)
 
+    async def test_photos_of_the_site_document_and_the_groups_are_served(self):
+        """The logo is in the site document and the footer's photos in a group, not in a page: a visitor gets
+        them while a page built from sections is open to visitors, and only what is published."""
+        import tempfile
+        from unittest.mock import patch
+
+        from fastapi import HTTPException
+        from sqlalchemy import text
+
+        from app.core.config import settings
+        from website_api.routers import uploads
+
+        def path(name):
+            return f't/{self.tid}/site_image/{name}.png'
+
+        async def status(name):
+            async with self.sm() as s:
+                try:
+                    return (await uploads.public_upload(path(name), s)).status_code
+                except HTTPException as err:
+                    return err.status_code
+
+        def holding(name, **doc):
+            return json.dumps({**doc, 'photo': {'kind': 'image', 'file': '/uploads/' + path(name)}})
+
+        names = ('logo', 'badge', 'draft', 'unused')
+        with tempfile.TemporaryDirectory() as root, patch.object(settings, 'UPLOAD_DIR', root):
+            folder = Path(root, 't', str(self.tid), 'site_image')
+            folder.mkdir(parents=True)
+            async with self.sm() as s:
+                for name in names:
+                    (folder / f'{name}.png').write_bytes(b'\x89PNG')
+                    await s.execute(text("INSERT INTO workspace_files (tenant_id, kind, url, size) VALUES (:t, 'site_image', :u, 4)"),
+                                    {'t': self.tid, 'u': '/uploads/' + path(name)})
+                await s.execute(text("UPDATE site_pages SET published_tree = CAST(:p AS jsonb), draft_tree = CAST(:d AS jsonb)"
+                                     " WHERE tenant_id = :t AND kind = 'site'"),
+                                {'t': self.tid, 'p': holding('logo', **SITE), 'd': holding('draft', **SITE)})
+                await s.execute(text(
+                    "INSERT INTO site_pages (id, tenant_id, kind, template, titles, status, published_tree, is_home)"
+                    " VALUES (:id, :t, 'group', 'footer', '{}', 'published', CAST(:p AS jsonb), false)"),
+                    {'id': uuid.uuid4(), 't': self.tid, 'p': holding('badge', schema=2, kind='group', template='footer', sections=[])})
+                await s.commit()
+            self.assertEqual([await status(n) for n in names], [200, 200, 404, 404])
+
+            # The page built from sections closes to visitors: the others don't draw these parts.
+            async with self.sm() as s:
+                await s.execute(text("UPDATE site_activation SET enabled = false WHERE tenant_id = :t AND page_path = 'about'"), {'t': self.tid})
+                await s.commit()
+            self.assertEqual([await status(n) for n in names], [404] * 4)
+
     async def test_schema1_pages_and_record_routes_are_unchanged(self):
         from website_api.routers import public_pages as pp
 

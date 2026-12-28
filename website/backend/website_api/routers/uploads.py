@@ -16,7 +16,9 @@ route serves a file only when ALL of these hold:
    - logo / logo_icon / cover: an enabled site_activation theme contains the
      URL on this deployment's configured host;
    - site_image: the published tree of a page with an enabled activation on
-     this host contains the URL (drafts and settings do not publish it);
+     this host contains the URL (drafts and settings do not publish it), or, while such a
+     page is built from sections (ADR-021), the published site document (its logo) or a
+     published group (header, footer…) does: every one of those pages draws them;
    - a width of a photo (site_image_width, product_image_width, logo_width;
      platform/site/photos.py): whatever the rule says of the photo it was made
      from, read at the same time;
@@ -78,9 +80,10 @@ async def _site_image_referenced(db: AsyncSession, tid: str, host: str, url: str
         await db.execute(
             text(
                 "SELECT 1 FROM site_pages p"
-                " JOIN site_activation a ON a.tenant_id = p.tenant_id"
-                "  AND a.host = :h AND a.page_path = p.slug AND a.enabled IS TRUE"
-                " WHERE p.tenant_id = :t AND strpos(p.published_tree::text, :u) > 0 LIMIT 1"
+                " JOIN site_activation a ON a.tenant_id = p.tenant_id AND a.host = :h AND a.enabled IS TRUE"
+                " JOIN site_pages o ON o.tenant_id = p.tenant_id AND o.kind = 'page' AND o.slug = a.page_path"
+                " WHERE p.tenant_id = :t AND strpos(p.published_tree::text, :u) > 0"
+                "  AND (p.id = o.id OR (p.kind IN ('site', 'group') AND o.published_tree->>'schema' = '2')) LIMIT 1"
             ),
             {"t": tid, "h": host, "u": url},
         )
