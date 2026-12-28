@@ -114,6 +114,20 @@ def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
             assert not re.search(r"ADR|SRS|API|platform/|site\.|_|محرك|[Ee]ngine", text), f"{m['id']}: {text}"
 
 
+def test_a_permission_goes_to_the_standard_roles_its_module_names():
+    """A module gives its permission to standard roles from its own manifest ("roles"), with no edit
+    in the platform's role list. A code that isn't a role would silently give it to nobody."""
+    from app.platform.permissions.access import declared_permissions
+    from app.platform.permissions.roles import ROLE_LABELS, standard_permissions
+
+    given = {p["id"]: p["roles"] for p in declared_permissions() if "roles" in p}
+    assert "sales:discount" in given
+    for permission, roles in given.items():
+        assert set(roles) <= set(ROLE_LABELS), permission
+        held = {code for code in ROLE_LABELS if permission in standard_permissions(code)}
+        assert held == set(roles) | {"admin"}, permission
+
+
 def test_every_built_in_form_field_is_named_in_both_languages():
     """Settings › Fields lists a record's built-in fields, and its form shows them, in the screen's
     language (E1-06b: the 35 built-in fields of products, customers and suppliers were Arabic only)."""

@@ -50,16 +50,15 @@ ROLE_DEFAULT_PERMISSIONS = {
         "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "purchases",
         "customers", "reports", "reports:finance", "archive", "shifts", "finance", "settings", "payroll",
         "payroll:approve", "payroll:pay", "accounting:view",
-        "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock", "sales:discount",
+        "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock",
         "operations:cancel", "operations:approve",
         "clinic", "clinic:view", "clinic:manage", "clinic:billing", "clinic:all_patients", "clinic:privacy",
         "repairs:view", "repairs:manage", "repairs:price",
     ],
     "cashier": [
         # Returns at the counter, refunded from the cashier's own open shift; cancelling a sale,
-        # other prices and selling below stock are the manager's (SAL-1, SAL-7). Discounts up to the
-        # role's maximum, which is none until the shop sets one.
-        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount",
+        # other prices and selling below stock are the manager's (SAL-1, SAL-7).
+        "pos", "sales", "quotations", "customers", "shifts", "sales:return",
     ],
     "storekeeper": [
         "inventory", "inventory:count", "operations", "purchases", "archive",
@@ -88,7 +87,7 @@ ROLE_DEFAULT_PERMISSIONS = {
     ],
     "pharmacist": [
         "clinic:view", "clinic:dispense",
-        "inventory", "pos", "sales:discount",
+        "inventory", "pos",
     ],
 }
 

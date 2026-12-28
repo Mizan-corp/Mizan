@@ -45,7 +45,8 @@
     {
       "id": "sales:discount",
       "name": "الخصم عند البيع، حتى أقصى خصم للدور",
-      "name_en": "Give discounts, up to the role's maximum"
+      "name_en": "Give discounts, up to the role's maximum",
+      "roles": ["cashier", "manager", "pharmacist"]
     },
     {
       "id": "sales:negative_stock",
