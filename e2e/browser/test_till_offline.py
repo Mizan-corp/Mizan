@@ -40,7 +40,7 @@ def _sell(page: Page, barcode: str) -> None:
     box.press("Enter")
     expect(page.get_by_role("button", name="حذف الصنف")).to_be_visible()
     page.keyboard.press("F2")
-    page.get_by_role("button", name="تأكيد الفاتورة [F2]").click()
+    page.get_by_role("button", name="تأكيد الفاتورة").click()
 
 
 def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):

@@ -1,4 +1,5 @@
 // POS dashboard widgets (manifest "widgets"): the branch's shift and the latest invoices.
+import { useHasKeys } from "@/lib/keyboard";
 import { Link } from "react-router-dom";
 import { Clock, Receipt, ShoppingCart } from "lucide-react";
 import { ListState, Money, StatusBadge, TableShell } from "@/components/app/shared";
@@ -46,6 +47,7 @@ export function ShiftStatus() {
 
 export function RecentSales() {
   const recent = useRecentSales(7);
+  const keys = useHasKeys();
   const { tenantTo } = useTenantNav();
   const rows = recent.data ?? [];
   return (
@@ -67,7 +69,7 @@ export function RecentSales() {
         emptyAction={
           <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm">
             <ShoppingCart data-icon="inline-start" className="size-3.5" />
-            ابدأ البيع الآن [F2]
+            ابدأ البيع الآن{keys ? " [F2]" : ""}
           </Button>
         }
       >

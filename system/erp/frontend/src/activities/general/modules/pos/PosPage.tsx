@@ -43,6 +43,7 @@ import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, u
 import { useErpText } from "@app/lib/erpStrings";
 import { enqueueSale, newLocalId, type SalePayload } from "@app/lib/offline";
 import { LOCAL_SHIFT, refreshQueue, savePendingShift, sendWaiting, shiftHere, useSaleQueue } from "@app/lib/saleSync";
+import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
@@ -160,6 +161,7 @@ export default function PosPage() {
   const { t, tf } = useErpText();
   const can = useAuth((s) => s.can);
   const reachable = useConnection((s) => s.reachable);
+  const keys = useHasKeys();
   const saved = useSaleQueue();
   const [savedSale, setSavedSale] = useState<{ total: string; change: string } | null>(null);
   const settings = usePosSettings();
@@ -675,6 +677,7 @@ export default function PosPage() {
             <span className="size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
             نقطة البيع
           </span>
+          {keys && (<>
           <span className="text-border">|</span>
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => barcodeRef.current?.focus()}>
             <Kbd>F1</Kbd> بحث
@@ -719,6 +722,16 @@ export default function PosPage() {
             <span className="size-1.5 rounded-full bg-emerald-500 animate-ping" />
             القارئ نشط
           </span>
+          </>)}
+          {/* On touch and narrow screens: no keys, and only what nothing else on the screen does. */}
+          {!keys && [
+            { on: held.length > 0, label: `${t("استئناف")} (${held.length})`, act: () => { sound.click(); setResumeOpen(true); } },
+            { on: !!lastSale, label: t("آخر إيصال"), act: () => lastSale && printReceipt(lastSale.id) },
+            { on: cart.length > 0, label: t("تفريغ"), act: () => { sound.click(); setConfirmClear(true); } },
+            { on: true, label: t("الطابعة والورق"), act: () => { sound.click(); setHardwareModalOpen(true); } },
+          ].filter((x) => x.on).map((x) => (
+            <button key={x.label} type="button" onClick={x.act} className="min-h-11 rounded-md px-2 text-muted-foreground hover:text-foreground">{x.label}</button>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -764,7 +777,7 @@ export default function PosPage() {
                   <InputGroupInput
                     ref={barcodeRef}
                     autoFocus
-                    placeholder={pharmacy ? "امسح الباركود أو ابحث بالاسم التجاري / العلمي... [F1]" : "امسح الباركود أو ابحث بالاسم / الكود... [F1]"}
+                    placeholder={`${pharmacy ? "امسح الباركود أو ابحث بالاسم التجاري / العلمي..." : "امسح الباركود أو ابحث بالاسم / الكود..."}${keys ? " [F1]" : ""}`}
                     aria-label="بحث أو باركود"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -945,7 +958,7 @@ export default function PosPage() {
                     <ScanBarcode className="size-6 text-muted-foreground/40" />
                   </div>
                   <p className="text-xs font-bold text-foreground">المسودة جاهزة للبدء</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">امسح الباركود أو اضغط <Kbd>F1</Kbd> للبحث</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{keys ? <>امسح الباركود أو اضغط <Kbd>F1</Kbd> للبحث</> : "امسح الباركود أو ابحث بالاسم"}</p>
                 </div>
               ) : (
                 <ul className="divide-y divide-border/40">
@@ -1188,7 +1201,6 @@ export default function PosPage() {
             onClick={() => openPaymentModal(false)}
           >
             <span>إتمام الدفع</span>
-            <Kbd className="ms-1.5 hidden sm:inline-flex">F2</Kbd>
           </Button>
         </div>
       </div>
@@ -1469,7 +1481,7 @@ export default function PosPage() {
               disabled={payBlocked}
               onClick={() => pay()}
             >
-              {checkout.isPending ? <Spinner /> : <span>{settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة [F2]" : "تأكيد الفاتورة [F2]"}</span>}
+              {checkout.isPending ? <Spinner /> : <span>{settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة" : "تأكيد الفاتورة"}{keys ? " [F2]" : ""}</span>}
             </Button>
             <Button
               variant="outline"
@@ -1497,7 +1509,7 @@ export default function PosPage() {
         }}
         title="تفريغ الفاتورة"
         message="هل أنت متأكد من تفريغ كافة أصناف الفاتورة الحالية؟ لا يمكن التراجع عن هذا الإجراء."
-        confirmLabel="تفريغ السلة [F9]"
+        confirmLabel={`تفريغ السلة${keys ? " [F9]" : ""}`}
       />
 
       {/* Resume Held Bills Modal */}

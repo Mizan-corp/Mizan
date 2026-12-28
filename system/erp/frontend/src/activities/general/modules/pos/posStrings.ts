@@ -62,6 +62,10 @@ addErpStrings({
   "فُتحت الوردية على هذا الجهاز، وتُسجَّل عند عودة الاتصال": "The shift is open on this device and is recorded when the connection is back",
   "حركات الدرج وإغلاق الوردية تحتاج إلى اتصال": "The drawer and closing a shift need a connection",
   "البيع مستمر من نقطة البيع، والفواتير تُحفظ على هذا الجهاز.": "Selling goes on in the point of sale, and invoices are saved on this device.",
+  "استئناف": "Resume",
+  "آخر إيصال": "Last receipt",
+  "تفريغ": "Clear",
+  "الطابعة والورق": "Printer and paper",
   // Quantities
   "كمية {name}": "Quantity of {name}",
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
