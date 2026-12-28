@@ -154,6 +154,8 @@ modules/general/pos/
    (inventory, sales, repairs…) is never deleted, so turning one off is a plain yes, and the screen says «إيقاف» (turn
    off), not «إزالة» (remove). When modules of both kinds go together, the word and the choice are asked for, and cover
    only the data that can be deleted. Turning a module on names what comes on with it first.
+   The modules page lists what the shop has and what it can add from an activity open for sign-up (`offered`), or its
+   own. What a family may add is unchanged; the server sends the answer as `listed`.
 5. **Changing activity** is possible through a **guided conversion**:
    - variants swapped, data mapped
    - **approved by the Mizan team**, since the price may differ

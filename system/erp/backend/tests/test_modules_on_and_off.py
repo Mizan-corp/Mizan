@@ -63,6 +63,27 @@ async def test_what_comes_with_a_module_is_said_before_it_is_turned_on(on, modul
     assert (await _module(env, module))["comes_with"] == []
 
 
+async def test_the_page_lists_what_is_finished_and_what_the_shop_has():
+    """A clinic isn't open for sign-up yet: a pharmacy, its family, could add it but isn't shown it, while one that
+    has it, or turned it off with its data kept, sees it. A clinic sees its own."""
+    env = await _shop("core")
+
+    async def on(sector: str) -> set:
+        await _sql(env, "UPDATE tenants SET sector = :s WHERE id = :t", s=sector, t=env["tid"])
+        catalog = (await _call(env, "GET", ""))["catalog"]
+        assert all(m["installable"] or m["is_installed"] for m in catalog if m["listed"])
+        return {m["id"] for m in catalog if m["listed"]}
+
+    assert not {CLINIC, "restaurant", "pharmacy"} & await on("retail")
+    assert CLINIC in await on("healthcare")
+    first = await on("pharmacy")
+    assert (await _module(env, CLINIC))["installable"] and CLINIC not in first and {"pharmacy", "repairs"} <= first
+    await _call(env, "POST", f"/{CLINIC}/toggle", enabled=True)
+    assert CLINIC in await on("pharmacy")
+    await _call(env, "POST", f"/{CLINIC}/uninstall", confirm="مسح", data="keep")
+    assert not (await _module(env, CLINIC))["is_installed"] and CLINIC in await on("pharmacy")
+
+
 @pytest.mark.parametrize("asked", ["keep", "delete"])
 async def test_turning_off_a_general_module_takes_what_needs_it_and_deletes_nothing(asked):
     env = await _shop("sales", "pos", "inventory", "contacts", "finance")

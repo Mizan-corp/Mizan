@@ -60,11 +60,16 @@ async def list_modules(
     combined = _catalog()
 
     catalog_list = []
-    from app.framework.composition import base_modules, installable
+    from sqlalchemy import select
+
+    from app.framework.composition import ModuleRetention, base_modules, installable, listed
     from app.framework.hooks import workspace_activity
 
     activity = await workspace_activity(db)
     base = set(base_modules(activity))
+    # Turned off with its data kept: the shop still has it, and may turn it back on.
+    kept = set(await db.scalars(select(ModuleRetention.module_id).where(
+        ModuleRetention.tenant_id == bound_tenant_id(), ModuleRetention.mode == "kept")))
     for m in combined.values():
         if m.system:  # part of the ERP itself: not offered, not removable
             continue
@@ -73,6 +78,7 @@ async def list_modules(
         # ADR-006 D2: what this workspace may add, and what its activity starts with.
         d["installable"], d["not_installable_reason"] = installable(m.id, activity)
         d["in_base"] = m.id in base
+        d["listed"] = d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept)
         d["comes_with"] = [] if d["is_installed"] else _comes_with(m.id, active_mods)  # said before it's turned on
         catalog_list.append(d)
 
