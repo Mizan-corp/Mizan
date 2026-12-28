@@ -112,6 +112,8 @@ class ProductCreate(_LeadDays):
     reorder_qty: Decimal = Field(default=Decimal("0"), ge=0, le=QTY_MAX)
     reorder_level: int = Field(default=5, ge=0, le=1_000_000_000)
     tax_code: TaxCode = "standard"
+    # As on ProductUpdate; stock coming in turns it on (services/stock.apply_movement).
+    stock_status: str = Field(default="untracked", pattern="^(tracked|untracked)$")
     # The shop may sell this product past zero on purpose; the storefront guard reads it.
     allow_backorder: bool = False
     # The brand and the shop's own previous price (ADR-020 P2-D1).
