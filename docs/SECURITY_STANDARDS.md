@@ -283,8 +283,8 @@ way, in about a minute (helpers in `tests/route_sweep.py`):
    dependency tree (`require_perm`, the clinic's guards…), or is listed with a
    reason: `SIGNED_IN` (open to every signed-in user: one's own profile, pickers that return names
    only…) or `CHECKED_INSIDE` (the handler checks the permission, or the installation's scope, itself;
-   the entry names it). The only other exception is `PROTOTYPES`: today's activity prototypes, each
-   module with the number of its routes that check no permission. That list only shrinks: a route
+   the entry names it). The only other exception is `PROTOTYPES`: activity prototypes, each
+   module with the number of its routes that check no permission. It is empty now, and it only shrinks: a route
    that gains a permission lowers its module's count (a count above the routes fails too), a module at
    0 leaves, and nothing is added. So a route in a new module, in a new activity, or added to a listed
    prototype fails from its first commit, whatever it answers to random input. The tests prove it with
@@ -325,8 +325,8 @@ signup an activity that runs a module on that list: give the prototype's routes 
 then lower or remove its entry.
 
 **Activities' modules** (restaurant, pharmacy, clinic) answer only workspaces that use the activity: `require_activity` is added when the module's router is mounted
-(`system_api/router.py`) unless all its signed-in routes already check their module. Inside such a
-workspace the ones on `PROTOTYPES` (`restaurant` and `kitchen_display`, 10 routes) check no permission
-yet: a known limit (SYSTEM-REVIEW R7), which may only shrink. The other 31 were removed (ADR-023).
+(`system_api/router.py`) unless all its signed-in routes already check their module. Every route
+checks a permission as well: the restaurant's and the kitchen display's came last, and the 31 other
+prototypes were removed (ADR-023).
 
 **Not swept:** workspace upload files are served by the `/uploads/{path}` readback route, which is swept: it checks the ERP session and the owning module's permission inside, and answers anonymous requests only for the current sign-in branding. Also not called with real records: the community modules' screens (on `CHECKED_INSIDE`: their permission is checked per screen inside the route and needs an installed package). Not swept at all: the owner, admin and website APIs.
