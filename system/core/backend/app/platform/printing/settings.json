@@ -7,8 +7,17 @@
       "icon": "Printer",
       "title": "الإيصالات والطباعة",
       "title_en": "Receipts and printing",
-      "intro": "مقاس الورق، وإمتى الإيصال يتطبع.",
-      "intro_en": "The paper size, and when a receipt prints."
+      "intro": "مقاس الورق، والكلام اللي بيتكتب عليه، وإمتى يتطبع.",
+      "intro_en": "The paper size, what is written on it, and when it prints.",
+      "preview": {
+        "title": "شكل الإيصال",
+        "title_en": "The receipt",
+        "open": "شوف شكل الإيصال",
+        "open_en": "See the receipt",
+        "note": "الاسم والعنوان والتليفون من",
+        "note_en": "The name, address and phone come from",
+        "source": "shop"
+      }
     }
   ],
   "sections": [
@@ -31,14 +40,16 @@
               "label": "80 مم",
               "label_en": "80 mm",
               "help": "طابعات الكاشير المكتبية",
-              "help_en": "Desktop till printers"
+              "help_en": "Desktop till printers",
+              "mm": 80
             },
             {
               "value": "58mm",
               "label": "58 مم",
               "label_en": "58 mm",
               "help": "الطابعات الصغيرة والمحمولة",
-              "help_en": "Small and portable printers"
+              "help_en": "Small and portable printers",
+              "mm": 58
             }
           ],
           "label": "عرض ورق الطابعة",

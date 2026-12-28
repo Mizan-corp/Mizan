@@ -31,6 +31,49 @@
           ]
         }
       ]
+    },
+    {
+      "page": "receipts",
+      "id": "sale",
+      "order": 20,
+      "permission": "settings",
+      "title": "الكلام على إيصال البيع",
+      "title_en": "Words on the sale receipt",
+      "preview": {
+        "title": "إيصال البيع",
+        "title_en": "Sale",
+        "note": "الأصناف مثال.",
+        "note_en": "The items are an example."
+      },
+      "settings": [
+        {
+          "key": "header_note",
+          "type": "text",
+          "order": 10,
+          "default": "أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً",
+          "label": "سطر فوق الإيصال",
+          "label_en": "Line at the top",
+          "words": "كلام الايصال ترحيب رأس هيدر اعلى فوق ريسيت receipt header top note text message welcome",
+          "read_by": [
+            "core/backend/app/platform/printing/roll.py"
+          ]
+        },
+        {
+          "key": "footer_note",
+          "type": "long_text",
+          "order": 20,
+          "default": "",
+          "label": "سطر تحت الإيصال",
+          "label_en": "Line at the bottom",
+          "help": "مكان مناسب لسياسة الاسترجاع.",
+          "help_en": "A good place for your returns policy.",
+          "suggest": "البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة",
+          "words": "كلام الايصال تحت ذيل فوتر سياسة استرجاع استبدال مرتجع ريسيت receipt footer bottom text returns policy refund exchange",
+          "read_by": [
+            "core/backend/app/platform/printing/roll.py"
+          ]
+        }
+      ]
     }
   ]
 }

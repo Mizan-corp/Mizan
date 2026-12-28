@@ -43,7 +43,7 @@ def till(workspace) -> dict:
 def test_a_receipt_prints_on_the_roll_of_the_printer_settings(page: Page, till):
     page.add_init_script("window.dialogs = 0; window.print = () => { window.dialogs++ }")
     for width, mm in (("58mm", 58), ("80mm", 80)):
-        till["call"]("PUT", "/modules/pos_hardware/config", paper_width=width)
+        till["call"]("PUT", "/sales/receipt/paper", width=width)
         for doc in ("sale", "return"):
             for lang in ("ar", "en"):
                 token = till["call"]("POST", "/auth/print-token")["token"]

@@ -27,6 +27,7 @@ import re
 import secrets
 import time
 import uuid
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -47,9 +48,11 @@ from app.platform.site import arrivals
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
-from ..limits import TooMany, until_next
+from .. import cart_lines, checkout_cookie
+from ..limits import ShopClosed, TooMany, until_next
 from .public_accounts import _visitor
-from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate, wants_json
+from .public_pages import (_SLUG_RE, _activation, _not_found, _public_host, _workspace_gate, _workspace_label,
+                           wants_json)
 
 router = APIRouter(tags=["Public site cart"])
 logger = logging.getLogger("mizan.site.checkout")
@@ -67,6 +70,9 @@ _checkout_hits = BoundedHits()
 # is enforced on the declared length before the body is read at all, then on
 # the streamed bytes themselves.
 _MAX_BODY_BYTES = 4096
+# The checkout's: an address and notes at their full 1,000 letters each, in Arabic, are 6 bytes a
+# letter once the browser encodes them.
+_MAX_CHECKOUT_BYTES = 16384
 
 # Server-side caps: one cart holds at most this many distinct products and a
 # line never exceeds this quantity. Beyond them the post is dropped with the
@@ -117,9 +123,13 @@ _CART_WITH_ORDER = (
     " WHERE c.tenant_id = :tid")
 
 
+_NAME_MAX = 128
+_PHONE_MAX = 32
+_TEXT_MAX = 1000
 _DELIVERY_VALUE = re.compile(r"pickup|zone:[0-9a-f-]{36}")
 # The refusals the checkout form answers next to a field or above it (render.py `_checkout_error`).
-CHECKOUT_REFUSALS = frozenset({"name", "phone", "address", "zone", "checkout_stock", "busy"})
+# `checkout_items` is a line the shop can't sell now (cart_lines.py): the form lists which and why.
+CHECKOUT_REFUSALS = frozenset({"name", "phone", "address", "zone", "checkout_items", "empty", "busy"})
 
 
 # May the shop message them about the order? Left blank it stays unanswered, and holds nothing back.
@@ -148,33 +158,41 @@ async def _remember_answer(db: AsyncSession, order, agreed: bool) -> None:
         logger.error("The answer about messages wasn't kept for order %s: %s", order.id, type(exc).__name__)
 
 
-async def _keep_draft(db: AsyncSession, tid, token: str, draft: dict) -> None:
-    """Keep `draft` on the visitor's open cart (their cookie's), for the refused form to show."""
-    from app.platform.site import checkout_draft as drafts
-    try:
-        await bind_tenant(db, tid)
-        await drafts.keep(db, tid, _token_hash(token), draft)
-        await db.commit()
-    except Exception:  # the form comes back empty, as before: never a failed refusal
-        await db.rollback()
+# What the checkout page may show again of what the visitor typed, each within its form limit.
+DRAFT_LIMITS = {"name": _NAME_MAX, "phone": _PHONE_MAX, "address": _TEXT_MAX, "notes": _TEXT_MAX, "delivery": 41, "updates": 3}
 
 
-async def checkout_draft(db: AsyncSession, tid, cookie_token, reason) -> dict | None:
-    """What the visitor typed into the checkout when it refused `reason`, for the form to show
-    again: only for the browser holding the cart's cookie, only with that refusal on the page,
-    once (reading it clears it) and never after half an hour (platform/site/checkout_draft.py).
-    The values are the visitor's own: the form escapes them like any value."""
-    from app.platform.site import checkout_draft as drafts
-    if reason not in CHECKOUT_REFUSALS or not isinstance(cookie_token, str) or not _CART_TOKEN_RE.fullmatch(cookie_token):
-        return None
-    raw = await drafts.take(db, tid, _token_hash(cookie_token))
-    await db.commit()
+async def _is_home(db: AsyncSession, tid, page_path: str) -> bool:
+    """Whether the checkout sits on the home page, which answers on `/`."""
     await bind_tenant(db, tid)
-    if not isinstance(raw, dict) or raw.get("error") != reason:
+    return bool(await db.scalar(text("SELECT is_home FROM site_pages WHERE tenant_id = :t AND slug = :s"),
+                                {"t": tid, "s": page_path}))
+
+
+async def _shop_of_cart(db: AsyncSession, host: str, slug: str, page_path: str, token: str | None):
+    """The workspace whose site has this page switched off, for the visitor holding an open cart there;
+    None for anyone else, so the address says nothing about a site that is off."""
+    if token is None:
         return None
-    limits = {"name": _NAME_MAX, "phone": _PHONE_MAX, "address": _TEXT_MAX, "notes": _TEXT_MAX, "delivery": 41,
-              "updates": 3}
-    return {k: v for k, v in raw.items() if k in limits and isinstance(v, str) and len(v) <= limits[k]}
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    try:
+        return await db.scalar(text(
+            "SELECT a.tenant_id FROM site_activation a JOIN site_carts c ON c.tenant_id = a.tenant_id"
+            " WHERE a.host = :host AND a.slug = :s AND a.page_path = :p AND c.token_hash = :h AND c.status = 'open'"
+        ), {"host": host, "s": slug, "p": page_path, "h": _token_hash(token)})
+    finally:
+        await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
+
+
+async def _take_out(db: AsyncSession, tid, token: str, products: list[str]) -> None:
+    """Take `products` out of the visitor's open cart, in one statement: a double press takes them once."""
+    await bind_tenant(db, tid)
+    await db.execute(text(
+        "UPDATE site_carts SET updated_at = now(), items = jsonb_path_query_array("
+        "items, '$[*] ? (!(@.p == $out[*]))', jsonb_build_object('out', to_jsonb(CAST(:products AS text[]))))"
+        " WHERE tenant_id = :t AND token_hash = :h AND status = 'open'"
+    ), {"products": products, "t": tid, "h": _token_hash(token)})
+    await db.commit()
 
 
 def _ordered(cart) -> str:
@@ -326,9 +344,10 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             item = await inventory_cards.read_route_item(db, ctx, product_id, ("name", "priced"))
         except SourceUnavailable:
             item = None
-        if item is None:
+        # Taking a product out of the cart always works: one the shop hid is there to be taken out.
+        if item is None and not (mode == "set" and qty == 0):
             return back
-        if item.get("priced") is False and qty > 0:
+        if item is not None and item.get("priced") is False and qty > 0:
             return await _refused(slug, page_path, lang_suffix, db=db, tenant_id=row.tid,
                                   product_id=product_id, reason="price")
 
@@ -375,8 +394,9 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
             from app.activities.general.modules.inventory.storefront import stock as stock_rules
             available, allow_backorder = await stock_rules.stock_state(db, row.tid, uuid.UUID(product_id))
             if stock_rules.exceeds_available(available, requested, allow_backorder):
+                # The add button says "stock" beside it, the cart says "cart_stock" above its lines.
                 return await _refused(slug, page_path, lang_suffix, db=db, tenant_id=row.tid,
-                                      product_id=product_id)
+                                      product_id=product_id, reason="stock" if mode == "add" else "cart_stock")
         if mode == "add":
             if line is not None:
                 line["q"] = min(line["q"] + qty, _MAX_QTY)
@@ -498,10 +518,9 @@ async def cart_set(slug: str, page_path: str, request: Request,
     """Set a cart line's exact quantity; 0 removes the line."""
     return await _mutate(slug, page_path, "set", request, db)
 _CART_COUNT = "x-mizan-cart"  # how many pieces the cart holds after a change
-_CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery", "updates"}
-_NAME_MAX = 128
-_PHONE_MAX = 32
-_TEXT_MAX = 1000
+# `without`: go on without these products, the ones the form said can't be ordered.
+_CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery", "updates", "without"}
+_WITHOUT = re.compile(r"[0-9a-f-]{36}(,[0-9a-f-]{36}){0,49}")
 
 
 @router.post("/cart/{slug}/{page_path}/checkout")
@@ -519,9 +538,10 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     the confirmation address carries its code and its secret token.
     A signed-in visitor's order carries their customer_id (design D7); a guest
     order leaves it NULL, and guest checkout is otherwise untouched.
-    Lines that stopped being exposable drop out silently; a cart whose lines
-    span more than one currency cannot become one COD order, so it just
-    redirects back.
+    A refusal, whatever its reason, goes back to the form with what the visitor
+    typed. A line the shop can't sell now (hidden, its price removed, sold out,
+    more than there is: cart_lines.py) is never dropped in silence: the form says
+    which and why, and `without` orders the rest.
     """
     host = _public_host(request)
     _workspace_gate(host, slug)
@@ -534,18 +554,17 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     length = request.headers.get("content-length")
     if length is not None:
         try:
-            if int(length) > _MAX_BODY_BYTES:
+            if int(length) > _MAX_CHECKOUT_BYTES:
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
     client = client_ip(request)
     visitor_key = f"{client}:{host}:{slug}"
-    if (not await ratelimit.allow(f"cart:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
-                                  _CART_RATE_MAX_REQUESTS, lambda: _cart_rate_ok(visitor_key))
-            or not await ratelimit.allow(f"checkout:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
+    allowed = (await ratelimit.allow(f"cart:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
+                                     _CART_RATE_MAX_REQUESTS, lambda: _cart_rate_ok(visitor_key))
+               and await ratelimit.allow(f"checkout:{visitor_key}", _CART_RATE_WINDOW_SECONDS,
                                          _CHECKOUT_RATE_MAX_REQUESTS,
-                                         lambda: _checkout_rate_ok(visitor_key))):
-        raise TooMany(slug, page_path, until_next(_CART_RATE_WINDOW_SECONDS))
+                                         lambda: _checkout_rate_ok(visitor_key)))
 
     lang = request.query_params.get("lang")
     lang_suffix = ""
@@ -564,7 +583,7 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     received = bytearray()
     async for chunk in request.stream():
         received.extend(chunk)
-        if len(received) > _MAX_BODY_BYTES:
+        if len(received) > _MAX_CHECKOUT_BYTES:
             raise _not_found()
     request._body = bytes(received)
     try:
@@ -585,20 +604,47 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     address = (values.get("address") or "").strip()[:_TEXT_MAX]
     notes = (values.get("notes") or "").strip()[:_TEXT_MAX]
 
-    row = await _activation(db, host, slug, page_path)
-    if row is None or row.tstatus != "active":
-        raise _not_found()
+    without = values.get("without")
+    if without is not None and not _WITHOUT.fullmatch(without):
+        raise HTTPException(400, "Invalid checkout submission")
+
     token = request.cookies.get(_CART_COOKIE)
     if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):
-        return back
-    # What the visitor typed, kept on their own cart when the order is refused so the form comes
-    # back filled (sf7 trial): these six fields only, never the honeypot or anything else posted.
+        token = None
+    # What the visitor typed, kept in their browser when the order is refused so the form comes
+    # back filled (sf7 trial): these fields only, never the honeypot or anything else posted.
     draft = _draft(name, phone, address, notes, values.get("delivery"), values.get("updates"))
+    clean = _workspace_label(host) is not None
+
+    def keep(response, home: bool = False):
+        checkout_cookie.keep(response, request, draft,
+                             checkout_cookie.paths(slug, page_path, clean=clean, lang=lang, home=home))
+        return response
+
+    if not allowed:
+        raise TooMany(slug, page_path, until_next(_CART_RATE_WINDOW_SECONDS), then=keep)
+    row = await _activation(db, host, slug, page_path)
+    if row is None or row.tstatus != "active":
+        if await _shop_of_cart(db, host, slug, page_path, token) is None:
+            raise _not_found()
+        raise ShopClosed(slug, page_path, then=keep)
 
     async def refuse(reason: str) -> RedirectResponse:
         await db.rollback()
-        await _keep_draft(db, row.tid, token, {**draft, "error": reason})
-        return back_to(f"cart_error={reason}")
+        return keep(back_to(f"cart_error={reason}"), clean and await _is_home(db, row.tid, page_path))
+
+    def placed(cart) -> RedirectResponse:
+        done = back_to(_ordered(cart))
+        checkout_cookie.wipe(done, request, slug, page_path, clean=clean)
+        return done
+
+    if token is None:
+        return await refuse("empty")
+
+    if without is not None:
+        await _take_out(db, row.tid, token, without.split(","))
+        if not (name or phone or address or notes):
+            return back  # said before anything was typed: the form as it was, without them
 
     # Name and phone are required (the merchant calls to confirm, matching the COD flow); the
     # phone must fit the model's column whole: a silently truncated phone number is a wrong number.
@@ -627,22 +673,18 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             f"{_CART_WITH_ORDER} AND c.token_hash = :h"
         ), {"tid": row.tid, "h": _token_hash(token)})).first()
         if cart is None:
-            return back
+            return await refuse("empty")
         if cart.status == "converted":
             # One order per cart: a repeated submit lands on the same
             # confirmation, never a second order.
-            return back_to(_ordered(cart)) if cart.order_number else back
-        items = [dict(i) for i in (cart.items if isinstance(cart.items, list) else [])
-                 if isinstance(i, dict) and isinstance(i.get("p"), str) and isinstance(i.get("q"), int)
-                 and 0 < i["q"] <= _MAX_QTY]
-        if not items:
-            return back
+            return placed(cart) if cart.order_number else back
+        if not cart_lines.stored(cart.items):
+            return await refuse("empty")
 
         # Claim the cart before creating anything: the conditional update is
         # what makes a racing double-submit convert exactly one cart.
         claimed = (await db.execute(text(
-            "UPDATE site_carts SET status = 'converted', checkout_draft = NULL, checkout_draft_at = NULL,"
-            " updated_at = now()"
+            "UPDATE site_carts SET status = 'converted', updated_at = now()"
             " WHERE id = :id AND status = 'open'"
         ), {"id": cart.id})).rowcount
         if not claimed:
@@ -650,67 +692,29 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
                 f"{_CART_WITH_ORDER} AND c.id = :id"
             ), {"tid": row.tid, "id": cart.id})).first()
             await db.commit()
-            return back_to(_ordered(other)) if other and other.order_number else back
+            return placed(other) if other and other.order_number else back
 
-        from decimal import Decimal, InvalidOperation
-        from app.activities.general.modules.inventory.storefront import cards as inventory_cards
+        from decimal import Decimal
         # Lines are read (consent, price) in the language the shopper bought in: an
         # Arabic shop's order line used to carry the English name because this reader
         # was pinned to "en". The line then keeps both of the product's names (E1-06).
+        # The stock is checked again here because the cart is only a wish list: it may have
+        # moved since the add (a confirm, a sale at the POS), and an order is the moment the
+        # shop promises the goods. Nothing is committed yet, so the claim above is rolled back
+        # with the refusal and the cart stays open.
         order_lang = lang if isinstance(lang, str) and _SLUG_RE.fullmatch(lang) else "en"
-        ctx = SourceContext(row.tid, order_lang, frozenset(await get_active_modules(db)),
-                            audience="public")
+        read = await cart_lines.read(db, row.tid, order_lang, frozenset(await get_active_modules(db)), cart.items)
+        if any(line["problem"] for line in read):
+            return await refuse("checkout_items")
         lines = []
-        currency = None
-        for i in items[:_MAX_ITEMS]:
-            try:
-                item = await inventory_cards.read_route_item(
-                    db, SourceContext(row.tid, order_lang, ctx.active_modules,
-                                      audience="public", route_item=i["p"]),
-                    i["p"], ("name", "names", "price"))
-            except (SourceUnavailable, ValueError):
-                item = None
-            if item is None or not isinstance(item.get("price"), dict)                     or not isinstance(item.get("name"), str):
-                continue
-            try:
-                unit = Decimal(str(item["price"].get("amount")))
-            except (InvalidOperation, TypeError):
-                continue
-            cur = item["price"].get("currency")
-            if not isinstance(cur, str) or (currency is not None and cur != currency):
-                # Mixed currencies never merge into one COD order total.
-                if currency is not None:
-                    await db.rollback()
-                    return back
-                continue
-            currency = cur
-            try:
-                product_id = uuid.UUID(i["p"])
-            except (ValueError, TypeError):
-                continue
-            # Re-checked here because the cart is only a wish list: stock may
-            # have moved since the add (a confirm, a sale at the POS), and an
-            # order is the moment the shop promises the goods. Nothing is
-            # committed yet, so the claim above is rolled back with the refusal
-            # and the cart stays open for the visitor to fix.
-            from app.activities.general.modules.inventory.storefront import stock as stock_rules
-            available, allow_backorder = await stock_rules.stock_state(db, row.tid, product_id)
-            if stock_rules.exceeds_available(available, i["q"], allow_backorder):
-                # The checkout is what refused here, and the checkout form is the
-                # only block that says so: its own code keeps the notice from
-                # also landing above an add button on the same page.
-                return await refuse("checkout_stock")
+        for line in read:
             # The product's name and its English name, as the order keeps its zone's (E1-06): the
             # confirmation, the shop's screens and the books each show their own language's.
-            names = item.get("names") if isinstance(item.get("names"), dict) else {}
-            own, own_en = names.get("name"), names.get("name_en")
-            lines.append({"product_id": product_id,
-                          "name": (own if isinstance(own, str) and own.strip() else item["name"]).strip()[:255],
+            own, own_en = line["names"].get("name"), line["names"].get("name_en")
+            lines.append({"product_id": uuid.UUID(line["id"]),
+                          "name": (own if isinstance(own, str) and own.strip() else line["name"]).strip()[:255],
                           "name_en": own_en.strip()[:255] if isinstance(own_en, str) and own_en.strip() else None,
-                          "unit": unit, "qty": i["q"]})
-        if not lines or currency is None:
-            await db.rollback()
-            return back
+                          "unit": line["unit"], "qty": line["qty"]})
 
         # Delivery (ADR-020 P2-D4): the zone or pickup the visitor chose, priced here from the
         # owner's zones; a posted fee does not exist. A choice the checkout does not offer (an
@@ -769,6 +773,6 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
         await arrivals.tell(db, row.tid, "order", order)
         await queue.offer(db, "website_order", order)
         await db.commit()
-        return back_to(f"ordered={order_number}&t={access_token}")
+        return placed(SimpleNamespace(order_number=order_number, access_token=access_token))
     finally:
         current_tenant_id.set(None)

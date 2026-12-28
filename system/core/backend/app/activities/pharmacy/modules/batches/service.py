@@ -81,7 +81,7 @@ async def take(db: AsyncSession, movement, lot: dict | None = None) -> list[dict
     if need > 0:
         name = await db.scalar(text("SELECT name FROM products WHERE id = :p"), {"p": movement.product_id})
         if kind in SELLABLE_OUT:
-            raise HTTPException(409, f"لا توجد تشغيلات صالحة (غير منتهية) كافية من «{name}»: الناقص {need.normalize()}")
+            raise HTTPException(409, f"لا توجد تشغيلات صالحة (غير منتهية) كافية من «{name}»: الناقص {need.normalize():f}")
         raise HTTPException(409, f"الكمية أكبر من رصيد التشغيلات المتاح من «{name}»")
     return taken
 

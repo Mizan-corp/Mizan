@@ -112,6 +112,7 @@ describe("publicAddressKey", () => {
     expect(publicAddressKey("  Dell Latitude 5490 ")).toBe("dell-latitude-5490");
     expect(publicAddressKey("ماوس لوجيتك B100 (سلك)")).toBe("ماوس-لوجيتك-b100-سلك");
     expect(publicAddressKey("a -- b__c")).toBe("a-b-c");
+    expect(publicAddressKey("كابل اتعدّش")).toBe("كابل-اتعدش");
     expect(publicAddressKey("---")).toBe("");
     expect(publicAddressKey(null)).toBe("");
     expect(publicAddressKey("x".repeat(130)).length).toBe(120);

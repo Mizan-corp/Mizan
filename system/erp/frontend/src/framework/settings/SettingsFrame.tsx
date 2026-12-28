@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, CircleHelp, Lock } from "lucide-react";
+import { ChevronDown, CircleHelp, Lock, Receipt } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
@@ -7,12 +7,14 @@ import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/kit/alert-dialog";
 import { Button } from "@/components/kit/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/kit/empty";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/kit/sheet";
 import { Skeleton } from "@/components/kit/skeleton";
 import { ErrorBox } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { toValue, useDeclared, useSettings, useSettingsKey, useShown, viewNamed } from "./data";
 import { useLeaving } from "./leaving";
+import { Preview, useBeside } from "./Preview";
 import { GoRow, SettingRow } from "./SettingRow";
 import { SettingsHome } from "./SettingsHome";
 import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue } from "./types";
@@ -161,6 +163,20 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
       </Suspense>
     );
   };
+  // What the page makes, beside it; the section one works in says which.
+  const beside = useBeside();
+  const makes = page.preview ? sections.filter((s) => s.preview) : [];
+  const [making, setMaking] = useState(() => sections.find((s) => s.settings.some((x) => x.name === at) || `${page.id}/${s.id}` === at)?.id ?? "");
+  const [looking, setLooking] = useState(false);
+  const preview = makes.length > 0 && (
+    <Preview page={page} sections={makes} answer={answer} shown={making} onShow={setMaking}
+      values={Object.fromEntries(sections.flatMap((s) => s.settings).filter((s) => s.type !== "link" && s.type !== "fact").map((s) => [s.name, toValue(s, values[s.name])]))} />
+  );
+  const workIn = (e: React.FocusEvent) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-section]")?.dataset.section;
+    const section = makes.find((s) => id === `${page.id}/${s.id}`);
+    if (section) setMaking(section.id);
+  };
   const failed = save.isError && !count ? "" : save.isError && (first ? t("بص على الخانة اللي بالأحمر.") : (save.error as Error).message || t("ماتحفظش. جرّب تاني."));
 
   return (
@@ -173,11 +189,27 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
           <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground lg:mt-1">{tx(page, "intro")}</p>
         </header>
         {page.view && view(page.view)}
-        {sections.map((section) => (
-          <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={at === `${page.id}/${section.id}` || section.settings.some((s) => s.name === at || problems[s.name])}
-            row={(s) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name} />} />
-        ))}
+        {preview && !beside && (
+          <Button variant="outline" className="h-11 w-full bg-card sm:w-auto sm:px-5" onClick={() => setLooking(true)}><Receipt className="size-4.5" aria-hidden />{tx(page.preview!, "open")}</Button>
+        )}
+        <div className={cn(preview && beside && "grid grid-cols-[minmax(0,1fr)_23.5rem] items-start gap-7")}>
+          <div className="space-y-5" onFocus={workIn}>
+            {sections.map((section) => (
+              <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={at === `${page.id}/${section.id}` || section.settings.some((s) => s.name === at || problems[s.name])}
+                row={(s) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name} />} />
+            ))}
+          </div>
+          {preview && beside && <aside aria-label={tx(page.preview!, "title")} className="sticky top-22 max-h-[calc(100dvh-7rem)]">{preview}</aside>}
+        </div>
       </div>
+      {preview && !beside && (
+        <Sheet open={looking} onOpenChange={setLooking}>
+          <SheetContent side="bottom" className="max-h-[92dvh] gap-0 overflow-auto rounded-t-xl pb-[env(safe-area-inset-bottom)]">
+            <SheetHeader className="pb-1"><SheetTitle>{tx(page.preview!, "title")}</SheetTitle></SheetHeader>
+            <div className="px-4 pb-4">{preview}</div>
+          </SheetContent>
+        </Sheet>
+      )}
 
       {(count > 0 || saved) && (
         <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(38_35_33/0.06)] md:-mx-6 md:px-6 lg:-mx-[25px] lg:px-[25px]">
@@ -230,6 +262,11 @@ function Section({ section, answer, view, row, open }: {
   // Settings of other pages that matter here too: each is shown as it is, and changed in its own place.
   const here = `${section.page}/${section.id}`;
   const elsewhere = answer.sections.flatMap((s) => s.settings.filter((x) => x.also_on?.includes(here)).map((x) => ({ setting: x, page: answer.pages.find((p) => p.id === s.page)! })));
+
+  // A line that holds no setting is no panel: it says where something is.
+  if (note && !tx(section, "title") && !view && !section.settings.length && !elsewhere.length) {
+    return <p data-section={here} className={cn(LINE, "text-[13px] leading-relaxed text-muted-foreground transition-colors duration-1000")}>{note}</p>;
+  }
 
   const rows = (note || section.settings.length > 0 || elsewhere.length > 0) && (
     <>
