@@ -17,7 +17,6 @@ pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATA
 
 # Unique indexes on workspace tables that deliberately don't include tenant_id.
 GLOBAL_BY_DESIGN = {
-    "ecom_abandoned_carts",       # cart_token: random; no code left, an upgraded database keeps the table (ADR-023)
     "tenant_billing_invoices",    # invoice_ref: the platform's own numbering (Paymob callbacks)
     "hr_attendance",              # (employee_id, work_date): the employee is the workspace's
     "hr_payroll",                 # (employee_id, month)

@@ -1,6 +1,6 @@
 # ADR-023: the activity prototypes are removed
 
-**Status:** accepted (the owner, 27 Dec 2026) · **Migrations:** v175 (this change); a later one drops the tables
+**Status:** accepted (the owner, 27 Dec 2026) · **Migrations:** v175 (workspaces), v176 (tables)
 
 ## Context
 33 modules were activity prototypes: models, screens and 372 routes that checked no permission, for
@@ -32,11 +32,13 @@ the execution worksheet. Services and website enquiries stay.
   backup, a developer's activity.
 - `general` rather than `retail`: it is true of any business, and it has the same modules they had.
 
-**No table is dropped here.** The 131 tables stay, with their row-level security, so going back is a
-redeploy. New databases don't get them: no migration ever created them, except `hotel_banquet_events`
-and `helpdesk_execution_revisions`. A later migration drops them, and refuses when one holds a row.
+**The tables went later, in a release of their own** (v176, `app/db/drop_prototype_tables.py`): until then
+going back was a redeploy. It drops all 131 or none. In the cloud a single row refuses and stops the
+release; on site it keeps the tables, says why in the update log and lets the update finish, because a
+migration that fails there puts the old version back on every update.
 
 ## Consequences
 - The ERP API goes from 1,011 routes to 639, and its models from 339 tables to 208.
-- Going back is a redeploy, except for the workspaces v175 moved: `audit_log` has what each one was.
+- Before v176 going back is a redeploy, except for the workspaces v175 moved: `audit_log` has what each
+  one was. After it, the tables come back from a backup.
 - A module may be built again under an old name: take its id out of `removed_modules` first.

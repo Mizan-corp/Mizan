@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.core.config import settings
@@ -61,3 +63,17 @@ def update_state(**changes) -> dict:
     state = {**read_state(), **changes}
     _write("state.json", json.dumps(state, ensure_ascii=False, indent=2))
     return state
+
+
+def log_update(message: str) -> None:
+    """A line in the install's update log (<data>/logs/update.log, next to MIZAN_DATA_DIR). The updater
+    keeps a successful migration step's output to itself, so what the owner or support must be able to
+    read later is written there directly. Never fails: a log line must not undo an update."""
+    logging.getLogger("mizan.onprem.update").warning(message)
+    try:
+        folder = data_dir().resolve().parent / "logs"
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / "update.log", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now(UTC).isoformat(timespec='seconds')} {message}\n")
+    except OSError:
+        pass

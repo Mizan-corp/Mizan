@@ -6698,3 +6698,7 @@ MIGRATIONS.append(("v186_notices_to_their_people", """
     )
     DELETE FROM notifications n USING old o WHERE n.id = o.id AND o.permissions IS NOT NULL;
 """))
+
+# The removed prototypes' 131 tables (ADR-023). Refuses in the cloud when one holds a row; on site it
+# keeps them and logs why, so an update never fails on it.
+MIGRATIONS.append(("v176_drop_prototype_tables", "python:app.db.drop_prototype_tables:migrate"))

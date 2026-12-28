@@ -94,14 +94,12 @@ def test_website_orders_keep_exact_money():
 async def test_no_table_in_the_database_keeps_money_in_a_float():
     from sqlalchemy import text
 
-    from app.db.base import AsyncSessionLocal, Base, engine
+    from app.db.base import AsyncSessionLocal, engine
 
     async with AsyncSessionLocal() as s:
         rows = (await s.execute(text(
             "SELECT table_name || '.' || column_name FROM information_schema.columns "
             "WHERE table_schema = 'public' AND data_type IN ('double precision', 'real')"))).scalars().all()
     await engine.dispose()
-    # A table no model declares is what a removed module left until its drop (ADR-023): nothing reads it.
-    new = sorted(c for c in rows if money_named(c.split(".", 1)[1]) and c not in FLOAT_MONEY_TODAY
-                 and c.split(".", 1)[0] in Base.metadata.tables)
+    new = sorted(c for c in rows if money_named(c.split(".", 1)[1]) and c not in FLOAT_MONEY_TODAY)
     assert not new, f"money in a float column (migrate it to numeric): {new}"
