@@ -13,7 +13,6 @@ const VARIABLES = ['--mz-rx', '--mz-ry', '--mz-tx', '--mz-ty'];
 
 export function pointer(win: Win): void {
   const doc = win.document;
-  if (!doc.querySelector('[data-mz-motion*="pointer:"]:not([data-mz-motion~="pointer:none"])')) return;
   if (!win.matchMedia('(hover: hover) and (pointer: fine)').matches || win.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   let last: PointerEvent | null = null;
   let queued = false;

@@ -35,6 +35,8 @@ _SHADOWS = {
     "deep": ("0 1px 1px rgb(0 23 31 / .06),0 10px 30px -12px rgb(0 23 31 / .28)", "0 20px 40px -20px rgb(0 0 0 / .6)"),
 }
 # fast, base and sheet (what opens over the page), as measured on allwirya.live (ADR-021 D9).
+# From one page to the next (sections/_nav.css): `app` moves as an app on a phone does and rises in on a computer.
+_PAGES = {"none": "none", "calm": "fade", "lively": "app"}
 _DURATIONS = {"none": ("0ms", "0ms", "0ms"), "calm": ("180ms", "250ms", "360ms"), "lively": ("180ms", "250ms", "360ms")}
 # The faint pattern on dark bands (the hero, page headers): a chip's outline, tilted and staggered.
 _CHIP = ("M-15-9a6 6 0 0 1 6-6H9a6 6 0 0 1 6 6V9a6 6 0 0 1-6 6H-9a6 6 0 0 1-6-6zM-5-5H5V5H-5zM-7-15v-6M7-15v-6M-7 15v6M7 15v6"
@@ -135,11 +137,13 @@ def stylesheet(theme: dict) -> str:
         "shadow-paper": _SHADOWS[theme["depth"]["shadow"]][0], "shadow-raised": _SHADOWS[theme["depth"]["shadow"]][1],
         "texture": _TEXTURES[theme["depth"]["texture"]], "photo-cover": f"{PHOTO_COVER:.0%}",
         **dict(zip(("dur-fast", "dur-base", "dur-sheet"), _DURATIONS[theme["motion"]["personality"]])),
-        "motion": "0" if theme["motion"]["personality"] == "none" else "1",
+        "motion": "0" if theme["motion"]["personality"] == "none" else "1", "page": _PAGES[theme["motion"]["personality"]],
         "ease": "cubic-bezier(.16,1,.3,1)",
     }
     rules = [":root{" + _roles({**surfaces["default"], **tokens}) + "}"]
     rules += [f".mz-surface-{name}{{{_roles(surfaces[name])};background:var(--mz-bg);color:var(--mz-fg)}}"
               for name in surfaces if name != "default"]
     rules += [f".mz-surface-{name}>.mz-over-photo{{{_roles(over_photo(roles))}}}" for name, roles in surfaces.items() if over_photo(roles)]
+    if theme["motion"]["personality"] != "none":  # between two pages the browser loads whole, as when the language changes
+        rules.append("@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}")
     return "\n".join(rules) + "\n"
