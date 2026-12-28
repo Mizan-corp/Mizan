@@ -9,35 +9,69 @@ import { useAuth } from "@/stores/auth";
 import { checkConnection, isReachable, noteConnection, remembered, useConnection } from "./connection";
 import { forgetAnswers, idb, KV, kvDelete, kvSet, SHIFT_KEY } from "./deviceStore";
 import { useErpText } from "./erpStrings";
-import { listQueue, type QueuedSale, removeSale, sendSales, updateSale } from "./offline";
+import {
+  beingSent, changeSale, getSale, listQueue, type NewSale, putSale, type QueuedSale, type RecordedSale, recordSale, removeSale, seenSale, sendSales, whenReleased,
+} from "./offline";
 import "./saleSyncStrings";
 
 const RETRY_MS = 10_000;
 
-interface SaleSyncState { all: QueuedSale[]; sending: boolean; last: SendResult | null }
-const useStore = create<SaleSyncState>(() => ({ all: [], sending: false, last: null }));
+interface SaleSyncState { all: QueuedSale[]; out: Set<string>; sending: boolean; last: SendResult | null; keeps: boolean }
+const useStore = create<SaleSyncState>(() => ({ all: [], out: new Set(), sending: false, last: null, keeps: true }));
+
+/** Whether this device keeps sales: not with its storage full, or in some private windows. */
+export const useDeviceKeeps = () => useStore((s) => s.keeps);
+export async function checkDeviceKeeps(): Promise<void> {
+  useStore.setState({ keeps: await kvSet("probe", Date.now()).then(() => true, () => false) });
+}
 
 /** What a sent sale changes: the sales, the drawer, and the stock the till keeps. */
 const CHANGED = ["sales", "report", "shift", "shifts", "shift-summary", "shift-txs", "dash", "till-kept", "pos-products"];
 
 const isMine = (s: QueuedSale, userId: string | undefined) => !s.user_id || s.user_id === userId;
 
+const awaited = new Set<string>();
 export async function refreshQueue(): Promise<void> {
-  useStore.setState({ all: await listQueue().catch(() => []) });
+  const [all, out] = await Promise.all([listQueue().catch(() => []), beingSent()]);
+  useStore.setState({ all, out });
+  // Being sent by a page that may close: what became of it then shows at once, not at the next round.
+  for (const { payload: { local_id }, unfinished } of all) {
+    if (!unfinished || !out.has(local_id) || awaited.has(local_id)) continue;
+    awaited.add(local_id);
+    whenReleased(local_id, () => { awaited.delete(local_id); void refreshQueue(); });
+  }
 }
 
 /** The signed-in user's saved sales, and those a colleague made on this device and has to send. */
 export function useSaleQueue() {
-  const { all, sending } = useStore();
+  const { all, out, sending } = useStore();
   const userId = useAuth((s) => s.user?.id);
-  const mine = all.filter((s) => isMine(s, userId));
+  // One the server has recorded is no longer kept for it: only to be told of.
+  const mine = all.filter((s) => isMine(s, userId) && s.status !== "recorded");
   return {
     sending,
     mine,
     waiting: mine.filter((s) => s.status === "waiting"),
     failed: mine.filter((s) => s.status === "failed"),
-    others: all.filter((s) => !isMine(s, userId)),
+    others: all.filter((s) => !isMine(s, userId) && s.status !== "recorded"),
+    /** The cashier hasn't seen what became of them, and no page is there to tell: it was closed. */
+    unfinished: all.filter((s) => isMine(s, userId) && s.unfinished && !out.has(s.payload.local_id)),
   };
+}
+
+/** Records a sale at the till: see `recordSale`. */
+export async function checkout<R extends RecordedSale>(sale: NewSale, online: boolean, post: () => Promise<R>) {
+  return recordSale<R>(sale, online, {
+    put: async (s) => { await putSale(s); useStore.setState({ keeps: true }); },
+    notKept: () => useStore.setState({ keeps: false }),
+    change: changeSale, post,
+  }).finally(refreshQueue);
+}
+
+/** The cashier has been told what became of a sale. */
+export async function told(id: string): Promise<void> {
+  await seenSale(id).catch(() => undefined);
+  await refreshQueue();
 }
 
 // ── A shift opened without a connection ───────────────────────────────────────────────────────
@@ -86,21 +120,21 @@ async function sendShifts(): Promise<void> {
 
 // ── Sending ───────────────────────────────────────────────────────────────────────────────────
 
-/** One sender at a time, across this device's tabs. */
-async function alone<T>(work: () => Promise<T>): Promise<T | null> {
+/** One sender of the queue at a time, across this device's tabs. */
+async function oneSender<T>(work: () => Promise<T>): Promise<T | null> {
   if (useStore.getState().sending) return null;
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   if (!locks) return work();
   return locks.request("mizan-sale-sync", { ifAvailable: true }, (lock) => (lock ? work() : null));
 }
 
-export interface SendResult { sent: number; failed: number; shiftError: string | null }
+export interface SendResult { sent: number; failed: number; finished: number; skipped: number; shiftError: string | null }
 
 export function sendWaiting(): Promise<SendResult | null> {
-  return alone(async () => {
+  return oneSender(async () => {
     const userId = useAuth.getState().user?.id;
     if (!userId || !useAuth.getState().token) return null;
-    const result: SendResult = { sent: 0, failed: 0, shiftError: null };
+    const result: SendResult = { sent: 0, failed: 0, finished: 0, skipped: 0, shiftError: null };
     useStore.setState({ sending: true });
     try {
       try {
@@ -115,15 +149,15 @@ export function sendWaiting(): Promise<SendResult | null> {
         post: (payload) => {
           // Someone else may have signed in on the way: a sale is never sent as another cashier's.
           if (useAuth.getState().user?.id !== userId) throw new ApiError(401, "");
-          return api.post("/sales", payload, { timeoutMs: 20_000 });
+          return api.post<RecordedSale>("/sales", payload, { timeoutMs: 20_000 });
         },
-        currentShift, save: updateSale, remove: removeSale,
+        currentShift, get: getSale, change: changeSale,
       });
-      if (done.stopped && isUnreachable(done.stopped)) noteConnection(false);
-      Object.assign(result, { sent: done.sent, failed: done.failed });
-      return result;
+      const { stopped, ...counts } = done;
+      if (stopped && isUnreachable(stopped)) noteConnection(false);
+      return Object.assign(result, counts);
     } finally {
-      const news = result.sent || result.failed || result.shiftError;
+      const news = result.sent || result.failed || result.finished || result.shiftError;
       useStore.setState({ sending: false, ...(news ? { last: result } : {}) });
       await refreshQueue();
     }
@@ -131,7 +165,7 @@ export function sendWaiting(): Promise<SendResult | null> {
 }
 
 export async function retrySale(sale: QueuedSale): Promise<void> {
-  await updateSale({ ...sale, status: "waiting", error: undefined, needs_shift: false });
+  await changeSale(sale.id, (s) => ({ ...s, status: "waiting", error: undefined, needs_shift: false }));
   await refreshQueue();
 }
 
@@ -154,9 +188,15 @@ export function SaleSync() {
   useEffect(() => {
     const lost = () => noteConnection(false);
     const back = () => void checkConnection();
+    const look = () => void refreshQueue(); // another tab may have changed it
     window.addEventListener("offline", lost);
     window.addEventListener("online", back);
-    return () => { window.removeEventListener("offline", lost); window.removeEventListener("online", back); };
+    window.addEventListener("focus", look);
+    return () => {
+      window.removeEventListener("offline", lost);
+      window.removeEventListener("online", back);
+      window.removeEventListener("focus", look);
+    };
   }, []);
 
   useEffect(() => {
@@ -170,10 +210,8 @@ export function SaleSync() {
   useEffect(() => {
     if (!last) return;
     useStore.setState({ last: null });
-    if (last.sent) {
-      toast("success", tf("أُرسلت الفواتير المحفوظة على هذا الجهاز ({n})", { n: last.sent }));
-      for (const key of CHANGED) void qc.invalidateQueries({ queryKey: [key] });
-    }
+    if (last.sent) toast("success", tf("أُرسلت الفواتير المحفوظة على هذا الجهاز ({n})", { n: last.sent }));
+    if (last.sent || last.finished) for (const key of CHANGED) void qc.invalidateQueries({ queryKey: [key] });
     if (last.failed) toast("error", t("لم يقبل الخادم بعض الفواتير المحفوظة. افتح نقطة البيع لتعرف السبب."));
     if (last.shiftError) toast("error", tf("لم تُفتح الوردية التي بدأتها دون اتصال: {why}", { why: last.shiftError }));
   }, [last]);

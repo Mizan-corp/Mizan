@@ -113,12 +113,15 @@ export function Modal({
   title,
   children,
   wide = false,
+  mustRead = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   wide?: boolean;
+  /** Closed by its own button only: no X, and a click outside leaves it open. */
+  mustRead?: boolean;
 }) {
   const { t } = useTranslation();
   useEffect(() => {
@@ -155,10 +158,13 @@ export function Modal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
-              sound.click();
-              onClose();
+            if (e.target !== e.currentTarget) return;
+            if (mustRead) {
+              e.preventDefault(); // the focus stays on its button, for Enter
+              return;
             }
+            sound.click();
+            onClose();
           }}
         >
           <motion.div
@@ -176,17 +182,19 @@ export function Modal({
             {/* Pinned Sticky Header */}
             <div className="shrink-0 flex items-center justify-between border-b border-border/70 px-5 py-3.5 bg-card">
               <h2 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">{title}</h2>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.click();
-                  onClose();
-                }}
-                aria-label={t("common.closeWindow")}
-                className="tactile-btn flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:scale-95"
-              >
-                <X size={18} />
-              </button>
+              {!mustRead && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.click();
+                    onClose();
+                  }}
+                  aria-label={t("common.closeWindow")}
+                  className="tactile-btn flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:scale-95"
+                >
+                  <X size={18} />
+                </button>
+              )}
             </div>
             {/* Scrollable Modal Content */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">

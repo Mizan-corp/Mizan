@@ -1,5 +1,6 @@
 """The till with the connection cut: the sale is kept on the device, sent once when it is back, and a
-request that arrived but whose answer was lost doesn't sell twice.
+request that arrived but whose answer was lost doesn't sell twice. Nor is a sale lost, or made twice, when
+the page is reloaded while it is being recorded.
 
 (Reopening the app without a connection needs the service worker, which only a production build has:
 these dev servers don't.)"""
@@ -43,7 +44,7 @@ def _sell(page: Page, barcode: str) -> None:
     page.get_by_role("button", name="تأكيد الفاتورة").click()
 
 
-def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
+def _open_till(page: Page, shop: dict) -> None:
     page.goto(workspace_url(shop["slug"], "/login"))
     page.get_by_label("اسم المستخدم").fill(shop["login"])
     page.get_by_label("كلمة المرور", exact=True).fill(shop["password"])
@@ -54,6 +55,10 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
         page.goto(workspace_url(shop["slug"], "/pos"))
     kept.value.finished()
     expect(page.get_by_text("وردية نشطة").first).to_be_visible()
+
+
+def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
+    _open_till(page, shop)
     before = shop["sold"]()
 
     page.context.set_offline(True)
@@ -78,3 +83,40 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
     page.get_by_role("button", name="فاتورة جديدة").click()
     expect(page.get_by_text("محفوظة على الجهاز وستُرسل")).to_be_hidden(timeout=30_000)
     assert shop["sold"]() == before + 2
+
+
+@pytest.mark.parametrize("arrives", [False, True], ids=["dead-line", "answer-lost"])
+def test_a_page_reloaded_while_paying_loses_nothing(page: Page, shop, arrives: bool):
+    """The bug: the sale was kept only once its request had failed. Reloaded before that, it was nowhere,
+    or on the server with the cashier none the wiser."""
+    _open_till(page, shop)
+    before = shop["sold"]()
+    asked: list[bool] = []
+
+    def no_answer(route: Route) -> None:
+        asked.append(route.fetch().ok if arrives else True)
+
+    page.route("**/api/sales", no_answer)
+    _sell(page, shop["barcode"])
+    page.wait_for_function("() => document.querySelector('[role=dialog] button:disabled .animate-spin')")
+    for _ in range(100):
+        if asked:
+            break
+        page.wait_for_timeout(100)
+    assert asked == [True]
+    assert shop["sold"]() == before + arrives
+
+    page.unroute("**/api/sales")
+    page.reload()
+    told = page.get_by_role("dialog", name="البيعة اتسجّلت")
+    expect(told).to_be_visible(timeout=30_000)
+    expect(told).to_contain_text("INV-")
+    told.get_by_role("button", name="فهمت").click()
+    expect(told).to_be_hidden()
+    assert shop["sold"]() == before + 1
+
+    page.reload()
+    expect(page.get_by_label("بحث أو باركود")).to_be_visible()
+    page.wait_for_timeout(1500)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    assert shop["sold"]() == before + 1
