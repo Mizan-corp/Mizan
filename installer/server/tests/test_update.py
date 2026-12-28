@@ -142,6 +142,26 @@ def test_an_unhealthy_new_version_rolls_back(tmp_path, fakes, monkeypatch):
     assert (cfg.install / "VERSION").read_text() == "1.0.0"
 
 
+def test_a_roll_back_that_can_t_restore_still_starts_the_old_version(tmp_path, fakes, monkeypatch):
+    cfg = make_cfg(tmp_path)
+    archive = tmp_path / "p.zip"
+    archive.write_bytes(payload_zip("1.1.0"))
+    staged = update.stage(cfg, archive, {"version": "1.1.0"})
+
+    def unreadable(cfg, source):
+        raise postgres.PostgresError("pg_restore failed")
+
+    monkeypatch.setattr(postgres, "restore", unreadable)
+    import mizan_server.engine as engine
+
+    monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: False)
+    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert (cfg.install / "VERSION").read_text() == "1.0.0"
+    assert fakes["service"][-1] == "start"
+    error = fakes["records"][-1]["error"]
+    assert "didn't answer" in error and str(tmp_path / "b.dump") in error  # both what failed and where the data is
+
+
 def test_a_program_folder_in_use_changes_nothing(tmp_path, fakes, monkeypatch):
     cfg = make_cfg(tmp_path)
     archive = tmp_path / "p.zip"
