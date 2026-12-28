@@ -1,0 +1,14 @@
+{#- What the footer's layouts share. -#}
+{% macro socials(items) -%}
+{%- for x in items or [] %}{% set to = target(x.link.to) if x.link else None %}
+{%- if to %}<a class="mz-tool" href="{{ to[0] }}" rel="noopener" title="{{ ui(x.network) }}">{{ icon(x.network) }}<span class="mz-sr">{{ ui(x.network) }}</span></a>{% endif %}
+{%- endfor %}
+{%- endmacro %}
+
+{% macro last_line(text) -%}
+<p>{% if text is shown %}{{ text | filled }}{% else %}{{ {"ar": "© {year} {shop.name}", "en": "© {year} {shop.name}"} | filled }}{% endif %}</p>
+{%- endmacro %}
+
+{% macro languages() -%}
+{%- for l in other_languages() %}<a class="mz-ft-lang" href="{{ l.href }}" hreflang="{{ l.code }}" lang="{{ l.code }}" dir="{{ l.dir }}">{{ l.name }}</a>{% endfor %}
+{%- endmacro %}

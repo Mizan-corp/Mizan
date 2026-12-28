@@ -18,5 +18,8 @@
 .mz-cats .mz-menu-link:is(:hover,[aria-current=page])::after{scale:1 1}
 .mz-cats .mz-menu-link:is(:hover,[aria-current=page]){color:var(--mz-heading)}
 .mz-s--category-bar[data-mz-motion~="hover:none"] .mz-menu-link::after{transition:none}
+/* on tablets the categories open in a sheet where the site has one */
+.mz-cats-open{display:none}
+@media (max-width:1023.98px){.mz-cats--sheet .mz-cats-open{display:inline-flex}.mz-cats--sheet :is(.mz-cats-row,.mz-cats-all:not(.mz-cats-open)){display:none}}
 @media (max-width:767.98px){.mz-s--category-bar{display:none}}
 @media (max-width:1023.98px){.mz-s--category-bar:has(.mz-cats--desktop){display:none}}

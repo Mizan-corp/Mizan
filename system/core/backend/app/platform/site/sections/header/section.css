@@ -42,6 +42,10 @@
 .mz-hd-start li:first-child .mz-menu-link{padding-inline-start:0}
 .mz-hd-start li:first-child .mz-menu-link::after{inset-inline-start:0}
 @media (min-width:1024px){.mz-hd .mz-brand img{block-size:1.875rem}}
+/* a site with a menu that opens over the page keeps its links there where they don't fit */
+@media (min-width:1280px){.mz-tool--menu{display:none}}
+@media (min-width:1024px){:is(.mz-hd--inline,.mz-hd--centered) .mz-tool--menu{display:none}}
+@media (max-width:1023.98px){.mz-hd--drawer :is(.mz-menu,.mz-hd-start:empty),.mz-hd--drawer .mz-hd-start{display:none}}
 @media (min-width:1536px){.mz-tool--phone{padding-inline:.75rem}.mz-tool-text{display:inline}}
 /* the search field takes a row of its own where the first one has no room for it */
 @media (max-width:1023.98px){

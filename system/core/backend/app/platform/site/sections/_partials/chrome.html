@@ -19,6 +19,11 @@
 {%- endfor %}
 {%- endmacro %}
 
+{#- The button that opens the menu over the page, where the site has one (`nav-drawer`). -#}
+{% macro menu_button() -%}
+{%- if "full-screen-sheet" in P.drawers %}<a class="mz-tool mz-tool--menu" href="#mz-menu" data-mz-open="mz-menu" title="{{ ui("menu") }}">{{ icon("menu") }}<span class="mz-sr">{{ ui("menu") }}</span></a>{% endif %}
+{%- endmacro %}
+
 {% macro search_form(uid, placeholder=None) -%}
 {%- set t = search_target() %}
 {%- if t %}

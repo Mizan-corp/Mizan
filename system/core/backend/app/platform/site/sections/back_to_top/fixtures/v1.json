@@ -1,0 +1,22 @@
+{
+  "id": "s_backtotop01",
+  "type": "back-to-top",
+  "type_version": 1,
+  "variant": "floating",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "label": {
+      "ar": "ارجع لأول الصفحة",
+      "en": "Back to top"
+    }
+  },
+  "settings": {}
+}

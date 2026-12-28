@@ -1,0 +1,8 @@
+{% from "partials/overlay.html" import overlay with context %}
+{% from "partials/link.html" import link_to with context %}
+{% call overlay("mz-categories", ui("categories"), "bottom-sheet", surface=s.settings.surface) %}
+<ul class="mz-nd-cats">
+{%- for e in s.data.get("categories") or menu(c.categories) %}{% if e.href %}<li><a href="{{ e.href }}"{% if is_current(e.href) %} aria-current="page"{% endif %}>{{ e.label if "label" in e else e.name }}</a></li>{% endif %}{% endfor %}
+</ul>
+{%- if c["all"] %}{{ link_to(c["all"], "mz-nd-all") }}{% endif %}
+{% endcall %}

@@ -1,0 +1,30 @@
+{
+  "name": {
+    "ar": "أقسام المتجر من تحت",
+    "en": "Shop categories from the bottom"
+  },
+  "variant": "category-sheet",
+  "content": {
+    "all": {
+      "label": {
+        "ar": "كل المنتجات",
+        "en": "All products"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "primary"
+    }
+  },
+  "data": {
+    "categories": {
+      "source": "inventory.shop_categories",
+      "mode": "query",
+      "limit": 24
+    }
+  },
+  "settings": {
+    "surface": "default"
+  }
+}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { backLinks, boot, events, haptics, load, navIntent, pageState, scrollDirection, wanted } from '../src/core';
+import { backLinks, backToTop, boot, events, haptics, load, navIntent, pageState, scrollDirection, wanted } from '../src/core';
 import type { Runtime } from '../src/runtime';
 
 const BASE = 'https://shop.example/_m/0123456789abcdef/core.js';
@@ -174,6 +174,45 @@ describe('backLinks', () => {
     expect(press('https://www.google.com/')).toEqual([false, 0]);
     expect(press('')).toEqual([false, 0]);
     expect(press(`${location.origin}/shop`, { ctrlKey: true })).toEqual([false, 0]);
+  });
+});
+
+describe('backToTop', () => {
+  const press = (reduced: boolean) => {
+    document.body.innerHTML = '<main id="mz-main" tabindex="-1"></main><a id="top" href="#mz-main" data-mz-top></a>';
+    const listeners = new EventTarget();
+    const frames: FrameRequestCallback[] = [];
+    const places: number[] = [];
+    backToTop({
+      document: { addEventListener: listeners.addEventListener.bind(listeners), getElementById: (id: string) => document.getElementById(id), documentElement: document.documentElement },
+      matchMedia: () => ({ matches: reduced }), getComputedStyle: () => ({ getPropertyValue: () => '1' }),
+      requestAnimationFrame: (f: FrameRequestCallback) => frames.push(f), scrollTo: (_: number, y: number) => places.push(y),
+      scrollY: 2000, performance: { now: () => 0 }, addEventListener: listeners.addEventListener.bind(listeners), removeEventListener: listeners.removeEventListener.bind(listeners),
+    } as never);
+    const event = new MouseEvent('click', { cancelable: true, button: 0 });
+    Object.defineProperty(event, 'target', { value: document.getElementById('top') });
+    listeners.dispatchEvent(event);
+    const at = (ms: number) => { frames.shift()?.(ms); return places[places.length - 1]; };
+    return { at, places, frames, listeners };
+  };
+
+  it('arrives in 1.1 s, slowing down, with the content focused', () => {
+    const { at, frames } = press(false);
+    expect(document.activeElement?.id).toBe('mz-main');
+    const [a, b, c] = [at(0), at(220), at(550)];
+    expect(a).toBe(2000);
+    expect(a - b).toBeGreaterThan(b - c);
+    expect(at(1100)).toBe(0);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('goes at once with reduced motion, and stops for the visitor', () => {
+    expect(press(true).places).toEqual([0]);
+    const { at, listeners, frames } = press(false);
+    at(0);
+    listeners.dispatchEvent(new Event('wheel'));
+    const y = at(400);
+    expect([y, frames.length]).toEqual([2000, 0]);
   });
 });
 

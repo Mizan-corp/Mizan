@@ -313,6 +313,14 @@ describe('toasts', () => {
     expect(document.querySelector('.mz-toast')).toBeNull();
   });
 
+  it('say the site\'s own words for what happened when they are given none', async () => {
+    await start(`${PAGE}<div data-mz-toasts data-text-added="في السلة"></div>`);
+    runtime.emit('toast', { kind: 'added' });
+    runtime.emit('toast', { kind: 'unknown' });
+    expect(shown()).toEqual(['في السلة']);
+    expect(document.querySelectorAll('.mz-toasts')).toHaveLength(1);
+  });
+
   it('are at most three, the oldest leaving first', async () => {
     await start();
     for (const text of ['1', '2', '3', '4']) runtime.emit('toast', { text });

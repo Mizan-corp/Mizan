@@ -1,0 +1,15 @@
+{
+  "name": {
+    "ar": "قائمة شاشة كاملة",
+    "en": "Full-screen menu"
+  },
+  "variant": "full-screen-sheet",
+  "content": {
+    "nav": "main"
+  },
+  "settings": {
+    "show_contact": true,
+    "show_account": true,
+    "surface": "ink"
+  }
+}

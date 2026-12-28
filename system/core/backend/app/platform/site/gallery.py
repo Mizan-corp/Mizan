@@ -59,6 +59,10 @@ ROWS = {"inventory.shop_categories": [
         ("إكسسوارات", "Accessories"), ("شبكات", "Networking")), 1)]}
 
 
+def _rows(source: str, lang: str) -> list[dict]:
+    return [{**row, "name": row["name"][lang]} for row in ROWS.get(source, [])]
+
+
 @dataclass(frozen=True)
 class Entry:
     type: str
@@ -161,8 +165,7 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
 
     page = PageRender(lang=lang, languages=LANGUAGES, path=FRAME_PATH + "?" + _query(theme=theme, only=only),
                       served=None, contacts=CONTACTS, counts={"cart": 2}, data={
-                          e.section["id"]: {slot: [{**row, "name": row["name"][lang]} for row in ROWS.get(b["source"], [])]
-                                            for slot, b in (e.section.get("data") or {}).items()} for e in drawn})
+                          e.section["id"]: {slot: _rows(b["source"], lang) for slot, b in (e.section.get("data") or {}).items()} for e in drawn})
     if only is None:
         first = drawn[0].section["id"] if drawn else None
         entry_caption, before = caption, _overlays(page) + _contrasts(theme)
@@ -178,6 +181,12 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
     group = next((n for n in GROUPS if f"group:{n}" in types[drawn[0].type].allowed_in), None) if only and drawn else None
     if group:
         groups = {group: {"schema": 2, "kind": "group", "template": group, "sections": [drawn[0].section]}}
+        if group == "overlays":  # with the header, whose buttons open them
+            groups["header"] = {"schema": 2, "kind": "group", "template": "header", "sections": [
+                e.section for e in entries(types) if e.section is not None and (e.type, e.variant) in (
+                    ("header", "two-row"), ("category-bar", "pill-row"))]}
+            page.data.update({s["id"]: {"nav": _rows("inventory.shop_categories", lang)}
+                              for s in groups["header"]["sections"]})
         drawn = [e for e in entries(types) if e.section is not None and "page" in types[e.type].allowed_in][:4]
         by_id.update({e.section["id"]: e for e in drawn})
     doc = {"schema": 2, "kind": "page", "sections": [e.section for e in drawn]}

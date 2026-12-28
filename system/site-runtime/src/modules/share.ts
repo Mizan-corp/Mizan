@@ -27,7 +27,7 @@ export function init(runtime: Runtime): void {
       nav.clipboard.writeText(url).then(() => {
         const copied = button.getAttribute('data-mz-copied') ?? '';
         if (!notice) {
-          runtime.emit('toast', { text: copied, kind: 'copied' });
+          runtime.emit('toast', { kind: 'copied', text: copied });
           return;
         }
         notice.textContent = copied;

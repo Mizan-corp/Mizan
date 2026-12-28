@@ -1,9 +1,9 @@
 {#- Mizan's one row: the logo, the menu, the shortcuts and the main button. -#}
-{% from "partials/chrome.html" import search_form, shortcuts, menu_row with context %}
+{% from "partials/chrome.html" import menu_button, menu_row, search_form, shortcuts with context %}
 {% from "partials/link.html" import link_to with context %}
 {% set dark = s.settings.surface in ("ink", "brand") %}
-<div class="mz-wrap mz-hd mz-hd--inline{% if s.settings.sticky %} mz-hd--sticky{% endif %}">
+<div class="mz-wrap mz-hd{% if "full-screen-sheet" in P.drawers %} mz-hd--drawer{% endif %} mz-hd--inline{% if s.settings.sticky %} mz-hd--sticky{% endif %}">
 {{ brand(dark) }}
 {{ menu_row(menu(c.nav), ids.base, ui("main_menu")) }}
-<div class="mz-hd-tools">{{ shortcuts(c.actions, search_link=True) }}{% if c.cta %}{{ link_to(c.cta, "mz-hd-cta") }}{% endif %}</div>
+<div class="mz-hd-tools">{{ shortcuts(c.actions, search_link=True) }}{% if c.cta %}{{ link_to(c.cta, "mz-hd-cta") }}{% endif %}{{ menu_button() }}</div>
 </div>

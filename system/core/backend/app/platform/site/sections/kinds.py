@@ -42,7 +42,7 @@ EMAIL = re.compile(r"^[^@\s<>\"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
 
 # Section tones a theme defines (D8); a section picks a surface, never a colour.
 SURFACES = ("default", "paper", "soft", "ink", "brand")
-LINK_STYLES = ("primary", "secondary", "link")
+LINK_STYLES = ("primary", "secondary", "link", "whatsapp")
 LINK_TARGETS = ("page", "template", "record", "anchor", "whatsapp", "phone", "email", "map", "outside")
 
 # Rich text marks (D2): bold, italic, link and line break everywhere; `long` adds lists,

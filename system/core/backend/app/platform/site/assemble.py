@@ -36,6 +36,7 @@ import logging
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
@@ -52,7 +53,7 @@ from .outside_links import allowed_outside
 from .photos import srcsets
 from .runtime_files import scripts, stylesheet_url
 from .sections.declare import SectionType, Variant
-from .sections.kinds import TEMPLATE_ROUTES, UPLOAD, List, RichText
+from .sections.kinds import TEMPLATE_ROUTES, TOKEN, UPLOAD, List, RichText
 from .sections.registry import SECTIONS_DIR
 from .sections.validate import UpgradeError, live_variant, upgrade_section
 from .shell import PARENTS, TABS, place_of, shell_for
@@ -84,6 +85,16 @@ UI = {
     "share": {"ar": "مشاركة", "en": "Share"},
     "link_copied": {"ar": "تم نسخ الرابط", "en": "Link copied"},
     "tabs": {"ar": "التنقل السريع", "en": "Quick navigation"},
+    "menu": {"ar": "القائمة", "en": "Menu"},
+    "categories_button": {"ar": "الأقسام", "en": "Categories"},
+    "back_to_top": {"ar": "ارجع لأول الصفحة", "en": "Back to top"},
+    "contact": {"ar": "تواصل معنا", "en": "Contact"},
+    "facebook": {"ar": "فيسبوك", "en": "Facebook"},
+    "instagram": {"ar": "إنستجرام", "en": "Instagram"},
+    "toast_added": {"ar": "أُضيف إلى السلة", "en": "Added to the cart"},
+    "toast_saved": {"ar": "أُضيف إلى المفضلة", "en": "Saved"},
+    "toast_removed": {"ar": "تم الحذف", "en": "Removed"},
+    "toast_error": {"ar": "حصلت مشكلة، حاول تاني", "en": "Something went wrong, please try again"},
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")
@@ -130,6 +141,11 @@ def _rich(context, value, anchors=None):
 @pass_context
 def _plain(context, value):
     return _page(context).plain(value)
+
+
+@pass_context
+def _filled(context, value):
+    return _page(context).filled(value)
 
 
 @pass_context
@@ -191,6 +207,7 @@ def environment() -> SandboxedEnvironment:
     env = SandboxedEnvironment(loader=FunctionLoader(_load), autoescape=True, undefined=StrictUndefined,
                                trim_blocks=True, lstrip_blocks=True, auto_reload=False)
     env.filters.update(tx=_tx, rich=_rich, plain=_plain)
+    env.filters["filled"] = _filled
     env.tests["shown"] = _shown
     env.globals.update(resolve=_resolve, ui=_ui, money=_money, media_file=_media_file, focal=_focal,
                        image=_image, stars=_stars, icon=icon, menu=_page_call("menu"), brand=_page_call("brand"),
@@ -247,6 +264,8 @@ class PageRender:
     title: str = ""
     share_url: str = ""  # the page's own absolute address
     shell: dict = field(default_factory=lambda: shell_for("page"))
+    # The menus this site has to open over the page: `full-screen-sheet`, `category-sheet` (nav-drawer).
+    drawers: frozenset[str] = frozenset()
     prefixed: bool = False
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
@@ -284,6 +303,14 @@ class PageRender:
         if other is None:
             return escape(copy)
         return Markup('<span lang="{}" dir="{}">{}</span>').format(other, direction(other), copy)
+
+    def filled(self, value) -> Markup:
+        """A line whose words may hold {year} and {shop.name} (content kind `token_text`)."""
+        found = self.pick(value)
+        if found is None:
+            return Markup("")
+        words = {"year": str(datetime.now(UTC).year), "shop.name": self.plain(self.identity.get("name"))}
+        return self.text({self.lang: TOKEN.sub(lambda m: words.get(m[1], ""), found[0])})
 
     def plain(self, value) -> str:
         found = self.pick(value)
@@ -737,6 +764,8 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     page.share_url = page.address(canonical, page.lang) if canonical else ""
     site_name = page.plain(identity.get("name"))
     h1 = "" if h1_owner is not None else str(Markup('<h1 class="mz-sr">{}</h1>').format(page_title))
+    drawers = [_prepare(x, types, page) for x in (groups.get("overlays") or {}).get("sections") or []]
+    page.drawers = frozenset(s.variant.id for s in drawers if s and s.type.id == "nav-drawer")
     header = _group("header", groups.get("header"), types, page) or _fallback_header(site, page, home)
     # The phone's app bar sits above the page, its other bars after it.
     header += _group("phone", groups.get("phone"), types, page, lambda t: t.id == "phone-app-bar")

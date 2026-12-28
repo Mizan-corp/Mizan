@@ -6,8 +6,9 @@
 import { settled } from './settled';
 
 export interface Toast {
-  text: string;
-  /** What happened (`added`, `error`…), for the look: `data-kind` on the message. */
+  /** The words; without them, the site's own for this kind (`toasts` section: `data-text-<kind>`). */
+  text?: string;
+  /** What happened (`added`, `error`…), also for the look: `data-kind` on the message. */
   kind?: string;
   /** A link beside the text; `open` names an overlay to open instead of following it. */
   action?: { label: string; href: string; open?: string };
@@ -51,14 +52,15 @@ export function toasts(win: Window, top: () => Element | null) {
   }
 
   function show(toast: Toast): void {
-    if (!toast?.text) return;
+    const words = toast?.text || (toast?.kind && host.getAttribute(`data-text-${toast.kind}`));
+    if (!words) return;
     raise();
     const el = doc.createElement('div');
     el.className = 'mz-toast mz-surface-ink';
     if (toast.kind) el.dataset.kind = toast.kind;
     const text = doc.createElement('span');
     text.className = 'mz-toast-text';
-    text.textContent = toast.text;
+    text.textContent = words;
     el.append(text);
     if (toast.action) {
       const link = doc.createElement('a');

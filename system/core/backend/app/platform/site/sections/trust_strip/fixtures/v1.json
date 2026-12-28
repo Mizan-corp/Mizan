@@ -1,0 +1,71 @@
+{
+  "id": "s_truststrip1",
+  "type": "trust-strip",
+  "type_version": 1,
+  "variant": "icon-strip",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "items": [
+      {
+        "id": "i_fact1",
+        "icon": "Truck",
+        "title": {
+          "ar": "توصيل لباب البيت",
+          "en": "Delivery to your door"
+        },
+        "text": {
+          "ar": "أو استلام من المحل",
+          "en": "Or pick up from the shop"
+        }
+      },
+      {
+        "id": "i_fact2",
+        "icon": "ShieldCheck",
+        "title": {
+          "ar": "ضمان مكتوب",
+          "en": "A written warranty"
+        },
+        "text": {
+          "ar": "مدته على كل منتج",
+          "en": "Its length is on each product"
+        }
+      },
+      {
+        "id": "i_fact3",
+        "icon": "Banknote",
+        "title": {
+          "ar": "ادفع عند الاستلام",
+          "en": "Pay on delivery"
+        }
+      },
+      {
+        "id": "i_fact4",
+        "icon": "MessageCircle",
+        "title": {
+          "ar": "اسأل قبل ما تشتري",
+          "en": "Ask before you buy"
+        },
+        "text": {
+          "ar": "على واتساب",
+          "en": "On WhatsApp"
+        },
+        "link": {
+          "to": {
+            "kind": "whatsapp"
+          }
+        }
+      }
+    ]
+  },
+  "settings": {
+    "surface": "paper"
+  }
+}

@@ -45,6 +45,9 @@ html[data-overlay]{overflow:hidden;background-color:var(--mz-edge,color-mix(in s
 .mz-toasts{position:fixed;inset:auto 0 calc(1.25rem + var(--mz-bar-h,0px) + env(safe-area-inset-bottom));z-index:70;display:flex;flex-direction:column;align-items:center;gap:var(--mz-gap-xs);inline-size:auto;block-size:auto;max-inline-size:none;margin:0;padding:0 var(--mz-gap-m);border:0;background:none;color:inherit;overflow:visible;pointer-events:none}
 .mz-toast{display:flex;align-items:center;gap:var(--mz-gap-s);inline-size:min(28rem,100%);min-block-size:3.25rem;padding:.25rem var(--mz-gap-m);border-radius:var(--mz-radius-card);font-weight:600;box-shadow:0 0 0 1px var(--mz-border),var(--mz-shadow-raised);pointer-events:auto;opacity:0;translate:0 14px;transition:opacity calc(var(--mz-motion) * 250ms) ease,translate calc(var(--mz-motion) * 400ms) var(--mz-ease)}
 .mz-toast[data-open]{opacity:1;translate:none}
+/* what went well has a green check, what didn't a red mark */
+.mz-toast:is([data-kind=added],[data-kind=saved],[data-kind=copied],[data-kind=error])::before{content:"";flex:none;inline-size:1.75rem;block-size:1.75rem;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/1rem no-repeat #12805c}
+.mz-toast[data-kind=error]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 5v8M12 18.5v.01'/%3E%3C/svg%3E");background-color:#b42318}
 .mz-toast-text{flex:1;padding-block:.5rem}
 .mz-toast-action{display:inline-flex;align-items:center;min-block-size:44px;padding-inline:var(--mz-gap-xs);text-underline-offset:.2em}
 

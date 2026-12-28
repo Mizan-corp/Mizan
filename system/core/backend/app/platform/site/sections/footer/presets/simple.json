@@ -1,0 +1,99 @@
+{
+  "name": {
+    "ar": "بسيط",
+    "en": "Simple"
+  },
+  "variant": "stacked",
+  "content": {
+    "columns": [
+      {
+        "id": "i_shop",
+        "title": {
+          "ar": "المتجر",
+          "en": "Shop"
+        },
+        "links": [
+          {
+            "id": "i_shop1",
+            "link": {
+              "label": {
+                "ar": "كل المنتجات",
+                "en": "All products"
+              },
+              "to": {
+                "kind": "template",
+                "template": "shop"
+              },
+              "style": "link"
+            }
+          },
+          {
+            "id": "i_shop2",
+            "link": {
+              "label": {
+                "ar": "السلة",
+                "en": "Cart"
+              },
+              "to": {
+                "kind": "template",
+                "template": "cart"
+              },
+              "style": "link"
+            }
+          },
+          {
+            "id": "i_shop3",
+            "link": {
+              "label": {
+                "ar": "المفضلة",
+                "en": "Saved items"
+              },
+              "to": {
+                "kind": "template",
+                "template": "wishlist"
+              },
+              "style": "link"
+            }
+          },
+          {
+            "id": "i_shop4",
+            "link": {
+              "label": {
+                "ar": "المقارنة",
+                "en": "Compare"
+              },
+              "to": {
+                "kind": "template",
+                "template": "compare"
+              },
+              "style": "link"
+            }
+          },
+          {
+            "id": "i_shop5",
+            "link": {
+              "label": {
+                "ar": "حسابي",
+                "en": "My account"
+              },
+              "to": {
+                "kind": "template",
+                "template": "account"
+              },
+              "style": "link"
+            }
+          }
+        ]
+      }
+    ],
+    "bottom_text": {
+      "ar": "© {year} {shop.name}",
+      "en": "© {year} {shop.name}"
+    }
+  },
+  "settings": {
+    "show_logo": true,
+    "show_language": true,
+    "surface": "default"
+  }
+}

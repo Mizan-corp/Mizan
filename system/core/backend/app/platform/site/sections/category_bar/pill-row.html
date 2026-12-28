@@ -7,8 +7,9 @@
 {%- if r.style in ("primary", "secondary") %}{% set ns.buttons = ns.buttons + [(r, x.icon)] %}{% else %}{% set ns.links = ns.links + [(r, x.icon)] %}{% endif %}
 {%- endif %}{% endfor %}
 {%- if all or entries or ns.links or ns.buttons %}
-<nav class="mz-wrap mz-cats{% if s.settings.show_from == "desktop" %} mz-cats--desktop{% endif %}" aria-label="{{ ui("categories") }}">
+<nav class="mz-wrap mz-cats{% if "category-sheet" in P.drawers %} mz-cats--sheet{% endif %}{% if s.settings.show_from == "desktop" %} mz-cats--desktop{% endif %}" aria-label="{{ ui("categories") }}">
 {%- if all %}<a class="mz-cats-all" href="{{ all.href }}"{% if is_current(all.href) %} aria-current="page"{% endif %}>{{ icon("grid") }}{{ all.label }}</a>{% endif %}
+{%- if entries and "category-sheet" in P.drawers %}<a class="mz-cats-all mz-cats-open" href="#mz-categories" data-mz-open="mz-categories">{{ icon("grid") }}{{ ui("categories_button") }}</a>{% endif %}
 {%- if entries %}
 <ul class="mz-cats-row">
 {%- for e in entries %}{% if e.href %}<li><a class="mz-menu-link" href="{{ e.href }}"{% if is_current(e.href) %} aria-current="page"{% endif %}>{{ e.label if "label" in e else e.name }}</a></li>{% endif %}{% endfor %}

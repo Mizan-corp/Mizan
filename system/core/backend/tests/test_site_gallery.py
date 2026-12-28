@@ -71,7 +71,7 @@ class FrameTests(unittest.TestCase):
         for lang in ('ar', 'en'):
             html = gallery.frame(types(), lang=lang)
             self.assertRegex(html, r'<html [^>]*data-mz-runtime="[^"]*overlay')
-            dialogs = re.findall(r'<dialog ([^>]*)>', html)
+            dialogs = [d for d in re.findall(r'<dialog ([^>]*)>', html) if 'id="ov-' in d]
             self.assertEqual([re.search(r'data-mz-overlay="([^"]+)"', d).group(1) for d in dialogs],
                              ['side-drawer', 'bottom-sheet', 'full-screen', 'menu-stagger', 'lightbox'])
             for attrs in dialogs:
@@ -80,7 +80,7 @@ class FrameTests(unittest.TestCase):
                 self.assertIn(f'aria-labelledby="{id_}-title"', attrs)
                 self.assertIn(f'<h2 class="mz-ov-title" id="{id_}-title">', html)
                 self.assertIn(f'href="#{id_}" data-mz-open="{id_}"', html)
-            self.assertEqual(html.count('data-mz-close aria-label="' + {'ar': 'إغلاق', 'en': 'Close'}[lang] + '"'), len(dialogs))
+            self.assertEqual(html.count('data-mz-close aria-label="' + {'ar': 'إغلاق', 'en': 'Close'}[lang] + '"'), html.count('<dialog '))
             self.assertIn('id="ov-dropdown" data-mz-overlay="dropdown" hidden', html)
 
     def test_one_entry_alone(self):
