@@ -26,8 +26,8 @@
     "shipping": {
       "title": {"ar": "الشحن والتوصيل", "en": "Shipping and delivery"},
       "body": {
-        "ar": "نتواصل معك لتأكيد الطلب وموعد التوصيل ورسومه قبل الشحن. الاستلام من المحل متاح، والدفع عند الاستلام.",
-        "en": "We contact you to confirm the order, the delivery time and its fee before shipping. You can also pick up from the shop, and you pay on delivery."
+        "ar": "نتواصل معك لتأكيد الطلب وموعد التوصيل ورسومه قبل الشحن. الدفع عند الاستلام.",
+        "en": "We contact you to confirm the order, the delivery time and its fee before shipping. You pay on delivery."
       }
     },
     "warranty": {
