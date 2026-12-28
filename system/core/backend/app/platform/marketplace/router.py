@@ -20,6 +20,8 @@ from app.catalog import canonical_module
 from app.framework.loader import registry
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
+from app.platform.audit.service import changed, log as audit_log
+from app.platform.auth.models.user import User
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/modules", tags=["modules"])
@@ -127,14 +129,21 @@ async def save_module_settings_endpoint(
     module_id: str,
     data: UpdateModuleSettingsRequest,
     db: AsyncSession = Depends(get_db),
-    _=Depends(require_perm("settings")),
+    user: User = Depends(require_perm("settings")),
 ):
     """Change the settings sent (the others keep their values; null resets one to its default).
     Each key and value is checked against the module's settings_schema: 422 otherwise."""
     from app.framework.loader import SettingsError
 
     try:
-        updated = await registry.save_settings(db, module_id, data.settings)
+        before = (await registry.get_settings(db, module_id))["values"]
+        await registry.write_settings(db, module_id, data.settings)
+        await db.flush()
+        updated = await registry.get_settings(db, module_id)
+        if changes := changed(before, {k: updated["values"].get(k) for k in data.settings}):
+            await audit_log(db, "settings", "change", user.id, user.full_name,
+                            changes={f"{module_id}.{k}": v for k, v in changes.items()})
+        await db.commit()
         return {
             "detail": "تم حفظ إعدادات الوحدة بنجاح",
             "settings": updated,
@@ -158,7 +167,7 @@ async def toggle_module(
     module_id: str,
     data: ToggleModuleRequest,
     db: AsyncSession = Depends(get_db),
-    _=Depends(require_perm("settings")),
+    user: User = Depends(require_perm("settings")),
 ):
     """Add a module (with its dependencies) if the workspace's activity allows it. Removing one
     goes through the uninstall flow: a preview, then a yes (ADR-006 D2)."""
@@ -181,6 +190,8 @@ async def toggle_module(
         if not ok:
             raise HTTPException(status_code=403, detail=f"{_catalog().get(mid).name if mid in _catalog() else mid}: {reason}")
     restored = [mid for mid in added if await restore_on_install(db, mid)]
+    if new := [mid for mid in added if mid not in active]:
+        await audit_log(db, "module", "install", user.id, user.full_name, None, {"added": new}, f"إضافة وحدة {module_id}")
     await set_active_modules(db, list(dict.fromkeys(active + added)))
     return {
         "detail": "تم تثبيت الوحدة" + (" واستعادة بياناتها المحفوظة" if restored else ""),
@@ -210,7 +221,6 @@ async def uninstall_module(module_id: str, data: UninstallRequest, db: AsyncSess
     """Turn a module off, with those that need it. Where some of the data can be deleted, the owner typed the word for it
     and chose: kept 30 days, or deleted now (ADR-006 D2)."""
     from app.framework.composition import going_with, keeps_data, uninstall
-    from app.platform.audit.service import log as audit_log
     from app.platform.tenancy.models import Tenant
 
     module_id = canonical_module(module_id)

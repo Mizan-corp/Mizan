@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.platform.audit.service import log as audit_log
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.services.branches import assign_only_branch
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -39,7 +39,7 @@ async def create(db: AsyncSession, *, code: str, name: str, warehouse_type: str,
     await db.flush()
     await assign_only_branch(db)  # a shop's first branch: whoever was added before it works there
     await audit_log(db, "warehouse", "create", user.id, user.full_name, w.id,
-                    {"code": code, "name": name, "warehouse_type": warehouse_type}, f"إضافة المخزن {name}")
+                    {"code": code, "name": name, "warehouse_type": warehouse_type}, f"إضافة المخزن {name}", branch_id=w.id)
     return w
 
 
@@ -69,7 +69,8 @@ async def deactivate(db: AsyncSession, warehouse_id: uuid.UUID, user) -> None:
             f"و{counts['shifts']} شيفت. يرجى حذف البيانات المرتبطة أولاً."
         )
     w.is_active = False
-    await audit_log(db, "warehouse", "deactivate", user.id, user.full_name, warehouse_id, {"name": w.name}, f"تعطيل المخزن {w.name}")
+    await audit_log(db, "warehouse", "deactivate", user.id, user.full_name, warehouse_id, {"name": w.name}, f"تعطيل المخزن {w.name}",
+                    branch_id=warehouse_id)
 
 
 async def ensure_can_deactivate(db: AsyncSession, w: Warehouse) -> None:
@@ -103,10 +104,11 @@ async def update(db: AsyncSession, warehouse_id: uuid.UUID, data, user) -> Wareh
         from app.platform.billing.services.plan_gating import check_branch_creation_limit
 
         await check_branch_creation_limit(db, w.tenant_id)
+    what = changed({k: getattr(w, k) for k in changes}, changes)
     for k, v in changes.items():
         setattr(w, k, v)
-    await audit_log(db, "warehouse", "update", user.id, user.full_name, w.id,
-                    {k: str(v) for k, v in changes.items()}, f"تعديل المخزن {w.name}")
+    if what:
+        await audit_log(db, "warehouse", "update", user.id, user.full_name, w.id, what, f"تعديل المخزن {w.name}", branch_id=w.id)
     return w
 
 
@@ -163,5 +165,5 @@ async def reset_stock(db: AsyncSession, warehouse_id: uuid.UUID, user) -> int:
               AND NOT EXISTS (SELECT 1 FROM warehouse_product_status s WHERE s.product_id = products.id AND s.status = 'tracked')
         """), {"ids": products})
     await audit_log(db, "warehouse", "reset_stock", user.id, user.full_name, warehouse_id,
-                    {"movements_deleted": count}, f"تصفير مخزون المخزن ({count} حركة)")
+                    {"movements_deleted": count}, f"تصفير مخزون المخزن ({count} حركة)", branch_id=warehouse_id)
     return count

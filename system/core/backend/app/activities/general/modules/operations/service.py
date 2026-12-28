@@ -90,7 +90,8 @@ async def dispatch(db: AsyncSession, data: DispatchRequest, user) -> dict:
                    user.id, ref_id)
     await db.flush()
     await audit_log(db, "dispatch", "create", user.id, user.full_name, ref_id,
-                    {"from": from_wh.name, "to": to_wh.name, "items_count": len(data.items)}, f"إذن صرف {doc_number}")
+                    {"from": from_wh.name, "to": to_wh.name, "items_count": len(data.items)}, f"إذن صرف {doc_number}",
+                    branch_id=from_wh.id)
     return {"id": str(doc.id), "doc_number": doc_number, "doc_type": "dispatch_order", "items_count": len(data.items)}
 
 
@@ -108,7 +109,8 @@ async def request_stock(db: AsyncSession, data: StockRequestRequest, user) -> di
                    user.id, uuid.uuid4())
     await db.flush()
     await audit_log(db, "stock_request", "create", user.id, user.full_name, doc.ref_id,
-                    {"from": from_wh.name, "to": to_wh.name, "items_count": len(data.items)}, f"طلب نواقص {doc_number}")
+                    {"from": from_wh.name, "to": to_wh.name, "items_count": len(data.items)}, f"طلب نواقص {doc_number}",
+                    branch_id=to_wh.id)
     return {"id": str(doc.id), "doc_number": doc_number, "doc_type": "stock_request", "items_count": len(data.items)}
 
 
@@ -159,7 +161,7 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
     doc.metadata_ = meta
     await audit_log(db, "dispatch", "cancel", user.id, user.full_name, doc.ref_id,
                     {"doc_number": doc.doc_number, "reason": reason or "", "items_count": len(ins)},
-                    f"إلغاء إذن الصرف {doc.doc_number}")
+                    f"إلغاء إذن الصرف {doc.doc_number}", branch_id=source)
     return {"id": str(doc.id), "doc_number": doc.doc_number, "status": "cancelled"}
 
 
@@ -196,13 +198,14 @@ async def approve_request(db: AsyncSession, doc_id: uuid.UUID, user, note: str |
     doc = await _request(db, doc_id)
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("pending",), "اعتماد")
-    source, _ = _warehouse_ids(meta)
+    source, destination = _warehouse_ids(meta)
     await verify_warehouse_access(db, user, source)
     meta.update(status="approved", approved_by=user.full_name, approved_by_id=str(user.id),
                 approved_at=datetime.now(UTC).isoformat(), approve_note=note or "")
     doc.metadata_ = meta
     await audit_log(db, "stock_request", "approve", user.id, user.full_name, doc.ref_id,
-                    {"doc_number": doc.doc_number, "note": note or ""}, f"اعتماد طلب المخزون {doc.doc_number}")
+                    {"doc_number": doc.doc_number, "note": note or ""}, f"اعتماد طلب المخزون {doc.doc_number}",
+                    branch_id=destination)
     return doc_out(doc)
 
 
@@ -225,7 +228,8 @@ async def cancel_request(db: AsyncSession, doc_id: uuid.UUID, user, reason: str 
                 cancel_reason=reason or "")
     doc.metadata_ = meta
     await audit_log(db, "stock_request", "cancel", user.id, user.full_name, doc.ref_id,
-                    {"doc_number": doc.doc_number, "reason": reason or ""}, f"إلغاء طلب المخزون {doc.doc_number}")
+                    {"doc_number": doc.doc_number, "reason": reason or ""}, f"إلغاء طلب المخزون {doc.doc_number}",
+                    branch_id=meta.get("to_id") or None)
     return doc_out(doc)
 
 
@@ -265,7 +269,7 @@ async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list 
     doc.metadata_ = meta
     await audit_log(db, "stock_request", "fulfil", user.id, user.full_name, doc.ref_id,
                     {"doc_number": doc.doc_number, "dispatch": sent["doc_number"], "items_count": len(lines)},
-                    f"صرف طلب المخزون {doc.doc_number} بإذن الصرف {sent['doc_number']}")
+                    f"صرف طلب المخزون {doc.doc_number} بإذن الصرف {sent['doc_number']}", branch_id=destination)
     return {**doc_out(doc), "dispatch": sent}
 
 

@@ -103,13 +103,13 @@ async def test_approved_expense_is_cancelled_not_deleted(ws):
         assert await _safe_balance(db, ws["safe_id"]) == Decimal("800")
 
         with pytest.raises(HTTPException) as e:
-            await routes.delete_expense(eid, db=db, _=user)
+            await routes.delete_expense(eid, db=db, user=user)
         assert e.value.status_code == 409
         with pytest.raises(HTTPException) as e:
-            await routes.update_expense(eid, ExpenseUpdate(amount=Decimal("50")), db=db, _=user)
+            await routes.update_expense(eid, ExpenseUpdate(amount=Decimal("50")), db=db, user=user)
         assert e.value.status_code == 409
         await db.rollback()
-        updated = await routes.update_expense(eid, ExpenseUpdate(notes="فاتورة أكتوبر"), db=db, _=user)
+        updated = await routes.update_expense(eid, ExpenseUpdate(notes="فاتورة أكتوبر"), db=db, user=user)
         assert updated["notes"] == "فاتورة أكتوبر"
 
         cancelled = await routes.cancel_expense(eid, ExpenseCancel(reason="خطأ"), db=db, current_user=user)
@@ -121,7 +121,7 @@ async def test_approved_expense_is_cancelled_not_deleted(ws):
         await db.rollback()
 
         # a draft can still be deleted
-        await routes.delete_expense(draft, db=db, _=user)
+        await routes.delete_expense(draft, db=db, user=user)
         assert (await db.execute(text("SELECT count(*) FROM expenses WHERE id=:id"), {"id": draft})).scalar() == 0
 
 
@@ -197,16 +197,16 @@ async def test_customer_with_transactions_is_deactivated_not_deleted(ws):
         assert account["total_adjustments"] == 200.0 and account["balance_due"] == 200.0
 
         with pytest.raises(HTTPException) as e:
-            await parties.delete_customer(used_id, db=db, _=user)
+            await parties.delete_customer(used_id, db=db, user=user)
         assert e.value.status_code == 409
         await db.rollback()
-        await parties.deactivate_customer(used_id, db=db, _=user)
+        await parties.deactivate_customer(used_id, db=db, user=user)
         names = {c["name"] for c in await parties.list_customers(db=db, user=user, limit=100, offset=0)}
         assert "عميل قديم" not in names and "عميل جديد" in names
         names = {c["name"] for c in await parties.list_customers(include_inactive=True, db=db, user=user, limit=100, offset=0)}
         assert "عميل قديم" in names
 
-        await parties.delete_customer(fresh_id, db=db, _=user)  # no transactions: deleted
+        await parties.delete_customer(fresh_id, db=db, user=user)  # no transactions: deleted
 
 
 async def _product_and_warehouse(db):
@@ -264,7 +264,7 @@ async def test_purchase_receipt_and_supplier_payment_leave_the_safe(ws):
         assert ledger["items"][0]["balance"] == Decimal("200")  # what we owe after the newest line
 
         with pytest.raises(HTTPException) as e:
-            await suppliers.delete_supplier(sid, db=db, _=user)
+            await suppliers.delete_supplier(sid, db=db, user=user)
         assert e.value.status_code == 409
 
 

@@ -14,7 +14,6 @@ from app.activities.general.modules.inventory.services import counting
 from app.activities.general.modules.inventory.services import stock as stock_service
 from app.activities.general.modules.inventory.services import warehouses as warehouses_service
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS
-from app.platform.audit.service import log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/stock", tags=["stock"])
@@ -189,9 +188,7 @@ async def add_movement(data: StockMovementCreate, db: AsyncSession = Depends(get
     """A stock adjustment, damage or (with `inventory:opening`) opening stock, entered by hand."""
     await _check_hand_movement(db, current_user, data)
     mv = await stock_service.record_movement(db, data, current_user.id)
-    await audit_log(db, "stock", "adjustment", current_user.id, current_user.full_name, mv.id,
-                    {"product_id": str(data.product_id), "warehouse_id": str(data.warehouse_id),
-                     "qty": str(data.qty), "type": str(data.movement_type)}, "حركة مخزون يدوية")
+    await stock_service.record_adjustment(db, current_user, mv, "حركة مخزون يدوية")
     await db.commit()
     await db.refresh(mv)
     return mv
@@ -262,9 +259,7 @@ async def bulk_adjustment(data: list[StockMovementCreate], db: AsyncSession = De
         await _check_hand_movement(db, current_user, item)
     for item in data:
         mv = await stock_service.record_movement(db, item, current_user.id)
-        await audit_log(db, "stock", "adjustment", current_user.id, current_user.full_name, mv.id,
-                        {"product_id": str(item.product_id), "warehouse_id": str(item.warehouse_id),
-                         "qty": str(item.qty), "type": str(item.movement_type)}, "تسوية مخزون")
+        await stock_service.record_adjustment(db, current_user, mv, "تسوية مخزون")
     await db.commit()
     return {"detail": f"تم تسجيل {len(data)} حركة"}
 

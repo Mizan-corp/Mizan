@@ -144,10 +144,11 @@ class PriceChanged(BusinessError):
                    "permission, then press “Send again”.")
 
 
-async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, actor) -> None:
+async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, actor) -> list[dict]:
     """Every line is a product of this workspace sold at its price, and discounts are allowed
     (SAL-1). `items` have product_id, unit_price and discount. A till that lost its connection sold at
-    the price of its last sync, which its signed offer proves."""
+    the price of its last sync, which its signed offer proves. The lines sold at another price, as the
+    audit trail keeps them."""
     from app.activities.general.modules.pos.offline import given_price, offered_price
 
     ids = list({i.product_id for i in items})
@@ -156,6 +157,7 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
     ), {"ids": ids})).all()}
     override = None
     unpriced, zero = [], []
+    other: list[dict] = []
     for item in items:
         product = rows.get(item.product_id)
         if product is None:
@@ -178,6 +180,7 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
                     "«البيع بسعر غير سعر الصنف» في إعدادات الكاشير، وصلاحيته")
             if _charged_nothing(price):
                 (unpriced if listed <= 0 else zero).append(product.name)
+            other.append({"product": product.name, "from": f"{listed.normalize():f}", "to": f"{price.normalize():f}"})
         elif _charged_nothing(price) and listed <= 0:
             unpriced.append(product.name)
     _refuse_unpriced(list(dict.fromkeys(unpriced)), actor)
@@ -186,6 +189,7 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
 
     await discounts.check(db, [(rows[i.product_id].name, Decimal(str(i.qty)) * Decimal(str(i.unit_price)), Decimal(str(i.discount or 0)))
                                for i in items], Decimal(str(invoice_discount or 0)), actor)
+    return other
 
 
 def totals(items, invoice_discount) -> tuple[Decimal, Decimal, Decimal]:

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.fields import masker
+from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.activities.general.modules.inventory.schemas.product import (
@@ -51,8 +52,8 @@ async def update_category(cat_id: uuid.UUID, data: CategoryCreate, db: AsyncSess
 
 
 @router.delete("/categories/{cat_id}", status_code=204)
-async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    await product_service.delete_category(db, cat_id)
+async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    await product_service.delete_category(db, cat_id, user.id)
 
 
 @router.post("/categories/{cat_id}/image", response_model=CategoryOut)
@@ -73,13 +74,13 @@ async def list_subcategories(category_id: uuid.UUID | None = None, db: AsyncSess
 
 
 @router.post("/subcategories", response_model=SubcategoryOut)
-async def create_subcategory(data: SubcategoryCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    return await product_service.create_subcategory(db, data)
+async def create_subcategory(data: SubcategoryCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    return await product_service.create_subcategory(db, data, user.id)
 
 
 @router.put("/subcategories/{sub_id}", response_model=SubcategoryOut)
-async def update_subcategory(sub_id: uuid.UUID, data: SubcategoryCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    return await product_service.update_subcategory(db, sub_id, data)
+async def update_subcategory(sub_id: uuid.UUID, data: SubcategoryCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    return await product_service.update_subcategory(db, sub_id, data, user.id)
 
 
 # ── Products ─────────────────────────────────────────────────────────────────
@@ -161,8 +162,8 @@ async def product_movements(product_id: uuid.UUID, from_date: date | None = None
 
 
 @router.delete("/subcategories/{sub_id}", status_code=204)
-async def delete_subcategory(sub_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    await product_service.delete_subcategory(db, sub_id)
+async def delete_subcategory(sub_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    await product_service.delete_subcategory(db, sub_id, user.id)
 
 
 @router.post("/products/{product_id}/move")
@@ -189,9 +190,9 @@ async def _picture(db: AsyncSession, file: UploadFile) -> bytes:
 
 
 @router.post("/products/{product_id}/image")
-async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
     contents = await _picture(db, file)
-    image_url = await product_service.upload_product_image(db, product_id, contents, file.filename or "img.png", file.content_type)
+    image_url = await product_service.upload_product_image(db, product_id, contents, file.filename or "img.png", file.content_type, user)
     return {"image_url": image_url}
 
 
@@ -238,5 +239,8 @@ async def bulk_set_reorder_level(
 ):
     """Up to 500 products at once; ids that aren't the workspace's are not counted."""
     updated = await product_service.set_reorder_level(db, data.product_ids, data.reorder_level, current_user.tenant_id)
+    if updated:
+        await audit_log(db, "product", "reorder_level", current_user.id, current_user.full_name, None,
+                        {"products": updated, "reorder_level": data.reorder_level})
     await db.commit()
     return {"ok": True, "updated_count": updated, "reorder_level": data.reorder_level}
