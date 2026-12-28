@@ -1,6 +1,7 @@
 // Point of Sale (POS): this module's API calls, used by its screens and widgets.
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { REMEMBERED, remembered } from "@app/lib/connection";
 import { type PosSettings, posSettings } from "./lib";
 
 export interface CurrentShift { id: string; started_at: string }
@@ -30,9 +31,10 @@ export function useRecentSales(limit = 7) {
 export function usePosSettings(): PosSettings & { loaded: boolean } {
   const q = useQuery({
     queryKey: ["module-settings", "pos"],
-    queryFn: () => api.get<{ values: Record<string, unknown> }>("/modules/pos/settings"),
+    queryFn: () => remembered<{ values: Record<string, unknown> }>("/modules/pos/settings"),
     staleTime: 60_000,
     retry: false,
+    ...REMEMBERED,
   });
   return { ...posSettings(q.data?.values), loaded: q.isSuccess };
 }

@@ -103,7 +103,10 @@ async def fill_listed_prices(db: AsyncSession, items, sale_mode) -> None:
 
 async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, actor) -> None:
     """Every line is a product of this workspace sold at its price, and discounts are allowed
-    (SAL-1). `items` have product_id, unit_price and discount."""
+    (SAL-1). `items` have product_id, unit_price and discount. A till that lost its connection sold at
+    the price of its last sync, which its signed offer proves."""
+    from app.activities.general.modules.pos.offline import offered_price
+
     ids = list({i.product_id for i in items})
     rows = {r.id: r for r in (await db.execute(text(
         "SELECT id, name, retail_price, wholesale_price FROM products WHERE id = ANY(:ids)"
@@ -115,7 +118,7 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
             raise NotFoundError("الصنف غير موجود")
         listed = _listed_price(product, sale_mode)
         price = Decimal(str(item.unit_price))
-        if price != listed:
+        if price != listed and price != offered_price(item, str(getattr(sale_mode, "value", sale_mode)) == "wholesale"):
             if override is None:
                 override = (await setting_on(db, "pos", "allow_price_override", False)
                             and can(actor, "sales:override_price"))

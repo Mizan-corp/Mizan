@@ -23,4 +23,48 @@ addErpStrings({
     "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Warehouses and branches”; every user works there at once.",
   "المخازن والفروع": "Warehouses and branches",
   "إعادة المحاولة": "Try again",
+  // No connection
+  "، ": ", ",
+  "لا يوجد اتصال، والبيع مستمر.": "No connection, and you can go on selling.",
+  "الفواتير تُحفظ على هذا الجهاز وتُرسل وحدها عند عودة الاتصال.": "Invoices are saved on this device and sent by themselves when the connection is back.",
+  "الأسعار والمخزون كما كانت الساعة {time}.": "Prices and stock are as of {time}.",
+  "محفوظة على الجهاز وستُرسل: {n}": "Saved, will be sent: {n}",
+  "لم تُقبل وتحتاج مراجعة: {n}": "Refused, need a look: {n}",
+  "تُرسل عندما يدخل {name} بحسابه على هذا الجهاز": "Sent when {name} signs in on this device",
+  "لم يقبلها الخادم": "The server refused it",
+  "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها": "Waiting for an open shift: open one and it is sent into it",
+  "محفوظة على الجهاز، وتُرسل عند عودة الاتصال": "Saved on this device, sent when the connection is back",
+  "السبب: {why}": "Reason: {why}",
+  "إعادة الإرسال": "Send again",
+  "حذفها من الجهاز": "Delete from this device",
+  "فواتير محفوظة على هذا الجهاز": "Invoices saved on this device",
+  "كل الفواتير أُرسلت، ولا شيء محفوظ على الجهاز.": "Every invoice was sent; nothing is saved on this device.",
+  "عالج السبب (مع المدير إن لزم) ثم أعد الإرسال. الفاتورة المحذوفة لا تُسجَّل في المبيعات ولا تُخصم من المخزون.":
+    "Fix the reason (with your manager if needed), then send again. A deleted invoice is never recorded in sales or taken off the stock.",
+  "إرسال الآن": "Send now",
+  "تُرسل عند عودة الاتصال": "Sent when the connection is back",
+  "حذف فاتورة لم تُسجَّل": "Delete an invoice that wasn’t recorded",
+  "لن تظهر هذه البيعة في المبيعات أو الدرج أو المخزون. احذفها فقط إذا ألغيت البيع أو سجّلته من جديد.":
+    "This sale won’t show in sales, the drawer or stock. Delete it only if you undid the sale or recorded it again.",
+  "لا يوجد اتصال، ولم تُحفظ أصناف هذا الفرع على الجهاز بعد. تُحفظ أول مرة تفتح فيها نقطة البيع وأنت متصل.":
+    "No connection, and this branch’s products aren’t on this device yet. They are saved the first time you open the point of sale online.",
+  "المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)": "Not enough stock of {name} ({available} left as of the last sync)",
+  "تجاوز حد الائتمان للعميل حسب آخر مزامنة (الحد: {limit})": "Over the customer’s credit limit as of the last sync (limit: {limit})",
+  "بيع دون اتصال {at}": "Sold offline {at}",
+  "تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق.":
+    "The invoice couldn’t be saved on this device. Wait for the connection before handing over the goods, or write the sale down.",
+  "حُفظت الفاتورة على هذا الجهاز": "The invoice is saved on this device",
+  "ستُرسل وحدها عند عودة الاتصال، وتأخذ رقمها وقتها. لا تسجّلها مرة أخرى.": "It is sent by itself when the connection is back, and gets its number then. Don’t record it again.",
+  "الإجمالي": "Total",
+  "الباقي للعميل": "Change",
+  "فاتورة جديدة": "New sale",
+  "انتهت الجلسة. الفاتورة محفوظة على الجهاز، وتُرسل بعد دخولك من جديد.": "Your session ended. The invoice is saved on this device and is sent after you sign in again.",
+  "فُتحت الوردية على هذا الجهاز، وتُسجَّل عند عودة الاتصال": "The shift is open on this device and is recorded when the connection is back",
+  "حركات الدرج وإغلاق الوردية تحتاج إلى اتصال": "The drawer and closing a shift need a connection",
+  "البيع مستمر من نقطة البيع، والفواتير تُحفظ على هذا الجهاز.": "Selling goes on in the point of sale, and invoices are saved on this device.",
+  // Closing a shift with sales still on the device
+  "على هذا الجهاز فواتير لم تُرسل بعد ({n}). أرسلها أولًا، وإلا ظهرت نقديتها زيادة في الدرج.":
+    "Invoices on this device aren’t sent yet ({n}). Send them first, or their cash shows as a surplus in the drawer.",
+  "على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
+    "Invoices on this device were refused ({n}), and their cash, {cash}, isn’t in the expected amount. Look at them in the point of sale before closing.",
 });

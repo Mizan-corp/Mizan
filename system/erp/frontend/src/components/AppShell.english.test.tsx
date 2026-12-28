@@ -52,7 +52,7 @@ const auth = vi.hoisted(() => ({
   setUser: () => undefined,
 }));
 vi.mock("@/stores/auth", () => ({
-  useAuth: (sel?: (s: typeof auth) => unknown) => (sel ? sel(auth) : auth),
+  useAuth: Object.assign((sel?: (s: typeof auth) => unknown) => (sel ? sel(auth) : auth), { getState: () => auth }),
 }));
 vi.mock("@app/stores/modules", () => {
   const modules = { fetchModules: async () => undefined, presets: [], activePreset: "retail", hasModule: () => false, activeModules: [] };

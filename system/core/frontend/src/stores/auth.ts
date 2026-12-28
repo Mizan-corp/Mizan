@@ -108,6 +108,15 @@ export function lastWorkspaceSlug(): string | null {
   }
 }
 
+/** The workspace this device was last open on, for opening it again without a connection. */
+export function storedTenant(): TenantInfo | null {
+  try {
+    return JSON.parse(localStorage.getItem(TENANT_KEY) ?? "null") as TenantInfo | null;
+  } catch {
+    return null;
+  }
+}
+
 function persist(token: string | null, user: User | null, tenant: TenantInfo | null) {
   if (COOKIE_SESSION) return;
   if (token) {

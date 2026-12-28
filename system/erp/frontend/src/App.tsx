@@ -16,7 +16,8 @@ const TenantScopeLayout = lazy(() => import("@app/platform/core/screens/TenantSc
 
 
 
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { ScreenBoundary } from "@app/components/ScreenBoundary";
 import PricingPage from "@/features/billing/PricingPage";
 import { Lock } from "lucide-react";
 import { useAuth } from "@/stores/auth";
@@ -58,6 +59,7 @@ export function Guard({ perm, module, children }: { perm: string; module?: strin
   const modulesKnown = useModulesStore((s) => s.isLoaded);
   const { tenantTo } = useTenantNav();
   const roleScreens = useRoleScreens();
+  const { pathname } = useLocation();
 
   if (!token || !user) return <Navigate to={tenantTo("/login")} replace />;
   if (module && !hasModule(module)) {
@@ -105,7 +107,7 @@ export function Guard({ perm, module, children }: { perm: string; module?: strin
       </Empty>
     );
   }
-  return <Page>{children}</Page>;
+  return <ScreenBoundary path={pathname}><Page>{children}</Page></ScreenBoundary>;
 }
 
 /**

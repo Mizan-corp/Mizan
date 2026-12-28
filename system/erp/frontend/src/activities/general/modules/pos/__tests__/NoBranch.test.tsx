@@ -6,11 +6,11 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api, ApiError: class extends Error {}, openPrintDoc: vi.fn(), signOutSession: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api, ApiError: class extends Error {}, isUnreachable: () => false, openPrintDoc: vi.fn(), signOutSession: vi.fn() }));
 const auth = vi.hoisted(() => ({ user: { id: "u1", full_name: "Hana Aly" }, tenant: null, perms: ["pos", "shifts"] }));
 vi.mock("@/stores/auth", () => {
   const state = () => ({ ...auth, can: (p: string) => auth.perms.includes(p) });
-  return { useAuth: (sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()) };
+  return { useAuth: Object.assign((sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()), { getState: state }) };
 });
 
 import ShiftsPage from "../screens/ShiftsPage";
@@ -46,7 +46,7 @@ describe("a cashier with no branch", () => {
     await mount("en");
     await screen.findByText("Your account has no branch yet");
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Ammar Mohamed"));
-    expect(api.get).not.toHaveBeenCalledWith("/shifts/current", expect.anything());
+    expect(api.get.mock.calls.some(([path]) => path === "/shifts/current")).toBe(false);
 
     branches = [{ id: "a", name: "Main shop", mine: false }, { id: "b", name: "Maadi", mine: true }];
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

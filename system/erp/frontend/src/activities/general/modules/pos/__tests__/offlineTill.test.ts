@@ -1,0 +1,65 @@
+// What the till does from the device: the server's search, scan and stock rules, on the kept products.
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/stores/auth", () => ({ useAuth: { getState: () => ({ user: { id: "u1" } }) }, COOKIE_SESSION: false }));
+
+import type { QueuedSale } from "@app/lib/offline";
+import { availableQty, type Catalogue, type KeptProduct, offerFor, refusal, scanKept, searchKept } from "../offlineTill";
+
+const product = (id: string, over: Partial<KeptProduct> = {}): KeptProduct => ({
+  id, name: `Item ${id}`, barcode: null, barcodes: [], code: null, unit: "قطعة", image_url: null, extra: {},
+  retail_price: "10.00", wholesale_price: "9.00", current_qty: "5.000", tracked: true, offer_sig: `sig-${id}`, ...over,
+});
+const catalogue = (products: KeptProduct[], over: Partial<Catalogue> = {}): Catalogue => ({
+  at: "2026-12-28T00:00:00+00:00", warehouse_id: "w", stock_checked: true, products,
+  scale: { prefixes: ["20", "21"], item_digits: 5, value: "weight" }, ...over,
+});
+const sold = (id: string, qty: string, over: Partial<QueuedSale> = {}): QueuedSale => ({
+  id: "q", savedAt: "", status: "waiting", payload: { local_id: "l", warehouse_id: "w", shift_id: null, items: [{ product_id: id, qty }] }, ...over,
+});
+
+describe("the kept products", () => {
+  const c = catalogue([
+    product("a", { name: "كابل كهرباء", barcode: "111", barcodes: ["222"] }),
+    product("b", { name: "Cheese", extra: { scale_code: "123" }, retail_price: "200.00" }),
+  ]);
+
+  it("are searched as the server does", () => {
+    expect(searchKept(c, "كهرباء").map((p) => p.id)).toEqual(["a"]);
+    expect(searchKept(c, "CHEESE").map((p) => p.id)).toEqual(["b"]);
+    expect(searchKept(c, "111").map((p) => p.id)).toEqual(["a"]);
+    expect(searchKept(c, "  ").length).toBe(2);
+  });
+
+  it("are scanned by any of their barcodes, and by a scale label's weight or price", () => {
+    expect(scanKept(c, "222")).toMatchObject({ product: { id: "a" }, qty: "1" });
+    expect(scanKept(c, "999")).toBeNull();
+    // 20 00123 01250 + check digit: item 123, 1250 g.
+    expect(scanKept(c, "2000123012506")).toMatchObject({ product: { id: "b" }, qty: "1.25" });
+    expect(scanKept(c, "2000123012501")).toBeNull(); // wrong check digit
+    const byPrice = { ...c, scale: { ...c.scale!, value: "price" as const } };
+    expect(scanKept(byPrice, "2000123012506")?.qty).toBe("0.063"); // 12.50 at 200 a kilo, to the gram
+  });
+});
+
+describe("stock as of the last sync", () => {
+  const c = catalogue([product("a"), product("free", { tracked: false, current_qty: "0" })]);
+  it("goes down by what this device sold and hasn't sent", () => {
+    expect(availableQty(c.products[0], "w", [sold("a", "1.5")])?.toString()).toBe("3.5");
+    expect(availableQty(c.products[0], "w", [sold("a", "1", { status: "failed" })])?.toString()).toBe("5");
+    expect(availableQty(c.products[1], "w", [])).toBeNull();
+  });
+
+  it("refuses now what the server would refuse later", () => {
+    expect(refusal(c, [{ product: c.products[0], qty: 5 }], [])).toBeNull();
+    expect(refusal(c, [{ product: c.products[0], qty: 4 }], [sold("a", "2")])).toEqual({ name: "Item a", available: "3" });
+    expect(refusal(c, [{ product: c.products[1], qty: 99 }], [])).toBeNull();
+    expect(refusal({ ...c, stock_checked: false }, [{ product: c.products[0], qty: 99 }], [])).toBeNull();
+  });
+
+  it("carries the server's signed price", () => {
+    expect(offerFor(c, "a")).toEqual({ at: c.at, retail: "10.00", wholesale: "9.00", sig: "sig-a" });
+    expect(offerFor(c, "unknown")).toBeUndefined();
+    expect(offerFor(null, "a")).toBeUndefined();
+  });
+});

@@ -8,7 +8,7 @@
 // tax = amount - net; excluding: tax = round(amount × rate) on top; totals are sums of lines.
 import Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { REMEMBERED, remembered } from "@app/lib/connection";
 
 export type TaxCode = "standard" | "zero" | "exempt";
 
@@ -22,7 +22,7 @@ export interface VatSettings {
 }
 
 export function useVat() {
-  return useQuery({ queryKey: ["settings", "vat"], queryFn: () => api.get<VatSettings>("/settings/vat"), staleTime: 60_000 });
+  return useQuery({ queryKey: ["settings", "vat"], queryFn: () => remembered<VatSettings>("/settings/vat"), staleTime: 60_000, ...REMEMBERED });
 }
 
 export interface LineTax { code: TaxCode | null; rate: number; net: Decimal; tax: Decimal; gross: Decimal }

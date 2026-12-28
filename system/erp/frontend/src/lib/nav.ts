@@ -13,7 +13,7 @@ import {
   Ticket, Tractor, Truck, UserCog, Users, Utensils, Wallet, Warehouse, Wrench, Zap, Circle,
   type LucideIcon,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { REMEMBERED, remembered } from "@app/lib/connection";
 import { useAuth } from "@/stores/auth";
 
 export const ICONS: Record<string, LucideIcon> = {
@@ -52,7 +52,8 @@ export function useRoleScreens() {
   const roleId = useAuth((s) => s.user?.acting_role?.id ?? "none");
   return useQuery({
     queryKey: ["role-screens", roleId],
-    queryFn: () => api.get<RoleScreens>("/settings/screens"),
+    queryFn: () => remembered<RoleScreens>("/settings/screens"),
     staleTime: 5 * 60_000,
+    ...REMEMBERED,
   });
 }

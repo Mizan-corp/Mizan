@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate } from "react-router-dom";
-import { api, ApiError } from "@/lib/api";
-import { useAuth, type TenantInfo } from "@/stores/auth";
+import { api, ApiError, isUnreachable } from "@/lib/api";
+import { storedTenant, useAuth, type TenantInfo } from "@/stores/auth";
+import { noteConnection } from "@app/lib/connection";
 import { useModulesStore } from "@app/stores/modules";
 import Shell from "@app/components/AppShell";
 import LoginPage from "@app/platform/core/screens/LoginPage";
@@ -9,6 +10,19 @@ import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { HOST_WORKSPACE, RESERVED_ROOT_PATHS } from "@app/lib/tenant";
 import { appUrl } from "@/lib/urls";
+
+/** The workspace at this address; with no connection, the one this device was last open on, so a till
+ * reopens and goes on selling. */
+async function resolveWorkspace(slug: string): Promise<TenantInfo & { active_modules?: string[] }> {
+  try {
+    return await api.get(`/tenants/resolve/${slug}`, undefined, { timeoutMs: 10_000 });
+  } catch (e) {
+    const last = isUnreachable(e) ? storedTenant() : null;
+    if (last?.slug !== slug) throw e;
+    noteConnection(false);
+    return last;
+  }
+}
 
 export default function TenantScopeLayout() {
   const params = useParams<{ tenantSlug: string }>();
@@ -49,9 +63,7 @@ export default function TenantScopeLayout() {
       try {
         setLoading(true);
         setError(null);
-        const resolved = await api.get<TenantInfo & { active_modules?: string[] }>(
-          `/tenants/resolve/${tenantSlug}`
-        );
+        const resolved = await resolveWorkspace(tenantSlug!);
         if (!isMounted) return;
 
         setTenant(resolved); // applies the workspace's theme too (ADR-010 D3)
