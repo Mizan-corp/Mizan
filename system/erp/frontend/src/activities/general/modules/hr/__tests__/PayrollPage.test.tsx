@@ -35,7 +35,7 @@ const served = async (path: string): Promise<unknown> => {
     missing_checkout_penalty_hours: "2", apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: true, weekend_day: 4, day_start_hour: 5,
     default_shift_start_hour: "09:00", default_shift_end_hour: "21:00" };
   if (path === "/hr/payroll") return rows;
-  if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, changed: [], changed_rules: [], earlier_records: [], ...period };
+  if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", asks: [], attendance_days: 40, changed: [], changed_rules: [], earlier_records: [], ...period };
   if (path === "/hr/payroll/1/breakdown") return { employee: ENTRIES[0].emp_name, month: "2026-11", period_status: status, breakdown: DAYS, entry: rows[0] };
   return [];
 };
@@ -67,8 +67,10 @@ describe("how the month is calculated", () => {
   beforeEach(() => { reset(); status = "draft"; });
   afterEach(cleanup);
 
+  const ALL = ["records_attendance", "days_in_month", "paid_leave_days"];
+
   it("asks a shop that never said and has no attendance, and calculates nothing before", async () => {
-    period = { basis: "ask", attendance_days: 0 };
+    period = { basis: "ask", asks: ALL, attendance_days: 0 };
     rows = [];
     show();
     const ask = await screen.findByRole("group", { name: "المحل بيسجّل حضور الموظفين؟" });
@@ -81,8 +83,42 @@ describe("how the month is calculated", () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/payroll/calculate", expect.anything()));
   });
 
+  it("asks a shop that goes by attendance what the salary is divided by and the paid leave, with nothing picked", async () => {
+    period = { basis: "ask", asks: ALL, attendance_days: 0 };
+    rows = [];
+    show();
+    const DAYS_ASKED = "المرتب بيتقسم على كام يوم في الشهر؟", LEAVE_ASKED = "كام يوم إجازة بأجر في الشهر؟";
+    const yes = await screen.findByRole("button", { name: /أيوه/ });
+    expect(screen.queryByLabelText(LEAVE_ASKED)).toBeNull(); // whole salaries need neither
+    fireEvent.click(yes);
+    expect(send).not.toHaveBeenCalled();
+    const days = screen.getByRole("textbox", { name: DAYS_ASKED }) as HTMLInputElement, leave = screen.getByLabelText(LEAVE_ASKED) as HTMLInputElement;
+    const save = screen.getByRole("button", { name: "حفظ" }) as HTMLButtonElement;
+    expect([days.value, leave.value, save.disabled]).toEqual(["", "", true]);
+    const thirty = screen.getByRole("button", { name: "30" });
+    fireEvent.click(thirty);
+    expect([thirty.getAttribute("aria-pressed"), days.value, save.disabled]).toEqual(["true", "", true]); // the box is for another number
+    fireEvent.change(leave, { target: { value: "0" } });
+    expect(save.disabled).toBe(false);
+    fireEvent.change(days, { target: { value: "32" } });
+    expect([thirty.getAttribute("aria-pressed"), save.disabled]).toEqual(["false", true]);
+    fireEvent.change(days, { target: { value: "٢٤" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/settings", { settings: { records_attendance: true, days_in_month: 24, paid_leave_days: 0 } }));
+  });
+
+  it("asks only what isn't answered", async () => {
+    period = { asks: ["paid_leave_days"] };
+    show();
+    fireEvent.change(await screen.findByLabelText("كام يوم إجازة بأجر في الشهر؟"), { target: { value: "2" } });
+    expect(screen.queryByText(/بيسجّل حضور الموظفين|بيتقسم على كام/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /تقديم|إعادة الحساب/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/settings", { settings: { paid_leave_days: 2 } }));
+  });
+
   it("asks again over a month of zeros, so it can't be submitted", async () => {
-    period = { basis: "ask", attendance_days: 0 };
+    period = { basis: "ask", asks: ALL, attendance_days: 0 };
     rows = [entry("1", "محمد", "0.00", { base_pay: "0.00", working_days: 0 })];
     show();
     await screen.findByRole("group", { name: "المحل بيسجّل حضور الموظفين؟" });
@@ -404,7 +440,8 @@ describe("the page in English", () => {
   afterEach(() => { cleanup(); vi.restoreAllMocks(); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
 
   it.each([
-    ["the question", { basis: "ask", attendance_days: 0 }, "Do you record attendance?"],
+    ["the question", { basis: "ask", asks: ["records_attendance", "days_in_month", "paid_leave_days"], attendance_days: 0 }, "Do you record attendance?"],
+    ["the questions about days", { asks: ["days_in_month", "paid_leave_days"] }, "How many paid leave days a month?"],
     ["whole salaries", { basis: "full", attendance_days: 0 }, "How pay is worked out changed after this month was calculated. Calculate again to apply it."],
     ["a month with no attendance", { basis: "attendance", attendance_days: 0 }, "Record attendance"],
   ])("has no Arabic of ours in %s", async (_name, p, text) => {

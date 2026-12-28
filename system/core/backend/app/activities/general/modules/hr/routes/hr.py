@@ -294,17 +294,19 @@ async def calculate_payroll(
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
-    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it; `changed`
-    and `changed_rules`: the employees something changed for since it was calculated, and what, and the shop's rules
-    (recalculation.py); `earlier_records`: the advances, deductions and bonuses from earlier months it would count,
-    until it is approved (earlier_records.py)."""
+    calculating it now would go by (payroll.pay_basis); `asks`: the settings to answer first (payroll.unanswered);
+    `attendance_days`: the days recorded in it; `changed` and `changed_rules`: the employees something changed for
+    since it was calculated, and what, and the shop's rules (recalculation.py); `earlier_records`: the advances,
+    deductions and bonuses from earlier months it would count, until it is approved (earlier_records.py)."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
                                {"tid": bound_tenant_id(), "s": start, "e": end})
     period = await payroll_service.get_period(db, month)
+    stored = await payroll_service.load_hr_settings(db)
+    basis = await payroll_service.pay_basis(db, stored)
     return {**period, "attendance_days": recorded, **await recalculation.changed(db, period, month),
             "earlier_records": await earlier_records.listed(db, period, month),
-            "basis": await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))}
+            "basis": basis, "asks": payroll_service.unanswered(basis, stored)}
 
 
 @router.post("/payroll/period/earlier-records/{advance_id}", response_model=EarlierRecordDecided)

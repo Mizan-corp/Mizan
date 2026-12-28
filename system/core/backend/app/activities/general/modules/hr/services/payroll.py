@@ -33,7 +33,7 @@ from app.framework.events import notify
 from app.activities.general.modules.hr.services import full_salary, recalculation
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
-from app.activities.general.modules.hr.services.payroll_engine import effective_settings
+from app.activities.general.modules.hr.services.payroll_engine import ANSWERS, effective_settings
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -118,6 +118,7 @@ async def hr_settings(db: AsyncSession) -> dict:
 
 
 ASK_FIRST = "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها."
+ASK_DAYS = "قول الأول: المرتب بيتقسم على كام يوم في الشهر، وكام يوم إجازة بأجر؟ المرتبات بتتحسب على أساسها."
 NOT_STARTED = "الشهر ده لسه مابدأش"
 
 
@@ -134,12 +135,21 @@ async def pay_basis(db: AsyncSession, stored: dict) -> str:
     return "attendance" if any_day else "ask"
 
 
+def unanswered(basis: str, stored: dict) -> list[str]:
+    """The questions the shop is asked before a month is calculated on `basis`. A whole salary (`full`) takes
+    none of them: it is divided by the calendar's days, and only for who joined during the month."""
+    settings = effective_settings(stored)
+    return [] if basis == "full" else [k for k in ANSWERS if settings[k] is None and (k != "records_attendance" or basis == "ask")]
+
+
 async def month_basis(db: AsyncSession, stored: dict, month: str) -> str:
     """The basis to calculate `month` with; refused while the shop hasn't said, and a whole salary isn't
     calculated for a month that hasn't started."""
     basis = await pay_basis(db, stored)
     if basis == "ask":
         raise BusinessError(ASK_FIRST)
+    if unanswered(basis, stored):
+        raise BusinessError(ASK_DAYS)
     if basis == "full" and month > month_of(clock.now().date()):
         raise BusinessError(NOT_STARTED)
     return basis

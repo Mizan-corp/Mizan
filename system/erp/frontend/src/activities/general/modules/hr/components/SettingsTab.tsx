@@ -73,7 +73,7 @@ export function SettingsTab() {
             {NUMBER_SETTINGS.map((s) => (
               <div key={s.key}>
                 <label htmlFor={`set-${s.key}`} className="mb-1 block text-xs font-semibold text-muted">{L(s.label, s.en[0])}</label>
-                <Input id={`set-${s.key}`} type={s.clock ? "time" : "number"} className="num" min={s.min} max={s.max} step={s.clock ? undefined : s.step ?? 1}
+                <Input id={`set-${s.key}`} type={s.clock ? "time" : "number"} className="num" min={s.min} max={s.max} step={s.clock ? undefined : s.step ?? 1} required={s.answer && q.data?.[s.key] != null}
                        value={String(f[s.key] ?? "")} onChange={(e) => setForm({ ...f, [s.key]: e.target.value })} />
                 <p className="mt-1 text-[11px] text-muted">{L(s.hint, s.en[1])}</p>
               </div>
