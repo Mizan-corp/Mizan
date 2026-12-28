@@ -46,6 +46,14 @@ describe("quantities", () => {
     expect(readQty("2.5", false)).toEqual({ issue: "whole" });
     for (const bad of ["", "0", "-1", "abc", "1.2345", "1e3"]) expect(readQty(bad, true)).toEqual({ issue: "invalid" });
   });
+  it("half a kilo is half, however it is typed", () => {
+    for (const half of ["0,500", "٠,٥٠٠", "٠٬٥٠٠", "0,5"]) {
+      expect(readQty(half, true)).toEqual({ qty: "0.5" });
+      expect(readQty(half, false)).toEqual({ issue: "whole" }); // was 500 pieces
+      expect(readQty(splitScan(`${half}*6221000000015`).times!, true)).toEqual({ qty: "0.5" });
+      expect(readDiscount(half, "amount")).toEqual({ discount: { kind: "amount", value: "0.5" } });
+    }
+  });
   it("steps without binary drift, never down to nothing", () => {
     expect(stepQty("1.005", 1)).toBe("2.005"); // 2.0049999999999994 in floats
     expect(stepQty("2.5", -1)).toBe("1.5");

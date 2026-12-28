@@ -1,6 +1,7 @@
 """Money typed at the till. The bugs (28 Dec 2026): 33,5 was read as 335 in what the customer pays, a line's price
 that couldn't be read became the product's own, the opening cash answered "[DecimalError] Invalid argument", and a
 space after the cash counted kept «إغلاق الوردية» off without a word."""
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -97,6 +98,34 @@ def test_a_line_sells_at_the_price_typed_or_waits_for_one_that_can_be_read(page:
     page.keyboard.press("F2")  # kept first, so the payment is for it
     expect(till.received).to_have_value("10.00")
     assert Decimal(till.done()["net_total"]) == 10
+
+
+@pytest.mark.parametrize("half", ["0,500", "٠٬٥٠٠"])
+def test_half_a_kilo_is_half_not_500(page: Page, shop, half):  # noqa: F811
+    """«0,500» read as 500, as «1,500» is 1500: half a kilo was sold as 500 kilos."""
+    api, name = shop["api"], "جبنة بيضا"
+    barcode = f"62{uuid.uuid4().int % 10**11:011d}"
+    cheese = api.post("/products", json={"name": name, "unit": "كيلو", "retail_price": "120.00", "barcode": barcode})
+    cheese.raise_for_status()
+    api.post("/stock/movements", json={"product_id": cheese.json()["id"], "warehouse_id": api.get("/stock/warehouses").json()[0]["id"],
+                                       "qty": 900, "movement_type": "opening_stock", "unit_cost": 80}).raise_for_status()
+    till = Till(page, shop)
+    box, quantity = page.get_by_label("بحث أو باركود"), page.get_by_label(f"كمية {name}")
+    box.fill(f"{half}*{barcode}")  # before the code
+    box.press("Enter")
+    expect(quantity).to_have_value("0.5")
+    quantity.fill("2")
+    quantity.press("Enter")
+    quantity.fill(half)  # and in the line
+    quantity.press("Enter")
+    expect(quantity).to_have_value("0.5")
+    page.keyboard.press("F2")
+    expect(till.pay).to_be_visible()
+    with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/sales")) as sent:
+        till.confirm.click()
+    assert Decimal(sent.value.post_data_json["items"][0]["qty"]) == Decimal("0.5")
+    page.get_by_role("button", name="فاتورة جديدة").click()
+    assert Decimal(api.get("/sales", params={"product_search": name}).json()[0]["net_total"]) == 60
 
 
 def test_a_discount_above_the_price_is_refused_and_stays(till: Till):
