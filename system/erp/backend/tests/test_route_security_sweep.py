@@ -120,6 +120,7 @@ SIGNED_IN = {
     ("GET", "/stock/warehouses"): "the branch picker; stopped branches to settings only",
     ("GET", "/themes/current"): "the workspace's theme",
     ("GET", "/themes/palettes"): "the static design palette registry (ids, swatches, licences; no workspace data) for the studio's recolor pickers",
+    ("GET", "/users/branch-setters"): "names of who manages users: a cashier with no branch is told whom to ask",
     ("GET", "/users/managers"): "names for the approver picker",
     ("GET", "/users/staff"): "names for the handover and assignment pickers",
     ("GET", "/users/me/settings"): "one's own preferences",

@@ -10,6 +10,7 @@ addErpStrings({
   "جارٍ تحميل القائمة": "Loading the menu",
   "منظومة النشاط التخصصية": "Made for your activity",
   "مخصصة": "Custom",
+  "بدون فرع": "No branch",
   "سوق الوحدات والأنشطة": "Modules and activities marketplace",
   "الوحدات": "Modules",
   "إعدادات المتجر والنظام": "Shop and system settings",

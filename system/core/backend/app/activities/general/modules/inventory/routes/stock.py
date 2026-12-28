@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm, verify_warehouse_access
-from app.platform.auth.models.user import User
+from app.platform.auth.models.user import User, user_warehouses
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate, StockMovementOut, TransferRequest
 from app.activities.general.modules.inventory.schemas.warehouse import WarehouseCreate, WarehouseUpdate
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/stock", tags=["stock"])
 async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Depends(get_db),
                           current_user: User = Depends(get_current_user)):
     """The workspace's active warehouses; with `include_inactive` (who manages them: `settings`) the
-    stopped ones too."""
+    stopped ones too. `mine`: the user works there (assigned, or reaches every branch)."""
     from fastapi import HTTPException
 
     from app.platform.permissions.access import can
@@ -34,7 +34,11 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
     if not include_inactive:
         q = q.where(Warehouse.is_active)
     result = await db.execute(q)
-    return [{"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active}
+    everywhere = bool(current_user.is_manager or can(current_user, "supervise"))
+    assigned = set() if everywhere else set((await db.execute(
+        select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == current_user.id))).scalars().all())
+    return [{"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active,
+             "mine": everywhere or w.id in assigned}
             for w in result.scalars().all()]
 
 

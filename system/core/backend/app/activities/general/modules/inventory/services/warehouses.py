@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.audit.service import log as audit_log
+from app.platform.auth.services.branches import assign_only_branch
 from app.platform.tenancy.context import bound_tenant_id
 
 RESET_LIMIT = 1000
@@ -23,6 +24,7 @@ async def create(db: AsyncSession, *, code: str, name: str, warehouse_type: str,
     w = Warehouse(code=code, name=name, warehouse_type=warehouse_type)
     db.add(w)
     await db.flush()
+    await assign_only_branch(db)  # a shop's first branch: whoever was added before it works there
     await audit_log(db, "warehouse", "create", user.id, user.full_name, w.id,
                     {"code": code, "name": name, "warehouse_type": warehouse_type}, f"إضافة المخزن {name}")
     return w

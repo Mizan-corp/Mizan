@@ -18,12 +18,12 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
 import { useBranch } from "@app/components/AppShell";
+import { NoBranch } from "../components/NoBranch";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
 import {
   CloseShiftModal, HandoverModal, RevenueDeliveryModal, type Shift, ShiftSummaryModal, type ShiftSummary, SummaryView,
 } from "../components/ShiftDialogs";
 
-interface Warehouse { id: string; name: string }
 interface Tx {
   id: string; type: string; amount: string; note: string | null; created_at: string; ref_id: string | null;
   category_id: string | null; payment_method: string | null; wallet_id: string | null; cancelled_at: string | null;
@@ -40,8 +40,7 @@ export default function ShiftsPage() {
   const user = useAuth((s) => s.user);
   const approver = canApprove(!!user?.is_manager, can);
   const supervisor = !!user?.is_manager || can("supervise");
-  const { branchId, setBranchId } = useBranch();
-  const [warehouseId, setWarehouseId] = useState("");
+  const { warehouses, branchId, setBranchId, noBranch, branchError, reloadBranches } = useBranch();
   const [openAmount, setOpenAmount] = useState("0");
   const [tx, setTx] = useState({ type: "expense", amount: "", note: "", method: "cash", wallet_id: "", category_id: "" });
   const [cancelling, setCancelling] = useState<Tx | null>(null);
@@ -51,8 +50,7 @@ export default function ShiftsPage() {
   const [viewing, setViewing] = useState<Shift | null>(null);
   const [historyPage, setHistoryPage] = useState(0);
 
-  const wh = useQuery({ queryKey: ["warehouses"], queryFn: () => api.get<Warehouse[]>("/stock/warehouses") });
-  const wid = warehouseId || branchId || wh.data?.[0]?.id || "";
+  const wid = branchId ?? "";
 
   const current = useQuery({
     queryKey: ["shift", "current", wid],
@@ -119,6 +117,8 @@ export default function ShiftsPage() {
   const txReady = Number(tx.amount) > 0 && (tx.method !== "wallet" || !!tx.wallet_id);
   const expected = summary.data?.expected_balance;
 
+  if (noBranch) return <NoBranch title="الورديات" />;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -126,17 +126,17 @@ export default function ShiftsPage() {
           <h1 className="text-2xl font-semibold tracking-tight">الورديات</h1>
           <p className="text-sm text-muted-foreground">درج الكاشير في الفرع: حركاته، توريده، تسليمه وإغلاقه</p>
         </div>
-        {wh.isError ? (
-          <ErrorBox message={(wh.error as Error).message} onRetry={() => wh.refetch()} />
+        {branchError ? (
+          <ErrorBox message={branchError.message} onRetry={() => reloadBranches()} />
         ) : (
-          <Select aria-label="الفرع" value={wid} className="w-auto" disabled={wh.isLoading}
-                  onChange={(e) => { setWarehouseId(e.target.value); setBranchId(e.target.value); setHistoryPage(0); }}>
-            {wh.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          <Select aria-label="الفرع" value={wid} className="w-auto" disabled={!wid}
+                  onChange={(e) => { setBranchId(e.target.value); setHistoryPage(0); }}>
+            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
         )}
       </div>
 
-      {current.isLoading || (!wid && wh.isLoading) ? (
+      {current.isLoading || (!wid && !branchError) ? (
         <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
           <Skeleton className="h-10 w-full" />
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}

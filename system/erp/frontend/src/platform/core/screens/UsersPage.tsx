@@ -5,11 +5,12 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
+import { NewUserBranches, useBranches, UserBranchesDialog, type UserBranchInfo, worksInBranch } from "./UserBranches";
 import "./usersStrings";
 
 /** Names come in both languages; name_en is null when there is no English (a role the owner named). */
 interface RoleRef { id: string; code: string; name: string; name_en?: string | null }
-interface UserRow {
+interface UserRow extends UserBranchInfo {
   id: string; username: string; full_name: string; role: string; is_active: boolean;
   is_manager: boolean; roles?: RoleRef[] | null; acting_role_name?: string | null; acting_role_name_en?: string | null;
   /** The owner's own login in this workspace: its password is managed in the owner panel (#75). */
@@ -30,6 +31,8 @@ export default function UsersPage() {
   const { en, t, tf, named, lang } = useErpText();
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: "", full_name: "", password: "", role: "cashier" });
+  const [newBranches, setNewBranches] = useState<string[]>([]);
+  const [branchesFor, setBranchesFor] = useState<UserRow | null>(null);
   const [permFor, setPermFor] = useState<UserRow | null>(null);
   const [perms, setPerms] = useState<string[]>([]);
   const [isManager, setIsManager] = useState(false);
@@ -46,9 +49,16 @@ export default function UsersPage() {
   const roles = useQuery({ queryKey: ["authz", "roles"], queryFn: () => api.get<RoleDef[]>("/authz/access/roles") });
   const positions = useQuery({ queryKey: ["authz", "positions"], queryFn: () => api.get<PositionDef[]>("/authz/access/positions") });
 
+  const branches = useBranches();
+  const newGrants = roles.data?.find((r) => r.standard && r.code === form.role)?.grants ?? [];
+  // With one branch the server gives it by itself; with several the owner chooses (#171).
+  const chooses = (branches.data?.length ?? 0) > 1;
+  const branchMissing = chooses && worksInBranch(newGrants) && !newBranches.length;
+  const ready = !!form.username && !!form.password && !!form.full_name && !branchMissing;
+
   const create = useMutation({
-    mutationFn: () => api.post("/users", form),
-    onSuccess: () => { setCreating(false); setForm({ username: "", full_name: "", password: "", role: "cashier" }); qc.invalidateQueries({ queryKey: ["users"] }); },
+    mutationFn: () => api.post("/users", chooses ? { ...form, warehouse_ids: newBranches } : form),
+    onSuccess: () => { setCreating(false); setNewBranches([]); setForm({ username: "", full_name: "", password: "", role: "cashier" }); qc.invalidateQueries({ queryKey: ["users"] }); },
   });
 
   const savePerms = useMutation({
@@ -127,6 +137,16 @@ export default function UsersPage() {
     </label>
   );
 
+  const branchCell = (u: UserRow) =>
+    u.needs_branch ? <Badge tone="warning">{t("بدون فرع")}</Badge> : (
+      <span className="line-clamp-1 text-muted">
+        {u.all_branches ? t("كل الفروع") : u.branches?.length
+          ? u.branches.map((b, i) => <Fragment key={b.id}>{i > 0 && t("، ")}{shown(b.name)}</Fragment>)
+          : "—"}
+      </span>
+    );
+  const stuck = (list.data ?? []).filter((u) => u.needs_branch);
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -135,6 +155,13 @@ export default function UsersPage() {
         </div>
         <Button onClick={() => setCreating(true)}><Plus size={16} /> {t("مستخدم جديد")}</Button>
       </div>
+
+      {stuck.length > 0 && (
+        <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-warning-ink">
+          {tf("بلا فرع ولا يستطيعون البيع أو العمل على المخزون: {names}. اضغط «الفروع» في سطر كل منهم.",
+            { names: stuck.map((u) => `\u2068${u.full_name}\u2069`).join(t("، ")) })}
+        </p>
+      )}
 
       {list.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
@@ -147,41 +174,44 @@ export default function UsersPage() {
         <Empty text={t("لا يوجد مستخدمون")} />
       ) : (
         <div className="overflow-x-auto">
-          {/* On a phone each user is a card (the row is a grid), with every button in view; from md up,
-              a table. */}
-          <table className="block w-full text-sm md:table">
-            <thead className="hidden md:table-header-group">
+          {/* Up to a small laptop each user is a card (the row is a grid), with every button in view; from
+              xl up, a table. */}
+          <table className="block w-full text-sm xl:table">
+            <thead className="hidden xl:table-header-group">
               <tr className="border-b border-line text-xs text-muted">
                 <th className="p-3 text-start">{t("اسم المستخدم")}</th>
                 <th className="p-3 text-start">{t("الاسم")}</th>
-                <th className="hidden p-3 text-start lg:table-cell">{t("المسمى الوظيفي")}</th>
-                <th className="hidden p-3 text-start md:table-cell">{t("الدور الحالي")}</th>
-                <th className="hidden p-3 text-start md:table-cell">{t("الأدوار المسندة")}</th>
+                <th className="hidden p-3 text-start xl:table-cell">{t("المسمى الوظيفي")}</th>
+                <th className="hidden p-3 text-start xl:table-cell">{t("الدور الحالي")}</th>
+                <th className="hidden p-3 text-start xl:table-cell">{t("الأدوار المسندة")}</th>
+                <th className="hidden p-3 text-start xl:table-cell">{t("الفروع")}</th>
                 <th className="p-3 text-start">{t("الحالة")}</th>
                 <th className="p-3 text-start"></th>
               </tr>
             </thead>
-            <tbody className="block md:table-row-group">
+            <tbody className="block xl:table-row-group">
               {list.data.map((u) => (
-                <tr key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-line/60 px-1 py-3 last:border-0 hover:bg-elevated md:table-row md:p-0">
-                  <td className="col-start-1 truncate font-bold md:p-3"><bdi dir="ltr">{u.username}</bdi></td>
-                  <td className="col-start-1 truncate md:w-full md:max-w-0 md:p-3">{u.full_name}</td>
-                  <td className="hidden p-3 text-muted lg:table-cell">{u.position_name ? shown(named(u.position_name, u.position_name_en)) : "—"}</td>
-                  <td className="col-start-1 md:p-3">
+                <tr key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-line/60 px-1 py-3 last:border-0 hover:bg-elevated xl:table-row xl:p-0">
+                  <td className="col-start-1 truncate font-bold xl:p-3"><bdi dir="ltr">{u.username}</bdi></td>
+                  <td className="col-start-1 truncate xl:w-full xl:max-w-0 xl:p-3">{u.full_name}</td>
+                  <td className="hidden p-3 text-muted xl:table-cell">{u.position_name ? shown(named(u.position_name, u.position_name_en)) : "—"}</td>
+                  <td className="col-start-1 xl:p-3">
                     <Badge tone="brand">{shown(u.acting_role_name ? named(u.acting_role_name, u.acting_role_name_en) : roleLabel(u.role))}</Badge>
                   </td>
-                  <td className="hidden p-3 text-muted md:table-cell">
+                  <td className="hidden p-3 text-muted xl:table-cell">
                     <span className="line-clamp-1">
                       {u.roles?.length
                         ? u.roles.map((r, i) => <Fragment key={r.id}>{i > 0 && t("، ")}{shown(named(r.name, r.name_en))}</Fragment>)
                         : "—"}
                     </span>
                   </td>
-                  <td className="col-start-2 row-start-1 md:p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? t("نشط") : t("موقوف")}</Badge></td>
-                  <td className="col-span-2 pt-1 md:p-3">
-                    <div className="flex flex-wrap gap-1 md:flex-nowrap">
+                  <td className="col-start-1 xl:min-w-36 xl:p-3">{branchCell(u)}</td>
+                  <td className="col-start-2 row-start-1 xl:p-3"><Badge tone={u.is_active ? "success" : "muted"}>{u.is_active ? t("نشط") : t("موقوف")}</Badge></td>
+                  <td className="col-span-2 pt-1 xl:p-3">
+                    <div className="flex flex-wrap gap-1 xl:flex-nowrap">
                       <Button variant="outline" onClick={() => openRoles(u)}>{t("الأدوار")}</Button>
                       <Button variant="outline" onClick={() => openPerms(u)}>{t("الصلاحيات")}</Button>
+                      <Button variant="outline" onClick={() => setBranchesFor(u)}>{t("الفروع")}</Button>
                       {u.owner_account_id ? (
                         <span
                           className="rounded-md p-2 text-muted/50"
@@ -212,7 +242,7 @@ export default function UsersPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!create.isPending && form.username && form.password && form.full_name) create.mutate();
+            if (!create.isPending && ready) create.mutate();
           }}
           className="flex flex-col gap-3"
         >
@@ -238,8 +268,9 @@ export default function UsersPage() {
               </Select>
             </div>
           </div>
+          {branches.data && roles.data && <NewUserBranches branches={branches.data} grants={newGrants} value={newBranches} onChange={setNewBranches} />}
           {create.isError && <ErrorBox message={(create.error as Error).message} />}
-          <Button type="submit" className="w-full h-10 font-bold" disabled={create.isPending || !form.username || !form.password || !form.full_name}>
+          <Button type="submit" className="w-full h-10 font-bold" disabled={create.isPending || !ready}>
             {create.isPending ? <Spinner /> : t("إنشاء المستخدم")}
           </Button>
         </form>
@@ -343,6 +374,8 @@ export default function UsersPage() {
           </Button>
         </div>
       </Modal>
+
+      {branchesFor && <UserBranchesDialog user={branchesFor} onClose={() => setBranchesFor(null)} />}
 
       <Modal open={!!pwFor} onClose={() => setPwFor(null)} title={tf("كلمة مرور جديدة — {name}", { name: pwFor?.username ?? "" })}>
         <form

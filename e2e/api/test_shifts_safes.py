@@ -61,6 +61,8 @@ def test_shift_drawer_transactions(admin_api, reg, wh, product):
 def test_shift_transfer_and_revenue_delivery(admin_api, owner_api, cashier_api, reg, wh, safe):
     mgr = owner_api.ok(owner_api.get("/auth/me"))
     target = cashier_api.ok(cashier_api.get("/auth/me"))
+    # A workspace's only branch is given to its users by itself (#171): start from none.
+    admin_api.ok(admin_api.put(f"/users/{target['id']}/warehouses", json={"warehouse_ids": []}))
     sh = open_shift(admin_api, reg, wh["id"], initial="100")
 
     # Never more than the cash the drawer should hold (100).

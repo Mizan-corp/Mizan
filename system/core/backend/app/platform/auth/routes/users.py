@@ -2,7 +2,6 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import delete as sqldelete
 from sqlalchemy import select, text, update as sqlupdate
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +11,7 @@ from app.dependencies import get_current_user, require_perm
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserCreate, UserOut, UserUpdate
 from app.platform.auth.services import auth as auth_service
+from app.platform.auth.services import branches as branches_service
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -23,6 +23,12 @@ async def list_managers(db: AsyncSession = Depends(get_db), _=Depends(get_curren
     rows = await db.execute(text("SELECT id, full_name FROM users WHERE tenant_id = :tid AND is_manager = true "
                                  "AND is_active = true ORDER BY full_name"), {"tid": bound_tenant_id()})
     return [{"id": str(r.id), "full_name": r.full_name} for r in rows.fetchall()]
+
+
+@router.get("/branch-setters")
+async def list_branch_setters(db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
+    """Names of who manages users here: a cashier with no branch yet is told whom to ask."""
+    return await branches_service.who_sets_branches(db)
 
 
 @router.get("/me/settings")
@@ -79,7 +85,8 @@ async def list_users(db: AsyncSession = Depends(get_db), current_user: User = De
     """), {"t": current_user.tenant_id})
     # Explicit workspace filter on top of RLS (#112). The legacy per-user permissions column no
     # longer decides anything (roles do), and password hashes never leave the server.
-    return [_listed(dict(r._mapping)) for r in rows.fetchall()]
+    branches = await branches_service.branches_of_users(db)
+    return [{**_listed(dict(r._mapping)), **branches[r.id]} for r in rows.fetchall()]
 
 
 def _listed(row: dict) -> dict:
@@ -101,6 +108,7 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), curr
     if current_user.tenant_id:
         from app.platform.billing.services.plan_gating import check_user_creation_limit
         await check_user_creation_limit(db, current_user.tenant_id)
+    await _workspace_warehouses(db, data.warehouse_ids or [])
     return await auth_service.create_user(db, data)
 
 
@@ -199,14 +207,16 @@ async def _workspace_warehouses(db: AsyncSession, ids: list[uuid.UUID]) -> None:
 
 
 @router.put("/{user_id}/warehouses", status_code=200)
-async def set_user_warehouses(user_id: uuid.UUID, data: SetUserWarehouses, db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
+async def set_user_warehouses(user_id: uuid.UUID, data: SetUserWarehouses, db: AsyncSession = Depends(get_db),
+                              current_user: User = Depends(require_perm("users"))):
     """Set which branches a user works in: the user and every branch must be this workspace's (404)."""
-    await _workspace_user(db, user_id)
-    ids = list(dict.fromkeys(data.warehouse_ids))
-    await _workspace_warehouses(db, ids)
-    await db.execute(sqldelete(user_warehouses).where(user_warehouses.c.user_id == user_id))
-    for wid in ids:
-        await db.execute(user_warehouses.insert().values(user_id=user_id, warehouse_id=wid))
+    from app.platform.audit.service import log as audit_log
+
+    user = await _workspace_user(db, user_id)
+    await _workspace_warehouses(db, data.warehouse_ids)
+    await branches_service.set_branches(db, user_id, data.warehouse_ids)
+    await audit_log(db, "user", "set_branches", current_user.id, current_user.full_name, user_id,
+                    {"warehouse_ids": [str(w) for w in data.warehouse_ids]}, f"تحديد فروع {user.full_name}")
     await db.commit()
     return {"ok": True}
 
