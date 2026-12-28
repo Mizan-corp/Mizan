@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { BilingualField } from "@app/framework/BilingualField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Barcode, FileSpreadsheet, ImageOff, Plus, Tags } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
@@ -61,6 +62,10 @@ export default function ProductsPage() {
   const [status, setStatus] = useState<Status>("active");
   const [categoryId, setCategoryId] = useState("");
   const [page, setPage] = useState(1);
+  // The profit notice opens the list on the products it says were sold without a cost.
+  const [params, setParams] = useSearchParams();
+  const noCost = params.get("no_cost") || "";
+  const showAll = () => { setParams((p) => { p.delete("no_cost"); return p; }, { replace: true }); setPage(1); };
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -105,10 +110,11 @@ export default function ProductsPage() {
   const catName = new Map((cats.data ?? []).map((c) => [c.id, named(c.name, c.name_en)]));
 
   const list = useQuery({
-    queryKey: ["products", search, status, categoryId, page],
-    queryFn: () => api.get<{ items: Product[]; total: number; pages: number }>("/products", {
-      search: search || undefined, status, category_id: categoryId || undefined, page, page_size: PAGE,
-    }),
+    queryKey: ["products", search, status, categoryId, page, noCost],
+    queryFn: () => api.get<{ items: Product[]; total: number; pages: number }>(
+      `/products${noCost && `?${noCost.split(",").map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`}`,
+      { search: search || undefined, status, category_id: categoryId || undefined, page, page_size: PAGE },
+    ),
   });
 
   function openNew() {
@@ -257,7 +263,7 @@ export default function ProductsPage() {
 
   const totalPages = list.data?.pages ?? 1;
   const total = list.data?.total ?? 0;
-  const filtered = !!search || !!categoryId;
+  const filtered = !!search || !!categoryId || !!noCost;
 
   return (
     <div className="flex flex-col gap-6">
@@ -320,6 +326,13 @@ export default function ProductsPage() {
         </div>
       )}
 
+      {noCost && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-2.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          <span>{L("الأصناف دي اتباعت من غير تكلفة. افتح الصنف واكتب تكلفته.", "These products were sold with no cost written. Open each one and write its cost.")}</span>
+          <button type="button" className="font-semibold text-primary underline" onClick={showAll}>{L("اعرض كل الأصناف", "Show all products")}</button>
+        </div>
+      )}
+
       {list.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true">
           <Skeleton className="h-10 w-full" />
@@ -332,7 +345,7 @@ export default function ProductsPage() {
           text={filtered ? t("لا توجد نتائج") : status === "inactive" ? t("لا توجد أصناف موقوفة") : L("لسه مفيش أصناف", "No products yet")}
           hint={filtered ? t("لا يوجد صنف يطابق البحث أو التصنيف — امسح التصفية وحاول مجددًا.") : status === "inactive" ? undefined : L("ضيف أول صنف بنفسك، أو هات أصنافك كلها من ملف Excel.", "Add your first one, or bring them all from an Excel file.")}
           action={filtered ? (
-            <Button variant="outline" onClick={() => { setSearch(""); setCategoryId(""); setPage(1); }}>{t("مسح التصفية")}</Button>
+            <Button variant="outline" onClick={() => { setSearch(""); setCategoryId(""); showAll(); }}>{t("مسح التصفية")}</Button>
           ) : status === "active" ? (
             <div className="flex flex-wrap justify-center gap-2">
               <Button onClick={openNew}><Plus size={16} /> {L("ضيف أول صنف", "Add your first product")}</Button>

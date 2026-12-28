@@ -173,12 +173,35 @@ async def test_profit_without_a_cost_is_marked_until_it_has_one():
         return tuple(line[rows[head].index(k)] or None for k in ("سعر التكلفة", "قيمة المخزون بالتكلفة"))
 
     mark, profit = await marks()
-    assert mark == {"sales": profit["net_revenue"], "products": 1, "without_cost": 1} and D(mark["sales"]) > 0
+    assert mark == {"sales": profit["net_revenue"], "products": 1, "without_cost": 1, "product_ids": [str(env["pid"])]} and D(mark["sales"]) > 0
     assert await exported() == (None, None)
     await _learn(env, "typed")
     mark, profit = await marks()
-    assert mark == {"sales": "0.00", "products": 0, "without_cost": 0} and profit["total_cogs"] == "150.00"
+    assert mark == {"sales": "0.00", "products": 0, "without_cost": 0, "product_ids": []} and profit["total_cogs"] == "150.00"
     assert await exported() == (50, 500)
+
+
+async def test_a_service_is_never_without_a_cost_and_goods_nobody_counts_are():
+    """Repair labour has no cost and never will: a repair shop must not see the mark forever."""
+    env, ids = await _shop(COST), {k: uuid.uuid4() for k in ("service", "never")}
+    for k, pid in ids.items():
+        await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price, stock_status, kind, never_count, is_active) "
+                        "VALUES (:i, :t, :k, 'عدد', 114, 0, 0, 'untracked', :kind, :never, true)", i=pid, t=env["tenant_id"], k=k,
+                   kind="service" if k == "service" else "stocked", never=k == "never")
+
+    async def mark() -> dict:
+        async with _client() as c:
+            return (await c.get(f"/reports/profit?from_date={today()}&to_date={today()}", headers=env["h"])).json()["uncosted"]
+
+    await _sell({**env, "pid": ids["service"]}, 2)
+    assert await mark() == {"sales": "0.00", "products": 0, "without_cost": 0, "product_ids": []}
+    await _sell({**env, "pid": ids["never"]}, 1)
+    assert ((await mark())["products"], (await mark())["product_ids"]) == (1, [str(ids["never"])])
+    async with _client() as c:  # what the notice opens
+        listed = (await c.get("/products", params={"ids": (await mark())["product_ids"]}, headers=env["h"])).json()
+    assert ([p["id"] for p in listed["items"]], listed["total"]) == ([str(ids["never"])], 1)
+    await _call(env, "PUT", f"/products/{ids['never']}", cost_price="30")
+    assert (await mark())["products"] == 0
 
 
 async def test_undoing_an_import_takes_its_first_cost_back_out_of_the_books():
