@@ -70,11 +70,12 @@ export interface Encounter {
   doctor_name: string;
   department: string;
   encounter_date: string;
-  bp_systolic: number;
-  bp_diastolic: number;
-  heart_rate: number;
-  temperature: number;
-  spo2: number;
+  /** null = not measured, for every vital. */
+  bp_systolic: number | null;
+  bp_diastolic: number | null;
+  heart_rate: number | null;
+  temperature: number | null;
+  spo2: number | null;
   blood_glucose?: number | null;
   chief_complaint: string;
   icd10_code: string;
