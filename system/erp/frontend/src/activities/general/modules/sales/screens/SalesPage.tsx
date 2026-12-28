@@ -427,10 +427,10 @@ export default function SalesPage() {
       )}
 
       <Sheet open={!!detailId} onOpenChange={(o) => !o && setDetailId(null)}>
-        <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetContent side="left" className="overflow-y-auto data-[side=left]:w-full data-[side=left]:sm:max-w-lg">
           <SheetHeader>
-            <SheetTitle className="num">
-              {t(d?.status === "returned" ? "مرتجع" : d?.status === "quotation" ? "عرض سعر" : d?.status === "draft" ? "مسودة" : "فاتورة")} {d?.invoice_number ?? ""} <SampleTag show={d?.is_demo} />
+            <SheetTitle>
+              {t(d?.status === "returned" ? "مرتجع" : d?.status === "quotation" ? "عرض سعر" : d?.status === "draft" ? "مسودة" : "فاتورة")} <bdi className="num">{d?.invoice_number ?? ""}</bdi> <SampleTag show={d?.is_demo} />
             </SheetTitle>
             <SheetDescription>
               {d ? `${t(d.sale_mode === "wholesale" ? "جملة" : "تجزئة")} · ${dateTime(d.created_at)}` : ""}
@@ -485,7 +485,7 @@ export default function SalesPage() {
                   <TableBody>
                     {(d.items ?? []).map((it, i) => (
                       <TableRow key={i}>
-                        <TableCell className="font-medium"><bdi lang={lang(it.product_name)}>{it.product_name}</bdi></TableCell>
+                        <TableCell className="w-full font-medium break-words whitespace-normal"><bdi lang={lang(it.product_name)}>{it.product_name}</bdi></TableCell>
                         <TableCell className="num">{fq(it.qty)}</TableCell>
                         <TableCell className="num text-end">{moneyEGP(it.unit_price)}</TableCell>
                       </TableRow>
@@ -574,7 +574,7 @@ export default function SalesPage() {
                       const left = D(it.qty).minus(it.returned_qty ?? 0);
                       return (
                         <div key={i} className="flex items-center justify-between gap-2 text-sm">
-                          <span className="min-w-0 flex-1 truncate">
+                          <span className="min-w-0 flex-1 break-words">
                             <bdi lang={lang(it.product_name)}>{it.product_name}</bdi>{" "}
                             <span className="num text-muted-foreground">
                               ({tf("مبيع {qty}", { qty: fq(it.qty) })}{Number(it.returned_qty ?? 0) > 0 && ` · ${tf("مرتجع {qty}", { qty: fq(it.returned_qty) })}`})
