@@ -726,6 +726,8 @@ def _draw_variant(s: _Section, v: Variant, page: PageRender, *, uid: str, has_h1
            "data": page.data.get(section["id"], {})})
 
 
+# Pages that are a form: the browser scrolls them itself (`smooth-scroll`), like any page with a form section.
+_FORMS = {"cart", "checkout", "order", "booking", "track", "ticket", "account"}
 # The slots the runtime's `motion` module plays; the others are the stylesheet's alone.
 _RUNTIME_MOTION = ("entrance", "scroll", "pointer")
 
@@ -942,6 +944,8 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
               + (own or linked(stylesheet_url(f"theme-{theme_id}"))) + linked(*page.css))
     if caption is None:
         page.runtime.add("nav")
+        if theme["motion"].get("smooth_scroll") and page.place not in _FORMS and all(s.type.id != "form" for s in sections):
+            page.runtime.add("smooth-scroll")
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),

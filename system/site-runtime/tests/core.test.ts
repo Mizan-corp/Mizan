@@ -184,7 +184,7 @@ describe('backLinks', () => {
 });
 
 describe('backToTop', () => {
-  const press = (reduced: boolean) => {
+  const press = (reduced: boolean, runtime?: Pick<Runtime, 'glide'>) => {
     document.body.innerHTML = '<main id="mz-main" tabindex="-1"></main><a id="top" href="#mz-main" data-mz-top></a>';
     const listeners = new EventTarget();
     const frames: FrameRequestCallback[] = [];
@@ -194,13 +194,21 @@ describe('backToTop', () => {
       matchMedia: () => ({ matches: reduced }), getComputedStyle: () => ({ getPropertyValue: () => '1' }),
       requestAnimationFrame: (f: FrameRequestCallback) => frames.push(f), scrollTo: (_: number, y: number) => places.push(y),
       scrollY: 2000, performance: { now: () => 0 }, addEventListener: listeners.addEventListener.bind(listeners), removeEventListener: listeners.removeEventListener.bind(listeners),
-    } as never);
+    } as never, runtime);
     const event = new MouseEvent('click', { cancelable: true, button: 0 });
     Object.defineProperty(event, 'target', { value: document.getElementById('top') });
     listeners.dispatchEvent(event);
     const at = (ms: number) => { frames.shift()?.(ms); return places[places.length - 1]; };
     return { at, places, frames, listeners };
   };
+
+  it('goes through what moves the page, where something does', () => {
+    const glide = vi.fn();
+    const { frames, places } = press(false, { glide });
+    expect(glide.mock.calls).toEqual([[0, 1100]]);
+    expect([frames.length, places.length]).toEqual([0, 0]);
+    expect(press(true, { glide }).places).toEqual([0]); // reduced motion: at once
+  });
 
   it('arrives in 1.1 s, slowing down, with the content focused', () => {
     const { at, frames } = press(false);

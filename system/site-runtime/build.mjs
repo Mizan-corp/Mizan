@@ -25,7 +25,7 @@ export async function buildRuntime(outdir = `${here}dist`) {
     target: 'es2020',
     minify: true,
     charset: 'utf8',
-    legalComments: 'none',
+    legalComments: 'inline', // a bundled library's licence
     // Core loads only the modules a page names and this build holds.
     define: { __MZ_MODULES__: JSON.stringify(modules) },
     logLevel: 'warning',

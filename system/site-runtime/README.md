@@ -25,6 +25,7 @@ and forms post. A module upgrades what is already on the page and never draws wh
 |---|---|
 | `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px. `[data-mz-back]` links go back in the history when the visitor came from this site; `[data-mz-top]` scrolls to the top in 1.1 s. |
 | `nav` | Going from page to page without loading each one whole, with the theme's transition. On every page. See below. |
+| `smooth-scroll` | The mouse wheel or trackpad moves the page smoothly, at allwirya.live's pace, where the theme asks for it (`motion.smooth_scroll`). See below. |
 | `motion` | What moves in a section: entrances, photos tied to the scroll, and what follows the pointer. See below. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `forms` | A visitor's form: checked field by field, sent without leaving the page. See below. |
@@ -54,6 +55,20 @@ allwirya.live's times; the theme picks one (`--mz-page`): `app` slides on a phon
 - **A module that starts on elements it finds** does so again on `mz:page` (`{ main, back }`), when the next page is on; one page
   can come back, so it must not start twice on an element. `mz:page-leaving` says that this page is about to go.
 - **From another module:** `runtime.visit?.(link, replace)` opens a link this way; `false` means the browser must.
+
+## Smooth scrolling
+
+[Lenis](https://github.com/darkroomengineering/lenis) (MIT), its version pinned in `package.json` and built into the module
+like any other source.
+
+- **Who gets it:** a visitor with a mouse or trackpad and without reduced motion; core doesn't load it for anyone else.
+  Touch, the keys and the scrollbar are always the browser's own.
+- **Where:** not on a page that is a form (cart, checkout, order, booking, tracking, account, or any page with a `form`
+  section); the server decides (`site/assemble.py`). It stops and starts as the visitor goes from page to page.
+- **What scrolls inside the page keeps its own wheel**: a drawer, a dialog, a text box, a list. Anything else that must says
+  `data-lenis-prevent`.
+- **A module that moves the page** calls `runtime.glide?.(top, ms)` where there is one, and otherwise scrolls it itself.
+  A link to a place in the page glides too; the browser jumps first, so its history, focus and the header's height stay right.
 
 ## Overlays
 
