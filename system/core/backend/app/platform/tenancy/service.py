@@ -140,6 +140,14 @@ def slugify(name: str) -> str:
     return slug if len(slug) >= 3 else f"workspace-{uuid.uuid4().hex[:6]}"
 
 
+async def change_slug(db: AsyncSession, tenant: Tenant, slug: str) -> None:
+    """Give a workspace the URL name `slug`, checked by the caller, and take its site along."""
+    from app.platform.site.service import move_site
+
+    await move_site(db, tenant.id, tenant.slug, slug)
+    tenant.slug = slug
+
+
 def _derived(base: str):
     yield base
     for n in range(2, 100):
