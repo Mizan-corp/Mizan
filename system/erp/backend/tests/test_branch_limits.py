@@ -260,8 +260,11 @@ async def test_finance_reads_every_branch_and_changes_only_their_own():
         assert await _refused(c.post("/accounting/drafts", headers=who, json={**NEW_ENTRY, "warehouse_id": there["branch"]})) == naming
         await _ok(c.put(f"/accounting/drafts/{here['entry']}", headers=who, json={**NEW_ENTRY, "warehouse_id": here["branch"]}))
 
-        # Put on the branch, they work there.
+        # Put on the branch, they work there; the Users page says what being on one means for them.
         user_id = (await _ok(c.get("/auth/me", headers=who)))["id"]
+        keeper_id = (await _ok(c.get("/auth/me", headers=people["storekeeper"])))["id"]
+        rows = {u["id"]: (u["all_branches"], u["sees_accounts"]) for u in await _ok(c.get("/users", headers=boss))}
+        assert rows[user_id] == (False, True) and rows[keeper_id] == (False, False)
         await _ok(c.put(f"/users/{user_id}/warehouses", headers=boss, json={"warehouse_ids": [here["branch"], there["branch"]]}))
         await _ok(c.post(f"/expenses/{paid['id']}/cancel", headers=who, json={"reason": "x"}))
         await _ok(c.delete(f"/expenses/{theirs['id']}", headers=who))
