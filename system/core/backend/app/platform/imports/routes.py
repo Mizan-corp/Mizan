@@ -21,6 +21,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.imports import engine
 from app.platform.imports.reader import MAX_BYTES
+from app.platform.imports.schemas import Batch, Preview, Result, Undone
 from app.platform.imports.workbook import template_xlsx
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -38,7 +39,7 @@ def import_router(prefix: str, make: Callable[[], engine.Importer], permission: 
     router = APIRouter(prefix=prefix, tags=[tag])
     guard = require_perm(permission)
 
-    @router.get("/template")
+    @router.get("/template", response_class=StreamingResponse)
     async def template(db: AsyncSession = Depends(get_db), user=Depends(guard)):
         """The template to fill in, with this workspace's own columns (its warehouses, its fields)."""
         importer = make()
@@ -47,7 +48,7 @@ def import_router(prefix: str, make: Callable[[], engine.Importer], permission: 
         return StreamingResponse(io.BytesIO(data), media_type=XLSX,
                                  headers={"Content-Disposition": f"attachment; filename={importer.entity}-template.xlsx"})
 
-    @router.post("/preview")
+    @router.post("/preview", response_model=Preview, response_model_exclude_unset=True)
     async def preview(file: UploadFile = File(...), settings: str | None = Form(None),
                       db: AsyncSession = Depends(get_db), user=Depends(guard)):
         """What importing the file would do: the matched columns, the counts (new, updated,
@@ -55,7 +56,7 @@ def import_router(prefix: str, make: Callable[[], engine.Importer], permission: 
         content = await _content(file)
         return await engine.preview(db, user, make(), content, file.filename or "", engine.parse_settings(settings))
 
-    @router.post("/run")
+    @router.post("/run", response_model=Result, response_model_exclude_unset=True)
     async def run(file: UploadFile = File(...), settings: str | None = Form(None),
                   db: AsyncSession = Depends(get_db), user=Depends(guard)):
         """Import the file in one transaction (`mode` all: all or nothing; valid: skip the rows
@@ -63,21 +64,24 @@ def import_router(prefix: str, make: Callable[[], engine.Importer], permission: 
         content = await _content(file)
         return await engine.run(db, user, make(), content, file.filename or "", engine.parse_settings(settings))
 
-    @router.get("/history")
+    @router.get("/history", response_model=list[Batch], response_model_exclude_unset=True)
     async def history(limit: int = Query(20, ge=1, le=100), db: AsyncSession = Depends(get_db), user=Depends(guard)):
         """The latest imports of these records, newest first: file, who, when, counts, and whether
         each can still be undone (with the reasons when it can't)."""
         return await engine.history(db, user, make(), limit)
 
-    @router.get("/history/{batch_id}")
+    @router.get("/history/{batch_id}", response_model=Batch, response_model_exclude_unset=True)
     async def batch(batch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(guard)):
         return await engine.batch_state(db, user, make(), batch_id)
 
-    @router.post("/history/{batch_id}/undo")
+    @router.post("/history/{batch_id}/undo", response_model=Undone, response_model_exclude_unset=True)
     async def undo(batch_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(guard)):
         """Undo the import: its opening stock and balances reversed (reversing ledger entries), the
         fields it changed put back, the records it made deleted. 409 with the reason when anything
         happened to them since."""
         return await engine.undo(db, user, make(), batch_id)
 
+    # They belong to the module that mounts them, and are counted as its own (tests/structure_rules.py).
+    for route in router.routes:
+        route.endpoint.__module__ = make.__module__
     return router
