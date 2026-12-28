@@ -11,11 +11,13 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import AsyncSessionLocal
 from app.framework.settings import counted
 from app.platform.notifications.write import add_notification, count, isolated, notify_people, people
 from app.activities.general.modules.inventory.services.stock import count_low_stock
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
+from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 from app.platform.automation_worker.models import AutomationJobLog, AutomationSchedule
 
@@ -365,7 +367,8 @@ FAILED = "المهمة ما اكتملتش. السبب متسجل عندنا."
 
 
 async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None) -> dict[str, Any]:
-    """Execute a single registered automation worker task by key."""
+    """Execute a single registered automation worker task by key. A handler that goes on past a workspace it couldn't
+    do says how many in `failed`: the run then failed, though the others' work is done and kept."""
     if job_name not in JOB_REGISTRY:
         raise KeyError(f"Automation job '{job_name}' is not registered.")
 
@@ -380,13 +383,15 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
     db.add(job_log)
     await db.commit()
     await db.refresh(job_log)
+    run_id = job_log.id
 
     try:
         handler = job_def["handler"]
         result = await handler(db)
         duration_ms = int((time.time() - start_ts) * 1000)
 
-        job_log.status = "success"
+        status = "failed" if result.get("failed") else "success"
+        job_log.status = status
         job_log.end_time = datetime.datetime.now(datetime.timezone.utc)
         job_log.duration_ms = duration_ms
         job_log.items_processed = result.get("items_processed", 0)
@@ -402,7 +407,7 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
         await db.commit()
 
         return {
-            "status": "success",
+            "status": status,
             "job_name": job_name,
             "title": job_def["title"],
             "duration_ms": duration_ms,
@@ -413,12 +418,18 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
     except Exception as exc:
         duration_ms = int((time.time() - start_ts) * 1000)
         logger.error("Job %s failed after %dms: %s", job_name, duration_ms, exc, exc_info=True)
-        job_log.status = "failed"
-        job_log.end_time = datetime.datetime.now(datetime.timezone.utc)
-        job_log.duration_ms = duration_ms
-        job_log.error_details = str(exc)
-        job_log.message = FAILED
-        await db.commit()
+        # A job may stop with a workspace still bound, which hides its run from it, or in a transaction the database
+        # has given up on. So its run is written on a connection of its own; without that it stayed "running".
+        current_tenant_id.set(None)
+        try:
+            await db.commit()
+        except Exception:  # noqa: BLE001 (the job's own error is the one to report)
+            await db.rollback()
+        async with AsyncSessionLocal() as own:
+            await own.execute(update(AutomationJobLog).where(AutomationJobLog.id == run_id).values(
+                status="failed", end_time=datetime.datetime.now(datetime.timezone.utc), duration_ms=duration_ms,
+                error_details=str(exc), message=FAILED))
+            await own.commit()
         return {
             "status": "failed",
             "job_name": job_name,

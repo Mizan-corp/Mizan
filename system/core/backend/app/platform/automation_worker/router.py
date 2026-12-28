@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,7 +42,8 @@ class JobOut(BaseModel):
 
 
 class JobAnswer(BaseModel):
-    """What the scheduler is told. A failed job has `error`: the kind of error only."""
+    """What the scheduler is told. A job that stopped has `error`, the kind of error only; one that went on past a
+    workspace it couldn't do has the count in `message`."""
     status: str
     job_name: str
     title: str
@@ -74,10 +75,11 @@ async def list_automation_jobs(
 
 
 @router.post("/cron/{job_name}", response_model=JobAnswer, response_model_exclude_unset=True)
-async def scheduled_job(job_name: str, x_cron_secret: str | None = Header(default=None),
+async def scheduled_job(job_name: str, response: Response, x_cron_secret: str | None = Header(default=None),
                         db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    """Run a platform job for the scheduler (.github/workflows/jobs.yml), authenticated by
-    CRON_SECRET. No workspace is bound: each job goes through every workspace itself."""
+    """Run a platform job for the scheduler (deploy/server/mizan-cron.sh, or jobs.yml by hand), authenticated by
+    CRON_SECRET. No workspace is bound: each job goes through every workspace itself. A job that failed, for one
+    workspace too, answers 500: the scheduler emails us about any answer but a 200."""
     import hmac
 
     from app.core.config import settings
@@ -86,7 +88,10 @@ async def scheduled_job(job_name: str, x_cron_secret: str | None = Header(defaul
         raise HTTPException(status_code=403, detail="Forbidden")
     if job_name not in JOB_REGISTRY:
         raise HTTPException(status_code=404, detail=f"Job '{job_name}' not found.")
-    return await run_job(job_name, db)
+    out = await run_job(job_name, db)
+    if out["status"] != "success":
+        response.status_code = 500
+    return out
 
 
 @router.get("/logs", response_model=list[RunOut])
