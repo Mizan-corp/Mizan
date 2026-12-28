@@ -71,6 +71,22 @@ async def staff_names(db: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, 
     return dict(rows)
 
 
+async def invoice_out(db: AsyncSession, i) -> dict:
+    """A billing invoice as the panel lists it."""
+    from app.platform.billing.services.payments import refuse_void
+
+    cant_void = await refuse_void(db, i) if i.status == "paid" else None
+    return {"ref": i.invoice_ref, "plan": i.plan, "cycle": i.billing_cycle, "months": i.months, "items": i.items or [],
+            "amount_egp": i.amount_egp, "status": i.status, "method": i.payment_method,
+            "reference": i.payment_gateway_ref, "paymob": (i.payment_gateway_ref or "").startswith("paymob-order:"),
+            "created_at": iso(i.created_at), "paid_at": iso(i.paid_at), "period_start": iso(i.period_start),
+            "period_end": iso(i.period_end), "notes": i.notes, "voided_at": iso(i.voided_at), "void_reason": i.void_reason,
+            "cant_void": cant_void,
+            # The plan and end date that voiding it goes back to; None when it can't be voided or changed neither.
+            "back_to": ({"plan": i.undo["plan"], "until": i.undo["paid_until"] if i.undo["plan"] != "trial" else i.undo["trial_ends_at"]}
+                        if i.status == "paid" and i.undo and not cant_void else None)}
+
+
 def iso(value) -> str | None:
     return value.isoformat() if value else None
 

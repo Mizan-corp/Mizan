@@ -4,11 +4,13 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { downloadExport } from "@/lib/api";
 import { type Invoice, useInvoices } from "@app/lib/data";
-import { date, errorText, INVOICE_STATUS, METHOD_LABEL, money, planLabel } from "@app/lib/format";
+import { COMPLIMENTARY } from "@/lib/planTime";
+import { SETUP } from "@/lib/plans";
+import { date, errorText, INVOICE_STATUS, METHOD_LABEL, money, monthsText, planLabel } from "@app/lib/format";
 import { Badge, Button, Empty, LoadError, PageHeader, PageSkeleton, Panel, Money } from "@app/ui";
 
 /** A paid invoice's PDF receipt (#69). */
-function ReceiptButton({ invoiceRef }: { invoiceRef: string }) {
+export function ReceiptButton({ invoiceRef }: { invoiceRef: string }) {
   const [busy, setBusy] = useState(false);
   async function download() {
     setBusy(true);
@@ -27,56 +29,99 @@ function ReceiptButton({ invoiceRef }: { invoiceRef: string }) {
   );
 }
 
+/** What an invoice is for: a plan and how long, a free period, or setup alone. */
+export function paidFor(i: Pick<Invoice, "plan" | "cycle" | "months" | "method">): string {
+  if (i.months === 0) return SETUP.label.ar;
+  const length = i.method === COMPLIMENTARY ? "فترة مجانية" : i.months ? monthsText(i.months) : i.cycle === "annual" ? "سنوي" : "شهري";
+  return `${planLabel(i.plan)} · ${length}`;
+}
+
+/** How an invoice reads: its amount, its state in words, and whether there is a receipt to download. */
+function reading(i: Invoice) {
+  const free = i.method === COMPLIMENTARY;
+  const status = free && i.status === "paid" ? { label: "مجانية", tone: "info" as const } : INVOICE_STATUS[i.status] ?? { label: i.status, tone: "mute" as const };
+  const setup = i.months === 0 ? undefined : i.items.find((x) => x.key === "setup");
+  return {
+    status,
+    amount: free ? "مجانًا" : <Money value={i.amount_egp} className={i.status === "void" ? "text-mute line-through" : undefined} />,
+    note: i.status === "void" ? `أُلغيت في ${date(i.voided_at)}، ولا تُحتسب`
+      : free ? null
+        : i.paid_at ? `${METHOD_LABEL[i.method] ?? i.method} · ${date(i.paid_at)}` : METHOD_LABEL[i.method] ?? i.method,
+    period: i.months !== 0 && i.status !== "void" && i.period_end ? `${date(i.period_start)} ← ${date(i.period_end)}` : null,
+    setup: setup && <>{SETUP.label.ar}: {setup.amount_egp ? <Money value={setup.amount_egp} /> : "مجانًا"}</>,
+    receipt: i.status === "paid" && i.amount_egp > 0,
+  };
+}
+
 export function InvoiceTable({ invoices, showWorkspace }: { invoices: Invoice[]; showWorkspace?: boolean }) {
   if (!invoices.length) return <Empty title="لا توجد فواتير بعد.">تظهر الفاتورة هنا عند الاشتراك أو التجديد.</Empty>;
+  const rows = invoices.map((i) => ({ i, r: reading(i) }));
+  const workspace = (i: Invoice) => (
+    <Link to={`/workspaces/${i.workspace_id}`} className="font-semibold text-ink hover:text-wine hover:underline">
+      {i.workspace_name ?? "—"}
+    </Link>
+  );
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-line text-start text-xs font-semibold text-mute">
-            <th className="px-5 py-3 text-start font-semibold">الفاتورة</th>
-            {showWorkspace && <th className="px-5 py-3 text-start font-semibold">مساحة العمل</th>}
-            <th className="px-5 py-3 text-start font-semibold">الباقة</th>
-            <th className="px-5 py-3 text-start font-semibold">المدة</th>
-            <th className="px-5 py-3 text-start font-semibold">المبلغ</th>
-            <th className="px-5 py-3 text-start font-semibold">الحالة</th>
-            <th className="px-5 py-3"><span className="sr-only">الإيصال</span></th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line-soft">
-          {invoices.map((i) => {
-            const s = INVOICE_STATUS[i.status] ?? { label: i.status, tone: "mute" as const };
-            return (
+    <>
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-line text-start text-xs font-semibold text-mute">
+              <th className="px-5 py-3 text-start font-semibold">الفاتورة</th>
+              {showWorkspace && <th className="px-5 py-3 text-start font-semibold">مساحة العمل</th>}
+              <th className="px-5 py-3 text-start font-semibold">مقابل</th>
+              <th className="px-5 py-3 text-start font-semibold">المدة</th>
+              <th className="px-5 py-3 text-start font-semibold">المبلغ</th>
+              <th className="px-5 py-3 text-start font-semibold">الحالة</th>
+              <th className="px-5 py-3"><span className="sr-only">الإيصال</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line-soft">
+            {rows.map(({ i, r }) => (
               <tr key={i.ref}>
                 <td className="px-5 py-3.5">
-                  <div className="code text-[13px] text-ink">{i.ref}</div>
+                  <div className="code text-[13px] whitespace-nowrap text-ink">{i.ref}</div>
                   <div className="mt-0.5 text-xs text-mute">{date(i.created_at)}</div>
                 </td>
-                {showWorkspace && (
-                  <td className="px-5 py-3.5">
-                    <Link to={`/workspaces/${i.workspace_id}`} className="font-semibold text-ink hover:text-wine hover:underline">
-                      {i.workspace_name ?? "—"}
-                    </Link>
-                  </td>
-                )}
+                {showWorkspace && <td className="px-5 py-3.5">{workspace(i)}</td>}
                 <td className="px-5 py-3.5">
-                  {planLabel(i.plan)} <span className="text-mute">· {i.cycle === "annual" ? "سنوي" : "شهري"}</span>
+                  {paidFor(i)}
+                  {r.setup && <div className="mt-0.5 text-xs text-mute">{r.setup}</div>}
                 </td>
-                <td className="px-5 py-3.5 text-ink-2">
-                  {date(i.period_start)} ← {date(i.period_end)}
-                </td>
-                <td className="px-5 py-3.5 font-semibold text-ink"><Money value={i.amount_egp} /></td>
+                <td className="px-5 py-3.5 text-ink-2">{r.period ?? "—"}</td>
+                <td className="px-5 py-3.5 font-semibold text-ink">{r.amount}</td>
                 <td className="px-5 py-3.5">
-                  <Badge tone={s.tone}>{s.label}</Badge>
-                  <div className="mt-0.5 text-xs text-mute">{i.paid_at ? date(i.paid_at) : METHOD_LABEL[i.method] ?? i.method}</div>
+                  <Badge tone={r.status.tone}>{r.status.label}</Badge>
+                  {r.note && <div className="mt-0.5 text-xs text-mute">{r.note}</div>}
                 </td>
-                <td className="px-5 py-3.5 text-end">{i.status === "paid" && <ReceiptButton invoiceRef={i.ref} />}</td>
+                <td className="px-5 py-3.5 text-end">{r.receipt && <ReceiptButton invoiceRef={i.ref} />}</td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="divide-y divide-line-soft md:hidden">
+        {rows.map(({ i, r }) => (
+          <li key={i.ref} className="grid gap-2 px-5 py-4 text-sm">
+            <div className="flex items-start justify-between gap-3 font-semibold text-ink">
+              <span>{paidFor(i)}</span>
+              {r.amount}
+            </div>
+            {showWorkspace && <div>{workspace(i)}</div>}
+            {r.setup && <div className="text-xs text-mute">{r.setup}</div>}
+            {r.period && <div className="text-ink-2">{r.period}</div>}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Badge tone={r.status.tone}>{r.status.label}</Badge>
+                {r.note && <span className="text-xs text-mute">{r.note}</span>}
+              </div>
+              {r.receipt && <ReceiptButton invoiceRef={i.ref} />}
+            </div>
+            <div className="code text-xs text-mute">{i.ref}</div>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

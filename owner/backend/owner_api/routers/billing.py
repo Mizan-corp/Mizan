@@ -157,7 +157,7 @@ async def invoice_receipt(ref: str, db: AsyncSession = Depends(get_db), owner: O
     if not row:
         raise HTTPException(status_code=404, detail="الفاتورة غير موجودة")
     invoice, tenant = row
-    if invoice.status != "paid":
+    if invoice.status != "paid" or not invoice.amount_egp:  # a free period has nothing to receipt
         raise HTTPException(status_code=409, detail="الإيصال متاح بعد سداد الفاتورة")
     content, media, ext = await receipt_file(invoice, tenant.name, owner.full_name or owner.login)
     return Response(content, media_type=media,

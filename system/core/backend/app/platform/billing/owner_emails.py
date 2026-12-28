@@ -38,8 +38,9 @@ async def email_receipt(db: AsyncSession, invoice) -> bool:
     never raises."""
     from app.platform.auth.services.owner_mail import send_once
     from app.platform.billing.plans import PLANS_CONFIG
-    from app.platform.billing.receipt import receipt_file
+    from app.platform.billing.receipt import price_lines, receipt_file
     from app.platform.notifications.emails import receipt_email
+    from app.platform.tenancy.clock import local_date
 
     try:
         await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
@@ -47,11 +48,14 @@ async def email_receipt(db: AsyncSession, invoice) -> bool:
         if not tenant or not owner:
             return False
         content, media, ext = await receipt_file(invoice, tenant.name, owner.full_name)
-        fmt = "%Y-%m-%d"
-        period = f"{invoice.period_start:{fmt}} → {invoice.period_end:{fmt}}" if invoice.period_end else f"{invoice.period_start:{fmt}}"
-        plan = PLANS_CONFIG.get(invoice.plan, {}).get("name") or invoice.plan
+        period = None
+        lines = [f"{label}: {price}" for label, price in price_lines(invoice)[0 if invoice.months == 0 else 1:]]
+        if invoice.months != 0:
+            lines.insert(0, PLANS_CONFIG.get(invoice.plan, {}).get("name") or invoice.plan)
+            days = [f"{local_date(d):%Y-%m-%d}" for d in (invoice.period_start, invoice.period_end) if d]
+            period = " → ".join(days)
         subject, html, plain = receipt_email(owner.full_name, tenant.name, invoice.invoice_ref, f"{invoice.amount_egp:,.2f} ج.م",
-                                             plan, period, _panel("/invoices"))
+                                             "، ".join(lines), period, _panel("/invoices"))
         return await send_once(db, owner, "receipt", invoice.invoice_ref, subject, html, plain,
                                attachments=[{"filename": f"Mizan-{invoice.invoice_ref}.{ext}", "content": content,
                                              "type": media.split(";")[0]}])

@@ -12,14 +12,38 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from app.catalog.plans import DATA
 from app.core.config import settings
 from app.platform.billing.models import BillingInvoice
 from app.platform.billing.plans import PLANS_CONFIG
+from app.platform.billing.services.subscriptions import plan_amount
 
 FONTS = Path(__file__).resolve().parent.parent / "printing" / "fonts"
 CAIRO = ZoneInfo("Africa/Cairo")
 CYCLES = {"monthly": "شهري", "yearly": "سنوي", "annual": "سنوي"}
-METHODS = {"card": "بطاقة بنكية", "wallet": "محفظة إلكترونية", "manual": "تحويل / سداد مباشر", "cash": "نقدًا"}
+METHODS = {"card": "بطاقة بنكية", "wallet": "محفظة إلكترونية", "manual": "تحويل / سداد مباشر", "cash": "نقدًا",
+           "instapay": "إنستاباي", "bank_transfer": "تحويل بنكي"}
+ITEMS = {"setup": DATA["setup"]["label"]["ar"]}
+
+
+def months_ar(months: int) -> str:
+    if months % 12 == 0:
+        years = months // 12
+        return {1: "سنة", 2: "سنتان"}.get(years, f"{years} سنوات")
+    return {1: "شهر", 2: "شهران"}.get(months, f"{months} {'أشهر' if months <= 10 else 'شهرًا'}")
+
+
+def _duration(invoice: BillingInvoice) -> str:
+    return months_ar(invoice.months) if invoice.months else CYCLES.get(invoice.billing_cycle, invoice.billing_cycle)
+
+
+def price_lines(invoice: BillingInvoice) -> list[tuple[str, str]]:
+    """What the total is made of, when it isn't one plan alone."""
+    if not invoice.items:
+        return []
+    plan = [] if invoice.months == 0 else [("قيمة الاشتراك", f"{plan_amount(invoice):,.2f} ج.م")]
+    return plan + [(ITEMS.get(i["key"], i["key"]), f"{i['amount_egp']:,.2f} ج.م" if i["amount_egp"] else "مجانًا")
+                   for i in invoice.items]
 
 
 def _date(value: datetime | None) -> str:
@@ -42,9 +66,11 @@ def receipt_html(invoice: BillingInvoice, workspace_name: str, owner_name: str |
     reference = (invoice.payment_gateway_ref or "").removeprefix("paymob-order:")
     rows = [
         ("مساحة العمل", workspace_name),
-        ("الباقة", plan),
-        ("دورة الفوترة", CYCLES.get(invoice.billing_cycle, invoice.billing_cycle)),
-        ("الفترة", f"من {_date(invoice.period_start)} إلى {_date(invoice.period_end)}"),
+        *([] if invoice.months == 0 else [
+            ("الباقة", plan),
+            ("مدة الاشتراك", _duration(invoice)),
+            ("الفترة", f"من {_date(invoice.period_start)} إلى {_date(invoice.period_end)}")]),
+        *price_lines(invoice),
         ("طريقة الدفع", METHODS.get(invoice.payment_method, invoice.payment_method)),
         ("مرجع عملية الدفع", reference or None),
     ]
@@ -74,11 +100,11 @@ th {{ width: 34%; color: #77716E; font-weight: 400; }}
   <div style="text-align:end"><div class="muted">رقم الإيصال</div><div class="ltr" style="font-weight:700">{e(invoice.invoice_ref)}</div>
     <div class="muted" style="margin-top:6px">تاريخ السداد</div><div>{_date(invoice.paid_at)}</div></div>
 </div>
-<h1>إيصال سداد اشتراك <span class="paid">مدفوع</span></h1>
+<h1>{"إيصال سداد" if invoice.months == 0 else "إيصال سداد اشتراك"} <span class="paid">مدفوع</span></h1>
 <div class="muted">صادر إلى: {e(owner_name)}</div>
 <table>{rows_html}</table>
 <div class="total"><span>المبلغ المدفوع</span><b><span class="ltr">{invoice.amount_egp:,.2f}</span> ج.م</b></div>
-<div class="foot">إيصال سداد لاشتراك في منصة ميزان، وليس فاتورة ضريبية إلكترونية. للاستفسار: من لوحة المالك على <span class="ltr">allmizan.live/owner</span>.</div>
+<div class="foot">إيصال سداد لمنصة ميزان، وليس فاتورة ضريبية إلكترونية. للاستفسار: من لوحة المالك على <span class="ltr">allmizan.live/owner</span>.</div>
 </body></html>"""
 
 

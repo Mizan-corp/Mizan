@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -10,15 +10,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from admin_api.common import days_until, get_tenant, iso, record
+from admin_api.common import days_until, get_tenant, invoice_out, iso, record
 from admin_api.routers.activity import recent_activity
 from app.framework.activation import set_active_modules
 from app.catalog import canonical_activity, canonical_modules, family_of
 from app.framework.loader import manifest_index
-from app.platform.billing.plans import PLANS_CONFIG, get_plan_limits
+from app.platform.billing.plans import PLANS_CONFIG
+from app.platform.billing.services import payments
 from app.catalog.plans import TRIAL_DAYS
 from app.catalog.sectors import SECTORS
 from app.platform.auth.security import hash_password
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant
 from app.db.base import get_db
 from app.platform.auth.admin_session import require_admin
@@ -60,6 +62,8 @@ def _summary(t: Tenant) -> dict:
         "status": t.status,
         "plan": t.plan,
         "monthly_price_egp": monthly_price(t.plan),
+        # When its paid or free time ends; None on a trial, and on a plan given before plans had an end.
+        "paid_until": iso(t.paid_until) if t.plan != "trial" else None,
         "trial_ends_at": iso(t.trial_ends_at),
         "trial_days_left": _trial_days_left(t),
         "created_at": iso(t.created_at),
@@ -159,12 +163,7 @@ async def get_workspace(
             for u in users
         ],
         "branches": [{"id": str(w.id), "name": w.name, "is_active": w.is_active} for w in branches],
-        "invoices": [
-            {"ref": i.invoice_ref, "plan": i.plan, "cycle": i.billing_cycle, "amount_egp": i.amount_egp,
-             "status": i.status, "method": i.payment_method,
-             "paymob": (i.payment_gateway_ref or "").startswith("paymob-order:"), "created_at": iso(i.created_at), "paid_at": iso(i.paid_at)}
-            for i in invoices
-        ],
+        "invoices": [await invoice_out(db, i) for i in invoices],
         "activity": await recent_activity(db, limit=20, tenant_id=t.id),
         **await _licence_block(db, t),
     }
@@ -260,6 +259,9 @@ async def licence_key(
 # ─── Create ────────────────────────────────────────────────────────────────
 
 
+MAX_FREE_DAYS = 731
+
+
 class CreateWorkspace(BaseModel):
     company_name: str = Field(min_length=2, max_length=128)
     sector: str = "retail"
@@ -267,6 +269,7 @@ class CreateWorkspace(BaseModel):
     slug: str | None = Field(default=None, max_length=48, pattern=r"^[a-z0-9-]*$")
     plan: str = "trial"
     trial_days: int = Field(default=TRIAL_DAYS, ge=1, le=365)
+    until: date | None = Field(default=None, description="With a paid plan: free to the end of this day")
     owner_full_name: str = Field(min_length=2, max_length=128)
     owner_username: str = Field(min_length=3, max_length=64, pattern=r"^[\w.\-]+$")
     owner_password: str = Field(min_length=8, max_length=128)
@@ -286,6 +289,7 @@ async def create_workspace(
         raise HTTPException(status_code=422, detail="Unknown business type")
     if data.plan not in PLANS_CONFIG:
         raise HTTPException(status_code=422, detail="Unknown plan")
+    until = _free_until(data.plan, data.until)
     if await db.scalar(select(OwnerAccount.id).where(OwnerAccount.login == normalize_login(data.owner_username))):
         raise HTTPException(status_code=409, detail="An owner account already uses this username")
     password_hash = hash_password(data.owner_password)
@@ -301,10 +305,13 @@ async def create_workspace(
         deployment_mode=data.deployment_mode,
         admin_username=data.owner_username, admin_full_name=data.owner_full_name, admin_password_hash=password_hash,
     )
+    if until:
+        await payments.give_free_period(db, tenant, plan=data.plan, until=until, reason="Created with a free period")
     await db.commit()
 
     await record(db, admin, "tenant_created", tenant_id=tenant.id, request=request,
-                 name=tenant.name, slug=tenant.slug, plan=data.plan, sector=data.sector, mode=data.deployment_mode)
+                 name=tenant.name, slug=tenant.slug, plan=data.plan, sector=data.sector, mode=data.deployment_mode,
+                 until=until.isoformat() if until else None)
     return {"id": str(tenant.id), "slug": tenant.slug}
 
 
@@ -367,7 +374,20 @@ async def set_status(
 class SetPlan(BaseModel):
     plan: str
     trial_days: int | None = Field(default=None, ge=1, le=365)
+    until: date | None = Field(default=None, description="A paid plan given free runs to the end of this day")
     reason: str | None = Field(default=None, max_length=500)
+
+
+def _free_until(plan: str, until: date | None) -> date | None:
+    """The end a plan given without a payment must have. Paid ones are recorded (payments.py)."""
+    if plan == "trial":
+        return None
+    today = clock.today()
+    if until is None:
+        raise HTTPException(status_code=422, detail="Choose the day the free period ends, or record a payment instead")
+    if not today < until <= today + timedelta(days=MAX_FREE_DAYS):
+        raise HTTPException(status_code=422, detail="The end date is after today and within two years")
+    return until
 
 
 @router.post("/tenants/{tenant_id}/plan")
@@ -378,15 +398,22 @@ async def set_plan(
     db: AsyncSession = Depends(get_db),
     admin: PlatformStaff = Depends(require_admin),
 ):
+    """A plan without a payment: free to the end of `until`, or a trial."""
     if body.plan not in PLANS_CONFIG:
         raise HTTPException(status_code=422, detail="Unknown plan")
-    t = await get_tenant(db, tenant_id)
+    until, reason = _free_until(body.plan, body.until), (body.reason or "").strip()
+    if until and not reason:
+        raise HTTPException(status_code=422, detail="Say why it's free: the activity log keeps it")
+    await get_tenant(db, tenant_id)
+    t = await payments.lock(db, tenant_id)
     old = t.plan
-    t.plan, t.limits = body.plan, get_plan_limits(body.plan)
-    t.trial_ends_at = (datetime.now(UTC) + timedelta(days=body.trial_days or TRIAL_DAYS)) if body.plan == "trial" else None
+    if until:
+        await payments.give_free_period(db, t, plan=body.plan, until=until, reason=reason)
+    else:
+        await payments.back_to_trial(db, t, days=body.trial_days or TRIAL_DAYS)
     await db.commit()
     await record(db, admin, "tenant_plan_updated", tenant_id=t.id, request=request,
-                 old_plan=old, new_plan=body.plan, reason=body.reason)
+                 old_plan=old, new_plan=body.plan, until=until.isoformat() if until else None, reason=reason or None)
     return {"ok": True}
 
 
@@ -465,7 +492,8 @@ async def _owner_account(db: AsyncSession, owner_id) -> dict | None:
     o = await db.get(OwnerAccount, owner_id)
     if o is None:
         return None
-    return {"id": str(o.id), "login": o.login, "full_name": o.full_name, "email": o.email, "phone": o.phone,
+    return {"id": str(o.id), "login": o.login, "full_name": o.full_name, "email": o.email,
+            "email_verified": o.email_verified_at is not None, "phone": o.phone,
             "is_active": o.is_active, "last_login_at": iso(o.last_login_at)}
 
 

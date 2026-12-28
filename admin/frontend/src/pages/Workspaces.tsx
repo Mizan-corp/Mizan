@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { actions, useAction, useWorkspaces, type WorkspaceRow } from "@app/lib/data";
-import { ago, date, errorText, money, num, PLANS, planLabel, planPrice, pulse, SECTOR_OPTIONS, sectorLabel, trialText, MODES } from "@app/lib/format";
+import { ago, cairoDay, date, errorText, money, num, PLANS, planLabel, planPrice, pulse, SECTOR_OPTIONS, sectorLabel, trialText, MODES } from "@app/lib/format";
 import { TRIAL_DAYS } from "@/lib/plans";
 import {
   Badge,
@@ -45,6 +45,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
     owner_full_name: "",
     owner_username: "",
     owner_password: "",
+    until: "",
     demo_data: false,
     deployment_mode: "cloud_saas",
   };
@@ -60,7 +61,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    create.mutateAsync(form).then(
+    create.mutateAsync({ ...form, until: form.plan === "trial" ? undefined : form.until }).then(
       (r) => {
         close();
         navigate(`/workspaces/${r.id}`);
@@ -119,7 +120,9 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
               <Input type="number" min={1} max={365} value={form.trial_days} onChange={(e) => set("trial_days", Number(e.target.value))} />
             </Field>
           ) : (
-            <div />
+            <Field label="Free until" hint="If they paid, start with a trial and record the payment.">
+              <Input type="date" required min={cairoDay(1)} max={cairoDay(731)} value={form.until} onChange={(e) => set("until", e.target.value)} />
+            </Field>
           )}
           <div className="sm:col-span-2 mt-1 border-t border-line-soft pt-4 text-[13px] font-bold text-ink">Owner account</div>
           <Field label="Full name">

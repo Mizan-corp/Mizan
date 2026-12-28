@@ -149,6 +149,8 @@ export interface WorkspaceSummary {
   monthly_price_egp: number | null;
   trial_ends_at: string | null;
   trial_days_left: number | null;
+  /** When its paid or free time ends; null on a trial, and on a plan given before plans had an end. */
+  paid_until: string | null;
   created_at: string;
   deployment_mode: "cloud_saas" | "desktop" | "lan";
 }
@@ -164,9 +166,24 @@ export interface Invoice {
   ref: string;
   plan: string;
   cycle: string;
+  /** The months it pays for: 0 for one-off items alone, null for a free period and for invoices from before v183. */
+  months: number | null;
+  /** One-off items inside the amount. */
+  items: { key: "setup"; amount_egp: number; reason: string | null }[];
   amount_egp: number;
   status: string;
   method: string;
+  /** The transfer's own reference. */
+  reference: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  notes: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  /** Why it can't be voided here; null when it can. */
+  cant_void: string | null;
+  /** The plan and end date that voiding it goes back to. */
+  back_to: { plan: string; until: string | null } | null;
   /** Started as a Paymob checkout: it can be checked with Paymob (#67). */
   paymob?: boolean;
   created_at: string;
@@ -197,7 +214,7 @@ export interface WorkspaceDetail {
   workspace: WorkspaceSummary & { scale: string; active_modules: string[]; limits: Record<string, unknown>; system_path: string | null };
   owner: { id: string; username: string; full_name: string } | null;
   /** The owner account (#73): signs in to the owner panel and pays. */
-  owner_account: Pick<OwnerRow, "id" | "login" | "full_name" | "email" | "phone" | "is_active" | "last_login_at"> | null;
+  owner_account: Pick<OwnerRow, "id" | "login" | "full_name" | "email" | "email_verified" | "phone" | "is_active" | "last_login_at"> | null;
   stats: { users: number; branches: number; products: number; sales: number; sales_volume_egp: number; last_sale_at: string | null };
   users: { id: string; username: string; full_name: string; role: string; is_active: boolean; created_at: string }[];
   branches: { id: string; name: string; is_active: boolean }[];
@@ -275,6 +292,40 @@ export const useWorkspaces = (filters: { q?: string; status?: string; sector?: s
 export const useWorkspace = (id: string) =>
   useQuery({ queryKey: ["workspace", id], queryFn: () => api.get<WorkspaceDetail>(`/admoon/tenants/${id}`) });
 
+export interface SetupState {
+  price_egp: number;
+  /** The launch offer: how many of the first shops get it free (null: no offer), and how many have. */
+  first_shops_free: number | null;
+  free_used: number;
+  /** This workspace has a setup recorded. */
+  already: boolean;
+}
+
+/** What months of a plan cost by the plans file, and when they would run if recorded now. */
+export interface PaymentQuote {
+  plan: string;
+  months: number;
+  /** Null: a plan sold by agreement. */
+  list_price_egp: number | null;
+  kind: "new" | "renewal" | "upgrade" | "downgrade";
+  period_start: string;
+  period_end: string;
+  credit_egp: number;
+  credit_days: number;
+  current_plan: string;
+}
+
+export const useSetupState = (id: string) =>
+  useQuery({ queryKey: ["setup-state", id], queryFn: () => api.get<{ setup: SetupState }>(`/admoon/tenants/${id}/payment-quote`) });
+
+export const usePaymentQuote = (id: string, q: { plan: string; months: number; amount?: number } | null) =>
+  useQuery({
+    queryKey: ["payment-quote", id, q],
+    queryFn: () => api.get<PaymentQuote>(`/admoon/tenants/${id}/payment-quote`, { ...q! }),
+    enabled: !!q,
+    staleTime: 0,
+  });
+
 export const useModules = () =>
   useQuery({ queryKey: ["modules"], queryFn: () => api.get<{ items: Module[] }>("/admoon/modules"), staleTime: Infinity });
 
@@ -323,6 +374,29 @@ export const useSystem = () =>
 
 // ─── Mutations ─────────────────────────────────────────────────────────────
 
+export interface PaymentBody {
+  /** Made once per form, so sending it twice records it once. */
+  key: string;
+  plan?: string;
+  months?: number;
+  amount_egp?: number;
+  setup?: { amount_egp: number; reason?: string };
+  method: string;
+  reference?: string;
+  received_on: string;
+  note?: string;
+}
+
+export interface RecordedPayment {
+  ref: string;
+  plan: string;
+  months: number;
+  amount_egp: number;
+  period_end: string | null;
+  /** Null: this form had already recorded it. */
+  receipt_emailed: boolean | null;
+}
+
 /**
  * A mutation that refreshes every admin query when it succeeds.
  *
@@ -366,8 +440,10 @@ export const actions = {
   deleteOwner: (id: string) => api.del(`/admoon/owners/${id}`),
   setStatus: (v: { id: string; status: "active" | "suspended"; reason?: string }) =>
     api.post(`/admoon/tenants/${v.id}/status`, { status: v.status, reason: v.reason }),
-  setPlan: (v: { id: string; plan: string; reason?: string }) =>
-    api.post(`/admoon/tenants/${v.id}/plan`, { plan: v.plan, reason: v.reason }),
+  setPlan: (v: { id: string; plan: string; until?: string; reason?: string }) =>
+    api.post(`/admoon/tenants/${v.id}/plan`, { plan: v.plan, until: v.until, reason: v.reason }),
+  recordPayment: ({ id, ...body }: { id: string } & PaymentBody & Proof) => api.post<RecordedPayment>(`/admoon/tenants/${id}/payments`, body),
+  voidPayment: ({ ref, ...body }: { ref: string; reason: string } & Proof) => api.post(`/admoon/billing/invoices/${encodeURIComponent(ref)}/void`, body),
   extendTrial: (v: { id: string; days: number }) => api.post(`/admoon/tenants/${v.id}/extend-trial`, { days: v.days }),
   setModules: (v: { id: string; modules: string[] }) =>
     api.put(`/admoon/tenants/${v.id}/modules`, { active_modules: v.modules }),

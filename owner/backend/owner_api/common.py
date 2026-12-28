@@ -24,11 +24,14 @@ def invoice_out(i: BillingInvoice, t: Tenant | None = None) -> dict:
         "workspace_name": t.name if t else None,
         "plan": i.plan,
         "cycle": i.billing_cycle,
+        "months": i.months,
+        "items": [{"key": x["key"], "amount_egp": x["amount_egp"]} for x in i.items or []],  # not why one was free
         "amount_egp": i.amount_egp,
         "method": i.payment_method,
         "status": i.status,
         "period_start": iso(i.period_start),
         "period_end": iso(i.period_end),
         "paid_at": iso(i.paid_at),
+        "voided_at": iso(i.voided_at),
         "created_at": iso(i.created_at),
     }

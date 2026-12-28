@@ -1,5 +1,5 @@
 import type { ActivityItem } from "@app/lib/data";
-import { money, plural, planLabel } from "@app/lib/format";
+import { date, methodLabel, money, plural, planLabel } from "@app/lib/format";
 
 type Part = string | { workspace: string; id: string | null };
 
@@ -16,7 +16,17 @@ export function describe(a: ActivityItem): Part[] {
     case "tenant_status_change":
       return [s("new_status") === "suspended" ? "Suspended " : "Reactivated ", ws, d.reason ? ` — “${s("reason")}”` : ""];
     case "tenant_plan_updated":
-      return ["Moved ", ws, ` from ${planLabel(s("old_plan"))} to ${planLabel(s("new_plan"))}`];
+      return d.until
+        ? ["Gave ", ws, ` ${planLabel(s("new_plan"))} free until ${date(s("until"))}`, d.reason ? ` — “${s("reason")}”` : ""]
+        : ["Moved ", ws, ` from ${planLabel(s("old_plan"))} to ${planLabel(s("new_plan"))}`];
+    case "payment_recorded":
+      return [
+        `Recorded ${money(Number(d.amount_egp))} by ${methodLabel(s("method"))} (${s("invoice")}) for `,
+        ws,
+        d.months ? `: ${planLabel(s("plan"))}, ${plural(Number(d.months), "month")}` : ": setup",
+      ];
+    case "payment_voided":
+      return [`Voided ${s("invoice")} (${money(Number(d.amount_egp))}) of `, ws, d.reason ? ` — “${s("reason")}”` : ""];
     case "trial_extended":
       return ["Extended the trial of ", ws, ` by ${plural(Number(d.days), "day")}`];
     case "tenant_modules_updated": {
@@ -89,6 +99,8 @@ export const ACTION_FILTERS: { value: string; label: string }[] = [
   { value: "trial_extended", label: "Trial extended" },
   { value: "tenant_status_change", label: "Suspended or reactivated" },
   { value: "tenant_modules_updated", label: "Modules changed" },
+  { value: "payment_recorded", label: "Payment recorded" },
+  { value: "payment_voided", label: "Payment voided" },
   { value: "invoice_marked_paid", label: "Invoice marked paid" },
   { value: "invoice_paid_online", label: "Paid online" },
   { value: "licence_extended", label: "Licence extended" },
