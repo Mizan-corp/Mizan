@@ -45,4 +45,13 @@ describe("the review", () => {
     expect(screen.getByText("عدّيتوا 11، والمفروض 12")).toBeTruthy();
     expect(document.body.textContent).toContain("−1");
   });
+
+  it("asks about a later count ten times what was expected, with the way to count it again", async () => {
+    show(review([line({ first: false, status: "difference", ask: "slip", counted: "110", expected: "9", difference: "101", value: "12120" })], {
+      first_time: false, totals: { first: { products: 0, value: "0" }, short: { products: 0, value: "0" }, over: { products: 1, value: "12120" }, same: 0, left_out: 0 },
+    }));
+    expect(await screen.findByText("بصّ على دول الأول")).toBeTruthy();
+    expect(screen.getByText("عدّيتوا 110، والمفروض 9. الرقم ده صح؟")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "عِدّه تاني" }).length).toBeGreaterThan(0);
+  });
 });

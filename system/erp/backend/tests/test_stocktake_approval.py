@@ -221,6 +221,20 @@ async def test_a_slip_of_the_finger_on_a_first_count_is_asked_about():
         assert next(x for x in kept["lines"] if x["product_id"] == ids[3])["ask"] is None
 
 
+async def test_a_later_count_ten_times_the_expected_is_asked_about_before_it_becomes_stock():
+    env = await _shop()
+    async with _client() as c:
+        slip, less, same = [await _add(env, c, f"فلاشة {i}") for i in range(3)]
+        await _count(env, c, {slip: 9, less: 6, same: 8})
+        st = await _open(c, env)
+        await _enter(c, env, st, {slip: 110, less: 3, same: 8})
+        lines = {x["product_id"]: x for x in (await _review(c, env, st))["lines"]}
+        assert [lines[i]["ask"] for i in (slip, less, same)] == ["slip", None, None]
+        assert (lines[slip]["status"], D(lines[slip]["difference"])) == ("difference", D(101))
+        kept = await _decide(c, env, st, {slip: "keep"})
+        assert next(x for x in kept["lines"] if x["product_id"] == slip)["ask"] is None
+
+
 async def test_products_added_while_counting_come_with_a_name_and_a_quantity():
     env = await _shop()
     mine, theirs, plain = (str(uuid.uuid4()) for _ in range(3))

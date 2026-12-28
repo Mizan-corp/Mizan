@@ -126,10 +126,10 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
             status, ask = LOOK, "sold_while_counting"
         else:
             status = FIRST if x.first else DIFFERENCE if x.difference else SAME
-            if x.first and choice != KEEP:
-                if looks_like_a_slip(t.counted, middle, f.unit.strip() in PIECES):
+            if status != SAME and choice != KEEP:
+                if looks_like_a_slip(t.counted, middle, f.unit.strip() in PIECES, x.expected):
                     ask = "slip"
-                elif len(t.by_person) > 1:
+                elif x.first and len(t.by_person) > 1:
                     ask = "two_people"
         out.append({**base, "status": status, "ask": ask, "counted": t.counted, "expected": x.expected,
                     "difference": x.difference, "on_hand": x.on_hand, "sold_soon_after": bool(near and near.soon),

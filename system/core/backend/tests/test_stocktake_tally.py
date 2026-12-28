@@ -107,3 +107,13 @@ def test_a_slip_of_the_finger_is_asked_about():
     assert not t.looks_like_a_slip(D(120), D(40), True), "a shop of screws counts in hundreds"
     assert t.looks_like_a_slip(D("2.5"), middle, True) and not t.looks_like_a_slip(D("2.5"), middle, False)
     assert t.middle_count([]) == 0
+
+
+def test_a_later_count_is_held_against_what_was_expected():
+    def asked(counted, expected, middle=100):
+        return t.looks_like_a_slip(D(counted), D(middle), True, D(expected))
+
+    assert asked(110, 9) and asked(11, 110), "a digit too many, a digit too few"
+    assert not asked(89, 9) and not asked(9, 1), "a real difference is only a difference"
+    assert not asked(0, 50), "none left is an answer"
+    assert asked(120, 0, middle=9) and not asked(20, 0, middle=9), "nothing expected: as a first count"

@@ -86,7 +86,7 @@ export default function ReviewPage() {
   const askAgain = (l: Line) => small(t("عِدّه تاني"), () => again(l.product_id));
   const asks: ReactNode[] = [
     ...looks.map((l) => <Ask key={l.product_id} title={name(l)} text={t(l.ask === "sold_more_than_counted" ? "اتباع منه بعد العد أكتر من اللي اتعدّ. غالباً في منه في مكان تاني." : "اتباع منه وانتو بتعدّوه، فالعد مش مؤكد. مش هيتعتمد غير لو عدّيته تاني أو قلت إن العد صح.")}>{askAgain(l)}{small(t("التفاصيل"), () => setBox(l), true)}</Ask>),
-    ...slips.map((l) => <Ask key={l.product_id} title={name(l)} text={tf("مكتوب {n}. الرقم ده صح؟", { n: num(l.counted) })}>{askAgain(l)}{small(t("الرقم صح"), () => choose(l.product_id, "keep"))}</Ask>),
+    ...slips.map((l) => <Ask key={l.product_id} title={name(l)} text={l.first ? tf("مكتوب {n}. الرقم ده صح؟", { n: num(l.counted) }) : tf("عدّيتوا {n}، والمفروض {expected}. الرقم ده صح؟", { n: num(l.counted), expected: num(l.expected ?? 0) })}>{askAgain(l)}{small(t("الرقم صح"), () => choose(l.product_id, "keep"))}</Ask>),
     ...pairs.map((l) => <Ask key={l.product_id} title={name(l)} text={tf("{list}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني.", { list: names(Object.entries(l.by_person).map(([u, q]) => tf("{who} عدّ {n}", { who: who(u), n: num(q) }))), n: num(l.counted) })}>{askAgain(l)}{small(t("من مكانين"), () => choose(l.product_id, "keep"))}</Ask>),
     ...(missing ? [<Ask key="missing" title={tf("ناقص سعر أو تكلفة: {items}", { items: items(missing) })} text={[noPrice && tf("من غير سعر: {items}. مفيش بيع على الكاشير لحد ما تكتبه.", { items: items(noPrice) }), noCost && tf("من غير تكلفة: {items}. القيمة مش محسوبة لسه.", { items: items(noCost) }), t("ينفع بعد الاعتماد.")].filter(Boolean).join(" ")}><GoTo to={`${HOME}/unfinished?from=${id}`} className={SMALL}>{t("كمّل دول")}</GoTo></Ask>] : []),
     ...busyPeople.map((p) => <Ask key={p.user_id} title={tf("{who}: لسه ما قالش «خلّصت»", { who: p.full_name })} text={tf("آخر عدّة وصلت {when}. ممكن يكون لسه فيه حاجة على موبايله.", { when: formatTime(p.last_entry_at) })}>{small(t("خلّص خلاص"), () => act(async () => { await sayDone(id, p.user_id); await review.refetch(); }))}</Ask>),
@@ -142,7 +142,7 @@ export default function ReviewPage() {
               <li>{tf("رصيد {items} هيتعدّل.", { items: items(changed.length) })}</li>
               {r.totals.first.products > 0 && <li>{tf("هيتسجل رصيد أول المدة لـ{items}.", { items: items(r.totals.first.products) })}</li>}</>}
             {left.length + looks.length + skipped.length > 0 && <li>{tf(r.first_time ? "لسه ما اتجردش: {items}. البيع شغال عادي." : "هيفضل زي ما هو: {items}.", { items: items(left.length + looks.length + skipped.length) })}</li>}
-            {slips.length > 0 && <li className="font-semibold text-warning-ink">{tf("أرقام شكلها كبير: {items}. بصّ عليها قبل ما تعتمد.", { items: items(slips.length) })}</li>}
+            {slips.length > 0 && <li className="font-semibold text-warning-ink">{tf("أرقام شكلها غلط: {items}. بصّ عليها قبل ما تعتمد.", { items: items(slips.length) })}</li>}
           </ul>
           <p className="mt-4 text-[14px] text-muted-foreground">{t("بيتسجل باسمك وما بيتمسحش. لو طلع رقم غلط، اجرد الصنف تاني.")}</p>
         </Box>

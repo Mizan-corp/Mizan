@@ -19,6 +19,7 @@ ZERO = Decimal(0)
 # A first count has no expected number to catch a slip of the finger: from here up, and this many
 # times the stocktake's middle count, the owner is asked.
 LARGE, TIMES_THE_MIDDLE = Decimal(100), 10
+A_DIGIT = 10
 
 
 @dataclass(frozen=True)
@@ -89,9 +90,14 @@ def line(counted: Tally, *, first: bool, balance: Decimal, moved_since: Decimal,
                 counted.counted + moved_since, moved_while_counting)
 
 
-def looks_like_a_slip(counted: Decimal, middle: Decimal, sold_by_the_piece: bool) -> bool:
+def looks_like_a_slip(counted: Decimal, middle: Decimal, sold_by_the_piece: bool, expected: Decimal | None = None) -> bool:
+    """`expected` when the product was counted before: a digit too many or too few makes the count ten
+    times what was expected, or a tenth of it. A typed 0 is an answer, not a slip."""
     if sold_by_the_piece and counted != counted.to_integral_value():
         return True
+    if expected is not None and expected > 0:
+        low, high = sorted((counted, expected))
+        return low > 0 and high >= A_DIGIT * low and high - low >= A_DIGIT
     return counted >= LARGE and counted > TIMES_THE_MIDDLE * middle
 
 
