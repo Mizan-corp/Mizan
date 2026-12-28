@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, isUnreachable } from "@/lib/api";
-import { newLocalId, type QueuedSale, type SendIo, sendSales, withLocalId } from "../offline";
+import {
+  alone, isRefusal, newLocalId, type NewSale, NotKept, type QueuedSale, type RecordIo, recordSale, type SendIo, sendSales, whenReleased, withLocalId,
+} from "../offline";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -28,6 +30,8 @@ describe("what counts as no connection", () => {
   });
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("sending the saved sales", () => {
   const sale = (id: string, extra: Partial<QueuedSale> = {}): QueuedSale => ({
     id, savedAt: id, status: "waiting", in_shift: true,
@@ -38,10 +42,16 @@ describe("sending the saved sales", () => {
     const queue = new Map(sales.map((s) => [s.id, s]));
     const recorded = new Map<string, unknown>();
     const io = {
-      post: vi.fn<SendIo["post"]>(async (p) => { if (!recorded.has(p.local_id)) recorded.set(p.local_id, p.shift_id); }),
+      post: vi.fn<SendIo["post"]>(async (p) => {
+        if (!recorded.has(p.local_id)) recorded.set(p.local_id, p.shift_id);
+        return { id: p.local_id, invoice_number: `INV-${[...recorded.keys()].indexOf(p.local_id) + 1}` };
+      }),
       currentShift: async () => (shift ? { id: shift } : null),
-      save: async (s: QueuedSale) => void queue.set(s.id, s),
-      remove: async (id: string) => void queue.delete(id),
+      get: async (id: string) => queue.get(id),
+      change: async (id: string, next: (s: QueuedSale) => QueuedSale | undefined) => {
+        const now = queue.has(id) ? next(queue.get(id)!) : undefined;
+        if (now) queue.set(id, now); else queue.delete(id);
+      },
     } satisfies SendIo;
     return { io, queue, recorded };
   }
@@ -49,7 +59,7 @@ describe("sending the saved sales", () => {
   it("empties the queue in order", async () => {
     const sales = [sale("1"), sale("2")];
     const { io, queue, recorded } = world(sales);
-    expect(await sendSales(sales, io)).toEqual({ sent: 2, failed: 0, stopped: null });
+    expect(await sendSales(sales, io)).toMatchObject({ sent: 2, failed: 0, stopped: null });
     expect(queue.size).toBe(0);
     expect([...recorded.keys()]).toEqual(["lid-1", "lid-2"]);
   });
@@ -81,7 +91,7 @@ describe("sending the saved sales", () => {
     const sales = [sale("1"), sale("2")];
     const { io, queue } = world(sales);
     io.post.mockRejectedValueOnce(new ApiError(400, "المخزون غير كافي"));
-    expect(await sendSales(sales, io)).toEqual({ sent: 1, failed: 1, stopped: null });
+    expect(await sendSales(sales, io)).toMatchObject({ sent: 1, failed: 1, stopped: null });
     expect(queue.get("1")).toMatchObject({ status: "failed", error: "المخزون غير كافي" });
   });
 
@@ -101,7 +111,148 @@ describe("sending the saved sales", () => {
 
     const none = world(sales, null);
     none.io.post.mockRejectedValue(new ApiError(400, "هذه الوردية مغلقة"));
-    expect(await sendSales(sales, none.io)).toEqual({ sent: 0, failed: 0, stopped: null });
+    expect(await sendSales(sales, none.io)).toMatchObject({ sent: 0, failed: 0, stopped: null });
     expect(none.queue.get("1")).toMatchObject({ status: "waiting", needs_shift: true });
+  });
+
+  it("one the cashier hasn't been told of stays, with its number, until he is", async () => {
+    const sales = [sale("1", { unfinished: true })];
+    const { io, queue } = world(sales);
+    expect(await sendSales(sales, io)).toMatchObject({ sent: 0, finished: 1 });
+    expect(queue.get("1")).toMatchObject({ status: "recorded", recorded: { invoice_number: "INV-1" } });
+  });
+
+  it("leaves one the till is sending, and one it has finished with since", async () => {
+    const sales = [sale("1"), sale("2")];
+    const { io, queue } = world(sales);
+    queue.delete("2");
+    await alone("lid-1", async () => expect(await sendSales(sales, io)).toMatchObject({ sent: 0, skipped: 1 }));
+    expect(io.post).not.toHaveBeenCalled();
+  });
+
+  it("leaves one that another tab is sending", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("navigator", { locks: { request: async (name: string, _: unknown, work: (held: null) => unknown) => { asked.push(name); return work(null); } } });
+    const sales = [sale("1")];
+    const { io, queue } = world(sales);
+    expect(await sendSales(sales, io)).toMatchObject({ sent: 0, skipped: 1 });
+    expect(asked).toEqual(["mizan-sale:lid-1"]);
+    expect(io.post).not.toHaveBeenCalled();
+    expect(queue.size).toBe(1);
+  });
+
+  it("tells when another tab has let go of one: answered, or closed", async () => {
+    let letGo = () => {};
+    const held = new Promise<void>((ok) => { letGo = ok; });
+    vi.stubGlobal("navigator", { locks: { request: async (_: string, work: () => unknown) => { await held; return work(); } } });
+    const then = vi.fn();
+    whenReleased("lid-1", then);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(then).not.toHaveBeenCalled();
+    letGo();
+    await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(1));
+  });
+
+  it("without the browser's locks, waits out the time another tab's request may take", async () => {
+    vi.stubGlobal("navigator", {});
+    const sales = [sale("1", { sending_since: Date.now() }), sale("2", { sending_since: Date.now() - 60_000 })];
+    const { io, queue } = world(sales);
+    expect(await sendSales(sales, io)).toMatchObject({ sent: 1, skipped: 1 });
+    expect([...queue.keys()]).toEqual(["1"]);
+  });
+});
+
+describe("a sale at the till", () => {
+  const LID = "11111111-1111-4111-8111-111111111111";
+  const bill = { cart: ["a"] };
+  const sale: NewSale = { payload: { local_id: LID, warehouse_id: "w", shift_id: "s1", items: [] }, in_shift: true, bill };
+  /** The device and the server, with what each did in order. */
+  function till() {
+    const did: string[] = [];
+    const device = new Map<string, QueuedSale>();
+    const io = {
+      put: vi.fn(async (s: QueuedSale) => { device.set(s.id, s); did.push("kept"); }),
+      change: vi.fn(async (id: string, next: (s: QueuedSale) => QueuedSale | undefined) => {
+        const now = device.has(id) ? next(device.get(id)!) : undefined;
+        if (now) device.set(id, now); else device.delete(id);
+      }),
+      post: vi.fn(async () => { did.push("sent"); return { id: "s", invoice_number: "INV-1" }; }),
+      notKept: vi.fn(),
+    } satisfies RecordIo<{ id: string; invoice_number: string }>;
+    return { io, device, did };
+  }
+
+  it("is on the device before its request goes out, and leaves it only once the cashier is told", async () => {
+    // The bug: it was kept only after the request had failed, so a page reloaded meanwhile lost it.
+    const { io, device, did } = till();
+    io.post.mockImplementation(async () => {
+      expect(device.get(LID)).toMatchObject({ status: "waiting", unfinished: true, bill, payload: { local_id: LID } });
+      did.push("sent");
+      return { id: "s", invoice_number: "INV-1" };
+    });
+    expect(await recordSale(sale, true, io)).toMatchObject({ id: LID, recorded: { invoice_number: "INV-1" } });
+    expect(did).toEqual(["kept", "sent"]);
+    expect(device.get(LID)).toMatchObject({ status: "recorded", recorded: { invoice_number: "INV-1" }, unfinished: true });
+  });
+
+  it("doesn't send before the write has ended", async () => {
+    const { io } = till();
+    let written = () => {};
+    io.put.mockImplementation(() => new Promise<void>((ok) => { written = ok; }));
+    const going = recordSale(sale, true, io);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(io.post).not.toHaveBeenCalled();
+    written();
+    await going;
+    expect(io.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays without an answer it can trust: none, a fault, an ended session, too many requests", async () => {
+    for (const e of [new ApiError(0, ""), new ApiError(401, ""), new ApiError(429, ""), new ApiError(500, ""), new ApiError(503, ""), new TypeError("x")]) {
+      const { io, device } = till();
+      io.post.mockRejectedValue(e);
+      expect(isRefusal(e)).toBe(false);
+      expect(await recordSale(sale, true, io)).toMatchObject({ kept: true, why: e });
+      expect(device.get(LID)).toMatchObject({ status: "waiting", unfinished: true, sending_since: undefined });
+    }
+  });
+
+  it("a refusal goes back to the till with its reason, and nothing stays to be sent", async () => {
+    for (const status of [400, 402, 403, 409, 422]) {
+      const { io, device } = till();
+      const no = new ApiError(status, "المخزون غير كافي");
+      io.post.mockRejectedValue(no);
+      await expect(recordSale(sale, true, io)).rejects.toBe(no);
+      expect(device.size).toBe(0);
+    }
+  });
+
+  it("without a connection it is kept and nothing is sent", async () => {
+    const { io, device } = till();
+    expect(await recordSale(sale, false, io)).toEqual({ id: LID, kept: true });
+    expect(io.post).not.toHaveBeenCalled();
+    expect(device.get(LID)).toMatchObject({ status: "waiting", unfinished: true });
+  });
+
+  it("a device that can't keep it says so, and never that it kept it", async () => {
+    const full = () => { const x = till(); x.io.put.mockRejectedValue(new DOMException("full", "QuotaExceededError")); return x; };
+    const sent = full();
+    expect(await recordSale(sale, true, sent.io)).toHaveProperty("recorded");
+    expect(sent.io.notKept).toHaveBeenCalled();
+
+    const lost = full();
+    lost.io.post.mockRejectedValue(new ApiError(0, ""));
+    await expect(recordSale(sale, true, lost.io)).rejects.toEqual(new NotKept(true));
+
+    const offline = full();
+    await expect(recordSale(sale, false, offline.io)).rejects.toEqual(new NotKept(false));
+    expect(offline.io.post).not.toHaveBeenCalled();
+  });
+
+  it("is sent once, whoever else tries meanwhile", async () => {
+    const { io } = till();
+    const [a, b] = await Promise.all([recordSale(sale, true, io), recordSale(sale, true, io)]);
+    expect(io.post).toHaveBeenCalledTimes(1);
+    expect([a, b].filter((r) => "recorded" in r)).toHaveLength(1);
   });
 });

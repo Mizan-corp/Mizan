@@ -8,12 +8,24 @@ import { sound } from "@/lib/sound";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import type { QueuedSale } from "@app/lib/offline";
-import { discardSale, retrySale, sendWaiting, useSaleQueue } from "@app/lib/saleSync";
+import { discardSale, retrySale, sendWaiting, useDeviceKeeps, useSaleQueue } from "@app/lib/saleSync";
 import "../posStrings";
 
 export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
   const { t, tf } = useErpText();
   const reachable = useConnection((s) => s.reachable);
+  const keeps = useDeviceKeeps();
+  if (!keeps) {
+    return (
+      <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive-ink">
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <p className="leading-5">
+          <strong>{t("هذا الجهاز لا يحفظ الفواتير (المساحة ممتلئة، أو نافذة خاصة).")}</strong>{" "}
+          {reachable ? t("لا تغلق الصفحة قبل أن يظهر رقم الفاتورة، ولا بيع إذا انقطع الاتصال.") : t("لا يوجد اتصال أيضًا، فلا بيع حتى يعود.")}
+        </p>
+      </div>
+    );
+  }
   if (reachable) return null;
   return (
     <div role="status" className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-warning-ink">

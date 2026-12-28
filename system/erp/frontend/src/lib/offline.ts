@@ -1,5 +1,8 @@
 /**
- * Sales the till saved on the device because the server couldn't be reached.
+ * The till's sales on the device. Each one is written here before its request goes out, and leaves only
+ * when the server has answered and the cashier has seen what it said: a page that reloads, or a
+ * browser that closes, while the request is out loses nothing (`recordSale`). Those the server couldn't
+ * be reached for stay until they are sent (`sendSales`).
  *
  * Every sale carries `local_id`, a UUID made on the device before the first attempt and kept across
  * retries and the queue: the server records a sale sent twice with the same local_id once (SAL-2), so
@@ -7,10 +10,14 @@
  * sent by the user who made it.
  */
 import { ApiError, isUnreachable } from "@/lib/api";
-import { idb, SALE_QUEUE } from "./deviceStore";
+import { change, idb, SALE_QUEUE } from "./deviceStore";
 
-/** waiting: will be sent. failed: the server answered no; it stays, with why, until someone acts. */
-export type QueueStatus = "waiting" | "failed";
+/** waiting: will be sent. failed: the server answered no; it stays, with why, until someone acts.
+ * recorded: the server has it, and the cashier hasn't seen that yet. */
+export type QueueStatus = "waiting" | "failed" | "recorded";
+
+/** What the till shows of a sale the server recorded. */
+export interface RecordedSale { id: string; invoice_number: string }
 
 export interface SalePayload {
   local_id: string;
@@ -31,6 +38,13 @@ export interface QueuedSale {
   in_shift?: boolean;
   user_id?: string;
   user_name?: string;
+  /** The cashier hasn't seen what became of it: from before its request until the till says so. */
+  unfinished?: boolean;
+  /** When its request went out from the till, while no answer has come. */
+  sending_since?: number;
+  recorded?: RecordedSale;
+  /** The till's cart, to put back if the server refuses a sale whose page is gone. */
+  bill?: unknown;
   /** What the list shows; the payload alone has no names. */
   summary?: { total: string; cash: string; customer: string | null; lines: { name: string; qty: string; unit: string }[] };
 }
@@ -54,17 +68,13 @@ export function withLocalId<T>(payload: T): T & { local_id: string } {
   return { ...p, local_id: p.local_id || newLocalId() };
 }
 
-export async function enqueueSale(sale: Pick<QueuedSale, "payload" | "in_shift" | "user_id" | "user_name" | "summary">): Promise<QueuedSale> {
-  const entry: QueuedSale = {
-    ...sale,
-    id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    payload: withLocalId(sale.payload),
-    savedAt: new Date().toISOString(),
-    status: "waiting",
-  };
-  await idb(SALE_QUEUE, "readwrite", (s) => s.add(entry));
-  return entry;
-}
+export type NewSale = Pick<QueuedSale, "payload" | "in_shift" | "user_id" | "user_name" | "summary" | "bill">;
+
+/** Its local_id is its key here too: the same sale is never on the device twice. */
+const entry = (sale: NewSale): QueuedSale => {
+  const payload = withLocalId(sale.payload);
+  return { ...sale, id: payload.local_id, payload, savedAt: new Date().toISOString(), status: "waiting", unfinished: true };
+};
 
 /** Everything on the device, oldest first, whoever sold it. */
 export async function listQueue(): Promise<QueuedSale[]> {
@@ -72,44 +82,164 @@ export async function listQueue(): Promise<QueuedSale[]> {
   return (all ?? []).sort((a, b) => a.savedAt.localeCompare(b.savedAt));
 }
 
-export const updateSale = (sale: QueuedSale) => idb<void>(SALE_QUEUE, "readwrite", (s) => s.put(sale));
+export const getSale = (id: string) => idb<QueuedSale | undefined>(SALE_QUEUE, "readonly", (s) => s.get(id));
+export const putSale = (sale: QueuedSale) => idb<void>(SALE_QUEUE, "readwrite", (s) => s.put(sale));
 export const removeSale = (id: string) => idb<void>(SALE_QUEUE, "readwrite", (s) => s.delete(id));
+export const changeSale = (id: string, next: (s: QueuedSale) => QueuedSale | undefined) => change<QueuedSale>(SALE_QUEUE, id, next);
+
+// ── One sender per sale ───────────────────────────────────────────────────────────────────────
+
+/** Longer than a till's request may take. */
+const SENDING_MS = 15_000;
+const lockName = (localId: string) => `mizan-sale:${localId}`;
+const locks = () => (typeof navigator === "undefined" ? undefined : navigator.locks);
+const here = new Set<string>();
+
+/** Does `work` while no one else on this device is sending this sale, neither this page nor another
+ * tab; null when someone is. The browser lets go of a page's hold when the page goes away. */
+export async function alone<T>(localId: string, work: () => Promise<T>): Promise<T | null> {
+  if (here.has(localId)) return null;
+  here.add(localId);
+  let answered = false;
+  try {
+    const l = locks();
+    if (!l) return await work();
+    return await l.request(lockName(localId), { ifAvailable: true }, (held) => { answered = true; return held ? work() : null; });
+  } catch (e) {
+    if (answered) throw e;
+    return await work(); // the browser gives this page no locks
+  } finally {
+    here.delete(localId);
+  }
+}
+
+/** The sales being sent now, by any tab. */
+export async function beingSent(): Promise<Set<string>> {
+  const held = (await locks()?.query().catch(() => undefined))?.held ?? [];
+  return new Set([...here, ...held.map((l) => l.name ?? "").filter((n) => n.startsWith(lockName(""))).map((n) => n.slice(lockName("").length))]);
+}
+
+/** Calls `then` once no one is sending this sale any more: its page was answered, or went away. */
+export function whenReleased(localId: string, then: () => void): void {
+  void locks()?.request(lockName(localId), () => undefined).then(then, () => undefined);
+}
+
+/** Without locks (plain HTTP) another tab can't tell whether the page that sent it is still there: it
+ * waits out the time its request may take. */
+const maybeOut = (s: QueuedSale) => !locks() && !!s.sending_since && Date.now() - s.sending_since < SENDING_MS;
+
+// ── Recording a sale ──────────────────────────────────────────────────────────────────────────
+
+/** A definite no from the server, about this sale: not a lost answer, a fault of its own, an ended
+ * session or a request to slow down, after which the sale may be recorded or may still be. */
+export const isRefusal = (e: unknown): boolean =>
+  e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 425, 429].includes(e.status);
+
+/** The device couldn't keep the sale; `sent`: its request went out, and no one knows what became of it. */
+export class NotKept extends Error {
+  constructor(readonly sent: boolean) { super("not kept"); }
+}
+
+export interface RecordIo<R extends RecordedSale> {
+  put: (sale: QueuedSale) => Promise<void>;
+  change: (id: string, next: (s: QueuedSale) => QueuedSale | undefined) => Promise<unknown>;
+  post: () => Promise<R>;
+  /** The device can't keep it, and its request goes out all the same. */
+  notKept: () => void;
+}
+export type Recording<R> = { id: string; recorded: R } | { id: string; kept: true; why?: unknown };
+
+/** A sale at the till: kept on the device, then sent, unless there is no connection (`online`). It ends in
+ * a recorded sale, one kept to be sent later, or an error that leaves nothing behind (a refusal). The
+ * entry stays `unfinished` until `seenSale`, so a page that goes away at any point leaves it to be found. */
+export async function recordSale<R extends RecordedSale>(sale: NewSale, online: boolean, io: RecordIo<R>): Promise<Recording<R>> {
+  const mine = entry(sale);
+  const id = mine.id;
+  const out = await alone(id, async (): Promise<Recording<R>> => {
+    const kept = await io.put({ ...mine, sending_since: online ? Date.now() : undefined }).then(() => true, () => false);
+    if (!kept) {
+      if (!online) throw new NotKept(false);
+      io.notKept();
+    }
+    if (!online) return { id, kept: true };
+    try {
+      const recorded = await io.post();
+      // If this can't be written it is sent again, and the server answers with the same invoice.
+      await io.change(id, (s) => ({ ...s, status: "recorded", recorded: { id: recorded.id, invoice_number: recorded.invoice_number } })).catch(() => undefined);
+      return { id, recorded };
+    } catch (e) {
+      if (isRefusal(e)) {
+        await io.change(id, () => undefined).catch(() => undefined);
+        throw e;
+      }
+      if (!kept) throw new NotKept(true);
+      await io.change(id, (s) => ({ ...s, sending_since: undefined })).catch(() => undefined);
+      return { id, kept: true, why: e };
+    }
+  });
+  return out ?? { id, kept: true };
+}
+
+/** The cashier has seen what became of it: a recorded sale leaves the device, any other waits its turn. */
+export const seenSale = (id: string) => changeSale(id, (s) => (s.status === "recorded" ? undefined : { ...s, unfinished: undefined }));
+
+/** Takes a refused sale off the device to put it back in the cart; undefined if another tab already did. */
+export async function takeBack(id: string): Promise<QueuedSale | undefined> {
+  const was = await changeSale(id, (s) => (s.status === "failed" ? undefined : s));
+  return was?.status === "failed" ? was : undefined;
+}
+
+// ── Sending what was kept ─────────────────────────────────────────────────────────────────────
 
 export interface SendIo {
-  post: (payload: SalePayload) => Promise<unknown>;
+  post: (payload: SalePayload) => Promise<RecordedSale>;
   /** The user's open shift in a branch, or null. */
   currentShift: (warehouseId: string) => Promise<{ id: string } | null>;
-  save: (sale: QueuedSale) => Promise<void>;
-  remove: (id: string) => Promise<void>;
+  get: (id: string) => Promise<QueuedSale | undefined>;
+  change: (id: string, next: (s: QueuedSale) => QueuedSale | undefined) => Promise<unknown>;
 }
+/** `sent` and `failed` are of the sales the cashier had left waiting; the till itself tells of an
+ * unfinished one. `skipped`: being sent by someone else. */
+export interface Sending { sent: number; failed: number; finished: number; skipped: number; stopped: unknown | null }
 
 /** Send `sales` in order. Stops, leaving the rest waiting, when the server can't be reached, the
  * session has ended or it asks to slow down. */
-export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<{ sent: number; failed: number; stopped: unknown | null }> {
+export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<Sending> {
   const shifts = new Map<string, { id: string } | null>();
-  let sent = 0;
-  let failed = 0;
-  for (const sale of sales) {
-    const wh = sale.payload.warehouse_id;
-    try {
-      if (sale.in_shift && !shifts.has(wh)) shifts.set(wh, await io.currentShift(wh));
-      const open = sale.in_shift ? shifts.get(wh) : undefined;
-      // Its shift may have closed since: it goes into the one open now. If the server already has it,
-      // it is found by its local_id and stays where it was recorded.
-      await io.post(open ? { ...sale.payload, shift_id: open.id } : sale.payload);
-      sent++;
-      await io.remove(sale.id);
-    } catch (e) {
-      const status = e instanceof ApiError ? e.status : 0;
-      if (isUnreachable(e) || status === 401 || status === 429) return { sent, failed, stopped: e };
-      const error = e instanceof Error ? e.message : String(e);
-      if (status >= 500) await io.save({ ...sale, status: "waiting", error, needs_shift: false }); // the server's own fault: again next time
-      else if (sale.in_shift && shifts.get(wh) === null) await io.save({ ...sale, status: "waiting", error: undefined, needs_shift: true });
-      else {
-        failed++;
-        await io.save({ ...sale, status: "failed", error, needs_shift: false });
+  const done: Sending = { sent: 0, failed: 0, finished: 0, skipped: 0, stopped: null };
+  const count = (sale: QueuedSale, as: "sent" | "failed") => { done[sale.unfinished ? "finished" : as]++; };
+  for (const { id, payload } of sales) {
+    const ran = await alone(payload.local_id, async () => {
+      // As it is now: the till may have finished with it since the list was read.
+      const sale = await io.get(id);
+      if (sale?.status !== "waiting") return true;
+      if (maybeOut(sale)) return false;
+      const wh = sale.payload.warehouse_id;
+      try {
+        if (sale.in_shift && !shifts.has(wh)) shifts.set(wh, await io.currentShift(wh));
+        const open = sale.in_shift ? shifts.get(wh) : undefined;
+        // Its shift may have closed since: it goes into the one open now. If the server already has it,
+        // it is found by its local_id and stays where it was recorded.
+        const { id: saleId, invoice_number } = await io.post(open ? { ...sale.payload, shift_id: open.id } : sale.payload);
+        count(sale, "sent");
+        await io.change(id, (s) => (s.unfinished ? { ...s, status: "recorded", recorded: { id: saleId, invoice_number }, error: undefined } : undefined));
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        const again = (over: Partial<QueuedSale>) => io.change(id, (s) => ({ ...s, status: "waiting", ...over }));
+        if (!isRefusal(e)) {
+          // The server's own fault: again next time.
+          if (e instanceof ApiError && e.status >= 500 && !isUnreachable(e)) await again({ error, needs_shift: false });
+          else done.stopped = e;
+        } else if (sale.in_shift && shifts.get(wh) === null) await again({ error: undefined, needs_shift: true });
+        else {
+          count(sale, "failed");
+          await io.change(id, (s) => ({ ...s, status: "failed", error, needs_shift: false }));
+        }
       }
-    }
+      return true;
+    });
+    if (!ran) done.skipped++;
+    if (done.stopped) break;
   }
-  return { sent, failed, stopped: null };
+  return done;
 }
