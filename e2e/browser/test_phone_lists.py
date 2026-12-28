@@ -6,7 +6,8 @@ from playwright.sync_api import Browser
 
 from conftest import API, erp_login, erp_sign_in, workspace_url
 
-NAME = "شركة النصر للمقاولات العمومية والتوريدات الكهربائية"
+NAME = "شركة النصر للمقاولات العمومية والتوريدات الكهربائية وأعمال الصيانة والتركيبات الصناعية بالقاهرة الكبرى"
+PRODUCT = "مولد كهرباء ديزل صامت 20 كيلو فولت أمبير بلوحة تحويل أوتوماتيك"
 
 # For each text in the row of `name`: "" when it can be read there, else why not. Both ends of it are looked at, so a
 # column pushed off the side, cut by its box or covered by another fails. Only a name may be cut, at its end.
@@ -44,13 +45,53 @@ def shop(workspace) -> dict:
             return r.json()
 
         branch = call("GET", "/stock/warehouses")[0]["id"]
-        product = call("POST", "/products", name="مولد كهرباء", unit="قطعة", retail_price=48250.75, wholesale_price=48250.75,
+        product = call("POST", "/products", name=PRODUCT, unit="قطعة", retail_price=48250.75, wholesale_price=48250.75,
                        cost_price=10, stock_status="untracked")["id"]
         customer = call("POST", "/customers", name=NAME, phone="01000000031")["id"]
         call("POST", "/shifts/open", warehouse_id=branch, initial_amount=0)
         owed = call("POST", "/sales", warehouse_id=branch, customer_id=customer, is_credit=True, payment_method="credit", paid_amount=0,
                     items=[{"product_id": product, "qty": 1, "unit_price": 48250.75}])
     return {**workspace, "invoice": owed["invoice_number"]}
+
+
+@pytest.mark.parametrize("lang", ["ar", "en"])
+@pytest.mark.parametrize("width", [390, 1440])
+def test_an_opened_invoice_shows_its_lines_whole(browser: Browser, shop, lang, width):
+    context = browser.new_context(viewport={"width": width, "height": 844}, reduced_motion="reduce")
+    try:
+        context.add_init_script(f"localStorage.setItem('mizan.locale', '{lang}')")
+        page = context.new_page()
+        assert erp_sign_in(page, shop).ok
+        page.goto(workspace_url(shop["slug"], "/sales"))
+        page.locator("main").get_by_text(shop["invoice"]).locator("visible=true").first.click(force=True)
+        sheet = page.locator("[data-slot=sheet-content]")
+        sheet.get_by_role("cell", name=PRODUCT).wait_for()
+        page.wait_for_timeout(500)  # the sheet slides into place
+        panel, close = sheet.bounding_box(), sheet.locator("[data-slot=sheet-close]").bounding_box()
+        for cell in sheet.locator("td, th").all():
+            box = cell.bounding_box()
+            assert box["x"] >= panel["x"] and box["x"] + box["width"] <= panel["x"] + panel["width"], (cell.inner_text(), box, panel)
+        word, number = sheet.locator("[data-slot=sheet-title]").evaluate("""(e) => [e.firstChild, e.querySelector('bdi')].map((n) => {
+          const r = document.createRange(); r.selectNodeContents(n); const { left, right } = r.getBoundingClientRect(); return [left, right]; })""")
+        assert (word[0] >= number[1] - 1) if lang == "ar" else (word[1] <= number[0] + 1), (word, number)
+        assert close["x"] + close["width"] <= number[0] if lang == "ar" else close["x"] >= number[1], (close, number)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [390, 1024, 1280])
+def test_a_long_name_never_pushes_collecting_out(browser: Browser, shop, width):
+    context = browser.new_context(viewport={"width": width, "height": 844}, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        assert erp_sign_in(page, shop).ok
+        page.goto(workspace_url(shop["slug"], "/customers"))
+        button = page.locator("main").locator("tr, li").filter(has_text=NAME).get_by_role("button", name="تحصيل").first
+        button.wait_for()
+        assert button.evaluate("""(e) => { const { left, right, top, height } = e.getBoundingClientRect();
+          return [left + 2, right - 2].every((x) => e.contains(document.elementFromPoint(x, top + height / 2))); }"""), (width, button.bounding_box())
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("lang", ["ar", "en"])

@@ -387,7 +387,19 @@ must match the live layout (above).
 Manual run on homie as the owner: `/srv/mizan/deploy.sh <previous commit sha>` (the previous release's
 images are kept; the script prints the tag, and also writes it to `/srv/mizan/prev-tag`). It goes
 through the same start, wait, switch, stop path, so a rollback does not take the site down either.
-The database is not rolled back.
+The database is not rolled back, and doesn't have to be:
+
+- **The older code runs on it.** It ignores the migrations it doesn't know, finds nothing to run and reports itself
+  ready. This holds for code from before modules had their own migrations too (`<owner>/<file name>` records).
+- **One release back is safe**, because every migration must work with the code that was running when it shipped
+  ([DATABASE_DESIGN.md](DATABASE_DESIGN.md), section 4). Before going further back, read the migrations in between
+  for a `DROP` or `RENAME` of something the older code uses.
+- **The next release comes from master**, which has every migration the database has. A fix made on top of the old
+  commit is refused if it brings a migration of its own, and the message says so: merge master into it.
+- **Don't undo the change that gave modules their own migrations (#637) once one of their files has been released.**
+  Production would carry on, but new installs would lack what those files add.
+
+A shop's own server needs none of this: an update that fails puts back the old version and the data it had.
 
 Before the cutover to slots the rollback was the same command on the single-slot layout. After it,
 `compose.legacy.yaml` still holds that layout, and the command the cutover script prints restores it

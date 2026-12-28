@@ -97,8 +97,9 @@ export function RowAction({ className, ...props }: React.ComponentProps<'button'
   )
 }
 
-/** The numbers above a list, on a phone: the one or two that matter, and the rest as a line of text. */
-export function ListSummary({ figures, note }: { figures: { label: string; value: React.ReactNode }[]; note?: React.ReactNode }) {
+/** The numbers above a list, on a phone: the one or two that matter, and the rest as a line of text: `notes`,
+ *  each a number with its word, kept apart so that no number moves to another's word in either language. */
+export function ListSummary({ figures, notes }: { figures: { label: string; value: React.ReactNode }[]; notes?: React.ReactNode[] }) {
   return (
     <div className="flex flex-col gap-3 md:hidden">
       <dl className="flex flex-wrap justify-between gap-x-6 gap-y-3">
@@ -109,7 +110,7 @@ export function ListSummary({ figures, note }: { figures: { label: string; value
           </div>
         ))}
       </dl>
-      {note && <p className="text-[13px] text-muted-foreground">{note}</p>}
+      {notes && <p className="text-[13px] text-muted-foreground">{notes.filter(Boolean).map((n, i) => <Fragment key={i}>{i > 0 && ' · '}<bdi>{n}</bdi></Fragment>)}</p>}
     </div>
   )
 }

@@ -57,7 +57,7 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "supplier", extra, await workspace_activity(db), current=current, partial=partial)
 
 
-def _filters(type: str | None, include_inactive: bool, search: str | None,
+def supplier_filters(type: str | None, include_inactive: bool, search: str | None,
              inactive_with_balance: bool = False) -> tuple[str, dict]:
     """The list's filter. `inactive_with_balance`: only stopped suppliers whose account is not
     settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
@@ -85,7 +85,7 @@ async def list_suppliers(type: SupplierType | None = None, include_inactive: boo
     loads up to 1,000). `search`: part of the name or the phone."""
     from app.framework.fields import masker
 
-    where, params = _filters(type, include_inactive, search, inactive_with_balance)
+    where, params = supplier_filters(type, include_inactive, search, inactive_with_balance)
     total = (await db.execute(text(f"SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}"), params)).scalar()
     r = await db.execute(text(f"SELECT * FROM suppliers WHERE tenant_id = :tid AND {where} ORDER BY name OFFSET :offset LIMIT :limit"),
                          {**params, "offset": (page - 1) * page_size, "limit": page_size})
@@ -105,8 +105,8 @@ async def suppliers_summary(type: SupplierType | None = None, include_inactive: 
     `total_payables` and `settled_count` count stopped suppliers too (a stopped supplier with nothing
     open is not counted as settled), and `inactive_with_balance` / `inactive_balance` say how many
     stopped suppliers still have an open balance, and its sum."""
-    where, params = _filters(type, include_inactive, search)
-    everyone, _ = _filters(type, True, search)
+    where, params = supplier_filters(type, include_inactive, search)
+    everyone, _ = supplier_filters(type, True, search)
     row = (await db.execute(text(f"""
         SELECT (SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}) AS total,
                COUNT(*) FILTER (WHERE balance > 0) AS due_count,

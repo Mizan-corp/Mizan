@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { useAuth } from "@/stores/auth";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
 
 vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => `/c/shop${p}` }) }));
@@ -31,9 +32,9 @@ const mount = () => renderWithQuery(<MemoryRouter><WebsitePublishedProducts apiB
 
 function stubFetch(cards: unknown = CARDS, choices: unknown = CHOICES, fail = false, simple = true) {
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    if (fail) return { ok: false, status: 500, json: async () => ({}) } as Response;
+    if (fail) return new Response("{}", { status: 500 });
     const payload = input.includes("/cards") ? cards : input.includes("/simple/state") ? { enabled: simple } : choices;
-    return { ok: true, status: 200, json: async () => payload } as Response;
+    return new Response(JSON.stringify(payload), { headers: { "Content-Type": "application/json" } });
   }));
 }
 
@@ -43,6 +44,16 @@ afterEach(() => {
 });
 
 describe("WebsitePublishedProducts", () => {
+  it("asks with the session's token: a shop opened from the owner panel has no cookie", async () => {
+    stubFetch();
+    useAuth.setState({ token: "handed-over" });
+    mount();
+    await screen.findByText("عصير ليمون");
+    useAuth.setState({ token: null });
+    const sent = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/site/module-settings/"));
+    expect(sent.map(([, init]) => (init?.headers as Record<string, string>).Authorization)).toEqual(["Bearer handed-over", "Bearer handed-over"]);
+  });
+
   it("says how many are on the site and names them, with the way to choose", async () => {
     stubFetch();
     mount();

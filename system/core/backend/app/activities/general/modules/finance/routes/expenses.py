@@ -99,21 +99,10 @@ async def update_vendor(vid: uuid.UUID, data: ExpenseVendorUpdate, db: AsyncSess
 
 # ── Expenses ───────────────────────────────────────────────────────────────
 
-@router.get("/expenses")
-async def list_expenses(
-    search: Annotated[str | None, Query(max_length=128)] = None,
-    vendor_id: uuid.UUID | None = None,
-    category_id: uuid.UUID | None = None,
-    warehouse_id: uuid.UUID | None = None,
-    status: ExpenseStatus | None = None,
-    date_from: date | None = None,
-    date_to: date | None = None,
-    recurring: bool | None = None,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_perm("finance")),
-):
+async def expense_filters(db: AsyncSession, current_user: User, *, search: str | None = None, vendor_id=None, category_id=None,
+                          warehouse_id=None, status=None, date_from: date | None = None, date_to: date | None = None,
+                          recurring: bool | None = None) -> tuple[str, dict]:
+    """The WHERE of an expenses list (expenses e, expense_vendors v): the page's and its Excel download's."""
     if date_from and date_to and date_from > date_to:
         raise HTTPException(400, "تاريخ البداية بعد تاريخ النهاية")
     branches = await branch_scope(db, current_user, warehouse_id)
@@ -145,7 +134,26 @@ async def list_expenses(
     if recurring is not None:
         where_parts.append("e.is_recurring = :rec")
         params["rec"] = recurring
-    where = " AND ".join(where_parts)
+    return " AND ".join(where_parts), params
+
+
+@router.get("/expenses")
+async def list_expenses(
+    search: Annotated[str | None, Query(max_length=128)] = None,
+    vendor_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    status: ExpenseStatus | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    recurring: bool | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_perm("finance")),
+):
+    where, params = await expense_filters(db, current_user, search=search, vendor_id=vendor_id, category_id=category_id,
+                                          warehouse_id=warehouse_id, status=status, date_from=date_from, date_to=date_to, recurring=recurring)
     offset = (page - 1) * page_size
     count = await db.execute(sqlt(f"""
         SELECT COUNT(*) FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id

@@ -8,9 +8,8 @@ constraints, with nothing unexpected. The idempotent DDL then brings RLS,
 grants and the append-only triggers to the tracked state, and no broader
 policy or trigger may survive.
 """
-from pathlib import Path
 from sqlalchemy import text
-from app.db.migrations import split_statements
+from app.db.migrations import MIGRATIONS_DIR, split_statements
 
 EXPECTED_COLUMNS = {
     ('id', 'uuid', False, None),
@@ -61,7 +60,7 @@ async def _verify_contract(db):
 
 
 async def migrate(db):
-    sql='\n'.join(x for x in (Path(__file__).parent/'migrations/002_execution_actuals.sql').read_text().splitlines() if not x.lstrip().startswith('--'))
+    sql='\n'.join(x for x in (MIGRATIONS_DIR/'helpdesk_execution_actuals.sql').read_text().splitlines() if not x.lstrip().startswith('--'))
     async with db.begin_nested():
         if await db.scalar(text("SELECT to_regclass('public.helpdesk_execution_revisions')")):
             await _verify_contract(db)

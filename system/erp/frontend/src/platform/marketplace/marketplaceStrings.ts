@@ -1,0 +1,46 @@
+// Turning a module on and off, in English (lib/erpStrings: Arabic first, the key).
+import { addErpStrings } from "@app/lib/erpStrings";
+
+addErpStrings({
+  "إلغاء": "Cancel",
+  "، ": ", ",
+  "تثبيت وحدة «{name}»": "Install “{name}”",
+  "هتتثبّت معاها كمان:": "These will be installed with it:",
+  "هيظهروا في القوايم للي معاه صلاحيتهم.": "They will show in the menus of whoever has permission for them.",
+  "تثبيت الوحدات": "Install them all",
+  "اتثبّتت وحدة «{name}»": "“{name}” is installed",
+  "اتثبّتت وحدة «{name}» والوحدات اللي معاها": "“{name}” and the modules with it are installed",
+  "مقدرناش نثبّت الوحدة.": "We couldn’t install the module.",
+  "إيقاف وحدة «{name}»": "Turn off “{name}”",
+  "هتقف معاها كمان، لأنها بتعتمد عليها:": "These turn off with it, because they depend on it:",
+  "وقّف الوحدة": "Turn it off",
+  "وقّف الوحدات": "Turn them off",
+  "الوحدة وقفت، وبياناتها محفوظة.": "The module is off, and its data is kept.",
+  "الوحدات وقفت، وبياناتها محفوظة.": "The modules are off, and their data is kept.",
+  "إزالة وحدة «{name}»": "Remove “{name}”",
+  "هتتشال معاها كمان، لأنها بتعتمد عليها:": "These are removed with it, because they depend on it:",
+  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت الوحدة تاني هتلاقيه زي ما هو.":
+    "No data is deleted. Everything you recorded is kept, and is there as it was if you install the module again.",
+  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت أي وحدة منهم تاني هتلاقي بياناتها زي ما هي.":
+    "No data is deleted. Everything you recorded is kept, and each module has its data as it was if you install it again.",
+  "بيانات {names} بتفضل محفوظة ومش بتتمسح.": "The data of {names} is kept and never deleted.",
+  "الأدوار دي مش هتشوفها: {names}": "These roles will no longer see this: {names}",
+  "بياناتها محفوظة. ثبّتها وهتلاقيها زي ما هي.": "Its data is kept. Install it and it is there as it was.",
+  "نعمل إيه في بيانات {names}؟": "What should happen to the data of {names}?",
+  "نحتفظ بيها {days} يوم": "Keep it for {days} days",
+  "مخفية. لو ثبّت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.":
+    "Hidden. Install the module again before then and it comes back as it was; after that it is deleted.",
+  "نمسحها دلوقتي": "Delete it now",
+  "بعد ما ناخد نسخة تقدر تنزّلها من «وحدات وقّفتها».": "After taking a copy you can download from “Modules you turned off”.",
+  "للتأكيد اكتب": "To confirm, type",
+  "مسح": "delete",
+  "إزالة الوحدة": "Remove the module",
+  "وحدات وقّفتها": "Modules you turned off",
+  "بياناتها محفوظة لحد {date}. ثبّتها قبلها وهتلاقيها زي ما هي.": "Its data is kept until {date}. Install it before then and it is there as it was.",
+  "بياناتها اتمسحت": "Its data is deleted",
+  "تنزيل النسخة": "Download the copy",
+  "إزالة الوحدات": "Remove the modules",
+  "مينفعش توقّفها، لأن نشاط المنشأة بيعتمد عليها ({names})": "It can’t be turned off: your business’s activity depends on it ({names})",
+  "اتشالت الوحدة، وبياناتها محفوظة لحد {date}.": "The module is removed, and its data is kept until {date}.",
+  "اتشالت الوحدة واتمسحت بياناتها، ومعاك نسخة تقدر تنزّلها.": "The module is removed and its data deleted. There is a copy you can download.",
+});

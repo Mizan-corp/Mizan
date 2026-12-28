@@ -12,6 +12,7 @@ test_tenant_filters_source.py finds a new unfiltered read in the source; this ru
 import io
 import os
 import uuid
+from importlib import import_module
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -284,21 +285,21 @@ async def r_report_company_overview(s, w):
     return await company_overview(_since(), clock.today(), db=s, user=w.person)
 
 
-def _export(name):
+def _export(name, module):
     async def run(s, w):
         """The sheet's cells."""
         from openpyxl import load_workbook
 
-        from app.activities.general.modules.reporting.routes import export
-
+        export = import_module(f"app.activities.general.modules.{module}.routes.export")
         answer = await getattr(export, name)(db=s, user=w.person)
         data = b"".join([part async for part in answer.body_iterator])
         return [[str(c) for c in row] for row in load_workbook(io.BytesIO(data)).active.iter_rows(values_only=True)]
     READS[name] = run
 
 
-for _name in ("products", "sales", "stock", "customers", "suppliers", "expenses", "purchases"):
-    _export(f"export_{_name}")
+for _name, _module in (("products", "inventory"), ("sales", "reporting"), ("stock", "reporting"), ("sales_page", "sales"),
+                       ("customers", "contacts"), ("suppliers", "purchases"), ("expenses", "finance"), ("purchases", "purchases")):
+    _export(f"export_{_name}", _module)
 
 
 @read
