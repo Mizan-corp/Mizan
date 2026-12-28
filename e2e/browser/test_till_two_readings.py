@@ -42,6 +42,8 @@ def test_the_till_asks_and_the_sale_waits(page: Page, shop, cheese):  # noqa: F8
     page.keyboard.press("F2")
     expect(page.get_by_role("button", name="2.25 كجم")).to_be_visible()
     expect(quantity).to_have_value("2,250")
+    plus, minus = (page.get_by_role("button", name=name).bounding_box() for name in ("زيادة الكمية", "تقليل الكمية"))
+    assert plus["y"] == minus["y"]  # the question is under the box, not between its buttons
     expect(till.pay).to_be_hidden()
     page.get_by_role("button", name="2.25 كجم").click()
     expect(quantity).to_have_value("2.25")

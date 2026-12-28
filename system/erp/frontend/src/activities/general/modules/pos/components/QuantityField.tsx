@@ -73,7 +73,7 @@ export function QuantityField({ id, name, unit, value, fractions, onSet, onDone 
         }}
       />
       {asking && (
-        <TwoReadings typed={draft ?? ""} unit={unit} className="w-0 min-w-full basis-full flex-col items-stretch p-1"
+        <TwoReadings typed={draft ?? ""} unit={unit} className="order-last w-0 min-w-full basis-full flex-col items-stretch p-1"
           onPick={(qty) => { undone.current = true; onSet(qty); type(null); onDone(); }} />
       )}
     </>
