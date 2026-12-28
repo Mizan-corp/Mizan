@@ -89,10 +89,6 @@ export default function ModulesPage() {
       setRemoving(mod);  // says what goes with it and what happens to the data (ADR-006 D2)
       return;
     }
-    if (mod.installable === false) {
-      toast("error", mod.not_installable_reason || "هذه الوحدة لا تناسب نشاط منشأتك");
-      return;
-    }
     if (mod.comes_with?.length) {
       setAdding(mod);  // others come on with it: said first
       return;
@@ -115,7 +111,9 @@ export default function ModulesPage() {
     }
   }
 
-  const filteredCatalog = catalog.filter((m) => {
+  // What this shop can't have stays off the page; one it already runs is always there.
+  const offered = catalog.filter((m) => m.is_installed || m.installable !== false);
+  const filteredCatalog = offered.filter((m) => {
     if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -239,7 +237,7 @@ export default function ModulesPage() {
               {[
                 { k: "all", l: "الكل" },
                 ...families
-                  .filter((f) => catalog.some((m) => m.category === f.id))
+                  .filter((f) => offered.some((m) => m.category === f.id))
                   .map((f) => ({ k: f.id, l: f.name })),
               ].map((c) => (
                 <button
@@ -260,6 +258,10 @@ export default function ModulesPage() {
             </div>
           </div>
         </div>
+
+        {!!search.trim() && !filteredCatalog.length && (
+          <p role="status" className="py-8 text-center text-sm text-muted-foreground">{t("مفيش وحدة بالاسم ده.")}</p>
+        )}
 
         {/* Modules Grid */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -310,8 +312,7 @@ export default function ModulesPage() {
                     ) : (
                       <button
                         onClick={() => handleToggle(mod)}
-                        disabled={isToggling || (!isInstalled && mod.installable === false)}
-                        title={!isInstalled && mod.installable === false ? mod.not_installable_reason : undefined}
+                        disabled={isToggling}
                         aria-label={isInstalled ? "إيقاف الوحدة" : "تثبيت الوحدة"}
                         className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                           isInstalled ? "bg-primary" : "bg-muted"
@@ -329,9 +330,6 @@ export default function ModulesPage() {
                   <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                     {mod.description}
                   </p>
-                  {!isInstalled && mod.installable === false && (
-                    <p className="mt-2 text-[11px] text-muted-foreground/80">{mod.not_installable_reason}</p>
-                  )}
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-[10px] text-muted-foreground">
