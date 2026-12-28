@@ -90,19 +90,20 @@ export function receiveTotal(rows: ReceiveRow[]): Decimal {
 }
 
 /** An order line in the order form. */
-export interface OrderLine { product_id: string; name: string; qty: string; unit_cost: string }
+export interface OrderLine { product_id: string; name: string; unit: string; qty: string; unit_cost: string }
 
 export function orderTotal(lines: OrderLine[]): Decimal {
-  return lines.reduce((s, l) => s.plus((readAmount(l.qty) ?? D(0)).times(readAmount(l.unit_cost, 2) ?? D(0))), D(0));
+  return lines.reduce((s, l) => s.plus((readQuantity(l.qty, l.unit) ?? D(0)).times(readAmount(l.unit_cost, 2) ?? D(0))), D(0));
 }
 
 export function orderIssues(lines: OrderLine[]): string[] {
   if (!lines.length) return ["أضف صنفاً واحداً على الأقل"];
   const out: string[] = [];
   for (const l of lines) {
-    const q = readAmount(l.qty);
-    if (!q || q.lte(0)) out.push(`كمية «${l.name}»`);
-    if (readAmount(l.unit_cost, 2) === null) out.push(`تكلفة «${l.name}»`);
+    const q = readQuantity(l.qty, l.unit);
+    if (readsTwoWays(l.qty, l.unit)) out.push(`اختار كمية «${l.name}»`);
+    else if (!q || q.lte(0)) out.push(`كمية «${l.name}» غير صحيحة`);
+    if (readAmount(l.unit_cost, 2) === null) out.push(`تكلفة «${l.name}» غير صحيحة`);
   }
   return out;
 }
@@ -113,7 +114,7 @@ export function suggestionLine(s: Suggestion): OrderLine {
   const stock = D(s.total_stock);
   const point = D(s.reorder_point);
   const wanted = D(s.reorder_qty).gt(0) ? D(s.reorder_qty) : Decimal.max(point.times(2).minus(stock), D(1));
-  return { product_id: s.id, name: s.name, qty: wanted.toDecimalPlaces(3).toString(), unit_cost: String(D(s.cost_price ?? 0)) };
+  return { product_id: s.id, name: s.name, unit: s.unit, qty: wanted.toDecimalPlaces(3).toString(), unit_cost: String(D(s.cost_price ?? 0)) };
 }
 
 /** A label for each piece received: the products of a receipt (or of an older order received before
