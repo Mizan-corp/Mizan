@@ -314,7 +314,7 @@ async def test_a_manual_deposit_names_no_shift_and_unknown_references_are_404():
     assert len(entry) == 1
     sides = await _sql(env, "SELECT COALESCE(a.role, a.name), l.credit FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id "
                             "WHERE l.entry_id = :e AND l.credit > 0", e=entry[0][0])
-    assert sides[0][0] == "other_income"  # not the shift's drawer: no drawer cash moved
+    assert sides[0][0] == "owner_current"  # not the shift's drawer: no drawer cash moved
     assert await _one(env, "SELECT count(*) FROM safe_deposits WHERE shift_id IS NOT NULL") == 0
 
 

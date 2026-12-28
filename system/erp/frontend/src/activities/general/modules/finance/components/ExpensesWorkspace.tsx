@@ -61,7 +61,7 @@ const formOf = (e: Expense): ExpenseForm => ({
   recurring_interval: e.recurring_interval ?? "monthly", recurring_end_date: e.recurring_end_date ?? "",
 });
 
-export function ExpensesWorkspace() {
+export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | null }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const cur = useCurrency();
@@ -69,7 +69,8 @@ export function ExpensesWorkspace() {
   const manage = useAuth((s) => s.can("finance"));
   const [filters, setFilters] = useState({ status: "", search: "", date_from: "", date_to: "" });
   const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<{ row: Expense | null; form: ExpenseForm } | null>(null);
+  const [editing, setEditing] = useState<{ row: Expense | null; form: ExpenseForm } | null>(
+    start ? { row: null, form: { ...emptyForm(), ...start } } : null);
   const [approving, setApproving] = useState<Expense | null>(null);
   const [approveSource, setApproveSource] = useState("");
   const [rejecting, setRejecting] = useState<Expense | null>(null);

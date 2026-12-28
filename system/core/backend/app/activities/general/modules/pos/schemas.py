@@ -54,6 +54,9 @@ class DrawerTxCreate(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
     customer_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
+    # A deposit is the shop's own money (change, or from the owner) unless this, or an income category, says
+    # it was earned outside the sales.
+    income: bool = False
     payment_method: Literal["cash", "wallet"] = "cash"
     wallet_id: uuid.UUID | None = None
 

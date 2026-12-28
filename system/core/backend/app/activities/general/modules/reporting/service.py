@@ -313,12 +313,12 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
       (website orders) are other income, so they don't raise the margin on the goods;
     - cost: the lines' unit cost (the average cost when sold), less the returned lines';
     - expenses: approved expenses dated in the period (payroll's approved salaries expense
-      included), without their VAT, plus expense and withdrawal rows entered by hand in the
-      drawers; deposits entered by hand in a drawer are other income. Expenses and drawer rows are
-      separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
+      included), without their VAT, plus the drawers' expense rows. Deposits and withdrawals by hand
+      are the shop's own money moving: only one with a category is other income (or an expense).
+      Expenses and drawer rows are separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
       nothing is counted twice. A branch report leaves out expenses with no branch.
-    Not included (the ledger has them): shift shortages and surpluses, safe withdrawals and wallet
-    resets entered by hand."""
+    Not included (the ledger has them): shift shortages and surpluses, other income put in a safe and
+    wallet resets entered by hand."""
     start, end = day_range(date_from, date_to)
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
@@ -345,12 +345,12 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     """), params)).all()
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     drawer_rows = (await db.execute(text(f"""
-        SELECT CAST(dt.type AS text) AS kind, COALESCE(fc.name, NULLIF(dt.note, ''),
-               CASE WHEN CAST(dt.type AS text) = 'withdrawal' THEN 'مسحوبات من الدرج' ELSE 'مصروف من الدرج' END) AS note,
+        SELECT CAST(dt.type AS text) AS kind, COALESCE(fc.name, NULLIF(dt.note, ''), 'مصروف من الدرج') AS note,
                SUM(dt.amount) AS total
         FROM drawer_transactions dt JOIN shifts sh ON sh.id = dt.shift_id
         LEFT JOIN financial_categories fc ON fc.id = dt.category_id
-        WHERE dt.tenant_id = :tid AND CAST(dt.type AS text) IN ('expense', 'withdrawal', 'deposit') AND dt.cancelled_at IS NULL
+        WHERE dt.tenant_id = :tid AND dt.cancelled_at IS NULL
+          AND (CAST(dt.type AS text) = 'expense' OR (CAST(dt.type AS text) IN ('withdrawal', 'deposit') AND dt.category_id IS NOT NULL))
           AND dt.ref_id IS NULL AND dt.customer_payment_id IS NULL
           AND dt.created_at >= :start AND dt.created_at < :end{scope.sql('sh.warehouse_id', params)}
         GROUP BY 1, 2
