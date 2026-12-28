@@ -158,6 +158,14 @@ Always: `object-src 'none'`, `base-uri 'self'` and `form-action 'self'`. A new t
 API host or embed needs its own line in `nginx.conf`, and the browser console names what it
 blocked.
 
+## Permissions-Policy
+
+Only the ERP's own pages may ask for the camera (`camera=(self)`, to scan barcodes), and the browser
+still asks the person. The website, `dev.`, the panels and the shop hosts send `camera=()`. No host gets
+the microphone or the location. The ERP's and the website's values are in `nginx.conf`
+(`$mizan_permissions`); the panels and the shop hosts have their own line. Tests:
+`deploy/server/tests/test_permissions_policy.py`.
+
 ## Notes
 
 - Uploads: `/srv/data/mizan/uploads` (`UPLOAD_DIR`), served by the system API at `/uploads`.
