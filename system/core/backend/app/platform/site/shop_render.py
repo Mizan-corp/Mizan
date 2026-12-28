@@ -42,6 +42,8 @@ _COPY = {
     "ask_back": ("عايز أعرف إمتى يتوفر: ", "When will this be back: "),
     "ask_back_label": ("اسأل عن التوفر على واتساب", "Ask on WhatsApp when it is back"),
     "unavailable": ("غير متوفر", "Unavailable"),
+    "ask_price": ("اسأل عن السعر", "Ask for the price"),
+    "ask_price_text": ("عايز أعرف سعر: ", "How much is: "),
     "save": ("احفظ في المفضلة", "Save to wishlist"),
     "saved": ("محفوظ في المفضلة", "Saved to your wishlist"),
     "order_wa": ("اطلب على واتساب", "Order on WhatsApp"),
@@ -258,7 +260,7 @@ def _heart(p: dict, lang: str) -> str:
 
 def _add_control(p: dict, lang: str, *, big: bool = False, form_id: str | None = None, qty: bool = False) -> str:
     """The add button: a form posting to the cart, an inert button off the public site, or for a
-    product out of stock, a WhatsApp question when the shop has WhatsApp."""
+    product out of stock or with no price, a WhatsApp question when the shop has WhatsApp."""
     ctx = _ctx()
     name = p.get("name") or ""
     if p.get("availability") == "out_of_stock":
@@ -269,6 +271,11 @@ def _add_control(p: dict, lang: str, *, big: bool = False, form_id: str | None =
                     f'{_g("whatsapp")}<span>{R._esc(label)}</span></a>')
         return (f'<button class="mz-btn mz-btn-line" type="button" disabled>'
                 f'<span>{R._esc(_t(lang, "unavailable"))}</span></button>')
+    if p.get("ask_price"):
+        wa, label = _wa(_t(lang, "ask_price_text") + name), R._esc(_t(lang, "ask_price"))
+        if wa:
+            return f'<a class="mz-btn mz-btn-line mz-ask" href="{R._esc(wa)}">{_g("whatsapp")}<span>{label}</span></a>'
+        return f'<p class="mz-ask">{label}</p>'
     label = _t(lang, "add_to_cart") if big else _t(lang, "add")
     aria = R._esc(_t(lang, "add_named") + name)
     button = (f'<button class="mz-btn mz-btn-primary" type="submit" aria-label="{aria}">'
@@ -364,7 +371,7 @@ def _cart_notices(items: list) -> str:
     added = cart.get("added")
     if added and any(isinstance(p, dict) and p.get("id") == added for p in items):
         out += R._added_notice(cart, added, lang, ctx.get("link_base"), ctx.get("link_lang"))
-    if cart.get("error") == "stock" and not ctx.get("_stock_said"):
+    if cart.get("error") in ("stock", "price") and not ctx.get("_stock_said"):
         ctx["_stock_said"] = True
         out += R._cart_notice(cart, lang, "stock")
     return out
@@ -878,7 +885,7 @@ def detail_html(node: dict, s: dict, c: dict, lang: str) -> str:
         buy_now = (f'<button class="mz-btn mz-btn-buy" type="submit" form="{form_id}" name="go" value="checkout" '
                    f'aria-label="{R._esc(_t(lang, "buy_now_named") + name)}"><span>{R._esc(_t(lang, "buy_now"))}</span></button>')
     wa_order = ""
-    if s.get("whatsapp") is not False and p.get("availability") != "out_of_stock":
+    if s.get("whatsapp") is not False and p.get("availability") != "out_of_stock" and not p.get("ask_price"):
         url = (ctx.get("origin") or "") + (_product_href(p) or "")
         wa = _wa(_t(lang, "order_wa_text", name=name, price=_money(p["price"], lang) if now is not None else "", url=url).strip())
         if wa:

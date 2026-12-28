@@ -34,7 +34,7 @@ from app.activities.general.modules.inventory.models.product import (
 from app.framework import rich_text
 from app.framework.files import WorkspaceFile
 from app.framework.storefront_runtime import SourceUnavailable
-from app.framework.storefront_values import media_value, money_value, product_name_for_language
+from app.framework.storefront_values import media_value, price_value, product_name_for_language
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 
@@ -255,7 +255,7 @@ async def _spec_lines(db, context, c: Consent, ids, language) -> dict:
 def _money(c: Consent, amount):
     if not c.show_price or amount is None:
         return None
-    return money_value(Decimal(str(amount)).quantize(Decimal("0.01")), c.currency)
+    return price_value(Decimal(str(amount)).quantize(Decimal("0.01")), c.currency)
 
 
 async def _cards(db, context, c: Consent, rows) -> list[dict]:
@@ -281,6 +281,7 @@ async def _cards(db, context, c: Consent, rows) -> list[dict]:
                     "brand_slug": facet_slug(brands[r.brand_id].name_en or brands[r.brand_id].name)
                     if r.brand_id and r.brand_id in brands else None,
                     "specs": specs.get(r.id), "price": price, "compare_at": compare,
+                    "ask_price": not r.retail_price or r.retail_price <= 0,
                     "image": media_value(images[r.id], name, context.tenant_id) if r.id in images else None,
                     "availability": availability.get(r.id)})
     return out
@@ -290,7 +291,9 @@ def _sort(rows, sort, c: Consent):
     if sort == "name":
         return sorted(rows, key=lambda r: (r.name or "").casefold())
     if sort in ("price_asc", "price_desc") and c.show_price:
-        return sorted(rows, key=lambda r: (Decimal(str(r.retail_price or 0)), str(r.id)), reverse=sort == "price_desc")
+        priced = sorted((r for r in rows if r.retail_price), key=lambda r: (Decimal(str(r.retail_price)), str(r.id)),
+                        reverse=sort == "price_desc")
+        return priced + [r for r in rows if not r.retail_price]  # no price is not the cheapest
     return sorted(rows, key=lambda r: (r.created_at, str(r.id)), reverse=True)
 
 
@@ -349,7 +352,7 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
             return False
         if c.show_price and query.price_min is not None and price(r) < query.price_min:
             return False
-        if c.show_price and query.price_max is not None and price(r) > query.price_max:
+        if c.show_price and query.price_max is not None and not 0 < price(r) <= query.price_max:
             return False
         if query.in_stock and c.show_availability and availability.get(r.id) == "out_of_stock":
             return False
@@ -369,7 +372,7 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
     cat_counts = {k: v for k, v in cat_counts.items() if k in published}
     brands = {b: all_brands[b] for b in brand_counts if b in all_brands}
     cats = {k: all_cats[k] for k in cat_counts if k in all_cats}
-    prices = [price(r) for r in rows] if c.show_price else []
+    prices = [price(r) for r in rows if price(r) > 0] if c.show_price else []
     kept = _sort([r for r in rows if keep(r)], query.sort, c)
     total = len(kept)
     pages = max(1, -(-total // per_page))

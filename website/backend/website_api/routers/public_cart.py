@@ -211,7 +211,7 @@ async def _record_target(db: AsyncSession, slug: str, page_path: str, tenant_id,
 
 
 async def _refused(slug: str, page_path: str, lang_suffix: str, *, db: AsyncSession,
-                    tenant_id, product_id: str | None = None) -> RedirectResponse:
+                    tenant_id, product_id: str | None = None, reason: str = "stock") -> RedirectResponse:
     """Send the visitor back to the page with the reason code the render reads.
 
     The code is one this router chose; the render turns it into fixed copy, so
@@ -230,7 +230,7 @@ async def _refused(slug: str, page_path: str, lang_suffix: str, *, db: AsyncSess
     # stays on the listing, where the button the visitor pressed lives.
     target = await _record_target(db, slug, page_path, tenant_id,
                                   product_id if page_path == "product" else None)
-    query = "cart_error=stock"
+    query = f"cart_error={reason}"
     if lang_suffix:
         query += "&" + lang_suffix.lstrip("?")
     return RedirectResponse(f"{target}?{query}", status_code=303)
@@ -322,11 +322,14 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                             audience="public", route_item=product_id)
         from app.activities.general.modules.inventory.storefront import cards as inventory_cards
         try:
-            item = await inventory_cards.read_route_item(db, ctx, product_id, ("name",))
+            item = await inventory_cards.read_route_item(db, ctx, product_id, ("name", "priced"))
         except SourceUnavailable:
             item = None
         if item is None:
             return back
+        if item.get("priced") is False and qty > 0:
+            return await _refused(slug, page_path, lang_suffix, db=db, tenant_id=row.tid,
+                                  product_id=product_id, reason="price")
 
         token = request.cookies.get(_CART_COOKIE)
         if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):

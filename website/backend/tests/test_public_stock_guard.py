@@ -163,6 +163,14 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("set-cookie", res.headers)
         db.commit.assert_not_awaited()
 
+    async def test_a_product_with_no_price_is_not_added(self):
+        db = db_scripted(add_script())
+        p1, p2, p3 = self.patches(available=5, item={"name": "Lens", "priced": False})
+        with p1, p2, p3:
+            res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
+        self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=price")
+        db.commit.assert_not_awaited()
+
     async def test_the_refusal_carries_the_language_back(self):
         db = db_scripted(add_script())
         p1, p2, p3 = self.patches(available=0)

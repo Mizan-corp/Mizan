@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import select
 from app.framework import rich_text
 from app.framework.storefront_runtime import SourceUnavailable
-from app.framework.storefront_values import money_value, media_value, product_name_for_language
+from app.framework.storefront_values import media_value, price_value, product_name_for_language
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 from app.framework.files import WorkspaceFile
@@ -240,7 +240,7 @@ async def _row_cards(db, context, rows, policy):
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise SourceUnavailable('Invalid bounded website product name.')
         name = product_name_for_language(name, name_en, context.language)
-        price = money_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
+        price = price_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
         image = None
         if policy['show_image']:
             url = optional.pop(0)
@@ -396,7 +396,7 @@ async def read_category_products(db, context, category_id, limit):
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise SourceUnavailable('Invalid bounded website product name.')
         name = product_name_for_language(name, name_en, context.language)
-        price = money_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
+        price = price_value(optional.pop(0), policy['currency']) if policy['show_price'] else None
         image = None
         if policy['show_image']:
             url = optional.pop(0)
@@ -502,7 +502,7 @@ async def read_route_item(db, context, item_key, fields):
         raise SourceUnavailable('Invalid bound record identity.') from None
     if str(product_id) != item_key:
         raise SourceUnavailable('Invalid bound record identity.')
-    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'names', 'price', 'image', 'description', 'availability'}:
+    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'names', 'price', 'priced', 'image', 'description', 'availability'}:
         raise SourceUnavailable('Invalid bound field selection.')
     raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
@@ -555,6 +555,10 @@ async def _read_item_row(db, context, product_id, fields, consent):
     item = {'name': name, 'price': None, 'image': None, 'description': None}
     if 'names' in fields:
         item['names'] = names
+    if 'priced' in fields:
+        # Whether it can be ordered at all, for the cart: never the price itself.
+        item['priced'] = bool(await db.scalar(select(Product.retail_price > 0).where(
+            Product.tenant_id == context.tenant_id, Product.id == product_id)))
     if 'availability' in fields and consent.get('show_availability'):
         item['availability'] = await _availability(db, context, product_id)
     if 'id' in fields:
@@ -570,7 +574,7 @@ async def _read_item_row(db, context, product_id, fields, consent):
             raise SourceUnavailable('Invalid bounded website product description.')
         item['description'] = text
     if 'price' in fields and consent['show_price']:
-        item['price'] = money_value(optional.pop(0), consent['currency'])
+        item['price'] = price_value(optional.pop(0), consent['currency'])
     if 'image' in fields and consent['show_image']:
         url = optional.pop(0)
         if url:

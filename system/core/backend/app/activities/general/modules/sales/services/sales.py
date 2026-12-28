@@ -367,6 +367,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
         await checks.check_references(db, wallet_ids=[wallet_id])
 
     sorted_items = sorted(sale.items, key=lambda i: str(i.product_id))
+    await checks.check_document_priced(db, sorted_items, sale.sale_mode, actor)
     allow_neg = await _check_stock(db, sorted_items, sale.warehouse_id, actor)
 
     await emit("pos.before_confirm", db, sale=sale, lines=sorted_items)
@@ -506,6 +507,7 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
         cash=checks.cash_involved(is_credit=sale.is_credit, wallet_id=sale.wallet_id, payment_method=sale.payment_method))
 
     sorted_items = sorted(sale.items, key=lambda i: str(i.product_id))
+    await checks.check_document_priced(db, sorted_items, sale.sale_mode, actor)
     allow_neg = await _check_stock(db, sorted_items, sale.warehouse_id, actor)
 
     await emit("pos.before_confirm", db, sale=sale, lines=sorted_items)

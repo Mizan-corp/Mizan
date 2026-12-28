@@ -207,6 +207,23 @@ async def test_v4_consent_shows_the_products_as_before_and_prices_off_hides_pric
     assert out["total"] == 4   # the price filter does nothing when prices are off
 
 
+async def test_a_product_with_no_price_is_shown_to_ask_about():
+    env = await _shop()
+    await _sql(env, "UPDATE products SET retail_price = 0 WHERE id = :p", p=env["lg"])
+    lg = str(env["lg"])
+    page = await _read(env, catalog.read_listing, _q())
+    card = next(x for x in page["items"] if x["id"] == lg)
+    assert (card["price"], card["ask_price"]) == (None, True)
+    assert not any(x["ask_price"] for x in page["items"] if x["id"] in (str(env["hp"]), str(env["dell"])))
+    assert Decimal(page["facets"]["price"]["min"]) > 0
+    for sort in ("price_asc", "price_desc"):  # no price isn't the cheapest
+        assert (await _read(env, catalog.read_listing, _q(sort=sort)))["items"][-1]["id"] == lg
+    assert lg not in {x["id"] for x in (await _read(env, catalog.read_listing, _q(max="26000")))["items"]}
+    item = await _read(env, cards.read_route_item, lg, ("name", "price", "priced"))
+    assert (item["price"], item["priced"]) == (None, False)
+    assert (await _read(env, cards.read_route_item, str(env["hp"]), ("name", "priced")))["priced"] is True
+
+
 async def test_the_product_page_rail_and_tiles():
     env = await _shop()
     detail = await _read(env, catalog.read_detail, str(env["hp"]))

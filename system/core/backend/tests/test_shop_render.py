@@ -103,6 +103,24 @@ def test_the_card_is_compact_with_a_heart_and_a_small_add_button():
     assert 'action="/account/s/shop/wishlist/remove?lang=ar"' in signed and 'aria-pressed="true"' in signed
 
 
+def test_a_product_with_no_price_is_asked_about_not_ordered():
+    free = card(P1, "HP ProBook", "0.00", ask_price=True)
+    free["price"] = None
+    shop = {"blocks": {"n_list01": listing_data(items=[free])}, "product_page": True, "wished": [], "account_href": "/account"}
+    first = doc(page(node("n_list01", "product_listing")), shop).split('<article class="mz-pc')[1].split("</article>")[0]
+    assert "اسأل عن السعر" in first and "https://wa.me/201000000000?text=" in first
+    assert 'name="product"' not in first and "ج.م" not in first
+    # No WhatsApp: the words, and nothing to press.
+    bare = doc(page(node("n_list01", "product_listing")), shop, theme={"storefront": {"version": 1}}, lang="en")
+    first = bare.split('<article class="mz-pc')[1].split("</article>")[0]
+    assert '<p class="mz-ask">Ask for the price</p>' in first and 'name="product"' not in first
+
+
+def test_a_refused_add_says_the_product_has_no_price():
+    assert "من غير سعر" in render._cart_notice({"error": "price"}, "ar")
+    assert "no price yet" in render._cart_notice({"error": "price"}, "en")
+
+
 def test_the_grid_is_two_columns_on_phones_and_four_on_desktop():
     css = render.SHOP_CSS
     assert ".mz-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))" in css
