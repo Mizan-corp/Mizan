@@ -66,6 +66,16 @@ addErpStrings({
   "آخر إيصال": "Last receipt",
   "تفريغ": "Clear",
   "الطابعة والورق": "Printer and paper",
+  // Discounts
+  "خصم": "Discount",
+  "خصم على {name}": "Discount on {name}",
+  "ج.م": "EGP",
+  "على الفاتورة كلها": "On the whole sale",
+  "الفاتورة كلها": "the whole sale",
+  "اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%": "Type a discount: an amount, or a percentage up to 100%",
+  "أقصى خصم لدورك {max}%: {most} هنا": "Your role’s maximum is {max}%: {most} here",
+  "خصم «{name}» أكبر من أقصى خصم لدورك ({max}%)": "The discount on “{name}” is over your role’s maximum ({max}%)",
+  "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)": "The discount on this sale is over your role’s maximum ({max}%)",
   // Quantities
   "كمية {name}": "Quantity of {name}",
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",

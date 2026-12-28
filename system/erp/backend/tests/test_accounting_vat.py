@@ -51,6 +51,8 @@ D = Decimal
 MODULES = ["sales", "pos", "shifts", "inventory", "finance", "contacts", "purchases", "accounting"]
 SAFE = "خزنة — الخزينة الرئيسية"
 DRAWER = "درج كاشير — فرع وسط البلد"
+from tests.conftest import give_roles
+
 db_only = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
 
@@ -138,7 +140,8 @@ async def _env(registered=True, inclusive=True) -> dict:
         wh = Warehouse(id=uuid.uuid4(), tenant_id=t_id, code=f"WH-{t_id.hex[:4]}", name="فرع وسط البلد", is_active=True)
         cashier = User(id=uuid.uuid4(), tenant_id=t_id, username=f"vat_{t_id.hex[:8]}", full_name="كاشير", role="admin",
                        password_hash=hash_password("Pass123!"), is_manager=True,
-                       permissions=["sales", "pos", "shifts", "purchases", "inventory", "finance"], is_active=True)
+                       permissions=["sales", "pos", "shifts", "purchases", "inventory", "finance", "sales:discount",
+                                    "sales:override_price"], is_active=True)
         std = Product(id=uuid.uuid4(), tenant_id=t_id, name="صنف خاضع", code=f"S-{t_id.hex[:6]}", retail_price=D("114"),
                       cost_price=D("60"), stock_status="tracked", is_active=True)
         exempt = Product(id=uuid.uuid4(), tenant_id=t_id, name="صنف معفى", code=f"E-{t_id.hex[:6]}", retail_price=D("50"),
@@ -150,6 +153,7 @@ async def _env(registered=True, inclusive=True) -> dict:
         shift = Shift(id=uuid.uuid4(), tenant_id=t_id, cashier_id=cashier.id, warehouse_id=wh.id, status="open",
                       initial_amount=D("1000"), started_at=datetime.now(UTC))
         s.add(shift)
+        await give_roles(s)
         await s.commit()
     current_tenant_id.set(t_id)
     async with AsyncSessionLocal() as s:

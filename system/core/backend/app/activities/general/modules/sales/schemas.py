@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, field_validator
@@ -55,7 +55,8 @@ class SaleItemCreate(BaseModel):
         values = info.data if hasattr(info, 'data') else {}
         unit_price = values.get('unit_price')
         qty = values.get('qty')
-        if unit_price is not None and qty and v > unit_price * qty:
+        # The whole line off is its price to the piastre: 89.90 for 2.335 at 38.50.
+        if unit_price is not None and qty and v > (unit_price * qty).quantize(Decimal("0.01"), ROUND_HALF_UP):
             raise ValueError('الخصم أكبر من إجمالي البند')
         return v
 

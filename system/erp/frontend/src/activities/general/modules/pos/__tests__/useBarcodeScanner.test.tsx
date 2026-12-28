@@ -9,7 +9,7 @@ import { useBarcodeScanner } from "../hooks/useBarcodeScanner";
 const onScan = vi.fn();
 function Till() {
   useBarcodeScanner({ onScan });
-  return <><input aria-label="box" /><input aria-label="qty" data-quantity-input="true" /></>;
+  return <><input aria-label="box" /><input aria-label="qty" data-cart-number="true" /></>;
 }
 let now = 1000;
 beforeEach(() => { onScan.mockClear(); vi.spyOn(performance, "now").mockImplementation(() => now); render(<Till />); });

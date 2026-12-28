@@ -43,8 +43,8 @@ export function useBarcodeScanner({
         if (bufferRef.current.length >= minChars) {
           const barcode = bufferRef.current.join("").trim();
           bufferRef.current = [];
-          // Typed fast into a quantity field: a quantity, unless it is as long as a barcode.
-          if (target.getAttribute("data-quantity-input") === "true" && barcode.length < 8) return;
+          // Typed fast into a cart field (a quantity, a discount): that, unless as long as a barcode.
+          if (target.getAttribute("data-cart-number") === "true" && barcode.length < 8) return;
           if (barcode.length >= minChars) {
             e.preventDefault();
             e.stopPropagation();

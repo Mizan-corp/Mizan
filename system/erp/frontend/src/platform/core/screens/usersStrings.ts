@@ -47,6 +47,13 @@ addErpStrings({
   "حفظ الفروع": "Save branches",
   "بلا فرع ولا يستطيعون البيع أو العمل على المخزون: {names}. اضغط «الفروع» في سطر كل منهم.":
     "No branch, so they can’t sell or work on stock: {names}. Press “Branches” on each one’s row.",
+  // Discounts
+  "أقصى خصم": "Maximum discount",
+  "أقصى خصم لكل دور": "Each role’s maximum discount",
+  "نسبة من سعر الصنف ومن الفاتورة كلها. صفر يعني بلا خصم.": "A percentage of an item’s price and of the whole sale. Zero means no discounts.",
+  "ليس لهذا الدور صلاحية الخصم": "This role can’t give discounts",
+  "أقصى خصم لـ {role} بالمئة": "Maximum discount for {role}, in percent",
+  "حفظ": "Save",
   // Permissions
   "صلاحيات — {name}": "Permissions — {name}",
   "صلاحيات الدور الذي يعمل به المستخدم الآن. إذا اختلفت عن دوره القياسي يُنشأ له دور خاص به بهذه الصلاحيات بالضبط.":

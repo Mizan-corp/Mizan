@@ -35,6 +35,7 @@ from app.models.registry import load_all_models
 
 load_all_models()
 install_tenancy_events()  # new rows get the workspace, and SQL runs under RLS, as in the app
+from tests.conftest import give_roles
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -59,7 +60,7 @@ async def _env(stock: Decimal = Decimal("50"), cost: Decimal = Decimal("60")) ->
         wh = Warehouse(id=uuid.uuid4(), tenant_id=t_id, code=f"WH-{t_id.hex[:4]}", name="الفرع", is_active=True)
         cashier = User(id=uuid.uuid4(), tenant_id=t_id, username=f"cash_{t_id.hex[:6]}", full_name="كاشير",
                        role="cashier", password_hash=hash_password("Pass123!"),
-                       permissions=["sales", "pos", "shifts"], is_active=True)
+                       permissions=["sales", "pos", "shifts", "sales:discount", "sales:override_price"], is_active=True)
         product = Product(id=uuid.uuid4(), tenant_id=t_id, name="صنف", code=f"P-{t_id.hex[:6]}",
                           retail_price=Decimal("100"), cost_price=cost, stock_status="tracked", is_active=True)
         customer = Customer(id=uuid.uuid4(), tenant_id=t_id, name="عميل آجل", balance=Decimal("0"))
@@ -70,6 +71,7 @@ async def _env(stock: Decimal = Decimal("50"), cost: Decimal = Decimal("60")) ->
         shift = Shift(id=uuid.uuid4(), tenant_id=t_id, cashier_id=cashier.id, warehouse_id=wh.id, status="open",
                       initial_amount=Decimal("1000"), started_at=datetime.now(UTC))
         s.add(shift)
+        await give_roles(s)
         await s.commit()
     current_tenant_id.set(t_id)
     async with AsyncSessionLocal() as s:

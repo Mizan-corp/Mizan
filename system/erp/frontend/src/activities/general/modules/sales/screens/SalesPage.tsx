@@ -51,6 +51,9 @@ function useDebounced(value: string, ms = 300): string {
   return v;
 }
 
+/** Everything taken off a document: its lines' discounts and its own. */
+const discountTotal = (d: SaleDetail) => (d.items ?? []).reduce((s, i) => s.plus(D(i.discount)), D(d.discount_amount));
+
 export default function SalesPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -382,6 +385,7 @@ export default function SalesPage() {
                 <div className="rounded-lg border p-3">
                   <p className="text-xs text-muted-foreground">الإجمالي</p>
                   <p className="num text-sm font-semibold">{moneyEGP(d.net_total ?? d.total)}</p>
+                  {discountTotal(d).gt(0) && <p className="num text-[11px] text-muted-foreground">بعد خصم {moneyEGP(discountTotal(d))}</p>}
                   {Number(d.tax_amount ?? 0) > 0 && (
                     <p className="num text-[11px] text-muted-foreground">منها ضريبة {moneyEGP(d.tax_amount ?? 0)}</p>
                   )}

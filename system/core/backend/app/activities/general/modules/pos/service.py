@@ -351,6 +351,12 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     """), {"tid": shift.tenant_id, "sid": shift_id})
     payment_breakdown = [dict(r._mapping) for r in pay_rows.fetchall()]
 
+    discounts = await db.scalar(sqlt("""
+        SELECT COALESCE(SUM(s.discount_amount), 0)
+             + COALESCE(SUM((SELECT SUM(si.discount) FROM sale_items si WHERE si.tenant_id = s.tenant_id AND si.sale_id = s.id)), 0)
+          FROM sales s WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
+    """), {"tid": shift.tenant_id, "sid": shift_id})
+
     # What came in other than cash or on credit (wallets, bank, cheques).
     wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if p["method"] not in ("cash", "credit")),
                        Decimal("0"))
@@ -407,6 +413,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "deposits_total": deposits,
         "withdrawals_total": withdrawals,
         "revenue_delivery_total": revenue_delivery,
+        "discounts_total": Decimal(str(discounts or 0)),
         "expected_balance": expected,
         "cash_in_drawer": cash_in_drawer,
         "wallet_total": wallet_sales,

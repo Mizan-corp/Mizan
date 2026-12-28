@@ -290,15 +290,17 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
                 db.add(SaleItem(sale_id=sale_id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
                                 unit_cost=item.unit_cost, discount=item.discount))
             await db.flush()
-        rows = (await db.execute(text("SELECT qty, unit_price, discount FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
+        rows = (await db.execute(text("SELECT si.qty, si.unit_price, si.discount, p.name FROM sale_items si "
+                                      "JOIN products p ON p.id = si.product_id WHERE si.tenant_id = :tid AND si.sale_id = :id"),
                                  {"tid": bound_tenant_id(), "id": sale_id})).all()
         gross = sum((Decimal(r.qty) * Decimal(r.unit_price) for r in rows), Decimal("0"))
         line_discounts = sum((Decimal(r.discount or 0) for r in rows), Decimal("0"))
         invoice_discount = data.discount_amount if "discount_amount" in sent else Decimal(row.discount_amount or 0)
-        if "items" not in sent and invoice_discount > 0 \
-                and not await checks.setting_on(db, "sales", "allow_manual_discount", True) \
-                and not checks.can(actor, "sales:override_price"):
-            raise BusinessError("الخصم اليدوي غير مسموح في إعدادات المبيعات")
+        if "items" not in sent:
+            from app.activities.general.modules.sales.services import discounts
+
+            await discounts.check(db, [(r.name, Decimal(r.qty) * Decimal(r.unit_price), Decimal(r.discount or 0)) for r in rows],
+                                  invoice_discount, actor)
         net = gross - line_discounts - invoice_discount
         if net < 0:
             raise BusinessError("الخصم أكبر من إجمالي الفاتورة")

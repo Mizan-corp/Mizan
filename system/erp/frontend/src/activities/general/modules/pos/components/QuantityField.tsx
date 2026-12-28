@@ -34,7 +34,7 @@ export function QuantityField({ id, name, unit, value, fractions, onSet, onDone 
   return (
     <input
       id={quantityFieldId(id)}
-      data-quantity-input="true"
+      data-cart-number="true"
       inputMode={fractions ? "decimal" : "numeric"}
       autoComplete="off"
       aria-label={tf("كمية {name}", { name })}

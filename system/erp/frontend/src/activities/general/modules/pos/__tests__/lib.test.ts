@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { D } from "@/lib/format";
 import {
-  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, linePrice, lineTotal, nextDayIssue,
-  paymentGate, posSettings, priceChanged, readQty, soldInFractions, splitScan, stepQty,
+  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, discountOf, linePrice, lineTotal,
+  nextDayIssue, overLimit, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, splitScan, stepQty,
 } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
@@ -49,6 +50,31 @@ describe("quantities", () => {
   });
 });
 
+describe("discounts", () => {
+  it("reads an amount or a percentage, in either digits", () => {
+    expect(readDiscount("5", "amount")).toEqual({ discount: { kind: "amount", value: "5" } });
+    expect(readDiscount("١٠٪", "amount")).toEqual({ discount: { kind: "percent", value: "10" } });
+    expect(readDiscount("12.5", "percent")).toEqual({ discount: { kind: "percent", value: "12.5" } });
+    for (const none of ["", " ", "0", "0%"]) expect(readDiscount(none, "amount")).toEqual({ discount: null });
+    for (const bad of ["abc", "-5", "101%", "1.234"]) expect(readDiscount(bad, "amount")).toEqual({ issue: "invalid" });
+  });
+  it("is rounded to the piastre and never more than the price", () => {
+    const line = D("38.50").times("2.335"); // 89.8975
+    expect(discountOf({ kind: "percent", value: "10" }, line).toString()).toBe("8.99");
+    expect(discountOf({ kind: "percent", value: "100" }, line).toString()).toBe("89.9");
+    expect(discountOf({ kind: "amount", value: "500" }, line).toString()).toBe("89.9");
+    expect(discountOf(null, line).toString()).toBe("0");
+  });
+  it("holds a line and the whole sale to the role's maximum, as the server does", () => {
+    const line = (amount: string, off: string) => ({ name: "Item", amount: D(amount), off: D(off) });
+    expect(overLimit([line("100", "10")], D(0), "10")).toBeNull();
+    expect(overLimit([line("100", "10.01")], D(0), "10")).toEqual({ name: "Item" });
+    expect(overLimit([line("100", "5")], D("5"), "10")).toBeNull();
+    expect(overLimit([line("100", "10")], D("0.01"), "10")).toEqual({ name: null });
+    expect(overLimit([line("89.8975", "8.99")], D(0), "10")).toBeNull();
+  });
+});
+
 describe("price override", () => {
   it("needs the setting and the permission", () => {
     expect(canOverridePrice({ allowPriceOverride: true }, holder("sales:override_price"))).toBe(true);
@@ -56,7 +82,7 @@ describe("price override", () => {
     expect(canOverridePrice({ allowPriceOverride: false }, holder("sales:override_price"))).toBe(false);
   });
   it("uses the typed price only when allowed", () => {
-    const line = { product, qty: "2", discount: "10", price: "90" };
+    const line = { product, qty: "2", discount: { kind: "amount" as const, value: "10" }, price: "90" };
     expect(linePrice(line, "retail", true).toString()).toBe("90");
     expect(linePrice(line, "retail", false).toString()).toBe("100");
     expect(linePrice(line, "wholesale", false).toString()).toBe("85");

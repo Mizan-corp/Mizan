@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
-import { usePosSettings } from "@activities/general/modules/pos/api";
+import { useDiscountLimit, usePosSettings } from "@activities/general/modules/pos/api";
 import { canOverridePrice, listedPrice } from "@activities/general/modules/pos/lib";
 import type { SaleDetail } from "../api";
 import { editBody, editTotal, type EditLine, lineIssue } from "../lib";
@@ -22,6 +22,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
   const override = canOverridePrice(usePosSettings(), can);
+  const discounts = Number(useDiscountLimit()) > 0; // the server holds each role to its maximum
   const [lines, setLines] = useState<EditLine[]>([]);
   const [discount, setDiscount] = useState("0");
   const [notes, setNotes] = useState("");
@@ -158,7 +159,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
                       )}
                     </td>
                     <td className="p-2">
-                      <Input className="num h-8 w-20" inputMode="decimal" aria-label={`خصم ${l.product_name}`} value={l.discount}
+                      <Input className="num h-8 w-20" inputMode="decimal" aria-label={`خصم ${l.product_name}`} value={l.discount} disabled={!discounts}
                              onChange={(e) => set(i, { discount: e.target.value })} />
                     </td>
                     <td className="p-2 text-end">
@@ -182,7 +183,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="edit-discount" className="mb-1 block text-xs font-semibold text-muted-foreground">خصم على الفاتورة</label>
-              <Input id="edit-discount" className="num" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+              <Input id="edit-discount" className="num" inputMode="decimal" value={discount} disabled={!discounts} onChange={(e) => setDiscount(e.target.value)} />
             </div>
             <div>
               <label htmlFor="edit-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">ملاحظات</label>

@@ -32,7 +32,12 @@ more. The module's old `default_tax_rate` setting, which nothing read, is gone: 
 Whatever the client sends:
 - **Prices** are the product's (wholesale in wholesale mode when it has one, else retail). Another
   price needs the POS setting `allow_price_override` **and** `sales:override_price` (managers).
-  Discounts follow `allow_manual_discount`; a discount larger than the sale is refused.
+  Discounts need `sales:discount` and stay within the role's maximum (`services/discounts.py`), a
+  percentage of each line for its own discount and of the whole sale for everything taken off; the
+  maximums are per workspace (`PUT /sales/discount-limits`, for `users`). Turning
+  `allow_manual_discount` off stops them for everyone without `sales:override_price`. The amounts are
+  the lines' `discount` and the sale's `discount_amount`, on the goods only; what a manager agreed on
+  a quotation is sold as agreed, whoever confirms it.
 - **Stock**: a sale can't take more than the branch holds while the inventory setting
   `prevent_negative_stock` is on (the default), except for `sales:negative_stock` holders; an allowed
   shortage is written to the audit log. The old client flags (`allow_negative_stock`,

@@ -6463,3 +6463,12 @@ MIGRATIONS.append(("v180_only_branch", """
                         WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active)
     ON CONFLICT DO NOTHING;
 """))
+
+# Discounts have a permission of their own, up to a maximum per role (sales/services/discounts.py). The
+# workspaces' own roles that sell get it, as the standard ones do; what they may take off stays nothing
+# until the shop sets it, except for who may sell at another price anyway.
+MIGRATIONS.append(("v182_sales_discount", """
+    UPDATE sys_roles SET grants = grants || '["sales:discount"]'::jsonb
+     WHERE tenant_id IS NOT NULL AND (grants @> '["sales"]'::jsonb OR grants @> '["pos"]'::jsonb)
+       AND NOT grants @> '["sales:discount"]'::jsonb;
+"""))

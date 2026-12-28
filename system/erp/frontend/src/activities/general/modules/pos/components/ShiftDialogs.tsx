@@ -37,6 +37,7 @@ export interface ShiftSummary {
   deposits_total: string;
   withdrawals_total: string;
   revenue_delivery_total: string;
+  discounts_total?: string;
   expected_balance: string;
   wallet_total: string | null;
   closing_balance: string | null;
@@ -88,6 +89,9 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
           <p className="num text-base font-bold">{moneyEGP(s.expected_balance)}</p>
         </div>
       </div>
+      {D(s.discounts_total).gt(0) && (
+        <p className="text-xs text-muted-foreground">خصومات الوردية: <strong className="num">{moneyEGP(s.discounts_total)}</strong>، مخصومة بالفعل من المبيعات ومن المتوقع في الدرج.</p>
+      )}
       {s.payment_breakdown.length > 0 && (
         <div className="rounded-lg border border-line p-2.5">
           <p className="mb-1.5 text-xs font-semibold text-muted-foreground">المبيعات حسب طريقة الدفع</p>

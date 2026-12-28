@@ -34,10 +34,10 @@ interface Warehouse { id: string; name: string }
 // Sales figures are after every discount, without VAT, less the returns made in the period. Money
 // comes as decimal strings (REP-15).
 interface SalesTotals { total_sales: string; gross_sales: string; returns_total: string; invoice_count: number; returns_count: number }
-interface DailyRow extends SalesTotals { date: string }
-interface MonthlyRow extends SalesTotals { year: number; month: number }
+interface DailyRow extends SalesTotals { date: string; discounts_total: string }
+interface MonthlyRow extends SalesTotals { year: number; month: number; discounts_total: string }
 interface TopProduct { product_id: string; product_name: string; unit: string | null; qty: number; revenue: string }
-interface CashierRow { cashier_id: string; cashier_name: string; invoice_count: number; gross_sales: string; returns_total: string; total_sales: string }
+interface CashierRow { cashier_id: string; cashier_name: string; invoice_count: number; gross_sales: string; returns_total: string; total_sales: string; discounts_total: string }
 
 const chartConfig = { revenue: { label: "الإيراد", color: "var(--chart-1)" } } satisfies ChartConfig;
 
@@ -164,6 +164,7 @@ export default function ReportsPage() {
               <StatCard label="صافي المبيعات" icon={Receipt} value={<Money value={Number(daily.data?.total_sales ?? 0)} />} />
               <StatCard label="عدد الفواتير" icon={CalendarRange} value={<Num value={daily.data?.invoice_count ?? 0} />} />
               <StatCard label="المرتجعات" icon={CalendarRange} value={<Money value={Number(daily.data?.returns_total ?? 0)} />} />
+              <StatCard label="الخصومات" icon={Receipt} value={<Money value={Number(daily.data?.discounts_total ?? 0)} />} />
             </div>
           )}
         </div>
@@ -191,6 +192,7 @@ export default function ReportsPage() {
               <StatCard label="صافي مبيعات الشهر" icon={CalendarRange} value={<Money value={Number(monthly.data?.total_sales ?? 0)} />} />
               <StatCard label="عدد الفواتير" icon={Receipt} value={<Num value={monthly.data?.invoice_count ?? 0} />} />
               <StatCard label="المرتجعات" icon={Receipt} value={<Money value={Number(monthly.data?.returns_total ?? 0)} />} />
+              <StatCard label="الخصومات" icon={Receipt} value={<Money value={Number(monthly.data?.discounts_total ?? 0)} />} />
             </div>
           )}
         </div>
@@ -291,6 +293,7 @@ export default function ReportsPage() {
                     <TableHead className="text-end">المبيعات</TableHead>
                     <TableHead className="text-end">المرتجعات</TableHead>
                     <TableHead className="text-end">الصافي</TableHead>
+                    <TableHead className="text-end">خصومات منحها</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -303,6 +306,7 @@ export default function ReportsPage() {
                       <TableCell className="num text-end font-semibold">
                         <Money value={Number(c.total_sales)} />
                       </TableCell>
+                      <TableCell className="num text-end"><Money value={Number(c.discounts_total)} /></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
