@@ -14,6 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.config import settings
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
+from app.platform.auth.routes import auth as auth_routes
 from app.platform.auth.security import hash_password
 from app.platform.tenancy.models import Tenant
 from main import app
@@ -31,7 +32,9 @@ async def cleanup_db_connections():
 
 
 @pytest.fixture
-async def signed_in():
+async def signed_in(monkeypatch):
+    # Every test here signs in, and the limiter counts the whole run's sign-ins as one address.
+    monkeypatch.setitem(app.dependency_overrides, auth_routes.login_limiter, lambda: None)
     tid = uuid.uuid4()
     slug = f"iso-{tid.hex[:8]}"
     async with AsyncSessionLocal() as session:
