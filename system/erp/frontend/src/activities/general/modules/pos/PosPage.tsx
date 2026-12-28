@@ -41,6 +41,7 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
 import { Kbd } from "@/components/kit/kbd";
 import { ACCESS_KEY, useAccess } from "@app/lib/access";
+import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
@@ -50,10 +51,10 @@ import {
 import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
-import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
 import { usePayment } from "./hooks/usePayment";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
+import { MissedCodes, type MissedCode } from "./components/MissedCodes";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { NoProducts } from "./components/NoProducts";
@@ -133,7 +134,15 @@ function buildSaleBody(args: {
 export default function PosPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
+  // What the grid shows: once the typing rests, not at each key of a scan.
+  const [asked, setAsked] = useState("");
+  useEffect(() => {
+    const rest = setTimeout(() => setAsked(search.trim()), 200);
+    return () => clearTimeout(rest);
+  }, [search]);
+  const [missed, setMissed] = useState<MissedCode[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  useEffect(() => { if (!cart.length) setMissed([]); }, [cart.length]);
   const [mode, setMode] = useState<"retail" | "wholesale">("retail");
   // The discount on the whole sale, after the lines' own.
   const [saleDiscount, setSaleDiscount] = useState<Discount | null>(null);
@@ -221,16 +230,16 @@ export default function PosPage() {
   }
 
   const products = useQuery({
-    queryKey: ["pos-products", search, warehouseId, reachable ? "server" : saved.waiting.length],
+    queryKey: ["pos-products", asked, warehouseId, reachable ? "server" : saved.waiting.length],
     queryFn: () => orFromDevice(
       () => api.get<{ items: Product[] }>("/products", {
-        search: search || undefined,
+        search: asked || undefined,
         warehouse_id: warehouseId || undefined,
         page: 1,
         page_size: 40,
         is_active: "true",
       }, { timeoutMs: 8000 }),
-      (c) => ({ items: searchKept(c, search).map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })) }),
+      (c) => ({ items: searchKept(c, asked).map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })) }),
     ),
     enabled: !!warehouseId,
     ...REMEMBERED,
@@ -274,36 +283,51 @@ export default function PosPage() {
     });
   }
 
-  async function scanBarcode(typed: string) {
+  /** A barcode, or (retail) a weighing-scale label with the weight in it; null when no product has it. */
+  function lookUp(code: string) {
+    return orFromDevice<{ product: Product; qty: string; available: string | null } | null>(
+      () => api.get(`/pos/scan/${encodeURIComponent(code)}`, { warehouse_id: warehouseId || undefined }, { timeoutMs: 5000 }),
+      (c) => {
+        const hit = scanKept(c, code);
+        return hit && { ...hit, available: availableQty(hit.product, warehouseId, saved.mine)?.toString() ?? null };
+      },
+    ).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; });
+  }
+
+  async function scanBarcode(typed: string, sure = true, last?: string) {
     const { times, code } = splitScan(typed);
     if (!code) return;
+    const behind = last === code ? undefined : last;
     // Now, not when the answer comes: the next code may be half typed by then.
     setSearch("");
     barcodeRef.current?.focus();
+    const miss = (missedCode: MissedCode) => {
+      sound.error();
+      setMissed((m) => [...m.filter((x) => x.code !== missedCode.code), missedCode]);
+    };
     try {
-      // A barcode, or (retail) a weighing-scale label with the weight in it.
-      const r = await orFromDevice<{ product: Product; qty: string; available: string | null } | null>(
-        () => api.get(`/pos/scan/${encodeURIComponent(code)}`, { warehouse_id: warehouseId || undefined }, { timeoutMs: 5000 }),
-        (c) => {
-          const hit = scanKept(c, code);
-          return hit && { ...hit, available: availableQty(hit.product, warehouseId, saved.mine)?.toString() ?? null };
-        });
-      if (r?.product) {
-        const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
-        if ("qty" in read) {
-          addToCart(r.product, read.qty, r.available);
-        } else {
+      const r = (await lookUp(code)) ?? (behind ? await lookUp(behind) : null);
+      if (!r) {
+        // A name and Enter: not a scan. It goes back, with the products it found.
+        if (/[^!-~]|^\D+$/.test(code) && !behind) {
           sound.error();
-          toast("warning", read.issue === "whole"
-            ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
-            : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
-        }
+          if (!barcodeRef.current?.value) setSearch(typed);
+        } else miss({ code: behind ?? code, why: sure ? "unknown" : "cut" });
+        return;
+      }
+      const whole = behind ?? code;
+      setMissed((m) => m.filter((x) => !x.code.includes(whole) && !(x.why === "cut" && whole.includes(x.code))));
+      const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
+      if ("qty" in read) {
+        addToCart(r.product, read.qty, r.available);
       } else {
         sound.error();
+        toast("warning", read.issue === "whole"
+          ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
+          : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
       }
-    } catch {
-      sound.error();
-      /* unknown barcode — non-disruptive */
+    } catch (e) {
+      miss({ code: behind ?? code, why: "error", error: (e as Error).message });
     }
   }
 
@@ -314,19 +338,8 @@ export default function PosPage() {
   const [hardwareModalOpen, setHardwareModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
 
-  // Global continuous hardware barcode gun scanner listener
-  useBarcodeScanner({
-    // «2.5*» typed in the box, then a scan: the reader's digits follow it there.
-    onScan: (code) => {
-      // Scanned with a quantity or a discount being typed: the reader's digits are in that field too. Undo it.
-      const field = document.activeElement as HTMLElement | null;
-      if (field?.dataset.cartNumber) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      const box = barcodeRef.current?.value.trim() ?? "";
-      scanBarcode(box.includes("*") && box.endsWith(code) ? box : code);
-    },
-    playSound: true,
-    enabled: !ended && !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen && !unfinished,
-  });
+  const scans = !ended && !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen && !unfinished;
+  useBarcodeReader(scanBarcode, { box: barcodeRef, enabled: scans });
 
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
@@ -919,7 +932,7 @@ export default function PosPage() {
           <div className="precision-surface rounded-xl p-3">
             <div className="flex flex-wrap items-center gap-2">
               <form
-                onSubmit={(e) => { e.preventDefault(); scanBarcode(search.trim()); }}
+                onSubmit={(e) => { e.preventDefault(); if (scans) scanBarcode(barcodeRef.current?.value ?? ""); }}
                 className="flex min-w-[260px] flex-1 items-center gap-2"
               >
                 <InputGroup className="h-10 pointer-coarse:h-12 flex-1 bg-background border-line focus-within:border-primary">
@@ -959,6 +972,7 @@ export default function PosPage() {
                 ))}
               </div>
             </div>
+            <MissedCodes codes={missed} onSeen={(code) => { setMissed((m) => m.filter((x) => x.code !== code)); barcodeRef.current?.focus(); }} />
           </div>
 
           {/* Products grid */}
@@ -977,9 +991,9 @@ export default function PosPage() {
           ) : products.isError ? (
             <ErrorBox message={(products.error as Error).message} onRetry={() => products.refetch()} />
           ) : !products.data!.items.length ? (
-            <NoProducts searched={!!search} />
+            <NoProducts searched={!!asked} />
           ) : (
-            <Stagger className="grid grid-cols-2 gap-2.5 @sm:grid-cols-3 @xl:grid-cols-4" key={search}>
+            <Stagger className="grid grid-cols-2 gap-2.5 @sm:grid-cols-3 @xl:grid-cols-4" key={asked}>
               {products.data!.items.map((p) => {
                 const currentPrice = listedPrice(p, mode).toString();
                 const inCart = cart.find((i) => i.product.id === p.id);
@@ -1127,6 +1141,7 @@ export default function PosPage() {
                             {override && pricing === i.product.id ? (
                               <input
                                 autoFocus
+                                data-cart-number="true"
                                 className="num w-20 rounded border border-primary/50 bg-background px-1 py-0.5 text-[11px] font-bold text-foreground"
                                 inputMode="decimal"
                                 aria-label={`سعر ${i.product.name}`}
@@ -1134,7 +1149,8 @@ export default function PosPage() {
                                 onClick={(e) => e.stopPropagation()}
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                                  if (e.key === "Escape") { e.stopPropagation(); setPricing(null); }
+                                  // Its text goes too: leaving the field keeps what is in it.
+                                  if (e.key === "Escape") { e.stopPropagation(); e.currentTarget.value = i.price ?? ""; setPricing(null); }
                                 }}
                                 onBlur={(e) => {
                                   const v = e.target.value.trim();

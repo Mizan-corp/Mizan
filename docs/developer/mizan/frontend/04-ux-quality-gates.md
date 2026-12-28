@@ -191,7 +191,7 @@ That is the difference between a beautiful SaaS UI and a good ERP product.
 ## Specific Mizan UX Patterns
 
 ### POS (نقطة البيع)
-- Barcode scanner always listening (`useBarcodeScanner`)
+- Barcode scanner always listening (`useBarcodeReader`)
 - F2/F3/Esc keyboard shortcuts for POS actions
 - F1–F10 velocity shortcuts modal
 - Offline queue in IndexedDB (`lib/offline.ts`)

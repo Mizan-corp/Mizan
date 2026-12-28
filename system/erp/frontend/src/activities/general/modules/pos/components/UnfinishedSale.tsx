@@ -3,12 +3,12 @@ import { Check, CloudUpload, TriangleAlert } from "lucide-react";
 import { Button, Modal, Spinner } from "@/components/ui";
 import { dateTime, moneyEGP, qty } from "@/lib/format";
 import { sound } from "@/lib/sound";
+import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { type QueuedSale, takeBack } from "@app/lib/offline";
 import { refreshQueue, sendWaiting, told } from "@app/lib/saleSync";
 import { useAuth } from "@/stores/auth";
-import { useBarcodeScanner } from "../hooks/useBarcodeScanner";
 import { forgetCart } from "../openCart";
 import "../posStrings";
 
@@ -49,7 +49,7 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
   }, [checking, sale?.id]);
 
   // A scan ends with Enter, which would press the button for him.
-  useBarcodeScanner({ enabled: !!sale, playSound: false, onScan: () => sound.error() });
+  useBarcodeReader(() => sound.error(), { enabled: !!sale });
 
   async function ok() {
     if (!sale || checking) return;
