@@ -264,6 +264,7 @@ export default function InventoryPage() {
  * Itemized Stock Balance & Valuation Ledger
  */
 function DetailedLedgerTab({ wid }: { wid: string }) {
+  const { tenantTo } = useTenantNav();
   const { toast } = useToast();
   const { t } = useErpText();
   const lowStock = useLowStock(wid);
@@ -470,10 +471,10 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
           onRetry={() => productsQuery.refetch()}
         />
       ) : filteredRows.length === 0 ? (
-        <Empty
-          text="لا توجد أصناف مطابقة"
-          hint={search ? "جرّب تغيير كلمات البحث أو مسح الفلاتر" : "لم يتم تسجيل أصناف في هذا المخزن بعد"}
-        />
+        rows.length > 0 || search ? <Empty text="لا توجد أصناف مطابقة" hint="جرّب تغيير كلمات البحث أو مسح الفلاتر" /> : (
+          <Empty text="لسه مفيش أصناف" hint="ضيف أصنافك الأول، وبعدها رصيدها هيظهر هنا."
+            action={<Button nativeButton={false} render={<Link to={tenantTo("/products")} />}>روح للأصناف</Button>} />
+        )
       ) : (
         <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
           <div className="overflow-x-auto">

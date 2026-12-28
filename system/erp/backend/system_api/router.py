@@ -18,6 +18,7 @@ from app.platform.permissions.router import router as permissions_router
 from app.platform.printing.router import router as printing_router
 from app.platform.settings.router import router as settings_router
 from app.platform.updates.router import router as updates_router
+from system_api.routers import first_steps as first_steps_router
 from system_api.routers import platform as platform_router
 from system_api.routers import tenants as tenants_router
 
@@ -29,6 +30,7 @@ PLATFORM_ROUTERS = (
     settings_router,
     printing_router,
     platform_router.router,
+    first_steps_router.router,
     tenants_router.router,
     notifications_router,
     updates_router,

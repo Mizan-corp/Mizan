@@ -335,10 +335,15 @@ export default function SuppliersPage() {
       ) : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : suppliers.length === 0 ? (
-        <Empty
-          text="لا يوجد موردون مطابقون"
-          hint={search ? "جرّب البحث بكلمة أخرى" : "اضغط على «مورد جديد» لتسجيل أول مورد في شبكتك"}
-        />
+        search ? <Empty text="لا يوجد موردون مطابقون" hint="جرّب البحث بكلمة أخرى" /> : (
+          <Empty text="لسه مفيش موردين" hint="ضيف أول مورد، أو هات مورّدينك كلهم من ملف Excel."
+            action={canManage && (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={() => openForm("new")}><Plus className="size-4" /> ضيف أول مورد</Button>
+                <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet className="size-4" /> استيراد من Excel</Button>
+              </div>
+            )} />
+        )
       ) : (
         <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
           <div className="overflow-x-auto">
