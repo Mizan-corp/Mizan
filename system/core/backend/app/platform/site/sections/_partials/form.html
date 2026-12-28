@@ -1,0 +1,43 @@
+{#- A visitor's form, for every section that has one (ADR-021 D10, D17; site/form_posts.py). It posts and comes back
+    without script; the runtime's `forms` module checks each field as it is left and sends in place.
+    `f`: one field of `form_view().fields`. Its error is tied to it, and the first wrong one has the focus. -#}
+{% macro form_field(form, f) -%}
+{% set wrong = f.error or None %}
+{% set about = [f.hint, f.id ~ "-error" if wrong] | select | join(" ") %}
+{%- set rules %} id="{{ f.id }}" name="{{ f.name }}"{% if f.required %} required{% endif %}{% if wrong %} aria-invalid="true"{% endif %}{% if f.focus %} autofocus{% endif %}{% if about %} aria-describedby="{{ about }}"{% endif %}
+{%- if f.says.required %} data-mz-needed="{{ f.says.required }}"{% endif %}{% if f.says.invalid %} data-mz-wrong="{{ f.says.invalid }}"{% endif %}
+{%- if f.phone %} data-mz-phone="{{ f.phone | tojson | forceescape }}"{% endif %}{% endset -%}
+<div class="mz-field mz-field--{{ f.kind | replace("_", "-") }}{% if f.half %} mz-field--half{% endif %}" data-mz-field>
+{%- if f.kind == "consent" %}
+<label class="mz-check"><input type="checkbox" value="yes"{{ rules }}{% if f.value %} checked{% endif %}><span>{{ f.label }}</span></label>
+{%- else %}
+<label class="mz-field-label" for="{{ f.id }}">{{ f.label }}{% if f.optional %} <span class="mz-field-optional">({{ form.say("optional") }})</span>{% endif %}</label>
+{%- if f.kind == "long_text" %}
+<textarea class="mz-input" rows="5" maxlength="{{ f.max }}"{{ rules }}>
+{{ f.value }}</textarea>
+{%- elif f.kind == "choice" %}
+<select class="mz-input"{{ rules }}><option value="">{{ form.say("choose") }}</option>
+{%- for id, text in f.options %}<option value="{{ id }}"{% if id == f.value %} selected{% endif %}>{{ text | striptags }}</option>{% endfor %}</select>
+{%- else %}
+<input class="mz-input"{% for k, v in f.input.items() %} {{ k }}="{{ v }}"{% endfor %} maxlength="{{ f.max }}"{{ rules }} value="{{ f.value }}">
+{%- endif %}
+{%- endif %}
+<p class="mz-field-error" id="{{ f.id }}-error"{% if not wrong %} hidden{% endif %}>{{ f.error }}</p>
+</div>
+{%- endmacro %}
+
+{% macro form_body(form, c, uid) -%}
+<div class="mz-form-sent" id="{{ uid }}-sent" role="status" tabindex="-1"{% if not form.sent %} hidden{% endif %}><span class="mz-form-tick">{{ icon("Check") }}</span><p>{{ c.success | tx }}</p></div>
+{%- if not form.sent %}
+<form class="mz-form" method="post"{% if form.action %} action="{{ form.action }}"{% endif %} data-mz-form="{{ uid }}-sent"{% if form.one_of %} data-mz-one-of="{{ form.one_of }}" data-mz-one-of-text="{{ form.say("one_of") }}"{% endif %} data-mz-summary="{{ form.say("summary") }}" data-mz-sending="{{ form.say("sending") }}" data-mz-failed="{{ form.say("failed") }}" data-mz-wait="{{ form.say("wait") }}">
+<p class="mz-form-alert" role="alert"{% if not form.refused %} hidden{% endif %}>{% if form.refused %}{{ form.say("summary") }}{% endif %}</p>
+{%- for f in form.fields %}
+{{ form_field(form, f) }}
+{%- if form.one_of_last == loop.index0 %}<p class="mz-form-hint" id="{{ form.hint_id }}">{{ form.say("one_of_hint") }}</p>{% endif %}
+{%- endfor %}
+<div class="mz-form-trap" aria-hidden="true"><label>{{ form.say("trap") }}<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+{%- if c.consent_text is shown %}<div class="mz-form-small mz-prose">{{ c.consent_text | rich }}</div>{% endif %}
+<p class="mz-form-end"><button class="mz-link mz-link--primary mz-tap" type="{{ "submit" if form.action else "button" }}">{{ c.submit | tx }}</button></p>
+</form>
+{%- endif %}
+{%- endmacro %}

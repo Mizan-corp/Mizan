@@ -14,6 +14,12 @@ must be given (a phone counts when it holds a digit), and a post that leaves bot
 empty goes back to the form with ?form_error=<node> so the visitor reads what to
 fix. A form without a phone field keeps the email required.
 
+A `form` section of a page built from sections (ADR-021, PLAN M1-23c) posts here too, named by its section id:
+its fields, their rules and what is kept are app/platform/site/form_posts.py's. What a visitor has to correct
+comes back as the same page, 422, with each problem at its field and every word kept, since a redirect would
+lose what they wrote; a form that was sent answers 303 as above. The runtime's `forms` module asks for JSON and
+gets {"sent": true} or {"errors": {field: problem}}.
+
 Anonymous rate limit: a stricter fixed window than the page route, keyed per
 (client IP, host, page, node). In-memory, so per-instance on serverless; it
 blunts abuse, it is not a global quota.
@@ -22,7 +28,7 @@ import re
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,13 +36,15 @@ from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
-from app.platform.site import arrivals
+from app.platform.site import addresses, arrivals, form_posts
 from app.platform.site.models import SiteFormSubmission
+from app.platform.site.sections.kinds import SECTION_ID
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
 from ..limits import TooMany, until_next
-from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
+from .public_pages import (_SECTION_HEADERS, _SLUG_RE, _activation, _not_found, _page_languages, _public_host,
+                           _workspace_gate, _workspace_label, section_page)
 
 router = APIRouter(tags=["Public site forms"])
 
@@ -48,6 +56,8 @@ _form_hits = BoundedHits()
 # not a visitor message; the bound is enforced on the declared length before
 # the body is read at all.
 _MAX_BODY_BYTES = 16384
+# A `form` section may ask for more: twelve fields, two thousand letters in the long ones.
+_SECTION_BODY_BYTES = 65536
 
 # Server-side caps mirror the rendered maxlengths; email's is the RFC 5321
 # address limit, the rest are the block schema's own content caps.
@@ -94,6 +104,62 @@ def _enabled_fields(form_node: dict) -> list[str]:
     return fields
 
 
+def _wants_json(request: Request) -> bool:
+    accept = request.headers.get("accept", "")
+    return "application/json" in accept and "text/html" not in accept
+
+
+def _form_content(tree, section_id: str) -> dict | None:
+    """The content of this page's `form` section, in its type's current shape."""
+    from app.platform.site.documents import is_schema2
+    from app.platform.site.sections import registry
+    from app.platform.site.sections.validate import upgrade_section
+
+    if not is_schema2(tree):
+        return None
+    found = next((s for s in tree.get("sections") or []
+                  if isinstance(s, dict) and s.get("id") == section_id and s.get("type") == "form"), None)
+    return None if found is None else upgrade_section(registry().types["form"], found).get("content") or {}
+
+
+async def _section_form(db: AsyncSession, request: Request, row, posted, slug: str, page_path: str, section_id: str,
+                        asked: str | None):
+    page = (await db.execute(text(
+        "SELECT id, slug, is_home, COALESCE(published_titles, titles) AS titles, published_tree FROM site_pages"
+        " WHERE tenant_id = :tid AND slug = :p AND kind = 'page' AND status = 'published' AND published_tree IS NOT NULL"
+    ), {"tid": row.tid, "p": page_path})).first()
+    content = _form_content(page.published_tree, section_id) if page is not None else None
+    if content is None:
+        raise _not_found()
+    keys = [k for k, _ in posted.multi_items() if k != "website"]
+    if len(set(keys)) != len(keys) or set(keys) - {f["id"] for f in form_posts.fields_of(content)} \
+            or not all(isinstance(posted.get(k), str) for k in keys):
+        raise HTTPException(400, "Invalid form submission")
+
+    languages = await _page_languages(db, page)
+    lang = asked if asked in languages[1:] else None
+    here = f"/site/{slug}" + ("" if page.is_home else f"/{page_path}") + (f"?lang={lang}" if lang else "")
+    payload, state = form_posts.read(content, {k: posted.get(k) for k in keys}, country=getattr(row, "country", None))
+    if state.errors:
+        if _wants_json(request):
+            return JSONResponse({"errors": dict(state.errors)}, 422)
+        if _workspace_label(_public_host(request)) == slug:
+            # The form posts to its route's own address; the page's links are the shop's clean ones.
+            request.scope[addresses.CLEAN] = addresses.clean_location(here, slug)
+        html = await section_page(db, request, row, page, slug, page_path, lang=lang, at_root=bool(page.is_home),
+                                  forms={section_id: state})
+        return HTMLResponse(html, 422, headers=_SECTION_HEADERS)
+
+    submission = SiteFormSubmission(page_id=page.id, block_id=section_id, payload=payload)
+    db.add(submission)
+    await arrivals.tell(db, row.tid, "message", submission)
+    await db.commit()
+    if _wants_json(request):
+        return JSONResponse({"sent": True})
+    # The message that says so has the focus, wherever on the page it is.
+    return RedirectResponse(f"{here}{'&' if lang else '?'}form_sent={section_id}#{section_id}-sent", status_code=303)
+
+
 @router.post("/forms/{slug}/{page_path}/{node_id}")
 async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
                       db: AsyncSession = Depends(get_db)):
@@ -101,7 +167,8 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     _workspace_gate(host, slug)
     if not _SLUG_RE.fullmatch(slug) or not _SLUG_RE.fullmatch(page_path):
         raise _not_found()
-    if not PAGE_NODE_ID.fullmatch(node_id):
+    in_section = SECTION_ID.fullmatch(node_id) is not None
+    if not in_section and not PAGE_NODE_ID.fullmatch(node_id):
         raise _not_found()
     # Cross-site POST boundary (CSP's form-action limits where OUR pages post;
     # it says nothing about who posts TO us). A browser form post always sends
@@ -112,10 +179,11 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     if origin is not None and origin.strip().lower() not in (
             f"https://{host}", f"http://{host}"):
         raise _not_found()
+    most = _SECTION_BODY_BYTES if in_section else _MAX_BODY_BYTES
     length = request.headers.get("content-length")
     if length is not None:
         try:
-            if int(length) > _MAX_BODY_BYTES:
+            if int(length) > most:
                 raise _not_found()
         except ValueError:
             raise _not_found() from None
@@ -133,6 +201,8 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     # no signal back about what was rejected.
     sent_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
+    if in_section and _wants_json(request):
+        sent_redirect = JSONResponse({"sent": True})
     error_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_error={node_id}{lang_suffix}", status_code=303)
 
@@ -142,7 +212,7 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     received = bytearray()
     async for chunk in request.stream():
         received.extend(chunk)
-        if len(received) > _MAX_BODY_BYTES:
+        if len(received) > most:
             raise _not_found()
     request._body = bytes(received)
     try:
@@ -158,6 +228,8 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
 
     try:
         await bind_tenant(db, row.tid)
+        if in_section:
+            return await _section_form(db, request, row, posted, slug, page_path, node_id, lang)
         page = (await db.execute(text(
             "SELECT id, published_tree FROM site_pages"
             " WHERE tenant_id = :tid AND slug = :p AND status = 'published' AND published_tree IS NOT NULL"

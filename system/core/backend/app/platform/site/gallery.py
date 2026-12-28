@@ -10,9 +10,9 @@ entry at a time. Development only: the website API answers /_dev/sections outsid
 - `page()` is the reviewer's page around it: links that switch theme, language and width (no
   script), the list of entries, and the frame at the chosen width, since a section's layout follows
   the width of the viewport it is drawn in.
-- A state is drawn from the type's fixture as it is in that state. Every type declares only `ready`
-  so far; the first type with another state (M2's listings, `empty`) adds how its fixture reaches
-  it. Until then an entry in any other state is listed as missing, and the registry test fails, so
+- A state is drawn from the type's fixture as it is in that state: `ready` as it is stored, a form's
+  `refused` and `sent` after a post. The first type with another state (M2's listings, `empty`) adds
+  how its fixture reaches it. Until then an entry in any other state is listed as missing, and the registry test fails, so
   a state is never skipped without notice.
 """
 from __future__ import annotations
@@ -27,6 +27,7 @@ from markupsafe import Markup
 
 from .assemble import PageRender, direction, environment, render_page
 from .documents import GROUPS
+from .form_posts import State, fields_of, read
 from .sections.declare import SectionType
 from .sections.validate import upgrade_section
 from .site_document import THEMES
@@ -41,6 +42,10 @@ NAME = {"ar": "معرض الأقسام", "en": "Section gallery"}
 # Example contacts, so that WhatsApp, phone, email and map links are drawn.
 CONTACTS = {"whatsapp": "https://wa.me/201000000000", "phone": "+201000000000", "email": "shop@example.com",
             "map": "https://maps.google.com/?q=30.0444,31.2357"}
+# What the example shop shows of its business profile.
+DETAILS = {"phones": ["01000000000"], "whatsapp": {"digits": "201000000000", "number": "01000000000", "greeting": {}},
+           "email": "shop@example.com", "address": {"ar": "شارع التحرير، القاهرة", "en": "Tahrir Street, Cairo"},
+           "map": CONTACTS["map"], "facebook": "https://www.facebook.com/example", "instagram": "https://www.instagram.com/example"}
 
 
 def _to(label_ar: str, label_en: str, template: str, children: list | None = None) -> dict:
@@ -89,12 +94,20 @@ def entries(types: Mapping[str, SectionType]) -> list[Entry]:
         for v in t.live_variants:
             for state in t.states:
                 section = None
-                if state == "ready" and fixture is not None:
+                if state in ("ready", "refused", "sent") and fixture is not None:
                     section = copy.deepcopy(fixture)
                     section.update(id=f"s_gallery{len(out) + 1:04d}", variant=v.id, variant_phone=None,
                                    show_on=["phone", "computer"], languages=list(LANGUAGES))
                 out.append(Entry(t.id, v.id, state, section))
     return out
+
+
+def _posted(entry: Entry) -> State:
+    """The entry's form after a post: sent, or sent back with a wrong number and the rest empty."""
+    if entry.state == "sent":
+        return State(sent=True)
+    content = entry.section["content"]
+    return read(content, {f["id"]: "0123" for f in fields_of(content) if f["kind"] == "phone"})[1]
 
 
 def _query(**params) -> str:
@@ -169,7 +182,8 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
             .format(entry.anchor, _label(types[entry.type], entry, lang)))
 
     page = PageRender(lang=lang, languages=LANGUAGES, path=FRAME_PATH + "?" + _query(theme=theme, only=only),
-                      served=None, contacts=CONTACTS, counts={"cart": 2}, data={
+                      served=None, contacts=CONTACTS, details=DETAILS, counts={"cart": 2}, form_base="/forms/example/page",
+                      forms={e.section["id"]: _posted(e) for e in drawn if e.state != "ready"}, data={
                           e.section["id"]: {slot: _rows(b["source"], lang) for slot, b in (e.section.get("data") or {}).items()} for e in drawn})
     if only is None:
         first = drawn[0].section["id"] if drawn else None

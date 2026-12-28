@@ -3,12 +3,17 @@
 // blocks are read here; the only mutation is marking a message read.
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
 
+type Words = { ar?: string; en?: string };
+
+/** A field of the owner's own form beyond the four above: its label, and what the visitor wrote, chose or ticked. */
+export type SiteFormAnswer = { id: string; kind: string; label: Words; value: string | boolean | Words };
+
 export type SiteFormSubmission = {
   id: string;
   page_id: string;
   page_slug: string | null;
   block_id: string;
-  payload: { name?: string; email?: string; phone?: string; message?: string };
+  payload: { name?: string; email?: string; phone?: string; message?: string; fields?: SiteFormAnswer[] };
   created_at: string | null;
   read_at: string | null;
 };

@@ -40,6 +40,18 @@ def normalize(raw: object, country: str | None = None) -> str | None:
     return f"+{cc}{national}"
 
 
+def rules(country: str | None = None) -> dict:
+    """The rule as a page hands it to the browser, which checks a number the same way before it is sent."""
+    r = _read(country)["phone"]
+    return {"cc": r["country_code"], "trunk": r["trunk_prefix"], "length": r["national_length"], "starts": list(r["mobile_prefixes"])}
+
+
+def example(country: str | None = None) -> str:
+    """What a number looks like, for an empty field: "01xxxxxxxxx"."""
+    number = _read(country)["phone"]["example"]
+    return number[:2] + "x" * (len(number) - 2)
+
+
 def invalid_message(lang: str | None, country: str | None = None) -> str:
     """Why a number was refused and what to write, in Arabic or English."""
     copy = _read(country)["phone"]["invalid"]

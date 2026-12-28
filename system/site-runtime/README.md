@@ -25,6 +25,7 @@ and forms post. A module upgrades what is already on the page and never draws wh
 |---|---|
 | `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px, `data-nav` (`forward`, `back`, `tab`) for the page transitions. `[data-mz-back]` links go back in the history when the visitor came from this site; `[data-mz-top]` scrolls to the top in 1.1 s. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
+| `forms` | A visitor's form: checked field by field, sent without leaving the page. See below. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
 
 A module is a file in `src/modules/` exporting `init(runtime)` (`src/runtime.ts`); its name must be
@@ -50,6 +51,19 @@ A section draws an overlay closed, with `overlay()` from `sections/_partials/ove
   rest of it.
 - **Without the module** (no script, or an old browser) the opener's link shows the overlay as a panel
   through `:target`.
+
+## Forms
+
+`sections/_partials/form.html` draws a form that works as it is: the browser checks what it can, and the server sends
+the page back with each problem at its field (`site/form_posts.py`). The module upgrades it:
+
+- The rules and the words come from the page (`data-mz-needed`, `data-mz-wrong`, `data-mz-phone`, `data-mz-one-of`), so
+  the browser and the server accept the same things. `src/fields.ts` runs them.
+- A field is checked when it is left with something in it, and all of them on send. A problem is tied to its field with
+  `aria-invalid` and `aria-describedby`; on send a `role="alert"` line says there is one, and the first gets the focus.
+- It posts to the form's own address asking for JSON: `{sent: true}`, or 422 with `{errors: {field: problem}}`. Offline,
+  or after too many tries, it says so and keeps every word.
+- Once sent, the thanks takes the form's place and the focus, and `runtime.emit('form-sent', { id })` tells other modules.
 
 ## Building and serving
 

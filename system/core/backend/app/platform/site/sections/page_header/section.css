@@ -37,7 +37,6 @@
 .mz-ph.mz-ph .mz-ph-title{font-size:1.625rem;line-height:1.25}
 .mz-ph.mz-ph .mz-ph-lead{margin-block-start:.5rem;font-size:.9375rem}
 .mz-ph.mz-ph .mz-crumbs{margin-block-end:1rem}
-.mz-ph--large .mz-actions .mz-link{flex:1 1 auto}
 }
 /* what follows a header without a band starts where the header's own space ends */
 .mz-s--page-header.mz-surface-default+.mz-surface-default{padding-block-start:0}

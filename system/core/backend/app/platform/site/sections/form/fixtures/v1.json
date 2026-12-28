@@ -1,0 +1,163 @@
+{
+  "id": "s_formfixture",
+  "type": "form",
+  "type_version": 1,
+  "variant": "stacked",
+  "variant_phone": null,
+  "settings": {
+    "surface": "default",
+    "spacing": "l"
+  },
+  "motion": {},
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "title": {
+      "ar": "أرسل رسالة",
+      "en": "Send a message"
+    },
+    "lead": {
+      "ar": "<p>اكتب لنا، وهنرد عليك.</p>",
+      "en": "<p>Write to us and we'll answer.</p>"
+    },
+    "fields": [
+      {
+        "id": "i_fname",
+        "kind": "name",
+        "label": {
+          "ar": "الاسم",
+          "en": "Name"
+        },
+        "required": true
+      },
+      {
+        "id": "i_fphone",
+        "kind": "phone",
+        "label": {
+          "ar": "الموبايل",
+          "en": "Mobile"
+        }
+      },
+      {
+        "id": "i_femail",
+        "kind": "email",
+        "label": {
+          "ar": "البريد الإلكتروني",
+          "en": "Email"
+        }
+      },
+      {
+        "id": "i_fsubject",
+        "kind": "text",
+        "label": {
+          "ar": "الموضوع",
+          "en": "Subject"
+        }
+      },
+      {
+        "id": "i_ftopic",
+        "kind": "choice",
+        "label": {
+          "ar": "بخصوص إيه؟",
+          "en": "What is it about?"
+        },
+        "options": [
+          {
+            "id": "i_ooffer",
+            "text": {
+              "ar": "منتج",
+              "en": "A product"
+            }
+          },
+          {
+            "id": "i_orepair",
+            "text": {
+              "ar": "تصليح",
+              "en": "A repair"
+            }
+          },
+          {
+            "id": "i_oother",
+            "text": {
+              "ar": "حاجة تانية",
+              "en": "Something else"
+            }
+          }
+        ]
+      },
+      {
+        "id": "i_fdate",
+        "kind": "date",
+        "label": {
+          "ar": "يوم يناسبك",
+          "en": "A day that suits you"
+        }
+      },
+      {
+        "id": "i_fmessage",
+        "kind": "long_text",
+        "label": {
+          "ar": "الرسالة",
+          "en": "Message"
+        },
+        "required": true
+      },
+      {
+        "id": "i_fagree",
+        "kind": "consent",
+        "label": {
+          "ar": "موافق إنكم تكلموني على الرقم ده",
+          "en": "You may call me on this number"
+        }
+      }
+    ],
+    "submit": {
+      "ar": "إرسال",
+      "en": "Send"
+    },
+    "success": {
+      "ar": "وصلتنا رسالتك، شكرًا لك. هنرد عليك في أقرب وقت.",
+      "en": "Thanks, we have your message. We'll get back to you as soon as we can."
+    },
+    "consent_text": {
+      "ar": "<p>بنستخدم بياناتك عشان نرد عليك بس.</p>",
+      "en": "<p>We use your details only to answer you.</p>"
+    },
+    "show": [
+      "address",
+      "hours",
+      "email",
+      "socials"
+    ],
+    "hours": [
+      {
+        "id": "i_hsatthu",
+        "days": {
+          "ar": "السبت – الخميس",
+          "en": "Saturday to Thursday"
+        },
+        "time": {
+          "ar": "11 ص – 10 م",
+          "en": "11 am to 10 pm"
+        }
+      },
+      {
+        "id": "i_hfriday",
+        "days": {
+          "ar": "الجمعة",
+          "en": "Friday"
+        },
+        "time": {
+          "ar": "مغلق",
+          "en": "Closed"
+        }
+      }
+    ]
+  }
+}

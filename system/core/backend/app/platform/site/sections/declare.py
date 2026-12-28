@@ -32,7 +32,7 @@ MOTION_SLOTS: dict[str, tuple[str, ...]] = {
 # The public runtime's modules a variant may need (D10).
 RUNTIME_MODULES = ("core", "nav", "motion", "smooth-scroll", "overlay", "carousel", "gallery", "cart",
                    "search", "listing", "saved", "forms", "consent", "analytics", "pwa", "share")
-STATES = ("ready", "empty", "unavailable", "loading")
+STATES = ("ready", "empty", "unavailable", "loading", "refused", "sent")  # the last two: a form after a post
 BINDING_MODES = ("query", "pick", "route", "context")
 SETTING_KINDS = (Choice, Bool, Number)
 

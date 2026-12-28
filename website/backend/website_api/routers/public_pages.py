@@ -22,6 +22,7 @@ import logging
 import re
 import time
 import uuid
+from types import SimpleNamespace
 from html import escape as html_escape
 from urllib.parse import parse_qsl, quote, urlencode
 
@@ -566,6 +567,34 @@ async def _category_page_path(db: AsyncSession, host: str, slug: str, tenant_id)
         "category", "c")
 
 
+async def _section_notice(db: AsyncSession, request: Request, tid, row, front, slug: str, *, wording: dict | None,
+                          status: int, headers: dict | None, icon: str, back_to: tuple | None) -> HTMLResponse:
+    """`_site_not_found` on a site built from sections: its published `not-found` template, or the platform's
+    (site/not_found.py), which `wording` makes another notice."""
+    from app.platform.site import not_found
+
+    if wording is None:
+        own = (await db.execute(text(
+            "SELECT published_tree, COALESCE(published_titles, titles) AS titles FROM site_pages"
+            " WHERE tenant_id = :t AND kind = 'template' AND template = :k AND status = 'published' AND published_tree IS NOT NULL"
+        ), {"t": tid, "k": not_found.TEMPLATE})).first()
+        doc, titles = not_found.default_document()
+        if own is not None:
+            doc, titles = own.published_tree, own.titles or titles
+    else:
+        links = []
+        if back_to is not None:
+            page_id = (await db.execute(text("SELECT id FROM site_pages WHERE tenant_id = :t AND slug = :p"),
+                                        {"t": tid, "p": back_to[1]})).scalar()
+            links.append({"label": back_to[0], "to": {"kind": "page", "page": str(page_id)}, "style": "primary"})
+        links.append({"label": dict(_PAGE_NOTICE_HOME), "to": {"kind": "template", "template": "home"},
+                      "style": "secondary" if links else "primary"})
+        doc, titles = not_found.notice_document(wording, icon, links)
+    shown = SimpleNamespace(slug=None, titles=titles, published_tree=doc)
+    html = await section_page(db, request, row, shown, slug, front.slug, lang=request.query_params.get("lang"))
+    return HTMLResponse(html, status_code=status, headers={**_SECTION_HEADERS, **(headers or {})})
+
+
 async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Request, *, wording: dict = _PAGE_NOTICE,
                           status: int = 404, headers: dict | None = None, icon: str = "Search",
                           back_to: tuple | None = None) -> HTMLResponse:
@@ -584,7 +613,8 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     try:
         rows = (await db.execute(text(
-            f"SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme, t.country AS country, {_profile_sql()}"
+            "SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme, t.country AS country,"
+            f" a.allow_connected_data AS allow_data, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE AND t.status = 'active'"
             + (" AND t.slug = :s" if by_tenant_slug else "")
@@ -600,12 +630,17 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     try:
         await bind_tenant(db, tid)
         page = (await db.execute(text(
-            "SELECT slug, COALESCE(published_titles, titles) AS titles, is_home FROM site_pages"
+            "SELECT slug, COALESCE(published_titles, titles) AS titles,"
+            " COALESCE(published_tree->>'schema', '') = '2' AS sections, is_home FROM site_pages"
             " WHERE tenant_id = :t AND status = 'published' AND published_tree IS NOT NULL"
             " AND slug = ANY(:paths) ORDER BY is_home DESC, slug LIMIT 1"
         ), {"t": tid, "paths": list(themes)})).first()
         if page is None:
             raise _not_found()
+        if page.sections is True:
+            return await _section_notice(db, request, tid, next(r for r in rows if r.page_path == page.slug), page, slug,
+                                         wording=None if wording is _PAGE_NOTICE else wording, status=status,
+                                         headers=headers, icon=icon, back_to=back_to if back_to and back_to[1] in themes else None)
         theme = themes.get(page.slug)
         if isinstance(theme, dict):
             theme = _with_details(theme, _shown_details(next(r for r in rows if r.page_path == page.slug)))
@@ -1523,6 +1558,31 @@ async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTM
     return await _site_not_found(db, host, slug, request)
 
 
+async def section_page(db: AsyncSession, request: Request, row, page, slug: str, page_path: str, *, lang: str | None,
+                       canonical_host: str | None = None, at_root: bool = False, indexable: bool = False,
+                       forms: dict | None = None) -> str:
+    """A page built from sections as this visitor gets it: a view, a form that came back with something to
+    correct (public_forms.py) or the site's not-found page. `row`: its activation; `page`: the page."""
+    from app.platform.site.assemble import public_html
+    from app.platform.site.render import _whatsapp_href
+    from app.platform.site.shop_details import contacts
+
+    host = _public_host(request)
+    clean = is_clean(request)
+    base = Addresses(slug, _page_language(page.titles or {}, None), prefixed=clean).root
+    path = (base or "/") if at_root else f"{base}/{page_path}"
+    details = _shown_details(row)
+    theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
+    return await public_html(
+        db, tenant_id=row.tid, page_row=page, lang=lang, link_base=base, path=path,
+        canonical=f"https://{canonical_host}{path}" if canonical_host else None,
+        contacts=contacts(details, _whatsapp_href(theme)), details=details,
+        served=await _served_paths(db, host, slug, row.tid), allow_data=bool(row.allow_data), indexable=indexable,
+        here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}",
+        country=getattr(row, "country", None), forms=forms,
+        counts={"cart": await _cart_quantity(db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
+
+
 async def _serve_public(slug: str, page_path: str, kind: str | None, route_item: str | None,
                         request: Request, db: AsyncSession, route_slug: str | None = None,
                         at_root: bool = False):
@@ -1607,21 +1667,12 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # A page built from sections (ADR-021) is drawn by the page assembler (PLAN M1-04). It has
             # no record routes yet, and in synthetic scope it reads no business data: its data
             # sections draw empty.
-            from app.platform.site.assemble import public_html
-            from app.platform.site.render import _whatsapp_href
-            from app.platform.site.shop_details import contacts
             if route_item is not None or route_slug is not None:
                 return await _site_not_found(db, host, slug, request)
-            path = (base or "/") if at_root else f"{base}/{page_path}"
-            whatsapp = _whatsapp_href(theme)
-            html = await public_html(db, tenant_id=row.tid, page_row=page, lang=lang_q, link_base=base,
-                                     path=path, canonical=f"https://{host}{path}",
-                                     contacts=contacts(details, whatsapp), details=details,
-                                     served=await _served_paths(db, host, slug, row.tid),
-                                     allow_data=bool(row.allow_data), indexable=indexable,
-                                     here=_here(request), prefixed=clean,
-                                     counts={"cart": await _cart_quantity(
-                                         db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
+            from app.platform.site.form_posts import State
+            sent = request.query_params.get("form_sent")
+            html = await section_page(db, request, row, page, slug, page_path, lang=lang_q, canonical_host=host,
+                                      at_root=at_root, indexable=indexable, forms={sent: State(sent=True)} if sent else None)
             if indexable:
                 from .public_robots import allow_indexing
                 allow_indexing(request)

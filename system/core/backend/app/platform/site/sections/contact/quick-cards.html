@@ -1,0 +1,22 @@
+{#- Each card is the action: a tap calls, opens the chat, the mail or the map. What leads nowhere (the hours) is a
+    card to read; the shop's pages are buttons below. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/contact.html" import fact_body, fact_links with context %}
+{% set facts = shop_facts(c.show, c.hours) %}
+{% if facts or c.title is shown or c.note is shown %}
+{% set tag = "h3" if c.title is shown else "h2" %}
+<div class="mz-wrap">{{ section_heading(c, h.title, ids.title) }}
+{%- if facts %}
+<div class="mz-facts mz-facts--{{ s.settings.columns }}">
+{%- for f in facts if f.kind != "socials" %}
+{%- for l in f.links or [None] %}
+<div class="mz-panel mz-quick{% if l %} mz-quick--link{% endif %}"><span class="mz-icon-tile">{{ icon(f.icon) }}</span><{{ tag }} class="mz-fact-title">{{ f.title | tx }}</{{ tag }}>
+{%- if f.text is shown %}<p class="mz-fact-text">{{ f.text | tx }}</p>{% endif %}
+{%- if l %}<a class="mz-fact-link{% if f.kind == "address" %} mz-fact-link--more{% endif %}" href="{{ l.href }}"{% if l.external %} rel="noopener"{% endif %}>{{ l.label }}</a>{% elif f.rows %}{{ fact_body(f) }}{% endif %}</div>
+{%- endfor %}
+{%- endfor %}
+</div>
+{%- for f in facts if f.kind == "socials" %}<p class="mz-actions">{{ fact_links(f) }}</p>{% endfor %}
+{%- endif %}
+{%- if c.note is shown %}<div class="mz-facts-note mz-prose">{{ c.note | rich }}</div>{% endif %}</div>
+{% endif %}

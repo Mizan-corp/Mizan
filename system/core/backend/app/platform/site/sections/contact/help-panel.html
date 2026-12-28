@@ -1,0 +1,12 @@
+{#- One panel: the words on one side, each way to reach the shop on a row of the other. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/contact.html" import fact_body with context %}
+{% set facts = shop_facts(c.show, c.hours) %}
+{% if facts or c.title is shown or c.note is shown %}
+{% set tag = "h3" if c.title is shown else "h2" %}
+<div class="mz-wrap"><div class="mz-panel mz-help"><div class="mz-help-words">{{ section_heading(c, h.title, ids.title, "h2") }}
+{%- if c.note is shown %}<div class="mz-facts-note mz-prose">{{ c.note | rich }}</div>{% endif %}</div>
+{%- if facts %}
+<div class="mz-help-rows">{% for f in facts %}<div class="mz-help-row"><span class="mz-icon-tile">{{ icon(f.icon) }}</span><div><{{ tag }} class="mz-fact-title">{{ f.title | tx }}</{{ tag }}>{{ fact_body(f) }}</div></div>{% endfor %}</div>
+{%- endif %}</div></div>
+{% endif %}

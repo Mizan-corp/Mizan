@@ -1,0 +1,14 @@
+{#- allwirya.live's contact page: how to reach the shop in tiles, the form in a card beside them. Without a fact
+    to show, the card stands alone. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/form.html" import form_body with context %}
+{% from "partials/contact.html" import fact_tile with context %}
+{% set facts = shop_facts(c.show, c.hours) %}
+{% set follow = facts | selectattr("kind", "equalto", "socials") | list %}
+{% set email = facts | selectattr("kind", "equalto", "email") | list %}
+<div class="mz-wrap mz-form-beside{% if not facts %} mz-form-beside--alone{% endif %}">
+{%- if facts %}
+<div class="mz-facts mz-facts--column">{% for f in facts if f.kind != "socials" or not email %}{{ fact_tile(f, follow if f.kind == "email" else [], tag="h2") }}{% endfor %}</div>
+{%- endif %}
+<div class="mz-panel mz-form-card">{{ section_heading(c, h.title, ids.title, "h3") }}{{ form_body(form_view(ids.base, s.id, c), c, ids.base) }}</div>
+</div>

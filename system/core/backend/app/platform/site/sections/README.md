@@ -65,6 +65,13 @@ narrow heading column beside the rest; `.mz-panel` with a `.mz-surface-*` of its
 product's photo; and `link_to(l, arrow=True)`. Words of 24 px and more may use `--mz-accent-large`, nearer the
 brand's own colour than `--mz-accent`.
 
+The shop's details are never typed twice: `reach()` (`common.py`) declares which of the business profile's facts a
+section shows, `shop_facts(c.show, c.hours)` gives them ready to draw, only what the owner shows on the site, and
+`_partials/contact.html` draws one. A visitor's form is `form_body(form_view(ids.base, s.id, c), c, ids.base)` from
+`_partials/form.html`: `site/form_posts.py` holds what each field accepts, for the page and for the post, and
+`_forms.css` the looks of a field. `form_view` also carries what came back after a post: the problems at their fields
+and the visitor's words, or that it was sent (the gallery's states `refused` and `sent`).
+
 Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| plain` (an
 attribute); `x is shown` says whether a field has copy in the page's language. Links go through
 `partials/link.html`, which draws nothing when the target does not resolve. The shared partials in
