@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.reporting import service as rs
 from app.activities.general.modules.inventory.services.stock import COUNTED_BALANCES, IN_ALL_BRANCHES, LOW_STOCK, uncounted_products
-from app.activities.general.modules.reporting.scope import FINANCE, company_scope, day_range, today
+from app.activities.general.modules.reporting.scope import FINANCE, Scope, company_scope, day_range, today
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
@@ -57,8 +57,9 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
         GROUP BY w.id, w.name, w.warehouse_type
         ORDER BY revenue DESC
     """), params)).mappings().all()
-    branches_data = [{**dict(b), **{k: rs.money(b[k]) for k in ("revenue", "delivery", "gross_profit", "credit_sales", "cash_sales")}}
-                     for b in branches]
+    uncosted = await rs.uncosted_sales(db, start, end, Scope(None))
+    branches_data = [{**dict(b), **{k: rs.money(b[k]) for k in ("revenue", "delivery", "gross_profit", "credit_sales", "cash_sales")},
+                      "uncosted_sales": uncosted[b["id"]]["sales"] if b["id"] in uncosted else "0.00"} for b in branches]
 
     # 2. Stock per warehouse at the average cost (the ledger's valuation) and at retail: of what each has
     #    counted, with how many products it hasn't (`uncounted`).
@@ -148,6 +149,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
             # stock + cash + safes + what customers owe - what we owe suppliers
             "net_capital": rs.money(total_stock_cost + total_cash + total_safes + total_customer_debt - total_supplier_debt),
         },
+        "uncosted": uncosted[None],
         "branches": branches_data,
         "stock_per_warehouse": [s for s in stock_data if D(s["stock_cost_value"]) != 0 or D(str(s["total_units"])) != 0 or s["uncounted"]],
         "low_stock": [{**dict(r), "total_qty": rs.qty(r["total_qty"])} for r in low_stock],

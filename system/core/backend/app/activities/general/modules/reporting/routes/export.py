@@ -180,7 +180,7 @@ def _dates(column: str, from_date: date | None, to_date: date | None, params: di
 async def export_products(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
     """The product list; the cost price only with `reports:finance` (as the stock export)."""
     require_workspace()
-    cost = ", p.cost_price" if can(user, FINANCE) else ""
+    cost = ", NULLIF(p.cost_price, 0) AS cost_price" if can(user, FINANCE) else ""
     data = await _sheet(db, f"""
         SELECT p.name, p.company, p.unit, p.retail_price, p.wholesale_price{cost},
                c.name as category, s.name as subcategory,
@@ -224,8 +224,9 @@ async def export_stock(warehouse_id: uuid.UUID | None = None, db: AsyncSession =
     (`stock_balances`, not a sum over every movement, REP-14)."""
     scope = await branch_scope(db, user, warehouse_id)
     params: dict = {"tid": bound_tenant_id(), "lim": EXPORT_LIMIT}
-    cost = (", COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS cost_price, "
-            "COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS stock_value") if can(user, FINANCE) else ""
+    # Empty where no cost is known: a 0 would read as one.
+    cost = (", COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS cost_price, "
+            "COALESCE(b.qty, 0) * COALESCE(NULLIF(p.avg_cost, 0), NULLIF(p.cost_price, 0)) AS stock_value") if can(user, FINANCE) else ""
     data = await _sheet(db, f"""
         SELECT p.name, p.company, w.name AS warehouse, COALESCE(b.qty, 0) AS qty, p.unit, p.retail_price{cost}, p.extra
         FROM products p CROSS JOIN warehouses w

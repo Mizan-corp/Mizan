@@ -83,7 +83,7 @@ async def _lines_cte(db: AsyncSession, scope: Scope, params: dict) -> str:
     """The lines of the sales and returns made in [:start, :end): sign, qty, cost and value."""
     v = await _vat_sql(db)
     return f"""lines AS (
-        SELECT s.id AS sale_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
+        SELECT s.id AS sale_id, s.warehouse_id, s.cashier_id, si.product_id, si.unit_price, {SIGN} AS sign, si.qty,
                si.qty * COALESCE(si.unit_cost, 0) AS cost, {v['line']} AS value
         FROM sale_items si JOIN sales s ON s.id = si.sale_id
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
@@ -232,20 +232,40 @@ async def _ledger_start(db: AsyncSession, tenant_id: uuid.UUID) -> date | None:
     return (await db.execute(text("SELECT MIN(date) FROM acc_entries WHERE tenant_id = :t"), {"t": tenant_id})).scalar()
 
 
+async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> dict[uuid.UUID | None, dict]:
+    """The goods sold (less returns) in [:start, :end) at no cost: their whole price counts as profit, so
+    every report of profit says how much that is. Per branch, and under None for all of them: `sales`,
+    how many `products`, and `without_cost`, those that still have none (their first cost corrects the
+    sales). A service costs nothing and isn't here."""
+    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    rows = (await db.execute(text(f"""
+        WITH {await _lines_cte(db, scope, params)}, bare AS (
+            SELECT l.warehouse_id, l.product_id, COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0 AS no_cost, SUM(l.sign * l.value) AS sales
+              FROM lines l JOIN products p ON p.id = l.product_id
+             WHERE p.tenant_id = :tid AND l.cost = 0 AND p.kind <> 'service'
+             GROUP BY 1, 2, 3 HAVING SUM(l.sign * l.qty) <> 0)
+        SELECT warehouse_id, GROUPING(warehouse_id) = 1 AS everything, COALESCE(SUM(sales), 0) AS sales, COUNT(DISTINCT product_id) AS products,
+               COUNT(DISTINCT product_id) FILTER (WHERE no_cost) AS without_cost
+          FROM bare GROUP BY GROUPING SETS ((), (warehouse_id))
+    """), params)).all()
+    return {None if r.everything else r.warehouse_id: {"sales": money(r.sales), "products": r.products, "without_cost": r.without_cost}
+            for r in rows}
+
+
 async def profit_report(db: AsyncSession, date_from: date, date_to: date, scope: Scope) -> dict:
     from app.framework.activation import get_active_modules
     from app.platform.tenancy.context import current_tenant_id
 
-    day_range(date_from, date_to)  # validates the range
+    uncosted = (await uncosted_sales(db, *day_range(date_from, date_to), scope))[None]
     tenant_id = current_tenant_id.get()
     ledger_start = None
     if "accounting" in await get_active_modules(db):
         ledger_start = await _ledger_start(db, tenant_id)
         if ledger_start is not None and date_from >= ledger_start:
             out = await _profit_from_ledger(db, tenant_id, date_from, date_to, scope)
-            return {**out, "source": "ledger", "ledger_start": ledger_start.isoformat()}
+            return {**out, "source": "ledger", "ledger_start": ledger_start.isoformat(), "uncosted": uncosted}
     out = await _profit_from_operations(db, date_from, date_to, scope)
-    return {**out, "source": "operations", "ledger_start": ledger_start.isoformat() if ledger_start else None}
+    return {**out, "source": "operations", "ledger_start": ledger_start.isoformat() if ledger_start else None, "uncosted": uncosted}
 
 
 def _margins(out: dict, net_revenue: Decimal, gross: Decimal, net: Decimal) -> dict:
