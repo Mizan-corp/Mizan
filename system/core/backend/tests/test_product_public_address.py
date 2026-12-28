@@ -58,8 +58,19 @@ class NormalizationTests(unittest.TestCase):
         self.assertEqual(svc.typed_slug("  Dell Latitude 5490 "), "dell-latitude-5490")
         self.assertEqual(svc.typed_slug("ماوس لوجيتك B100 (سلك)"), "ماوس-لوجيتك-b100-سلك")
         from app.activities.general.modules.inventory.storefront.cards import _public_slug_key
-        for raw in ("Dell  Latitude__5490", "ماوس لوجيتك B100", "a" * 130):
+        for raw in ("Dell  Latitude__5490", "ماوس لوجيتك B100", "كابل اتعدّش", "a" * 130):
             self.assertEqual(svc.typed_slug(raw), _public_slug_key(raw))
+
+    def test_a_mark_on_a_letter_never_splits_the_word(self):
+        for raw, key in (("كابل اتعدّش", "كابل-اتعدش"), ("سَمّاعة", "سماعة"), ("مؤقّت أصلي", "مؤقت-أصلي"),
+                         ("نيم\u200cفاصلة", "نيمفاصلة")):
+            self.assertEqual(svc.typed_slug(raw), key)
+        # What an address already stored holds is left as it is.
+        self.assertEqual(svc.typed_slug("كابل-اتعد-ش"), "كابل-اتعد-ش")
+
+    def test_a_rename_remembers_the_address_the_marks_had_split(self):
+        self.assertEqual(svc.previous_addresses(None, "اتعدّش", None, None, "كابل"), ["اتعدش", "اتعد-ش"])
+        self.assertIsNone(svc.previous_addresses(None, "اتعدّش", None, None, "اتعدش"))
 
     def test_nothing_typed_means_no_address(self):
         for raw in (None, "", "   "):

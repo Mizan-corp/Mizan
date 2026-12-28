@@ -442,15 +442,16 @@ with `cart_error=zone`. A workspace with no zone and no pickup keeps the Phase 1
 with no fee.
 
 **A refused checkout comes back filled.** Every refusal (`name`, `phone`, `address`, `zone`,
-`checkout_stock`, `busy`) keeps the five fields as sent (name, phone, address, notes, the delivery
-choice) on the visitor's open cart (`site_carts.checkout_draft`) and redirects with the reason. The
-checkout page shows them again only to the browser holding that cart's cookie and only with that
-reason, and puts the reason beside its field (`aria-invalid`, `aria-describedby`, focus) with a short
-linked summary on top. The draft is personal data, so it lives briefly
-(`platform/site/checkout_draft.py`): reading it clears it (shown once), placing the order clears it,
-one older than 30 minutes is never shown, and the nightly `idempotency_cleanup` clears those. It is
-stored rather than drawn in the POST's response because the page is drawn by the visitor route from
-the GET request, and a refusal that redirects never sends the order again on reload.
+`checkout_items`, `empty`, `busy`) keeps the five fields as sent (name, phone, address, notes, the delivery
+choice) in the visitor's own browser and nowhere on the server
+(`website_api/checkout_cookie.py`, 28 Dec 2026; before that, on the open cart). It is a cookie no
+script can read, sent with the checkout page only. The checkout page fills its form from it and puts
+the reason beside its field (`aria-invalid`, `aria-describedby`, focus) with a short linked summary
+on top. The draft is personal data, so it lives briefly: the answer that places the order wipes it,
+and it ends after 30 minutes. Until then the visitor may go to the cart and back
+(docs/storefront-stock-guard.md). A shop that closed meanwhile, and too many tries in a row, keep it
+the same way. The page is drawn by the visitor route from the GET request rather than in the POST's
+response, so a reload never sends the order again.
 
 **A cart is not kept forever (#521).** An open cart is removed 30 days after its last change, or 90
 days when a signed-in customer last changed it (`site_carts.customer_id`, set from the session

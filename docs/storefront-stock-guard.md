@@ -43,6 +43,11 @@ there for every workspace whatever activity variant it runs.
   promises the goods. The claim on the cart is not yet committed at that point, so
   the refusal rolls it back and the cart stays open.
 
+Both read the cart through `website_api/cart_lines.py`, as the cart page does, so what
+the page says of a line is what the checkout decides. A line the shop can't sell now has
+one of four problems: hidden or deleted, its price removed, sold out, or more asked for
+than there is.
+
 ## What the visitor sees
 
 A refusal is a 303 back to the page with a reason code. The render turns that code
@@ -50,13 +55,22 @@ into fixed copy in the page's language - `_cart_notice` in
 `app/platform/site/render.py` - and one refusal gets one notice, in the block that
 holds the button the visitor pressed:
 
-- an add or a quantity change answers `cart_error=stock`, drawn next to the add
-  button that did nothing;
-- a refused checkout answers `cart_error=checkout_stock`, drawn in the checkout
-  form above its fields.
+- an add answers `cart_error=stock`, drawn next to the add button that did nothing;
+- a quantity changed in the cart answers `cart_error=cart_stock`, drawn in the cart;
+- a refused checkout answers `cart_error=checkout_items`, drawn in the checkout
+  form above its fields: each product, why, and «كمّل الطلب من غيره», which sends the
+  form with `without=<ids>`. Those products leave the cart and the rest is ordered. The
+  form says the same before the order is sent, when the page is opened with such a cart.
+  What the visitor typed stays in their own browser until they order or half an hour
+  passes, so they can go to the cart and back.
 
-The cart block draws no notice at all: on a page that holds a cart, an add button
+Each block draws its own refusal only: on a page that holds a cart, an add button
 and a checkout form, the same sentence used to appear three times.
+
+The cart keeps listing what the shop can't sell, as «مش متاح دلوقتي» with the reason and
+a way to take it out, and leaves it out of the total. The cart's number on every page is
+the quantity stored in the cart, so it counts what the cart lists. No refusal names how
+many are left.
 
 A refusal on a product template returns to that product's own address
 (`/site/<slug>/product/<slug>?cart_error=stock`), not to the bare template. The

@@ -7,14 +7,14 @@ nothing), created COD/unpaid/pending with one order per cart (a converted
 cart redirects to its own confirmation); the order gets the workspace's next
 code and exact money (E1-01), and the confirmation address carries the
 order's secret token, which opens the confirmation in any browser while the
-cart cookie keeps opening it in the one that ordered; unexposable or unpriced lines drop
-out silently; mixed currencies never merge into one order; the phone is
+cart cookie keeps opening it in the one that ordered; a line that can't be sold (unexposable,
+unpriced, another currency) refuses the order until the visitor goes on without it; the phone is
 required and never silently truncated; checkout posts face a stricter rate
 limit than cart mutations.
 DB is mocked like test_public_cart.py.
 """
-import json
 import types
+from http.cookies import SimpleCookie
 import unittest
 import uuid
 from datetime import datetime, timezone
@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'system' / 'core' / 'backend'))
 
 from app.framework.storefront_runtime import SourceUnavailable
-from website_api import ratelimit
+from website_api import checkout_cookie, ratelimit
 from website_api.routers import public_cart as pc
 from website_api.routers import public_pages as pp
 
@@ -43,6 +43,7 @@ ORDER_TOKEN = "0123456789abcdef" * 2
 CODE = "ORD-2612-0001"
 
 _CARDS = 'app.activities.general.modules.inventory.storefront.cards.read_route_item'
+_NAMES = 'app.activities.general.modules.inventory.storefront.cards.names_for_cart'
 _MODULES = 'website_api.routers.public_cart.get_active_modules'
 _MODELS = 'app.activities.general.modules.storefront.models'
 
@@ -121,11 +122,14 @@ def db_scripted(results):
     return db
 
 
-def kept(db) -> dict:
-    """The draft the last statement kept on the visitor's cart (sf7 trial)."""
-    sql, params = db.executed[-1]
-    assert "SET checkout_draft" in sql, sql
-    return json.loads(params["d"])
+def kept(res) -> dict:
+    """What the answer left of the visitor's typing in their browser (checkout_cookie.py)."""
+    cookie = SimpleCookie()
+    for header in res.headers.getlist("set-cookie"):
+        cookie.load(header)
+    found = cookie[checkout_cookie.NAME]
+    assert found["path"] == "/site/site/home" and found["httponly"] and found["max-age"] == "1800", found
+    return checkout_cookie.read(types.SimpleNamespace(cookies={checkout_cookie.NAME: found.value}), pc.DRAFT_LIMITS)
 
 
 def activation_row():
@@ -150,9 +154,9 @@ def script(cart=..., claim=("rc", 1), with_final_update=True):
     return out
 
 
-# A checkout refused before the cart is read: the activation triple, then binding the workspace
-# and keeping the draft.
-REFUSED = [None, activation_row(), None, None, ("rc", 1)]
+# A checkout refused before the cart is read: the activation triple and nothing more. What was typed is
+# never written (checkout_cookie.py): a further statement would run out of answers here.
+REFUSED = [None, activation_row(), None]
 
 
 def price(amount, currency="EGP"):
@@ -250,7 +254,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(order.items[0].quantity, 2)
         self.assertEqual(order.items[0].product_id, uuid.UUID(PRODUCT_A))
         # Placing the order drops any draft a refusal kept (sf7 trial).
-        self.assertTrue(any("status = 'converted', checkout_draft = NULL" in sql for sql, _ in db.executed))
+        self.assertTrue(any("SET status = 'converted'" in sql for sql, _ in db.executed))
         # The cart carries the order number and is cleared.
         final = db.executed[-1][1]
         self.assertEqual(final["n"], order.order_number)
@@ -328,56 +332,43 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.headers["location"], f"/site/site/home?ordered=ORD-202612-0002&t={ORDER_TOKEN}")
         db.add.assert_not_called()
 
-    async def test_empty_cart_and_no_cart_create_no_order(self):
-        db = db_scripted(script(cart=cart_row([]), claim=..., with_final_update=False))
-        p1, p2, p3, p4 = patched(AsyncMock())
-        with p1, p2, p3, p4:
-            res = await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(res.headers["location"], "/site/site/home")
-        db.add.assert_not_called()
+    async def test_empty_cart_and_no_cart_create_no_order_and_say_so(self):
+        for cart in (cart_row([]), None):
+            db = db_scripted(script(cart=cart, claim=..., with_final_update=False))
+            p1, p2, p3, p4 = patched(AsyncMock())
+            with p1, p2, p3, p4:
+                res = await pc.cart_checkout("site", "home", make_request(), db)
+            self.assertEqual(res.headers["location"], "/site/site/home?cart_error=empty")
+            self.assertEqual(kept(res)["name"], "Ammar")
+            db.add.assert_not_called()
 
-        db = db_scripted(script(cart=None, claim=..., with_final_update=False))
-        p1, p2, p3, p4 = patched(AsyncMock())
-        with p1, p2, p3, p4:
-            res = await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(res.headers["location"], "/site/site/home")
-        db.add.assert_not_called()
-
-    async def test_unexposable_lines_drop_out_silently(self):
-        items = [{"p": PRODUCT_A, "q": 2}, {"p": PRODUCT_B, "q": 1}]
-        db = db_scripted(script(cart=cart_row(items)))
-        reader = AsyncMock(side_effect=[SourceUnavailable("revoked"),
-                                        {"name": "Strap", "price": price("5.00")}])
-        p1, p2, p3, p4 = patched(reader)
-        with p1, p2, p3, p4:
-            res = await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(res.status_code, 303)
-        order = db.add.call_args.args[0]
-        self.assertEqual(len(order.items), 1)
-        self.assertEqual(order.subtotal, Decimal("5.00"))
-
-        db = db_scripted(script(cart=cart_row(items)))
-        reader = AsyncMock(side_effect=[SourceUnavailable("revoked"), SourceUnavailable("revoked")])
-        p1, p2, p3, p4 = patched(reader)
-        with p1, p2, p3, p4:
-            res = await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(res.headers["location"], "/site/site/home")
-        db.add.assert_not_called()
-        db.rollback.assert_called()
-
-    async def test_mixed_currencies_never_merge_into_one_order(self):
+    async def test_a_line_that_cannot_be_sold_is_never_dropped_in_silence(self):
+        # Hidden, unpriced, or in another currency than the rest: no order without it until the
+        # visitor says so, and the cart stays open.
         items = [{"p": PRODUCT_A, "q": 1}, {"p": PRODUCT_B, "q": 1}]
-        db = db_scripted(script(cart=cart_row(items)))
-        reader = AsyncMock(side_effect=[
-            {"name": "Lens", "price": price("12.50", "EGP")},
-            {"name": "Book", "price": price("5.00", "USD")},
-        ])
-        p1, p2, p3, p4 = patched(reader)
+        good = {"name": "Strap", "price": price("5.00")}
+        for bad in (SourceUnavailable("revoked"), None, {"name": "Lens", "price": None},
+                    {"name": "Lens", "price": price("5.00", "USD")}):
+            db = db_scripted(script(cart=cart_row(items), with_final_update=False))
+            p1, p2, p3, p4 = patched(AsyncMock(side_effect=[good, bad]))
+            with p1, p2, p3, p4, patch(_NAMES, new=AsyncMock(return_value={PRODUCT_B: "Lens"})):
+                res = await pc.cart_checkout("site", "home", make_request(), db)
+            self.assertEqual(res.headers["location"], "/site/site/home?cart_error=checkout_items")
+            self.assertEqual(kept(res)["name"], "Ammar")
+            db.add.assert_not_called()
+            db.rollback.assert_called()
+
+    async def test_going_on_without_a_product_takes_it_out_first(self):
+        db = db_scripted([None, activation_row(), None, None, ("rc", 1)]
+                         + script(cart=cart_row([{"p": PRODUCT_B, "q": 1}]))[3:])
+        form = make_form([("name", "Mona"), ("phone", "01012345678"), ("without", PRODUCT_A), ("website", "")])
+        p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Strap", "price": price("5.00")}))
         with p1, p2, p3, p4:
-            res = await pc.cart_checkout("site", "home", make_request(), db)
-        self.assertEqual(res.headers["location"], "/site/site/home")
-        db.add.assert_not_called()
-        db.rollback.assert_called()
+            res = await pc.cart_checkout("site", "home", make_request(form=form), db)
+        self.assertIn("ordered=", res.headers["location"])
+        sql, params = db.executed[4]
+        self.assertIn("status = 'open'", sql)
+        self.assertEqual((params["products"], params["h"]), ([PRODUCT_A], pc._token_hash(TOKEN)))
 
     async def test_missing_phone_or_name_goes_back_to_the_form_with_what_was_typed(self):
         # sf7 trial: a refusal no longer ends on a bare 400 page; the form comes back filled.
@@ -386,7 +377,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
             db = db_scripted(REFUSED)
             res = await pc.cart_checkout("site", "home", make_request(form=make_form(pairs)), db)
             self.assertEqual(res.headers["location"], f"/site/site/home?cart_error={reason}")
-            self.assertEqual(kept(db)["error"], reason)
+            self.assertEqual(kept(res), {k: v for k, v in pairs if v.strip()})
             db.add.assert_not_called()
 
     async def test_every_way_of_writing_an_egyptian_mobile_is_one_number(self):
@@ -403,13 +394,12 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_number_from_elsewhere_goes_back_to_the_form_and_places_nothing(self):
         for typed in ("+447911123456", "00966512345678", "0223456789", "12345"):
             form = make_form([("name", "Ammar"), ("phone", typed), ("website", "")])
-            # The activation triple, then the draft kept on the visitor's cart: the cart is never
-            # read, claimed or converted.
+            # The activation triple only: the cart is never read, claimed or converted.
             db = db_scripted(REFUSED)
             res = await pc.cart_checkout("site", "home", make_request(form=form, query={"lang": "en"}), db)
             self.assertEqual(res.status_code, 303, typed)
             self.assertEqual(res.headers["location"], "/site/site/home?cart_error=phone&lang=en", typed)
-            self.assertEqual(kept(db), {"name": "Ammar", "phone": typed, "error": "phone"}, typed)
+            self.assertEqual(kept(res), {"name": "Ammar", "phone": typed}, typed)
             self.assertNotIn("status = 'converted'", " ".join(sql for sql, _ in db.executed))
             db.add.assert_not_called()
 
@@ -418,42 +408,53 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         # cart's cookie or a field the form does not have.
         form = make_form([("name", "منى"), ("phone", "+447911123456"), ("address", "شارع الجيش"),
                           ("notes", "اتصل قبلها"), ("delivery", "pickup"), ("website", "")])
-        db = db_scripted(REFUSED)
-        await pc.cart_checkout("site", "home", make_request(form=form), db)
-        self.assertEqual(kept(db), {"name": "منى", "phone": "+447911123456", "address": "شارع الجيش",
-                                    "notes": "اتصل قبلها", "delivery": "pickup", "error": "phone"})
-        sql, params = db.executed[-1]
-        self.assertIn("tenant_id = :t", sql)
-        self.assertIn("status = 'open'", sql)
-        self.assertEqual(params["h"], pc._token_hash(TOKEN))
-        self.assertNotIn(TOKEN, params["d"])
+        res = await pc.cart_checkout("site", "home", make_request(form=form), db_scripted(REFUSED))
+        self.assertEqual(kept(res), {"name": "منى", "phone": "+447911123456", "address": "شارع الجيش",
+                                     "notes": "اتصل قبلها", "delivery": "pickup"})
         # A delivery value that is not one of the form's shapes is not kept.
-        db = db_scripted(REFUSED)
         bad = make_form([("name", "منى"), ("phone", "12345"), ("delivery", "<script>"), ("website", "")])
-        await pc.cart_checkout("site", "home", make_request(form=bad), db)
-        self.assertNotIn("delivery", kept(db))
+        res = await pc.cart_checkout("site", "home", make_request(form=bad), db_scripted(REFUSED))
+        self.assertNotIn("delivery", kept(res))
 
-    async def test_the_draft_is_read_for_its_own_refusal_and_cookie_only(self):
-        # The SQL (read once, clear as read, 30 minutes, the nightly purge) is pinned against
-        # Postgres in system/core/backend/tests/test_checkout_draft_pg.py.
-        draft = {"name": "منى", "phone": "+447911123456", "delivery": "pickup", "error": "phone"}
-        take = AsyncMock(return_value=draft)
-        db = AsyncMock()
-        with patch("app.platform.site.checkout_draft.take", take), patch.object(pc, "bind_tenant", AsyncMock()) as bind:
-            self.assertEqual(await pc.checkout_draft(db, TID, TOKEN, "phone"),
-                             {"name": "منى", "phone": "+447911123456", "delivery": "pickup"})
-            self.assertEqual(take.await_args.args[1:], (TID, pc._token_hash(TOKEN)))
-            db.commit.assert_awaited()          # the read cleared it: committed, the workspace bound again
-            bind.assert_awaited_with(db, TID)
-            self.assertIsNone(await pc.checkout_draft(db, TID, TOKEN, "address"))   # another refusal
-            take.reset_mock()
-            self.assertIsNone(await pc.checkout_draft(db, TID, TOKEN, "stock"))     # not the checkout's
-            self.assertIsNone(await pc.checkout_draft(db, TID, None, "phone"))       # no cookie
-            take.assert_not_awaited()
-            take.return_value = {**draft, "name": "N" * 500}
-            self.assertNotIn("name", await pc.checkout_draft(db, TID, TOKEN, "phone"))
-            take.return_value = None                                                 # shown already, or too old
-            self.assertIsNone(await pc.checkout_draft(db, TID, TOKEN, "phone"))
+    async def test_the_answer_that_places_the_order_wipes_what_was_typed(self):
+        db = db_scripted(script(cart=cart_row([{"p": PRODUCT_A, "q": 1}])))
+        p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Lens", "price": price("1.00")}))
+        with p1, p2, p3, p4:
+            res = await pc.cart_checkout("site", "home", make_request(), db)
+        self.assertIn("ordered=", res.headers["location"])
+        gone = SimpleCookie(res.headers["set-cookie"])[checkout_cookie.NAME]
+        self.assertEqual((gone.value, gone["max-age"], gone["path"]), ("", "0", "/site/site/home"))
+
+    async def test_what_comes_back_from_the_browser_is_only_what_the_form_holds(self):
+        def read(value):
+            return checkout_cookie.read(types.SimpleNamespace(cookies={checkout_cookie.NAME: value}), pc.DRAFT_LIMITS)
+
+        self.assertEqual(read(checkout_cookie._pack({"name": "منى", "notes": "", "x": "y", "phone": 5, "address": "ش" * 1001})),
+                         {"name": "منى"})
+        for bad in ("", "x", "a" * 5000, "%%%", checkout_cookie._pack(["name"]), None):
+            self.assertEqual(read(bad), {})
+
+    async def test_it_goes_with_the_checkout_page_only(self):
+        def paths(**kw):
+            return checkout_cookie.paths("shop", "checkout", **kw)
+
+        self.assertEqual(paths(clean=False, lang="en"), ["/site/shop/checkout"])
+        self.assertEqual(paths(clean=True), ["/checkout"])
+        self.assertEqual(paths(clean=True, lang="en"), ["/checkout", "/en/checkout"])
+        self.assertEqual(paths(clean=True, lang="../x"), ["/checkout"])
+        self.assertEqual(paths(clean=True, lang="en", home=True), ["/"])
+        res = pc.RedirectResponse("/")
+        checkout_cookie.wipe(res, make_request(), "shop", "checkout", clean=True)
+        gone = "\n".join(res.headers.getlist("set-cookie"))
+        for path in ("/", "/checkout", "/en/checkout", "/ar/checkout"):
+            self.assertIn(f"Path={path};", gone)
+
+    async def test_texts_too_long_for_a_cookie_cost_the_longest_only(self):
+        noise, more = ("".join(chr(0x4e00 + (i * i * step + i * 7919) % 20000) for i in range(800)) for step in (13, 29))
+        res = pc.RedirectResponse("/")
+        checkout_cookie.keep(res, make_request(), {"name": "منى", "phone": "010", "address": noise[:799], "notes": more},
+                             ["/site/site/home"])
+        self.assertEqual(kept(res), {"name": "منى", "phone": "010", "address": noise[:799]})
 
     async def test_overlong_phone_goes_back_and_is_never_truncated_into_an_order(self):
         form = make_form([("name", "Ammar"), ("phone", "0" * 33), ("website", "")])
@@ -483,7 +484,8 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_duplicated_or_typed_wrong_keys_are_400(self):
         for form in (make_form([("name", "A"), ("phone", "1"), ("coupon", "X")]),
-                     make_form([("name", "A"), ("name", "B"), ("phone", "1")])):
+                     make_form([("name", "A"), ("name", "B"), ("phone", "1")]),
+                     make_form([("name", "A"), ("phone", "1"), ("without", "all of them")])):
             db = db_scripted([])
             with self.assertRaises(Exception) as cm:
                 await pc.cart_checkout("site", "home", make_request(form=form), db)
@@ -492,7 +494,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_cookie_redirects_without_order(self):
         db = db_scripted(script(cart=..., claim=..., with_final_update=False))
         res = await pc.cart_checkout("site", "home", make_request(cookie=None), db)
-        self.assertEqual(res.headers["location"], "/site/site/home")
+        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=empty")
         # The activation triple is read, but the cart table is never touched.
         self.assertEqual(db.execute.await_count, 3)
         db.add.assert_not_called()
@@ -506,6 +508,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Exception) as cm:
                 await pc.cart_checkout("site", "home", make_request(), db)
         self.assertEqual(getattr(cm.exception, "status_code", None), 429)
+        self.assertEqual(kept(cm.exception.then(pc.RedirectResponse("/")))["name"], "Ammar")
 
 
 class CheckoutPrefillTests(unittest.IsolatedAsyncioTestCase):
@@ -617,15 +620,14 @@ class DeliveryCheckoutTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("cart_error=zone", res.headers["location"])
                 db.add.assert_not_called()
                 # The visitor's choice and address come back with the form (sf7 trial).
-                self.assertEqual(kept(db), {"name": "منى", "phone": "01001234567", "address": "x", "error": "zone",
-                                            **({"delivery": choice} if choice else {})})
+                self.assertEqual(kept(res), {"name": "منى", "phone": "01001234567", "address": "x",
+                                             **({"delivery": choice} if choice else {})})
 
     async def test_delivery_needs_an_address(self):
         res, db = await self.place({"name": "منى", "phone": "01001234567", "delivery": "zone:" + self.ZONE}, self.options())
         self.assertIn("cart_error=address", res.headers["location"])
         db.add.assert_not_called()
-        self.assertEqual(kept(db), {"name": "منى", "phone": "01001234567", "delivery": "zone:" + self.ZONE,
-                                    "error": "address"})
+        self.assertEqual(kept(res), {"name": "منى", "phone": "01001234567", "delivery": "zone:" + self.ZONE})
 
     async def test_no_zones_and_no_pickup_keep_the_checkout_as_it_was(self):
         _res, db = await self.place({"name": "منى", "phone": "01001234567"}, None)

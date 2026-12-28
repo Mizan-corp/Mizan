@@ -144,30 +144,47 @@ class LiveRender(unittest.TestCase):
         self.assertIn(">احذف</button>", html)
         self.assertIn(">الإجمالي</span>", html)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_the_cart_block_does_not_repeat_a_refusal_notice(self):
         # One refusal, one notice: the add button and the checkout form are the
         # buttons a visitor presses, so they carry the copy. A page that holds
         # both a cart and an add button used to print the same sentence three
         # times over.
-        for code in ("stock", "checkout_stock"):
+        for code in ("stock", "checkout_items"):
             html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
-                               cart={"lines": [], "error": code}, cart_set_base=SET_BASE)
+                               cart={"lines": [], "error": code})
             self.assertNotIn('role="alert"', html, code)
             self.assertNotIn("The requested quantity is more than we have in stock.", html, code)
 
     def test_no_notice_without_a_refusal(self):
         html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
-                           cart={"lines": [], "error": None}, cart_set_base=SET_BASE)
+                           cart={"lines": [], "error": None})
         self.assertNotIn('role="alert"', html)
 
     def test_an_unknown_reason_code_shows_nothing(self):
         # Only codes this backend set can render; a stray value must not reach
         # the page as text.
         html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
-                           cart={"lines": [], "error": "<b>hi</b>"}, cart_set_base=SET_BASE)
+                           cart={"lines": [], "error": "<b>hi</b>"})
         self.assertNotIn("<b>hi</b>", html)
         self.assertNotIn('role="alert"', html)
+
+    def test_a_quantity_the_cart_refused_is_said_in_the_cart(self):
+        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="ar",
+                           cart={"lines": [], "error": "cart_stock"})
+        self.assertIn("أكتر من المتاح", html)
+
+    def test_what_the_shop_cannot_sell_is_listed_and_can_only_be_taken_out(self):
+        out = {"id": "b2c975ac-32ac-4813-9b35-e43069616c5f", "name": "<b>Lens</b>", "qty": 2, "problem": "price"}
+        html = render_page(cart_tree(cart_content=FULL_CONTENT), lang="en",
+                           cart={"lines": [], "unavailable": [out, {**out, "name": "", "problem": "gone"}],
+                                 "set_base": SET_BASE, "checkout_href": "/checkout"})
+        self.assertIn("&lt;b&gt;Lens&lt;/b&gt;", html)
+        self.assertIn("Not available now · Has no price right now", html)
+        self.assertIn("A product removed from the shop", html)
+        self.assertEqual(html.count('name="qty" value="0"'), 2)
+        for absent in ("Your cart is empty.", 'type="number"', "mz-cart-totalrow", "mz-cart-checkout"):
+            self.assertNotIn(absent, html)
+
+
+if __name__ == "__main__":
+    unittest.main()
