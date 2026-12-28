@@ -20,7 +20,7 @@ type Lang = "ar" | "en";
 type Show = "without" | "waiting" | "own" | "all";
 interface Codes {
   products: Record<"all" | "own" | "category" | "waiting" | "without" | "barcodes", number>;
-  categories: { id: string; name: string; name_en: string | null; code: string | null; products: number }[];
+  categories: { id: string; name: string; name_en: string | null; code: string | null; products: number; without: number }[];
   delivery: { code: string | null; needed: boolean };
   units: { unit: string; products: number; code: string | null }[];
   unit_choices: { code: string; ar: string; en: string }[];
@@ -39,7 +39,7 @@ const S = {
       "كود مجموعة الصنف (8 أرقام أولها 1000). المصلحة بتقبله لحد ما أكوادك تتوافق عليها."],
     find: "دوّر على كود المجموعة في موقع GS1", findHint: "بالإنجليزي. الكود اللي محتاجه اسمه Brick.",
     without: (n: number, all: number) => all === 0 ? "لسه مفيش أصناف عندك" : n === 0 ? "كل الأصناف ليها كود" : `${items(n)} من ${all} لسه من غير كود`,
-    categories: "التصنيفات", categoriesHint: "كود التصنيف بيتستخدم لأصنافه اللي مالهاش كود خاص بيها. لو أصناف التصنيف من أنواع مختلفة، اكتب كود كل صنف لوحده.", noCategories: "مفيش تصنيفات عندك.",
+    categories: "التصنيفات", categoriesHint: "كود التصنيف بيتستخدم لأصنافه اللي مالهاش كود خاص بيها. لو أصناف التصنيف من أنواع مختلفة، اكتب كود كل صنف لوحده.", noCategories: "مفيش تصنيفات عندك.", noneLacks: "مفيش تصنيف فيه أصناف من غير كود.", allCategories: (n: number) => `كل التصنيفات (${n})`,
     products: "الأصناف", count: items, codeOf: (x: string) => `كود ${x}`, saveOf: (x: string) => `حفظ كود ${x}`, save: "حفظ", saving: "بيتحفظ…",
     show: { without: "من غير كود", waiting: "مستنية موافقة", own: "ليها كود خاص", all: "الكل" } as Record<Show, string>,
     search: "ابحث في الأصناف", none: "مفيش أصناف هنا.", approved: "المصلحة وافقت عليه", uses: (c: string) => `بيستخدم كود التصنيف: ${c}`, barcode: "الباركود",
@@ -56,7 +56,7 @@ const S = {
       "The code of the product's group (8 digits starting with 1000). The tax authority takes it until your own codes are approved."],
     find: "Find a group's code on the GS1 site", findHint: "The code you need is called a Brick.",
     without: (n: number, all: number) => all === 0 ? "You have no products yet" : n === 0 ? "Every product has a code" : `${n} of ${all} products have no code yet`,
-    categories: "Categories", categoriesHint: "A category's code is used for its products with no code of their own. If the category holds different kinds of products, write each product's code instead.", noCategories: "You have no categories.",
+    categories: "Categories", categoriesHint: "A category's code is used for its products with no code of their own. If the category holds different kinds of products, write each product's code instead.", noCategories: "You have no categories.", noneLacks: "No category has products without a code.", allCategories: (n: number) => `All categories (${n})`,
     products: "Products", count: (n: number) => `${n} ${n === 1 ? "product" : "products"}`, codeOf: (x: string) => `Code of ${x}`, saveOf: (x: string) => `Save the code of ${x}`, save: "Save", saving: "Saving…",
     show: { without: "No code", waiting: "Waiting for approval", own: "Own code", all: "All" } as Record<Show, string>,
     search: "Search the products", none: "No products here.", approved: "The tax authority approved it", uses: (c: string) => `Uses its category's code: ${c}`, barcode: "Barcode",
@@ -200,6 +200,27 @@ function Units({ data, s, lang }: { data: Codes; s: Words; lang: Lang }) {
   );
 }
 
+/** Those with products a code is missing for; one given its code here stays, to be looked at again. The rest on request. */
+function Categories({ data, s, lang }: { data: Codes; s: Words; lang: Lang }) {
+  const [asked] = useState(() => new Set(data.categories.filter((c) => c.without > 0).map((c) => c.id)));
+  const [all, setAll] = useState(false);
+  const shown = data.categories.filter((c) => all || c.without > 0 || asked.has(c.id));
+  return (
+    <Part title={s.categories} hint={s.categoriesHint}>
+      {data.categories.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{s.noCategories}</p>
+        : shown.length === 0 && <p className="m-0 text-sm text-muted-foreground">{s.noneLacks}</p>}
+      {shown.length > 0 && (
+        <ul className={LIST}>
+          {shown.map((c) => <CodeRow key={c.id} name={erpNamed(lang, c.name, c.name_en)} about={s.count(c.products)} path={`codes/categories/${c.id}`} code={c.code} s={s} lang={lang} />)}
+        </ul>
+      )}
+      {shown.length < data.categories.length && (
+        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setAll(true)}>{s.allCategories(data.categories.length)}</Button>
+      )}
+    </Part>
+  );
+}
+
 export default function EtaCodesPage() {
   const { locale } = useTranslation();
   const lang: Lang = locale === "en" ? "en" : "ar";
@@ -223,13 +244,7 @@ export default function EtaCodesPage() {
         <p role="status" className="m-0 mt-3 text-sm font-semibold text-foreground">{s.without(data.products.without, data.products.all)}</p>
       </header>
 
-      <Part title={s.categories} hint={s.categoriesHint}>
-        {data.categories.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{s.noCategories}</p> : (
-          <ul className={LIST}>
-            {data.categories.map((c) => <CodeRow key={c.id} name={erpNamed(lang, c.name, c.name_en)} about={s.count(c.products)} path={`codes/categories/${c.id}`} code={c.code} s={s} lang={lang} />)}
-          </ul>
-        )}
-      </Part>
+      <Categories data={data} s={s} lang={lang} />
       {data.units.length > 0 && <Units data={data} s={s} lang={lang} />}
       {(data.delivery.needed || data.delivery.code) && (
         <Part title={s.delivery} hint={s.deliveryHint}>

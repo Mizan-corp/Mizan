@@ -70,12 +70,16 @@ async def test_the_category_stands_in_until_the_product_has_its_own():
     async with _client() as c:
         now = await _codes(c, env)
         assert now["products"] == {"all": 2, "own": 0, "category": 0, "waiting": 0, "without": 2, "barcodes": 0}
+        assert [(x["products"], x["without"]) for x in now["categories"] if x["id"] == str(cat)] == [(2, 2)]
+        now = await _ok(c.put(f"/eta/codes/products/{env['product']}", json={"code": GPC}, headers=h))
+        assert [(x["products"], x["without"]) for x in now["categories"] if x["id"] == str(cat)] == [(2, 1)]
+        await _ok(c.put(f"/eta/codes/products/{env['product']}", json={"code": ""}, headers=h))
         assert await _used(env) == {"product": (None, None, "EA"), "other": (None, None, "EA")}
 
         now = await _ok(c.put(f"/eta/codes/categories/{cat}", json={"code": GPC}, headers=h))
         assert now["products"] | {"category": 2, "without": 0} == now["products"]
         [row] = [x for x in now["categories"] if x["id"] == str(cat)]
-        assert (row["code"], row["products"]) == (GPC, 2)
+        assert (row["code"], row["products"], row["without"]) == (GPC, 2, 0)
 
         # Asked for, not approved yet: the category's is still the one used.
         now = await _ok(c.put(f"/eta/codes/products/{env['product']}", json={"code": EGS}, headers=h))

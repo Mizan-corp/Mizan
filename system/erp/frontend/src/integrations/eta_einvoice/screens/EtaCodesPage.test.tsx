@@ -17,7 +17,7 @@ import EtaCodesPage from "./EtaCodesPage";
 
 const CODES = {
   products: { all: 120, own: 3, category: 80, waiting: 2, without: 37, barcodes: 12 },
-  categories: [{ id: "c1", name: "لابتوب", name_en: "Laptops", code: null, products: 40 }, { id: "c2", name: "شاشات", name_en: "Monitors", code: "10001101", products: 1 }],
+  categories: [{ id: "c1", name: "لابتوب", name_en: "Laptops", code: null, products: 40, without: 37 }, { id: "c2", name: "شاشات", name_en: "Monitors", code: "10001101", products: 1, without: 0 }],
   delivery: { code: null, needed: false },
   units: [{ unit: "Piece", products: 118, code: "EA" }, { unit: "Tin", products: 2, code: null }],
   unit_choices: [{ code: "EA", ar: "قطعة / عدد", en: "Each" }, { code: "BOX", ar: "صندوق / علبة", en: "Box" }],
@@ -49,11 +49,30 @@ describe("the codes of what the shop sells", () => {
     mount();
     await screen.findByText("37 of 120 products have no code yet");
     const box = part("Categories");
-    expect((box.getByLabelText("Code of Monitors") as HTMLInputElement).value).toBe("10001101");
     expect(box.queryByRole("button", { name: "Save the code of Laptops" })).toBeNull();
     fireEvent.change(box.getByLabelText("Code of Laptops"), { target: { value: "10001115" } });
     fireEvent.click(box.getByRole("button", { name: "Save the code of Laptops" }));
     await waitFor(() => expect(calls.put).toHaveBeenCalledWith("/eta/codes/categories/c1?lang=en", { code: "10001115" }));
+  });
+
+  it("asks for the categories whose products lack a code, and shows the rest on request", async () => {
+    const empty = { id: "c3", name: "إكسسوارات", name_en: "Accessories", code: null, products: 0, without: 0 };
+    calls.put.mockResolvedValue({ ...CODES, categories: [{ ...CODES.categories[0], code: "10001115", without: 0 }, CODES.categories[1], empty] });
+    mount({ ...CODES, categories: [...CODES.categories, empty] });
+    await screen.findByText("37 of 120 products have no code yet");
+    const box = part("Categories");
+    expect(box.getAllByRole("textbox").map((x) => x.getAttribute("aria-label"))).toEqual(["Code of Laptops"]);
+    fireEvent.change(box.getByLabelText("Code of Laptops"), { target: { value: "10001115" } });
+    fireEvent.click(box.getByRole("button", { name: "Save the code of Laptops" }));
+    await waitFor(() => expect(calls.put).toHaveBeenCalled());
+    expect((box.getByLabelText("Code of Laptops") as HTMLInputElement).value).toBe("10001115");  // it stays, to be looked at again
+    fireEvent.click(box.getByRole("button", { name: "All categories (3)" }));
+    expect(box.getAllByRole("textbox")).toHaveLength(3);
+    expect((box.getByLabelText("Code of Monitors") as HTMLInputElement).value).toBe("10001101");
+    expect(box.queryByRole("button", { name: /^All categories/ })).toBeNull();
+    cleanup();
+    mount({ ...CODES, categories: [CODES.categories[1]] });
+    expect(await screen.findByText("No category has products without a code.")).toBeTruthy();
   });
 
   it("asks whether an EG- code was approved, and not about the others", async () => {

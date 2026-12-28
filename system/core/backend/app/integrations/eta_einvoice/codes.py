@@ -159,15 +159,17 @@ async def overview(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
                count(*) FILTER (WHERE o.approved IS NOT TRUE AND g.code IS NOT NULL) AS category, count(*) FILTER (WHERE {_USES} IS NULL) AS without
         {_FROM} AND p.is_active"""), {"t": tenant_id})).one()
     categories = (await db.execute(text("""
-        SELECT c.id, c.name, c.name_en, e.code, count(p.id) AS products
+        SELECT c.id, c.name, c.name_en, e.code, count(p.id) AS products,
+               count(p.id) FILTER (WHERE e.code IS NULL AND o.approved IS NOT TRUE) AS without
           FROM categories c
           LEFT JOIN subcategories sc ON sc.category_id = c.id AND sc.tenant_id = c.tenant_id
           LEFT JOIN products p ON p.subcategory_id = sc.id AND p.tenant_id = c.tenant_id AND p.is_active
           LEFT JOIN eta_item_codes e ON e.category_id = c.id AND e.tenant_id = c.tenant_id
+          LEFT JOIN eta_item_codes o ON o.product_id = p.id AND o.tenant_id = c.tenant_id
          WHERE c.tenant_id = :t GROUP BY c.id, c.name, c.name_en, e.code ORDER BY count(p.id) DESC, c.name
     """), {"t": tenant_id})).all()
     return {"products": {**n._mapping, "barcodes": len(await _barcodes(db, tenant_id))},
-            "categories": [{"id": str(c.id), "name": c.name, "name_en": c.name_en, "code": c.code, "products": c.products} for c in categories],
+            "categories": [{"id": str(c.id), "name": c.name, "name_en": c.name_en, "code": c.code, "products": c.products, "without": c.without} for c in categories],
             "delivery": await delivery(db, tenant_id), "units": await _in_use(db, tenant_id), "unit_choices": [{"code": c, "ar": ar, "en": en} for c, (ar, en) in UNITS.items()]}
 
 
