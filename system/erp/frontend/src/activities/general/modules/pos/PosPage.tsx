@@ -34,7 +34,7 @@ import {
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, ApiError, apiUrl, isUnreachable } from "@/lib/api";
 import { printDocument, printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
-import { D, dateTime, money, qty as fq } from "@/lib/format";
+import { D, formatTime, money, qty as fq, writeWhen } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
@@ -548,7 +548,7 @@ export default function PosPage() {
       await enqueueSale({
         payload: {
           ...payload,
-          notes: `بيع دون اتصال ${dateTime(new Date())}`,
+          notes: `بيع دون اتصال ${writeWhen(new Date(), "ar", "short")}`,
           items: (payload.items as { product_id: string }[]).map((i) => ({ ...i, offer: offerFor(catalogue, i.product_id) })),
         },
         in_shift: !!shift.data,
@@ -1571,7 +1571,7 @@ export default function PosPage() {
                     {b.cart.length} أصناف · {b.mode === "retail" ? "تجزئة" : "جملة"}
                   </p>
                   <p className="num text-[11px] text-muted-foreground mt-0.5 font-mono">
-                    {new Date(b.at).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}
+                    {formatTime(new Date(b.at))}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">

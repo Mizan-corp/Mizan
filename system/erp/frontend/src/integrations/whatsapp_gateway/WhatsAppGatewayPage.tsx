@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, Send } from "lucide-react";
 import { api } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 import { useToast } from "@/components/ui";
 import { Button } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
@@ -106,7 +107,7 @@ export default function WhatsAppGatewayPage() {
                   <td className="py-2 px-3">{m.template_name ?? "—"}</td>
                   <td className="py-2 px-3">{statusBadge(m.status)}</td>
                   <td className="py-2 px-3 text-muted-foreground">
-                    {m.created_at ? new Date(m.created_at).toLocaleString("ar-EG") : "—"}
+                    {dateTime(m.created_at)}
                   </td>
                 </tr>
               ))}

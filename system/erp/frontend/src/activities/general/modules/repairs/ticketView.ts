@@ -2,9 +2,9 @@
 import { stageName, type Stage } from "@app/framework/stages";
 import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
-import { getUILang } from "@app/platform/site/studio/uiStrings";
 import { moneyText } from "@app/platform/site/money";
 import type { Ticket, TicketPrice } from "./api";
+import { dayMonth, formatTime } from "@/lib/format";
 
 // The standard ladder's words (app/platform/site/render.py TRACK_STEP_LABELS, ar), which are the
 // site's standard repair ticket stages' names.
@@ -85,13 +85,11 @@ export function updatedLabel(iso: string | null): string {
   const today = new Date();
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((startOf(today) - startOf(d)) / 86_400_000);
-  // Latin digits in both languages, like the ERP's other dates (lib/format).
-  const locale = getUILang() === "en" ? "en-GB" : "ar-EG-u-nu-latn";
   if (days === 0) {
-    return tf("اليوم {time}", { time: d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }) });
+    return tf("اليوم {time}", { time: formatTime(d) });
   }
   if (days === 1) return t("أمس");
-  return d.toLocaleDateString(locale, { day: "numeric", month: "long" });
+  return dayMonth(d);
 }
 
 export function currentKey(row: Ticket): string {

@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Blocks, Copy, FileUp, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge } from "@/components/kit/badge";
 import { Button, Modal, Spinner, useToast } from "@/components/ui";
@@ -31,13 +32,12 @@ function Deliveries({ moduleId }: { moduleId: string }) {
   if (q.isPending) return <div className="flex justify-center p-6"><Spinner /></div>;
   const items = q.data?.items ?? [];
   if (!items.length) return <p className="text-sm text-muted-foreground">لم تُرسل إشعارات بعد.</p>;
-  const when = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { dateStyle: "short", timeStyle: "short" });
   return (
     <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line text-xs">
       {items.map((d) => (
         <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5">
           <span className="code" dir="ltr">{d.event}</span>
-          <span className="text-muted-foreground">{when.format(new Date(d.created_at))}</span>
+          <span className="text-muted-foreground">{dateTime(d.created_at)}</span>
           <span className="flex items-center gap-1.5">
             <Badge variant={DELIVERY[d.status].variant}>{DELIVERY[d.status].label}</Badge>
             {d.attempts > 1 && <span className="text-muted-foreground">({d.attempts} محاولات)</span>}

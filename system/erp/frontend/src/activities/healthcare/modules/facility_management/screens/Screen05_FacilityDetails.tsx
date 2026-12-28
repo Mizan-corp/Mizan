@@ -14,6 +14,7 @@ import {
   ServiceLocationItem,
   FacilityActivityLogItem
 } from "../types";
+import { date, dateTime } from "@/lib/format";
 
 interface FacilityDetailsProps {
   facility: HealthcareFacilityItem;
@@ -281,8 +282,8 @@ export default function Screen05_FacilityDetails({
 
             <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B] space-y-2">
               <div className="font-bold text-[#0F172A]">بيانات التسجيل النظامي</div>
-              <div>تاريخ الإنشاء: {new Date(facility.createdAt).toLocaleDateString("ar-EG")}</div>
-              <div>آخر تحديث: {new Date(facility.updatedAt).toLocaleDateString("ar-EG")}</div>
+              <div>تاريخ الإنشاء: {date(facility.createdAt)}</div>
+              <div>آخر تحديث: {date(facility.updatedAt)}</div>
               <div>العملة المعتمدة: {facility.operations.currency}</div>
             </div>
           </div>
@@ -570,7 +571,7 @@ export default function Screen05_FacilityDetails({
                   </div>
                 </div>
                 <span className="text-[10px] font-mono text-[#64748B]">
-                  {new Date(log.timestamp).toLocaleString("ar-EG")}
+                  {dateTime(log.timestamp)}
                 </span>
               </div>
             ))}

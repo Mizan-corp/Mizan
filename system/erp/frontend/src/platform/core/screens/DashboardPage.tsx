@@ -16,6 +16,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { SECTOR_BADGES } from "@/lib/plans";
+import { longDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
@@ -66,14 +67,6 @@ export default function DashboardPage() {
   const sectorBadge = tenant?.sector ? SECTOR_BADGES[tenant.sector] : null;
   const canSell = screens.data?.screens.some((s) => s.path === "/pos");
 
-  const todayFormatted = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "Africa/Cairo",
-  }).format(new Date());
-
   return (
     <div className="flex flex-col gap-6">
       {/* ── Precision Masthead ── */}
@@ -84,7 +77,7 @@ export default function DashboardPage() {
             <h1 className="text-sm font-extrabold tracking-tight text-foreground">
               دفتر اليوم · {branchName}
             </h1>
-            <span className="text-xs text-muted-foreground font-mono">({todayFormatted})</span>
+            <span className="text-xs text-muted-foreground font-mono">({longDate(new Date())})</span>
           </div>
           <p className="text-xs text-muted-foreground">
             موجز النشاط اليومي كما يحتاجه دورك في العمل.

@@ -8,6 +8,7 @@ import {
   Search,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { date } from "@/lib/format";
 
 export default function EmrView() {
   const [loading, setLoading] = useState(false);
@@ -171,7 +172,7 @@ export default function EmrView() {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-muted-foreground num font-mono">
-                      {row.created_at ? new Date(row.created_at).toLocaleDateString("ar-SA") : "الآن"}
+                      {row.created_at ? date(row.created_at) : "الآن"}
                     </td>
                   </tr>
                 ))}

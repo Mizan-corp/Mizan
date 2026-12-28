@@ -253,7 +253,7 @@ export function TreasuryWorkspace() {
                   <div key={w.id} className={`rounded-2xl border border-line bg-card p-5 space-y-4 shadow-xs ${w.is_active ? "" : "opacity-60"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 font-bold text-ink">
-                        <Wallet className="size-5 text-indigo-500" /> {w.name}
+                        <Wallet className="size-5 text-primary" /> {w.name}
                       </span>
                       <div className="flex items-center gap-1">
                         {!w.is_active && <Badge tone="danger">موقوفة</Badge>}

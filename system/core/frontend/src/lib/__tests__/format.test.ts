@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { D, date, dateTime, formatTime, money, moneyEGP, qty } from "@/lib/format";
+import { D, date, dateTime, dayMonth, formatTime, longDate, money, moneyEGP, qty } from "@/lib/format";
+
+/** A date without the marks that keep it whole. */
+const bare = (text: string) => text.replace(/[\u2066-\u2069]/g, "");
 
 describe("decimal-safe money math", () => {
   it("adds without float drift", () => {
@@ -37,10 +40,36 @@ describe("dates and money in the page's language", () => {
 
   it("writes English in English", () => {
     page("en");
-    expect(dateTime(AT)).toBe("24 Dec 2026, 12:41");
-    expect(date(AT)).toBe("24 Dec 2026");
-    expect(formatTime(AT)).toBe("12:41");
+    expect(bare(dateTime(AT))).toBe("24 Dec 2026, 12:41 PM");
+    expect(bare(date(AT))).toBe("24 Dec 2026");
+    expect(bare(formatTime(AT))).toBe("12:41 PM");
+    expect(bare(dayMonth(AT))).toBe("24 December");
+    expect(bare(longDate(AT))).toBe("Thursday, 24 December 2026");
     expect(moneyEGP("1855.5")).toBe("1,855.50 EGP");
+  });
+
+  it("writes Arabic with the month's name, never 24/12/2026 (the tester, 28 Dec)", () => {
+    page("ar");
+    expect(bare(dateTime(AT))).toBe("24 ديسمبر 2026، 12:41 م");
+    expect(bare(dateTime("2026-12-28T01:00:00Z"))).toBe("28 ديسمبر 2026، 3:00 ص");
+    expect(bare(date(AT))).toBe("24 ديسمبر 2026");
+    expect(bare(formatTime(AT))).toBe("12:41 م");
+    expect(bare(dayMonth(AT))).toBe("24 ديسمبر");
+    expect(bare(longDate(AT))).toBe("الخميس، 24 ديسمبر 2026");
+  });
+
+  // A number cell is left to right (`.num`). «‏28‏/12‏/2026، 3:00 ص» fell apart in one: the day landed at
+  // the far end, «/2026/12، 3:00 ص28». Each date carries its own direction, whatever is around it.
+  it.each([["ar", "\u2067"], ["en", "\u2066"]])("holds together in a cell of the other direction (%s)", (lang, opens) => {
+    page(lang);
+    for (const text of [dateTime(AT), date(AT), formatTime(AT), dayMonth(AT), longDate(AT)]) {
+      expect(text.startsWith(opens) && text.endsWith("\u2069")).toBe(true);
+      expect(bare(text)).not.toMatch(/[\u200e\u200f\u202f\u00a0/]/);
+    }
+  });
+
+  it("says nothing for no date, and for one that isn't a date", () => {
+    for (const v of [null, undefined, "", "not a date"]) for (const f of [dateTime, date, formatTime, dayMonth, longDate]) expect(f(v)).toBe("—");
   });
 
   it("keeps Arabic words with Latin digits in Arabic", () => {
@@ -48,8 +77,6 @@ describe("dates and money in the page's language", () => {
     for (const text of [dateTime(AT), date(AT), moneyEGP("48")]) {
       expect(text).not.toMatch(/[\u0660-\u0669]/);
     }
-    expect(date(AT)).toBe("24\u200f/12\u200f/2026");
-    expect(dateTime(AT)).toBe("24\u200f/12\u200f/2026، 12:41 م");
     expect(moneyEGP("48")).toBe("48.00 ج.م");
   });
 

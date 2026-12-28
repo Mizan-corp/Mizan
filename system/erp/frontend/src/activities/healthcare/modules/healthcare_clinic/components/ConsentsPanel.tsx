@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSignature, Plus, Undo2 } from "lucide-react";
 import { api, apiUrl, downloadExport } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
@@ -149,7 +150,7 @@ export default function ConsentsPanel({ patientId, encounterId, canSign }: { pat
                   </div>
                   <div className="text-[11px] text-muted-foreground">
                     <span className="num">{c.consent_ref}</span> · وقّعها {c.signer_name} ({RELATIONS[c.signer_relation]}) ·
-                    الشاهد {c.witness_name} · <span className="num">{new Date(c.signed_at).toLocaleString("ar-EG")}</span>
+                    الشاهد {c.witness_name} · <span className="num">{dateTime(c.signed_at)}</span>
                   </div>
                   {c.revoked_at && <div className="text-[11px] text-destructive-ink">سبب السحب: {c.revoke_reason}</div>}
                 </div>

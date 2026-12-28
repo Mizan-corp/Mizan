@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/kit/i
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
 import { Skeleton } from '@/components/kit/skeleton'
 import { useTranslation } from '@/i18n'
-import { formatMoney, formatNumber } from '@/lib/format'
+import { formatMoney, formatNumber, pound } from '@/lib/format'
 import { sound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 
@@ -16,7 +16,7 @@ export function Money({ value, className, currency = true }: { value: number; cl
   return (
     <span className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
       <span className="num">{formatMoney(value)}</span>
-      {currency && <span className="text-xs font-normal text-muted-foreground">ج.م</span>}
+      {currency && <span className="text-xs font-normal text-muted-foreground">{pound()}</span>}
     </span>
   )
 }
@@ -280,6 +280,9 @@ const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive' | 'in
   غائب: 'destructive',
   موقوف: 'destructive',
   مصروف: 'destructive',
+  'مستند مرتجع': 'destructive',
+  'مرتجعة بالكامل': 'destructive',
+  'مرتجعة جزئياً': 'warning',
   // API (English) statuses from the backend
   confirmed: 'success',
   paid: 'success',
@@ -309,12 +312,13 @@ const STATUS_PILL: Record<string, string> = {
   outline: 'border border-border text-muted-foreground',
 }
 
-export function StatusBadge({ status }: { status: string }) {
+/** `label`: the status in the screen's words, when `status` (what the colour goes by) isn't them. */
+export function StatusBadge({ status, label = status }: { status: string; label?: string }) {
   const variant = STATUS_VARIANT[status] ?? 'outline'
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', STATUS_PILL[variant])}>
       <span className="size-1.5 shrink-0 rounded-full bg-current opacity-70" aria-hidden />
-      {status}
+      {label}
     </span>
   )
 }

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import { date } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@/components/kit/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/kit/dialog";
@@ -36,7 +37,7 @@ export function OnPremLicenceBanner() {
 
   const { status, days_left, valid_until } = q.data.licence;
   const isAdmin = user?.role === "admin";
-  const until = valid_until ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { dateStyle: "long" }).format(new Date(valid_until)) : "";
+  const until = valid_until ? date(valid_until) : "";
   const otherDevice = !!q.data.other_device;
   if (status === "active" && (days_left ?? 0) > WARN_DAYS && !otherDevice) return null;
 

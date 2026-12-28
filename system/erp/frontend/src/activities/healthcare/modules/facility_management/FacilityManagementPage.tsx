@@ -39,6 +39,7 @@ import Screen08_UnitsRooms from "./screens/Screen08_UnitsRooms";
 import Screen09_ServiceLocations from "./screens/Screen09_ServiceLocations";
 import Screen10_OperatingSchedule from "./screens/Screen10_OperatingSchedule";
 import Screen11_FacilitySettings from "./screens/Screen11_FacilitySettings";
+import { dateTime } from "@/lib/format";
 
 export default function FacilityManagementView() {
   // Master State
@@ -450,7 +451,7 @@ export default function FacilityManagementView() {
                     </td>
                     <td className="py-2.5 px-4 text-[#64748B]">{log.details}</td>
                     <td className="py-2.5 px-4 font-mono text-[11px] text-[#64748B]">
-                      {new Date(log.timestamp).toLocaleString("ar-EG")}
+                      {dateTime(log.timestamp)}
                     </td>
                   </tr>
                 ))}

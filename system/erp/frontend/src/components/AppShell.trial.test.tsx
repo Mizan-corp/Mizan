@@ -74,7 +74,8 @@ async function renderShell(tenant: Record<string, unknown>) {
 describe("the sidebar's trial card", () => {
   it("says until when the trial runs when the workspace has an end date", async () => {
     await renderShell({ ...RESOLVED, trial_ends_at: "2027-01-08T06:59:32+00:00" });
-    expect(screen.getAllByText("النسخة التجريبية حتى 8 يناير — بياناتك محفوظة").length).toBeGreaterThan(0);
+    // The date carries its own direction marks (lib/format).
+    expect(screen.getAllByText(/^النسخة التجريبية حتى \u20678 يناير\u2069 — بياناتك محفوظة$/).length).toBeGreaterThan(0);
   });
 
   it("leaves the line out when there is no end date, instead of «حتى  —»", async () => {
