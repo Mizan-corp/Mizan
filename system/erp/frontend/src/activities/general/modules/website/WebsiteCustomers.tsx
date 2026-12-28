@@ -40,6 +40,7 @@ import { inLang } from "./websiteStrings";
 import { LIVE, listStatus } from "./api";
 import { createSiteCustomersClient, type PendingCode, type SiteCustomerRow } from "./siteCustomers";
 import type { OrderStage, SiteOrder } from "./siteOrders";
+import { ScreenTools } from "./WebsiteLayout";
 
 function remainingLabel(code: PendingCode, elapsedSeconds: number): string {
   const left = Math.max(0, code.seconds_left - elapsedSeconds);
@@ -117,13 +118,8 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
 
   return (
     <section aria-label={t("حسابات العملاء")} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">{t("حسابات العملاء")}</h2>
-          <p className="text-muted-foreground text-sm">
-            {t("دخول العميل بالموبايل وكود لمرة واحدة. الأكواد تحت بتتقرا للعميل بنفسك - ده المسار المؤقت لحد ما إرسال واتساب يشتغل.")}
-          </p>
-        </div>
+      <h2 className="sr-only">{t("حسابات العملاء")}</h2>
+      <ScreenTools>
         <Button
           type="button"
           variant="ghost"
@@ -134,23 +130,22 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
           <RefreshCw data-icon="inline-start" />
           {t("تحديث")}
         </Button>
-      </div>
-
-      {sender ? (
+      </ScreenTools>
+      {sender?.channel === "whatsapp" ? (
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={sender.ready ? "success" : "warning"}>
-            {t(sender.channel === "whatsapp"
-              ? sender.ready
-                ? "واتساب متصل"
-                : "واتساب مش متصل - الأكواد هنا بس"
-              : "المسار المؤقت: الأكواد بتظهر هنا")}
+            {t(sender.ready ? "واتساب متصل" : "واتساب مش متصل - الأكواد هنا بس")}
           </Badge>
-          {sender.channel === "whatsapp" && !sender.ready && sender.state ? (
+          {!sender.ready && sender.state ? (
             <span className="text-muted-foreground text-xs" dir="ltr">
               {sender.state}
             </span>
           ) : null}
         </div>
+      ) : sender && !isEmpty ? (
+        <p className="text-muted-foreground text-sm">
+          {t("العميل بيدخل بموبايله وكود لمرة واحدة. اقرا له الكود من هنا لحد ما إرسال واتساب يشتغل.")}
+        </p>
       ) : null}
 
       {ceiling ? (

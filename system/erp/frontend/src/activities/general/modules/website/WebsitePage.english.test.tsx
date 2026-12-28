@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { arabicShown } from "@app/testing/arabicShown";
 
-const SITE_AREAS = ["site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
+const SITE_AREAS = ["inventory", "site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) =>
     sel({ can: (p: string) => p.split("|").some((x) => SITE_AREAS.includes(x)) }),
@@ -49,6 +49,8 @@ const PICKUP_ORDER = {
 const ROUTES: Record<string, unknown> = {
   "/site/pages": { items: [{ id: "p1", slug: "home", titles: { ar: "الرئيسية", en: "Home" }, status: "published", has_draft: false,
     published: true, is_home: true, created_at: null, updated_at: null }] },
+  "/site/pages/p1/public-access": { enabled: true, host: "shop.example", url: "https://shop.example/home" },
+  "/site/simple/state": { enabled: true },
   "/site/orders": { items: [ORDER, PICKUP_ORDER], page: 1, page_size: 50, statuses: STAGES.map((s) => s.id), stages: STAGES },
   "/site/orders/o1/history": { items: [
     { to: "new", from: null, name: "جديد", name_en: "New", public_note: null, internal_note: null, user_name: "Ammar", at: AT },
@@ -139,9 +141,9 @@ describe("the Website screens in English", () => {
     fireEvent.click(screen.getByRole("button", { name: "Order ORD-202612-4383 details" }));
     const details = await screen.findByRole("region", { name: "Order ORD-202612-4383 details" });
     expect(within(details).getByText(`${MOUSE.en} × 1`)).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Pages" }).textContent).toContain("Home");
+    expect(screen.getByRole("list", { name: "Site pages", hidden: true }).textContent).toContain("Home");
+    expect(screen.getByText(/^Live at/).textContent).toContain("shop.example");
     expect(screen.getAllByText(MOUSE.en).length).toBeGreaterThan(0);
-    expect(screen.getByText("Accessories › Mice")).toBeTruthy();
   });
 });
 

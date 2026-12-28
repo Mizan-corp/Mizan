@@ -10,6 +10,11 @@ export function studioLaunchUrl(pageId?: string): string {
   return pageId ? `${STUDIO_URL}?page=${encodeURIComponent(pageId)}` : STUDIO_URL;
 }
 
+/** The Studio on a page with the site's data beside it: what the site reads from the modules. */
+export function openStudioData(pageId: string): void {
+  window.open(`${studioLaunchUrl(pageId)}&panel=data`, "_blank", "noopener,noreferrer");
+}
+
 /** The Studio, on a page when given one, in a new tab. */
 export function openStudio(pageId?: string): void {
   window.open(studioLaunchUrl(pageId), "_blank", "noopener,noreferrer");

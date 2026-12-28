@@ -141,11 +141,16 @@ describe("WebsiteCustomers", () => {
     expect(screen.getByText("disconnected")).toBeTruthy();
   });
 
-  it("says the panel is the interim path when WhatsApp is not configured", async () => {
-    state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
+  it("says to read the code out while WhatsApp isn't sending, unless the empty state already does", async () => {
+    state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
     state.listCustomers.mockResolvedValue({ items: [], page: 1, page_size: 50 });
     renderWithQuery(<WebsiteCustomers apiBase="/api" />);
-    expect(await screen.findByText("المسار المؤقت: الأكواد بتظهر هنا")).toBeTruthy();
+    expect(await screen.findByText(/اقرا له الكود من هنا/)).toBeTruthy();
+    cleanup();
+    state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
+    expect(await screen.findByText("لسه مفيش حسابات عملاء")).toBeTruthy();
+    expect(screen.queryByText(/اقرا له الكود من هنا/)).toBeNull();
   });
 
   it("keeps the panel usable when the sender check fails", async () => {
