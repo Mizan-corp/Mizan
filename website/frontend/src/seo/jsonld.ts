@@ -71,7 +71,7 @@ export function website(lang: Lang, site: string): WebSite {
   };
 }
 
-type PlanSnapshot = Pick<Plan, "id" | "name" | "price_egp" | "en">;
+type PlanSnapshot = Pick<Plan, "id" | "name" | "en"> & { price_egp: number };
 
 export function softwareApplication(lang: Lang, site: string, plans: PlanSnapshot[]): SoftwareApplication {
   const pricing = site + withLang("/pricing", lang);

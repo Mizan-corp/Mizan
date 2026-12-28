@@ -16,11 +16,14 @@ from app.platform.billing.models import BillingInvoice
 from app.platform.tenancy.models import Subscription, Tenant
 
 PAID_PLANS = tuple(p for p in PLANS_CONFIG if p != "trial")
+# The plans an owner can check out by themselves: a plan without a price is sold by agreement.
+ONLINE_PLANS = tuple(p for p in PAID_PLANS if PLANS_CONFIG[p]["price_monthly_egp"])
 
 
-def monthly_price(plan: str) -> float:
-    """List price per month for a plan (0 for the trial or unknown plans)."""
-    return float(PLANS_CONFIG.get(plan, {}).get("price_monthly_egp", 0) or 0)
+def monthly_price(plan: str) -> float | None:
+    """List price per month (0 for the trial or unknown plans, None for a plan sold by agreement)."""
+    price = PLANS_CONFIG.get(plan, {}).get("price_monthly_egp", 0)
+    return None if price is None else float(price)
 
 
 def plan_name(plan: str) -> str:
@@ -63,6 +66,8 @@ async def revenue_breakdown(db: AsyncSession) -> dict:
 
 
 def invoice_amount(plan: str, cycle: str) -> float:
+    if plan not in ONLINE_PLANS:
+        raise ValueError(f"no list price: {plan}")
     cfg = get_plan(plan)
     return float(cfg["price_annual_egp"] if cycle == "annual" else cfg["price_monthly_egp"])
 
@@ -104,14 +109,14 @@ async def checkout_quote(db: AsyncSession, tenant: Tenant, *, plan: str, cycle: 
 
     - new: no paid time left (trial, lapsed, complimentary): starts now.
     - renewal: the same plan; starts where the paid time ends.
-    - upgrade: a dearer plan; starts now, at full price, and the paid time not yet used becomes
+    - upgrade: a bigger plan; starts now, at full price, and the paid time not yet used becomes
       extra days on the new plan, at the new plan's daily rate (nothing is lost, and the amount
       sent to Paymob is always the plan's price).
-    - downgrade: a cheaper plan; starts where the paid time ends (the workspace keeps the plan it
+    - downgrade: a smaller plan; starts where the paid time ends (the workspace keeps the plan it
       paid for until then).
     """
-    if plan not in PAID_PLANS:
-        raise ValueError(f"not a paid plan: {plan}")
+    if plan not in ONLINE_PLANS:
+        raise ValueError(f"not a plan with a price: {plan}")
     if cycle not in ("monthly", "annual"):
         raise ValueError(f"unknown billing cycle: {cycle}")
     now = datetime.now(UTC)
@@ -124,7 +129,7 @@ async def checkout_quote(db: AsyncSession, tenant: Tenant, *, plan: str, cycle: 
         kind, start = "new", now
     elif plan == tenant.plan:
         kind, start = "renewal", current_end
-    elif monthly_price(plan) > monthly_price(tenant.plan):
+    elif PAID_PLANS.index(plan) > PAID_PLANS.index(tenant.plan):  # the file lists them smallest first
         kind, start = "upgrade", now
         credit_egp = round(await unused_paid_value(db, tenant.id, now), 2)
         credit_days = int(credit_egp // (amount / days)) if amount else 0

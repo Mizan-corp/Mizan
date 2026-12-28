@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { openWithSession, openWorkspaceWithSession } from "@/lib/handoff";
 import { workspaceUrl } from "@/lib/urls";
 import { actions, type Module, useAction, useModules, useOwners, useWorkspace, type WorkspaceDetail as Detail } from "@app/lib/data";
-import { ago, categoryLabel, date, dateTime, errorText, moduleLabel, modeLabel, money, num, PLANS, planLabel, plural, pulse, sectorLabel, trialText } from "@app/lib/format";
+import { ago, categoryLabel, date, dateTime, errorText, moduleLabel, modeLabel, money, num, PLANS, planLabel, planPrice, plural, pulse, sectorLabel, trialText } from "@app/lib/format";
 import { TRIAL_DAYS } from "@/lib/plans";
 import {
   ActivityList,
@@ -131,7 +131,7 @@ function PlanTab({ d }: { d: Detail }) {
         <Panel title="Current plan">
           <div className="flex items-baseline justify-between">
             <div className="text-2xl font-bold tracking-[-0.02em] text-ink">{planLabel(w.plan)}</div>
-            <div className="data text-sm text-mute">{w.monthly_price_egp ? `${money(w.monthly_price_egp)}/month` : "Free"}</div>
+            <div className="data text-sm text-mute">{planPrice(w.monthly_price_egp)}</div>
           </div>
           {w.plan === "trial" && (
             <div className="mt-3">
@@ -162,7 +162,7 @@ function PlanTab({ d }: { d: Detail }) {
               {Object.entries(PLANS).map(([v, p]) => (
                 <option key={v} value={v}>
                   {p.label}
-                  {p.price ? ` — EGP ${p.price}/month` : " — 14 days"}
+                  {` — ${v === "trial" ? `${TRIAL_DAYS} days` : planPrice(p.price)}`}
                 </option>
               ))}
             </Select>

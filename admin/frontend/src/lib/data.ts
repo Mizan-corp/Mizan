@@ -146,7 +146,7 @@ export interface WorkspaceSummary {
   sector: string;
   status: "active" | "suspended" | string;
   plan: string;
-  monthly_price_egp: number;
+  monthly_price_egp: number | null;
   trial_ends_at: string | null;
   trial_days_left: number | null;
   created_at: string;

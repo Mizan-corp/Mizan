@@ -14,7 +14,7 @@ import { LEGAL_DOCS, type LegalSlug } from "@app/features/legal/documents";
 import { HOME_FAQS } from "@app/features/marketing/faqs";
 import { PRICING_FAQS } from "@/features/billing/pricingFaqs";
 import { BUSINESS } from "@app/features/legal/business";
-import { PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, type Plan } from "@/lib/plans";
 import { EN_PAGES, withLang, type Lang } from "./paths";
 import * as ld from "./jsonld";
 
@@ -58,7 +58,8 @@ interface StaticPage {
 }
 
 const M = "src/features/marketing";
-const paidPlans = PLANS.filter((p) => p.price_egp > 0);
+/** The plans with a price: Enterprise is sold by agreement and has none to list. */
+const paidPlans = PLANS.filter((p): p is Plan & { price_egp: number } => !!p.price_egp);
 const minPrice = Math.min(...paidPlans.map((p) => p.price_egp));
 const priceList = (lang: Lang) =>
   paidPlans

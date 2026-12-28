@@ -11,9 +11,11 @@ import {
   ALL_ACTIVITIES,
   ANNUAL_MONTHS,
   COMPARISON,
+  HOW_TO_PAY,
   INVOICE_LIMIT,
   LIMIT_LABELS,
   PLANS,
+  SETUP,
   TRIAL_DAYS,
   TRIAL_SUMMARY,
   isUnlimited,
@@ -103,6 +105,12 @@ export default function PricingPage({
   }, [user, tenant]);
 
   function handlePlanClick(p: Plan) {
+    if (p.price_egp == null) {
+      // Sold by agreement: the website's contact page, whoever is signed in.
+      if (APP_KIND === "website") navigate(sitePath("/contact"));
+      else window.location.assign(appUrl("website", "/contact"));
+      return;
+    }
     if (!user && ownerPanel) {
       // A signed-in owner chooses the workspace, then pays in the owner panel.
       ownerPanel(p.id === "trial" ? "/" : `/?plan=${p.id}&cycle=${billingCycle}`);
@@ -121,7 +129,7 @@ export default function PricingPage({
       );
       return;
     }
-    // Subscribing and paying happen in the owner panel (Paymob), never inside a workspace.
+    // Subscribing happens from the owner panel, never inside a workspace.
     const target = tenant?.id ? `/workspaces/${tenant.id}?plan=${p.id}&cycle=${billingCycle}` : "/";
     window.location.assign(appUrl("owner", target));
   }
@@ -185,8 +193,8 @@ export default function PricingPage({
 
           <p className="mx-auto max-w-2xl text-base sm:text-lg text-muted-foreground font-body leading-relaxed">
             {isAr
-              ? "اختر الباقة المناسبة لحجم منشأتك. بدون رسوم خفية، مع إمكانية الترقية أو الإلغاء في أي وقت."
-              : "Choose the package tailored to your business scale. No hidden fees, upgrade or adjust branches anytime."}
+              ? "اختر الباقة المناسبة لحجم منشأتك. تدفع شهرًا أو سنة مقدمًا، ولا يتجدد شيء تلقائيًا."
+              : "Choose the plan that fits your size. You pay for a month or a year in advance, and nothing renews by itself."}
           </p>
           <p className="mx-auto max-w-2xl text-sm text-muted-foreground font-body leading-relaxed">
             <span className="font-semibold text-foreground">{ALL_ACTIVITIES[lang]}.</span> {TRIAL_SUMMARY[lang]}
@@ -243,7 +251,7 @@ export default function PricingPage({
               </button>
             </div>
 
-            {/* Plans are sold in Egyptian pounds only (Paymob): the price shown is the price charged. */}
+            {/* Plans are sold in Egyptian pounds only: the price shown is the price charged. */}
           </div>
 
           {/* Active Tenant Workspace Quota Status */}
@@ -303,9 +311,10 @@ export default function PricingPage({
               const isPopular = plan.popular;
               const isCurrent = isCurrentPlan(plan.id);
 
-              const price = billingCycle === "annual" ? Math.round(plan.price_annual_egp / 12) : plan.price_egp;
-              const symbol = "";
-              const period = isAr ? "ج.م / شهر" : "EGP / mo";
+              const annual = billingCycle === "annual";
+              // The amount paid at once, in full: a year isn't shown as a rounded monthly figure.
+              const price = annual ? plan.price_annual_egp : plan.price_egp;
+              const period = annual ? (isAr ? "ج.م / سنة" : "EGP / year") : isAr ? "ج.م / شهر" : "EGP / month";
 
               return (
                 <div
@@ -335,27 +344,28 @@ export default function PricingPage({
                     <div className="border-y border-border py-5">
                       <div className="flex items-baseline gap-1.5 overflow-hidden">
                         <span className="font-display text-4xl sm:text-5xl font-normal text-foreground font-mono">
-                          {symbol}
                           <motion.span
-                            key={price}
+                            key={price ?? "contact"}
                             initial={priceChanged ? { opacity: 0, y: -8 } : false}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.25 }}
                             className="inline-block"
                           >
-                            {price.toLocaleString("en-US")}
+                            {price == null ? (isAr ? "كلّمنا" : "Contact us") : price.toLocaleString("en-US")}
                           </motion.span>
                         </span>
-                        <span className="text-xs font-semibold text-muted-foreground">
-                          {period}
-                        </span>
+                        {price != null && (
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            {period}
+                          </span>
+                        )}
                       </div>
-                      <p className="mt-1 text-[11px] text-primary font-medium font-mono">
-                        {billingCycle === "annual"
-                          ? (isAr
-                              ? `(تُدفع سنويًا ${plan.price_annual_egp.toLocaleString("en-US")} ج.م: سعر ${ANNUAL_MONTHS} أشهر)`
-                              : `(Billed yearly at ${plan.price_annual_egp.toLocaleString("en-US")} EGP: ${ANNUAL_MONTHS} months' price)`)
-                          : (isAr ? "(فاتورة شهرية مرنة)" : "(Flexible monthly billing)")}
+                      <p className="mt-1 text-[11px] text-primary font-medium">
+                        {price == null
+                          ? (isAr ? "السعر بالاتفاق حسب احتياجك" : "Priced by agreement, for what you need")
+                          : annual
+                          ? (isAr ? `سنة كاملة بسعر ${ANNUAL_MONTHS} أشهر` : `A full year for the price of ${ANNUAL_MONTHS} months`)
+                          : (isAr ? "تدفع كل شهر مقدمًا" : "Paid month by month, in advance")}
                       </p>
                     </div>
 
@@ -387,9 +397,13 @@ export default function PricingPage({
                             : "border border-border bg-background text-foreground hover:bg-muted"
                         }`}
                       >
-                        {isCurrent
+                        {price == null
                           ? isAr
-                            ? "باقاتك الحالية المفعلة"
+                            ? "تواصل معنا"
+                            : "Contact us"
+                          : isCurrent
+                          ? isAr
+                            ? "باقتك الحالية"
                             : "Current Active Plan"
                           : user
                           ? isAr
@@ -409,6 +423,13 @@ export default function PricingPage({
               );
             })}
           </div>
+          <div className="mx-auto mt-10 max-w-3xl space-y-2 text-center text-sm leading-relaxed text-muted-foreground">
+            <p>
+              <span className="font-semibold text-foreground">{SETUP.price[lang]}</span>
+              {SETUP.offer && ` ${SETUP.offer[lang]}`}
+            </p>
+            <p>{HOW_TO_PAY[lang]}</p>
+          </div>
         </div>
 
         {/* 3. Detailed Feature Comparison Matrix */}
@@ -419,8 +440,8 @@ export default function PricingPage({
             </h2>
             <p className="text-xs text-muted-foreground">
               {isAr
-                ? "مقارنة دقيقة لجميع الصلاحيات والحصص والخيارات المعمارية"
-                : "Exact comparison of quotas, operational permissions, and infrastructure"}
+                ? "الحدود وما تشمله كل باقة"
+                : "The limits, and what each plan includes"}
             </p>
             <p className="text-xs text-muted-foreground">{INVOICE_LIMIT.rule[lang]}</p>
           </div>
@@ -518,12 +539,12 @@ export default function PricingPage({
           <div className="rounded-3xl bg-brand-deep p-8 sm:p-12 text-center text-brand-deep-foreground space-y-6 shadow-xl relative overflow-hidden">
             <div className="relative z-10 space-y-3">
               <h2 className="font-display text-2xl sm:text-4xl font-normal tracking-tight text-brand-deep-foreground">
-                {isAr ? "هل تحتاج إلى استشارة متخصصة لمؤسستك؟" : "Need custom enterprise requirements?"}
+                {isAr ? "عندك فروع أكثر أو احتياج مختلف؟" : "More branches, or something different?"}
               </h2>
               <p className="mx-auto max-w-xl text-xs sm:text-sm text-brand-deep-foreground font-body leading-relaxed">
                 {isAr
-                  ? "تواصل معنا لنخطط معك الاستضافة المخصصة أو التشغيل داخل منشأتك ونقل بياناتك الحالية."
-                  : "Talk to us about a dedicated server, running Mizan on your own premises, and bringing your existing data over."}
+                  ? "تواصل معنا لنتفق على باقة المؤسسات، أو تشغيل ميزان على أجهزتك، أو نقل بياناتك الحالية."
+                  : "Talk to us about the Enterprise plan, running Mizan on your own computers, or bringing your existing data over."}
               </p>
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                 <Button
@@ -560,7 +581,6 @@ export default function PricingPage({
         </div>
       </div>
 
-      {/* Checkout and Payment Simulation Modal */}
     </Layout>
   );
 }

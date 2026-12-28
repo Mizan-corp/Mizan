@@ -1,5 +1,5 @@
 {
-  "_about": "Mizan's plans: the only source of prices, the trial, limits and the plan copy. Billing enforces the users, branches and storage limits (app/platform/billing/plans.py); the monthly invoices never stop a sale, those who run the workspace are told when they near it (billing/services/invoice_notice.py); the website, the ERP's pricing page, the owner panel and the admin panel print them (system/core/frontend/src/lib/plans.ts). A limit at or above its unlimited_from value is shown as unlimited (storage never is).",
+  "_about": "Mizan's plans: the only source of prices, the trial, limits and the plan copy. Billing enforces the users, branches and storage limits (app/platform/billing/plans.py); the monthly invoices never stop a sale, those who run the workspace are told when they near it (billing/services/invoice_notice.py); the website, the ERP's pricing page, the owner panel and the admin panel print them (system/core/frontend/src/lib/plans.ts). A limit at or above its unlimited_from value is shown as unlimited (storage never is). A plan whose price is null is sold by agreement: every screen says contact us, and it has no online checkout. setup.first_shops_free is the launch offer: set it to null to remove its line everywhere.",
   "currency": "EGP",
   "annual_months_charged": 10,
   "unlimited_from": { "max_users": 999, "max_branches": 999, "max_monthly_sales": 1000000, "max_storage_mb": null },
@@ -25,6 +25,15 @@
       "ar": "حد الفواتير الشهري يحسب فواتير البيع المؤكدة فقط، من أول الشهر بتوقيت القاهرة. عروض الأسعار والمسودات والمرتجعات والفواتير الملغاة وفواتير البيانات التجريبية لا تُحتسب. ولا يتوقف البيع عند بلوغ الحد: يصل المالكَ والمديرين تنبيه عند 80% منه وعند بلوغه.",
       "en": "The monthly invoice limit counts confirmed sales invoices only, from the 1st of the month (Cairo time). Quotations, drafts, returns, cancelled invoices and the sample data's invoices don't count. Reaching it will never stop a sale: the owner and managers get a notice at 80% of it and when it's reached."
     }
+  },
+  "setup": {
+    "price_egp": 1500,
+    "label": { "ar": "تجهيز ميزان على يد فريقنا", "en": "Setup by our team" },
+    "first_shops_free": 5
+  },
+  "how_to_pay": {
+    "ar": "الدفع عبر الإنترنت غير متاح بعد. راسلنا على واتساب أو اتصل بنا، فنتفق على طريقة الدفع ونفعّل باقتك بعد تأكيده.",
+    "en": "Online payment isn't available yet. Message us on WhatsApp or call, and we'll agree on how to pay and turn your plan on once the payment is confirmed."
   },
   "plans": [
     {
@@ -61,7 +70,7 @@
       "id": "starter",
       "name": { "ar": "باقة البداية (Starter)", "en": "Starter" },
       "short_name": { "ar": "البداية", "en": "Starter" },
-      "price_monthly_egp": 450,
+      "price_monthly_egp": 449,
       "popular": false,
       "limits": { "max_users": 5, "max_branches": 1, "max_monthly_sales": 500, "max_storage_mb": 5120 },
       "tagline": {
@@ -74,18 +83,22 @@
           "حتى 5 مستخدمين",
           "500 فاتورة بيع شهريًا",
           "5 جيجابايت تخزين",
-          "إدارة المخزون والموردين والعملاء",
-          "طباعة الفواتير",
-          "أرشفة إلكترونية ونسخ احتياطي"
+          "الكاشير والمخزون والموردون والعملاء",
+          "الموظفون والرواتب",
+          "موقع لنشاطك على allmizan.live (مع النسخة السحابية)",
+          "التثبيت على أجهزتك إن أردت",
+          "نسخة احتياطية كل يوم"
         ],
         "en": [
           "1 branch",
           "Up to 5 users",
           "500 sales invoices a month",
           "5 GB storage",
-          "Inventory, suppliers and customers",
-          "Invoice printing",
-          "Electronic archive and backups"
+          "Till, stock, suppliers and customers",
+          "Staff and payroll",
+          "A website for your business on allmizan.live (with the cloud version)",
+          "Installed on your own computers if you prefer",
+          "A backup every day"
         ]
       }
     },
@@ -93,7 +106,7 @@
       "id": "pro",
       "name": { "ar": "باقة المحترفين (Pro)", "en": "Pro" },
       "short_name": { "ar": "المحترفين", "en": "Pro" },
-      "price_monthly_egp": 850,
+      "price_monthly_egp": 899,
       "popular": true,
       "limits": { "max_users": 15, "max_branches": 3, "max_monthly_sales": 5000, "max_storage_mb": 20480 },
       "tagline": {
@@ -106,18 +119,14 @@
           "حتى 15 مستخدمًا",
           "5,000 فاتورة بيع شهريًا",
           "20 جيجابايت تخزين",
-          "بيانات كل منشأة معزولة ومحمية",
-          "إدارة الرواتب وشؤون الموظفين (HR)",
-          "دعم فني عبر واتساب والهاتف"
+          "كل ما في باقة البداية"
         ],
         "en": [
           "Up to 3 branches and warehouses",
           "Up to 15 users",
           "5,000 sales invoices a month",
           "20 GB storage",
-          "Each business's data isolated and protected",
-          "Payroll and staff management (HR)",
-          "Support over WhatsApp and phone"
+          "Everything in Starter"
         ]
       }
     },
@@ -125,7 +134,7 @@
       "id": "enterprise",
       "name": { "ar": "باقة المؤسسات الكبرى (Enterprise)", "en": "Enterprise" },
       "short_name": { "ar": "المؤسسات", "en": "Enterprise" },
-      "price_monthly_egp": 1950,
+      "price_monthly_egp": null,
       "popular": false,
       "limits": { "max_users": 99999, "max_branches": 999, "max_monthly_sales": 9999999, "max_storage_mb": 102400 },
       "tagline": {
@@ -137,19 +146,13 @@
           "فروع ومستخدمون بلا حدود",
           "فواتير بيع بلا حدود",
           "100 جيجابايت تخزين",
-          "خادم VPS مخصص مع عزل أمني فائق",
-          "نطاق مخصص (Custom Domain) وشهادة SSL خاصة",
-          "ترخيص نسخة سطح مكتب أوفلاين (.exe)",
-          "مدير حساب تقني ودعم مخصص"
+          "كل ما في باقة المحترفين"
         ],
         "en": [
           "Unlimited branches and users",
           "Unlimited sales invoices",
           "100 GB storage",
-          "Dedicated VPS with strong security isolation",
-          "Custom domain with its own SSL certificate",
-          "Offline desktop licence (.exe)",
-          "Technical account manager and dedicated support"
+          "Everything in Pro"
         ]
       }
     }
@@ -160,24 +163,20 @@
       "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },
     {
-      "label": { "ar": "شاشة المطبخ KDS للمطاعم (قريبًا)", "en": "Kitchen display for restaurants (coming soon)" },
+      "label": { "ar": "موقع لنشاطك (مع النسخة السحابية)", "en": "A website for your business (with the cloud version)" },
       "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },
     {
-      "label": { "ar": "خادم مخصص ونطاق خاص (Custom Domain)", "en": "Dedicated server and custom domain" },
-      "values": { "trial": false, "starter": false, "pro": false, "enterprise": true }
-    },
-    {
-      "label": { "ar": "ترخيص مكتبي .exe محلي للأجهزة", "en": "Local .exe desktop licence" },
-      "values": { "trial": false, "starter": false, "pro": false, "enterprise": true }
+      "label": { "ar": "التثبيت على جهازك أو شبكة المحل", "en": "Installed on your computer or your shop's network" },
+      "values": { "trial": true, "starter": true, "pro": true, "enterprise": true }
     },
     {
       "label": { "ar": "الدعم الفني", "en": "Support" },
       "values": {
-        "trial": { "ar": "البريد الإلكتروني", "en": "Email" },
+        "trial": { "ar": "واتساب وهاتف", "en": "WhatsApp and phone" },
         "starter": { "ar": "واتساب وهاتف", "en": "WhatsApp and phone" },
         "pro": { "ar": "واتساب وهاتف", "en": "WhatsApp and phone" },
-        "enterprise": { "ar": "مدير حساب", "en": "Account manager" }
+        "enterprise": { "ar": "واتساب وهاتف", "en": "WhatsApp and phone" }
       }
     }
   ]

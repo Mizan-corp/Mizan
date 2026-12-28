@@ -12,5 +12,5 @@ async def test_the_website_plans_api_serves_the_file():
     body = await list_plans()
     assert body["trial_days"] == plan_file.TRIAL_DAYS
     assert [p["id"] for p in body["plans"]] == list(PLANS_CONFIG)
-    assert [p["price_annual_egp"] for p in body["plans"]] == [0, 4500, 8500, 19500]
+    assert [p["price_annual_egp"] for p in body["plans"]] == [0, 4490, 8990, None]
     assert body["invoice_limit"] == plan_file.DATA["invoice_limit"]

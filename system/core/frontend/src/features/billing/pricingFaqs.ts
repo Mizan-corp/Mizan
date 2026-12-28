@@ -2,7 +2,7 @@
  * The pricing page's questions. Also the website's FAQPage structured data, so keep them true to
  * the terms (website/frontend/src/features/legal/documents.ts) and visible on the page.
  */
-import { TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
+import { HOW_TO_PAY, TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
 
 export interface Faq {
   qAr: string;
@@ -21,8 +21,8 @@ export const PRICING_FAQS: Faq[] = [
   {
     qAr: "كيف أدفع الاشتراك؟",
     qEn: "How do I pay for a subscription?",
-    aAr: "الدفع عبر الإنترنت غير متاح بعد. راسلنا على واتساب أو اتصل بنا، فنتفق على طريقة الدفع ونفعّل باقتك بعد تأكيده.",
-    aEn: "Online payment isn't available yet. Message us on WhatsApp or call, and we'll agree on how to pay and turn your plan on once the payment is confirmed.",
+    aAr: HOW_TO_PAY.ar,
+    aEn: HOW_TO_PAY.en,
   },
   {
     qAr: "هل يتجدد الاشتراك تلقائيًا؟",

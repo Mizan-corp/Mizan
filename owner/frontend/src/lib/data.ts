@@ -29,7 +29,8 @@ export interface Workspace {
   sector_name?: string | null;
   status: "active" | "suspended" | string;
   plan: string;
-  monthly_price_egp: number;
+  /** Null on a plan sold by agreement. */
+  monthly_price_egp: number | null;
   trial_ends_at: string | null;
   trial_days_left: number | null;
   paid_until: string | null;
@@ -109,8 +110,9 @@ export interface Plan {
   id: string;
   name: string;
   name_en: string;
-  price_monthly_egp: number;
-  price_annual_egp: number;
+  /** Null: sold by agreement, never online. */
+  price_monthly_egp: number | null;
+  price_annual_egp: number | null;
   max_users: number;
   max_branches: number;
   max_monthly_sales: number;

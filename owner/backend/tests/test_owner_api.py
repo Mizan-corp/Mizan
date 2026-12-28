@@ -434,11 +434,18 @@ async def test_only_test_owners_can_pay_while_set(monkeypatch):
         assert plans["online_payment"] is True and plans["test_mode"] is True
         # The plans file (app/catalog/plans.json): paid plans, a year at 10 months, its notes.
         assert [(p["id"], p["price_monthly_egp"], p["price_annual_egp"]) for p in plans["plans"]] == [
-            ("starter", 450, 4500), ("pro", 850, 8500), ("enterprise", 1950, 19500)]
+            ("starter", 449, 4490), ("pro", 899, 8990), ("enterprise", None, None)]
         assert plans["annual_months_charged"] == 10 and plans["all_activities"] == "كل الأنشطة المتاحة على كل الباقات"
         assert "عروض الأسعار" in plans["invoice_limit_rule"]
-        r = await c.post(f"/account/workspaces/{tenant.id}/checkout", headers=h, json={"plan": "pro"})
-        assert r.status_code == 200, r.text
+        for cycle, amount in (("monthly", 899), ("annual", 8990)):
+            r = await c.post(f"/account/workspaces/{tenant.id}/checkout", headers=h, json={"plan": "pro", "cycle": cycle})
+            assert r.status_code == 200, r.text
+            assert r.json()["invoice"]["amount_egp"] == amount
+        # Enterprise is sold by agreement: no quote and no checkout, even with online payment on.
+        r = await c.get(f"/account/workspaces/{tenant.id}/checkout/quote", headers=h, params={"plan": "enterprise"})
+        assert r.status_code == 422 and "تواصل معنا" in r.json()["detail"]
+        r = await c.post(f"/account/workspaces/{tenant.id}/checkout", headers=h, json={"plan": "enterprise"})
+        assert r.status_code == 422 and "تواصل معنا" in r.json()["detail"]
 
         h2 = await login(c, other)
         assert (await c.get("/account/plans", headers=h2)).json()["online_payment"] is False
@@ -511,7 +518,7 @@ async def test_accept_checkout_calls(monkeypatch):
         }[path]
 
     monkeypatch.setattr(paymob, "_post_json", fake_post)
-    invoice = types.SimpleNamespace(amount_egp=850.0, invoice_ref="INV-1", plan="pro", billing_cycle="monthly")
+    invoice = types.SimpleNamespace(amount_egp=899.0, invoice_ref="INV-1", plan="pro", billing_cycle="monthly")
     tenant = types.SimpleNamespace(name="صيدلية الأمل")
     owner = types.SimpleNamespace(full_name="Nour Hassan", email=None, login="nour", phone=None)
 
@@ -519,7 +526,7 @@ async def test_accept_checkout_calls(monkeypatch):
     assert card["checkout_url"] == "https://accept.paymob.com/api/acceptance/iframes/901?payment_token=PK"
     assert card["order_id"] == 555
     order = dict(calls)["/api/ecommerce/orders"]
-    assert order["merchant_order_id"] == "INV-1" and order["amount_cents"] == 85000
+    assert order["merchant_order_id"] == "INV-1" and order["amount_cents"] == 89900
     key = dict(calls)["/api/acceptance/payment_keys"]
     assert key["integration_id"] == 6052809 and key["extra"]["description"] == "باقة الاحترافية · شهري · صيدلية الأمل"
 

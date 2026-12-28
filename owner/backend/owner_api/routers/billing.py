@@ -18,7 +18,7 @@ from app.platform.auth.models.owner import OwnerAccount
 from app.platform.tenancy.models import Tenant
 from app.integrations.paymob import service as paymob
 from app.platform.auth.services.owners import bypass_rls, get_current_owner, owned_workspace
-from app.platform.billing.services.subscriptions import PAID_PLANS, checkout_quote, new_invoice
+from app.platform.billing.services.subscriptions import ONLINE_PLANS, PAID_PLANS, checkout_quote, new_invoice
 from owner_api.common import invoice_out
 
 logger = logging.getLogger("mizan.owner.billing")
@@ -51,6 +51,13 @@ async def plans(owner: OwnerAccount | None = Depends(optional_owner)):
     }
 
 
+def refuse_unless_online(plan: str) -> None:
+    if plan not in PAID_PLANS:
+        raise HTTPException(status_code=422, detail="باقة غير معروفة")
+    if plan not in ONLINE_PLANS:
+        raise HTTPException(status_code=422, detail="هذه الباقة بالاتفاق. تواصل معنا لنجهّزها لك.")
+
+
 class CheckoutRequest(BaseModel):
     plan: str
     cycle: Literal["monthly", "annual"] = "monthly"
@@ -67,8 +74,7 @@ async def checkout_quote_route(
     owner: OwnerAccount = Depends(get_current_owner),
 ):
     """What a checkout for this plan would charge and when it would run (#68), shown before paying."""
-    if plan not in PAID_PLANS:
-        raise HTTPException(status_code=422, detail="باقة غير معروفة")
+    refuse_unless_online(plan)
     t = await owned_workspace(db, owner, tenant_id)
     return await checkout_quote(db, t, plan=plan, cycle=cycle)
 
@@ -81,8 +87,7 @@ async def checkout(
     owner: OwnerAccount = Depends(get_current_owner),
 ):
     """Create an invoice and a Paymob checkout for it; the panel sends the owner there."""
-    if data.plan not in PAID_PLANS:
-        raise HTTPException(status_code=422, detail="باقة غير معروفة")
+    refuse_unless_online(data.plan)
     if not paymob.can_pay(owner):
         raise HTTPException(status_code=503, detail="الدفع الإلكتروني غير متاح الآن. تواصل معنا لإتمام الاشتراك.")
     available = paymob.methods()
