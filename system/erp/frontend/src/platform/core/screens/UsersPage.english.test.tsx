@@ -18,10 +18,11 @@ const MONAS = { id: "r9", code: "cashier-1a2b3c4d", name: "كاشير — Mona A
 const USERS = [
   { id: "u1", username: "ammar", full_name: "Ammar Mohamed", role: "admin", is_active: true, is_manager: true,
     roles: [ADMIN], acting_role_name: ADMIN.name, acting_role_name_en: ADMIN.name_en, owner_account_id: "o1",
-    position_id: "p1", position_name: "مدير الفرع", position_name_en: "Branch manager" },
+    position_id: "p1", position_name: "مدير الفرع", position_name_en: "Branch manager",
+    branches: [], all_branches: true, needs_branch: false },
   { id: "u2", username: "mona", full_name: "Mona Ali", role: "cashier", is_active: true, is_manager: false,
     roles: [MONAS], acting_role_name: MONAS.name, acting_role_name_en: MONAS.name_en, owner_account_id: null,
-    position_id: null, position_name: null, position_name_en: null },
+    position_id: null, position_name: null, position_name_en: null, branches: [], all_branches: false, needs_branch: true },
   { id: "u3", username: "sara", full_name: "Sara Hassan", role: "cashier", is_active: false, is_manager: false,
     roles: [DRIVER], acting_role_name: DRIVER.name, acting_role_name_en: null, owner_account_id: null,
     position_id: null, position_name: null, position_name_en: null },
@@ -34,7 +35,7 @@ const PERMISSIONS = [
   { id: "clinic", name: "العيادة كاملة", name_en: "Whole clinic", module: "healthcare_clinic", installed: false },
 ];
 const ROLES = [
-  { ...ADMIN, grants: ["inventory", "pos", "users"], standard: true },
+  { ...ADMIN, grants: ["inventory", "pos", "supervise", "users"], standard: true },
   { ...CASHIER, grants: ["pos"], standard: true },
   { ...DRIVER, grants: ["pos"], standard: false },
 ];
@@ -49,9 +50,12 @@ vi.mock("@/lib/api", () => ({ api, ApiError: class extends Error {} }));
 import UsersPage from "./UsersPage";
 import { useI18nStore } from "@/i18n";
 
+let branches = [{ id: "w1", name: "Main shop" }, { id: "w2", name: "Maadi" }];
+
 function serve() {
   api.get.mockImplementation(async (path: string) => {
     if (path === "/users") return USERS;
+    if (path === "/stock/warehouses") return branches;
     if (path === "/authz/access/permissions") return PERMISSIONS;
     if (path === "/authz/access/roles") return ROLES;
     if (path === "/authz/access/positions") return POSITIONS;
@@ -129,7 +133,7 @@ describe("Users in English", () => {
     await within(dialog).findByLabelText(/^General manager/);
     expect((within(dialog).getByLabelText(/^Cashier/) as HTMLInputElement).checked).toBe(true);
     expect(within(dialog).getByText("Workspace's own")).toBeTruthy();
-    expect(within(dialog).getAllByText("3 permissions").length).toBe(1);
+    expect(within(dialog).getAllByText("4 permissions").length).toBe(1);
     expect(within(dialog).getAllByText("1 permission").length).toBe(2);
     const title = within(dialog).getByLabelText("Job title") as HTMLSelectElement;
     expect([...title.options].map((o) => o.textContent)).toEqual(["— No job title —", "Repair technician", "Branch manager"]);
@@ -153,6 +157,56 @@ describe("Users in English", () => {
     expect(screen.getByRole("button", { name: "Set the password" })).toBeTruthy();
     expect(within(rowOf("Ammar Mohamed")).getByLabelText("The owner's password is changed in the owner panel")).toBeTruthy();
     expect(arabicShown()).toEqual([]);
+  });
+});
+
+describe("Users' branches (#171)", () => {
+  const typeNewUser = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "New user" }));
+    const form = await screen.findByRole("dialog", { name: "New user" });
+    for (const [label, value] of [["Username *", "hana"], ["Full name *", "Hana Aly"], ["Password *", "Pass12345!"]]) {
+      fireEvent.change(within(form).getByLabelText(label), { target: { value } });
+    }
+    return form;
+  };
+  const CREATE = { name: "Create the user" };
+
+  it("says who has no branch, and saves the ones the owner picks", async () => {
+    await mount("en");
+    expect(screen.getByRole("status").textContent).toContain("Mona Ali");
+    expect(within(rowOf("Mona Ali")).getByText("No branch")).toBeTruthy();
+    expect(within(rowOf("Ammar Mohamed")).getByText("All branches")).toBeTruthy();
+    fireEvent.click(within(rowOf("Mona Ali")).getByRole("button", { name: "Branches" }));
+    const dialog = await screen.findByRole("dialog", { name: "Branches — Mona Ali" });
+    fireEvent.click(await within(dialog).findByLabelText("Maadi"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save branches" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/users/u2/warehouses", { warehouse_ids: ["w2"] }));
+    expect(arabicShown()).toEqual([]);
+  });
+
+  it("asks a new cashier's branch when there are several, and not a supervisor's", async () => {
+    await mount("en");
+    const form = await typeNewUser();
+    const create = within(form).getByRole("button", CREATE) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.change(within(form).getByLabelText("Role"), { target: { value: "admin" } });
+    expect(within(form).queryByLabelText("Main shop")).toBeNull();
+    expect(create.disabled).toBe(false);
+    fireEvent.change(within(form).getByLabelText("Role"), { target: { value: "cashier" } });
+    fireEvent.click(within(form).getByLabelText("Main shop"));
+    fireEvent.click(create);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users",
+      { username: "hana", full_name: "Hana Aly", password: "Pass12345!", role: "cashier", warehouse_ids: ["w1"] }));
+  });
+
+  it("leaves a one-branch shop to the server: nothing to pick", async () => {
+    branches = [{ id: "w1", name: "Main shop" }];
+    await mount("en");
+    const form = await typeNewUser();
+    expect(within(form).getByText("Works in “Main shop”, the workspace’s only branch.")).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", CREATE));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/users",
+      { username: "hana", full_name: "Hana Aly", password: "Pass12345!", role: "cashier" }));
   });
 });
 

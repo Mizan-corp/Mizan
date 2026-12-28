@@ -6449,3 +6449,17 @@ MIGRATIONS.append(("v178_repair_prices", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
         WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+# #171: a new user had no branch and no screen gave one, so the till and shifts refused them. In a
+# workspace with one active branch its people work there; with more, Users now asks which.
+MIGRATIONS.append(("v180_only_branch", """
+    INSERT INTO user_warehouses (user_id, warehouse_id)
+    SELECT u.id, b.id
+      FROM users u
+      JOIN (SELECT tenant_id, (array_agg(id))[1] AS id FROM warehouses WHERE is_active
+             GROUP BY tenant_id HAVING count(*) = 1) b ON b.tenant_id = u.tenant_id
+     WHERE u.is_active
+       AND NOT EXISTS (SELECT 1 FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
+                        WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active)
+    ON CONFLICT DO NOTHING;
+"""))

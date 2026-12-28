@@ -11,6 +11,8 @@ class UserCreate(BaseModel):
     full_name: str
     role: str = "cashier"
     password: str
+    # The branches they work in; left out, a shop with one branch gives that one.
+    warehouse_ids: list[uuid.UUID] | None = Field(None, max_length=500)
 
     @field_validator("role")
     @classmethod

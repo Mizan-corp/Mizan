@@ -27,6 +27,26 @@ addErpStrings({
   "كلمة المرور *": "Password *",
   "الدور": "Role",
   "إنشاء المستخدم": "Create the user",
+  // Branches (#171)
+  "الفروع": "Branches",
+  "الفروع — {name}": "Branches — {name}",
+  "كل الفروع": "All branches",
+  "بدون فرع": "No branch",
+  "الفروع التي يعمل فيها": "Branches they work in",
+  "الفروع التي يعمل فيها *": "Branches they work in *",
+  "هذا الدور يعمل في كل الفروع.": "This role works in every branch.",
+  "يعمل في «{name}»، الفرع الوحيد في المنشأة.": "Works in “{name}”, the workspace’s only branch.",
+  "لا يوجد فرع بعد. أول فرع تضيفه من «المخازن والفروع» يُسند إليه تلقائيًا.":
+    "There is no branch yet. The first one you add in “Warehouses and branches” is assigned to them by itself.",
+  "اختر فرعًا واحدًا على الأقل: بدونه لا يستطيع البيع أو العمل على المخزون.":
+    "Pick at least one branch: without one they can’t sell or work on stock.",
+  "دوره يصل إلى كل الفروع الآن. ما تختاره هنا يُطبَّق إذا عمل بدور آخر.":
+    "Their role reaches every branch now. What you pick here applies when they act in another role.",
+  "يبيع ويفتح ورديته ويعمل على المخزون في الفروع المختارة وحدها.":
+    "They sell, open their shift and work on stock in the chosen branches only.",
+  "حفظ الفروع": "Save branches",
+  "بلا فرع ولا يستطيعون البيع أو العمل على المخزون: {names}. اضغط «الفروع» في سطر كل منهم.":
+    "No branch, so they can’t sell or work on stock: {names}. Press “Branches” on each one’s row.",
   // Permissions
   "صلاحيات — {name}": "Permissions — {name}",
   "صلاحيات الدور الذي يعمل به المستخدم الآن. إذا اختلفت عن دوره القياسي يُنشأ له دور خاص به بهذه الصلاحيات بالضبط.":

@@ -41,6 +41,11 @@ def test_create_cash_sale(admin_api, reg, product, wh):
     assert s["shift_id"] == sh["id"]
 
 
+def _no_branches(admin_api, user_api) -> None:
+    me = user_api.ok(user_api.get("/auth/me"))
+    admin_api.ok(admin_api.put(f"/users/{me['id']}/warehouses", json={"warehouse_ids": []}))
+
+
 def test_create_sale_refuses_other_prices_and_client_flags(admin_api, cashier_api, reg, product, wh):
     ensure_shift(admin_api, reg, wh["id"])
     # The product's price, whatever the client sends (allow_price_override is off by default).
@@ -50,7 +55,8 @@ def test_create_sale_refuses_other_prices_and_client_flags(admin_api, cashier_ap
     assert r.status_code == 422, r.text[:200]
     r = admin_api.post("/sales", json=_sale_payload(product, wh, discount_amount="500"))
     assert r.status_code == 400, r.text[:200]
-    # The cashier isn't assigned to this branch.
+    # The cashier isn't assigned to this branch (a workspace's only branch would be theirs: #171).
+    _no_branches(admin_api, cashier_api)
     r = cashier_api.post("/sales", json=_sale_payload(product, wh, allow_negative_stock=True))
     assert r.status_code == 403, r.text[:200]
 
@@ -156,6 +162,7 @@ def test_cancel_sale(admin_api, reg, product, wh):
 def test_cancel_needs_the_cancel_permission(admin_api, cashier_api, reg, product, wh):
     s = _sell(admin_api, reg, product, wh)
     # Cancelling is a manager's (sales:cancel); a cashier returns (sales:return), in their branches.
+    _no_branches(admin_api, cashier_api)
     assert cashier_api.put(f"/sales/{s['id']}/cancel").status_code == 403
     assert cashier_api.post(f"/sales/{s['id']}/return").status_code == 403  # not assigned to this branch
     assert admin_api.ok(admin_api.get(f"/sales/{s['id']}"))["status"] == "confirmed"

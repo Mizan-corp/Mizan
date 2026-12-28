@@ -1,0 +1,67 @@
+"""Which branches a user works in (`user_warehouses`). A shop with one branch never has to choose:
+its people work there. With more, whoever manages users chooses. Callers commit."""
+import uuid
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.platform.tenancy.context import bound_tenant_id
+
+# Work done in a branch: whoever holds one of these, without `supervise` (or the manager flag), can
+# do nothing until a branch is set (verify_warehouse_access).
+BRANCH_PERMISSIONS = ("pos", "shifts", "sales", "inventory", "operations")
+
+_WITHOUT_BRANCH = """NOT EXISTS (SELECT 1 FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
+                                 WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active)"""
+
+
+async def assign_only_branch(db: AsyncSession, user_id: uuid.UUID | None = None) -> None:
+    """While the workspace has exactly one active branch, give it to its active users who have none
+    (or to `user_id` alone)."""
+    await db.execute(text(f"""
+        INSERT INTO user_warehouses (user_id, warehouse_id)
+        SELECT u.id, b.id FROM users u
+          JOIN (SELECT (array_agg(id))[1] AS id FROM warehouses WHERE tenant_id = :t AND is_active
+                HAVING count(*) = 1) b ON TRUE
+         WHERE u.tenant_id = :t AND u.is_active AND (CAST(:u AS uuid) IS NULL OR u.id = :u)
+           AND {_WITHOUT_BRANCH}
+        ON CONFLICT DO NOTHING"""), {"t": bound_tenant_id(), "u": user_id})
+
+
+async def set_branches(db: AsyncSession, user_id: uuid.UUID, warehouse_ids: list[uuid.UUID]) -> None:
+    """Replace a user's branches. The caller checked that the user and the branches are the workspace's."""
+    await db.execute(text("DELETE FROM user_warehouses WHERE user_id = :u"), {"u": user_id})
+    for wid in dict.fromkeys(warehouse_ids):
+        await db.execute(text("INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)"),
+                         {"u": user_id, "w": wid})
+
+
+async def branches_of_users(db: AsyncSession) -> dict[uuid.UUID, dict]:
+    """For the users list, by user id: `branches` (active ones), `all_branches` (the manager flag or a
+    role with `supervise`), and `needs_branch`: one of their roles works in a branch and none is set."""
+    rows = (await db.execute(text(f"""
+        SELECT u.id,
+               (u.is_manager OR EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+                                         WHERE a.user_id = u.id AND a.is_active
+                                           AND jsonb_exists(r.grants, 'supervise'))) AS all_branches,
+               (NOT COALESCE(u.is_manager, false) AND {_WITHOUT_BRANCH}
+                AND EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+                             WHERE a.user_id = u.id AND a.is_active AND jsonb_exists_any(r.grants, :work)
+                               AND NOT jsonb_exists(r.grants, 'supervise'))) AS needs_branch,
+               COALESCE((SELECT json_agg(json_build_object('id', w.id, 'name', w.name) ORDER BY w.code, w.name)
+                           FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
+                          WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active), '[]'::json) AS branches
+          FROM users u WHERE u.tenant_id = :t AND u.is_active"""),
+        {"t": bound_tenant_id(), "work": list(BRANCH_PERMISSIONS)})).mappings().all()
+    return {r["id"]: {"branches": r["branches"], "all_branches": bool(r["all_branches"]),
+                      "needs_branch": bool(r["needs_branch"])} for r in rows}
+
+
+async def who_sets_branches(db: AsyncSession) -> list[str]:
+    """Names of the people here who manage users, for a screen to say whom to ask."""
+    return list((await db.execute(text("""
+        SELECT u.full_name FROM users u
+         WHERE u.tenant_id = :t AND u.is_active
+           AND EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+                        WHERE a.user_id = u.id AND a.is_active AND jsonb_exists(r.grants, 'users'))
+         ORDER BY (u.owner_account_id IS NULL), u.full_name LIMIT 5"""), {"t": bound_tenant_id()})).scalars().all())

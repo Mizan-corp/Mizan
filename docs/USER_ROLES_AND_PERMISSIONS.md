@@ -115,6 +115,20 @@ needs the one for its area:
 
 They replaced `site.manage` (v159): a role that held it holds all five, and the owner narrows it.
 
+## 1e. Branches
+
+A role says what a user does; their branches (`user_warehouses`) say where. Managers and `supervise`
+holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `sales`, `inventory` or
+`operations` works only in the branches set for them, and in none until one is (#171).
+
+- **One active branch:** it is given by itself, to a new user and, when it is the workspace's first, to
+  those added before it. Migration `v180_only_branch` did the same for existing users.
+- **Several:** Users asks for them when a user is made (`POST /users`, `warehouse_ids`) and changes them
+  later (the row's «الفروع» button, `PUT /users/{id}/warehouses`, written in the audit log). Nothing is
+  guessed: a user without one is marked «بدون فرع» in the list (`needs_branch`).
+- **On the till and shifts:** only the user's branches are offered (`mine` in `GET /stock/warehouses`).
+  With none, the screen says so and names who can set it (`GET /users/branch-setters`).
+
 ## 2a. Sales and the POS
 
 | Permission | Who holds it by default | What it allows |

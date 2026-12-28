@@ -44,6 +44,7 @@ import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
+import { NoBranch } from "./components/NoBranch";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel, prescriptionNeeds } from "@activities/pharmacy/variants/pos";
 import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
@@ -154,17 +155,8 @@ export default function PosPage() {
   const pharmacy = variantOf(profile.data, "pos") === "pharmacy";
   const [rx, setRx] = useState<Record<string, string>>({});
 
-  const { branchId, branchName } = useBranch();
-  const wh = useQuery({ queryKey: ["warehouses"], queryFn: () => api.get<Warehouse[]>("/stock/warehouses") });
-  const [warehouseId, setWarehouseId] = useState(() => localStorage.getItem("mizan.branch") ?? branchId ?? "");
-
-  useEffect(() => {
-    if (branchId && branchId !== warehouseId) {
-      setWarehouseId(branchId);
-    } else if (!warehouseId && wh.data?.length) {
-      setWarehouseId(wh.data[0].id);
-    }
-  }, [branchId, wh.data, warehouseId]);
+  const { branchId, branchName, noBranch, warehouses, branchError, reloadBranches } = useBranch();
+  const warehouseId = branchId ?? "";
 
   const customers = useQuery({ queryKey: ["pos-customers"], queryFn: () => api.get<Customer[]>("/customers"), enabled: payOpen });
   const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => api.get<Wallet[]>("/wallets"), enabled: payOpen });
@@ -193,6 +185,7 @@ export default function PosPage() {
         page_size: 40,
         is_active: "true",
       }),
+    enabled: !!warehouseId,
   });
 
   const customer = customers.data?.find((c) => c.id === customerId) ?? null;
@@ -546,6 +539,8 @@ export default function PosPage() {
     setCashInput(amount.toFixed(2));
   }
 
+  if (noBranch) return <NoBranch title="نقطة البيع" />;
+
   return (
     <div className="flex flex-col gap-3 pb-24 lg:pb-2">
       {/* ── Terminal Hardware Shortcut Ribbon ── */}
@@ -616,7 +611,7 @@ export default function PosPage() {
             </span>
           ) : canOpenShift && (
             <button
-              onClick={() => { sound.click(); setOpenShiftFor(wh.data?.find((w) => w.id === warehouseId) ?? null); }}
+              onClick={() => { sound.click(); setOpenShiftFor(warehouses.find((w) => w.id === warehouseId) ?? null); }}
               className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 pointer-coarse:min-h-11 pointer-coarse:px-4 text-[11px] font-bold text-amber-800 dark:text-amber-400 hover:bg-amber-500/25 transition"
             >
               وردية مغلقة — فتح الآن
@@ -685,7 +680,9 @@ export default function PosPage() {
           </div>
 
           {/* Products grid */}
-          {products.isLoading ? (
+          {branchError ? (
+            <ErrorBox message={branchError.message} onRetry={() => reloadBranches()} />
+          ) : products.isPending ? (
             <div className="grid grid-cols-2 gap-2.5 @sm:grid-cols-3 @xl:grid-cols-4" aria-busy="true" aria-label="جارٍ التحميل">
               {Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3">
@@ -771,7 +768,7 @@ export default function PosPage() {
                   <div>
                     <h2 className="text-xs font-bold leading-none">إيصال البيع الفوري</h2>
                     <p className="num text-[10px] text-muted-foreground mt-0.5">
-                      {mode === "retail" ? "بيع تجزئة" : "بيع جملة"} · {wh.data?.find(w => w.id === warehouseId)?.name ?? "الفرع"}
+                      {mode === "retail" ? "بيع تجزئة" : "بيع جملة"} · {warehouses.find(w => w.id === warehouseId)?.name ?? "الفرع"}
                     </p>
                   </div>
                 </div>
@@ -807,7 +804,7 @@ export default function PosPage() {
                   <span className="font-bold text-amber-700 dark:text-amber-400">{gate.message}</span>
                   {canOpenShift && (
                     <button
-                      onClick={() => { sound.click(); setOpenShiftFor(wh.data?.find((w) => w.id === warehouseId) ?? null); }}
+                      onClick={() => { sound.click(); setOpenShiftFor(warehouses.find((w) => w.id === warehouseId) ?? null); }}
                       className="tactile-btn shrink-0 rounded bg-amber-600 px-2 py-0.5 pointer-coarse:min-h-11 pointer-coarse:px-4 text-xs font-bold text-white shadow-sm"
                     >
                       فتح وردية

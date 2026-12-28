@@ -62,11 +62,16 @@ interface Warehouse {
   id: string;
   name: string;
   kind?: string;
+  /** The user works there: assigned to it, or reaches every branch. */
+  mine?: boolean;
 }
 
+/** The branch this device works in, among those the user works in. `noBranch`: they have none yet
+ * (#171), and `total` tells whether the workspace has any. */
 export function useBranch() {
   const user = useAuth((s) => s.user);
-  const { data } = useQuery<Warehouse[]>({
+  const { t } = useErpText();
+  const { data, error, refetch } = useQuery<Warehouse[]>({
     queryKey: ["warehouses"],
     queryFn: () => api.get<Warehouse[]>("/stock/warehouses"),
     staleTime: 5 * 60_000,
@@ -98,8 +103,13 @@ export function useBranch() {
     window.dispatchEvent(new Event("mizan-branch-changed"));
   };
 
-  const current = data?.find((w: Warehouse) => w.id === branchId) ?? data?.find((w: Warehouse) => w.id === user?.default_warehouse_id) ?? data?.[0];
-  return { warehouses: data ?? [], branchId: current?.id ?? null, branchName: current?.name ?? "…", setBranchId };
+  const mine = data?.filter((w) => w.mine !== false);
+  const current = mine?.find((w) => w.id === branchId) ?? mine?.find((w) => w.id === user?.default_warehouse_id) ?? mine?.[0];
+  const noBranch = !!mine && !mine.length;
+  return {
+    warehouses: mine ?? [], branchId: current?.id ?? null, branchName: current?.name ?? (noBranch ? t("بدون فرع") : "…"),
+    setBranchId, noBranch, total: data?.length ?? 0, branchError: data ? null : error, reloadBranches: refetch,
+  };
 }
 
 /* ── 1. Classic Full Sidebar (Tree View) ── */

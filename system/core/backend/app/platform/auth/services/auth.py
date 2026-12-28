@@ -66,6 +66,7 @@ async def create_user(db: AsyncSession, data) -> User:
     from fastapi import HTTPException
     from sqlalchemy.exc import IntegrityError
 
+    from app.platform.auth.services.branches import assign_only_branch, set_branches
     from app.platform.permissions.roles import ROLE_DEFAULT_PERMISSIONS
     from app.platform.tenancy.context import current_tenant_id, primary_tenant_id
     if len(data.password) < 8:
@@ -81,6 +82,11 @@ async def create_user(db: AsyncSession, data) -> User:
     )
     db.add(user)
     try:
+        await db.flush()
+        if data.warehouse_ids is None:
+            await assign_only_branch(db, user.id)
+        else:
+            await set_branches(db, user.id, data.warehouse_ids)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
