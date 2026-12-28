@@ -34,9 +34,9 @@ _SHADOWS = {
     "soft": ("0 1px 2px rgb(17 24 39 / .06),0 4px 16px rgb(17 24 39 / .05)", "0 12px 32px -16px rgb(17 24 39 / .28)"),
     "deep": ("0 1px 1px rgb(0 23 31 / .06),0 10px 30px -12px rgb(0 23 31 / .28)", "0 20px 40px -20px rgb(0 0 0 / .6)"),
 }
-# fast, base and sheet (what opens over the page), as measured on allwirya.live (ADR-021 D9).
 # From one page to the next (sections/_nav.css): `app` moves as an app on a phone does and rises in on a computer.
 _PAGES = {"none": "none", "calm": "fade", "lively": "app"}
+# fast, base and sheet (what opens over the page), as measured on allwirya.live (ADR-021 D9).
 _DURATIONS = {"none": ("0ms", "0ms", "0ms"), "calm": ("180ms", "250ms", "360ms"), "lively": ("180ms", "250ms", "360ms")}
 # The faint pattern on dark bands (the hero, page headers): a chip's outline, tilted and staggered.
 _CHIP = ("M-15-9a6 6 0 0 1 6-6H9a6 6 0 0 1 6 6V9a6 6 0 0 1-6 6H-9a6 6 0 0 1-6-6zM-5-5H5V5H-5zM-7-15v-6M7-15v-6M-7 15v6M7 15v6"

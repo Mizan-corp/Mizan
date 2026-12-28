@@ -281,14 +281,6 @@ export function init(runtime: Runtime): void {
       still: (event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true });
   }, true);
 
-  // The transition between two pages the browser loads: it says so when the other page has none, and nothing is wrong.
-  for (const name of ['pageswap', 'pagereveal']) {
-    win.addEventListener(name, (event) => {
-      const run = (event as Event & { viewTransition?: ViewTransition | null }).viewTransition;
-      for (const end of [run?.ready, run?.finished]) end?.catch(() => {});
-    });
-  }
-
   // The next page's name, for a screen reader: nothing else says that the page has changed.
   const said = doc.createElement('div');
   said.id = 'mz-said';

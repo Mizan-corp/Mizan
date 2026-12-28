@@ -23,7 +23,8 @@ and forms post. A module upgrades what is already on the page and never draws wh
 
 | Module | Does |
 |---|---|
-| `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px, `data-nav` (`forward`, `back`, `tab`) for the page transitions. `[data-mz-back]` links go back in the history when the visitor came from this site; `[data-mz-top]` scrolls to the top in 1.1 s. |
+| `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px. `[data-mz-back]` links go back in the history when the visitor came from this site; `[data-mz-top]` scrolls to the top in 1.1 s. |
+| `nav` | Going from page to page without loading each one whole, with the theme's transition. On every page. See below. |
 | `motion` | What moves in a section: entrances, photos tied to the scroll, and what follows the pointer. See below. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `forms` | A visitor's form: checked field by field, sent without leaving the page. See below. |
@@ -33,6 +34,26 @@ and forms post. A module upgrades what is already on the page and never draws wh
 
 A module is a file in `src/modules/` exporting `init(runtime)` (`src/runtime.ts`); its name must be
 one of the names a variant may declare (`RUNTIME_MODULES` in `sections/declare.py`).
+
+## From page to page
+
+A press on a link fetches the next page's HTML, puts its `<main>` in place of this one's and changes in the header, the
+bars and the footer only what differs (`src/modules/nav.ts`, `src/nav/`). `sections/_nav.css` holds the transitions, at
+allwirya.live's times; the theme picks one (`--mz-page`): `app` slides on a phone and rises in on a computer, `fade`, or
+`none`. A tab fades on a phone. Reduced motion gets no transition.
+
+- **What it can't put on is loaded as a link always was**: another site, a file, another language, theme or release, a page
+  not built from sections, an answer that isn't a page or doesn't come. Between two of those the browser cross-fades by
+  itself where it can (`@view-transition`).
+- **The history is the browser's own.** Each entry has a key in `history.state` (`mzKey`, `mzAt`), beside what other modules
+  keep there. Back and forward return to the height the visitor left, also for a page read from the right. The last 8 pages come
+  back as they were left, for 5 minutes.
+- **A page is fetched ahead** once a pointer or finger rests on its link for 65 ms, and is used for 15 s; not with data saving on.
+  Sending a form or changing the cart drops what was fetched.
+- **`data-nav`** on `<html>` says which way the visitor goes: `forward`, `back` or `tab` (a link's own `data-nav`).
+- **A module that starts on elements it finds** does so again on `mz:page` (`{ main, back }`), when the next page is on; one page
+  can come back, so it must not start twice on an element. `mz:page-leaving` says that this page is about to go.
+- **From another module:** `runtime.visit?.(link, replace)` opens a link this way; `false` means the browser must.
 
 ## Overlays
 
