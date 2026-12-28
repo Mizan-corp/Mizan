@@ -1,0 +1,10 @@
+{#- A panel in a tone of its own; the photo fills one half of it to the edge. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/link.html" import link_to with context %}
+{% set photo = media_file(c.photo) %}
+<div class="mz-wrap"><div class="mz-panel mz-surface-{{ s.settings.panel }} mz-iwt mz-iwt--panel{% if not photo %} mz-iwt--alone{% elif s.settings.side == "start" %} mz-iwt--start{% endif %}">
+<div class="mz-iwt-words">{{ section_heading(c, h.title, ids.title, "h2") }}
+{%- if c.body is shown %}<div class="mz-prose">{{ c.body | rich }}</div>{% endif %}
+{%- if c.actions %}<p class="mz-actions">{% for a in c.actions %}{{ link_to(a.link, i=a.icon) }}{% endfor %}</p>{% endif %}</div>
+{%- if photo %}<div class="mz-iwt-photo mz-iwt-photo--{{ s.settings.ratio }}">{{ image(c.photo, sizes="(min-width:1024px) 45vw,100vw") }}</div>{% endif %}
+</div></div>

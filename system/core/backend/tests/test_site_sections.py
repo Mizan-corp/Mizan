@@ -452,7 +452,7 @@ class SchemaTests(unittest.TestCase):
         self.assertNotIn('x-required', faq['content']['properties']['title'])
         self.assertEqual(faq['content']['properties']['title']['x-label']['ar'], 'العنوان')
         self.assertEqual(faq['settings']['properties']['surface']['default'], 'default')
-        self.assertEqual([v['id'] for v in faq['variants']], ['accordion', 'open-list'])
+        self.assertEqual([v['id'] for v in faq['variants']], ['accordion', 'beside-title', 'open-list'])
         self.assertEqual(faq['motion_slots'], {'entrance': ['rise', 'fade'], 'stagger': ['items']})
         self.assertEqual(faq['presets'][0]['id'], 'questions')
         self.assertTrue(by_id['rich-text']['variants'][3]['phone_alternative'])

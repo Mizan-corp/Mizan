@@ -1,0 +1,9 @@
+{#- allwirya.live's «اشترِ القطعة، ونركّبها لك»: a dark panel, the buttons at its far side. -#}
+{% from "partials/link.html" import link_to with context %}
+{% set tone = "ink" if s.settings.panel == "auto" else s.settings.panel %}
+<div class="mz-wrap"><div class="mz-panel mz-surface-{{ tone }} mz-cta mz-cta--row">
+<div class="mz-cta-main">{% if c.icon %}<span class="mz-icon-tile">{{ icon(c.icon) }}</span>{% endif %}
+<div>{% if c.eyebrow is shown %}<p class="mz-eyebrow">{{ c.eyebrow | tx }}</p>{% endif %}<{{ h.title }} class="mz-cta-title" id="{{ ids.title }}">{{ c.title | tx }}</{{ h.title }}>
+{%- if c.text is shown %}<div class="mz-cta-text mz-prose">{{ c.text | rich }}</div>{% endif %}</div></div>
+{%- if c.actions %}<div class="mz-cta-buttons mz-cta-buttons--{{ c.actions | length }}">{% for a in c.actions %}{{ link_to(a.link, i=a.icon) }}{% endfor %}</div>{% endif %}
+</div></div>

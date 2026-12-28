@@ -1,0 +1,91 @@
+{
+  "id": "s_imagetext01",
+  "type": "image-with-text",
+  "type_version": 1,
+  "variant": "side-by-side",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "عن المتجر",
+      "en": "About the shop"
+    },
+    "title": {
+      "ar": "قصتنا",
+      "en": "Our story"
+    },
+    "body": {
+      "ar": "<p>متجر للتجربة، بيبيع أجهزة وقطع، وبيستقبل أجهزة للصيانة.</p><p>كل الكلام هنا مثال، واكتب مكانه قصتك.</p>",
+      "en": "<p>A shop for trying things, selling devices and parts, and taking in repairs.</p><p>All of this is an example: write your own story here.</p>"
+    },
+    "photo": {
+      "kind": "image",
+      "file": "/uploads/gallery/dark.webp",
+      "alt": {
+        "ar": "لوحة إلكترونية",
+        "en": "A circuit board"
+      }
+    },
+    "caption": {
+      "ar": "صورة مرسومة للتجربة.",
+      "en": "A picture drawn as an example."
+    },
+    "quote": {
+      "ar": "اكتب هنا جملة قالها صاحب المحل بلسانه.",
+      "en": "Write a sentence here in the owner's own words."
+    },
+    "quote_name": {
+      "ar": "اسم الشخص",
+      "en": "The person's name"
+    },
+    "quote_role": {
+      "ar": "صاحب المحل",
+      "en": "Shop owner"
+    },
+    "actions": [
+      {
+        "id": "i_services",
+        "link": {
+          "label": {
+            "ar": "كل الخدمات",
+            "en": "All services"
+          },
+          "to": {
+            "kind": "template",
+            "template": "service-list"
+          },
+          "style": "primary"
+        },
+        "icon": "Wrench"
+      },
+      {
+        "id": "i_shop",
+        "link": {
+          "label": {
+            "ar": "المتجر",
+            "en": "Shop"
+          },
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          },
+          "style": "secondary"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "side": "end",
+    "ratio": "landscape",
+    "panel": "soft",
+    "surface": "default",
+    "spacing": "l"
+  }
+}

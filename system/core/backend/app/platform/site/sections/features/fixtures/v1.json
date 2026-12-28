@@ -1,0 +1,114 @@
+{
+  "id": "s_featurefix1",
+  "type": "features",
+  "type_version": 1,
+  "variant": "icon-cards",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "اتفاقنا معاك",
+      "en": "Our side of the deal"
+    },
+    "title": {
+      "ar": "اللي بنلتزم بيه.",
+      "en": "What we stand by."
+    },
+    "link": {
+      "label": {
+        "ar": "كل الخدمات",
+        "en": "All services"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "items": [
+      {
+        "id": "i_price",
+        "icon": "Banknote",
+        "word": {
+          "ar": "واضح",
+          "en": "Clear"
+        },
+        "title": {
+          "ar": "السعر",
+          "en": "The price"
+        },
+        "text": {
+          "ar": "<p>مكتوب على كل منتج قبل ما تطلب.</p>",
+          "en": "<p>Written on every product before you order.</p>"
+        }
+      },
+      {
+        "id": "i_warranty",
+        "icon": "ShieldCheck",
+        "word": {
+          "ar": "مكتوب",
+          "en": "Written"
+        },
+        "title": {
+          "ar": "الضمان",
+          "en": "The warranty"
+        },
+        "text": {
+          "ar": "<p>مدته موجودة في صفحة المنتج.</p>",
+          "en": "<p>Its length is on the product's page.</p>"
+        }
+      },
+      {
+        "id": "i_agree",
+        "icon": "MessageCircle",
+        "word": {
+          "ar": "بموافقتك",
+          "en": "Your call"
+        },
+        "title": {
+          "ar": "الإصلاح",
+          "en": "The repair"
+        },
+        "text": {
+          "ar": "<p>بنقولك السعر الأول، والقرار ليك.</p>",
+          "en": "<p>We tell you the price first, and you decide.</p>"
+        }
+      },
+      {
+        "id": "i_track",
+        "icon": "Package",
+        "word": {
+          "ar": "قدامك",
+          "en": "In view"
+        },
+        "title": {
+          "ar": "المتابعة",
+          "en": "Tracking"
+        },
+        "text": {
+          "ar": "<p>كل جهاز له صفحة تشوف فيها وصل لفين.</p>",
+          "en": "<p>Each device has a page that shows where it is.</p>"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "track"
+          }
+        }
+      }
+    ]
+  },
+  "settings": {
+    "columns": 4,
+    "numbers": true,
+    "surface": "default",
+    "spacing": "l"
+  }
+}

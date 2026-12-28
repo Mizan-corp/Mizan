@@ -667,6 +667,9 @@ def draw_section(s: _Section, page: PageRender, *, has_h1: bool = False) -> str:
     classes = ["mz-s", f"mz-s--{s.type.id}", f"mz-v--{s.variant.id}"]
     if surface:
         classes.append(f"mz-surface-{surface}")
+    room = (s.section.get("settings") or {}).get("spacing")
+    if room in ("s", "m") and "spacing" in s.type.settings:
+        classes.append(f"mz-room-{room}")
     if show_on == ["phone"]:
         classes.append("mz-only-phone")
     elif show_on == ["computer"]:

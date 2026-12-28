@@ -25,11 +25,10 @@
 .mz-path-points li{display:inline-flex;align-items:center;gap:.375rem}
 .mz-path-points .mz-i{inline-size:1rem;block-size:1rem;stroke-width:3;color:var(--mz-accent)}
 .mz-path-products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-block-start:.75rem!important}
-.mz-plate{display:block;aspect-ratio:4/3;overflow:hidden;border-radius:.75rem;background:linear-gradient(160deg,color-mix(in srgb,var(--mz-border) 34%,var(--mz-bg)),color-mix(in srgb,var(--mz-border) 62%,var(--mz-bg)))}
-.mz-plate img{inline-size:100%;block-size:100%;padding:.375rem;object-fit:contain;mix-blend-mode:multiply}
 .mz-path-note{margin:.5rem 0 0;font-size:.8125rem;line-height:1.6}
 .mz-path-actions{display:flex;gap:.5rem;margin-block-start:auto;padding-block-start:1rem}
-.mz-path-actions .mz-link{flex:1;min-block-size:3rem;padding-inline:1.25rem;white-space:nowrap}
+.mz-path-actions .mz-link{flex:1;min-block-size:3rem;padding:.35rem 1.25rem;font-size:.95rem;white-space:nowrap}
+.mz-path-actions .mz-i{inline-size:1rem;block-size:1rem}
 .mz-path-photo{display:none}
 @media (max-width:639.98px){.mz-hero--paths :is(.mz-hero-top,.mz-hero-lead){display:none}}
 @media (min-width:640px){

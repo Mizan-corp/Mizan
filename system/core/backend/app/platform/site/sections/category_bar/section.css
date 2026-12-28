@@ -11,7 +11,7 @@
 .mz-cats-row+.mz-cats-more{margin-inline-start:.5rem;padding-inline-start:.5rem;background:linear-gradient(var(--mz-border),var(--mz-border)) no-repeat 0 50%/1px 1.25rem}
 [dir=rtl] .mz-cats-row+.mz-cats-more{background-position:100% 50%}
 .mz-cats-end{display:flex;gap:.5rem;flex:none;margin-inline-start:auto;padding-inline-start:.5rem}
-.mz-cats-end .mz-link{gap:.5rem;font-size:.95rem;min-block-size:2.5rem;padding:.25rem 1.1rem;white-space:nowrap}
+.mz-cats-end .mz-link{gap:.5rem;font-size:.875rem;min-block-size:2.5rem;padding:.25rem 1.1rem;white-space:nowrap}
 .mz-cats-end .mz-i{inline-size:1rem;block-size:1rem}
 .mz-cats .mz-menu-link{position:relative;display:inline-flex;align-items:center;gap:.4rem;min-block-size:44px;padding-inline:.75rem;color:color-mix(in srgb,var(--mz-heading),var(--mz-muted));font-size:.9375rem;font-weight:500;text-decoration:none;white-space:nowrap}
 .mz-cats .mz-menu-link::after{content:"";position:absolute;inset-inline:.75rem;inset-block-end:.4rem;block-size:2px;background:var(--mz-accent);scale:0 1;transition:scale calc(var(--mz-motion) * 300ms) var(--mz-ease)}

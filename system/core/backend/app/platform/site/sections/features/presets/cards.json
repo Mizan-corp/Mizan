@@ -1,0 +1,55 @@
+{
+  "name": {
+    "ar": "كروت بأيقونات",
+    "en": "Cards with icons"
+  },
+  "variant": "icon-cards",
+  "content": {
+    "title": {
+      "ar": "بنقدّم إيه؟",
+      "en": "What we offer"
+    },
+    "items": [
+      {
+        "id": "i_point1",
+        "title": {
+          "ar": "النقطة الأولى",
+          "en": "Point one"
+        },
+        "text": {
+          "ar": "<p>اكتب هنا حاجة تقدر تلتزم بيها.</p>",
+          "en": "<p>Write something here that you can stand by.</p>"
+        },
+        "icon": "Check"
+      },
+      {
+        "id": "i_point2",
+        "title": {
+          "ar": "النقطة التانية",
+          "en": "Point two"
+        },
+        "text": {
+          "ar": "<p>اكتب هنا حاجة تقدر تلتزم بيها.</p>",
+          "en": "<p>Write something here that you can stand by.</p>"
+        },
+        "icon": "Check"
+      },
+      {
+        "id": "i_point3",
+        "title": {
+          "ar": "النقطة التالتة",
+          "en": "Point three"
+        },
+        "text": {
+          "ar": "<p>اكتب هنا حاجة تقدر تلتزم بيها.</p>",
+          "en": "<p>Write something here that you can stand by.</p>"
+        },
+        "icon": "Check"
+      }
+    ]
+  },
+  "settings": {
+    "columns": 3,
+    "spacing": "l"
+  }
+}

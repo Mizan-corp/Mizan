@@ -9,3 +9,19 @@
 .mz-faq-mark{flex:none;inline-size:.7rem;block-size:.7rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-25%) rotate(45deg);transition:transform var(--mz-dur-fast) var(--mz-ease)}
 .mz-faq--accordion details[open] .mz-faq-mark{transform:translateY(25%) rotate(-135deg)}
 .mz-faq--open .mz-faq-item{padding-block-end:var(--mz-gap-s)}
+.mz-faq--rows{row-gap:2rem}
+.mz-faq-row{border-block-end:1px solid var(--mz-border)}
+.mz-faq-row:first-child{border-block-start:1px solid var(--mz-border)}
+.mz-faq-row summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-block-size:4rem;padding-block:1rem;color:var(--mz-heading);cursor:pointer;list-style:none}
+.mz-faq-row summary::-webkit-details-marker{display:none}
+.mz-faq-row summary:hover{color:var(--mz-link)}
+.mz-faq-row .mz-faq-qtext{color:inherit;font-size:clamp(1.0625rem,1rem + .3vw,1.25rem)}
+.mz-faq-row summary .mz-i{color:var(--mz-muted);transition:rotate calc(var(--mz-motion) * 350ms) var(--mz-ease)}
+.mz-faq-row[open] summary .mz-i{rotate:180deg;color:var(--mz-link)}
+.mz-faq-row .mz-faq-a{max-inline-size:62ch;padding:0 0 1.25rem;font-size:1.0625rem;line-height:1.75}
+/* an answer opens and closes smoothly where the browser can size it; elsewhere at once */
+@supports (interpolate-size:allow-keywords){
+.mz-faq details{interpolate-size:allow-keywords}
+.mz-faq details::details-content{block-size:0;overflow-y:clip;transition:block-size calc(var(--mz-motion) * 380ms) var(--mz-ease),content-visibility calc(var(--mz-motion) * 380ms) allow-discrete}
+.mz-faq details[open]::details-content{block-size:auto}
+}

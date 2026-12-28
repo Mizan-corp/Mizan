@@ -1,0 +1,16 @@
+{#- allwirya.live's services page: the title in a narrow column, the questions as plain rows beside it, one open
+    at a time when `exclusive` is on (the `name` attribute groups them, so no script is needed). -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/link.html" import link_to with context %}
+<div class="mz-wrap mz-faq mz-faq--rows mz-split">
+{{ section_heading(c, h.title, ids.title) }}
+<div>
+{%- for item in c["items"] or [] %}
+<details class="mz-faq-row"{% if s.settings.exclusive %} name="{{ ids.base }}-q"{% endif %}>
+<summary><{{ h["items.q"] }} class="mz-faq-qtext">{{ item.q | tx }}</{{ h["items.q"] }}>{{ icon("chevron") }}</summary>
+<div class="mz-faq-a mz-prose">{{ item.a | rich }}</div>
+</details>
+{%- endfor %}
+{%- if c.cta %}<p class="mz-actions">{{ link_to(c.cta) }}</p>{% endif %}
+</div>
+</div>

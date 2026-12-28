@@ -306,7 +306,7 @@ SITE_THEME_COLORS = {"primary": True, "ink": True, "background": True, **dict.fr
     "ink_card", "card", "paper", "soft", "foreground", "heading", "muted", "border", "link",
     "on_ink", "on_ink_muted", "on_ink_link", "success", "warning", "danger"), False)}
 SITE_THEME_LENGTHS = {
-    "type": ("body", "lead", "small", "h3", "h2", "h1"),
+    "type": ("body", "lead", "small", "h3", "h2", "h1", "display"),
     "space": ("gutter", "wrap", "section", "xs", "s", "m", "l", "xl"),
     "shape": ("tile", "card", "field", "button", "sheet", "chip"),
 }

@@ -1,0 +1,22 @@
+{
+  "name": {
+    "ar": "قصة المحل",
+    "en": "The shop's story"
+  },
+  "variant": "side-by-side",
+  "content": {
+    "title": {
+      "ar": "قصتنا",
+      "en": "Our story"
+    },
+    "body": {
+      "ar": "<p>اكتب هنا قصة المحل: بدأ إمتى، وبيعمل إيه.</p>",
+      "en": "<p>Tell the shop's story here: when it started and what it does.</p>"
+    }
+  },
+  "settings": {
+    "side": "end",
+    "ratio": "landscape",
+    "spacing": "l"
+  }
+}

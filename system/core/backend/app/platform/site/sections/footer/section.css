@@ -7,7 +7,7 @@
 .mz-ft-title{max-inline-size:10.4em;font-size:var(--mz-text-h1)}
 .mz-ft-text{max-inline-size:36rem;margin-block-start:1rem!important;font-size:1.0625rem;line-height:1.7}
 .mz-ft-cta .mz-link{min-block-size:3.5rem;padding-inline:1.75rem}
-.mz-ft-contact{display:grid;gap:1rem;font-size:.9375rem;line-height:1.7}
+.mz-ft-contact{display:grid;gap:1rem;color:var(--mz-heading);font-size:.9375rem;line-height:1.7}
 .mz-ft-contact p{display:flex;gap:.75rem}
 .mz-ft-contact .mz-i{margin-block-start:.2rem;color:var(--mz-accent)}
 .mz-ft-contact .mz-link{margin-inline-start:.35rem}
@@ -30,6 +30,8 @@
 .mz-ft-links a{display:inline-flex;align-items:center;min-block-size:44px;font-weight:600}
 .mz-ft-stack .mz-ft-last{justify-content:center;padding-block:0}
 @media (max-width:639.98px){.mz-ft-cta .mz-actions .mz-link{flex:1 1 auto}}
+/* on phones with the site's own top bar, WhatsApp is always up there: the footer starts with how to reach the shop */
+@media (max-width:767.98px){:root:has(.mz-ab-wa) .mz-ft-cta:has(+.mz-ft-contact){display:none}}
 @media (min-width:640px){.mz-ft-top{padding-block:4rem}.mz-ft-cols{grid-template-columns:repeat(2,minmax(0,1fr))}.mz-ft-col ul{grid-template-columns:1fr}}
 @media (min-width:1024px){
 .mz-ft-top:has(.mz-ft-cta):has(.mz-ft-contact){grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:4rem;align-items:end}

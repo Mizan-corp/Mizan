@@ -34,6 +34,7 @@
     "h3": "clamp(1.25rem, 1.08rem + .6vw, 1.625rem)",
     "h2": "clamp(1.625rem, 1.3rem + 1.8vw, 2.875rem)",
     "h1": "clamp(2.1rem, 1.55rem + 3vw, 4.25rem)",
+    "display": "clamp(2.25rem, 1.45rem + 4.3vw, 5.75rem)",
     "heading_weight": 700
   },
   "space": {

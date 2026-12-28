@@ -39,3 +39,5 @@
 .mz-ph.mz-ph .mz-crumbs{margin-block-end:1rem}
 .mz-ph--large .mz-actions .mz-link{flex:1 1 auto}
 }
+/* what follows a header without a band starts where the header's own space ends */
+.mz-s--page-header.mz-surface-default+.mz-surface-default{padding-block-start:0}
