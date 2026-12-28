@@ -19,7 +19,7 @@ const sale = (n: string, status: string, extra = {}) => ({ id: n, invoice_number
   is_credit: false, status, created_at: "2026-12-28T01:00:00Z", ...extra });
 const SALES = [sale("INV-1", "confirmed"), sale("INV-2", "confirmed", { is_credit: true }), sale("INV-3", "confirmed", { returns_total: "265" }),
   sale("INV-4", "confirmed", { returns_total: "65" }), sale("RET-1", "returned"), sale("INV-5", "cancelled"), sale("QUO-1", "quotation"), sale("DRF-1", "draft")];
-const EN = ["Completed", "On credit", "Fully returned", "Partly returned", "Return", "Cancelled", "Quotation", "Draft"];
+const EN = ["Paid", "Unpaid", "Fully returned", "Partly returned", "Return", "Cancelled", "Quotation", "Draft"];
 
 function mount(locale: "ar" | "en") {
   useI18nStore.getState().setLocale(locale);

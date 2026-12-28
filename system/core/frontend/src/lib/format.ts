@@ -61,6 +61,19 @@ export const dayMonth = (v: string | Date | null | undefined): string => whole(v
 /** «الاثنين، 28 ديسمبر 2026» · "Monday, 28 December 2026" */
 export const longDate = (v: string | Date | null | undefined): string =>
   whole(v, (d, en) => `${day(d, en, { weekday: "long" })}${en ? ", " : "، "}${day(d, en, { day: "numeric", month: "long", year: "numeric" })}`);
+/** The heading of a day in a list: «النهارده», «امبارح», «السبت، 26 ديسمبر», with the year when it isn't this one. */
+export function dayHeading(v: string | Date | null | undefined, now: Date = new Date()): string {
+  const d = v ? new Date(v) : null;
+  if (!d || Number.isNaN(d.getTime())) return "—";
+  const en = english();
+  const key = (x: Date) => x.toLocaleDateString("en-CA", { timeZone: ZONE });
+  const before = new Date(`${key(now)}T12:00:00Z`);
+  before.setUTCDate(before.getUTCDate() - 1);
+  if (key(d) === key(now)) return en ? "Today" : "النهارده";
+  if (key(d) === before.toISOString().slice(0, 10)) return en ? "Yesterday" : "امبارح";
+  const thisYear = key(d).slice(0, 4) === key(now).slice(0, 4);
+  return `${day(d, en, { weekday: "long" })}${en ? ", " : "، "}${day(d, en, { day: "numeric", month: "long", ...(thisYear ? {} : { year: "numeric" }) })}`;
+}
 /** «3:00 ص» · "3:00 AM" */
 export const formatTime = (v: string | Date | null | undefined): string =>
   whole(v, (d, en) => d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: ZONE }));

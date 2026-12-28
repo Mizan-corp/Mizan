@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmBody, editBody, editTotal, hasReceipt, lineIssue, pagesOf, paymentLabel, returnItems, saleActions, statusLabel, type EditLine } from "../lib";
+import { confirmBody, editBody, editTotal, hasReceipt, lineIssue, owedOn, pagesOf, paymentLabel, returnItems, saleActions, statusLabel, type EditLine } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
 const doc = (status: string, extra: Record<string, unknown> = {}) =>
@@ -34,7 +34,7 @@ describe("statusLabel", () => {
   it("names returns and credit", () => {
     expect(statusLabel(doc("confirmed", { returns_total: "100" }))).toBe("مرتجعة بالكامل");
     expect(statusLabel(doc("confirmed", { returns_total: "1" }))).toBe("مرتجعة جزئياً");
-    expect(statusLabel(doc("confirmed", { is_credit: true }))).toBe("آجل");
+    expect(statusLabel(doc("confirmed"))).toBe("مدفوع");
     expect(statusLabel(doc("returned"))).toBe("مستند مرتجع");
   });
 });
@@ -86,6 +86,25 @@ describe("paymentLabel", () => {
     expect(paymentLabel({ payment_method: "wallet", is_credit: false })).toBe("محفظة");
     expect(paymentLabel({ payment_method: "cash", is_credit: true })).toBe("آجل");
     expect(paymentLabel({ payment_method: "cash", is_credit: false, status: "quotation" })).toBe("—");
+  });
+});
+
+describe("a sale's status beside how it was paid", () => {
+  const credit = (paid_amount: string, more = {}) =>
+    ({ status: "confirmed", net_total: "100", returns_total: "0", is_credit: true, payment_method: "credit", paid_amount, ...more });
+
+  it("says what is left of a credit sale, never the way it was paid", () => {
+    expect(["0", "40", "100"].map((p) => statusLabel(credit(p)))).toEqual(["متبقي", "متبقي", "مدفوع"]);
+    expect(["0", "40", "100"].map((p) => owedOn(credit(p)))).toEqual(["100.00", "60.00", "0.00"]);
+    for (const p of ["0", "40", "100"]) expect(statusLabel(credit(p))).not.toBe(paymentLabel(credit(p)));
+  });
+  it("takes what was returned off what is left", () => {
+    expect(owedOn(credit("40", { returns_total: "25" }))).toBe("35.00");
+    expect(owedOn(credit("90", { returns_total: "25" }))).toBe("0.00");
+    expect(owedOn(credit("0", { status: "cancelled" }))).toBe("0.00");
+  });
+  it("doesn't call a sale paid on delivery paid: the courier may still have the money", () => {
+    expect(statusLabel({ ...credit("100"), is_credit: false, payment_method: "cod" })).toBe("مكتملة");
   });
 });
 

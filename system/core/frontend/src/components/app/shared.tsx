@@ -35,12 +35,12 @@ export function PageHeader({
   actions?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className={cn('flex gap-3 sm:flex-row sm:items-end sm:justify-between', description ? 'flex-col' : 'flex-wrap items-center justify-between')}>
       <div className="flex flex-col gap-1">
         <h1 className="text-balance text-2xl font-semibold tracking-tight">{title}</h1>
         {description && <p className="text-pretty text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 max-md:[&_a]:h-11 max-md:[&_button]:h-11">{actions}</div>}
     </div>
   )
 }
@@ -62,7 +62,7 @@ export function StatCard({
 }) {
   return (
     <div className={cn(
-      "flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-xs transition-shadow hover:shadow-sm",
+      "flex min-w-0 flex-col justify-between rounded-xl border border-border bg-card p-3 sm:p-4 shadow-xs transition-shadow hover:shadow-sm",
       tone === 'warning' && 'border-amber-500/30 bg-amber-500/[0.03]',
       tone === 'destructive' && 'border-destructive/30 bg-destructive/[0.03]',
       tone === 'success' && 'border-emerald-500/30 bg-emerald-500/[0.03]',
@@ -82,7 +82,7 @@ export function StatCard({
         )}
       </div>
       <div className="mt-2">
-        <div className="text-2xl font-bold tracking-tight text-foreground">{value}</div>
+        <div className="text-lg font-bold tracking-tight text-foreground sm:text-2xl">{value}</div>
         {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
       </div>
     </div>
@@ -183,9 +183,10 @@ export function SearchField({
 }) {
   const { t } = useTranslation()
   return (
-    <InputGroup className={cn('w-full sm:w-72', className)}>
+    <InputGroup className={cn('h-9 w-full bg-card max-md:h-11 sm:w-72', className)}>
       <InputGroupInput
         type="search"
+        className="h-full [&::-webkit-search-cancel-button]:hidden"
         aria-label={label ?? t('common.search')}
         placeholder={placeholder}
         value={value}
@@ -199,7 +200,7 @@ export function SearchField({
               sound.click();
               onChange('');
             }}
-            className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded cursor-pointer"
+            className="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:text-foreground cursor-pointer max-md:size-11"
             aria-label={t('common.clearSearch')}
           >
             <X className="size-3.5" />
@@ -249,13 +250,14 @@ export function SimpleSelect({
   )
 }
 
-const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive' | 'info' | 'secondary' | 'outline'> = {
+const STATUS_VARIANT: Record<string, 'success' | 'due' | 'warning' | 'destructive' | 'info' | 'secondary' | 'outline'> = {
   مكتملة: 'success',
   مدفوعة: 'success',
   مدفوع: 'success',
   معتمد: 'success',
   مفتوحة: 'success',
   آجل: 'warning',
+  متبقي: 'due',
   'عرض سعر': 'info',
   'مرتجع كلي': 'destructive',
   محسوب: 'info',
@@ -305,6 +307,8 @@ const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive' | 'in
 
 const STATUS_PILL: Record<string, string> = {
   success: 'bg-success/15 text-success-ink',
+  // Money still owed: solid, so it is what the eye finds in a list.
+  due: 'bg-warning text-warning-foreground',
   warning: 'bg-warning/20 text-warning-ink',
   destructive: 'bg-destructive/15 text-destructive-ink',
   info: 'bg-chart-4/15 text-chart-4',
@@ -312,9 +316,10 @@ const STATUS_PILL: Record<string, string> = {
   outline: 'border border-border text-muted-foreground',
 }
 
-/** `label`: the status in the screen's words, when `status` (what the colour goes by) isn't them. */
-export function StatusBadge({ status, label = status }: { status: string; label?: string }) {
-  const variant = STATUS_VARIANT[status] ?? 'outline'
+/** `label`: the status in the screen's words, when `status` (what the colour goes by) isn't them.
+ *  `tone`: the colour, for a module's own words. */
+export function StatusBadge({ status, label = status, tone }: { status: string; label?: string; tone?: 'success' | 'due' | 'warning' | 'destructive' | 'info' | 'secondary' }) {
+  const variant = tone ?? STATUS_VARIANT[status] ?? 'outline'
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', STATUS_PILL[variant])}>
       <span className="size-1.5 shrink-0 rounded-full bg-current opacity-70" aria-hidden />
@@ -404,7 +409,7 @@ export function TablePagination({
         <label className="flex items-center gap-2 text-xs">
           <span>{t('common.rowsPerPage')}</span>
           <select
-            className="h-8 rounded-md border border-input bg-card px-2 text-xs font-mono font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="num h-8 rounded-md border border-input bg-card px-2 text-xs font-medium max-md:h-11 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             value={pageSize}
             onChange={(e) => {
               sound.click();
@@ -419,7 +424,7 @@ export function TablePagination({
           <Button
             variant="outline"
             size="sm"
-            className="tactile-btn h-8 px-3 text-xs"
+            className="tactile-btn h-8 px-3 text-xs max-md:h-11 max-md:px-4"
             disabled={page <= 1}
             onClick={() => {
               sound.click();
@@ -431,7 +436,7 @@ export function TablePagination({
           <Button
             variant="outline"
             size="sm"
-            className="tactile-btn h-8 px-3 text-xs"
+            className="tactile-btn h-8 px-3 text-xs max-md:h-11 max-md:px-4"
             disabled={page >= pages}
             onClick={() => {
               sound.click();
