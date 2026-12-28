@@ -66,6 +66,10 @@ describe("stock as of the last sync", () => {
     expect(refusal(free, [{ ...line[0], price: "25" }], [])).toBeNull();
     expect(refusal(free, line, [], sale("z", "25"))).toBeNull();
     expect(() => refusal(c, [{ product: c.products[0], qty: 1 }], [], sale("a", "0"))).toThrow("Item a");
+    // Priced for wholesale only: a retail sale charges nothing for it.
+    const wholesaleOnly = catalogue([product("z", { retail_price: "0.00", wholesale_price: "85.00", tracked: false })], { stock_checked: false });
+    expect(() => refusal(wholesaleOnly, line, [], sale("z", "0"))).toThrow("«Item z» لسه من غير سعر");
+    expect(refusal(wholesaleOnly, line, [], sale("z", "85"))).toBeNull();
   });
 
   it("carries the server's signed price", () => {

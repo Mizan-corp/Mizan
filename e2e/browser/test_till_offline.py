@@ -91,6 +91,27 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
     assert shop["sold"]() == before + 2
 
 
+def test_a_product_with_only_a_wholesale_price_is_not_sold_for_nothing_offline(page: Page, shop):
+    """The till would have kept a retail sale at 0, for the server to refuse after the goods had gone."""
+    barcode = f"62{uuid.uuid4().int % 10**11:011d}"
+    product = shop["api"].post("/products", json={"name": "صنف جملة", "unit": "قطعة", "retail_price": "0", "wholesale_price": "85.00",
+                                                  "barcode": barcode})
+    product.raise_for_status()
+    branch = shop["api"].get("/stock/warehouses").json()[0]["id"]
+    shop["api"].post("/stock/movements", json={"product_id": product.json()["id"], "warehouse_id": branch, "qty": 5,
+                                               "movement_type": "opening_stock", "unit_cost": 60}).raise_for_status()
+    _open_till(page, shop)
+    page.context.set_offline(True)
+    _sell(page, barcode)
+    expect(page.get_by_text("«صنف جملة» لسه من غير سعر").first).to_be_visible()
+    expect(page.get_by_role("dialog", name=SAVED)).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="جملة", exact=True).click()
+    page.keyboard.press("F2")
+    page.get_by_role("button", name="تأكيد الفاتورة").click()
+    expect(page.get_by_role("dialog", name=SAVED)).to_be_visible()
+
+
 def test_an_unpaid_cart_survives_a_reload(page: Page, shop):
     """A long cart, and the page reloads: it was gone, and everything had to be scanned again."""
     _open_till(page, shop)

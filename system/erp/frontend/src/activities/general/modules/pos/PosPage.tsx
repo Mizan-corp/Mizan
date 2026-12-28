@@ -544,8 +544,8 @@ export default function PosPage() {
   }
 
   /** What the server would refuse, by the last sync: said now, as the sale can't be asked about. */
-  function refuseHere(catalogue: Awaited<ReturnType<typeof keptCatalogue>>) {
-    const short = refusal(catalogue, cart, saved.mine);
+  function refuseHere(catalogue: Awaited<ReturnType<typeof keptCatalogue>>, payload: ReturnType<typeof body>) {
+    const short = refusal(catalogue, cart, saved.mine, payload);
     if (short) throw new ApiError(400, tf("المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)", short));
     const owed = saved.waiting.filter((x) => x.payload.is_credit && x.payload.customer_id === customerId)
       .reduce((sum, x) => sum.plus(D(x.summary?.total)).minus(D(x.summary?.cash)), D(customer?.balance));
@@ -584,7 +584,7 @@ export default function PosPage() {
       const payload = body();
       const catalogue = await keptCatalogue(warehouseId);
       const online = isReachable();
-      if (!online) refuseHere(catalogue);
+      if (!online) refuseHere(catalogue, payload);
       beingPaid(payload.local_id);
       const done = await recordAtTill(toKeep(payload, catalogue), online, () => api.post<SaleResult>("/sales", payload, { timeoutMs: SALE_TIMEOUT_MS }))
         .catch((e) => {
