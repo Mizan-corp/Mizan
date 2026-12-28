@@ -17,6 +17,7 @@ from app.activities.general.modules.purchases.models.purchase import POStatus, P
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.purchases.models.supplier_price import SupplierPrice
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import Branches, must_change, must_read
 from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
@@ -60,6 +61,14 @@ SUPPLIER_NOT_FOUND = "المورد غير موجود"
 PRODUCT_NOT_FOUND = "الصنف غير موجود"
 SUPPLIER_PRICE_NOT_FOUND = "سعر المورد غير موجود"
 STATUSES = ("draft", "partial", "received", "cancelled")
+
+
+async def order_in_reach(db: AsyncSession, po_id: uuid.UUID, user: User, reach=must_read) -> None:
+    """The order, in a branch the user reads (`reach` must_change: one they work in)."""
+    row = (await db.execute(select(PurchaseOrder.warehouse_id).where(PurchaseOrder.id == po_id))).first()
+    if not row:
+        raise NotFoundError(ORDER_NOT_FOUND)
+    await reach(db, user, row.warehouse_id, missing=ORDER_NOT_FOUND)
 
 
 async def order_warehouse(db: AsyncSession, po_id: uuid.UUID) -> tuple[uuid.UUID, Decimal]:
@@ -119,14 +128,14 @@ def list_filters(status: str | None = None, supplier_id: uuid.UUID | None = None
 
 
 async def list_purchases(db: AsyncSession, page: int = 1, page_size: int = 50, status: str | None = None,
-                         supplier_id: uuid.UUID | None = None, search: str | None = None) -> Page:
+                         supplier_id: uuid.UUID | None = None, search: str | None = None, *, branches: Branches) -> Page:
     where, params = list_filters(status, supplier_id, search)
     base_sql = """
         FROM purchase_orders po
         LEFT JOIN suppliers s ON s.id = po.supplier_id
         LEFT JOIN warehouses w ON w.id = po.warehouse_id
         LEFT JOIN users u ON u.id = po.created_by
-        WHERE po.tenant_id = :tid AND """ + where
+        WHERE po.tenant_id = :tid AND """ + where + branches.sql("po.warehouse_id", params)
     total = (await db.execute(text("SELECT COUNT(*) " + base_sql), params)).scalar()
     rows = await db.execute(text("""
         SELECT po.*, s.name as supplier_name, w.name as warehouse_name,
@@ -244,12 +253,10 @@ async def create_purchase(
 
 async def _draft_for_change(db: AsyncSession, po_id: uuid.UUID, user: User, what: str) -> PurchaseOrder:
     """A draft order, locked, in a branch the user works in; anything else is refused."""
-    from app.dependencies import verify_warehouse_access
-
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
-    await verify_warehouse_access(db, user, po.warehouse_id)
+    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND)
     if _status(po) != "draft":
         raise BusinessError(f"لا {what} إلا أمر شراء في حالة المسودة — هذا الأمر "
                             + {"partial": "مستلم جزئياً", "received": "مستلم", "cancelled": "ملغي"}.get(_status(po), _status(po)))
@@ -332,13 +339,12 @@ async def delete_purchase(db: AsyncSession, po_id: uuid.UUID, user: User) -> Non
 async def close_purchase(db: AsyncSession, po_id: uuid.UUID, user: User, reason: str | None = None) -> dict:
     """A partly received order whose rest won't come: it becomes received with what arrived (nothing
     is posted; each receipt already posted its own part). Audited."""
-    from app.dependencies import verify_warehouse_access
     from app.platform.audit.service import log as audit_log
 
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
-    await verify_warehouse_access(db, user, po.warehouse_id)
+    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND)
     if _status(po) != "partial":
         raise BusinessError("يُغلق أمر الشراء المستلم جزئياً فقط — المسودة تُلغى، والمستلم بالكامل مغلق بالفعل")
     po.status = POStatus.received
@@ -613,15 +619,23 @@ async def record_supplier_transaction(db: AsyncSession, supplier_id: uuid.UUID, 
 
 
 async def supplier_statement(db: AsyncSession, supplier_id: uuid.UUID, page: int, page_size: int,
-                             newest_first: bool = False) -> dict[str, Any]:
+                             newest_first: bool = False, *, branches: Branches) -> dict[str, Any]:
     """One page of a supplier's account, oldest first by default: each movement with what we owe
-    after it (a debit raises it, a credit lowers it), summed over the whole account in one query."""
+    after it (a debit raises it, a credit lowers it), summed over the whole account in one query. The
+    account is the company's, so every line counts; one of an order outside `branches` says so
+    (`other_branch`) and doesn't name the order."""
     sup = (await db.execute(text("SELECT * FROM suppliers WHERE id = :id"), {"id": supplier_id})).mappings().first()
     if not sup:
         raise NotFoundError(SUPPLIER_NOT_FOUND)
     total = await db.scalar(text("SELECT COUNT(*) FROM supplier_transactions WHERE tenant_id = :tid AND supplier_id = :id"),
                             {"tid": bound_tenant_id(), "id": supplier_id}) or 0
     order = "DESC" if newest_first else "ASC"
+    params = {"tid": bound_tenant_id(), "id": supplier_id, "lim": page_size, "off": (page - 1) * page_size}
+    theirs = branches.sql("po.warehouse_id", params)
+    # A line from before `purchase_id` names its order by number only.
+    elsewhere = f"""EXISTS (SELECT 1 FROM purchase_orders po WHERE po.tenant_id = :tid
+                            AND (po.id = l.purchase_id OR (l.purchase_id IS NULL AND po.po_number = l.reference_doc))
+                            AND NOT (true{theirs}))""" if theirs else "false"
     rows = (await db.execute(text(f"""
         WITH lines AS (
             SELECT st.*, CASE WHEN st.type = 'debit' THEN st.amount ELSE -st.amount END AS signed
@@ -629,36 +643,40 @@ async def supplier_statement(db: AsyncSession, supplier_id: uuid.UUID, page: int
         )
         SELECT l.id, l.created_at, l.type, l.amount, l.signed, l.reference_doc, l.notes, l.method,
                l.safe_id, l.wallet_id, l.purchase_id, sf.name AS safe_name, pw.name AS wallet_name,
-               SUM(l.signed) OVER (ORDER BY l.created_at, l.id) AS balance
+               SUM(l.signed) OVER (ORDER BY l.created_at, l.id) AS balance, {elsewhere} AS other_branch
         FROM lines l
         LEFT JOIN safes sf ON sf.id = l.safe_id
         LEFT JOIN payment_wallets pw ON pw.id = l.wallet_id
         ORDER BY l.created_at {order}, l.id {order} LIMIT :lim OFFSET :off
-    """), {"tid": bound_tenant_id(), "id": supplier_id, "lim": page_size, "off": (page - 1) * page_size})).mappings().all()
+    """), params)).mappings().all()
+    unnamed = {"reference_doc": None, "notes": None, "purchase_id": None}
+    rows = [{**r, **(unnamed if r["other_branch"] else {})} for r in rows]
     items = [{"id": str(r["id"]), "date": r["created_at"].isoformat() if r["created_at"] else None,
               "created_at": r["created_at"], "type": r["type"], "amount": r["amount"],
               "debit": r["amount"] if r["type"] == "debit" else Decimal("0"),
               "credit": r["amount"] if r["type"] != "debit" else Decimal("0"),
               "balance": r["balance"], "reference_doc": r["reference_doc"], "notes": r["notes"],
               "method": r["method"], "safe_id": r["safe_id"], "wallet_id": r["wallet_id"],
-              "safe_name": r["safe_name"], "wallet_name": r["wallet_name"], "purchase_id": r["purchase_id"]}
+              "safe_name": r["safe_name"], "wallet_name": r["wallet_name"], "purchase_id": r["purchase_id"],
+              "other_branch": r["other_branch"]}
              for r in rows]
     return {"supplier": dict(sup), "items": items, "total": total, "page": page, "page_size": page_size,
             "pages": max(1, (total + page_size - 1) // page_size)}
 
 
-async def get_price_history(db: AsyncSession, product_id: uuid.UUID) -> list[dict[str, Any]]:
-    """The product's last 50 purchase costs, newest first."""
+async def get_price_history(db: AsyncSession, product_id: uuid.UUID, branches: Branches) -> list[dict[str, Any]]:
+    """The last 50 costs the product was bought at in these branches, newest first."""
     if not await db.scalar(select(Product.id).where(Product.id == product_id)):
         raise NotFoundError(PRODUCT_NOT_FOUND)
-    rows = await db.execute(text("""
+    params = {"tid": bound_tenant_id(), "pid": product_id}
+    rows = await db.execute(text(f"""
         SELECT pph.*, s.name as supplier_name, po.po_number
         FROM purchase_price_history pph
         LEFT JOIN suppliers s ON s.id = pph.supplier_id
         LEFT JOIN purchase_orders po ON po.id = pph.po_id
-        WHERE pph.tenant_id = :tid AND pph.product_id = :pid
+        WHERE pph.tenant_id = :tid AND pph.product_id = :pid{branches.sql("po.warehouse_id", params)}
         ORDER BY pph.created_at DESC LIMIT 50
-    """), {"tid": bound_tenant_id(), "pid": product_id})
+    """), params)
     return [dict(r._mapping) for r in rows.fetchall()]
 
 

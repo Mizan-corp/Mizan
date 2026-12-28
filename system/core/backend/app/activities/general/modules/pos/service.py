@@ -14,6 +14,8 @@ from app.framework.events import notify
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.platform.tenancy.context import bound_tenant_id
 
+SHIFT_NOT_FOUND = "الوردية غير موجودة"
+
 if TYPE_CHECKING:
     from app.platform.auth.models.user import User
 
@@ -107,7 +109,7 @@ async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: De
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية مغلقة بالفعل")
     if shift.cashier_id and shift.cashier_id != closed_by:
@@ -252,7 +254,7 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية مغلقة بالفعل")
 
@@ -303,7 +305,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     """
     shift = await db.get(Shift, shift_id)
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
 
     live = (DrawerTransaction.shift_id == shift_id, DrawerTransaction.cancelled_at.is_(None))
     tx_count = await db.execute(select(func.count()).where(*live))
@@ -461,7 +463,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية غير مفتوحة")
     # None = admin/privileged bypass; otherwise enforce ownership
@@ -584,7 +586,7 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("لا توجد وردية مفتوحة")
     if shift.cashier_id and shift.cashier_id != created_by:
@@ -669,8 +671,8 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     more than the cash the drawer should hold, from the user's own shift (or, for a supervisor, a
     shift of a branch they reach) into an active safe (POS-2)."""
     from app.activities.general.modules.finance.services import safes
-    from app.dependencies import verify_warehouse_access
     from app.platform.permissions.access import can
+    from app.platform.permissions.branches import must_change
 
     current_user = await _actor(db, current_user)
     mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user)
@@ -678,13 +680,13 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
+    await must_change(db, current_user, shift.warehouse_id, missing=SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية مغلقة بالفعل")
     privileged = bool(current_user.is_manager or can(current_user, "supervise"))
     if shift.cashier_id and shift.cashier_id != current_user.id and not privileged:
         raise ForbiddenError("الدرج مسجل باسم موظف آخر")
-    await verify_warehouse_access(db, current_user, shift.warehouse_id)
 
     safe = (await db.execute(sqlt("SELECT name, is_active FROM safes WHERE id = :id FOR UPDATE"),
                              {"id": data.safe_id})).first()

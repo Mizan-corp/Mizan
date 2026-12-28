@@ -35,10 +35,12 @@ from app.activities.general.modules.accounting.services import posting
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.core.exceptions import BusinessError, NotFoundError
 from app.framework.events import notify
+from app.platform.permissions.branches import Branches, readable
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 SOURCE = "manual"
+ENTRY_NOT_FOUND = "القيد غير موجود"
 EVENT = "post"
 MAX_LINES = 200
 PARTY_TABLES = {"customer": "customers", "supplier": "suppliers", "employee": "hr_employees"}
@@ -177,11 +179,44 @@ async def _check_refs(db: AsyncSession, tenant_id: uuid.UUID, lines: list[dict],
             raise BusinessError("الفرع غير موجود")
 
 
+def _theirs(branches: Branches, user, params: dict, lines: str = "acc_draft_lines", owner: str = "draft_id") -> str:
+    """An `AND` filter on drafts `d` (or entries and their lines): every branch it names, on the draft or on
+    a line, is read; one that names none is its author's."""
+    if branches.everything:
+        return ""
+    params.update(scope_wh=list(branches.warehouses), scope_me=user.id, scope_alone=branches.alone)
+    named = f"SELECT d.warehouse_id UNION ALL SELECT x.warehouse_id FROM {lines} x WHERE x.tenant_id = d.tenant_id AND x.{owner} = d.id"
+    return f""" AND NOT EXISTS (SELECT 1 FROM ({named}) n(id) WHERE n.id IS NOT NULL AND NOT n.id = ANY(:scope_wh))
+                AND (:scope_alone OR d.created_by = :scope_me OR EXISTS (SELECT 1 FROM ({named}) n(id) WHERE n.id IS NOT NULL))"""
+
+
+async def draft_in_reach(db: AsyncSession, draft_id: uuid.UUID, user) -> None:
+    """A draft of the branches the user reads; another one answers like one that doesn't exist."""
+    params = {"t": user.tenant_id, "id": draft_id}
+    theirs = _theirs(await readable(db, user), user, params)
+    if await db.scalar(text(f"SELECT 1 FROM acc_drafts d WHERE d.tenant_id = :t AND d.id = :id{theirs}"), params) is None:  # noqa: S608
+        raise NotFoundError(ENTRY_NOT_FOUND)
+
+
+async def entry_in_reach(db: AsyncSession, entry_id: uuid.UUID, user) -> None:
+    """The same for a posted entry."""
+    params = {"t": user.tenant_id, "id": entry_id}
+    theirs = _theirs(await readable(db, user), user, params, "acc_lines", "entry_id")
+    if await db.scalar(text(f"SELECT 1 FROM acc_entries d WHERE d.tenant_id = :t AND d.id = :id{theirs}"), params) is None:  # noqa: S608
+        raise NotFoundError(ENTRY_NOT_FOUND)
+
+
+async def branches_in_reach(db: AsyncSession, data, user) -> None:
+    """The branches a draft is about to name are ones the user reads."""
+    for branch in {data.warehouse_id, *(ln.warehouse_id for ln in data.lines)} - {None}:
+        await readable(db, user, branch)
+
+
 async def _draft(db: AsyncSession, tenant_id: uuid.UUID, draft_id: uuid.UUID, lock: bool = False) -> Draft:
     q = select(Draft).where(Draft.tenant_id == tenant_id, Draft.id == draft_id)
     draft = (await db.execute(q.with_for_update() if lock else q)).scalar_one_or_none()
     if draft is None:
-        raise NotFoundError("القيد غير موجود")
+        raise NotFoundError(ENTRY_NOT_FOUND)
     return draft
 
 
@@ -253,18 +288,19 @@ async def remove(db: AsyncSession, tenant_id: uuid.UUID, draft_id: uuid.UUID) ->
     await db.flush()
 
 
-async def list_drafts(db: AsyncSession, tenant_id: uuid.UUID, status: str = "draft", page: int = 1,
-                      page_size: int = 50) -> dict:
-    params = {"t": tenant_id, "st": status, "lim": page_size, "off": (page - 1) * page_size}
-    total = await db.scalar(text("SELECT COUNT(*) FROM acc_drafts WHERE tenant_id = :t AND status = :st"), params)
-    rows = (await db.execute(text("""
+async def list_drafts(db: AsyncSession, user, status: str = "draft", page: int = 1, page_size: int = 50) -> dict:
+    """The drafts of the branches the user reads, the last changed first."""
+    params = {"t": user.tenant_id, "st": status, "lim": page_size, "off": (page - 1) * page_size}
+    theirs = _theirs(await readable(db, user), user, params)
+    total = await db.scalar(text(f"SELECT COUNT(*) FROM acc_drafts d WHERE d.tenant_id = :t AND d.status = :st{theirs}"), params)  # noqa: S608
+    rows = (await db.execute(text(f"""
         SELECT d.id, d.date, d.memo, d.warehouse_id, d.status, d.entry_id, d.created_by, d.created_at, d.updated_at,
                u.full_name AS created_by_name, e.number AS entry_number,
                COALESCE((SELECT SUM(debit) FROM acc_draft_lines l WHERE l.draft_id = d.id), 0) AS debit,
                COALESCE((SELECT SUM(credit) FROM acc_draft_lines l WHERE l.draft_id = d.id), 0) AS credit,
                (SELECT COUNT(*) FROM acc_draft_lines l WHERE l.draft_id = d.id) AS line_count
         FROM acc_drafts d LEFT JOIN users u ON u.id = d.created_by LEFT JOIN acc_entries e ON e.id = d.entry_id
-        WHERE d.tenant_id = :t AND d.status = :st
+        WHERE d.tenant_id = :t AND d.status = :st{theirs}
         ORDER BY d.updated_at DESC, d.id LIMIT :lim OFFSET :off
     """), params)).mappings().all()
     items = [{**dict(r), "debit": _money(r["debit"]), "credit": _money(r["credit"]),
@@ -349,7 +385,7 @@ async def post_draft(db: AsyncSession, tenant_id: uuid.UUID, draft_id: uuid.UUID
 async def entry_or_404(db: AsyncSession, tenant_id: uuid.UUID, entry_id: uuid.UUID) -> Entry:
     entry = (await db.execute(select(Entry).where(Entry.tenant_id == tenant_id, Entry.id == entry_id))).scalar_one_or_none()
     if entry is None:
-        raise NotFoundError("القيد غير موجود")
+        raise NotFoundError(ENTRY_NOT_FOUND)
     return entry
 
 

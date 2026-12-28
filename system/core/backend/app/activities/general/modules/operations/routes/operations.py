@@ -25,6 +25,7 @@ from app.activities.general.modules.operations.schemas import (
 )
 from app.platform.archive.models import DocType
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import readable
 
 router = APIRouter(prefix="/operations", tags=["operations"])
 
@@ -117,8 +118,9 @@ async def list_operations(
     page: int = Query(1, ge=1, le=100000),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
-    _=Depends(require_perm("operations")),
+    user: User = Depends(require_perm("operations")),
 ):
-    """The operation documents (dispatch, past goods receipts, stock requests), newest first:
-    {items, total, page, pages}."""
-    return await service.list_documents(db, DocType(doc_type) if doc_type else None, page, page_size, status)
+    """The operation documents (dispatch, past goods receipts, stock requests) with an end in a branch
+    the user reads, newest first: {items, total, page, pages}."""
+    return await service.list_documents(db, DocType(doc_type) if doc_type else None, page, page_size, status,
+                                        branches=await readable(db, user))

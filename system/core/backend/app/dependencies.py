@@ -214,13 +214,14 @@ async def verify_warehouse_access(
     current_user: User,
     warehouse_id: uuid.UUID | None,
 ) -> uuid.UUID | None:
-    """Check if user has access to a warehouse. Returns warehouse_id if valid."""
+    """The branch, when the user works in it (platform/permissions/branches.py). None limits nothing: a
+    list with no branch named goes through `readable` there."""
     if warehouse_id is None:
         return None
     # Managers, and roles that supervise every branch, reach all warehouses.
-    from app.platform.permissions.access import can
+    from app.platform.permissions.branches import changes_every_branch
 
-    if current_user.is_manager or can(current_user, "supervise"):
+    if changes_every_branch(current_user):
         return warehouse_id
     result = await db.execute(
         select(user_warehouses.c.warehouse_id).where(
