@@ -11,15 +11,8 @@ addErpStrings({
   "منظومة النشاط التخصصية": "Made for your activity",
   "مخصصة": "Custom",
   "بدون فرع": "No branch",
-  "سوق الوحدات والأنشطة": "Modules and activities marketplace",
-  "الوحدات": "Modules",
-  "إعدادات المتجر والنظام": "Shop and system settings",
-  "الإعدادات": "Settings",
-  "المستخدمون والصلاحيات": "Users and permissions",
-  "المستخدمون": "Users",
   "فعّل خطتك": "Activate your plan",
   "النسخة التجريبية حتى {date} — بياناتك محفوظة": "Trial until {date}. Your data is kept.",
-  "ميزان {version} — نظام إدارة التجار": "Mizan {version}, business management for merchants",
   "تخصيص المظهر والتخطيط": "Appearance and layout",
   "لوحة التحكم": "Dashboard",
   // The activity badge: the first word of the workspace's sector (lib/plans SECTOR_BADGES).
@@ -97,10 +90,9 @@ addErpStrings({
   "للإغلاق": "to close",
   "ميزان · لوحة القيادة السريعة": "Mizan · quick commands",
   // App launcher
-  "تطبيقات ميزان (Mizan Apps Launcher)": "Mizan apps",
   "{n} تطبيق مفعل في المنشأة": "{n} apps on in this workspace",
-  "تطبيقات ميزان (Mizan Apps)": "Mizan apps",
+  "تطبيقات ميزان": "Mizan apps",
   "ابحث عن تطبيق أو قسم…": "Search for an app or a section…",
-  "سوق التطبيقات والوحدات (App Store)": "Apps and modules marketplace",
+  "سوق التطبيقات والوحدات": "Apps and modules marketplace",
   "في انتظارك: {n}": "{n} waiting for you",
 });

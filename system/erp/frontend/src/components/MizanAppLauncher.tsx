@@ -25,7 +25,6 @@ import {
   PopoverTrigger,
 } from "@/components/kit/popover";
 import { Button } from "@/components/kit/button";
-import { Badge } from "@/components/kit/badge";
 import { useModulesStore } from "@app/stores/modules";
 import { useTenantNav } from "@app/lib/tenant";
 import { sound } from "@/lib/sound";
@@ -45,7 +44,7 @@ interface AppTile {
 export const ALL_SYSTEM_APPS: AppTile[] = [
   {
     id: "pos",
-    label: "نقطة البيع (POS)",
+    label: "نقطة البيع",
     labelEn: "Point of Sale",
     to: "/pos",
     icon: ShoppingCart,
@@ -179,8 +178,8 @@ export function MizanAppLauncher() {
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-lg border border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground transition"
-            title={t("تطبيقات ميزان (Mizan Apps Launcher)")}
-            aria-label={t("تطبيقات ميزان (Mizan Apps Launcher)")}
+            title={t("تطبيقات ميزان")}
+            aria-label={t("تطبيقات ميزان")}
           />
         }
       >
@@ -200,16 +199,13 @@ export function MizanAppLauncher() {
             </div>
             <div>
               <h3 className="text-xs font-bold text-foreground">
-                {t("تطبيقات ميزان (Mizan Apps)")}
+                {t("تطبيقات ميزان")}
               </h3>
               <p className="text-[10px] text-muted-foreground">
                 {tf("{n} تطبيق مفعل في المنشأة", { n: installedApps.length })}
               </p>
             </div>
           </div>
-          <Badge variant="outline" className="text-[10px] font-mono">
-            Mizan Modular
-          </Badge>
         </div>
 
         {/* Quick Search inside Launcher */}
@@ -239,7 +235,7 @@ export function MizanAppLauncher() {
                   sound.click();
                   setOpen(false);
                 }}
-                className="group flex flex-col items-center justify-center gap-2 p-2.5 rounded-xl border border-transparent hover:border-white/10 hover:bg-white/5 transition text-center"
+                className="group flex flex-col items-center justify-start gap-2 p-2.5 rounded-xl border border-transparent hover:border-white/10 hover:bg-white/5 transition text-center"
               >
                 <div
                   className={`flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ${app.color} text-white shadow-md group-hover:scale-105 transition-transform`}
@@ -247,21 +243,16 @@ export function MizanAppLauncher() {
                   <Icon className="size-5" />
                 </div>
                 <div className="w-full">
-                  <div className="text-[11px] font-bold text-foreground truncate">
-                    {en ? app.labelEn : app.label.split(" ")[0]}
+                  <div className="line-clamp-2 text-[11px] font-bold leading-snug text-foreground">
+                    {en ? app.labelEn : app.label}
                   </div>
-                  {!en && (
-                    <div className="text-[9px] text-muted-foreground truncate">
-                      {app.labelEn}
-                    </div>
-                  )}
                 </div>
               </Link>
             );
           })}
         </div>
 
-        {/* Launcher Footer -> App Store */}
+        {/* Launcher Footer: the modules marketplace */}
         <div className="border-t border-white/10 bg-white/[0.02] p-2.5">
           <Link
             to={tenantTo("/modules")}
@@ -273,7 +264,7 @@ export function MizanAppLauncher() {
           >
             <div className="flex items-center gap-2">
               <Blocks className="size-4" />
-              <span>{t("سوق التطبيقات والوحدات (App Store)")}</span>
+              <span>{t("سوق التطبيقات والوحدات")}</span>
             </div>
             <ExternalLink className="size-3.5 opacity-70" />
           </Link>
