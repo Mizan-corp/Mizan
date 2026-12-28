@@ -34,7 +34,7 @@ import {
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, ApiError, apiUrl, isUnreachable } from "@/lib/api";
 import { printDocument, printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
-import { D, dateTime, money } from "@/lib/format";
+import { D, dateTime, money, qty as fq } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
@@ -43,11 +43,13 @@ import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, u
 import { useErpText } from "@app/lib/erpStrings";
 import { enqueueSale, newLocalId, type SalePayload } from "@app/lib/offline";
 import { LOCAL_SHIFT, refreshQueue, savePendingShift, sendWaiting, shiftHere, useSaleQueue } from "@app/lib/saleSync";
+import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { NoBranch } from "./components/NoBranch";
+import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel, prescriptionNeeds } from "@activities/pharmacy/variants/pos";
@@ -57,7 +59,7 @@ import { useAuth } from "@/stores/auth";
 import { usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
 import "./posStrings";
-import { canOverridePrice, linePrice, listedPrice, paymentGate, priceChanged } from "./lib";
+import { canOverridePrice, linePrice, listedPrice, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty } from "./lib";
 
 interface Warehouse { id: string; name: string }
 interface Product {
@@ -74,7 +76,8 @@ interface Customer { id: string; name: string; balance: string; credit_limit: st
 interface Wallet { id: string; name: string; type: string }
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
-interface CartItem { product: Product; qty: number; discount: string; price?: string }
+/** `qty`: exact, as text (up to three decimals). */
+interface CartItem { product: Product; qty: string; discount: string; price?: string }
 interface SplitPart { method: string; amount: string; wallet_id: string }
 interface SaleResult { id: string; invoice_number: string; status?: string; extra?: Record<string, unknown> }
 interface HeldBill { id: string; cart: CartItem[]; mode: "retail" | "wholesale"; at: string }
@@ -110,7 +113,7 @@ function buildSaleBody(args: {
     customer_id: args.customerId || null,
     items: args.cart.map((i) => ({
       product_id: i.product.id,
-      qty: String(i.qty),
+      qty: i.qty,
       unit_price: linePrice(i, args.mode, args.overridePrice).toString(),
       discount: D(i.discount).toString(),
     })),
@@ -144,7 +147,10 @@ export default function PosPage() {
   // The cart line that + / - / Delete act on: the last one scanned unless the cashier picks another (#60).
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [held, setHeld] = useState<HeldBill[]>(() => {
-    try { return JSON.parse(localStorage.getItem(HELD_KEY) ?? localStorage.getItem(LEGACY_HELD_KEY) ?? "[]"); } catch { return []; }
+    try {
+      const bills = JSON.parse(localStorage.getItem(HELD_KEY) ?? localStorage.getItem(LEGACY_HELD_KEY) ?? "[]") as HeldBill[];
+      return bills.map((b) => ({ ...b, cart: b.cart.map((i) => ({ ...i, qty: String(i.qty) })) })); // held as numbers before
+    } catch { return []; }
   });
   const [resumeOpen, setResumeOpen] = useState(false);
   const [openShiftFor, setOpenShiftFor] = useState<Warehouse | null>(null);
@@ -155,6 +161,7 @@ export default function PosPage() {
   const { t, tf } = useErpText();
   const can = useAuth((s) => s.can);
   const reachable = useConnection((s) => s.reachable);
+  const keys = useHasKeys();
   const saved = useSaleQueue();
   const [savedSale, setSavedSale] = useState<{ total: string; change: string } | null>(null);
   const settings = usePosSettings();
@@ -234,29 +241,37 @@ export default function PosPage() {
   const gate = paymentGate(shift.isSuccess ? !!shift.data : undefined, settings.requireActiveShift);
   const canOpenShift = can("shifts");
 
-  /** Adds a product; `qty` is 1, or a weight from a scale label (retail, up to 3 decimals).
-   * `available`: the branch's stock, when known; going over it plays a warning (#61). */
-  function addToCart(p: Product, qty = 1, available?: number | null) {
-    const inCart = cart.find((x) => x.product.id === p.id)?.qty ?? 0;
-    const stock = available ?? (p.current_qty != null ? Number(p.current_qty) : null);
-    if (stock != null && Number.isFinite(stock) && inCart + qty > stock) {
-      toast("warning", stock > 0 ? `المتاح من «${p.name}» ${stock} ${p.unit} فقط في هذا الفرع` : `«${p.name}» غير متوفر في مخزون هذا الفرع`);
-    } else {
-      sound.scan();
-    }
+  /** Going over the branch's stock, when it is known, plays a warning (#61). */
+  function checkStock(p: Product, qty: Decimal, available?: string | number | null) {
+    const stock = available ?? p.current_qty;
+    if (stock == null || qty.lte(stock)) return true;
+    toast("warning", D(stock).gt(0) ? `المتاح من «${p.name}» ${fq(stock)} ${p.unit} فقط في هذا الفرع` : `«${p.name}» غير متوفر في مخزون هذا الفرع`);
+    return false;
+  }
+
+  function setQty(p: Product, qty: string) {
+    if (checkStock(p, D(qty))) sound.click();
+    setCart((c) => c.map((x) => (x.product.id === p.id ? { ...x, qty } : x)));
+  }
+
+  /** Adds a product; `qty` is 1, a quantity typed before the code, or a weight from a scale label. */
+  function addToCart(p: Product, qty = "1", available?: string | null) {
+    const inCart = cart.find((x) => x.product.id === p.id)?.qty ?? "0";
+    if (checkStock(p, D(inCart).plus(qty), available)) sound.scan();
     setSelectedId(p.id);
     setCart((c) => {
       const i = c.findIndex((x) => x.product.id === p.id);
       if (i >= 0) {
         const next = [...c];
-        next[i] = { ...next[i], qty: Math.round((next[i].qty + qty) * 1000) / 1000 };
+        next[i] = { ...next[i], qty: D(next[i].qty).plus(qty).toString() };
         return next;
       }
       return [...c, { product: p, qty, discount: "0" }];
     });
   }
 
-  async function scanBarcode(code: string) {
+  async function scanBarcode(typed: string) {
+    const { times, code } = splitScan(typed);
     if (!code) return;
     try {
       // A barcode, or (retail) a weighing-scale label with the weight in it.
@@ -267,7 +282,15 @@ export default function PosPage() {
           return hit && { ...hit, available: availableQty(hit.product, warehouseId, saved.mine)?.toString() ?? null };
         });
       if (r?.product) {
-        addToCart(r.product, Number(r.qty) || 1, r.available != null ? Number(r.available) : null);
+        const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
+        if ("qty" in read) {
+          addToCart(r.product, read.qty, r.available);
+        } else {
+          sound.error();
+          toast("warning", read.issue === "whole"
+            ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
+            : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
+        }
       } else {
         sound.error();
       }
@@ -285,8 +308,13 @@ export default function PosPage() {
 
   // Global continuous hardware barcode gun scanner listener
   useBarcodeScanner({
+    // «2.5*» typed in the box, then a scan: the reader's digits follow it there.
     onScan: (code) => {
-      scanBarcode(code);
+      // Scanned with a quantity being typed: the reader's digits are in that field too. Undo it.
+      const field = document.activeElement as HTMLElement | null;
+      if (field?.dataset.quantityInput) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const box = barcodeRef.current?.value.trim() ?? "";
+      scanBarcode(box.includes("*") && box.endsWith(code) ? box : code);
     },
     playSound: true,
     enabled: !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen,
@@ -295,6 +323,7 @@ export default function PosPage() {
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
 
+  const inFractions = (p: Product) => soldInFractions(p, settings.fractionalUnits);
   const unitPrice = (i: CartItem) => linePrice(i, mode, override);
   // VAT as the server will store it (ADR-014 D6): with prices including VAT (the default) the total
   // is unchanged and shows the tax it contains; with prices excluding VAT the tax is added on top.
@@ -346,6 +375,11 @@ export default function PosPage() {
     setPayOpen(true);
   }
 
+  function editQty(productId: string) {
+    setSelectedId(productId);
+    document.getElementById(quantityFieldId(productId))?.focus();
+  }
+
   // Keyboard navigation & hardware hotkeys
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -359,11 +393,12 @@ export default function PosPage() {
       const picked = cart.findIndex((x) => x.product.id === selectedId);
       const sel = picked >= 0 ? picked : cart.length - 1;
 
-      if (cartKeys && sel >= 0 && (e.key === "+" || e.key === "-" || e.key === "Delete" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      if (cartKeys && sel >= 0 && (e.key === "+" || e.key === "-" || e.key === "*" || e.key === "Delete" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         sound.click();
-        if (e.key === "+") setCart((c) => c.map((x, j) => (j === sel ? { ...x, qty: x.qty + 1 } : x)));
-        else if (e.key === "-") setCart((c) => c.map((x, j) => (j === sel ? { ...x, qty: Math.max(1, x.qty - 1) } : x)));
+        if (e.key === "+") setQty(cart[sel].product, stepQty(cart[sel].qty, 1));
+        else if (e.key === "-") setQty(cart[sel].product, stepQty(cart[sel].qty, -1));
+        else if (e.key === "*") editQty(cart[sel].product.id);
         else if (e.key === "Delete") {
           setCart((c) => c.filter((_, j) => j !== sel));
           setSelectedId(cart[sel + 1]?.product.id ?? cart[sel - 1]?.product.id ?? null);
@@ -403,6 +438,9 @@ export default function PosPage() {
           sound.click();
           setResumeOpen(true);
         }
+      } else if (e.key === "F6") {
+        e.preventDefault();
+        if (sel >= 0 && !dialogOpen) editQty(cart[sel].product.id);
       } else if (e.key === "F7") {
         e.preventDefault();
         if (lastSale) {
@@ -489,7 +527,7 @@ export default function PosPage() {
         user_name: user?.full_name,
         summary: {
           total: total.toFixed(2), cash: cash.toFixed(2), customer: customer?.name ?? null,
-          lines: cart.map((i) => ({ name: i.product.name, qty: String(i.qty), unit: i.product.unit })),
+          lines: cart.map((i) => ({ name: i.product.name, qty: i.qty, unit: i.product.unit })),
         },
       });
     } catch {
@@ -639,6 +677,7 @@ export default function PosPage() {
             <span className="size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
             نقطة البيع
           </span>
+          {keys && (<>
           <span className="text-border">|</span>
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => barcodeRef.current?.focus()}>
             <Kbd>F1</Kbd> بحث
@@ -653,8 +692,8 @@ export default function PosPage() {
             <Kbd>F4</Kbd> {cart.length ? "تعليق" : "استئناف"}
             {held.length > 0 && <span className="num size-4 rounded-full bg-warning/20 text-warning-ink text-[10px] font-black grid place-items-center">{held.length}</span>}
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground" title="على السطر المحدد في السلة؛ ↑ ↓ لتغييره، Delete لحذفه">
-            <Kbd>+</Kbd><Kbd>-</Kbd> الكمية
+          <span className="inline-flex items-center gap-1 text-muted-foreground" title="على السطر المحدد في السلة؛ * لكتابة الكمية، ↑ ↓ لتغيير السطر، Delete لحذفه">
+            <Kbd>+</Kbd><Kbd>-</Kbd><Kbd>*</Kbd> الكمية
           </span>
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => lastSale && printReceipt(lastSale.id)}>
             <Kbd>F7</Kbd> آخر إيصال
@@ -683,6 +722,16 @@ export default function PosPage() {
             <span className="size-1.5 rounded-full bg-emerald-500 animate-ping" />
             القارئ نشط
           </span>
+          </>)}
+          {/* On touch and narrow screens: no keys, and only what nothing else on the screen does. */}
+          {!keys && [
+            { on: held.length > 0, label: `${t("استئناف")} (${held.length})`, act: () => { sound.click(); setResumeOpen(true); } },
+            { on: !!lastSale, label: t("آخر إيصال"), act: () => lastSale && printReceipt(lastSale.id) },
+            { on: cart.length > 0, label: t("تفريغ"), act: () => { sound.click(); setConfirmClear(true); } },
+            { on: true, label: t("الطابعة والورق"), act: () => { sound.click(); setHardwareModalOpen(true); } },
+          ].filter((x) => x.on).map((x) => (
+            <button key={x.label} type="button" onClick={x.act} className="min-h-11 rounded-md px-2 text-muted-foreground hover:text-foreground">{x.label}</button>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -728,7 +777,7 @@ export default function PosPage() {
                   <InputGroupInput
                     ref={barcodeRef}
                     autoFocus
-                    placeholder={pharmacy ? "امسح الباركود أو ابحث بالاسم التجاري / العلمي... [F1]" : "امسح الباركود أو ابحث بالاسم / الكود... [F1]"}
+                    placeholder={`${pharmacy ? "امسح الباركود أو ابحث بالاسم التجاري / العلمي..." : "امسح الباركود أو ابحث بالاسم / الكود..."}${keys ? " [F1]" : ""}`}
                     aria-label="بحث أو باركود"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -796,8 +845,8 @@ export default function PosPage() {
                       className="tactile-btn group relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-card text-start transition-all hover:border-primary/60 hover:shadow-md"
                     >
                       {inCart && (
-                        <div className="num absolute top-2 end-2 z-10 flex size-6 items-center justify-center rounded-full bg-primary text-xs font-black text-primary-foreground shadow">
-                          {inCart.qty}
+                        <div className="num absolute top-2 end-2 z-10 flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-primary text-xs font-black text-primary-foreground shadow">
+                          {fq(inCart.qty)}
                         </div>
                       )}
                       <div className="relative aspect-[4/3] w-full bg-secondary/40 overflow-hidden">
@@ -909,7 +958,7 @@ export default function PosPage() {
                     <ScanBarcode className="size-6 text-muted-foreground/40" />
                   </div>
                   <p className="text-xs font-bold text-foreground">المسودة جاهزة للبدء</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">امسح الباركود أو اضغط <Kbd>F1</Kbd> للبحث</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{keys ? <>امسح الباركود أو اضغط <Kbd>F1</Kbd> للبحث</> : "امسح الباركود أو ابحث بالاسم"}</p>
                 </div>
               ) : (
                 <ul className="divide-y divide-border/40">
@@ -968,7 +1017,8 @@ export default function PosPage() {
                               </span>
                             )}
                             <span>×</span>
-                            <span className="num font-bold text-foreground">{i.qty}</span>
+                            <span className="num font-bold text-foreground">{fq(i.qty)}</span>
+                            <span className="font-sans">{i.product.unit}</span>
                             {D(i.discount || "0").gt(0) && (
                               <span className="num text-[10px] text-emerald-600 bg-emerald-500/10 px-1 rounded">
                                 -{money(i.discount)}
@@ -982,22 +1032,19 @@ export default function PosPage() {
                           <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5">
                             <button
                               type="button"
-                              onClick={() => {
-                                sound.click();
-                                setCart((c) => c.map((x, j) => (j === idx ? { ...x, qty: Math.max(1, x.qty - 1) } : x)));
-                              }}
+                              onClick={() => setQty(i.product, stepQty(i.qty, -1))}
                               className="tactile-btn size-7.5 pointer-coarse:size-11 rounded-md flex items-center justify-center hover:bg-card text-muted-foreground hover:text-foreground active:scale-95 transition-all"
                               aria-label="تقليل الكمية"
                             >
                               <Minus size={13} />
                             </button>
-                            <span className="num font-mono w-7 text-center font-bold text-xs">{i.qty}</span>
+                            <QuantityField
+                              id={i.product.id} name={i.product.name} unit={i.product.unit} value={i.qty} fractions={inFractions(i.product)}
+                              onSet={(qty) => setQty(i.product, qty)} onDone={() => barcodeRef.current?.focus()}
+                            />
                             <button
                               type="button"
-                              onClick={() => {
-                                sound.click();
-                                setCart((c) => c.map((x, j) => (j === idx ? { ...x, qty: x.qty + 1 } : x)));
-                              }}
+                              onClick={() => setQty(i.product, stepQty(i.qty, 1))}
                               className="tactile-btn size-7.5 pointer-coarse:size-11 rounded-md flex items-center justify-center hover:bg-card text-muted-foreground hover:text-foreground active:scale-95 transition-all"
                               aria-label="زيادة الكمية"
                             >
@@ -1038,8 +1085,8 @@ export default function PosPage() {
                 <div className="flex justify-between text-muted-foreground">
                   <span>
                     المجموع الجزئي (
-                    {cart.every((i) => Number.isInteger(i.qty))
-                      ? `${cart.reduce((s, i) => s + i.qty, 0)} قطعة`
+                    {cart.every((i) => !inFractions(i.product))
+                      ? `${cart.reduce((s, i) => s.plus(i.qty), D(0))} قطعة`
                       : `${cart.length} ${cart.length === 1 ? "صنف" : "أصناف"}`}
                     )
                   </span>
@@ -1154,7 +1201,6 @@ export default function PosPage() {
             onClick={() => openPaymentModal(false)}
           >
             <span>إتمام الدفع</span>
-            <Kbd className="ms-1.5 hidden sm:inline-flex">F2</Kbd>
           </Button>
         </div>
       </div>
@@ -1171,7 +1217,7 @@ export default function PosPage() {
               </p>
             </div>
             <div className="text-end font-mono text-xs text-muted-foreground">
-              <span>{cart.reduce((s, i) => s + i.qty, 0)} أصناف</span>
+              <span>{cart.length} {cart.length === 1 ? "صنف" : "أصناف"}</span>
             </div>
           </div>
 
@@ -1435,7 +1481,7 @@ export default function PosPage() {
               disabled={payBlocked}
               onClick={() => pay()}
             >
-              {checkout.isPending ? <Spinner /> : <span>{settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة [F2]" : "تأكيد الفاتورة [F2]"}</span>}
+              {checkout.isPending ? <Spinner /> : <span>{settings.autoPrintReceipt ? "تأكيد وطباعة الفاتورة" : "تأكيد الفاتورة"}{keys ? " [F2]" : ""}</span>}
             </Button>
             <Button
               variant="outline"
@@ -1463,7 +1509,7 @@ export default function PosPage() {
         }}
         title="تفريغ الفاتورة"
         message="هل أنت متأكد من تفريغ كافة أصناف الفاتورة الحالية؟ لا يمكن التراجع عن هذا الإجراء."
-        confirmLabel="تفريغ السلة [F9]"
+        confirmLabel={`تفريغ السلة${keys ? " [F9]" : ""}`}
       />
 
       {/* Resume Held Bills Modal */}
