@@ -107,6 +107,7 @@ addErpStrings({
   // The trial or the plan ended
   "البيع متوقف": "Selling has stopped",
   "يفتح لوحده هنا بعد التجديد.": "It opens here by itself after the renewal.",
+  "اقفل الوردية": "Close the shift",
   "على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.":
     "Invoices on this device aren’t sent yet ({n}). They are kept, and those sold before the end are sent by themselves.",
   "على هذا الجهاز فواتير تُرسل بعد تجديد الاشتراك ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
