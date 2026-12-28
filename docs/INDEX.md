@@ -36,7 +36,7 @@ The canon. Code, reviews and designs are measured against these.
 ## Module platform
 
 - [MODULE_STANDARD.md](MODULE_STANDARD.md) — the module standard (the contract every module follows)
-- [decisions/ADR-022-system-structure.md](decisions/ADR-022-system-structure.md) — proposed: endpoint paths, module boundaries, dependencies, response models and how old paths are kept
+- [decisions/ADR-022-system-structure.md](decisions/ADR-022-system-structure.md) — endpoint paths, module boundaries, dependencies, response models, how old paths are kept, and how a module carries everything of its own (contribution points, its own migrations)
 - [MODULE_CATALOG.md](MODULE_CATALOG.md) — the module catalog
 - [modular-core-exploration.md](modular-core-exploration.md) — modular core: map and proposal
 - [module-settings-refactor.md](module-settings-refactor.md) — module-based ERP settings

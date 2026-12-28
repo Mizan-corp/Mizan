@@ -3,7 +3,10 @@
 ## Status
 Accepted 2026-12-28. It writes down the owner's structure decisions of 27 Dec 2026 ("Round 5" in the
 design repository's `DECISIONS.md`). The four questions it left open are answered at the end. Built so far:
-repairs, step 1 (D4, #574). In review: platform staff (D5b, #577) and the CI guard (D8, #582).
+repairs, step 1 (D4, #574), and platform staff (D5b, #577). In review: the CI guard (D8, #582) and a completed
+order as a sale (M2-20, #601).
+
+Extended the same day by the owner's decision that a module carries everything of its own: D9 to D13.
 
 It changes two rules: the `/modules/<module_id>` prefix in [MODULE_STANDARD.md](../MODULE_STANDARD.md) and
 [API_STANDARDS.md](../API_STANDARDS.md) §5. Folders (ADR-010), activation (ADR-006) and `/ext/v1`
@@ -165,21 +168,11 @@ What stops an order counting twice (all in M2-20, each with a test):
 
 ### D5. Dependencies point one way
 1. **Platform code never imports an activity's module** (`app/platform`, `app/framework`, `app/onprem`).
-   The module registers with the platform through a known file in its folder, which the loader collects:
-
-   | File in the module | State | Replaces the import in |
-   |---|---|---|
-   | `router.py`, `listeners.py`, `variants/*/hooks.py` | works today | |
-   | `seed.py` | exists | `framework/demo.py` |
-   | `storefront/provider.py`, `site/sections/` | providers exist, but are listed by hand | `platform/site` (18 files) |
-   | `jobs.py`: scheduled jobs | new | `automation_worker/runner.py` |
-   | `usage.py`: counts for plan limits and alerts | new | `billing/services/plan_gating.py`, `notifications/router.py` |
-   | `ext_records.py`: how `/ext/v1` reads and creates its records | new | `community/ext_api.py` |
-   | event `workspace.created` | new | `tenancy/service.py`, `onprem/setup.py` |
+   The module registers with the platform through known files in its folder, which the loader collects (D10).
 
    Three more simply move: the shift and stock print routes to `pos` and `inventory`, and the
-   user–warehouse table to `inventory`. `app/models/registry.py` stays the one place that imports every
-   model, and will be built from the loader. The public website's API is an app, not platform: it may call modules.
+   user–warehouse table to `inventory`. The public website's API still calls modules by
+   name; that ends with `site/public.py` (D10).
 2. **A module imports only what its `dependencies` name.** An activity's variant may also import what its `uses` names.
 3. **No cycles.** Declaring today's 23 missing pairs as they are would create some: `contacts` with `sales`
    and `finance`, and `finance` with `purchases` and `accounting`. The order is:
@@ -245,7 +238,7 @@ The first move PR adds the frozen paths to the CI guard, and a test that pins th
 | Step | What | Carried by |
 |---|---|---|
 | 1 | The CI guard (D8) | Next PR, no production code |
-| 2 | The loader's module check (D3), which closes `hr`'s gap; the alias helper; the frozen list | Its own small PR |
+| 2 | The loader's module check (D3), which closes `hr`'s gap; the alias helper; the frozen list | Its own small PR, once the till's receipt settings have left `pos_hardware` (D13) |
 | 3 | Response models for sales, inventory and finance (no path changes) | One PR each |
 | 4 | Inventory | M2-02 |
 | 5 | Sales, with orders and the invoice link | M2-20 first, then M2-08 to M2-11 and M2-13 |
@@ -266,6 +259,146 @@ A test in the required "Unit tests" check fails on:
 
 Today's violations are in a checked-in baseline that **only shrinks**: a new one fails, and so does a fixed
 one left in the list. It can't see one module reading another's tables in raw SQL; reviews still check that.
+
+### D9. A module carries everything of its own
+The owner's decision of 28 Dec 2026: **making or changing a module never needs an edit in the core.** The core offers
+contribution points (D10); a module fills them from files in its own folder, and the core finds them by the folder,
+never by a name. "The core" is everything outside `activities/` and `integrations/`: platform, framework, the ERP's
+frame, the site builder, and the website, owner and admin apps.
+
+```
+app/activities/<activity>/modules/<id>/
+  manifest.json      names, dependencies, permissions with the roles that get them, screens, widgets, records
+  models.py  schemas.py  router.py  service.py        (or models/ schemas/ routes/ services/)
+  migrations/        20261228_01_cards.sql, or .py (D11)
+  seed.py            sample data            jobs.py       scheduled jobs
+  listeners.py       other modules' events  notices.py    notifications and what waits for an answer
+  usage.py           counts for plan limits ext_records.py  its records in /ext/v1
+  settings.json      settings pages and sections; settings.py only when values live elsewhere
+  print/             documents: routes and templates
+  site/              sections/<type>/, data.py (what blocks may read), tracking.py, public.py (public routes)
+  variants/standard/ stages, extra fields and defaults an activity can change
+  tests/
+  ui/                index.ts, api.ts, screens/, components/, settings/, tests beside the code
+    i18n/en.json     "<Arabic text>": "<English text>": Arabic is the key, so there is no ar.json
+```
+Only `manifest.json` is required. Platform parts (`platform/<part>/`) use the same files. `templates/`, `storefront/provider.py`
+and a root `tracking.py` are today's names for `print/`, `site/data.py` and `site/tracking.py`; both are read until the module moves.
+
+**One folder or two trees.** Today the screens are in a second tree, `system/erp/frontend/src/activities/<activity>/modules/<id>/`.
+
+| Part | What one folder needs |
+|---|---|
+| vitest | Works, tried on the scratch module: one more path in `framework/registry.ts` and one in `vitest.config.ts` |
+| Vite and tsc | The same path in `registry.ts`, and one in `tsconfig.json`. The full type check and build are being tried; the move waits for that result |
+| The code itself | 100 imports that climb out with `../../` become `@app/…` |
+| Python packaging, API image, on-site server | They copy every file of `app/`, so `ui/` must be left out of three places: `pyproject.toml`, `.dockerignore` for the API images, `mizan-server.spec`. Otherwise customers get our screens' source |
+| Web image | Copies the modules' folders too. A change to a module's Python then also rebuilds the web image |
+| SDK and community modules | Nothing. A community module is declarations in a signed package (ADR-007), with no Python or React of ours |
+
+**Decided: one folder, in one mechanical PR, later.** The move is about 380 files and every open branch that adds a screen
+would conflict, so the coordinator picks a quiet moment. That PR brings a test that no image or installer holds a file from a `ui/` folder. Until then the two trees are one module: `ui/` above is the second tree,
+`manage.py module new` makes both, and `test_module_registry.py` fails when one side is missing.
+
+### D10. Contribution points
+What the core offers, and the central list each one ends. **Works** means the scratch module of D12 already does it from its own folder.
+
+| Point | File in the module | Today | The central list that goes |
+|---|---|---|---|
+| Found, routes | `manifest.json`, `router.py` | Works | |
+| Menu | manifest `screens` | Works | Names left in `MizanAppLauncher.tsx`, `lib/tenant.tsx`, `stores/modules.ts` |
+| App pages | `ui/index.ts` `routes` | Works | Pages still written in `App.tsx`. `routeTable.baseline.json` fails for any new page today; it keeps only `App.tsx`'s own |
+| Dashboard widgets | manifest `widgets`, `ui/index.ts` | Works | |
+| Stage lists | `variants/*/variant.json` | Works | |
+| Site sections | `site/sections/<type>/` | Works | |
+| Printed documents | A route in the module with a print token; templates in `print/` | Works | Sale, purchase, stock, shift and dispatch pages in `printing/routes/` move to their modules |
+| Customer tracking | `site/tracking.py` | Works | |
+| Events, variants | `listeners.py`, `variants/*/hooks.py` | Works | |
+| **Models** | `models.py` or `models/` | Core | The list in `models/registry.py` |
+| **Migrations** | `migrations/` (D11) | Core | `db/migrations.py`, frozen as history |
+| **Settings** | `settings.json`, `settings.py`, `ui/settings/*.tsx` | Core | `SettingsPage.tsx`, `WorkspaceSettings.tsx`, `settingsStrings.ts`; `settings_schema` only shrinks |
+| **Translations** | `ui/i18n/en.json` | Core | `stageStrings.ts`, `settingsStrings.ts`, `erpStrings.ts`; the catalogue leaves the Studio (`uiStrings.ts`) for `framework/` |
+| Roles' first grants | manifest `permissions[].roles` | Core | `ROLE_DEFAULT_PERMISSIONS` in `permissions/roles.py` |
+| Permissions that need a branch | manifest `permissions[].needs_branch` | Core | `BRANCH_PERMISSIONS`, written twice: `branches.py` and `UserBranches.tsx` |
+| Records: name, extra fields, stage history, number series | manifest `records` | Core | `RECORDS`, `RECORD_LABELS` in `fields.py`; `RECORD_LABELS`, `HISTORY_FROM` in `stages.py`; `archive/numbering.py` |
+| Jobs | `jobs.py`: name, when, handler | Core | `JOB_REGISTRY` in `automation_worker/runner.py`; the job names in `mizan-cron.sh` and `jobs.yml`, which ask for "what is due" instead |
+| Notifications, "waiting for you" | `notices.py`: type, who by permission, link, count | Core | The checks in `notifications/router.py`, `site/arrivals.py`, `simple/today.py`, `todayModel.ts`, `lib/waiting.ts` |
+| Search and commands | `ui/index.ts` `search`, `actions` | Core | `components/shell-parts.tsx` |
+| Site data | `site/data.py` | Core | `site/data_reads.py`, `storefront/registry.py`, `simple/sections.py`, `simple/publish.py`, `simple/kit.py` |
+| Public pages | `site/public.py` | Core | `website_api/routers/public_cart.py`, `public_requests.py`, `public_pages.py` |
+| Plan limits | `usage.py` | Core | The imports in `billing/services/plan_gating.py` |
+| Sample data | `seed.py`, run in dependency order | Core | The four calls in `framework/demo.py` |
+| New workspace, first steps | `listeners.py` on `workspace.created`; `first_steps.py` | Core | `tenancy/service.py`, `onprem/setup.py`, `first_steps.py`, `FirstSteps.tsx` |
+| `/ext/v1` records | `ext_records.py` | Core | `community/ext_api.py` |
+| Tests | `tests/`, and beside the screens in `ui/` | Python: Core. Screens: works | All Python tests are in `system/erp/backend/tests/`; the 66 modules' `tests/` folders are empty and CI doesn't look in them |
+| Texts on plans and sign-up | manifest `name`, `description`, `sells`, written to `catalog/modules.json` by `manage.py module catalog` | Core | The module lists in `lib/plans.ts` |
+
+- **Settings** follow the Settings design approved on 28 Dec 2026: its `settings.json` is the contribution point as it stands. The
+  frame lists what it is given and names no module, page or key.
+- **Two modules never share a file.** Where they meet on one screen (a page, a menu group), the page's owner declares it and
+  the other adds to it by id.
+- **A contribution to something absent is skipped, not an error:** a section for a page whose module is off does not show.
+
+### D11. Each module owns its migrations
+Today every migration is in one file. It has 179 entries and 6,474 lines, changed in 46 commits in the last 21 days, and five of the
+eight open PRs add to its end now. The `vNNN` counter doesn't give the order either: entries ran out of number order 12 times.
+
+- **Files:** `migrations/<yyyymmdd>_<nn>_<what>.sql`, or `.py` with `async def run(db)`. Platform parts have the same folder.
+  Recorded in `schema_migrations` as `<owner>/<file name>`, which can't meet an old `vNNN_…` id.
+- **Order:** the frozen `vNNN` list first, then every file by date and number; on a tie, a dependency's before its dependants'.
+- **History stays.** `db/migrations.py` keeps its entries and ids and takes no new one. A database that has them runs nothing again.
+  `MIGRATIONS` stays the whole ordered list, so releases, on-site updates, readiness and the tests read it as today.
+- **Refused, by a test and before the runner starts:** two files of one owner with the same date and number; a name that doesn't
+  follow the form; a `.sql` file that creates or alters another owner's table.
+- **Refused in CI, against master:** a migration already on master that was edited, renamed or deleted; a new one dated before its
+  owner's newest; one dated in the future, which would force every later file of that owner to carry a false date.
+- **Removing a module's folder** removes its code, never its tables: its ids become "unknown", which the runner already reports.
+  Dropping tables is a migration of its own, in `platform/core/migrations/`.
+
+**Why the date and not only the dependencies.** With "dependencies, then number", a new install runs all of `inventory` before any of
+`sales`. A shop's database ran them as they were written. So when `inventory` later drops a column that an old `sales` file reads, every shop
+updates well and **every new install fails**. By date, both run in the order they were
+written. A file that waited in a branch can still differ by a few days; CI builds an empty database on every PR and shows it.
+
+### D12. The test that keeps it true
+Both run in the required "Unit tests", beside D8.
+
+**(a) A scratch module.** The scaffold makes a module with one of everything in D10. The test adds it, builds its tables, uses it (opens its
+list through the API, moves a stage, prints, draws its section, runs its job), then removes the folder and boots again. **It may change nothing
+outside its folder.** Points marked "Core" are its list of expected failures. When one starts to work it must leave the list, and none may join.
+
+**(b) Core files name no module.** No string, permission or import of a business module or a connector in a core file. Measured on master
+`98f5c2ef` with #569 applied:
+
+| Where | Files that name one | Import its code |
+|---|---|---|
+| Site builder (`platform/site`) | 37 | 18 |
+| Platform and framework | 27 | 11 |
+| The ERP's frame | 15 | 2 |
+| The site's public API | 5 | 5 |
+| Admin and owner | 4 | 3 |
+| Shared frontend (`lib/plans.ts`) | 1 | 0 |
+| **All** | **89** | **39** |
+
+The list only shrinks, file by file and name by name. Marketing pages and developer docs are left out: they are content. It can't see a
+table named in raw SQL; reviews still check that.
+
+### D13. Order of moving
+A contribution point is built in the first PR that needs it, and that PR moves one existing module onto it as the proof.
+
+| Step | What | Who |
+|---|---|---|
+| 1 | D12's test and both lists, with #582 | This lane |
+| 2 | Migrations per module (D11) | This lane, own PR |
+| 3 | Models found by the loader; `registry.py` goes | This lane, own PR |
+| 4 | Settings: the frame and `settings.json`; Till and Stock first | Settings lane |
+| 5 | Translations, then permissions and records in the manifest | This lane; the next lane that adds a role or a stage uses them |
+| 6 | Jobs, notices, search, usage, sample data, `workspace.created` | With the first slice that touches each |
+| 7 | Site data and public pages, the largest: 37 files | Site lane, with M1 and M2's site slices |
+| 8 | One folder (D9) | One PR, at a quiet moment |
+
+Existing modules move as other work touches them, `repairs` first: it is the newest and gets nearly everything right. D3's 404 for a
+module that is off waits until the till's receipt settings leave `pos_hardware` (Settings lane, slice 3), or shops would lose them.
 
 ## Consequences
 - The path names the module that owns the record. A new module needs no routing decision.
