@@ -90,6 +90,12 @@ def _rx(pid: str) -> dict:
             "medication_name": "Paracetamol", "dosage": "500mg", "frequency": "مرتين"}
 
 
+async def _medicine(env, name: str = "Paracetamol", price: str = "30") -> None:
+    """The product a prescription is dispensed as."""
+    await _sql("INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price, is_active)"
+               " VALUES (gen_random_uuid(), :t, :n, 'علبة', CAST(:p AS numeric), 0, 0, true)", t=env["tenant_id"], n=name, p=price)
+
+
 def _lab(pid: str) -> dict:
     return {"patient_id": pid, "patient_name": "x", "doctor_name": "د. أحمد الفريق", "test_name": "CBC",
             "category": "دم", "specimen_barcode": "S-1"}

@@ -32,6 +32,7 @@ from app.activities.healthcare.modules.healthcare_clinic.models import (
 )
 from app.activities.pharmacy.modules.pharmacy.models import PharmacyDrug
 from tests.conftest import give_roles
+from tests.test_clinic_patient_access import _medicine
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set"
@@ -537,6 +538,7 @@ async def test_p0_3_p1_10_prescriptions_allergy_check_and_dispense():
         rx_id = ok_rx.json()["id"]
 
         # Dispense Prescription
+        await _medicine({"tenant_id": env["tenant_id"]}, "Paracetamol 500mg")
         disp_res = await c.post(
             f"/clinic/prescriptions/{rx_id}/dispense",
             headers=env["doc_headers"],

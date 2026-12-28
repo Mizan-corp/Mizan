@@ -1353,6 +1353,22 @@ async def create_prescription(
     return rx
 
 
+async def _priced_medicine(db: AsyncSession, medication: str, user: User):
+    """The product a medicine is dispensed as (matched by trade or scientific name), with its price.
+    Refused when there is none: 0 is a price nobody set, and a price is never made up."""
+    product = (await db.execute(text("""
+        SELECT id, retail_price FROM products
+        WHERE tenant_id = :tid AND is_active AND (name ILIKE :m OR extra->>'scientific_name' ILIKE :m) ORDER BY name LIMIT 1
+    """), {"tid": bound_tenant_id(), "m": f"%{medication}%"})).first()
+    if product is not None and (product.retail_price or 0) > 0:
+        return product
+    from app.platform.permissions.access import can
+
+    missing = "لسه من غير سعر" if product is not None else "مش متسجل في المنتجات"
+    who = "حط له سعر من المنتجات الأول." if can(user, "inventory") else "اطلب من المدير يحط له سعر من المنتجات."
+    raise HTTPException(status_code=400, detail=f"«{medication}» {missing}، فما ينفعش يتصرف. {who}")
+
+
 @router.post("/prescriptions/{rx_id}/dispense")
 async def dispense_prescription(
     rx_id: str,
@@ -1371,28 +1387,23 @@ async def dispense_prescription(
     if rx.status == "dispensed":
         raise HTTPException(status_code=400, detail="تم صرف هذه الروشتة مسبقاً")
 
+    product = await _priced_medicine(db, rx.medication_name, current_user)
+    unit_price = float(product.retail_price)
     rx.status = "dispensed"
     rx.dispensed_at = datetime.now(UTC)
     rx.dispensed_by = current_user.full_name
     qty_dispensed = payload.quantity or rx.quantity or 1
 
-    unit_price = 45.0  # default medication price
-
-    # Stock leaves through the one stock path (ADR-006 phase 4): the drug is a product (matched by
-    # trade or scientific name); in a pharmacy-tracking workspace its batches go first-expiry-first-out.
+    # Stock leaves through the one stock path (ADR-006 phase 4): in a pharmacy-tracking
+    # workspace its batches go first-expiry-first-out.
     try:
         from app.activities.general.modules.inventory.models.stock import MovementType
         from app.activities.general.modules.inventory.services.stock import apply_movement, get_balance
         from app.activities.pharmacy.modules.pharmacy.models import PharmacyPrescription
 
-        product = (await db.execute(text("""
-            SELECT id, retail_price FROM products
-            WHERE tenant_id = :tid AND is_active AND (name ILIKE :m OR extra->>'scientific_name' ILIKE :m) ORDER BY name LIMIT 1
-        """), {"tid": bound_tenant_id(), "m": f"%{rx.medication_name}%"})).first()
         warehouse = await db.scalar(text(
             "SELECT id FROM warehouses WHERE tenant_id = :tid AND is_active ORDER BY created_at LIMIT 1"), {"tid": bound_tenant_id()})
-        if product and warehouse:
-            unit_price = float(product.retail_price) if product.retail_price and product.retail_price > 0 else 45.0
+        if warehouse:
             if await get_balance(db, product.id, warehouse, for_update=True) >= qty_dispensed:
                 async with db.begin_nested():  # no valid batch: dispensing still records, stock untouched
                     await apply_movement(db, product_id=product.id, warehouse_id=warehouse, movement_type=MovementType.sale,

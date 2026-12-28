@@ -9,7 +9,7 @@ from sqlalchemy import text
 from app.db.base import AsyncSessionLocal
 from app.db.migrations import MIGRATIONS, split_statements
 from app.platform.permissions.roles import standard_permissions
-from tests.test_clinic_patient_access import _book, _client, _encounter, _env, _lab, _patient, _rx, _sql
+from tests.test_clinic_patient_access import _book, _client, _encounter, _env, _lab, _medicine, _patient, _rx, _sql
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -38,6 +38,7 @@ def test_only_admin_and_manager_hold_the_umbrella():
 async def test_each_role_does_only_its_own_work():
     env = await _env()
     h = env["h"]
+    await _medicine(env)
     async with _client() as c:
         pid = await _patient(c, env, "مريض الأدوار")
         assert (await _book(c, env, pid, "doc_a")).status_code == 200
