@@ -7,7 +7,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Paintbrush,
   Store,
-  User as UserIcon,
   Upload,
   Image as ImageIcon,
   ExternalLink,
@@ -20,10 +19,11 @@ import {
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { businessName } from "@/lib/businessName";
-import { Button, Card, ErrorBox, Input, Select, Spinner } from "@/components/ui";
+import { Button, Card, ErrorBox, Input, Spinner } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
-import { useModulesStore } from "@app/stores/modules";
+import { useErpText } from "@app/lib/erpStrings";
 import { useVat } from "@app/lib/vat";
+import "./settingsStrings";
 
 interface Settings {
   store_name?: string;
@@ -33,7 +33,6 @@ interface Settings {
   store_address?: string;
   currency?: string;
   paper_size?: string;
-  low_stock_threshold?: string;
   logo_url?: string;
   login_title?: string;
   login_subtitle?: string;
@@ -50,13 +49,6 @@ interface Settings {
 const on = (v: string | boolean | undefined, fallback: boolean) =>
   v === undefined || v === "" ? fallback : v === true || v === "true";
 
-interface UserSettings {
-  theme?: string;
-  language?: string;
-  notify_low_stock?: boolean;
-  notify_sales?: boolean;
-}
-
 const COLOR_PRESETS = [
   { label: "عنابي ميزان", value: "#651E2C" },
   { label: "أزرق سماوي", value: "#00A8E8" },
@@ -68,19 +60,16 @@ const COLOR_PRESETS = [
 
 /** `onProfile`: opens Settings › Business profile, where the shop's name, logo, phone and address are written. */
 export default function WorkspaceSettings({ onProfile }: { onProfile?: () => void }) {
+  const { t, tf, locale } = useErpText();
   const qc = useQueryClient();
   const tenant = useAuth((s) => s.tenant);
-  const hasStorefront = useModulesStore((s) => s.hasModule("storefront"));
   const q = useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/settings") });
-  const uq = useQuery({ queryKey: ["user-settings"], queryFn: () => api.get<{ settings: UserSettings }>("/users/me/settings") });
   // The VAT settings come from the signed-in endpoint (the workspace's own values, checked).
   const vatq = useVat();
 
   const [form, setForm] = useState<Settings>({});
   const [dirty, setDirty] = useState(false);
-  const [uform, setUform] = useState<UserSettings>({});
-  const [udirty, setUdirty] = useState(false);
-  const [activeTab, setActiveTab] = useState<"branding" | "store" | "personal" | "devices" | "appearance">("branding");
+  const [activeTab, setActiveTab] = useState<"branding" | "store" | "devices" | "appearance">("branding");
 
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -95,17 +84,12 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
     }
   }, [q.data, vatq.data, dirty]);
 
-  useEffect(() => {
-    if (uq.data && !udirty) setUform(uq.data.settings ?? {});
-  }, [uq.data, udirty]);
-
   // The name, logo, phone, address and tax number are written in Business profile only.
   const save = useMutation({
     mutationFn: () =>
       api.put("/settings", {
         currency: form.currency,
         paper_size: form.paper_size,
-        low_stock_threshold: form.low_stock_threshold,
         login_title: form.login_title,
         login_subtitle: form.login_subtitle,
         login_cover_url: form.login_cover_url,
@@ -121,14 +105,6 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
     },
   });
 
-  const usave = useMutation({
-    mutationFn: () => api.put("/users/me/settings", { settings: uform }),
-    onSuccess: () => {
-      setUdirty(false);
-      qc.invalidateQueries({ queryKey: ["user-settings"] });
-    },
-  });
-
   async function handleCoverUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -141,7 +117,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
       setForm((prev) => ({ ...prev, login_cover_url: res.cover_url }));
       setDirty(true);
     } catch (err: any) {
-      setUploadError(err?.message || "تعذر رفع صورة الغلاف");
+      setUploadError(err?.message || t("تعذر رفع صورة الغلاف"));
     } finally {
       setUploadingCover(false);
       if (coverInputRef.current) coverInputRef.current.value = "";
@@ -149,24 +125,23 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
   }
 
   const previewLoginUrl = useHref(tenant?.slug ? `/c/${tenant.slug}/login` : "/login");
-  // What the Arabic sign-in page will actually read: the Arabic name, then the English
-  // one, then the single name, so the preview cannot show a name the page will not.
-  const previewNameAr = businessName(form, form.store_name, true);
+  // What the sign-in page in this language will read (lib/businessName), so the preview can't show a
+  // name the page won't.
+  const previewName = businessName(form, form.store_name, locale !== "en");
 
   type StoreFieldKey =
     | "currency"
     | "paper_size"
-    | "low_stock_threshold";
+;
 
   const fields: { key: StoreFieldKey; label: string }[] = [
-    { key: "currency", label: "العملة" },
-    { key: "paper_size", label: "مقاس الورق" },
-    { key: "low_stock_threshold", label: "حد المخزون المنخفض" },
+    { key: "currency", label: t("العملة") },
+    { key: "paper_size", label: t("مقاس الورق") },
   ];
 
-  if (q.isLoading || uq.isLoading) {
+  if (q.isLoading) {
     return (
-      <div className="mx-auto max-w-4xl space-y-4 p-4" aria-busy="true" aria-label="جارٍ التحميل">
+      <div className="mx-auto max-w-4xl space-y-4 p-4" aria-busy="true" aria-label={t("جارٍ التحميل")}>
         <Skeleton className="h-10 w-48" />
         <Skeleton className="h-12 w-full" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -191,22 +166,22 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
       <div className={`${activeTab === "appearance" ? "hidden" : "flex"} flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5`}>
         <div>
           <h1 className="text-2xl sm:text-3xl font-serif-ar font-bold text-foreground tracking-tight">
-            الإعدادات والتخصيص
+            {t("الإعدادات والتخصيص")}
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            إدارة الهوية البصرية، بوابة تسجيل الدخول، إعدادات الفوترة، والتفضيلات الشخصية.
+            {t("شكل النظام، وصفحة تسجيل الدخول، وإعدادات الفواتير والضريبة.")}
           </p>
         </div>
 
         {/* Global Save Button */}
-        {activeTab !== "personal" && activeTab !== "appearance" && (
+        {activeTab !== "appearance" && (
           <div className="flex items-center gap-2">
             <Button
               disabled={save.isPending || !dirty}
               onClick={() => save.mutate()}
               className="bg-primary hover:bg-primary-hover text-primary-foreground rounded-xl px-5 py-2 text-sm font-semibold shadow-sm"
             >
-              {save.isPending ? <Spinner /> : dirty ? "حفظ التغييرات" : "تم الحفظ"}
+              {save.isPending ? <Spinner /> : dirty ? t("حفظ التغييرات") : t("تم الحفظ")}
             </Button>
             {dirty && (
               <Button
@@ -217,7 +192,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                 }}
                 className="text-muted-foreground hover:text-foreground"
               >
-                تراجع
+                {t("تراجع")}
               </Button>
             )}
           </div>
@@ -235,7 +210,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
           }`}
         >
           <Paintbrush className="h-4 w-4" />
-          <span>الهوية وتسجيل الدخول</span>
+          <span>{t("الهوية وتسجيل الدخول")}</span>
         </button>
 
         <button
@@ -247,7 +222,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
           }`}
         >
           <Paintbrush className="h-4 w-4" />
-          <span>المظهر</span>
+          <span>{t("المظهر")}</span>
         </button>
 
         <button
@@ -259,19 +234,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
           }`}
         >
           <Store className="h-4 w-4" />
-          <span>المتجر والفوترة</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("personal")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-            activeTab === "personal"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground hover:bg-card"
-          }`}
-        >
-          <UserIcon className="h-4 w-4" />
-          <span>إعداداتي الشخصية</span>
+          <span>{t("المتجر والفوترة")}</span>
         </button>
 
         {IS_ON_PREMISE && (
@@ -284,7 +247,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
             }`}
           >
             <Wifi className="h-4 w-4" />
-            <span>الأجهزة على الشبكة</span>
+            <span>{t("الأجهزة على الشبكة")}</span>
           </button>
         )}
       </div>
@@ -303,11 +266,11 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
                 <h3 className="text-sm font-semibold text-foreground">
-                  بوابة تسجيل الدخول المخصصة لشركتك
+                  {t("بوابة تسجيل الدخول المخصصة لشركتك")}
                 </h3>
               </div>
               <p className="text-xs text-muted-foreground">
-                يصل موظفوك إلى مساحة العمل عبر الرابط المخصص لمنشأتك مع شعارك ورسالتك الترحيبية.
+                {t("يصل موظفوك إلى مساحة العمل عبر الرابط المخصص لمنشأتك مع شعارك ورسالتك الترحيبية.")}
               </p>
             </div>
 
@@ -318,7 +281,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-card border border-border text-xs font-semibold text-primary hover:bg-background transition-colors shadow-2xs whitespace-nowrap"
             >
               <Eye className="h-4 w-4 text-primary" />
-              <span>معاينة صفحة الدخول الحالية</span>
+              <span>{t("معاينة صفحة الدخول الحالية")}</span>
               <ExternalLink className="h-3.5 w-3.5 opacity-60" />
             </a>
           </Card>
@@ -328,11 +291,11 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
             <div className="lg:col-span-7 space-y-6">
               <Card className="p-6 bg-card border border-border rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="m-0 text-sm text-foreground">
-                  اسم المحل وشعاره في صفحة الدخول من بيانات المحل، مع التليفون والعنوان.
+                  {t("اسم المحل وشعاره في صفحة الدخول من بيانات المحل، مع التليفون والعنوان.")}
                 </p>
                 <Button type="button" variant="outline" className="shrink-0" onClick={onProfile}>
                   <Store className="h-4 w-4" />
-                  <span>افتح بيانات المحل</span>
+                  <span>{t("افتح بيانات المحل")}</span>
                 </Button>
               </Card>
 
@@ -340,33 +303,33 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
               <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
                 <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
                   <Paintbrush className="h-4 w-4 text-primary" />
-                  <span>تخصيص نصوص ومظهر صفحة تسجيل الدخول</span>
+                  <span>{t("تخصيص نصوص ومظهر صفحة تسجيل الدخول")}</span>
                 </h3>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                    العنوان الترحيبي الرئيسي (Login Headline)
+                    {t("العنوان الترحيبي الرئيسي (Login Headline)")}
                   </label>
                   <Input
                     value={form.login_title ?? ""}
-                    placeholder="مثال: مرحباً بكم في بوابة مجمع الأمل الطبي"
+                    placeholder={t("مثال: مرحباً بكم في بوابة مجمع الأمل الطبي")}
                     onChange={(e) => {
                       setForm({ ...form, login_title: e.target.value });
                       setDirty(true);
                     }}
                   />
                   <p className="text-[11px] text-muted-foreground mt-1">
-                    اتركه فارغاً لاستخدام العنوان الافتراضي &quot;مرحباً بعودتك&quot;.
+                    {t("اتركه فارغاً لاستخدام «مرحباً بعودتك».")}
                   </p>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                    الوصف الترحيبي الفرعي (Login Subtitle)
+                    {t("الوصف الترحيبي الفرعي (Login Subtitle)")}
                   </label>
                   <Input
                     value={form.login_subtitle ?? ""}
-                    placeholder="مثال: بوابة الأطباء والكوادر الإدارية — نظام الرعاية الشامل"
+                    placeholder={t("مثال: بوابة الأطباء والكوادر الإدارية — نظام الرعاية الشامل")}
                     onChange={(e) => {
                       setForm({ ...form, login_subtitle: e.target.value });
                       setDirty(true);
@@ -377,7 +340,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                 {/* Cover Image */}
                 <div className="space-y-2">
                   <label className="block text-xs font-semibold text-foreground">
-                    صورة الغلاف الجانبي (Cover Background Image)
+                    {t("صورة الغلاف الجانبي (Cover Background Image)")}
                   </label>
 
                   <div className="flex items-center gap-4">
@@ -398,7 +361,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                             setDirty(true);
                           }}
                           className="absolute -top-2 -right-2 p-1 bg-red-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-                          title="حذف صورة الغلاف"
+                          title={t("حذف صورة الغلاف")}
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -429,14 +392,14 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                         ) : (
                           <>
                             <Upload className="h-3.5 w-3.5 text-primary" />
-                            <span>رفع صورة غلاف للمنشأة</span>
+                            <span>{t("رفع صورة غلاف للمنشأة")}</span>
                           </>
                         )}
                       </Button>
 
                       <Input
                         value={form.login_cover_url ?? ""}
-                        placeholder="أو أدخل رابط الصورة (https://...)"
+                        placeholder={t("أو أدخل رابط الصورة (https://...)")}
                         className="text-xs"
                         onChange={(e) => {
                           setForm({ ...form, login_cover_url: e.target.value });
@@ -450,7 +413,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                 {/* Primary Theme Color */}
                 <div className="space-y-2 pt-2 border-t border-border/60">
                   <label className="block text-xs font-semibold text-foreground">
-                    لون الزر الرئيسي للعلامة التجارية (Brand Accent Color)
+                    {t("لون الزر الرئيسي للعلامة التجارية (Brand Accent Color)")}
                   </label>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -476,7 +439,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                             className="h-3.5 w-3.5 rounded-full border border-black/10"
                             style={{ backgroundColor: preset.value }}
                           />
-                          <span>{preset.label}</span>
+                          <span>{t(preset.label)}</span>
                           {isSelected && <Check className="h-3 w-3 text-primary" />}
                         </button>
                       );
@@ -491,7 +454,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                           setDirty(true);
                         }}
                         className="h-8 w-8 cursor-pointer rounded-lg border border-border p-0.5 bg-transparent"
-                        title="اختر لوناً مخصصاً"
+                        title={t("اختر لوناً مخصصاً")}
                       />
                       <Input
                         value={form.theme_primary || "#651E2C"}
@@ -508,11 +471,11 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                 {/* Support Contact */}
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                    معلومات الدعم الفني والمساعدة (يظهر أسفل نموذج الدخول)
+                    {t("معلومات الدعم الفني والمساعدة (يظهر أسفل نموذج الدخول)")}
                   </label>
                   <Input
                     value={form.login_support_contact ?? ""}
-                    placeholder="مثال: هاتف الدعم: 920000000 أو support@company.com"
+                    placeholder={t("مثال: هاتف الدعم: 920000000 أو support@company.com")}
                     onChange={(e) => {
                       setForm({ ...form, login_support_contact: e.target.value });
                       setDirty(true);
@@ -533,7 +496,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                     className="h-4 w-4 rounded text-primary border-border focus:ring-primary"
                   />
                   <label htmlFor="toggle-powered" className="text-xs text-foreground cursor-pointer">
-                    إظهار شارة &quot;مشغّل بواسطة منصة ميزان ERP&quot; أسفل صفحة الدخول
+                    {t("إظهار «مشغّل بواسطة ميزان ERP» أسفل صفحة الدخول")}
                   </label>
                 </div>
               </Card>
@@ -544,10 +507,10 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
               <div className="sticky top-6 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    محاكاة حية للمظهر
+                    {t("محاكاة حية للمظهر")}
                   </span>
                   <span className="text-[11px] text-muted-foreground">
-                    تتحدث تلقائياً مع التعديلات
+                    {t("تتحدث تلقائياً مع التعديلات")}
                   </span>
                 </div>
 
@@ -591,21 +554,21 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                           <div className="h-4 w-4 rounded-full bg-brand-deep-accent" />
                         )}
                         <span className="text-[9px] font-bold truncate">
-                          {previewNameAr || "ميزان"}
+                          {previewName || t("ميزان")}
                         </span>
                       </div>
 
                       <div className="my-auto py-2 space-y-1 text-center">
                         <p className="text-[10px] font-serif-ar leading-tight text-brand-deep-foreground">
-                          {form.login_title || "مرحباً بعودتك،"}
+                          {form.login_title || t("مرحباً بعودتك،")}
                         </p>
                         <p className="text-[8px] text-brand-deep-foreground/70 line-clamp-2">
-                          {form.login_subtitle || (previewNameAr ? `إلى مساحة عمل ${previewNameAr}` : "نظام موحد ومرن لإدارة أعمالك.")}
+                          {form.login_subtitle || (previewName ? tf("إلى مساحة عمل {name}", { name: previewName }) : t("نظام موحد ومرن لإدارة أعمالك."))}
                         </p>
                       </div>
 
                       <div className="text-[7px] text-brand-deep-foreground/50 font-mono">
-                        © {new Date().getFullYear()} {previewNameAr || "Mizan"}
+                        © {new Date().getFullYear()} {previewName || "Mizan"}
                       </div>
                     </div>
 
@@ -614,16 +577,16 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                       <div className="space-y-3">
                         <div className="space-y-1">
                           <h4 className="text-xs font-semibold text-foreground truncate">
-                            {previewNameAr ? `تسجيل الدخول إلى ${previewNameAr}` : "تسجيل الدخول"}
+                            {previewName ? tf("تسجيل الدخول إلى {name}", { name: previewName }) : t("تسجيل الدخول")}
                           </h4>
                           <p className="text-[8px] text-muted-foreground">
-                            أدخل بيانات حسابك للمتابعة
+                            {t("أدخل بيانات حسابك للمتابعة")}
                           </p>
                         </div>
 
                         <div className="space-y-1.5">
                           <div className="h-6 rounded bg-background border border-border flex items-center px-2 text-[8px] text-muted-foreground">
-                            اسم المستخدم
+                            {t("اسم المستخدم")}
                           </div>
                           <div className="h-6 rounded bg-background border border-border flex items-center px-2 text-[8px] text-muted-foreground justify-between">
                             <span>••••••••</span>
@@ -634,7 +597,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                             style={{ backgroundColor: form.theme_primary || "#651E2C" }}
                             className="w-full text-primary-foreground text-[9px] font-semibold py-1.5 rounded-full shadow-2xs"
                           >
-                            تسجيل الدخول
+                            {t("تسجيل الدخول")}
                           </button>
                         </div>
 
@@ -647,7 +610,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
 
                       {(form.login_show_powered_by !== false && form.login_show_powered_by !== "false") && (
                         <div className="pt-2 border-t border-border/60 text-center text-[7px] text-muted-foreground/70 font-mono">
-                          مشغّل بواسطة ميزان ERP
+                          {t("مشغّل بواسطة ميزان ERP")}
                         </div>
                       )}
                     </div>
@@ -661,7 +624,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                     rel="noreferrer"
                     className="text-xs text-primary hover:underline font-semibold inline-flex items-center gap-1"
                   >
-                    <span>فتح صفحة تسجيل الدخول كاملة في متصفحك</span>
+                    <span>{t("فتح صفحة تسجيل الدخول كاملة في متصفحك")}</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
@@ -678,7 +641,7 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
         <div className="space-y-6">
           <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
             <h2 className="text-base font-semibold text-foreground">
-              إعدادات المتجر والفوترة العامة
+              {t("إعدادات المتجر والفوترة العامة")}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {fields.map((f) => (
@@ -700,10 +663,9 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
 
           <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-foreground">ضريبة القيمة المضافة</h2>
+              <h2 className="text-base font-semibold text-foreground">{t("ضريبة القيمة المضافة")}</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                تُحسب الضريبة لكل سطر عند إصدار المستند وتُحفظ معه، وتظهر على الفواتير والإيصالات مع رقم التسجيل الضريبي.
-                التغيير يسري على المستندات الجديدة فقط.
+                {t("تُحسب الضريبة لكل سطر عند إصدار المستند وتُحفظ معه، وتظهر على الفواتير والإيصالات مع رقم التسجيل الضريبي. التغيير يسري على المستندات الجديدة فقط.")}
               </p>
             </div>
             <label className="flex items-center gap-3 text-sm text-foreground cursor-pointer">
@@ -716,20 +678,20 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                   setDirty(true);
                 }}
               />
-              المنشأة مسجلة في ضريبة القيمة المضافة
+              {t("المنشأة مسجلة في ضريبة القيمة المضافة")}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <span className="mb-1 block text-xs font-semibold text-foreground">رقم التسجيل الضريبي</span>
+                <span className="mb-1 block text-xs font-semibold text-foreground">{t("رقم التسجيل الضريبي")}</span>
                 <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-foreground">
-                  {vatq.data?.tax_number_display ? <bdi dir="ltr">{vatq.data.tax_number_display}</bdi> : <span className="text-muted-foreground">مش مكتوب</span>}
+                  {vatq.data?.tax_number_display ? <bdi dir="ltr">{vatq.data.tax_number_display}</bdi> : <span className="text-muted-foreground">{t("مش مكتوب")}</span>}
                   <Button type="button" variant="ghost" className="h-7 px-2 text-xs text-primary" onClick={onProfile}>
-                    {vatq.data?.tax_number_display ? "غيّره في بيانات المحل" : "اكتبه في بيانات المحل"}
+                    {vatq.data?.tax_number_display ? t("غيّره في بيانات المحل") : t("اكتبه في بيانات المحل")}
                   </Button>
                 </p>
               </div>
               <div>
-                <span className="mb-1 block text-xs font-semibold text-foreground">أسعار البيع</span>
+                <span className="mb-1 block text-xs font-semibold text-foreground">{t("أسعار البيع")}</span>
                 <label className="flex items-center gap-3 text-sm text-foreground cursor-pointer">
                   <input
                     type="checkbox"
@@ -741,147 +703,19 @@ export default function WorkspaceSettings({ onProfile }: { onProfile?: () => voi
                       setDirty(true);
                     }}
                   />
-                  الأسعار شاملة الضريبة
+                  {t("الأسعار شاملة الضريبة")}
                 </label>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {on(form.prices_include_vat, true)
-                    ? "سعر 114 ج.م لصنف خاضع = 100 قبل الضريبة + 14 ضريبة."
-                    : "سعر 100 ج.م لصنف خاضع تُضاف إليه 14 ج.م ضريبة عند البيع."}
+                    ? t("سعر 114 ج.م لصنف خاضع = 100 قبل الضريبة + 14 ضريبة.")
+                    : t("سعر 100 ج.م لصنف خاضع تُضاف إليه 14 ج.م ضريبة عند البيع.")}
                 </p>
               </div>
             </div>
           </Card>
-
-          {hasStorefront && tenant?.slug && (
-            <Card className="p-6 bg-card border border-border rounded-2xl flex items-center justify-between">
-              <div>
-                <p className="font-semibold text-sm text-foreground">المتجر الإلكتروني العام</p>
-                <p className="text-xs text-muted-foreground">
-                  واجهة العملاء العامة تعمل تلقائياً من هذه البيانات
-                </p>
-              </div>
-              <a
-                href={`/store/${tenant.slug}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-background border border-border text-xs font-semibold text-primary hover:bg-card transition-colors"
-              >
-                <span>فتح المتجر الإلكتروني</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            </Card>
-          )}
         </div>
       )}
 
-      {/* ── TAB 3: PERSONAL SETTINGS ── */}
-      {activeTab === "personal" && (
-        <div className="space-y-6">
-          <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
-            <div className="border-b border-border/60 pb-3">
-              <h2 className="text-base font-semibold text-foreground">
-                إعداداتي (تفضيلات المستخدم الشخصية)
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                هذه الإعدادات خاصة بحسابك ولا تؤثر على بقية مستخدمي المنشأة.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-foreground">
-                  السمة (Theme)
-                </label>
-                <Select
-                  value={uform.theme ?? "default"}
-                  onChange={(e) => {
-                    setUform({ ...uform, theme: e.target.value });
-                    setUdirty(true);
-                  }}
-                >
-                  <option value="default">افتراضي (Warm Editorial Luxury)</option>
-                  <option value="dark">داكن (Dark)</option>
-                  <option value="light">فاتح (Light)</option>
-                </Select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-foreground">
-                  اللغة (Language)
-                </label>
-                <Select
-                  value={uform.language ?? "ar"}
-                  onChange={(e) => {
-                    setUform({ ...uform, language: e.target.value });
-                    setUdirty(true);
-                  }}
-                >
-                  <option value="ar">العربية (RTL)</option>
-                  <option value="en">English (LTR)</option>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-2 border-t border-border/60">
-              <div className="flex items-center gap-2">
-                <input
-                  id="notify_stock"
-                  type="checkbox"
-                  checked={uform.notify_low_stock ?? true}
-                  onChange={(e) => {
-                    setUform({ ...uform, notify_low_stock: e.target.checked });
-                    setUdirty(true);
-                  }}
-                  className="h-4 w-4 rounded text-primary border-border"
-                />
-                <label htmlFor="notify_stock" className="text-xs text-foreground cursor-pointer">
-                  تلقي تنبيهات عند انخفاض المخزون
-                </label>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  id="notify_sales"
-                  type="checkbox"
-                  checked={uform.notify_sales ?? true}
-                  onChange={(e) => {
-                    setUform({ ...uform, notify_sales: e.target.checked });
-                    setUdirty(true);
-                  }}
-                  className="h-4 w-4 rounded text-primary border-border"
-                />
-                <label htmlFor="notify_sales" className="text-xs text-foreground cursor-pointer">
-                  تلقي إشعارات المبيعات والعمليات الجديدة
-                </label>
-              </div>
-            </div>
-
-            {usave.isError && <ErrorBox message={(usave.error as Error).message} />}
-
-            <div className="pt-2 flex items-center gap-2">
-              <Button
-                disabled={usave.isPending || !udirty}
-                onClick={() => usave.mutate()}
-                className="bg-primary hover:bg-primary-hover text-primary-foreground rounded-xl px-5 py-2 text-sm font-semibold shadow-sm"
-              >
-                {usave.isPending ? <Spinner /> : udirty ? "حفظ إعداداتي" : "تم الحفظ"}
-              </Button>
-              {udirty && (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setUform(uq.data?.settings ?? {});
-                    setUdirty(false);
-                  }}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  تراجع
-                </Button>
-              )}
-            </div>
-          </Card>
-        </div>
-      )}
     </div>
   );
 }
