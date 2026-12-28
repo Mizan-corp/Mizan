@@ -136,11 +136,12 @@ class EncounterCreate(BaseModel):
     doctor_name: str
     department: str
     encounter_date: str
-    bp_systolic: int = 120
-    bp_diastolic: int = 80
-    heart_rate: int = 72
-    temperature: float = 37.0
-    spo2: int = 98
+    # Left out means not measured. The limits only refuse what can't be a reading; the form has the same ones.
+    bp_systolic: int | None = Field(None, ge=20, le=350, description="mmHg")
+    bp_diastolic: int | None = Field(None, ge=10, le=250, description="mmHg")
+    heart_rate: int | None = Field(None, ge=10, le=350, description="bpm")
+    temperature: float | None = Field(None, ge=20, le=45, description="°C")
+    spo2: int | None = Field(None, ge=1, le=100, description="%")
     blood_glucose: float | None = Field(None, ge=10, le=1500, description="سكر الدم mg/dL")
     chief_complaint: str
     icd10_code: str

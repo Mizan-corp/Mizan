@@ -6839,3 +6839,13 @@ MIGRATIONS.append(("v185_sample_records", """
     ) r
     ON CONFLICT (tenant_id, table_name, record_id) DO NOTHING;
 """))
+
+# A clinic visit whose vital signs were left empty was saved with normal ones (120/80, 75, 37, 99). A vital
+# nobody measured stays empty from now on. The visits already saved are not touched: a made-up reading
+# can't be told from a real one, so which to correct is the clinic's to say.
+MIGRATIONS.append(("v197_clinic_vitals_can_be_empty", """
+    ALTER TABLE clinic_encounters
+        ALTER COLUMN bp_systolic DROP NOT NULL, ALTER COLUMN bp_diastolic DROP NOT NULL,
+        ALTER COLUMN heart_rate DROP NOT NULL, ALTER COLUMN temperature DROP NOT NULL,
+        ALTER COLUMN spo2 DROP NOT NULL;
+"""))
