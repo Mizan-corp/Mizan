@@ -156,7 +156,8 @@ async def test_employees_are_sent_to_their_workspace_login():
         assert (await erp.post("/account/login", json={"login": name, "password": "nope"})).status_code == 401
 
 
-async def test_platform_staff_are_sent_to_the_admin_panel():
+async def test_an_old_platform_admin_login_is_an_employees_like_any_other():
+    """Platform staff have accounts of their own (ADR-022): the flag their old login keeps for a release says nothing."""
     _, tenant, _ = await make_owner()
     async with AsyncSessionLocal() as db:
         from sqlalchemy import text
@@ -168,8 +169,7 @@ async def test_platform_staff_are_sent_to_the_admin_panel():
         await db.commit()
     async with erp_login_client() as erp:
         r = await erp.post("/account/login", json={"login": name, "password": "staff12345"})
-        assert r.json() == {"admin_panel": True}
-        assert "access_token" not in r.json()
+        assert r.json() == {"employee_workspace": tenant.slug}
 
 
 async def test_owner_token_is_refused_by_the_erp():

@@ -1,6 +1,6 @@
 """The layout studio's stored overrides (step 7). One row per (activity, role): the working
 draft and the published override. Both NULL means the activity's file layout is in force.
-Platform-scoped: no tenant_id, and every endpoint is behind require_superadmin."""
+Platform-scoped: no tenant_id, and only the admin API writes it (admin_api/routers/layouts.py)."""
 from __future__ import annotations
 
 import uuid

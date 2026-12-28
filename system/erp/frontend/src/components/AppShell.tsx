@@ -15,7 +15,6 @@ import {
   ChevronDown,
   Volume2,
   VolumeX,
-  Cpu,
   Globe,
 } from "lucide-react";
 import { api, signOutSession } from "@/lib/api";
@@ -31,7 +30,6 @@ import { type RoleRef, useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { useI18nStore } from "@/i18n";
 import { businessName } from "@/lib/businessName";
-import { AutomationWorkerModal } from "@app/platform/automation_worker/AutomationWorkerModal";
 import { MizanAppLauncher } from "@app/components/MizanAppLauncher";
 import { WorkspaceMark } from "@/components/WorkspaceMark";
 import { Avatar, AvatarFallback } from "@/components/kit/avatar";
@@ -420,7 +418,6 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
   const { density, toggleDensity, soundMuted, toggleSound, setAppearanceModalOpen } = useUiStore();
   const { locale, toggleLocale } = useI18nStore();
   const { t, tf, named, lang } = useErpText();
-  const [automationOpen, setAutomationOpen] = useState(false);
   // The role the user acts as, in the shell's language (a role the owner named shows as written).
   const actingRole = user?.acting_role ? named(user.acting_role.name, user.acting_role.name_en) : "";
 
@@ -587,13 +584,6 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
                 <span>{tf("اللغة ({language})", { language: locale === "ar" ? "العربية" : "English" })}</span>
               </DropdownMenuItem>
 
-              {user?.is_superadmin && (
-                <DropdownMenuItem onClick={() => { sound.click(); setAutomationOpen(true); }}>
-                  <Cpu className="size-4 text-indigo-500" />
-                  <span>{t("جدولة الأتمتة (Cron Worker)")}</span>
-                </DropdownMenuItem>
-              )}
-
               {user?.is_owner && !IS_ON_PREMISE && (
                 <DropdownMenuItem render={<a href={appUrl("owner", "/")} />}>
                   <Briefcase className="size-4 text-primary" />
@@ -618,7 +608,6 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <AutomationWorkerModal isOpen={automationOpen} onClose={() => setAutomationOpen(false)} />
     </header>
   );
 }

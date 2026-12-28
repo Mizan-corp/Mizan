@@ -68,7 +68,6 @@ vi.mock("@/lib/sound", async (importOriginal) => ({
 }));
 // Out of this slice (gap list): their own dialogs.
 vi.mock("@app/components/AppearanceSettingsModal", () => ({ AppearanceSettingsModal: () => null }));
-vi.mock("@app/platform/automation_worker/AutomationWorkerModal", () => ({ AutomationWorkerModal: () => null }));
 vi.mock("@app/components/OnPremLicenceBanner", () => ({ OnPremLicenceBanner: () => null }));
 
 import Shell from "./AppShell";

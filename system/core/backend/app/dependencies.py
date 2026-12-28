@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core import keys
 from app.platform.auth.security import decode_token, session_key
-from app.platform.tenancy.context import bind_tenant, current_tenant_id
+from app.platform.tenancy.context import bind_tenant
 from app.db.base import get_db
 from app.platform.auth.models.user import User, user_warehouses
 
@@ -35,7 +35,7 @@ async def _session_user(db: AsyncSession, payload: dict) -> User:
     A token names its workspace (`tid`) and it must be the user's own. Older tokens without one are
     looked up across workspaces (the RLS bypass, for this lookup only), then the bypass is switched
     off again and the user's workspace bound: before, the bypass stayed on for the whole request, so
-    raw SQL saw every workspace. Only platform staff without a workspace keep it."""
+    raw SQL saw every workspace."""
     user_id = _uuid_or_401(_decode_user_id(payload))
     tid_str = payload.get("tid")
     if tid_str and tid_str != "None":
@@ -50,11 +50,8 @@ async def _session_user(db: AsyncSession, payload: dict) -> User:
         if str(user.tenant_id) != tid_str:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
         return user
-    if user.tenant_id:
-        await db.execute(text("RESET app.bypass"))
-        await bind_tenant(db, user.tenant_id)
-    elif not (user.is_superadmin or user.role == "superadmin"):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    await db.execute(text("RESET app.bypass"))
+    await bind_tenant(db, user.tenant_id)
     return user
 
 
@@ -105,9 +102,7 @@ SUSPENDED_DETAIL = "تم إيقاف مساحة العمل هذه مؤقتًا م
 
 
 async def ensure_workspace_open(db: AsyncSession, user: User) -> None:
-    """Suspended workspaces are closed to their own people; platform staff keep access."""
-    if user.is_superadmin or user.role == "superadmin" or not user.tenant_id:
-        return
+    """A suspended workspace is closed to everyone who signs in to it."""
     from app.platform.tenancy.models import Tenant
 
     workspace_status = await db.scalar(select(Tenant.status).where(Tenant.id == user.tenant_id))
@@ -123,7 +118,7 @@ READ_ONLY_ALLOWED = ("/auth/", "/notifications", "/billing")
 async def ensure_workspace_writable(db: AsyncSession, user: User, request: Request) -> None:
     """A workspace whose trial or paid period has ended is read-only (#66): writes are refused,
     reading and exporting keep working, data is kept. On-site installs follow their licence."""
-    if settings.MIZAN_MODE != "cloud" or user.is_superadmin or not user.tenant_id:
+    if settings.MIZAN_MODE != "cloud":
         return
     path, root = request.scope.get("path", ""), request.scope.get("root_path", "")
     if root and path.startswith(root):
@@ -222,34 +217,3 @@ async def verify_warehouse_access(
     if result.scalar_one_or_none() is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ليس لديك صلاحية الوصول إلى هذا الفرع")
     return warehouse_id
-
-
-async def require_superadmin(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    """Superadmin gate for the SaaS owner (admoon dashboard).
-    Grants access to users with is_superadmin=True, role='superadmin', or username in DEFAULT_SUPERADMINS.
-    Enables postgres RLS bypass so the superadmin can query cross-tenant statistics and manage all clients.
-    """
-    is_super = bool(
-        getattr(current_user, "is_superadmin", False)
-        or current_user.role == "superadmin"
-    )
-    if not is_super:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="صلاحية إدارة المنصة (Superadmin) مطلوبة للوصول إلى أديمون",
-        )
-    # Bypass tenant isolation so admoon can inspect all client ERPs
-    current_tenant_id.set(None)
-    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-    return current_user
-
-
-async def require_admin_panel(request: Request, current_user: User = Depends(require_superadmin)) -> User:
-    """For routes that act on every workspace: platform staff signed in to the admin panel. An ERP
-    session is a password alone, without the panel's second step (E1-12), so it never opens them."""
-    if session_key(request) != keys.ADMIN_SESSION:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="هذه العملية غير متاحة من داخل النظام.")
-    return current_user

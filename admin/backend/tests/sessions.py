@@ -1,9 +1,23 @@
 """The admin panel's session for the tests (E1-12): its cookie, the CSRF token its writes carry, and
 two-step sign-in (an authenticator app's key and its codes)."""
+import uuid
+
 from sqlalchemy import text
 
 from app.db.base import AsyncSessionLocal
 from app.platform.auth import admin_session, admin_two_step, totp
+from app.platform.auth.models.staff import PlatformStaff
+from app.platform.auth.security import hash_password
+
+
+async def staff_member(password: str = "x", username: str | None = None) -> PlatformStaff:
+    """Someone on the platform team: an account of their own, in no workspace (ADR-022)."""
+    async with AsyncSessionLocal() as db:
+        staff = PlatformStaff(id=uuid.uuid4(), username=username or f"staff-{uuid.uuid4().hex[:8]}", full_name="Platform test",
+                              password_hash=hash_password(password))
+        db.add(staff)
+        await db.commit()
+        return staff
 
 
 def admin_session_headers(user) -> dict:

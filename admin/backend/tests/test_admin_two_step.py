@@ -282,8 +282,7 @@ async def test_the_challenge_works_once_within_ten_minutes_and_only_from_the_pan
         # A password change or reset ends a waiting challenge like any session (#77).
         _, step = await password(c, user)
         async with AsyncSessionLocal() as db:
-            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-            await db.execute(text("UPDATE users SET tokens_valid_after = :t WHERE id = :u"), {"t": datetime.now(UTC), "u": user.id})
+            await db.execute(text("UPDATE platform_staff SET tokens_valid_after = :t WHERE id = :u"), {"t": datetime.now(UTC), "u": user.id})
             await db.commit()
         assert (await code(c, step, await fresh_code(user))).status_code == 401
 
@@ -348,8 +347,7 @@ async def test_changing_the_password_takes_the_current_one_and_ends_the_other_se
             assert (await change(code=None)).status_code == 428
             assert (await change(code=wrong_code(await two_step_key(user)))).status_code == 400
         async with AsyncSessionLocal() as db:
-            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-            assert verify_password(PASSWORD, await db.scalar(text("SELECT password_hash FROM users WHERE id = :u"), {"u": user.id}))
+            assert verify_password(PASSWORD, await db.scalar(text("SELECT password_hash FROM platform_staff WHERE id = :u"), {"u": user.id}))
         done = await change()
         assert done.status_code == 200 and NEW not in done.text and done.json()["two_step"] is on, done.text
         assert (await c.get("/auth/me", headers=writes_of(done))).status_code == 200

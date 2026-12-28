@@ -7,7 +7,7 @@
   "status": "active",
   "version": "0.1.0",
   "icon": "LayoutGrid",
-  "description": "Admin layout studio: edits activity layouts (menu, home, dashboard per role) with drafts and publish. Superadmin only; no menu screens.",
+  "description": "Admin layout studio: edits activity layouts (menu, home, dashboard per role) with drafts and publish. The admin API's (/admoon/layouts); no menu screens.",
   "dependencies": [
     "core"
   ],

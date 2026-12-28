@@ -21,6 +21,7 @@ from jose import JWTError, jwt
 from main import app
 from app.core.config import settings
 from app.db.base import AsyncSessionLocal
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.models.user import User
 from app.platform.auth.security import create_access_token, hash_password
 from app.platform.permissions.roles import standard_permissions
@@ -60,7 +61,7 @@ def _client(target) -> AsyncClient:
 
 
 async def _people() -> dict:
-    """A workspace admin, and a superadmin (platform staff)."""
+    """A workspace admin, and someone on the platform team who also has a login in the workspace."""
     from sqlalchemy import text
 
     tid = uuid.uuid4()
@@ -71,9 +72,11 @@ async def _people() -> dict:
         await s.flush()
         admin = User(id=uuid.uuid4(), tenant_id=tid, username=f"admin_{tid.hex[:8]}", full_name="admin", role="admin",
                      password_hash=hash_password(PASSWORD), permissions=standard_permissions("admin"), is_active=True)
-        staff = User(id=uuid.uuid4(), tenant_id=tid, username=f"staff_{tid.hex[:8]}", full_name="staff",
-                     role="superadmin", is_superadmin=True, password_hash=hash_password(PASSWORD), is_active=True)
-        s.add_all([admin, staff])
+        # The same person on the platform team and in the workspace: two accounts, one name and password here.
+        login = User(id=uuid.uuid4(), tenant_id=tid, username=f"staff_{tid.hex[:8]}", full_name="staff", role="admin",
+                     password_hash=hash_password(PASSWORD), is_active=True)
+        staff = PlatformStaff(id=login.id, username=login.username, full_name="staff", password_hash=login.password_hash)
+        s.add_all([admin, login, staff])
         await give_roles(s)
         await s.commit()
     return {"tenant": tid, "admin": admin, "staff": staff}

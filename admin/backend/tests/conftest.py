@@ -28,6 +28,7 @@ def remove_rows_created_by_tests():
     tenants = asyncio.run(_run("SELECT id FROM tenants"))
     owners = asyncio.run(_run("SELECT id FROM owner_accounts"))
     payments = asyncio.run(_run("SELECT id FROM payment_transactions"))
+    staff = asyncio.run(_run("SELECT id FROM platform_staff"))
     yield
     try:
         new_tenants = asyncio.run(_run("SELECT id FROM tenants")) - tenants
@@ -39,6 +40,9 @@ def remove_rows_created_by_tests():
             asyncio.run(_run("DELETE FROM payment_transactions WHERE id = ANY(:ids)", ids=list(new_payments)))
         if new_owners:
             asyncio.run(_run("DELETE FROM owner_accounts WHERE id = ANY(:ids)", ids=list(new_owners)))
+        new_staff = asyncio.run(_run("SELECT id FROM platform_staff")) - staff
+        if new_staff:
+            asyncio.run(_run("DELETE FROM platform_staff WHERE id = ANY(:ids)", ids=list(new_staff)))
     except Exception as exc:  # cleanup must never mask test results
         warnings.warn(f"could not clean up test rows: {exc}", stacklevel=1)
 

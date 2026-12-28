@@ -43,7 +43,6 @@ vi.mock("@/lib/sound", async (importOriginal) => ({
   sound: { click: vi.fn(), success: vi.fn(), error: vi.fn() },
 }));
 vi.mock("@app/components/AppearanceSettingsModal", () => ({ AppearanceSettingsModal: () => null }));
-vi.mock("@app/platform/automation_worker/AutomationWorkerModal", () => ({ AutomationWorkerModal: () => null }));
 vi.mock("@app/components/OnPremLicenceBanner", () => ({ OnPremLicenceBanner: () => null }));
 
 import Shell from "./AppShell";

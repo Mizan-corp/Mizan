@@ -270,7 +270,6 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
   const { user, can } = useAuth();
   const isManager = Boolean(
     user?.is_manager ||
-    user?.is_superadmin ||
     user?.role === "admin" ||
     user?.role === "manager" ||
     can("inventory") ||

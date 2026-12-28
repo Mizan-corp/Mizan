@@ -11,6 +11,7 @@ from app.db.base import get_db
 from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
 from app.platform.tenancy.models import Tenant
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.models.user import User
 from app.platform.billing.services.subscriptions import PAID_PLANS, revenue_breakdown
 
@@ -26,7 +27,7 @@ def _activity_name(activity_id: str) -> str | None:
 
 
 @router.get("")
-async def overview(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
+async def overview(db: AsyncSession = Depends(get_db), _: PlatformStaff = Depends(require_admin)):
     now = datetime.now(UTC)
     on_trial = (Tenant.plan == "trial") & (Tenant.status != "suspended")
     total, active, trial, paying, suspended = (await db.execute(select(

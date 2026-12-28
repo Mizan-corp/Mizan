@@ -15,17 +15,16 @@ import secrets
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from admin_api.common import iso, record
-from admin_api.routers.session import Confirmation, confirm_acting_admin
-from admin_api.routers.team import IS_STAFF
 from app.db.base import get_db
 from app.platform.auth.admin_session import require_admin
 from app.platform.auth.models.owner import OwnerAccount
+from app.platform.auth.models.staff import PlatformStaff
 from app.platform.auth.models.user import User
 from app.platform.auth.security import hash_password
 from app.platform.auth.services.owners import bypass_rls
@@ -42,19 +41,6 @@ async def _get(db: AsyncSession, owner_id: uuid.UUID) -> OwnerAccount:
     return owner
 
 
-async def _staff_linked(db: AsyncSession, *owner_ids: uuid.UUID | None, tenant_id: uuid.UUID | None = None) -> bool:
-    """Whether a platform admin's user is linked to one of these owner accounts (or, with tenant_id,
-    linked to any owner in that workspace): the actions that change those links need a confirmation."""
-    ids = [i for i in owner_ids if i]
-    links = [User.owner_account_id.in_(ids)] if ids else []
-    if tenant_id:
-        links.append((User.tenant_id == tenant_id) & User.owner_account_id.is_not(None))
-    if not links:
-        return False
-    await bypass_rls(db)
-    return bool(await db.scalar(select(func.count()).select_from(User).where(IS_STAFF, or_(*links))))
-
-
 def _out(o: OwnerAccount, workspaces: list[Tenant] | None = None, paid_egp: float = 0.0, count: int | None = None) -> dict:
     return {
         "id": str(o.id), "login": o.login, "full_name": o.full_name, "email": o.email, "email_verified": bool(o.email and o.email_verified_at), "phone": o.phone,
@@ -68,7 +54,7 @@ def _out(o: OwnerAccount, workspaces: list[Tenant] | None = None, paid_egp: floa
 
 @router.get("")
 async def list_owners(q: str | None = None, without_workspaces: bool = False,
-                      db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
+                      db: AsyncSession = Depends(get_db), _: PlatformStaff = Depends(require_admin)):
     counts = (select(Tenant.owner_account_id.label("oid"), func.count(Tenant.id).label("n"))
               .group_by(Tenant.owner_account_id).subquery())
     paid = (select(Tenant.owner_account_id.label("oid"), func.coalesce(func.sum(BillingInvoice.amount_egp), 0).label("egp"))
@@ -89,7 +75,7 @@ async def list_owners(q: str | None = None, without_workspaces: bool = False,
 
 
 @router.get("/{owner_id}")
-async def owner_detail(owner_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
+async def owner_detail(owner_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: PlatformStaff = Depends(require_admin)):
     o = await _get(db, owner_id)
     workspaces = (await db.execute(select(Tenant).where(Tenant.owner_account_id == o.id).order_by(Tenant.created_at))).scalars().all()
     paid = await db.scalar(select(func.coalesce(func.sum(BillingInvoice.amount_egp), 0))
@@ -99,35 +85,28 @@ async def owner_detail(owner_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
 
 
 @router.post("/{owner_id}/reset-password")
-async def reset_password(owner_id: uuid.UUID, request: Request, body: Confirmation = Body(default_factory=Confirmation),
-                         db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+async def reset_password(owner_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db), admin: PlatformStaff = Depends(require_admin)):
     """A new temporary password, shown once; every session of the owner ends, and the owner's
-    workspace logins take the same password (as when the owner changes it). A platform admin's owner
-    account needs your confirmation."""
+    workspace logins take the same password (as when the owner changes it)."""
     from app.platform.auth.services.owner_mail import set_owner_password
 
     o = await _get(db, owner_id)
-    confirmed = await confirm_acting_admin(db, admin, body) if await _staff_linked(db, o.id) else None
     password = "Mz-" + secrets.token_urlsafe(9)
     changed = await set_owner_password(db, o, hash_password(password))
     await db.commit()
-    await record(db, admin, "owner_password_reset", request=request, owner=o.login, workspace_logins=changed,
-                 confirmed_with=confirmed)
+    await record(db, admin, "owner_password_reset", request=request, owner=o.login, workspace_logins=changed)
     return {"password": password, "workspace_logins_updated": changed}
 
 
 @router.post("/{owner_id}/send-reset-code")
 async def send_reset_code(owner_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db),
-                          admin: User = Depends(require_admin)):
+                          admin: PlatformStaff = Depends(require_admin)):
     """Email the owner a code to choose a new password themselves (#71): only to a verified address."""
     from app.platform.auth.services import owner_mail
 
     o = await _get(db, owner_id)
     if not (o.email and o.email_verified_at):
         raise HTTPException(409, "This owner has no verified email. Set a temporary password instead.")
-    if await owner_mail.is_staff_linked(db, o):
-        raise HTTPException(409, "This owner account is linked to platform staff, so its password is not reset by "
-                                 "email. Set a temporary password instead.")
     await owner_mail.send_code(db, o, "reset_password", o.email)
     await record(db, admin, "owner_reset_code_sent", request=request, owner=o.login)
     return {"sent_to": owner_mail.mask(o.email)}
@@ -139,7 +118,7 @@ class Active(BaseModel):
 
 @router.post("/{owner_id}/active")
 async def set_active(owner_id: uuid.UUID, body: Active, request: Request, db: AsyncSession = Depends(get_db),
-                     admin: User = Depends(require_admin)):
+                     admin: PlatformStaff = Depends(require_admin)):
     """Disable or enable an owner account. Disabling refuses their sign-in and ends their sessions,
     and does the same for their own logins in their workspaces (otherwise they'd still run them as
     admin); the workspaces keep running for their staff. Enabling turns back on only the logins
@@ -165,13 +144,13 @@ async def set_active(owner_id: uuid.UUID, body: Active, request: Request, db: As
     return _out(o, count=await db.scalar(select(func.count()).select_from(Tenant).where(Tenant.owner_account_id == o.id)))
 
 
-class MoveWorkspace(Confirmation):
+class MoveWorkspace(BaseModel):
     tenant_id: uuid.UUID
 
 
 @router.post("/{owner_id}/workspaces")
 async def move_workspace(owner_id: uuid.UUID, body: MoveWorkspace, request: Request, db: AsyncSession = Depends(get_db),
-                         admin: User = Depends(require_admin)):
+                         admin: PlatformStaff = Depends(require_admin)):
     """Give a workspace to this owner. The previous owner's link to their user in it is removed,
     so the new owner opens it as its first admin."""
     o = await _get(db, owner_id)
@@ -181,31 +160,26 @@ async def move_workspace(owner_id: uuid.UUID, body: MoveWorkspace, request: Requ
     if t.owner_account_id == o.id:
         raise HTTPException(status_code=409, detail="This owner already owns the workspace")
     previous = await db.get(OwnerAccount, t.owner_account_id) if t.owner_account_id else None
-    staff = await _staff_linked(db, o.id, t.owner_account_id, tenant_id=t.id)
-    confirmed = await confirm_acting_admin(db, admin, body) if staff else None
-    await bypass_rls(db)  # an emailed code's check commits, which ends require_admin's bypass
     await db.execute(update(User).where(User.tenant_id == t.id, User.owner_account_id.is_not(None)).values(owner_account_id=None))
     t.owner_account_id = o.id
     await db.commit()
     await record(db, admin, "workspace_owner_changed", tenant_id=t.id, request=request,
-                 workspace_name=t.name, owner=o.login, previous_owner=previous.login if previous else None,
-                 confirmed_with=confirmed)
+                 workspace_name=t.name, owner=o.login, previous_owner=previous.login if previous else None)
     return await owner_detail(owner_id, db, admin)
 
 
-class Merge(Confirmation):
+class Merge(BaseModel):
     into: uuid.UUID
 
 
 @router.post("/{owner_id}/merge")
 async def merge(owner_id: uuid.UUID, body: Merge, request: Request, db: AsyncSession = Depends(get_db),
-                admin: User = Depends(require_admin)):
+                admin: PlatformStaff = Depends(require_admin)):
     """Move every workspace of this owner account into another, then delete this one. Their
     users keep their link, now to the other account."""
     if owner_id == body.into:
         raise HTTPException(status_code=400, detail="Choose another owner account")
     source, target = await _get(db, owner_id), await _get(db, body.into)
-    confirmed = await confirm_acting_admin(db, admin, body) if await _staff_linked(db, source.id, target.id) else None
     await bypass_rls(db)
     moved = (await db.execute(update(Tenant).where(Tenant.owner_account_id == source.id)
                               .values(owner_account_id=target.id).returning(Tenant.id))).scalars().all()
@@ -213,21 +187,17 @@ async def merge(owner_id: uuid.UUID, body: Merge, request: Request, db: AsyncSes
     login = source.login
     await db.delete(source)
     await db.commit()
-    await record(db, admin, "owners_merged", request=request, owner=target.login, merged=login, workspaces=len(moved),
-                 confirmed_with=confirmed)
+    await record(db, admin, "owners_merged", request=request, owner=target.login, merged=login, workspaces=len(moved))
     return await owner_detail(target.id, db, admin)
 
 
 @router.delete("/{owner_id}", status_code=204)
 async def delete_owner(owner_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db),
-                       admin: User = Depends(require_admin)):
+                       admin: PlatformStaff = Depends(require_admin)):
     """Delete an owner account left with no workspaces."""
     o = await _get(db, owner_id)
     if await db.scalar(select(func.count()).select_from(Tenant).where(Tenant.owner_account_id == o.id)):
         raise HTTPException(status_code=409, detail="This owner still has workspaces: move or delete them first")
-    if await _staff_linked(db, o.id):
-        raise HTTPException(status_code=409, detail="This owner account is linked to a platform admin: remove their admin "
-                                                    "access on the Team page first")
     login = o.login
     await db.execute(update(User).where(User.owner_account_id == o.id).values(owner_account_id=None))
     await db.delete(o)

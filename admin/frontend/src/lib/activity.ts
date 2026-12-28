@@ -69,6 +69,8 @@ export function describe(a: ActivityItem): Part[] {
       return ["Turned off two-step sign-in for their account"];
     case "platform_two_step_reset":
       return [`Turned off @${s("user")}'s two-step sign-in`];
+    case "platform_password_reset":
+      return [`Gave @${s("user")} a temporary password`];
     case "platform_password_changed":
       return ["Changed their password"];
     case "platform_access_revoked":

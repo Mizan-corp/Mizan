@@ -9,11 +9,9 @@ from sqlalchemy import text
 
 from app.core.config import settings
 from app.db.base import AsyncSessionLocal
-from app.platform.auth.models.user import User
-from app.platform.auth.security import hash_password
 from app.platform.tenancy.models import Tenant
 from main import app
-from tests.sessions import admin_session_headers
+from tests.sessions import admin_session_headers, staff_member
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -39,16 +37,7 @@ def client() -> AsyncClient:
 
 
 async def admin_headers(tag: str) -> dict:
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        home = Tenant(id=uuid.uuid4(), name=f"Platform slugs {tag}", slug=f"plat-slugs-{tag}")
-        db.add(home)
-        await db.flush()
-        user = User(id=uuid.uuid4(), tenant_id=home.id, username=f"plat-slugs-{tag}", full_name="Platform test",
-                    role="superadmin", is_superadmin=True, password_hash=hash_password("x"))
-        db.add(user)
-        await db.commit()
-    return admin_session_headers(user)  # the panel's cookie session and its CSRF token (E1-12)
+    return admin_session_headers(await staff_member(username=f"plat-slugs-{tag}"))
 
 
 async def _forget(tag: str, login: str) -> None:

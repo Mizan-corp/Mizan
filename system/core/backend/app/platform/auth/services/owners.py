@@ -24,7 +24,6 @@ from app.db.base import get_db
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
-from app.platform.auth.services.staff import IS_STAFF
 
 def normalize_login(value: str) -> str:
     return value.strip().lower()
@@ -80,7 +79,7 @@ async def workspace_user(db: AsyncSession, owner: OwnerAccount, tenant: Tenant) 
     else the workspace's first active admin."""
     return await db.scalar(
         select(User)
-        .where(User.tenant_id == tenant.id, User.is_active.is_(True), ~IS_STAFF)
+        .where(User.tenant_id == tenant.id, User.is_active.is_(True))
         .order_by((User.owner_account_id == owner.id).desc().nulls_last(), (User.role == "admin").desc(), User.created_at)
         .limit(1)
     )

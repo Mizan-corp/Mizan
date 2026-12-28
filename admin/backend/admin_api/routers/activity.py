@@ -5,18 +5,18 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from admin_api.common import iso, tenant_names, user_names
+from admin_api.common import iso, tenant_names, staff_names
 from app.db.base import get_db
 from app.platform.auth.admin_session import require_admin
 from app.platform.tenancy.models import PlatformAuditLog
-from app.platform.auth.models.user import User
+from app.platform.auth.models.staff import PlatformStaff
 
 router = APIRouter(prefix="/admoon/activity", tags=["admin: activity"])
 
 
 async def serialize_logs(db: AsyncSession, rows: list[PlatformAuditLog]) -> list[dict]:
     tenants = await tenant_names(db, {r.tenant_id for r in rows})
-    actors = await user_names(db, {r.platform_user_id for r in rows})
+    actors = await staff_names(db, {r.platform_user_id for r in rows})
     return [
         {
             "id": str(r.id),
@@ -52,7 +52,7 @@ async def list_activity(
     tenant_id: uuid.UUID | None = None,
     before: str | None = Query(None, description="ISO timestamp; page backwards"),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_admin),
+    _: PlatformStaff = Depends(require_admin),
 ):
     items = await recent_activity(db, limit=limit, tenant_id=tenant_id, action=action, before=before)
     return {"items": items, "next_before": items[-1]["at"] if len(items) == limit else None}

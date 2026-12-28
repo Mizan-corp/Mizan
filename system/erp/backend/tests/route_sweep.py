@@ -40,10 +40,9 @@ def classify(route: APIRoute) -> str:
 
 
 def has_perm_check(route: APIRoute) -> bool:
-    """A permission (or platform staff) check in the dependency tree."""
+    """A permission check in the dependency tree."""
     names = {_name(c) for c in dependency_calls(route.dependant)}
-    return any(n.startswith(("require_perm.", "_clinic_guard.")) or n in ("require_superadmin", "require_is_manager",
-                                                                          "require_finance_or_manager")
+    return any(n.startswith(("require_perm.", "_clinic_guard.")) or n in ("require_is_manager", "require_finance_or_manager")
                for n in names)
 
 

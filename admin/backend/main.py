@@ -1,5 +1,5 @@
 """Mizan Admin API: the platform control plane (super-admins only)."""
-from admin_api.routers import (activity, activity_changes, billing, marketplace, overview, owners, session, system,
+from admin_api.routers import (activity, activity_changes, billing, layouts, marketplace, overview, owners, session, system,
                                team, website, workspaces)
 from app.core import keys
 from app.factory import create_app
@@ -16,6 +16,7 @@ app = create_app(
         activity.router,
         activity_changes.router,
         marketplace.router,
+        layouts.router,
         team.router,
         system.router,
         website.router,

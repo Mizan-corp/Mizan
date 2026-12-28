@@ -1,21 +1,15 @@
-"""What an admin's session alone must not do (E1-12): changing who can sign in to the panel, or the owner
-account linked to a platform admin. It takes the acting admin's own proof: a code from their app while
-their two-step sign-in is on, their password while it is off."""
+"""What an admin's session alone must not do (E1-12): changing who can sign in to the panel. It takes the
+acting admin's own proof: a code from their app while their two-step sign-in is on, their password while it
+is off."""
 import os
 import uuid
 
 import pytest
-from sqlalchemy import text
 
 from admin_api.routers import session as session_routes
-from app.db.base import AsyncSessionLocal
-from app.platform.auth.models.owner import OwnerAccount
-from app.platform.auth.models.user import User
-from app.platform.auth.security import hash_password
-from app.platform.tenancy.models import Tenant
 from main import app
 from tests.sessions import fresh_code, two_step_key
-from tests.test_admin_session import PASSWORD, client, person, sign_in
+from tests.test_admin_session import PANEL, PASSWORD, client, person, sign_in
 from tests.test_admin_two_step import audit, forget_failures, login, row_of, writes_of, wrong_code
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
@@ -30,23 +24,6 @@ async def fresh_engine():
     yield
     app.dependency_overrides.pop(session_routes.login_limiter, None)
     await engine.dispose()
-
-
-async def owner_of(user: User | None = None, email: str | None = None) -> OwnerAccount:
-    """An owner account with a workspace; `user` (if any) linked to it, as signup or the owner panel do."""
-    tag = uuid.uuid4().hex[:8]
-    async with AsyncSessionLocal() as db:
-        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        owner = OwnerAccount(id=uuid.uuid4(), login=f"own-{tag}", full_name="Owner", password_hash=hash_password(PASSWORD),
-                             email=email)
-        db.add(owner)
-        await db.flush()
-        db.add(Tenant(id=uuid.uuid4(), name=f"Owned {tag}", slug=f"owned-{tag}", owner_account_id=owner.id))
-        if user is not None:
-            await db.execute(text("UPDATE users SET owner_account_id = :o WHERE id = :u"), {"o": owner.id, "u": user.id})
-            user.owner_account_id = owner.id
-        await db.commit()
-        return owner
 
 
 class Acting:
@@ -87,14 +64,33 @@ async def _takes_proof(acting: Acting, send) -> None:
     assert done.status_code == 200, done.text
 
 
-async def test_giving_someone_access(acting):
-    newcomer = await person(staff=False)
+async def test_adding_a_teammate(acting):
+    name = f"Mona.{uuid.uuid4().hex[:6]}"
     async with client() as c:
         writes = await acting.start(c)
-        await _takes_proof(acting, lambda proof: c.post("/admoon/team", headers=writes, json={"user_id": str(newcomer.id), **proof}))
-        # They sign in with the password they have: nothing to set up first.
-        assert (await login(c, newcomer)).json()["two_step"] is False
+
+        async def add(proof):
+            res = await c.post("/admoon/team", headers=writes, json={"username": name, "full_name": "Mona", **proof})
+            if res.status_code == 201:
+                made.update(res.json())
+                res.status_code = 200
+            return res
+
+        made: dict = {}
+        await _takes_proof(acting, add)
+        assert made["username"] == name.lower()
+        assert (await c.post("/auth/login", json={"username": name, "password": made["password"]}, headers={"origin": PANEL})).json()["two_step"] is False
     assert (await audit(acting.user, "platform_access_granted"))[-1]["confirmed_with"] == acting.named
+    await forget_failures(acting.user)
+
+
+async def test_giving_a_teammate_a_new_password(acting):
+    them = await person(staff=True)
+    async with client() as c:
+        writes = await acting.start(c)
+        assert (await c.post(f"/admoon/team/{acting.user.id}/password/reset", headers=writes, json=await acting.right())).status_code == 409
+        await _takes_proof(acting, lambda proof: c.post(f"/admoon/team/{them.id}/password/reset", headers=writes, json=proof))
+        assert (await login(c, them)).status_code == 401
     await forget_failures(acting.user)
 
 
@@ -110,27 +106,4 @@ async def test_turning_a_teammates_two_step_off(acting):
         await _takes_proof(acting, lambda proof: c.post(f"/admoon/team/{them.id}/two-step/reset", headers=writes, json=proof))
         assert (await login(c, them)).json()["two_step"] is False and (await row_of(them))["secret"] is None
     assert (await audit(acting.user, "platform_two_step_reset"))[-1]["confirmed_with"] == acting.named
-    await forget_failures(acting.user)
-
-
-async def test_an_owner_account_linked_to_a_platform_admin(acting):
-    them = await person(staff=True)
-    linked, other = await owner_of(them), await owner_of()
-    async with client() as c:
-        writes = await acting.start(c)
-        # An owner with no platform admin: no proof asked.
-        assert (await c.post(f"/admoon/owners/{other.id}/reset-password", headers=writes)).status_code == 200
-        await _takes_proof(acting, lambda proof: c.post(f"/admoon/owners/{linked.id}/reset-password", headers=writes, json=proof))
-        async with AsyncSessionLocal() as db:
-            ws = await db.scalar(text("SELECT id FROM tenants WHERE owner_account_id = :o"), {"o": other.id})
-        await _takes_proof(acting, lambda proof: c.post(f"/admoon/owners/{linked.id}/workspaces", headers=writes, json={"tenant_id": str(ws), **proof}))
-        await forget_failures(acting.user)
-        await _takes_proof(acting, lambda proof: c.post(f"/admoon/owners/{linked.id}/merge", headers=writes, json={"into": str(other.id), **proof}))
-        # Deleting it waits until the admin's access is removed.
-        async with AsyncSessionLocal() as db:
-            await db.execute(text("UPDATE tenants SET owner_account_id = NULL WHERE owner_account_id = :o"), {"o": other.id})
-            await db.commit()
-        assert (await c.delete(f"/admoon/owners/{other.id}", headers=writes)).status_code == 409
-    for action in ("owner_password_reset", "workspace_owner_changed", "owners_merged"):
-        assert (await audit(acting.user, action))[-1]["confirmed_with"] == acting.named, action
     await forget_failures(acting.user)

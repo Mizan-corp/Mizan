@@ -37,11 +37,6 @@ async def authenticate(db: AsyncSession, username: str, password: str, tenant_sl
 
     # If multiple accounts have this username across different tenants:
     if len(users) > 1:
-        # Check if there is an unambiguous superadmin whose password matches
-        superadmins = [u for u in users if getattr(u, "is_superadmin", False) or u.role == "superadmin"]
-        if len(superadmins) == 1 and verify_password(password, superadmins[0].password_hash):
-            return superadmins[0]
-        # Ambiguous regular tenant users: must require tenant_slug
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="اسم المستخدم مسجل في عدة منشآت. يرجى تحديد معرف المنشأة (tenant_slug) للمتابعة",

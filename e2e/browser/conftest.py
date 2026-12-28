@@ -51,21 +51,16 @@ def created(db: DB):
         db.q("DELETE FROM tenants WHERE id = ANY(%s::uuid[])", (new_tenants,))
     if new_owners:
         db.q("DELETE FROM owner_accounts WHERE id = ANY(%s::uuid[])", (new_owners,))
+    db.q("DELETE FROM platform_staff WHERE username LIKE %s", ("e2e-plat-%",))
 
 
 def new_platform_user(db: DB) -> dict:
-    """A platform admin in a throwaway workspace of its own, with two-step sign-in off, as everyone starts."""
+    """A platform staff account (ADR-022), with two-step sign-in off, as everyone starts."""
     import bcrypt
 
-    tag = uuid.uuid4().hex[:8]
-    home = uuid.uuid4()
-    login = f"e2e-plat-{tag}"
-    db.q("INSERT INTO tenants (id, name, slug, status) VALUES (%s, %s, %s, 'active')", (str(home), f"E2E platform {tag}", f"e2e-plat-{tag}"))
-    db.q(
-        "INSERT INTO users (id, tenant_id, username, full_name, role, is_superadmin, is_active, password_hash) "
-        "VALUES (%s, %s, %s, 'E2E Platform', 'superadmin', true, true, %s)",
-        (str(uuid.uuid4()), str(home), login, bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()),
-    )
+    login = f"e2e-plat-{uuid.uuid4().hex[:8]}"
+    db.q("INSERT INTO platform_staff (id, username, full_name, password_hash) VALUES (%s, %s, 'E2E Platform', %s)",
+         (str(uuid.uuid4()), login, bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()))
     return {"login": login, "password": PASSWORD}
 
 
