@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import json
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Protocol
 
 from fastapi import HTTPException
@@ -24,13 +25,18 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.imports.reader import MAX_BYTES, MAX_ROWS, FileProblem, Table, read_table
-from app.platform.imports.spec import Column, Msg, Option, checked_mapping, read_cell
+from app.platform.imports.spec import Column, Msg, Option, checked_mapping, is_number, read_cell
+from app.platform.imports.values import Marks, UnclearNumber, clean_text, column_marks, parse_number
 from app.platform.imports.workbook import errors_xlsx
 
 MODES = ("all", "valid")
 # How many rows and messages a preview sends back (the counts are always over the whole file).
 SAMPLE_ROWS = 500
 MAX_ISSUES = 1000
+# How many of a column's numbers a question shows.
+EXAMPLES = 3
+# What opens the decimals in a column: a dot ("1,500" is 1500) or a comma ("1,500" is 1.5).
+ANSWERS = ("dot", "comma")
 
 
 @dataclass
@@ -74,10 +80,12 @@ class Evaluation:
     rows: list[Row]
     problems: list[Msg]
     ctx: Any
+    numbers: list[dict]  # the columns whose numbers can be read two ways (_question)
 
 
 def parse_settings(raw: str | None) -> dict:
-    """The form field `settings`: {"mapping": {column: header index}, "options": {...}, "mode"}."""
+    """The form field `settings`: {"mapping": {column: header index}, "options": {...}, "mode",
+    "numbers": {column: "dot" | "comma"}, the answers to `_question`}."""
     if not raw:
         return {}
     try:
@@ -89,6 +97,30 @@ def parse_settings(raw: str | None) -> dict:
 
 def file_problem(exc: FileProblem) -> HTTPException:
     return HTTPException(400, exc.message)
+
+
+def _question(col: Column, column: list[tuple[int, Any]], marks: Marks, answer: Any) -> dict | None:
+    """What to ask about a column with numbers like "1,500", which are 1500 or 1.5: asked once for the whole
+    column, with examples from the sheet and both readings, and never guessed. None: they all have one reading."""
+    unclear: dict[str, tuple[int, Any]] = {}
+    count = 0
+    for line, raw in column:
+        try:
+            parse_number(raw, marks)
+        except UnclearNumber:
+            count += 1
+            unclear.setdefault(clean_text(raw), (line, raw))
+        except ValueError:
+            continue
+    if not unclear:
+        return None
+    # Beside "1.250,50" a "1.500" is unclear too: such a column shows both kinds.
+    commas, dots = ([t for t in unclear if ("." in t) is dot] for dot in (False, True))
+    examples = [{"line": unclear[text][0], "text": text,
+                 **{mark: f"{parse_number(unclear[text][1], Marks(mark, marks.dots_group)).normalize():f}" for mark in ANSWERS}}
+                for text in (commas[:EXAMPLES - bool(dots)] + dots)[:EXAMPLES]]
+    return {"key": col.key, "label": col.label, "label_en": col.label_en, "count": count, "examples": examples,
+            "answer": answer if answer in ANSWERS else None}
 
 
 async def evaluate(db: AsyncSession, user, importer: Importer, content: bytes, filename: str,
@@ -109,6 +141,17 @@ async def evaluate(db: AsyncSession, user, importer: Importer, content: bytes, f
                                 f"The «{col.label_en}» column is required and is not matched to any column of the file: pick it under «Match columns»"))
     if not table.rows:
         problems.append(Msg("الملف فيه صف العناوين بس، من غير ولا سطر بيانات", "The file has only the header row and no data"))
+    answers = settings.get("numbers") if isinstance(settings.get("numbers"), dict) else {}
+    marks: dict[str, Marks] = {}
+    numbers = []
+    for col in columns:
+        index = mapping.get(col.key)
+        if index is None or not is_number(col):
+            continue
+        marks[col.key] = column_marks(cells[index] for _, cells in table.rows)
+        if asked := _question(col, [(line, cells[index]) for line, cells in table.rows], marks[col.key], answers.get(col.key)):
+            numbers.append(asked)
+            marks[col.key] = Marks(asked["answer"], marks[col.key].dots_group)
     rows = []
     for line, cells in table.rows:
         row = Row(line=line, cells=cells)
@@ -116,7 +159,7 @@ async def evaluate(db: AsyncSession, user, importer: Importer, content: bytes, f
             index = mapping.get(col.key)
             if index is None:
                 continue
-            value, error = read_cell(col, cells[index])
+            value, error = read_cell(col, cells[index], marks.get(col.key, Marks()))
             if error:
                 row.errors.append(error)
             elif value is not None:
@@ -130,7 +173,7 @@ async def evaluate(db: AsyncSession, user, importer: Importer, content: bytes, f
         for row in rows:
             await importer.check(db, ctx, row)
         problems += await importer.problems(db, ctx, rows)
-    return Evaluation(table, columns, mapping, options, rows, problems, ctx)
+    return Evaluation(table, columns, mapping, options, rows, problems, ctx, numbers)
 
 
 def _issues(rows: list[Row]) -> list[dict]:
@@ -180,6 +223,7 @@ def _base(importer: Importer, ev: Evaluation, filename: str) -> dict:
         "option_defs": [o.as_dict() for o in importer.options()],
         "limits": {"rows": MAX_ROWS, "bytes": MAX_BYTES},
         "problems": [m.as_dict() for m in ev.problems],
+        "numbers": ev.numbers,
         "preview_columns": _preview_columns(importer, ev),
     }
 
@@ -193,7 +237,8 @@ def _preview_columns(importer: Importer, ev: Evaluation) -> list[dict]:
 
 
 def _shown(v) -> str | None:
-    return None if v is None else str(v)
+    # Never "1E+3", which is how a Decimal writes a round number.
+    return f"{v:f}" if isinstance(v, Decimal) else None if v is None else str(v)
 
 
 def _sample(importer: Importer, ev: Evaluation) -> list[dict]:
@@ -233,6 +278,10 @@ async def run(db: AsyncSession, user, importer: Importer, content: bytes, filena
     """Import the file. Returns what was done ({committed, counts, issues, error_file})."""
     mode = settings.get("mode") if settings.get("mode") in MODES else "all"
     ev = await evaluate(db, user, importer, content, filename, settings)
+    # Not a row's own error: "valid" would leave the row out, and the rest of the file is as unclear.
+    ev.problems += [Msg(f"أرقام «{q['label']}» بتتقري بطريقتين، زي «{q['examples'][0]['text']}». اختار الصح الأول",
+                        f"The numbers in «{q['label_en']}» can be read two ways, like «{q['examples'][0]['text']}». Choose the right one first")
+                    for q in ev.numbers if q["answer"] is None]
     base = {**_base(importer, ev, filename), "mode": mode}
     if ev.problems:
         await db.rollback()
