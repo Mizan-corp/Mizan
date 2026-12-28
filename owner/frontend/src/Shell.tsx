@@ -11,14 +11,14 @@ import { useMe } from "@app/lib/data";
 import { signOut } from "@app/lib/session";
 import { VerifyEmailBanner } from "@app/components/VerifyEmail";
 
-const NAV: { to: string; label: string; icon: ComponentType<{ className?: string }>; end?: boolean; tour?: string }[] = [
+const NAV: { to: string; label: string; icon: ComponentType<{ className?: string }>; end?: boolean }[] = [
   { to: "/", label: "مساحات العمل", icon: Building2, end: true },
-  { to: "/invoices", label: "الفواتير", icon: ReceiptText, tour: "nav-invoices" },
+  { to: "/invoices", label: "الفواتير", icon: ReceiptText },
   { to: "/account", label: "حسابي", icon: UserRound },
 ];
 
 /** The side rail, built like the app's (AppSidebar). */
-function Sidebar({ onNavigate, tour }: { onNavigate?: () => void; tour?: boolean }) {
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const me = useMe();
   return (
     <div className="flex h-full flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground">
@@ -35,13 +35,12 @@ function Sidebar({ onNavigate, tour }: { onNavigate?: () => void; tour?: boolean
       <nav aria-label="القائمة الرئيسية" className="flex-1 overflow-y-auto px-3 py-4">
         <p className="px-3 pb-1 text-[11px] font-medium text-sidebar-foreground/50">حسابك على ميزان</p>
         <div className="flex flex-col gap-0.5">
-          {NAV.map(({ to, label, icon: Icon, end, tour: t }) => (
+          {NAV.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               onClick={onNavigate}
-              data-tour={tour ? t : undefined}
               className={({ isActive }) =>
                 cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
@@ -91,7 +90,7 @@ export default function Shell() {
   return (
     <div className="flex min-h-svh bg-background text-foreground">
       <aside className="sticky top-0 hidden h-svh w-64 shrink-0 lg:block">
-        <Sidebar tour />
+        <Sidebar />
       </aside>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -104,7 +103,7 @@ export default function Shell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/70 bg-card/90 px-4 backdrop-blur md:px-6">
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMenuOpen(true)} aria-label="فتح القائمة">
+            <Button variant="ghost" size="icon" className="size-11 max-sm:-ms-3 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="فتح القائمة">
               <Menu className="size-4" />
             </Button>
             {/* An <img>, not <MizanLogo>: its SVG gradient ids would point into the hidden side rail. */}

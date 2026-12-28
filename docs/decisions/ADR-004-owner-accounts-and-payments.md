@@ -29,7 +29,7 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
   workspace and hands it over in the URL fragment, like ADR-003's handoffs.
 - **A fourth product, `owner/`.** Arabic RTL frontend and `owner-api`, on their own domains
   (`mizan-co-owner`, `mizan-co-owner-api`). After signup the website hands the new owner to the panel, where a
-  short interactive tour introduces it.
+  short interactive tour introduced it (removed 2026-12-28: with one shop, the page says it all).
 - **Paying happens only in the owner panel, through Paymob.** Checkout creates an invoice
   and a Paymob intention (`POST /v1/intention/`), then sends the owner to Unified
   Checkout. Paymob's transaction callback is verified with HMAC-SHA512 over Paymob's
