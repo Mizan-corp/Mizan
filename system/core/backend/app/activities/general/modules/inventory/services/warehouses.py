@@ -11,6 +11,19 @@ from app.platform.auth.services.branches import assign_only_branch
 from app.platform.tenancy.context import bound_tenant_id
 
 RESET_LIMIT = 1000
+MAIN_BRANCH = "الفرع الرئيسي"
+
+
+async def ensure_main_branch(db: AsyncSession) -> Warehouse | None:
+    """A new workspace's one branch, so it can receive stock and sell from the first minute. The
+    shop's own, not sample data. Nothing when the workspace already has a branch."""
+    await db.flush()
+    if await db.scalar(select(Warehouse.id).where(Warehouse.tenant_id == bound_tenant_id()).limit(1)):
+        return None
+    w = Warehouse(code="WH1", name=MAIN_BRANCH, warehouse_type="showroom")
+    db.add(w)
+    await db.flush()
+    return w
 
 
 async def create(db: AsyncSession, *, code: str, name: str, warehouse_type: str, user) -> Warehouse:

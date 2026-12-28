@@ -159,9 +159,8 @@ async def test_the_demo_shop_has_something_low():
 
     rows: list = []
     db = SimpleNamespace(add_all=rows.extend, add=rows.append, flush=AsyncMock())
-    ctx = SimpleNamespace(rng=Random(7), new_id=uuid.uuid4, n_branches=1, n_products=24, warehouses=[], products=[],
+    ctx = SimpleNamespace(rng=Random(7), new_id=uuid.uuid4, n_products=24, warehouses=[SimpleNamespace(id=uuid.uuid4())], products=[],
                           catalog=[("بقالة", ["أرز", "سكر", "زيت", "شاي"])], scale=Mock())
-    await seed.seed_warehouses(db, ctx)
     await seed.seed_catalog(db, ctx)
     await seed.seed_stock(db, ctx)
     assert {p.stock_status for p in ctx.products} == {"tracked"}

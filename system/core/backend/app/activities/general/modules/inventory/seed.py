@@ -4,20 +4,28 @@ Called by app/framework/demo.py in a fixed order with one random generator, so t
 workspace size gives the same data."""
 from decimal import Decimal
 
+from sqlalchemy import select
+
 from app.activities.general.modules.inventory.models.product import Category, Product, Subcategory
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
+from app.activities.general.modules.inventory.services.warehouses import MAIN_BRANCH, ensure_main_branch
 
-BRANCH_NAMES = ["الفرع الرئيسي", "فرع المعادي", "فرع مدينة نصر", "فرع 6 أكتوبر", "فرع مدينة نصر الجديدة"]
+BRANCH_NAMES = [MAIN_BRANCH, "فرع المعادي", "فرع مدينة نصر", "فرع 6 أكتوبر", "فرع مدينة نصر الجديدة"]
 
 
 async def seed_warehouses(db, ctx) -> None:
-    ctx.warehouses = [
+    """The main branch is the shop's own; only the branches beyond it are samples."""
+    await ensure_main_branch(db)
+    own = (await db.scalars(select(Warehouse).where(Warehouse.tenant_id == ctx.tenant_id)
+                            .order_by(Warehouse.created_at).limit(1))).one()
+    extra = [
         Warehouse(id=ctx.new_id(), code=f"WH{i+1}", name=BRANCH_NAMES[i % len(BRANCH_NAMES)],
-                  warehouse_type="showroom" if i == 0 else "warehouse", is_demo=True)
-        for i in range(ctx.n_branches)
+                  warehouse_type="warehouse", is_demo=True)
+        for i in range(1, ctx.n_branches)
     ]
-    db.add_all(ctx.warehouses)
+    db.add_all(extra)
+    ctx.warehouses = [own, *extra]
     await db.flush()  # FK targets exist before any referencing row
 
 

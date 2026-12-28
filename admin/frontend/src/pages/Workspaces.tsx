@@ -45,7 +45,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
     owner_full_name: "",
     owner_username: "",
     owner_password: "",
-    demo_data: true,
+    demo_data: false,
     deployment_mode: "cloud_saas",
   };
   const [form, setForm] = useState(empty);
@@ -133,7 +133,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
           </Field>
           <label className="flex items-start gap-2 self-end pb-1 text-sm text-ink-2">
             <input type="checkbox" className="mt-0.5 accent-ox" checked={form.demo_data} onChange={(e) => set("demo_data", e.target.checked)} />
-            Fill with sample data for this business type
+            Fill with sample data for this business type (products and sales that aren't real)
           </label>
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}

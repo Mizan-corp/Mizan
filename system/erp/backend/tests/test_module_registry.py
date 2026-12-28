@@ -367,7 +367,7 @@ async def test_new_workspaces_get_their_activitys_demo_data():
             async with AsyncSessionLocal() as db:
                 tenant, _ = await create_workspace(
                     db, name=f"Demo {sector} {uuid.uuid4().hex[:6]}", sector=sector, scale="small",
-                    admin_username=f"demo_{uuid.uuid4().hex[:8]}", admin_full_name="Demo", admin_password_hash="x")
+                    admin_username=f"demo_{uuid.uuid4().hex[:8]}", admin_full_name="Demo", admin_password_hash="x", demo_data=True)
                 await db.commit()
                 created.append(tenant.id)
                 names = (await db.execute(text("SELECT name FROM products WHERE tenant_id = :t"), {"t": tenant.id})).scalars().all()

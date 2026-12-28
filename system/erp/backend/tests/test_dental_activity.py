@@ -306,7 +306,7 @@ async def test_a_new_dental_workspace_gets_the_package(fresh_engine):
         async with AsyncSessionLocal() as db:
             tenant, _ = await create_workspace(
                 db, name=f"Dentop-like {uuid.uuid4().hex[:6]}", sector="dental", scale="small",
-                admin_username=f"dent_{uuid.uuid4().hex[:8]}", admin_full_name="Owner", admin_password_hash="x")
+                admin_username=f"dent_{uuid.uuid4().hex[:8]}", admin_full_name="Owner", admin_password_hash="x", demo_data=True)
             await db.commit()
             created.append(tenant.id)
         async with AsyncSessionLocal() as db:

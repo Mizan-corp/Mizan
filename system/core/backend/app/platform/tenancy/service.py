@@ -187,11 +187,12 @@ async def create_workspace(
     colors: str | None = None,
     fonts: dict | None = None,
     features: list[str] | None = None,
-    demo_data: bool = True,
+    demo_data: bool = False,
 ) -> tuple[Tenant, User | None]:
     """Create a workspace and its first admin. With `owner`, the workspace and
     admin are linked to that owner account. Leaves the session bound to the new
-    workspace; the caller commits.
+    workspace; the caller commits. It starts empty, with one branch and one safe, unless
+    `demo_data` asks for sample records.
 
     Single-device and LAN workspaces (`deployment_mode` desktop/lan) are only
     registered here, with their licence: no users and no data, because the
@@ -274,8 +275,12 @@ async def create_workspace(
 
     await set_access(db, admin, "admin")  # the admin role: every permission, explicitly
 
+    from app.activities.general.modules.inventory.services.warehouses import ensure_main_branch
+
+    await ensure_main_branch(db)
     if demo_data:
-        await seed_workspace(db, tenant.id, admin.id, sector, scale, modules)
+        await seed_workspace(db, tenant.id, admin.id, sector, scale, modules,
+                             max_branches=get_plan_limits(plan)["max_branches"])
     from app.activities.general.modules.finance.services.safes import ensure_default_safe
 
     await ensure_default_safe(db, tenant.id)  # expenses and receipts need a safe from the first day

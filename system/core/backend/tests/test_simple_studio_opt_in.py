@@ -120,6 +120,7 @@ class NewWorkspaceDefaultTests(unittest.TestCase):
                 patch.object(service, 'bind_tenant', AsyncMock()), \
                 patch('app.platform.permissions.access.set_access', AsyncMock()), \
                 patch('app.activities.general.modules.finance.services.safes.ensure_default_safe', AsyncMock()), \
+                patch('app.activities.general.modules.inventory.services.warehouses.ensure_main_branch', AsyncMock()), \
                 patch.object(service, 'set_active_modules', AsyncMock()), \
                 patch('app.platform.licensing.services.licences.ensure_licence', AsyncMock()):
             tenant, _ = run(service.create_workspace(

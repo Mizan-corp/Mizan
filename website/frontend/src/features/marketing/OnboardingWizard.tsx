@@ -2,7 +2,7 @@
  * PAGE CONTRACT
  * Page: تهيئة مساحة العمل (/onboarding)
  * User: تاجر أو مدير يسجل للتو — نجهز له مساحة عمل فورية مهيأة على طبيعة نشاطه التجاري
- * Primary information: نوع النشاط التجاري → اسم المنشأة وحجمها → لوحة الألوان والوحدات → إنشاء
+ * Primary information: نوع النشاط التجاري → اسم المنشأة وبداية الشغل → لوحة الألوان والوحدات → إنشاء
  * Primary action: step 0..1 → «التالي»؛ step 2 → «أنشئ مساحة عملي الآن»؛ busy → جارٍ التجهيز
  * Art Direction: Warm Editorial Luxury (Oxblood, Deep Merlot, Warm Ivory, Muted Rose)
  */
@@ -60,7 +60,6 @@ import { applyTheme, type ThemePack } from "@/lib/theme";
 import { Button, ErrorBox, Input } from "@/components/ui";
 import {
   PALETTE_OPTIONS,
-  SCALE_OPTIONS,
   SECTOR_OPTIONS,
   getSectorModules,
   getSectorDefaultFeatures,
@@ -122,6 +121,13 @@ interface BrandingOptions {
   /** The activities sign-up offers (PLAN E1-08); the others aren't listed. */
   offered?: string[];
 }
+
+const START_OPTIONS = [
+  { samples: false, label: "ابدأ فاضي", label_en: "Start empty",
+    desc: "شاشاتك جاهزة لأصنافك وعملائك الحقيقيين.", desc_en: "Your screens are ready for your real products and customers." },
+  { samples: true, label: "جرّب ببيانات تجريبية", label_en: "Try with sample data",
+    desc: "أصناف وعملاء ومبيعات مش حقيقية، عشان تتفرج على النظام.", desc_en: "Products, customers and sales that aren't real, to look around with." },
+] as const;
 
 const STEPS = [
   ["النشاط التجاري", "Business activity"], ["بيانات المنشأة", "Your business"],
@@ -226,7 +232,8 @@ export default function OnboardingWizard() {
   const [sectorCategory, setSectorCategory] = useState<string>("all");
   const [sectorSearch, setSectorSearch] = useState<string>("");
   const [company, setCompany] = useState("");
-  const [scale, setScale] = useState("medium");
+  // Empty unless the owner asks for sample records: a new shop must not open on sales it never made.
+  const [samples, setSamples] = useState(false);
   const [palette, setPalette] = useState<string>("mizan");
   const [colorsOverride, setColorsOverride] = useState<string | null>(null); // independent palette pick (theme's own when null)
   const [branding, setBranding] = useState<BrandingOptions | null>(null);
@@ -460,7 +467,7 @@ export default function OnboardingWizard() {
       const r = await api.post<{ access_token: string; owner_exchange: string; tenant: TenantInfo }>("/platform/signup", {
         company_name: company,
         sector,
-        scale,
+        demo_data: samples,
         palette,
         colors: colorsOverride ?? undefined,
         fonts: bodyFont ? { body: bodyFont, display: displayFont || bodyFont } : undefined,
@@ -788,14 +795,14 @@ export default function OnboardingWizard() {
           )}
 
           {/* ══════════════════════════════════════════════════════════════════
-              Step 1: Company Profile & Scale
+              Step 1: Company Profile & Start
               ══════════════════════════════════════════════════════════════════ */}
           {step === 1 && (
             <fieldset className="min-w-0 space-y-5 pb-20">
               <div>
                 <legend className="flex items-center gap-2 text-lg sm:text-xl font-bold text-foreground">
                   <Sparkles className="size-5 text-primary shrink-0" />
-                  {L("اسم منشأتك وحجم فروعها", "Your business name and size")}
+                  {L("اسم منشأتك وبداية الشغل", "Your business and how it starts")}
                 </legend>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {L("هذا الاسم يظهر في الترويسة والفواتير الرسمية وتقارير الفروع ويمكنك تعديله في أي وقت.", "This name shows on invoices, reports and at the top of the screens. You can change it at any time.")}
@@ -873,56 +880,37 @@ export default function OnboardingWizard() {
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-foreground mb-2 block">
-                  {L("حجم الفروع ونقاط التشغيل", "How many branches?")}
-                </label>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {[
-                    { ...SCALE_OPTIONS[0], icon: Store },
-                    { ...SCALE_OPTIONS[1], icon: Building },
-                    { ...SCALE_OPTIONS[2], icon: Building2 },
-                  ].map((o) => {
-                    const ScaleIconComp = o.icon;
-                    const isSelected = scale === o.value;
+              <fieldset className="min-w-0">
+                <legend className="mb-2 text-xs font-semibold text-foreground">{L("تحب تبدأ إزاي؟", "How do you want to start?")}</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {START_OPTIONS.map((o) => {
+                    const isSelected = samples === o.samples;
                     return (
-                      <button
-                        key={o.value}
-                        type="button"
-                        onClick={() => setScale(o.value)}
+                      <label
+                        key={o.label_en}
                         className={cn(
-                          "flex flex-col items-start p-4 rounded-xl border text-start transition-all cursor-pointer",
-                          isSelected
-                            ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs"
-                            : "border-line bg-card hover:border-primary/40 hover:bg-secondary/50"
+                          "flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-start transition-all has-focus-visible:ring-2 has-focus-visible:ring-primary/40",
+                          isSelected ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs" : "border-line bg-card hover:border-primary/40 hover:bg-secondary/50"
                         )}
                       >
-                        <div className="flex items-center justify-between w-full mb-2">
-                          <span
-                            className={cn(
-                              "grid size-8 place-items-center rounded-lg",
-                              isSelected ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"
-                            )}
-                          >
-                            <ScaleIconComp className="size-4" />
-                          </span>
-                          <span
-                            className={cn(
-                              "size-4 rounded-full border grid place-items-center",
-                              isSelected ? "border-primary bg-primary text-primary-foreground" : "border-border"
-                            )}
-                          >
-                            {isSelected && <Check className="size-2.5" />}
-                          </span>
-                        </div>
-                        <span className="block text-xs font-bold text-foreground">{L(o.label, o.label_en)}</span>
-                        <span className="mt-1 block text-[11px] text-muted-foreground leading-relaxed">
-                          {L(o.desc, o.desc_en)}
+                        <input type="radio" name="start" checked={isSelected} onChange={() => setSamples(o.samples)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+                        <span>
+                          <span className="block text-sm font-bold text-foreground">{L(o.label, o.label_en)}</span>
+                          <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{L(o.desc, o.desc_en)}</span>
                         </span>
-                      </button>
+                      </label>
                     );
                   })}
                 </div>
+              </fieldset>
+
+              <div>
+                <p className="mb-2 text-xs font-semibold text-foreground">{L("الفروع", "Branches")}</p>
+                <p className="rounded-xl bg-background px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                  {L("هتبدأ بفرع واحد: ", "You start with one branch: ")}
+                  <b className="text-foreground">{L("الفرع الرئيسي", "the main branch")}</b>
+                  {L(". لو باقتك بتسمح بأكتر من فرع، تقدر تضيفهم بعدين.", ". If your plan allows more than one, you can add them later.")}
+                </p>
               </div>
             </fieldset>
           )}

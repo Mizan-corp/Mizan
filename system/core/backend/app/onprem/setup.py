@@ -99,8 +99,12 @@ async def create_workspace(payload: dict, *, admin_username: str, admin_password
             if not await db.scalar(select(StoreSetting.id).where(StoreSetting.tenant_id == tenant.id,
                                                                 StoreSetting.key == OPT_IN_KEY)):
                 opt_in_new_workspace(db, tenant.id)
+            from app.activities.general.modules.inventory.services.warehouses import ensure_main_branch
+
+            await ensure_main_branch(db)
             if demo:
-                await seed_workspace(db, tenant.id, admin.id, tenant.sector, tenant.scale, tenant.active_modules)
+                await seed_workspace(db, tenant.id, admin.id, tenant.sector, tenant.scale, tenant.active_modules,
+                                     max_branches=(tenant.limits or {}).get("max_branches"))
         from app.activities.general.modules.finance.services.safes import ensure_default_safe
 
         await ensure_default_safe(db, tenant.id)  # expenses and receipts need a safe from the first day
