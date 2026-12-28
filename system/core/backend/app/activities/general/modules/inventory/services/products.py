@@ -643,8 +643,12 @@ async def update_product(
     if previous is not None:
         payload["previous_slugs"] = previous
     await _set_stock_kind(db, p, payload)
+    had_cost = p.avg_cost or p.cost_price
     for k, v in payload.items():
         setattr(p, k, v)
+    if not had_cost and p.cost_price:
+        await db.flush()
+        await stock.first_costs(db, {p.id: p.cost_price}, current_user.id)
     await audit_log(db, "product", "update", current_user.id, current_user.full_name, product_id, data.model_dump(mode="json", exclude_none=True), "تعديل المنتج")
     from app.platform.community.events import deliver_soon, publish
 
