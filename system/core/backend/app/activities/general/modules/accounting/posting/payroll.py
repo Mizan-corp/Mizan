@@ -40,8 +40,11 @@ def _uid(user_id):
 
 
 async def _entries(db: AsyncSession, period_id) -> list:
+    """The month's entries. One paid without attendance (no days counted) earned its base_pay: what a
+    joiner's salary is short of is days before the job, not pay withheld."""
     return (await db.execute(text("""
-        SELECT employee_id, base_salary, overtime_pay, bonus_payment, bonus, advances, advances_carried, net_salary
+        SELECT employee_id, CASE WHEN working_days IS NULL THEN COALESCE(base_pay, base_salary) ELSE base_salary END
+               AS base_salary, overtime_pay, bonus_payment, bonus, advances, advances_carried, net_salary
         FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p ORDER BY employee_id
     """), {"tid": bound_tenant_id(), "p": period_id})).all()
 

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.hr.services import full_salary
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services.payroll_engine import effective_settings, employee_shift, parse_shift, shift_hours
 from app.activities.general.modules.hr.services.reports import Employee, ReportGenerator
@@ -88,9 +89,12 @@ def _report_fields(result: dict, emp: dict, settings: dict, shifts_map: dict, mo
     shift_length = shift_hours(start_h, end_h)
     # The templates do float arithmetic: the engine's Decimals are shown, never added to again.
     out = {k: float(v) if isinstance(v, Decimal) else v for k, v in result.items()}
+    paid = full_salary.worked(result.get("daily_breakdown"))
+    if paid:  # nothing was counted: the templates' sums take zeros, and what they show is `without_attendance`
+        out.update({k: v or 0 for k, v in out.items() if v is None})
     result = out
     out.update({
-        "emp_id": str(emp.get("emp_code") or emp["id"]), "emp_name": emp["name"], "position": emp.get("position") or "",
+        "emp_id": emp.get("emp_code") or "", "emp_name": emp["name"], "position": emp.get("position") or "",
         "month": month, "final_salary": result["net_salary"], "overtime_payment": result["overtime_pay"],
         "deduction": result.get("deductions", 0), "advance": result.get("advances", 0),
         "scheduled_month_hours": days * shift_length, "effective_days_in_month": days, "days_in_month": days,
@@ -99,16 +103,17 @@ def _report_fields(result: dict, emp: dict, settings: dict, shifts_map: dict, mo
         "late_penalty_multiplier": float(cfg["late_penalty_multiplier"]), "penalty_hours": 0,
         "base_pay_prorated": result.get("base_pay", 0), "ignore_lateness": bool(emp.get("ignore_lateness")),
         "daily": result.get("daily_breakdown") or [],
+        "without_attendance": paid,
     })
     return out
 
 
-async def _live(db: AsyncSession, emp: dict, settings: dict, shifts_map: dict, month: str) -> dict:
-    attendances = await payroll_service.load_attendance_for_month(db, emp["id"], month)
-    records = await payroll_service.load_hr_records_for_month(db, emp["id"], month)
-    return await payroll_service.calculate_employee_payroll(
-        emp, attendances, settings, shifts_map, records["advance"], month, bonus=records["bonus"],
-        deduction=records["deduction"])
+async def _live(db: AsyncSession, employees: list[dict], settings: dict, shifts_map: dict, month: str,
+                employee_id=None) -> list[dict]:
+    """A month not calculated yet, as calculating it now would."""
+    basis = await payroll_service.month_basis(db, settings, month)
+    results = await payroll_service.calculate_month(db, month, employees, settings, shifts_map, employee_id, basis=basis)
+    return [_report_fields(r, emp, settings, shifts_map, month) for emp, r in zip(employees, results, strict=True)]
 
 
 async def monthly_report(db: AsyncSession, month: str) -> str:
@@ -119,8 +124,8 @@ async def monthly_report(db: AsyncSession, month: str) -> str:
     if stored or status in payroll_service.LOCKED_STATUSES:
         payrolls = [_report_fields(_from_entry(s["entry"]), s["emp"], settings, shifts_map, month) for s in stored]
     else:
-        payrolls = [_report_fields(await _live(db, emp, settings, shifts_map, month), emp, settings, shifts_map, month)
-                    for emp in await payroll_service.load_active_employees(db)]
+        basis = await payroll_service.pay_basis(db, settings)
+        payrolls = await _live(db, await payroll_service.load_month_employees(db, month, basis), settings, shifts_map, month)
     cur = await currency(db)
     for p in payrolls:
         p["currency"] = cur
@@ -133,7 +138,8 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
     shifts_map = await payroll_service.load_shifts_map(db)
     stored = await _stored_entries(db, month, emp_id)
     if stored:
-        emp, result = stored[0]["emp"], _from_entry(stored[0]["entry"])
+        emp = stored[0]["emp"]
+        payroll = _report_fields(_from_entry(stored[0]["entry"]), emp, settings, shifts_map, month)
     else:
         emp = (await db.execute(text(
             f"SELECT {', '.join(payroll_service.EMPLOYEE_COLUMNS)} FROM hr_employees WHERE id=:id"),
@@ -143,8 +149,7 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
         if status in payroll_service.LOCKED_STATUSES:
             raise HTTPException(404, f"لا يوجد راتب لهذا الموظف في شهر {month}")
         emp = dict(emp)
-        result = await _live(db, emp, settings, shifts_map, month)
-    payroll = _report_fields(result, emp, settings, shifts_map, month)
+        payroll = (await _live(db, [emp], settings, shifts_map, month, emp["id"]))[0]
     payroll["currency"] = await currency(db)
 
     start, end = payroll_service.month_range(month)
@@ -156,7 +161,7 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
                  "note": r[2] or ""} for r in adv_rows]
 
     employee_obj = Employee(
-        emp_id=str(emp["emp_code"] or emp["id"]), name=emp["name"], position=emp.get("position") or "",
+        emp_id=emp["emp_code"] or "", name=emp["name"], position=emp.get("position") or "",
         monthly_salary=float(payroll["base_salary"]), shift=emp.get("shift_schedule") or "",
         hire_date=str(emp["hire_date"]) if emp.get("hire_date") else None,
         ignore_lateness=bool(emp.get("ignore_lateness")),
