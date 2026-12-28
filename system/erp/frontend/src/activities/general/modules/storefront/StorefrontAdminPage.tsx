@@ -60,7 +60,7 @@ interface StoreOrder {
   table_number?: string;
   notes?: string;
   subtotal: number;
-  delivery_fee: number;
+  delivery_fee: number | null;
   discount_amount: number;
   coupon_code?: string;
   total_amount: number;
@@ -90,7 +90,8 @@ interface StoreConfigData {
   brand_color: string;
   announcement: string | null;
   whatsapp_number: string | null;
-  delivery_fee: number;
+  /** null: not set, so delivery is agreed with the customer. */
+  delivery_fee: number | null;
   free_delivery_above: number | null;
   min_order_amount: number;
   allow_delivery: boolean;
@@ -112,6 +113,12 @@ interface CouponItem {
   used_count: number;
   valid_until: string | null;
   is_active: boolean;
+}
+
+/** What a price field holds: null when it is empty, which isn't 0. */
+function amountOrNone(typed: string): number | null {
+  const amount = parseFloat(typed);
+  return Number.isNaN(amount) ? null : amount;
 }
 
 export default function StorefrontAdminPage() {
@@ -140,15 +147,15 @@ export default function StorefrontAdminPage() {
   // Config State
   const [config, setConfig] = useState<StoreConfigData>({
     store_title: "متجرنا الإلكتروني",
-    tagline: "تسوق أفضل المنتجات مع خدمة التوصيل السريع",
+    tagline: "",
     logo_url: "",
     banner_url: "",
     brand_color: "#0f766e",
-    announcement: "🚚 توصيل مجاني للطلبات فوق 500 ج.م • ادفع عند الاستلام أو فوري وإنستاباي",
-    whatsapp_number: "201099887766",
-    delivery_fee: 30,
-    free_delivery_above: 500,
-    min_order_amount: 50,
+    announcement: "",
+    whatsapp_number: "",
+    delivery_fee: null,
+    free_delivery_above: null,
+    min_order_amount: 0,
     allow_delivery: true,
     allow_pickup: true,
     allow_dine_in: true,
@@ -756,10 +763,11 @@ export default function StorefrontAdminPage() {
                 <Input
                   type="number"
                   min="0"
-                  value={config.delivery_fee}
-                  onChange={(e) => setConfig({ ...config, delivery_fee: parseFloat(e.target.value) || 0 })}
+                  value={config.delivery_fee ?? ""}
+                  onChange={(e) => setConfig({ ...config, delivery_fee: amountOrNone(e.target.value) })}
                   className="text-xs h-9 font-mono"
                 />
+                <p className="text-xs text-muted-foreground">سيبها فاضية لو بتتفق مع العميل، أو اكتب 0 لو التوصيل مجاني.</p>
               </div>
 
               <div className="space-y-1">
@@ -767,8 +775,8 @@ export default function StorefrontAdminPage() {
                 <Input
                   type="number"
                   min="0"
-                  value={config.free_delivery_above || 0}
-                  onChange={(e) => setConfig({ ...config, free_delivery_above: parseFloat(e.target.value) || 0 })}
+                  value={config.free_delivery_above || ""}
+                  onChange={(e) => setConfig({ ...config, free_delivery_above: amountOrNone(e.target.value) })}
                   className="text-xs h-9 font-mono"
                 />
               </div>

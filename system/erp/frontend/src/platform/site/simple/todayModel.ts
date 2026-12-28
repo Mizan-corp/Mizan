@@ -174,10 +174,11 @@ export function countsOf(today:Pick<Today,'sections'|'items'>):Pick<Today,'secti
 }
 
 /** How the order reaches the customer and what that added (ADR-020 P2-D4): «التوصيل لـ «السويس»: 50 ج.م»,
-    «استلام من المحل», or that it is still to be agreed when the order has no zone. */
+    «استلام من المحل», or that it is still to be agreed when the order has no zone and no fee. */
 export function deliveryText(i:OrderItem,lang:'ar'|'en'):string{
  if(i.delivery==='pickup')return t('استلام من المحل');
- if(!i.zone)return t('التوصيل: اتفق عليه مع العميل');
+ if(i.delivery==='dine_in')return '';
+ if(!i.zone)return Number(i.fee)>0?`${t('التوصيل')}: ${money(i.fee!,lang)}`:t('التوصيل: اتفق عليه مع العميل');
  const fee=i.fee&&Number(i.fee)>0?money(i.fee,lang):t('التوصيل مجاني');
  // The zone in the screen's language: its English name on an English screen when it has one. The
  // name is isolated (FSI…PDI): an Arabic one in an English line took the fee into its run (sf5).

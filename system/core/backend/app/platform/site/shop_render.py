@@ -1247,7 +1247,7 @@ def confirmation_html(conf: dict, c: dict, lang: str) -> str:
         where = zone_name({"name": conf.get("zone_name"), "name_en": conf.get("zone_name_en")}, lang)
     fee = conf.get("fee")
     # Delivery with no zone and no fee: none was set when the order was placed, which isn't the same as free.
-    agree = conf.get("delivery_type") != "pickup" and not fee and not conf.get("zone_name")
+    agree = conf.get("delivery_type") not in ("pickup", "dine_in") and not fee and not conf.get("zone_name")
     totals = (f'<p><span>{R._esc(_t(lang, "subtotal"))}</span><bdi>{R._esc(conf.get("subtotal") or "")}</bdi></p>'
               + (f'<p><span>{R._esc(_t(lang, "delivery_fee"))}' + (f' · <span dir="auto">{R._esc(where)}</span>' if where else "")
                  + f'</span><bdi>{R._esc(fee if fee else _t(lang, "agree_delivery" if agree else "free"))}</bdi></p>')

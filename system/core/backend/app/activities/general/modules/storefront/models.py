@@ -38,18 +38,16 @@ class StorefrontConfig(Base):
         UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), unique=True, index=True, nullable=False
     )
     store_title: Mapped[str] = mapped_column(String(128), default="متجرنا الإلكتروني")
-    tagline: Mapped[str | None] = mapped_column(String(255), default="تسوق أفضل المنتجات مع خدمة التوصيل السريع")
+    tagline: Mapped[str | None] = mapped_column(String(255), nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     banner_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     brand_color: Mapped[str] = mapped_column(String(32), default="#0f766e")
-    announcement: Mapped[str | None] = mapped_column(
-        String(255),
-        default="🚚 توصيل مجاني للطلبات بقيمة 500 ج.م أو أكثر • ادفع عند الاستلام أو عبر فوري وإنستاباي",
-    )
+    announcement: Mapped[str | None] = mapped_column(String(255), nullable=True)
     whatsapp_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    delivery_fee: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("30"))
-    free_delivery_above: Mapped[Decimal | None] = mapped_column(MONEY, default=Decimal("500"), nullable=True)
-    min_order_amount: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("50"))
+    # None until the shop sets it: delivery is then agreed with the customer. 0 is free, because the shop said so.
+    delivery_fee: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    free_delivery_above: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    min_order_amount: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
     allow_delivery: Mapped[bool] = mapped_column(Boolean, default=True)
     allow_pickup: Mapped[bool] = mapped_column(Boolean, default=True)
     allow_dine_in: Mapped[bool] = mapped_column(Boolean, default=True)

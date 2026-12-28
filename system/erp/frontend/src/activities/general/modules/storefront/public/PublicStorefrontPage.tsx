@@ -50,7 +50,8 @@ interface PublicStoreConfig {
   brand_color: string;
   announcement: string | null;
   whatsapp_number: string | null;
-  delivery_fee: number;
+  /** null: the shop set none, so delivery is agreed with the customer. */
+  delivery_fee: number | null;
   free_delivery_above: number | null;
   min_order_amount: number;
   allow_delivery: boolean;
@@ -92,7 +93,7 @@ interface OrderConfirmation {
   customer_name: string;
   total_amount: number;
   subtotal: number;
-  delivery_fee: number;
+  delivery_fee: number | null;
   discount_amount: number;
   status: string;
   payment_method: string;
@@ -236,7 +237,7 @@ export default function PublicStorefrontPage() {
   }, [config, deliveryType, subtotal]);
 
   const discountAmount = appliedCoupon ? appliedCoupon.discount_amount : 0;
-  const grandTotal = Math.max(0, subtotal - discountAmount) + deliveryFee;
+  const grandTotal = Math.max(0, subtotal - discountAmount) + (deliveryFee ?? 0);
 
   // Coupon Validator
   async function handleApplyCoupon(e: React.FormEvent) {
@@ -370,7 +371,7 @@ export default function PublicStorefrontPage() {
                 {config?.store_title || tenantName || "متجر فيندورا"}
               </h1>
               <p className="text-[11px] text-muted-foreground line-clamp-1">
-                {config?.tagline || "المنظومة السحابية المتكاملة"}
+                {config?.tagline}
               </p>
             </div>
           </div>
@@ -449,10 +450,16 @@ export default function PublicStorefrontPage() {
             {config?.allow_delivery && (
               <span className="flex items-center gap-1 bg-background px-3 py-1 rounded-full border border-border shadow-xs">
                 <Truck className="size-3.5 text-primary" />
-                <span>توصيل للمنازل (مصاريف {formatCurrency(config.delivery_fee)})</span>
+                <span>
+                  {config.delivery_fee === null
+                    ? "توصيل للمنازل، وهنتفق على مصاريفه معاك"
+                    : config.delivery_fee === 0
+                      ? "توصيل مجاني للمنازل"
+                      : `توصيل للمنازل (مصاريف ${formatCurrency(config.delivery_fee)})`}
+                </span>
               </span>
             )}
-            {config?.free_delivery_above && (
+            {!!config?.free_delivery_above && (
               <span className="flex items-center gap-1 bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full border border-emerald-500/20 font-bold shadow-xs">
                 <span>توصيل مجاني للطلبات فوق {formatCurrency(config.free_delivery_above)}</span>
               </span>
@@ -776,12 +783,12 @@ export default function PublicStorefrontPage() {
                     <div className="flex justify-between text-muted-foreground">
                       <span>مصاريف التوصيل:</span>
                       <span className="font-bold text-foreground num">
-                        {deliveryFee === 0 ? "مجاناً ✓" : formatCurrency(deliveryFee)}
+                        {deliveryFee === null ? "هنتفق عليها معاك" : deliveryFee === 0 ? "مجاناً ✓" : formatCurrency(deliveryFee)}
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between text-base font-black text-foreground pt-2 border-t border-border">
-                    <span>الإجمالي المستحق:</span>
+                    <span>{deliveryFee === null ? "الإجمالي من غير التوصيل:" : "الإجمالي المستحق:"}</span>
                     <span className="text-primary num">{formatCurrency(grandTotal)}</span>
                   </div>
                 </div>
@@ -971,7 +978,7 @@ export default function PublicStorefrontPage() {
 
               {/* Price Summary */}
               <div className="p-3 rounded-xl bg-muted/30 border border-border flex justify-between items-center text-xs">
-                <span>الإجمالي شامل الشحن والخصم:</span>
+                <span>{deliveryFee === null ? "الإجمالي بعد الخصم، من غير التوصيل:" : "الإجمالي شامل الشحن والخصم:"}</span>
                 <span className="text-base font-black text-primary num">{formatCurrency(grandTotal)}</span>
               </div>
 

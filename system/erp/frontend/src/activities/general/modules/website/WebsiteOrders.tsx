@@ -76,10 +76,11 @@ export function named(ar: string, en: string | null | undefined, lang: MoneyLang
   return (lang === "en" && en) || ar;
 }
 
-/** How the order reaches the customer and its fee (ADR-020 P2-D4), or that it is still to be agreed: an order with no zone. */
+/** How the order reaches the customer and its fee (ADR-020 P2-D4), or that it is still to be agreed: an order with no zone and no fee. */
 export function deliveryLine(o: Pick<SiteOrder, "delivery_type" | "zone_name" | "zone_name_en" | "delivery_fee">): string {
   if (o.delivery_type === "pickup") return t("استلام من المحل");
-  if (!o.zone_name) return t("التوصيل: اتفق عليه مع العميل");
+  if (o.delivery_type === "dine_in") return "";
+  if (!o.zone_name) return Number(o.delivery_fee) > 0 ? `${t("التوصيل")}: ${money(o.delivery_fee)}` : t("التوصيل: اتفق عليه مع العميل");
   return tf("توصيل لـ «{zone}»: {fee}", {
     zone: named(o.zone_name, o.zone_name_en),
     fee: Number(o.delivery_fee) > 0 ? money(o.delivery_fee) : t("مجاني"),

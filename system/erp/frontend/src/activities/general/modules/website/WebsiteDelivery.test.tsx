@@ -134,6 +134,9 @@ describe("Website tab delivery", () => {
     expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "0.00" })).toBe("توصيل لـ «السويس»: مجاني");
     expect(deliveryLine({ delivery_type: "pickup", zone_name: null, delivery_fee: "0.00" })).toBe("استلام من المحل");
     expect(deliveryLine({ delivery_type: "delivery", zone_name: null, delivery_fee: "0.00" })).toBe("التوصيل: اتفق عليه مع العميل");
+    // Orders of the older shop page: a fee with no zone, and a table in the shop.
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: null, delivery_fee: "30.00" })).toBe("التوصيل: 30 ج.م");
+    expect(deliveryLine({ delivery_type: "dine_in", zone_name: null, delivery_fee: "0.00" })).toBe("");
   });
 
   it("an order says its zone and fee in English, by the zone's English name when it has one (E1-06b)", () => {

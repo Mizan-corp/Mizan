@@ -52,6 +52,8 @@ describe('the delivery model',()=>{
   expect(deliveryText({...base,zone:'السويس',fee:'12.50'},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: 12.50 ج.م');
   expect(deliveryText({...base,zone:'السويس',fee:'0.00'},'ar')).toBe('التوصيل لـ «\u2068السويس\u2069»: التوصيل مجاني');
   expect(deliveryText(base,'ar')).toBe('التوصيل: اتفق عليه مع العميل');
+  expect(deliveryText({...base,fee:'30.00'},'ar')).toBe('التوصيل: 30 ج.م');
+  expect(deliveryText({...base,delivery:'dine_in'},'ar')).toBe('');
   // The English name on an English screen (sf2 trial).
   expect(deliveryText({...base,zone:'داخل السويس',zone_en:'Inside Suez',fee:'50.00'},'en')).toContain('Inside Suez');
  });

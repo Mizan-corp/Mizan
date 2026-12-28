@@ -32,6 +32,8 @@ from app.activities.general.modules.storefront.models import (
 router = APIRouter(tags=["storefront"])
 
 _CENT = Decimal("0.01")
+# The area of an order this page priced: its one fee is for everywhere the shop delivers.
+_ALL_AREAS = ("كل المناطق", "All areas")
 _STORE_NOT_FOUND = "المتجر غير موجود — تحقق من صحة الرابط أو اسم المنشأة"
 
 
@@ -84,12 +86,7 @@ async def _get_or_create_config(db: AsyncSession, tenant: Tenant) -> StorefrontC
             id=uuid.uuid4(),
             tenant_id=tenant.id,
             store_title=f"متجر {tenant.name}",
-            tagline="تسوق كافة المنتجات بأفضل جودة وخدمة التوصيل السريع",
             brand_color="#0f766e",
-            announcement="🚚 توصيل مجاني للطلبات فوق 500 ج.م • دفع كاش عند الاستلام أو فوري وإنستاباي",
-            delivery_fee=Decimal("30"),
-            free_delivery_above=Decimal("500"),
-            min_order_amount=Decimal("50"),
             allow_delivery=True,
             allow_pickup=True,
             allow_dine_in=True,
@@ -99,6 +96,13 @@ async def _get_or_create_config(db: AsyncSession, tenant: Tenant) -> StorefrontC
         await db.commit()
         await db.refresh(cfg)
     return cfg
+
+
+def _fee_shown(order: StorefrontOrder) -> Decimal | None:
+    """The order's delivery fee, or None while the shop still has to agree it with the customer."""
+    if order.delivery_type == "delivery" and not order.delivery_fee and not order.zone_name:
+        return None
+    return order.delivery_fee
 
 
 # -------------------------------------------------------------------------
@@ -140,9 +144,10 @@ class UpdateConfigIn(BaseModel):
     brand_color: str = "#0f766e"
     announcement: str | None = None
     whatsapp_number: str | None = None
-    delivery_fee: Decimal = Decimal("30")
-    free_delivery_above: Decimal | None = Decimal("500")
-    min_order_amount: Decimal = Decimal("50")
+    # Left out = unchanged; an empty fee (null) = agreed with the customer, 0 = free.
+    delivery_fee: Decimal | None = Field(default=None, ge=0)
+    free_delivery_above: Decimal | None = Field(default=None, ge=0)
+    min_order_amount: Decimal = Field(default=Decimal("0"), ge=0)
     allow_delivery: bool = True
     allow_pickup: bool = True
     allow_dine_in: bool = True
@@ -395,11 +400,15 @@ async def storefront_checkout(
             detail=f"الحد الأدنى للطلب هو {cfg.min_order_amount} ج.م (المجموع الحالي: {subtotal} ج.م)",
         )
 
-    # Delivery fee
+    # Delivery: the shop's own price, or free from its own threshold. With neither the order charges
+    # nothing and names no area, which is how every order says that delivery is still to be agreed.
     delivery_fee = Decimal("0")
+    area = area_en = None
     if payload.delivery_type == "delivery":
-        if not (cfg.free_delivery_above and subtotal >= cfg.free_delivery_above):
-            delivery_fee = cfg.delivery_fee
+        free = bool(cfg.free_delivery_above and subtotal >= cfg.free_delivery_above)
+        if free or cfg.delivery_fee is not None:
+            delivery_fee = Decimal("0") if free else cfg.delivery_fee
+            area, area_en = _ALL_AREAS
 
     # Discount
     discount_amount = Decimal("0")
@@ -441,6 +450,8 @@ async def storefront_checkout(
         delivery_type=payload.delivery_type,
         delivery_address=payload.delivery_address,
         table_number=payload.table_number,
+        zone_name=area,
+        zone_name_en=area_en,
         notes=payload.notes,
         subtotal=subtotal,
         delivery_fee=delivery_fee,
@@ -499,7 +510,7 @@ async def storefront_checkout(
         "customer_name": order.customer_name,
         "total_amount": total_amount,
         "subtotal": subtotal,
-        "delivery_fee": delivery_fee,
+        "delivery_fee": _fee_shown(order),
         "discount_amount": discount_amount,
         "status": order.status,
         "payment_method": order.payment_method,
@@ -547,7 +558,7 @@ async def get_public_order_tracking(
         "payment_status": order.payment_status,
         "fawry_ref": order.fawry_ref,
         "subtotal": order.subtotal,
-        "delivery_fee": order.delivery_fee,
+        "delivery_fee": _fee_shown(order),
         "discount_amount": order.discount_amount,
         "total_amount": order.total_amount,
         "created_at": order.created_at.isoformat() if order.created_at else None,
@@ -645,9 +656,9 @@ async def update_storefront_admin_config(
     cfg.brand_color = payload.brand_color
     cfg.announcement = payload.announcement
     cfg.whatsapp_number = payload.whatsapp_number
-    cfg.delivery_fee = payload.delivery_fee
-    cfg.free_delivery_above = payload.free_delivery_above
-    cfg.min_order_amount = payload.min_order_amount
+    for field in ("delivery_fee", "free_delivery_above", "min_order_amount"):
+        if field in payload.model_fields_set:
+            setattr(cfg, field, getattr(payload, field))
     cfg.allow_delivery = payload.allow_delivery
     cfg.allow_pickup = payload.allow_pickup
     cfg.allow_dine_in = payload.allow_dine_in
@@ -700,7 +711,7 @@ async def get_storefront_admin_orders(
             "table_number": o.table_number,
             "notes": o.notes,
             "subtotal": o.subtotal,
-            "delivery_fee": o.delivery_fee,
+            "delivery_fee": _fee_shown(o),
             "discount_amount": o.discount_amount,
             "coupon_code": o.coupon_code,
             "total_amount": o.total_amount,

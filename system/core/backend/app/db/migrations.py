@@ -6698,3 +6698,21 @@ MIGRATIONS.append(("v186_notices_to_their_people", """
     )
     DELETE FROM notifications n USING old o WHERE n.id = o.id AND o.permissions IS NOT NULL;
 """))
+
+# The older shop page filled in a 30 delivery fee, a 50 minimum order, free delivery above 500 and a
+# banner promising it, for a shop that had set none. An empty fee now means "agreed with the customer".
+# Only rows nobody ever saved (updated_at is empty until the first save) lose those values.
+MIGRATIONS.append(("v191_no_invented_delivery", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE IF EXISTS storefront_configs ALTER COLUMN delivery_fee DROP NOT NULL;
+    DO $$ BEGIN
+        IF to_regclass('storefront_configs') IS NOT NULL THEN
+            UPDATE storefront_configs
+               SET delivery_fee = NULL, free_delivery_above = NULL, min_order_amount = 0,
+                   tagline = CASE WHEN tagline LIKE '%خدمة التوصيل السريع' THEN NULL ELSE tagline END,
+                   announcement = CASE WHEN announcement LIKE '🚚 توصيل مجاني للطلبات%500 ج.م%' THEN NULL ELSE announcement END
+             WHERE updated_at IS NULL
+               AND delivery_fee = 30 AND free_delivery_above = 500 AND min_order_amount = 50;
+        END IF;
+    END $$;
+"""))
