@@ -735,7 +735,9 @@ function Settings({ w, staff }: { w: WorkspaceT; staff: number }) {
           <Field
             label="الرابط"
             hint={slugChanged
-              ? <span className="text-warn">الرابط القديم وأي إشارات مرجعية إليه ستتوقف. أخبر فريقك بالرابط الجديد.</span>
+              ? <span className="text-warn">
+                  الرابط القديم سيفتح الجديد، ويسجّل فريقك الدخول فيه مرة واحدة. لو على جهاز كاشير مبيعات تمت بدون إنترنت ولم تُرسل بعد، افتحه على الرابط القديم مرة واحدة وهو متصل حتى تُرسل.
+                </span>
               : <span className="code" dir="ltr">{workspaceUrl(slug || "…").replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>}
           >
             <Input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}

@@ -64,6 +64,7 @@ class CleanAddressTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(DB_URL)
         self.sm = async_sessionmaker(self.engine, expire_on_commit=False)
         self.patches = [patch.object(settings, 'PUBLIC_SITE_HOST', '{slug}-c.example'),
+                        patch('app.db.base.AsyncSessionLocal', self.sm),
                         patch.object(public_pages, '_page_rate_ok', new=AsyncMock(return_value=True))]
         for p in self.patches:
             p.start()
@@ -137,13 +138,34 @@ class CleanAddressTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_site_follows_the_shops_new_address(self):
         new = self.slug + 'x'
         await self.move(new)
-        self.assertEqual(await self.answers(new, self.slug), [200, 404])
+        self.assertEqual(await self.answers(new, self.slug), [200, 302])
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url=f'https://{new}-c.example') as c:
             html = (await c.get('/en/about')).text
         self.assertIn(f'<link rel="canonical" href="https://{new}-c.example/en/about">', html)
         self.assertNotIn(f'{self.host}', html)
         await self.move(self.slug)
-        self.assertEqual(await self.answers(self.slug, new), [200, 404], 'and back')
+        self.assertEqual(await self.answers(self.slug, new), [200, 302], 'and back')
+
+    async def test_an_old_address_leads_to_the_same_page_on_the_shops_own(self):
+        new = self.slug + 'x'
+        await self.move(self.slug + 'w')
+        await self.move(new)
+        async with self.client() as c:
+            for path in ('/', '/en/about?ref=qr&utm=%D8%A7', '/product/%D8%B4%D8%A7%D9%8A', '/nothing-here', '/robots.txt',
+                         '/sitemap.xml', '//elsewhere.example/x', '/%0d%0aSet-Cookie:a=b'):
+                with self.subTest(path=path):
+                    res = await c.get(httpx.URL(f'https://{self.host}{path}'), headers={'X-Forwarded-Host': 'elsewhere.example'})
+                    self.assertEqual(res.status_code, 302)
+                    self.assertTrue(res.headers['location'].startswith(f'https://{new}-c.example/'), res.headers['location'])
+                    self.assertEqual(res.headers['cache-control'], 'no-store')
+                    self.assertNotIn('set-cookie', res.headers)
+            self.assertEqual((await c.get('/en/about?ref=qr')).headers['location'], f'https://{new}-c.example/en/about?ref=qr')
+        self.assertEqual(await self.answers('never-' + self.slug), [404])
+        async with self.sm() as s:
+            from app.platform.tenancy.models import Tenant
+            (await s.get(Tenant, self.tid)).status = 'suspended'
+            await s.commit()
+        self.assertEqual(await self.answers(self.slug), [404], 'a closed shop has no address to lead to')
 
     async def test_pages_left_on_an_address_do_not_stop_the_shop_that_has_it_now(self):
         from sqlalchemy import text
@@ -170,11 +192,11 @@ class CleanAddressTests(unittest.IsolatedAsyncioTestCase):
 
         new = self.slug + 'x'
         await self.move(new, follow=False)
-        self.assertEqual(await self.answers(new, self.slug), [404, 404])
+        self.assertEqual(await self.answers(new, self.slug), [404, 302])
         for _ in range(2):  # and running it again changes nothing
             async with self.engine.begin() as conn:
                 await _execute_script(conn, dict(MIGRATIONS)['v198_sites_follow_address'])
-            self.assertEqual(await self.answers(new, self.slug), [200, 404])
+            self.assertEqual(await self.answers(new, self.slug), [200, 302])
 
     async def test_each_page_has_one_clean_address_per_language(self):
         origin = f'https://{self.host}'

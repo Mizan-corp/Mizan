@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import canonical_activity, canonical_modules
@@ -18,6 +18,7 @@ from app.catalog.plans import TRIAL_DAYS
 from app.catalog.sectors import PALETTE_HUES, SECTORS
 from app.platform.tenancy.context import bind_tenant
 from app.platform.auth.models.owner import OwnerAccount
+from app.platform.tenancy.addresses import is_taken
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.framework.demo import seed_workspace
@@ -35,6 +36,7 @@ SLUG_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$")
 SLUG_INVALID = ("The URL name must be 3–48 lowercase letters, digits or hyphens, not starting or ending with a hyphen",
                 "الرابط من 3 إلى 48 حرفًا إنجليزيًا صغيرًا أو رقمًا أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.")
 SLUG_RESERVED = ("This URL name is reserved; choose another", "هذا الاسم محجوز لميزان؛ اختر غيره.")
+SLUG_TAKEN = ("Another workspace already uses this URL name", "هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره.")
 SLUG_SITE_HOST = ("This URL name is reserved for shop sites; choose another",
                   "هذا الاسم محجوز لمواقع المتاجر؛ اختر غيره.")
 
@@ -98,10 +100,7 @@ async def shop_host_taken(db: AsyncSession, slug: str, exclude: uuid.UUID | None
     label = shop_host_label(slug)
     if label is None:
         return False
-    query = select(Tenant.id).where(Tenant.slug == label)
-    if exclude is not None:
-        query = query.where(Tenant.id != exclude)
-    return await db.scalar(query) is not None
+    return await is_taken(db, label, by_other_than=exclude)
 
 
 def slug_problem(slug: str) -> tuple[str, str] | None:
@@ -140,12 +139,22 @@ def slugify(name: str) -> str:
     return slug if len(slug) >= 3 else f"workspace-{uuid.uuid4().hex[:6]}"
 
 
-async def change_slug(db: AsyncSession, tenant: Tenant, slug: str) -> None:
-    """Give a workspace the URL name `slug`, checked by the caller, and take its site along."""
+async def change_slug(db: AsyncSession, tenant: Tenant, slug: str, lang: str = "en") -> None:
+    """Give a workspace the URL name `slug` and take its site along; the caller commits. 422 for a name
+    no workspace may take, 409 for one another workspace has or had. The old one leads to it from now on."""
     from app.platform.site.service import move_site
 
-    await move_site(db, tenant.id, tenant.slug, slug)
-    tenant.slug = slug
+    await check_new_slug(db, slug, lang, exclude=tenant.id)
+    taken = HTTPException(409, SLUG_TAKEN[1] if lang == "ar" else SLUG_TAKEN[0])
+    if await is_taken(db, slug, by_other_than=tenant.id):
+        raise taken
+    old, tenant.slug = tenant.slug, slug
+    try:
+        await db.flush()
+    except IntegrityError:  # someone took it since the line above
+        await db.rollback()
+        raise taken from None
+    await move_site(db, tenant.id, old, slug)
 
 
 def _derived(base: str):
@@ -164,15 +173,15 @@ async def unique_slug(db: AsyncSession, wanted: str | None, name: str) -> str:
     wanted = (wanted or "").strip("-")
     if wanted:
         await check_new_slug(db, wanted)
-        if await db.scalar(select(Tenant.id).where(Tenant.slug == wanted)):
-            raise HTTPException(status_code=409, detail="Another workspace already uses this URL name")
+        if await is_taken(db, wanted):
+            raise HTTPException(status_code=409, detail=SLUG_TAKEN[0])
         return wanted
     base = slugify(name)
     if base in RESERVED_SLUGS:
         base = f"{base}-workspace"
     for slug in _derived(base):
         if (slug_problem(slug) is None and not await shop_host_taken(db, slug)
-                and not await db.scalar(select(Tenant.id).where(Tenant.slug == slug))):
+                and not await is_taken(db, slug)):
             return slug
     raise HTTPException(status_code=409, detail="Choose a URL name for this workspace")
 

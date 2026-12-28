@@ -12,11 +12,16 @@ SHOP = f"https://{SITE_HOST}"
 
 
 @pytest.fixture()
-def site_hosts():
+async def site_hosts():
+    from app.db.base import engine
+
+    # A page that isn't there asks the database whether the shop has moved: no connection of another test's loop.
+    await engine.dispose()
     saved = settings.PUBLIC_SITE_HOST
     settings.PUBLIC_SITE_HOST = PATTERN
     yield
     settings.PUBLIC_SITE_HOST = saved
+    await engine.dispose()
 
 
 def client() -> httpx.AsyncClient:

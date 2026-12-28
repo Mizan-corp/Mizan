@@ -191,18 +191,15 @@ class WorkspaceSettings(BaseModel):
 async def update_workspace(tenant_id: uuid.UUID, data: WorkspaceSettings, db: AsyncSession = Depends(get_db),
                            owner: OwnerAccount = Depends(get_current_owner)):
     """Rename a workspace, or change its URL name, which is also its address
-    (<slug>.allmizan.live): links and bookmarks to the old address stop working (#74)."""
-    from app.platform.tenancy.service import change_slug, check_new_slug
+    (<slug>.allmizan.live): the old address leads to the new one (#74, tenancy/addresses.py)."""
+    from app.platform.tenancy.service import change_slug
 
     t = await owned_workspace(db, owner, tenant_id)
     if data.name is not None:
         t.name = data.name.strip()
     slug = data.slug.strip().lower() if data.slug is not None else t.slug
     if slug != t.slug:  # keeping its own name is never refused
-        await check_new_slug(db, slug, lang="ar", exclude=t.id)
-        if await db.scalar(select(Tenant.id).where(Tenant.slug == slug, Tenant.id != t.id)):
-            raise HTTPException(status_code=409, detail="هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره.")
-        await change_slug(db, t, slug)
+        await change_slug(db, t, slug, lang="ar")
     await db.commit()
     return await workspace_detail(tenant_id, db, owner)
 
@@ -213,6 +210,7 @@ async def delete_workspace(tenant_id: uuid.UUID, confirm: str, db: AsyncSession 
     """Delete a trial workspace that was never paid for (#74): everything in it goes, files too.
     Paid workspaces are closed through support, so nothing paid for is lost by a mistake."""
     from app.framework.files import purge_workspace
+    from app.platform.tenancy.addresses import delete_workspace as delete_row
 
     t = await owned_workspace(db, owner, tenant_id)
     if confirm != t.name:
@@ -221,7 +219,7 @@ async def delete_workspace(tenant_id: uuid.UUID, confirm: str, db: AsyncSession 
                            .where(BillingInvoice.tenant_id == t.id, BillingInvoice.status == "paid"))
     if paid or t.plan != "trial":
         raise HTTPException(status_code=409, detail="مساحات العمل المدفوعة تُغلق عن طريق الدعم، حتى لا يضيع ما دفعت مقابله.")
-    await db.delete(t)
+    await delete_row(db, t)
     await db.commit()
     await purge_workspace(tenant_id)
 
