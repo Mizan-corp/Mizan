@@ -636,6 +636,83 @@ async def test_the_site_moves_with_the_workspaces_address(monkeypatch):
     assert [tuple(r) for r in rows] == [(f"{new}-c.allmizan.live", new)]
 
 
+async def _names(tenant_id=None, like=None) -> set[str]:
+    from sqlalchemy import text
+
+    async with AsyncSessionLocal() as db:
+        return set((await db.scalars(text("SELECT slug FROM workspace_addresses WHERE tenant_id = :t OR slug LIKE :l"),
+                                     {"t": tenant_id, "l": like or ""})).all())
+
+
+async def test_an_address_a_workspace_had_is_never_anothers():
+    owner, tenant, _ = await make_owner()
+    other, other_ws, _ = await make_owner()
+    first, second = tenant.slug, f"second-{uuid.uuid4().hex[:6]}"
+    async with client() as c:
+        h, h2 = await login(c, owner), await login(c, other)
+        assert (await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": second})).status_code == 200
+        for slug in (first, second):
+            r = await c.patch(f"/account/workspaces/{other_ws.id}", headers=h2, json={"slug": slug})
+            assert r.status_code == 409 and r.json()["detail"] == "هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره."
+        # Its own again, whenever it likes.
+        assert (await c.patch(f"/account/workspaces/{tenant.id}", headers=h, json={"slug": first})).status_code == 200
+    assert await _names(tenant.id) == {first, second}
+    from app.platform.tenancy.service import unique_slug
+
+    async with AsyncSessionLocal() as db:  # nor is it suggested to a new shop
+        assert await unique_slug(db, None, second) == f"{second}-2"
+
+
+async def test_two_owners_asking_for_one_address_at_once(monkeypatch):
+    """The database settles it: both saw it free, one gets it, the other is told it's taken."""
+    import asyncio
+
+    from app.platform.tenancy import service
+
+    pairs = [await make_owner() for _ in range(2)]
+    slug, both = f"same-{uuid.uuid4().hex[:6]}", asyncio.Barrier(2)
+
+    async def seen_free(db, name, by_other_than=None):
+        await asyncio.wait_for(both.wait(), 20)
+        return False
+
+    async with client() as c:
+        heads = [await login(c, o) for o, _, _ in pairs]
+        monkeypatch.setattr(service, "is_taken", seen_free)
+        rs = await asyncio.gather(*(c.patch(f"/account/workspaces/{t.id}", headers=h, json={"slug": slug})
+                                    for (_, t, _), h in zip(pairs, heads)))
+    assert sorted(r.status_code for r in rs) == [200, 409], [r.text for r in rs]
+
+
+@pytest.mark.parametrize("known", ["", "paid", "order"])
+async def test_a_deleted_workspaces_names(known):
+    """Free again when it never paid and its site took no order; kept for nobody otherwise."""
+    from sqlalchemy import text
+
+    from app.platform.billing.models import BillingInvoice
+    from app.platform.tenancy.addresses import delete_workspace
+
+    _, tenant, _ = await make_owner()
+    old, new = tenant.slug, f"{tenant.slug}-b"
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        row = await db.get(Tenant, tenant.id)
+        row.slug = new
+        await db.flush()
+        if known == "paid":
+            db.add(BillingInvoice(id=uuid.uuid4(), tenant_id=tenant.id, invoice_ref=f"T-{uuid.uuid4().hex[:8]}", plan="small",
+                                  amount_egp=1, status="paid"))
+        if known == "order":
+            await db.execute(text("INSERT INTO storefront_orders (id, tenant_id, order_number, customer_name, customer_phone,"
+                                  " delivery_type, subtotal, total_amount, status, payment_method)"
+                                  " VALUES (gen_random_uuid(), :t, 'A-1', 'x', '0100', 'pickup', 1, 1, 'pending', 'cod')"), {"t": tenant.id})
+        await db.flush()
+        await delete_workspace(db, row)
+        await db.commit()
+        assert await db.scalar(text("SELECT count(*) FROM tenants WHERE id = :t"), {"t": tenant.id}) == 0
+    assert await _names(like=f"{old}%") == ({old, new} if known else set())
+
+
 async def test_a_workspace_can_not_take_a_shop_sites_host_as_its_url_name(monkeypatch):
     """With shop sites at {slug}-c.allmizan.live, the address shop-c.allmizan.live is the shop
     site of the workspace `shop`: no workspace may be renamed to it (the message in Arabic)."""

@@ -53,6 +53,7 @@ import { PageTransition } from "@/components/motion";
 import { dateTime, dayMonth } from "@/lib/format";
 import { CommandPalette, useHotkeySearch } from "@app/components/shell-parts";
 import { PlanEndBanner } from "@app/components/PlanEndBanner";
+import { MovedBanner } from "@app/components/MovedBanner";
 import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
 import { PageSpinner } from "@app/components/PageSpinner";
 import { SampleDataBar } from "@app/components/SampleData";
@@ -665,6 +666,7 @@ export default function Shell() {
         {/* The workspace's notices share a line when they all fit, else each has its own; beside the sample
             data's, the others are laid out like it */}
         <div className="no-print flex flex-wrap *:grow [&:has(>section)>div]:justify-between md:[&:has(>section)>div]:px-6 md:[&:has(>section)>div>strong+span]:grow [&:has(>section)>div>strong+span]:text-start">
+          <MovedBanner />
           <PlanEndBanner />
           <OnPremLicenceBanner />
           <SampleDataBar />
