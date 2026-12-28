@@ -13,7 +13,7 @@ import { useState } from "react";
 import { BilingualField } from "@app/framework/BilingualField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Barcode, Check, FileSpreadsheet, ImageOff, ListChecks, Plus, Tags } from "lucide-react";
+import { Barcode, FileSpreadsheet, ImageOff, ListChecks, Plus, Tags } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
@@ -34,6 +34,7 @@ import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@a
 import { NO_QUANTITY, imageSrc, parseNumber, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
+import { PickMark } from "@activities/general/modules/inventory/components/PickMark";
 import { Shortage } from "@activities/general/modules/inventory/components/Shortage";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import {
@@ -467,7 +468,7 @@ export default function ProductsPage() {
                 <ListRow key={p.id} title={<span lang={lang(name)}>{name}</span>} wholeName openLabel={p.code ? `${name} · ${p.code}` : name}
                          onOpen={() => (picking ? toggle(p.id) : setOpenId(p.id))} pressed={picking ? picked : undefined}
                          lead={picking
-                           ? <span aria-hidden className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", picked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background")}>{picked && <Check className="size-4" />}</span>
+                           ? <PickMark on={picked} />
                            : <ProductThumb src={imageSrc(p.image_url, apiUrl)} />}
                          amount={<Money value={Number(p.retail_price)} />}
                          details={[p.is_demo && <SampleTag show />,
