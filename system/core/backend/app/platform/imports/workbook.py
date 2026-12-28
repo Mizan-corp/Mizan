@@ -5,6 +5,7 @@ import io
 from datetime import date, datetime
 from decimal import Decimal
 
+from app.core.excel import write_text
 from app.platform.imports.reader import GUIDE_SHEET_NAMES
 from app.platform.imports.spec import Column
 
@@ -104,7 +105,8 @@ def errors_xlsx(headers: list[str], rows: list[tuple[int, list, list[str]]]) -> 
     ws.sheet_view.rightToLeft = True
     titles = [*headers, "الأخطاء / Problems", "السطر في الملف الأصلي / Line"]
     for ci, title in enumerate(titles, 1):
-        c = ws.cell(row=1, column=ci, value=title)
+        c = ws.cell(row=1, column=ci)
+        write_text(c, str(title))
         c.font = Font(bold=True, color="FFFFFF")
         problem = ci > len(headers)
         fill = _REQUIRED_FILL if problem else _HEAD_FILL
@@ -112,7 +114,11 @@ def errors_xlsx(headers: list[str], rows: list[tuple[int, list, list[str]]]) -> 
         ws.column_dimensions[get_column_letter(ci)].width = 50 if ci == len(headers) + 1 else 18
     for ri, (line, cells, problems) in enumerate(rows, 2):
         for ci, v in enumerate(cells, 1):
-            ws.cell(row=ri, column=ci, value=_plain(v))
+            cell, v = ws.cell(row=ri, column=ci), _plain(v)
+            if isinstance(v, str):
+                write_text(cell, v)
+            else:
+                cell.value = v
         ws.cell(row=ri, column=len(headers) + 1, value="\n".join(problems)).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=ri, column=len(headers) + 2, value=line)
     ws.freeze_panes = "A2"

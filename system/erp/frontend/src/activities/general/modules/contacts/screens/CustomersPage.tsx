@@ -30,6 +30,7 @@ import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { newClientId } from "@activities/general/modules/finance/api";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
@@ -398,17 +399,8 @@ export default function CustomersPage() {
         title="العملاء"
         actions={can("customers") && (
           <>
-            <Button variant="outline" className="max-md:hidden" onClick={() => setImporting(true)}>
-              <FileSpreadsheet className="size-4" />
-              استيراد من Excel
-            </Button>
-            <div className="md:hidden">
-              <RowMenu label={t("المزيد")}>
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => setImporting(true)}><FileSpreadsheet /> استيراد من Excel</DropdownMenuItem>
-                </DropdownMenuGroup>
-              </RowMenu>
-            </div>
+            <ExcelActions list="customers" params={{ search, include_inactive: String(showInactive), inactive_with_balance: String(inactiveOwing) }}
+                          onImport={() => setImporting(true)} />
             <Button onClick={() => openForm("new")} className="font-semibold">
               <Plus className="size-4" />
               عميل جديد

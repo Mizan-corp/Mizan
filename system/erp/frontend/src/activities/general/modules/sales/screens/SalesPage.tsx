@@ -21,6 +21,7 @@ import { useDebounced } from "@/lib/useDebounced";
 import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowMenu } from "@/components/app/list";
 import { ListState, Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagination, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from "@/components/kit/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/kit/sheet";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -164,9 +165,6 @@ export default function SalesPage() {
     },
   });
 
-  const exportExcel = () => {
-    downloadExport("/export/sales", { from_date: from || undefined, to_date: to || undefined }, "sales.xlsx").catch(onFail);
-  };
   function downloadPdf(row: Pick<SaleRow, "id" | "invoice_number">) {
     downloadExport(`/invoices/${row.id}/pdf`, receiptParams(), `invoice-${row.invoice_number}.pdf`).catch(onFail);
   }
@@ -271,17 +269,7 @@ export default function SalesPage() {
         actions={
           <div className="flex items-center gap-2">
             {can(PERM.export) && (
-              <>
-                <Button variant="outline" size="sm" className="gap-1.5 text-xs max-md:hidden" onClick={exportExcel}>
-                  <Download className="size-3.5" />
-                  تصدير
-                </Button>
-                <div className="md:hidden">
-                  <RowMenu label={t("المزيد")}>
-                    <DropdownMenuGroup><DropdownMenuItem onClick={exportExcel}><Download /> تصدير Excel</DropdownMenuItem></DropdownMenuGroup>
-                  </RowMenu>
-                </div>
-              </>
+              <ExcelActions list="sales" params={{ kind: view, ...filters }} />
             )}
             {can("pos") && (
               <Button nativeButton={false} render={<Link to="/pos" />} size="sm" className="gap-1.5 text-xs font-bold shadow-xs">

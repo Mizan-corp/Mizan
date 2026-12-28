@@ -261,6 +261,30 @@ async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID) -> None:
 
 # ── Products ─────────────────────────────────────────────────────────────────
 
+def product_filters(search: str | None = None, subcategory_id: uuid.UUID | None = None,
+                    category_id: uuid.UUID | None = None, status: str = "active", ids: list[uuid.UUID] | None = None) -> list:
+    """The WHERE clauses of a product list: the page's and its Excel download's."""
+    where = {"active": [Product.is_active], "inactive": [Product.is_active.is_(False)], "all": []}[status][:]
+    if ids:
+        where.append(Product.id.in_(ids))
+    if search:
+        like = f"%{search}%"
+        # Name, code, barcode, or any of the activity's fields (a drug's scientific name…).
+        where.append(or_(Product.name.ilike(like), Product.code.ilike(like), Product.barcode.ilike(like),
+                         cast(Product.extra, String).ilike(like)))
+    if subcategory_id:
+        where.append(Product.subcategory_id == subcategory_id)
+    if category_id:
+        # The product's own category (v145), or - for a row written before that column - the
+        # category of the subcategory it sits in. A product filed under a child belongs to the
+        # parent too, which is what makes the catalogue's category filter work for both shapes.
+        where.append(or_(
+            Product.category_id == category_id,
+            Product.subcategory_id.in_(select(Subcategory.id).where(Subcategory.category_id == category_id)),
+        ))
+    return where
+
+
 async def list_products(
     db: AsyncSession,
     search: str | None = None,
@@ -281,32 +305,9 @@ async def list_products(
     from app.dependencies import verify_warehouse_access
     if current_user:
         await verify_warehouse_access(db, current_user, warehouse_id)
-    state = {"active": [Product.is_active], "inactive": [Product.is_active.is_(False)], "all": []}[status]
-    if ids:
-        state.append(Product.id.in_(ids))
-    base_q = select(Product).where(*state)
-    count_q = select(func.count(Product.id)).where(*state)
-
-    if search:
-        like = f"%{search}%"
-        # Name, code, barcode, or any of the activity's fields (a drug's scientific name…).
-        match = or_(Product.name.ilike(like), Product.code.ilike(like), Product.barcode.ilike(like),
-                    cast(Product.extra, String).ilike(like))
-        base_q = base_q.where(match)
-        count_q = count_q.where(match)
-    if subcategory_id:
-        base_q = base_q.where(Product.subcategory_id == subcategory_id)
-        count_q = count_q.where(Product.subcategory_id == subcategory_id)
-    if category_id:
-        # The product's own category (v145), or - for a row written before that column - the
-        # category of the subcategory it sits in. A product filed under a child belongs to the
-        # parent too, which is what makes the catalogue's category filter work for both shapes.
-        in_category = or_(
-            Product.category_id == category_id,
-            Product.subcategory_id.in_(select(Subcategory.id).where(Subcategory.category_id == category_id)),
-        )
-        base_q = base_q.where(in_category)
-        count_q = count_q.where(in_category)
+    where = product_filters(search, subcategory_id, category_id, status, ids)
+    base_q = select(Product).where(*where)
+    count_q = select(func.count(Product.id)).where(*where)
 
     base_q = base_q.order_by(func.nullif(Product.code, '').asc().nullslast(), Product.name)
 
