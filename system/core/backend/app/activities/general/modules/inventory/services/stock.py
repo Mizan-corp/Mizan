@@ -82,7 +82,8 @@ COUNTED_BALANCES = """(SELECT sb.* FROM stock_balances sb JOIN warehouse_product
 # Goods that were sent and haven't arrived are in no branch's balance and still the company's: whatever
 # values its stock, or works out an average cost, adds them. Where a branch is named, it is the one that sent
 # them, as the ledger posts nothing for a transfer. Binds `:tid`.
-ON_THE_WAY = """(SELECT l.transfer_id, l.product_id, x.from_warehouse_id AS warehouse_id, x.to_warehouse_id, l.sent - l.arrived - l.back - l.lost AS qty
+ON_THE_WAY = """(SELECT l.tenant_id, l.transfer_id, l.product_id, x.from_warehouse_id AS warehouse_id,
+                    l.sent - l.arrived - l.back - l.lost AS qty
                FROM stock_transfer_lines l JOIN stock_transfers x ON x.id = l.transfer_id
               WHERE l.tenant_id = :tid AND x.tenant_id = :tid AND l.sent > l.arrived + l.back + l.lost)"""
 
@@ -92,7 +93,7 @@ async def _owned(db: AsyncSession, product_id: uuid.UUID) -> Decimal:
     being sent at this moment are seen in one place or the other."""
     return Decimal(str(await db.scalar(text(
         "SELECT COALESCE((SELECT SUM(qty) FROM stock_balances WHERE tenant_id = :tid AND product_id = :pid), 0) "
-        f"+ COALESCE((SELECT SUM(qty) FROM {ON_THE_WAY} w WHERE product_id = :pid), 0)"),
+        f"+ COALESCE((SELECT SUM(qty) FROM {ON_THE_WAY} w WHERE tenant_id = :tid AND product_id = :pid), 0)"),
         {"tid": bound_tenant_id(), "pid": product_id})))
 
 
@@ -242,7 +243,7 @@ async def first_costs(db: AsyncSession, costs: dict[uuid.UUID, Decimal], user_id
     await db.execute(text("SELECT 1 FROM products WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"), ids)
     on_hand = (await db.execute(text("SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant_id = :t AND product_id = ANY(:ids) "
                                      "ORDER BY product_id, warehouse_id FOR UPDATE"), ids)).all()
-    on_hand += (await db.execute(text(f"SELECT product_id, warehouse_id, qty FROM {ON_THE_WAY} w WHERE product_id = ANY(:ids)"),
+    on_hand += (await db.execute(text(f"SELECT product_id, warehouse_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid AND product_id = ANY(:ids)"),
                                  {"tid": ids["t"], "ids": ids["ids"]})).all()
     movements = (await db.execute(text("""
         UPDATE stock_movements m SET unit_cost = v.cost
@@ -424,7 +425,7 @@ async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: li
     products = {r.id: r for r in (await db.execute(text(
         "SELECT p.id, COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) AS avg, COALESCE(b.qty, 0) AS on_hand FROM products p "
         "LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM (SELECT product_id, qty FROM stock_balances WHERE tenant_id = :tid "
-        f"UNION ALL SELECT product_id, qty FROM {ON_THE_WAY} w) o WHERE product_id = ANY(:ids) "
+        f"UNION ALL SELECT product_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid) o WHERE product_id = ANY(:ids) "
         "GROUP BY product_id) b ON b.product_id = p.id WHERE p.tenant_id = :tid AND p.id = ANY(:ids)"),
         {"tid": ids["t"], "ids": ids["ids"]})).all()}
     found = {line.product_id: Decimal(str(line.unit_cost)) for line in lines
@@ -572,7 +573,8 @@ async def on_the_way_from(db: AsyncSession) -> dict[uuid.UUID, tuple[Decimal, De
     """Per branch, the quantity and the value at cost of what it sent and hasn't arrived."""
     rows = (await db.execute(text(f"""
         SELECT w.warehouse_id, SUM(w.qty) AS qty, SUM(w.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)) AS value
-          FROM {ON_THE_WAY} w JOIN products p ON p.id = w.product_id GROUP BY w.warehouse_id"""), {"tid": bound_tenant_id()})).all()
+          FROM {ON_THE_WAY} w JOIN products p ON p.id = w.product_id
+         WHERE w.tenant_id = :tid AND p.tenant_id = :tid GROUP BY w.warehouse_id"""), {"tid": bound_tenant_id()})).all()
     return {r.warehouse_id: (r.qty, r.value) for r in rows}
 
 
@@ -603,8 +605,8 @@ async def reorder_alerts_enabled(db: AsyncSession) -> bool:
 # product nobody set) is not read any more.
 LOW_STOCK = """p.is_active AND p.stock_status = 'tracked'
           AND COALESCE(b.qty, 0) <= GREATEST(COALESCE(p.reorder_point, 0), 0)"""
-IN_ALL_BRANCHES = f"""LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM (SELECT product_id, qty FROM {COUNTED_BALANCES} c
-               UNION ALL SELECT product_id, qty FROM {ON_THE_WAY} w) o GROUP BY product_id) b
+IN_ALL_BRANCHES = f"""LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM (SELECT product_id, qty FROM {COUNTED_BALANCES} c WHERE tenant_id = :tid
+               UNION ALL SELECT product_id, qty FROM {ON_THE_WAY} w WHERE tenant_id = :tid) o GROUP BY product_id) b
                ON b.product_id = p.id"""
 
 

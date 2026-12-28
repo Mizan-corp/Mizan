@@ -123,7 +123,8 @@ async def plan(db: AsyncSession, tid: uuid.UUID, p: Plan) -> dict:
         "SELECT id FROM warehouses WHERE tenant_id = :t ORDER BY is_demo, (code <> 'WH1'), created_at, code LIMIT 1"), {"t": tid}))
     # Sample goods on the way between two branches would join a shelf as real ones.
     if number := await db.scalar(text(f"SELECT t.number FROM {ON_THE_WAY} w JOIN stock_transfers t ON t.id = w.transfer_id "
-                                      "WHERE w.product_id = ANY(:ids) ORDER BY t.sent_at LIMIT 1"), {"tid": tid, "ids": list(p.keep["products"])}):
+                                      "WHERE w.tenant_id = :tid AND t.tenant_id = :tid AND w.product_id = ANY(:ids) ORDER BY t.sent_at LIMIT 1"),
+                                 {"tid": tid, "ids": list(p.keep["products"])}):
         p.blocked = f"فيه أصناف تجريبية في الطريق بين فروعك، في التحويل {number}. استلمها أو رجّعها الأول."
         p.blocked_en = f"Sample products are on the way between your branches, in transfer {number}. Receive them or take them back first."
     stock = await own_stock(db, tid, p.keep["products"], p.samples["sales"])

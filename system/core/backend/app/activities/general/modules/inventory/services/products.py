@@ -484,7 +484,7 @@ async def _set_stock_kind(db: AsyncSession, p: Product, payload: dict) -> None:
             if await db.scalar(text("SELECT 1 FROM stock_balances WHERE tenant_id = :t AND product_id = :p AND qty <> 0 LIMIT 1"),
                                {"t": bound_tenant_id(), "p": p.id}):
                 raise HTTPException(409, f"«{p.name}» ليه رصيد في المخزن، والخدمة مالهاش مخزون. صفّر رصيده بالجرد الأول.")
-            if await db.scalar(text(f"SELECT 1 FROM {stock.ON_THE_WAY} w WHERE product_id = :p LIMIT 1"), {"tid": bound_tenant_id(), "p": p.id}):
+            if await db.scalar(text(f"SELECT 1 FROM {stock.ON_THE_WAY} w WHERE tenant_id = :tid AND product_id = :p LIMIT 1"), {"tid": bound_tenant_id(), "p": p.id}):
                 raise HTTPException(409, f"«{p.name}» منه بضاعة في الطريق بين فروعك. استلمها الأول.")
         elif await db.scalar(text("SELECT 1 WHERE EXISTS (SELECT 1 FROM sale_items WHERE tenant_id = :t AND product_id = :p) "
                                   "OR EXISTS (SELECT 1 FROM storefront_order_items WHERE tenant_id = :t AND product_id = :p)"),
