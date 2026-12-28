@@ -335,7 +335,7 @@ What the core offers, and the central list each one ends. **Works** means the sc
 | Sample data | `seed.py`, run in dependency order | Core | The four calls in `framework/demo.py` |
 | New workspace, first steps | `listeners.py` on `workspace.created`; `first_steps.py` | Core | `tenancy/service.py`, `onprem/setup.py`, `first_steps.py`, `FirstSteps.tsx` |
 | `/ext/v1` records | `ext_records.py` | Core | `community/ext_api.py` |
-| Tests | `tests/`, and beside the screens in `ui/` | Python: Core. Screens: works | All Python tests are in `system/erp/backend/tests/`; the 66 modules' `tests/` folders are empty and CI doesn't look in them |
+| Tests | `tests/`, and beside the screens in `ui/` | Works | Older Python tests in `system/erp/backend/tests/` move with their module |
 | Texts on plans and sign-up | manifest `name`, `description`, `sells`, written to `catalog/modules.json` by `manage.py module catalog` | Core | The module lists in `lib/plans.ts` |
 
 - **Settings** follow the Settings design approved on 28 Dec 2026: its `settings.json` is the contribution point as it stands. The
