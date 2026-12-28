@@ -1,0 +1,148 @@
+"""A product sold and counted before anyone wrote its cost: its first cost, typed, bought at or given in a count,
+puts the books, the invoices and the website orders where they would be had the cost been known all along."""
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from app.activities.general.modules.accounting.services import opening, reports
+from app.activities.general.modules.inventory.models.stock import MovementType
+from app.activities.general.modules.inventory.services.stock import apply_movement
+from app.activities.general.modules.pos.models import Shift
+from app.db.base import AsyncSessionLocal
+from app.platform.tenancy.clock import today
+from app.platform.tenancy.context import bind_tenant
+from tests import test_site_order_ledger as site
+from tests.test_product_counting import D, _client, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+
+COST = D(50)
+
+
+async def _shop(cost) -> dict:
+    """A shop with one product to follow, at `cost` (0: nobody wrote it)."""
+    env = await site._shop()
+    pid = uuid.uuid4()
+    await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price, stock_status, kind, is_active) "
+                    "VALUES (:i, :t, 'شاحن', 'عدد', 114, 100, :c, 'untracked', 'stocked', true)", i=pid, t=env["tenant_id"], c=cost)
+    owner, = await _sql(env, "SELECT id FROM users WHERE tenant_id = :t AND username LIKE 'own_%'", t=env["tenant_id"])
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        s.add(Shift(id=uuid.uuid4(), tenant_id=env["tenant_id"], cashier_id=owner.id, warehouse_id=env["warehouse_id"], status="open",
+                    initial_amount=D(0), started_at=datetime.now(UTC)))
+        await s.commit()
+    return {**env, "a": env["warehouse_id"], "pid": pid, "order": {**env, "product_id": pid}}
+
+
+async def _call(env, method: str, path: str, ok=200, **body):
+    async with _client() as c:
+        r = await c.request(method, path, headers=env["h"], json=body)
+    assert r.status_code == ok, r.text
+    return r.json()
+
+
+async def _sell(env, qty: int) -> str:
+    return (await _call(env, "POST", "/sales", warehouse_id=str(env["a"]), items=[{"product_id": str(env["pid"]), "qty": qty, "unit_price": 114}],
+                        payments=[{"method": "cash", "amount": 114 * qty}]))["id"]
+
+
+async def _count(env, qty: int, **line):
+    said = await _call(env, "POST", "/inventory/stock/counts", warehouse_id=str(env["a"]), items=[{"product_id": str(env["pid"]), "qty": qty, **line}])
+    assert said["items"][0]["status"] == "saved"
+
+
+async def _start_books(env) -> None:
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        await opening.create(s, env["tenant_id"], today() - timedelta(days=1), None)
+        await s.commit()
+
+
+async def _week(env) -> uuid.UUID:
+    """Everything a product does: sold, returned, cancelled, counted twice, damaged, and ordered on the website.
+    Returns an order taken on and not delivered yet."""
+    await _sell(env, 3)
+    back = await _sell(env, 2)
+    await _call(env, "POST", f"/sales/{back}/return")
+    await _call(env, "PUT", f"/sales/{await _sell(env, 4)}/cancel")
+    await _count(env, 20)
+    await _sell(env, 1)
+    await _call(env, "POST", "/stock/movements", product_id=str(env["pid"]), warehouse_id=str(env["a"]), movement_type="damage", qty=2, note="اتكسر")
+    await _count(env, 18)
+    for last in ("completed", "cancelled"):
+        oid = await site._order(env["order"])
+        for stage in ("confirmed", last):
+            await site._move(env, oid, stage)
+    waiting = await site._order(env["order"])
+    await site._move(env, waiting, "confirmed")
+    return waiting
+
+
+async def _books(env) -> dict:
+    rows = await _sql(env, "SELECT a.role, SUM(l.debit - l.credit) AS v FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id "
+                           "WHERE a.tenant_id = :t GROUP BY a.role", t=env["tenant_id"])
+    return {r.role: r.v for r in rows if r.v}
+
+
+async def _stock_difference(env) -> Decimal:
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        books = await reports.reconciliation(s, env["tenant_id"])
+    return next(i for i in books["items"] if i["key"] == "inventory")["difference"]
+
+
+async def _learn(env, how: str) -> None:
+    if how == "typed":
+        await _call(env, "PUT", f"/products/{env['pid']}", cost_price=str(COST))
+    elif how == "bought":
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            await apply_movement(s, product_id=env["pid"], warehouse_id=env["a"], movement_type=MovementType.purchase, qty=D(5), unit_cost=COST)
+            await s.commit()
+    else:
+        await _count(env, 40, unit_cost=str(COST))
+
+
+@pytest.mark.parametrize("books_first", [True, False])
+@pytest.mark.parametrize("how", ["typed", "bought", "counted"])
+async def test_a_cost_learned_late_ends_where_one_known_from_the_start_does(how, books_first):
+    late, known = await _shop(0), await _shop(COST)
+    waiting = {}
+    for env in (late, known):
+        if books_first:
+            await _sell(env, 1)  # on an invoice the ledger has from before its opening entry
+            await _start_books(env)
+        waiting[env["pid"]] = await _week(env)
+    if books_first:
+        assert await _books(late) != await _books(known)
+    for env in (late, known):
+        await _learn(env, how)
+    if not books_first:
+        for env in (late, known):
+            await _start_books(env)
+    assert await _books(late) == await _books(known)
+    for env in (late, known):
+        await site._move(env, waiting[env["pid"]], "completed")
+    assert await _books(late) == await _books(known)
+    assert await _stock_difference(late) == await _stock_difference(known)
+    if how == "typed" and books_first:
+        assert await _stock_difference(late) == 0
+
+    # Each line and movement has the cost, one entry did it, and it is dated today.
+    for table in ("sale_items", "stock_movements", "storefront_order_items"):
+        costs = await _sql(late, f"SELECT DISTINCT unit_cost FROM {table} WHERE tenant_id = :t AND product_id = :p AND unit_cost IS NOT NULL",
+                           t=late["tenant_id"], p=late["pid"])
+        assert [c.unit_cost for c in costs] == [COST], table
+    entry, = await _sql(late, "SELECT date FROM acc_entries WHERE tenant_id = :t AND source_type = 'stock_movement' AND event = 'cost'", t=late["tenant_id"])
+    assert entry.date == today()
+
+
+async def test_a_product_with_a_cost_is_left_alone():
+    """A new price for what already has a cost changes what comes, never what was sold."""
+    env = await _shop(COST)
+    await _start_books(env)
+    await _week(env)
+    before = await _books(env)
+    await _call(env, "PUT", f"/products/{env['pid']}", cost_price="80")
+    assert await _books(env) == before
+    assert {r.unit_cost for r in await _sql(env, "SELECT unit_cost FROM sale_items WHERE product_id = :p", p=env["pid"])} == {COST}

@@ -544,10 +544,13 @@ class ProductImporter:
             if previous is not None:
                 changes["previous_slugs"] = previous
             effects = {"product": str(p.id), "changes": {k: [_j(getattr(p, k)), _j(val)] for k, val in changes.items()}}
+            had_cost = p.avg_cost or p.cost_price
             for key, value in changes.items():
                 setattr(p, key, value)
             if changes:
                 await db.flush()
+                if not had_cost and p.cost_price:
+                    await stock_service.first_costs(db, {p.id: p.cost_price}, user.id)
                 logged = {k: (str(val) if not isinstance(val, (str, list, dict)) and val is not None else val)
                           for k, val in changes.items() if k != "previous_slugs"}
                 await audit_log(db, "product", "update", user.id, user.full_name, p.id, logged, "تعديل المنتج (استيراد من ملف)")
@@ -683,7 +686,7 @@ class ProductImporter:
             "SELECT id, product_id, warehouse_id, qty FROM stock_movements WHERE id = ANY(:ids)"),
             {"ids": [uuid.UUID(m["id"]) for m in recorded]})).all() if recorded else []
         if existing:
-            await notify("import.undoing", db, entries=[("stock_movement", r.id, "adjust") for r in existing], user_id=user.id)
+            await notify("import.undoing", db, entries=[("stock_movement", r.id, event) for r in existing for event in ("adjust", "cost")], user_id=user.id)
         for r in existing:
             await db.execute(text("DELETE FROM stock_movements WHERE id = :id"), {"id": r.id})
             await db.execute(text("UPDATE stock_balances SET qty = qty - :q WHERE product_id = :p AND warehouse_id = :w"),
