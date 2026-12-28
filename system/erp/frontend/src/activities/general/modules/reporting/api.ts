@@ -14,12 +14,12 @@ export interface ProfitReport {
   from_date: string; to_date: string; source: "ledger" | "operations"; ledger_start: string | null;
   total_revenue: MoneyStr; total_returns: MoneyStr; net_revenue: MoneyStr; total_cogs: MoneyStr; gross_profit: MoneyStr;
   total_expenses: MoneyStr; other_income: MoneyStr; net_profit: MoneyStr; gross_margin: number; net_margin: number;
-  expenses_detail: { note: string; amount: MoneyStr }[];
+  expenses_detail: { note: string; note_en?: string | null; amount: MoneyStr }[];
   uncosted?: Uncosted;
 }
 
 export interface CashFlowLine { key: string; in: MoneyStr; out: MoneyStr; net: MoneyStr }
-export interface CashFlowAccount { code: string; name: string; kind: string; opening: MoneyStr; in: MoneyStr; out: MoneyStr; closing: MoneyStr }
+export interface CashFlowAccount { code: string; name: string; name_en?: string | null; kind: string; opening: MoneyStr; in: MoneyStr; out: MoneyStr; closing: MoneyStr }
 export interface CashFlowReport {
   from_date: string; to_date: string; source: "ledger" | "operations"; ledger_start: string | null;
   lines: CashFlowLine[]; total_in: MoneyStr; total_out: MoneyStr; net_cash_flow: MoneyStr;
