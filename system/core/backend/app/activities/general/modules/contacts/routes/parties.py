@@ -32,7 +32,7 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "customer", extra, await workspace_activity(db), current=current)
 
 
-def _filters(search: str | None, include_inactive: bool, inactive_with_balance: bool = False) -> tuple[str, dict]:
+def customer_filters(search: str | None, include_inactive: bool, inactive_with_balance: bool = False) -> tuple[str, dict]:
     """The list's filter. `inactive_with_balance`: only stopped customers whose account is not
     settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
     params: dict = {"tid": bound_tenant_id()}
@@ -58,7 +58,7 @@ async def list_customers(search: Annotated[str | None, Query(max_length=128)] = 
     in gets the picker's fields only."""
     from app.platform.permissions.access import can
 
-    where, params = _filters(search, include_inactive, inactive_with_balance)
+    where, params = customer_filters(search, include_inactive, inactive_with_balance)
     rows = await db.execute(text(f"""
         SELECT c.*, c.balance AS balance_due
         FROM customers c
@@ -83,8 +83,8 @@ async def customers_summary(search: Annotated[str | None, Query(max_length=128)]
     owed never depends on that: stopping a customer does not settle their account, so `debtors`,
     `total_due` and `over_limit` count stopped customers too, and `inactive_with_balance` /
     `inactive_balance` say how many stopped customers still have an open balance, and its sum."""
-    where, params = _filters(search, include_inactive)
-    everyone, _ = _filters(search, True)
+    where, params = customer_filters(search, include_inactive)
+    everyone, _ = customer_filters(search, True)
     row = (await db.execute(text(f"""
         SELECT (SELECT COUNT(*) FROM customers c WHERE c.tenant_id = :tid AND {where}) AS total,
                COUNT(*) FILTER (WHERE c.balance > 0) AS debtors,
