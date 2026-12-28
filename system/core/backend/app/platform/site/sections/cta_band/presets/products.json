@@ -1,0 +1,46 @@
+{
+  "name": {
+    "ar": "شريط بصور منتجات",
+    "en": "Band with product photos"
+  },
+  "variant": "thumbs-band",
+  "content": {
+    "icon": "ShoppingBag",
+    "title": {
+      "ar": "من المتجر",
+      "en": "From the shop"
+    },
+    "text": {
+      "ar": "<p>اكتب هنا سطر عن اللي بتبيعه.</p>",
+      "en": "<p>Write a line here about what you sell.</p>"
+    },
+    "actions": [
+      {
+        "id": "i_allprod",
+        "link": {
+          "label": {
+            "ar": "كل المنتجات",
+            "en": "All products"
+          },
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          },
+          "style": "link"
+        }
+      }
+    ]
+  },
+  "data": {
+    "thumbs": {
+      "source": "inventory.products",
+      "mode": "query",
+      "limit": 4
+    }
+  },
+  "settings": {
+    "panel": "auto",
+    "thumb_shape": "photo",
+    "spacing": "s"
+  }
+}

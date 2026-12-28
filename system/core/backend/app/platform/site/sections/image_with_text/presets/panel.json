@@ -1,0 +1,23 @@
+{
+  "name": {
+    "ar": "لوحة بصورة",
+    "en": "Panel with a photo"
+  },
+  "variant": "panel",
+  "content": {
+    "title": {
+      "ar": "قصتنا",
+      "en": "Our story"
+    },
+    "body": {
+      "ar": "<p>اكتب هنا قصة المحل: بدأ إمتى، وبيعمل إيه.</p>",
+      "en": "<p>Tell the shop's story here: when it started and what it does.</p>"
+    }
+  },
+  "settings": {
+    "side": "end",
+    "ratio": "landscape",
+    "panel": "soft",
+    "spacing": "m"
+  }
+}

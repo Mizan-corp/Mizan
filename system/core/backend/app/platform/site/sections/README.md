@@ -58,6 +58,13 @@ A type at the top of a page may set `title_from_page`: an empty `title` is then 
 draws the theme's texture; `.mz-accent` is the accent colour, readable as text on every surface. The gallery's
 example photos are `/uploads/gallery/{dark,product-1,product-2,product-3}.webp`, served in development only.
 
+What the content sections share, in `_base.css`: `spacing()` (`common.py`) as the setting `spacing`, the room above and
+below a section (`l` the theme's own, `m` about half, `s` a quarter; between two sections on the page's own
+background it is the second one's); `section_heading(c, tag, id, size)`, whose link sits beside the title; `.mz-split`, a
+narrow heading column beside the rest; `.mz-panel` with a `.mz-surface-*` of its own; `.mz-icon-tile`; `.mz-plate` under a
+product's photo; and `link_to(l, arrow=True)`. Words of 24 px and more may use `--mz-accent-large`, nearer the
+brand's own colour than `--mz-accent`.
+
 Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| plain` (an
 attribute); `x is shown` says whether a field has copy in the page's language. Links go through
 `partials/link.html`, which draws nothing when the target does not resolve. The shared partials in

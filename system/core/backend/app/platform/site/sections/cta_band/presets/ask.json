@@ -1,0 +1,53 @@
+{
+  "name": {
+    "ar": "اسألنا قبل ما تشتري",
+    "en": "Ask before you buy"
+  },
+  "variant": "icon-text-buttons",
+  "content": {
+    "icon": "MessageCircle",
+    "title": {
+      "ar": "مش عارف تختار إيه؟",
+      "en": "Not sure what to choose?"
+    },
+    "text": {
+      "ar": "<p>ابعت لنا محتاج إيه وميزانيتك، ونرد عليك باللي موجود عندنا.</p>",
+      "en": "<p>Send us what you need and your budget, and we'll reply with what we have.</p>"
+    },
+    "actions": [
+      {
+        "id": "i_shopnow",
+        "link": {
+          "label": {
+            "ar": "المتجر",
+            "en": "Shop"
+          },
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          },
+          "style": "secondary"
+        },
+        "icon": "ShoppingBag"
+      },
+      {
+        "id": "i_whats",
+        "link": {
+          "label": {
+            "ar": "واتساب",
+            "en": "WhatsApp"
+          },
+          "to": {
+            "kind": "whatsapp"
+          },
+          "style": "whatsapp"
+        },
+        "icon": "MessageCircle"
+      }
+    ]
+  },
+  "settings": {
+    "panel": "auto",
+    "spacing": "m"
+  }
+}

@@ -1,0 +1,6 @@
+{#- One point's title (a link when it leads somewhere) and its text. -#}
+{% macro point(it) -%}
+{% set to = target(it.link.to) if it.link else None %}
+<{{ h["items.title"] }} class="mz-fx-title">{% if to %}<a class="mz-card-link" href="{{ to[0] }}"{% if to[1] %} rel="noopener"{% endif %}>{{ it.title | tx }}</a>{% else %}{{ it.title | tx }}{% endif %}</{{ h["items.title"] }}>
+{%- if it.text is shown %}<div class="mz-fx-text mz-prose">{{ it.text | rich }}</div>{% endif %}
+{%- endmacro %}

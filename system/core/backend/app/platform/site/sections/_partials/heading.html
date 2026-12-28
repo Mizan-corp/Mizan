@@ -1,13 +1,16 @@
 {#- The common heading (CATALOGUE §1): eyebrow, title, lead and a link beside the title. Fields the
-    variant does not draw arrive as None, so this draws only what the variant renders. -#}
+    variant does not draw arrive as None, so this draws only what the variant renders. `size`: the title's
+    (`h3`, `h2`, `display`), whatever its tag; without it the tag decides. -#}
 {% from "partials/link.html" import link_to with context %}
-{% macro section_heading(c, tag, title_id) -%}
+{% macro section_heading(c, tag, title_id, size="") -%}
 {% if c.eyebrow is shown or c.title is shown or c.lead is shown or c.link %}
-<div class="mz-head">
-{%- if c.eyebrow is shown %}<p class="mz-eyebrow">{{ c.eyebrow | tx }}</p>{% endif %}
+{% set more = link_to(c.link, "mz-head-link", arrow=True) if c.link else "" %}
+<div class="mz-head{% if more %} mz-head--row{% endif %}{% if size %} mz-head--{{ size }}{% endif %}">
+{%- if more %}<div class="mz-head-words">{% endif %}
+{%- if c.eyebrow is shown %}<p class="mz-eyebrow{% if size == "display" %} mz-eyebrow--rule{% endif %}">{{ c.eyebrow | tx }}</p>{% endif %}
 {%- if c.title is shown %}<{{ tag }} class="mz-title" id="{{ title_id }}">{{ c.title | tx }}</{{ tag }}>{% endif %}
 {%- if c.lead is shown %}<div class="mz-lead mz-prose">{{ c.lead | rich }}</div>{% endif %}
-{%- if c.link %}{{ link_to(c.link, "mz-head-link") }}{% endif %}
+{%- if more %}</div>{{ more }}{% endif %}
 </div>
 {%- endif %}
 {%- endmacro %}

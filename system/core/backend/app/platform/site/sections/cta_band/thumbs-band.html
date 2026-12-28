@@ -1,0 +1,18 @@
+{#- allwirya.live's books band: up to four products, or photos by hand; one without a photo is left out. -#}
+{% from "partials/link.html" import link_to with context %}
+{% set tone = "paper" if s.settings.panel == "auto" else s.settings.panel %}
+{% set shape = " mz-cta-thumb--book" if s.settings.thumb_shape == "book" else " mz-plate" %}
+{% set rows = (s.data.get("thumbs") or []) | selectattr("image") | list %}
+<div class="mz-wrap"><div class="mz-panel mz-surface-{{ tone }} mz-cta mz-cta--row mz-cta--thumbs">
+<div class="mz-cta-main">{% if c.icon %}<span class="mz-icon-tile{% if tone in ("paper", "soft") %} mz-surface-ink{% endif %}">{{ icon(c.icon) }}</span>{% endif %}
+<div>{% if c.eyebrow is shown or c.badge is shown %}<p class="mz-eyebrow">{% if c.eyebrow is shown %}{{ c.eyebrow | tx }}{% endif %}{% if c.badge is shown %} <span class="mz-cta-badge">{{ c.badge | tx }}</span>{% endif %}</p>{% endif %}
+<{{ h.title }} class="mz-cta-title" id="{{ ids.title }}">{{ c.title | tx }}</{{ h.title }}>
+{%- if c.text is shown %}<div class="mz-cta-text mz-prose">{{ c.text | rich }}</div>{% endif %}
+{%- for a in c.actions or [] %}<div class="mz-cta-link">{{ link_to(a.link, i=a.icon, arrow=True) }}</div>{% endfor %}</div></div>
+{%- if rows or c.thumbs %}
+<ul class="mz-cta-thumbs">
+{%- for p in rows %}<li>{% if p.href %}<a class="mz-cta-thumb mz-tap{{ shape }}" href="{{ p.href }}" aria-label="{{ p.name }}">{% else %}<span class="mz-cta-thumb{{ shape }}">{% endif %}{{ image({"kind": "image", "file": p.image.src}, decorative=True, sizes="8rem") }}{% if p.href %}</a>{% else %}</span>{% endif %}</li>{% endfor %}
+{%- if not rows %}{% for p in c.thumbs %}{% set to = target(p.link.to) if p.link else None %}<li>{% if to %}<a class="mz-cta-thumb mz-tap{{ shape }}" href="{{ to[0] }}" aria-label="{{ p.photo.alt | plain }}">{% else %}<span class="mz-cta-thumb{{ shape }}">{% endif %}{{ image(p.photo, decorative=to is not none, sizes="8rem") }}{% if to %}</a>{% else %}</span>{% endif %}</li>{% endfor %}{% endif %}
+</ul>
+{%- endif %}
+</div></div>

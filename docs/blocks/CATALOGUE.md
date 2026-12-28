@@ -402,6 +402,7 @@ Motion: page transition `title-swap` (AW: shared `page-title`, 380 ms group, old
 
 ### `rich-text`: Text
 Where: pages, templates · Today: primitives `heading` + `text` (`manifest.py:702-714`)
+Built: all but `statement` (with DT)
 Variants: `prose` (AW guide and about bodies; ZY/JZ pages) · `prose-card` (AW warranty and privacy: prose on
 a paper card) · `split-heading` (AW home "about": heading column 4/12 + prose 8/12; AW services SEO copy; DT
 `lenis` layout) · `statement` (DT: one centred line as a pull quote) · `clamp-on-phone` (AW shop intro:
@@ -409,19 +410,18 @@ clamped with «اقرأ المزيد» on phones)
 Content: heading; `body` rich_text long (lists, h3/h4, quotes, links resolved at render); `links` list ≤ 3;
 `show_if` per paragraph is not offered (fact sentences use tokens)
 Data: static; rich text may hold `{tokens}` from settings
-Settings: width (`narrow`, `normal`), surface, anchors on headings (for a table of contents)
+Settings: width (`narrow`, `normal`), surface, spacing, anchors on headings (for a table of contents)
 Runtime: `core` (clamp toggle)
 Motion: entrance `fade`, `line-reveal` (title); scroll `parallax-soft` + `fade-scrub` (DT statement)
 
 ### `image-with-text`: Photo with text
 Where: pages, templates · Today: primitives (`columns` + `image` + `text`)
-Variants: `side-by-side` (AW about story; DT results: text start, tall image end) · `portrait-quote` (DT
-founder: portrait, blockquote, name and role) · `tinted-band` (JZ marketplace: accent band, serif heading,
-outline button)
-Content: heading; `body` rich_text; `media` media; `caption` text; `quote` {text, name, role}?; `actions`
-list ≤ 2
-Data: static; `staff.public` record for the quote's person (DT)
-Settings: media side (start / end), media ratio, surface
+Variants: `side-by-side` (AW about story; DT results: text start, tall image end) · `panel` (a panel in a tone of its
+own, the photo filling half of it; JZ marketplace) · `portrait-quote` (DT founder: portrait, blockquote, name and role)
+Content: heading; `body` rich_text; `photo` media; `caption` text; `quote`, `quote_name`, `quote_role` text; `actions`
+list ≤ 2 {`link`, `icon`}. Without a photo the words stand alone
+Data: static; later the `staff.public` record for the quote's person (DT)
+Settings: photo side (start / end), photo ratio, panel colour, surface, spacing
 Runtime: none
 Motion: entrance `slide` (DT ∓40 px, 1.4 s), scroll `scale` (DT .9 → 1), `clip-reveal` (DT inset 15 % → 0);
 hover `zoom` (DT 1.03–1.05 over 1.8–2 s)
@@ -430,11 +430,11 @@ hover `zoom` (DT 1.03–1.05 over 1.8–2 s)
 Where: pages, templates · Today: **simple** `why`; feature cards inside `shop_hero`; `icon_list`
 Variants: `icon-cards` (AW about «ماذا نقدم؟», 3 columns) · `big-word-rows` (AW promises: big word, title,
 text per row) · `big-word-grid` (AW services promises) · `numbered-list` (DT values: heading column + numbered
-rows)
-Content: heading; `items` list 1–12 {`icon` icon, `word` text 20, `title` text 80, `text` rich_text 300,
-`link` link?}; `action` link
+rows; without the numbers, the mockup's simple list)
+Content: heading (its link sits beside the title); `items` list 1–12 {`icon` icon, `word` text 20, `title` text 80,
+`text` rich_text 300, `link` link? (the title becomes it)}
 Data: static
-Settings: columns, surface, numbers on/off
+Settings: columns, surface, spacing, numbers on/off
 Runtime: none
 Motion: entrance `rise` (AW 32 px, 800 / 1000 ms; title `line-reveal` 90 ms per line); stagger `items`
 (AW rows lack it today; the rebuild offers it)
@@ -495,17 +495,19 @@ desktop and fine pointers only
 
 ### `cta-band`: Call to action
 Where: pages, templates, group `footer` · Today: **simple** `banner`, `whatsapp` (primitive rows)
+Built: `icon-text-buttons`, `centered-buttons`, `thumbs-band`
 Variants: `icon-text-buttons` (AW bridge «اشترِ القطعة، ونركّبها لك.» on ink) · `centered-buttons` (AW final
 CTA on a soft panel with 3 buttons; DT dark centred) · `brand-grid` (AW services closing band with a grid
 texture) · `linked-offer` (AW guide CTA bound to a service or product) · `thumbs-band` (AW books band: icon
 tile, badge, text, strip of 4 thumbnails) · `split-panel` (DT about and contact: heading column + panel with
 contact facts or text) · `rounded-dark` (ZY mindset card) · `review-request` (AW «قيّمنا على جوجل», shown
 only when a review link is set)
-Content: heading; `icon` icon; `media` media?; `actions` list ≤ 3 {link, style}; `badge` {label, rule}?;
-`panel` rich_text?; `record` record?; `thumbs` (data slot)
-Data: static; `record` from any provider; thumbnails from a collection (limit 4; AW hides the band when
-the collection is empty, and shows «قريبًا» when every item is `coming_soon`); `settings.shop.review_url`
-Settings: surface, alignment
+Content: `eyebrow`, `title`, `text` rich_text 300; `icon` icon; `badge` text 20; `actions` list ≤ 3 {`link`, `icon`}; `thumbs` list
+≤ 4 {`photo`, `link`} (data slot); later `media`, a badge's rule, `panel` rich_text and `record`
+Data: `thumbs` ← `inventory.products` (`query` or `pick`, limit 4), those without a photo left out; later `record` from any
+provider, other collections (AW hides the band when its books are empty, and shows «قريبًا» when every one is
+`coming_soon`) and `settings.shop.review_url`
+Settings: panel colour (each variant has its own by default), the thumbnails' shape, surface, spacing
 Runtime: none
 Motion: entrance `rise`; hover `arrow-nudge`
 
@@ -524,13 +526,15 @@ Motion: none
 
 ### `faq`: Questions
 Where: pages, templates · Today: **simple** `faq` (primitive rows)
-Variants: `accordion` (AW services: one open at a time; JZ with icons) · `open-list` (AW guide: always open)
+Built: `accordion`, `beside-title`, `open-list`
+Variants: `accordion` (cards that open; JZ with icons) · `beside-title` (AW services: the title in a narrow column,
+plain rows that open beside it, one at a time) · `open-list` (AW guide: always open)
 · `side-title-cards` (DT booking: heading column + always-open cards) · `cards-over-photo` (ZY: glass Q&A
 cards in a snap rail over a photo)
 Content: heading; `items` list 1–40 {`q` text 160, `a` rich_text 2000, `icon` icon?}; `media` media?
 (backdrop); `cta` link
 Data: static; or the route record's FAQ field (AW services and guides); optional `FAQPage` JSON-LD
-Settings: exclusive open, columns, surface, emit `FAQPage`
+Settings: exclusive open, columns, surface, spacing, emit `FAQPage`
 Runtime: `core` (disclosure), `carousel` (`cards-over-photo`)
 Motion: open / close animated (AW 380 / 350 ms; JZ 400 ms); entrance `rise`; stagger `items`
 

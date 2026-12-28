@@ -171,7 +171,7 @@ SURFACE_PAIRS = (
     *((role, on, TEXT) for role in ("fg", "heading", "muted", "link", "success", "warning", "danger")
       for on in ("bg", "surface-2")),
     ("primary-fg", "primary", TEXT), ("primary-fg", "primary-hover", TEXT),
-    ("ring", "bg", UI), ("accent", "bg", TEXT), ("border-strong", "bg", UI), ("border-strong", "surface-2", UI),
+    ("ring", "bg", UI), ("accent", "bg", TEXT), ("accent-large", "bg", UI), ("border-strong", "bg", UI), ("border-strong", "surface-2", UI),
 )
 
 
@@ -212,6 +212,8 @@ def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
             "border": border or mix(bg, fg, 0.16), "border-strong": _quietest(fg, bg, (card,), UI, 0.8),
             "link": moved(link), "ring": _toward_contrast(link, (bg,), UI),
             "accent": moved(accent or link),
+            # For words of 24 px and more, which may be this much nearer the brand's own colour.
+            "accent-large": _toward_contrast(accent or primary, (bg,), UI),
             "primary": fill, "primary-hover": hover, "primary-fg": on_fill,
             **{k: moved(c[k]) for k in ("success", "warning", "danger")},
         }

@@ -1,0 +1,66 @@
+{
+  "name": {
+    "ar": "وعود بكلمة كبيرة",
+    "en": "Promises with a big word"
+  },
+  "variant": "big-word-rows",
+  "content": {
+    "title": {
+      "ar": "اللي بنلتزم بيه.",
+      "en": "What we stand by."
+    },
+    "items": [
+      {
+        "id": "i_point1",
+        "title": {
+          "ar": "النقطة الأولى",
+          "en": "Point one"
+        },
+        "text": {
+          "ar": "<p>اكتب هنا حاجة تقدر تلتزم بيها.</p>",
+          "en": "<p>Write something here that you can stand by.</p>"
+        },
+        "icon": "Check",
+        "word": {
+          "ar": "كلمة",
+          "en": "Word"
+        }
+      },
+      {
+        "id": "i_point2",
+        "title": {
+          "ar": "النقطة التانية",
+          "en": "Point two"
+        },
+        "text": {
+          "ar": "<p>اكتب هنا حاجة تقدر تلتزم بيها.</p>",
+          "en": "<p>Write something here that you can stand by.</p>"
+        },
+        "icon": "Check",
+        "word": {
+          "ar": "كلمة",
+          "en": "Word"
+        }
+      },
+      {
+        "id": "i_point3",
+        "title": {
+          "ar": "النقطة التالتة",
+          "en": "Point three"
+        },
+        "text": {
+          "ar": "<p>اكتب هنا حاجة تقدر تلتزم بيها.</p>",
+          "en": "<p>Write something here that you can stand by.</p>"
+        },
+        "icon": "Check",
+        "word": {
+          "ar": "كلمة",
+          "en": "Word"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "spacing": "l"
+  }
+}

@@ -183,7 +183,8 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
         if types[e.type].variant_from:
             shell[types[e.type].variant_from] = e.variant
     # One part of a group is drawn in that group, over example sections, as it sits on a site.
-    group = next((n for n in GROUPS if f"group:{n}" in types[drawn[0].type].allowed_in), None) if only and drawn else None
+    places = types[drawn[0].type].allowed_in if only and drawn else ("page",)
+    group = None if "page" in places else next((n for n in GROUPS if f"group:{n}" in places), None)
     if group:
         groups = {group: {"schema": 2, "kind": "group", "template": group, "sections": [drawn[0].section]}}
         if group == "overlays":  # with the header, whose buttons open them

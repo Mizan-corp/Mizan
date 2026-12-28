@@ -1,0 +1,11 @@
+{#- allwirya.live's «ما نلتزم به»: a ruled row for each promise. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/feature.html" import point with context %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "display") }}
+<ul class="mz-fx-rows">
+{%- for it in c["items"] or [] %}
+<li{% if it.word is not shown %} class="mz-fx-plain"{% endif %}>{% if it.word is shown %}<p class="mz-fx-word">{{ it.word | tx }}</p>{% endif %}<div>{{ point(it) }}</div></li>
+{%- endfor %}
+</ul>
+</div>

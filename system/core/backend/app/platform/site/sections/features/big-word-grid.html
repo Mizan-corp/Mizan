@@ -1,0 +1,11 @@
+{#- The same promises on allwirya.live's services page, side by side. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/feature.html" import point with context %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "h3") }}
+<ul class="mz-fx-words mz-fx-words--{{ s.settings.columns }}">
+{%- for it in c["items"] or [] %}
+<li>{% if it.word is shown %}<p class="mz-fx-word">{{ it.word | tx }}</p>{% endif %}{{ point(it) }}</li>
+{%- endfor %}
+</ul>
+</div>

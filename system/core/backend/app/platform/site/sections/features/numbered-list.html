@@ -1,0 +1,11 @@
+{#- The title in a narrow column, the points as ruled rows beside it, numbered or not. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/feature.html" import point with context %}
+<div class="mz-wrap mz-split">
+{{ section_heading(c, h.title, ids.title) }}
+<{{ "ol" if s.settings.numbers else "ul" }} class="mz-fx-list">
+{%- for it in c["items"] or [] %}
+<li>{% if s.settings.numbers %}<span class="mz-fx-number" aria-hidden="true">{{ "%02d" % loop.index }}</span>{% endif %}<div>{{ point(it) }}</div></li>
+{%- endfor %}
+</{{ "ol" if s.settings.numbers else "ul" }}>
+</div>

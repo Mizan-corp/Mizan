@@ -1,7 +1,7 @@
 """Fields many section types share (CATALOGUE §1, "the common heading")."""
 from __future__ import annotations
 
-from .kinds import Link, RichText, Text
+from .kinds import Choice, Link, RichText, Text
 
 
 def label(ar: str, en: str) -> dict[str, str]:
@@ -16,3 +16,8 @@ def heading() -> dict:
         "lead": RichText(400, optional=True, label=label("مقدمة", "Lead")),
         "link": Link(optional=True, label=label("رابط بجانب العنوان", "Link beside the title")),
     }
+
+
+def spacing() -> Choice:
+    """The room above and below a section (setting `spacing`): the theme's own, or about a half or a quarter."""
+    return Choice("s", "m", "l", default="l", label=label("المسافة فوق وتحت", "Space above and below"))
