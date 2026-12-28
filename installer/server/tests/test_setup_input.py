@@ -56,7 +56,8 @@ def test_the_setup_window_hands_the_licence_over_unseen(monkeypatch):
     monkeypatch.setenv("MIZAN_ADMIN_PASSWORD", GIVEN["admin-password"])
     got = {}
     monkeypatch.setattr(engine, "install", lambda **given: got.update(given))
-    assert cli.main(["install", "--json", "--licence-file", "-", "--admin-username=-nour"]) == 0
+    assert cli.main(["install", "--json", "--licence-file", "-", "--admin-username=-nour", "--licence-public-key=-key"]) == 0
+    assert got["licence_public_key"] == "-key"
     assert (got["licence_key"], got["admin_password"], got["admin_username"]) == ("MZN1.key", GIVEN["admin-password"], "-nour")
 
 
