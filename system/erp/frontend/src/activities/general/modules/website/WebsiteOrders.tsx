@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { historyStart, writeWhen } from "@app/framework/stages";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { ListState } from "@/components/app/shared";
+import type { Consent } from "@app/components/MessageConsent";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import {
@@ -92,7 +93,7 @@ export function money(amount: string | number, lang: MoneyLang = getUILang()): s
 
 /** An order's details: what was ordered, where it goes, the customer's note and every stage move
  * with who made it and the team's note (Wirya trial of #488, sf5). */
-function OrderDetails({ order, shop, history, stageName, lang, firstStage, onRetry }: {
+function OrderDetails({ order, shop, history, stageName, lang, firstStage, onRetry, onConsent }: {
   order: SiteOrder;
   shop: ShopName;
   history: StageHistory | "loading" | "error";
@@ -100,6 +101,7 @@ function OrderDetails({ order, shop, history, stageName, lang, firstStage, onRet
   lang: "ar" | "en";
   firstStage?: string;
   onRetry: () => void;
+  onConsent: (agreed: boolean) => Promise<Consent>;
 }) {
   const where = [deliveryLine(order), order.delivery_address].filter(Boolean);
   const moves = typeof history === "object" ? history.items : null;
@@ -136,7 +138,7 @@ function OrderDetails({ order, shop, history, stageName, lang, firstStage, onRet
             <p className="website-order-note m-0 whitespace-pre-line" dir="auto">{order.notes}</p>
           </div>
         )}
-        <OrderMessages order={order} shop={shop} />
+        <OrderMessages order={order} shop={shop} onConsent={onConsent} />
       </div>
       <div>
         <h3 className="m-0 mb-1 text-xs font-semibold text-muted-foreground">{t("سجل المراحل")}</h3>
@@ -499,7 +501,7 @@ export default function WebsiteOrders({ apiBase, asked }: { apiBase: string; ask
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={6} className="whitespace-normal bg-card">
                     <OrderDetails order={o} shop={list.data?.shop ?? ""} history={history} stageName={stageName} lang={lang} firstStage={stages[0]?.id}
-                      onRetry={() => void historyQuery.refetch()} />
+                      onRetry={() => void historyQuery.refetch()} onConsent={(agreed) => api.setConsent(o.id, agreed)} />
                   </TableCell>
                 </TableRow>
               )}

@@ -6594,3 +6594,30 @@ MIGRATIONS.append(("v175_remove_activity_prototypes", """
         'school', 'services', 'travel', 'warehousing', 'wholesale'
     ]) AND NOT EXISTS (SELECT 1 FROM user_positions u WHERE u.position_id = p.id);
 """))
+
+# A customer's own answer to "may we message you about this?", asked where they give their phone
+# (app/platform/messaging). A row per answer, never edited: the last one for a phone counts.
+MIGRATIONS.append(("v184_message_consents", """
+    SET LOCAL lock_timeout = '3s';
+    CREATE TABLE IF NOT EXISTS message_consents (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        phone varchar(32) NOT NULL,
+        agreed boolean NOT NULL,
+        source varchar(16) NOT NULL,
+        record varchar(32) NOT NULL,
+        record_id uuid NOT NULL,
+        user_id uuid,
+        user_name varchar(128),
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    ALTER TABLE message_consents ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_message_consents_tenant_id ON message_consents (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_message_consents_phone ON message_consents (tenant_id, phone, created_at DESC);
+    ALTER TABLE message_consents ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE message_consents FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON message_consents;
+    CREATE POLICY tenant_isolation ON message_consents
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))

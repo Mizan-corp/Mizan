@@ -16,6 +16,7 @@ from app.framework import fields as F
 from app.framework import stages as S
 from app.framework import variants
 from app.framework.hooks import workspace_activity
+from app.platform.messaging import consent
 from app.platform.notifications.write import add_notification
 from app.platform.settings import countries
 from app.platform.settings.countries import money
@@ -159,7 +160,19 @@ async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:
         public_note=data.public_note, internal_note=data.internal_note, stage=first,
         step=step_of(stages, first), extra=extra)
     db.add(ticket)
+    if data.messages_ok is not None:
+        await db.flush()
+        await consent.record(db, ticket.customer_phone, data.messages_ok, source="counter", on=(RECORD, ticket.id), user=user)
     return await _written(db, ticket, stages, user)
+
+
+async def set_consent(db: AsyncSession, ticket_id: uuid.UUID, agreed: bool, user) -> dict:
+    """Write down what the customer told the team since: message them about it, or stop."""
+    ticket = await own_ticket(db, ticket_id, user)
+    if not await consent.record(db, ticket.customer_phone, agreed, source="team", on=(RECORD, ticket.id), user=user):
+        raise HTTPException(status_code=422, detail=consent.NO_NUMBER)
+    await db.commit()
+    return (await consent.of(db, [ticket.customer_phone]))[ticket.customer_phone]
 
 
 async def move_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: StageMoveIn, user) -> dict:

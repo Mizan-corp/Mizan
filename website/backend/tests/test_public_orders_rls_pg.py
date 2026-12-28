@@ -108,7 +108,7 @@ class TwoShopsOrdersTests(unittest.IsolatedAsyncioTestCase):
         async with self.engine.connect() as conn:  # the login role, unbound: every workspace's rows
             return (await conn.execute(text(sql), params)).all()
 
-    async def order(self, shop) -> tuple[str, str, str]:
+    async def order(self, shop, **more) -> tuple[str, str, str]:
         """The visitor adds a product and checks out: (cart cookie, order code, order token)."""
         from website_api.routers import public_cart as pc
 
@@ -119,7 +119,7 @@ class TwoShopsOrdersTests(unittest.IsolatedAsyncioTestCase):
                 res = await pc.cart_add(shop.slug, 'shop', post({'product': product}, shop.ip), db)
             cookie = res.headers['set-cookie'].split(f'{pc._CART_COOKIE}=', 1)[1].split(';', 1)[0]
             async with self.sm() as db:
-                res = await pc.cart_checkout(shop.slug, 'shop', post({'name': 'Visitor', 'phone': self.phone}, shop.ip,
+                res = await pc.cart_checkout(shop.slug, 'shop', post({'name': 'Visitor', 'phone': self.phone, **more}, shop.ip,
                                                                      {pc._CART_COOKIE: cookie}), db)
         query = dict(p.split('=', 1) for p in res.headers['location'].split('?', 1)[1].split('&'))
         return cookie, query['ordered'], query['t']
@@ -173,6 +173,38 @@ class TwoShopsOrdersTests(unittest.IsolatedAsyncioTestCase):
             mine = await read_orders(db, self.e164, customer.id)
         current_tenant_id.set(None)
         self.assertEqual([str(o['total_amount']) for o in mine], ['111.00'])
+
+    async def test_the_customers_answer_about_messages_is_kept_with_their_order(self):
+        """Yes or no at the checkout, for that shop only; a form without the question, or one left
+        blank, writes nothing; and an answer that can't be kept never costs the order."""
+        from app.platform.messaging import consent
+        from app.platform.tenancy.context import bind_tenant, current_tenant_id
+
+        a, b = self.shops
+
+        async def said(shop):
+            async with self.sm() as db:
+                await bind_tenant(db, shop.tid)
+                last = (await consent.of(db, [self.phone])).get(self.phone)
+            current_tenant_id.set(None)
+            return last and last['agreed']
+
+        await self.order(a)
+        self.assertIsNone(await said(a))
+        await self.order(a, updates='yes')
+        self.assertEqual((await said(a), await said(b)), (True, None))
+        await self.order(a, updates='no')
+        self.assertIs(await said(a), False)
+        kept = await self.rows('SELECT c.phone, c.agreed, c.source, c.record, o.order_number, c.user_name FROM message_consents c'
+                               ' JOIN storefront_orders o ON o.id = c.record_id WHERE c.tenant_id = :t ORDER BY c.created_at', t=a.tid)
+        self.assertEqual([(r.phone, r.agreed, r.source, r.record, r.user_name) for r in kept],
+                         [(self.e164, True, 'checkout', 'website_order', None), (self.e164, False, 'checkout', 'website_order', None)])
+
+        with (patch.object(consent, 'record', side_effect=RuntimeError(f'no room for {self.e164}')),
+              self.assertLogs('mizan.site.checkout', 'ERROR') as log):
+            _, code, _ = await self.order(b, updates='yes')
+        self.assertTrue(await self.rows('SELECT 1 FROM storefront_orders WHERE tenant_id = :t AND order_number = :n', t=b.tid, n=code))
+        self.assertNotIn(self.phone[1:], ' '.join(log.output))
 
     async def test_without_rls_the_claim_still_keeps_to_its_shop(self):
         """storefront_orders without RLS (rolled back), as a server that lacks it: #517's filter holds."""

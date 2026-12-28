@@ -13,6 +13,7 @@ from app.activities.general.modules.repairs.service import closed, stages_of
 from app.core.language import customer_lang
 from app.framework import stages as S
 from app.framework import tracking
+from app.platform.messaging import consent
 from app.platform.settings import countries
 from app.platform.settings.countries import money
 from app.platform.settings.countries.phone import wa_digits
@@ -97,5 +98,5 @@ async def ticket_messages(db: AsyncSession, ticket: RepairTicket) -> dict:
     number = wa_digits(ticket.customer_phone, await countries.workspace_country(db))
     return {
         "whatsapp": number if number and 8 <= len(number) <= 15 else None, "lang": lang_of(ticket), "suggested": kind,
-        "items": items,
+        "items": items, "consent": (await consent.of(db, [ticket.customer_phone])).get(ticket.customer_phone),
     }

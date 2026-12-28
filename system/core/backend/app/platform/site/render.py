@@ -607,6 +607,33 @@ _DELIVERY_CSS = (".mz-delivery{border:0;padding:0;margin:0;display:grid;gap:8px;
                  ".mz-delivery-note{grid-column:2/-1;font-size:14px;color:color-mix(in srgb,var(--foreground,#262321) 70%,transparent)}")
 
 
+def _updates_question(shop, lang: str, node_id: str, answer: str | None = None) -> str:
+    """May the shop write to them about this order (platform/messaging)? It names the shop, comes with
+    no answer chosen and may be left blank: that is never read as a yes, and never holds the order."""
+    ar = lang == "ar"
+    name = f'<bdi>{_esc(shop)}</bdi>' if isinstance(shop, str) and shop.strip() else ("المحل" if ar else "the shop")
+    legend = (f"تحب {name} يبعتلك أخبار طلبك على واتساب؟" if ar
+              else f"Would you like {name} to send you updates about your order on WhatsApp?")
+    options = "".join(
+        f'<label class="mz-updates-option" for="{_esc(f"mz-f-{node_id}-updates-{value}")}">'
+        f'<input type="radio" id="{_esc(f"mz-f-{node_id}-updates-{value}")}" name="updates" value="{value}"'
+        f'{" checked" if answer == value else ""}><span>{label}</span></label>'
+        for value, label in (("yes", "أيوه" if ar else "Yes"), ("no", "لأ" if ar else "No")))
+    return (f'<fieldset class="mz-form-field mz-updates"><legend class="mz-form-label">{legend}</legend>'
+            f'<div class="mz-updates-options">{options}</div></fieldset>')
+
+
+_UPDATES_CSS = (".mz-updates{border:0;padding:0;margin:0;min-width:0}.mz-updates legend{padding:0;margin:0 0 6px}"
+                ".mz-updates-options{display:flex;gap:8px}"
+                ".mz-updates-option{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 18px 8px 14px;"
+                "border:1px solid color-mix(in srgb,var(--foreground,#262321) 22%,transparent);"
+                "border-radius:var(--radius,8px);background:var(--card,#fff);cursor:pointer}"
+                "[dir=rtl] .mz-updates-option{padding:8px 14px 8px 18px}"
+                ".mz-updates-option:has(input:checked){border-color:var(--primary,#651E2C);"
+                "box-shadow:0 0 0 1px var(--primary,#651E2C) inset}"
+                ".mz-updates-option input{width:20px;height:20px;margin:0;accent-color:var(--primary,#651E2C)}")
+
+
 # The account block's code step (sf9 trial): where the code went, how long it lives, a new one.
 _ACCOUNT_CODE_CSS = (".mz-account-sent{margin:0}.mz-account-sent bdi,.mz-account-change{white-space:nowrap}"
                      ".mz-account-hint{margin:0;font-size:14px;"
@@ -1661,6 +1688,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         elif bad_text:
             parts.append(f'<p class="mz-form-error" role="alert">{_esc(bad_text)}</p>')
         stepped = bool((_PAGE_CTX.get() or {}).get("storefront"))
+        updates = checkout.get("updates") if isinstance(checkout, dict) else None
         fields_at = len(parts)
         for fname, flabel, fkind, fmax, frequired in fields:
             if fname == "address" and isinstance(delivery, dict):
@@ -1685,7 +1713,10 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                 filled = f' value="{_esc(value)}"' if value else ""
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
                            f'{_input_type(fkind)} maxlength="{fmax}"{req}{filled}>')
-            parts.append(f'<div class="mz-form-field">{label_html}{control}{said}</div>')
+            field = f'<div class="mz-form-field">{label_html}{control}{said}</div>'
+            if fname == "phone" and isinstance(updates, dict):
+                field += _updates_question(updates.get("shop"), lang, node_id, draft.get("updates"))
+            parts.append(field)
         aside = ""
         if stepped:
             # The storefront's checkout (ADR-020 P2-D3): three numbered steps and a summary aside.
@@ -2262,6 +2293,15 @@ def _chrome_label(value, lang: str, plain: str = "") -> str:
     return ""
 
 
+def site_brand(theme, lang: str) -> str:
+    """The shop's name on its site, in the page's language when the owner wrote one, else the one name."""
+    header = theme.get("header") if isinstance(theme, dict) else None
+    if not isinstance(header, dict):
+        return ""
+    plain = header.get("brand")
+    return _chrome_label(header.get("brand_labels"), lang, plain if isinstance(plain, str) else "")
+
+
 def _link_label(entry, lang: str) -> str:
     """Per-language labels first, then the plain label every saved theme already carries."""
     plain = entry.get("label")
@@ -2403,9 +2443,7 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
     header = theme.get("header")
     head_html = ""
     if isinstance(header, dict):
-        # The shop's name in the page's language when the owner wrote one, else the one name.
-        plain_brand = header.get("brand")
-        brand = _chrome_label(header.get("brand_labels"), lang, plain_brand if isinstance(plain_brand, str) else "")
+        brand = site_brand(theme, lang)
         order_list = header.get("element_order")
         order_map = {}
         if isinstance(order_list, list) and order_list:
@@ -2845,8 +2883,7 @@ def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html:
         contact += f'<a href="{_esc(_site_link(wa, link_base, link_lang))}">{_esc(title("whatsapp"))}</a>'
     contact += shop_html
     columns += column(title("contact"), contact)
-    plain_brand = header.get("brand")
-    brand = _chrome_label(header.get("brand_labels"), lang, plain_brand if isinstance(plain_brand, str) else "")
+    brand = site_brand(theme, lang)
     about = ((f'<b dir="auto">{_esc(str(brand)[:80])}</b>' if brand else "")
              + (f'<span dir="auto">{_isolate_phones(_esc(lines[0]))}</span>' if lines else ""))
     inner = ((f'<div class="mz-footer-lines">{about}</div>' if about else "")
@@ -3390,6 +3427,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
+                                 + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout else "")
                                  + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
                                  + (f"<style>{_ACCOUNT_DELETE_CSS}</style>" if isinstance(account, dict) and account.get("state") == "signed_in" else "")

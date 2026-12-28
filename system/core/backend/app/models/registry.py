@@ -82,6 +82,7 @@ def load_all_models() -> None:
     import app.integrations.whatsapp_gateway.models  # whatsapp_message_log
     import app.platform.automation_worker.models
     import app.platform.core.models
+    import app.platform.messaging.models
     import app.activities.general.modules.inventory.models
     import app.activities.general.modules.pos.models
     import app.activities.general.modules.sales.models

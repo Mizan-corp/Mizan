@@ -22,6 +22,7 @@ counter and the in-memory counter below as the fail-open fallback.
 """
 import hashlib
 import json
+import logging
 import re
 import secrets
 import time
@@ -49,6 +50,7 @@ from .public_accounts import _visitor
 from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
 
 router = APIRouter(tags=["Public site cart"])
+logger = logging.getLogger("mizan.site.checkout")
 
 _CART_RATE_WINDOW_SECONDS = 60
 _CART_RATE_MAX_REQUESTS = 20
@@ -118,12 +120,30 @@ _DELIVERY_VALUE = re.compile(r"pickup|zone:[0-9a-f-]{36}")
 CHECKOUT_REFUSALS = frozenset({"name", "phone", "address", "zone", "checkout_stock", "busy"})
 
 
-def _draft(name: str, phone: str, address: str, notes: str, delivery) -> dict:
+# May the shop message them about the order? Left blank it stays unanswered, and holds nothing back.
+_ANSWERS = {"yes": True, "no": False}
+
+
+def _draft(name: str, phone: str, address: str, notes: str, delivery, updates=None) -> dict:
     """The checkout's fields as the visitor sent them, each within its form limit."""
     out = {"name": name, "phone": phone[:_PHONE_MAX], "address": address, "notes": notes}
     if isinstance(delivery, str) and _DELIVERY_VALUE.fullmatch(delivery):
         out["delivery"] = delivery
+    if updates in _ANSWERS:
+        out["updates"] = updates
     return {k: v for k, v in out.items() if v}
+
+
+async def _remember_answer(db: AsyncSession, order, agreed: bool) -> None:
+    """The customer's answer to being messaged, with their order. A failure loses the answer, never the
+    order; the log names the error only, as its text would carry the phone."""
+    from app.platform.messaging import consent
+    await db.flush()
+    try:
+        async with db.begin_nested():
+            await consent.record(db, order.customer_phone, agreed, source="checkout", on=("website_order", order.id))
+    except Exception as exc:  # noqa: BLE001
+        logger.error("The answer about messages wasn't kept for order %s: %s", order.id, type(exc).__name__)
 
 
 async def _keep_draft(db: AsyncSession, tid, token: str, draft: dict) -> None:
@@ -150,7 +170,8 @@ async def checkout_draft(db: AsyncSession, tid, cookie_token, reason) -> dict | 
     await bind_tenant(db, tid)
     if not isinstance(raw, dict) or raw.get("error") != reason:
         return None
-    limits = {"name": _NAME_MAX, "phone": _PHONE_MAX, "address": _TEXT_MAX, "notes": _TEXT_MAX, "delivery": 41}
+    limits = {"name": _NAME_MAX, "phone": _PHONE_MAX, "address": _TEXT_MAX, "notes": _TEXT_MAX, "delivery": 41,
+              "updates": 3}
     return {k: v for k, v in raw.items() if k in limits and isinstance(v, str) and len(v) <= limits[k]}
 
 
@@ -461,7 +482,7 @@ async def cart_set(slug: str, page_path: str, request: Request,
                    db: AsyncSession = Depends(get_db)):
     """Set a cart line's exact quantity; 0 removes the line."""
     return await _mutate(slug, page_path, "set", request, db)
-_CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery"}
+_CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery", "updates"}
 _NAME_MAX = 128
 _PHONE_MAX = 32
 _TEXT_MAX = 1000
@@ -555,8 +576,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):
         return back
     # What the visitor typed, kept on their own cart when the order is refused so the form comes
-    # back filled (sf7 trial): these five fields only, never the honeypot or anything else posted.
-    draft = _draft(name, phone, address, notes, values.get("delivery"))
+    # back filled (sf7 trial): these six fields only, never the honeypot or anything else posted.
+    draft = _draft(name, phone, address, notes, values.get("delivery"), values.get("updates"))
 
     async def refuse(reason: str) -> RedirectResponse:
         await db.rollback()
@@ -723,6 +744,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             unit_price=l["unit"].quantize(cent), quantity=l["qty"],
             total_price=(l["unit"] * l["qty"]).quantize(cent)) for l in lines]
         db.add(order)
+        if values.get("updates") in _ANSWERS:
+            await _remember_answer(db, order, _ANSWERS[values["updates"]])
         await db.execute(text(
             "UPDATE site_carts SET order_number = :n, items = CAST('[]' AS jsonb),"
             " updated_at = now() WHERE id = :id"

@@ -3,6 +3,8 @@ import { Printer } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/kit/dialog";
 import CustomerMessages from "@app/components/CustomerMessages";
+import MessageConsent from "@app/components/MessageConsent";
+import { useAuth } from "@/stores/auth";
 import { printDocument } from "@app/lib/documents";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
@@ -20,6 +22,7 @@ const LABELS: Record<MessageId, string> = {
 /** What a ticket gives its customer: a message ready for WhatsApp, the one that fits its stage first,
  * and the printed intake receipt, both in the customer's language. The team sends the message. */
 export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: RepairsClient }) {
+  const manage = useAuth((s) => s.can)("repairs:manage");
   const [messages, setMessages] = useState<TicketMessages | null>(null);
   const [failed, setFailed] = useState(false);
   const [lang, setLang] = useState<"ar" | "en" | null>(null);
@@ -51,6 +54,7 @@ export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: Repa
           <button type="button" className="underline" onClick={() => void load()}>{t("جرّب تاني")}</button>
         </p>
       )}
+      {messages && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />}
       {messages && speaks ? (
         <CustomerMessages key={`${ticket.id}:${ticket.updated_at}`} lang={speaks} onLang={setLang} langLabel={t("لغة الرسالة والإيصال")}
           messages={{ ...messages, items: messages.items.map((m) => ({ ...m, label: t(LABELS[m.id]) })) }}

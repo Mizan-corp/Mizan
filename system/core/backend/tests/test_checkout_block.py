@@ -85,6 +85,22 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertRegex(html, r'name="delivery" value="pickup" required checked')
         self.assertNotRegex(html, r'value="zone:[^"]+" required checked')
 
+    def test_it_asks_before_the_shop_may_message_them_and_takes_no_answer_for_one(self):
+        shown = {"post_base": POST_BASE, "ordered": None, "updates": {"shop": "وريا <b>"}}
+        html = render_page(checkout_tree(), lang="ar", checkout=shown)
+        self.assertIn("تحب <bdi>وريا &lt;b&gt;</bdi> يبعتلك أخبار طلبك على واتساب؟</legend>", html)
+        for value in ("yes", "no"):
+            self.assertIn(f'name="updates" value="{value}"><span>', html)  # neither chosen nor required
+        self.assertLess(html.index('name="phone"'), html.index('name="updates"'))
+        self.assertLess(html.index('name="updates"'), html.index('name="address"'))
+        self.assertIn("Would you like <bdi>وريا &lt;b&gt;</bdi> to send you updates about your order on WhatsApp?",
+                      render_page(checkout_tree(), lang="en", checkout=shown))
+        # A refused form comes back with the answer they gave; a page with nobody to ask for has no question.
+        again = self.refused("phone", draft={**self.DRAFT, "updates": "no"}, updates={"shop": "Wirya"})
+        self.assertIn('name="updates" value="no" checked>', again)
+        self.assertNotIn('value="yes" checked', again)
+        self.assertNotIn('name="updates"', render_page(checkout_tree(), lang="ar", checkout={"post_base": POST_BASE}))
+
     def test_the_reason_sits_beside_its_field_which_takes_the_focus(self):
         html = self.refused("phone")
         field = "mz-f-n_chk001-phone"

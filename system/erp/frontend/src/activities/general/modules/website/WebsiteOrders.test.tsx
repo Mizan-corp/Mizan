@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   stockWarehouse: vi.fn(),
   setStockWarehouse: vi.fn(),
   history: vi.fn(),
+  setConsent: vi.fn(),
 }));
 
 vi.mock("./siteOrders", () => ({
@@ -20,6 +21,7 @@ vi.mock("./siteOrders", () => ({
     stockWarehouse: state.stockWarehouse,
     setStockWarehouse: state.setStockWarehouse,
     history: state.history,
+    setConsent: state.setConsent,
   }),
 }));
 
@@ -296,6 +298,10 @@ describe("WebsiteOrders", () => {
     fireEvent.click(screen.getByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
     const details = await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1001" });
     expect(state.history).toHaveBeenCalledWith("o1");
+    state.setConsent.mockResolvedValue({ agreed: true, source: "team", by: "منى", at: "2026-11-25T14:00:00+00:00" });
+    fireEvent.click(within(details).getByRole("button", { name: "وافق" }));
+    await within(details).findByText("موافق يوصله رسايل على واتساب.");
+    expect(state.setConsent).toHaveBeenCalledWith("o1", true);
     expect(within(details).getByText("عصير × 2")).toBeTruthy();
     expect(within(details).getByText("من غير سكر")).toBeTruthy();
     expect(within(details).getByText("عنوان")).toBeTruthy();

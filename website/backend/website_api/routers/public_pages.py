@@ -1110,6 +1110,11 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                 zone["charge"] = str(zone_fee(zone, subtotal))
             checkout = {**checkout, "delivery": {**options, "subtotal": str(subtotal), "currency": currency,
                                                  "has_lines": bool(basket.get("lines"))}}
+        if not checkout.get("ordered"):
+            # Who asks whether they may write to the customer about the order.
+            from app.platform.settings.shop_name import shop_of
+            from app.platform.site.render import site_brand
+            checkout = {**checkout, "updates": {"shop": site_brand(settings_value, lang) or (await shop_of(db, lang))["name"]}}
     from app.platform.site.render import storefront_of as _storefront_of
     if checkout is not None and cart_error and cart_allow_data and _find_cart(tree, "checkout") is not None:
         # A refused checkout comes back filled with what the visitor sent (sf7 trial).

@@ -395,6 +395,30 @@ describe("RepairsPage", () => {
     expect(state.print).toHaveBeenCalledWith("/repairs/tickets/m1/receipt", { lang: "ar" });
   });
 
+  it("books their answer to being messaged, and says nothing for them when they weren't asked", async () => {
+    state.list.mockResolvedValue({ items: [], stages: STAGES });
+    state.create.mockResolvedValue({ ok: true, item: row });
+    state.messages.mockResolvedValue(MESSAGES);
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    const book = async (...taps: string[]) => {
+      fireEvent.click(await screen.findByRole("button", { name: "تذكرة جديدة" }));
+      fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "أحمد" } });
+      fireEvent.change(screen.getByLabelText("رقم التليفون"), { target: { value: "01001234567" } });
+      fireEvent.change(screen.getByLabelText("الجهاز"), { target: { value: "HP" } });
+      const asked = screen.getByRole("group", { name: "يحب نبعتله أخبار جهازه على واتساب؟" });
+      expect(within(asked).queryByRole("button", { pressed: true })).toBeNull();
+      for (const name of taps) fireEvent.click(within(asked).getByRole("button", { name }));
+      fireEvent.click(screen.getByRole("button", { name: "إنشاء التذكرة" }));
+      fireEvent.keyDown(await screen.findByRole("dialog", { name: "اتسجلت التذكرة" }), { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      return state.create.mock.lastCall?.[0].messages_ok;
+    };
+    expect(await book()).toBeUndefined();
+    expect(await book("أيوه")).toBe(true);
+    expect(await book("أيوه", "لأ")).toBe(false);
+    expect(await book("لأ", "لأ")).toBeUndefined(); // tapped again: taken back
+  });
+
   it("offers the message after a move to a stage the customer waits for, and only then", async () => {
     const stages = STAGES.map((s) => ({ ...s, notify: s.id === "ready" }));
     state.list.mockResolvedValue({ items: [row], stages });
