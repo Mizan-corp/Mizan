@@ -26,6 +26,7 @@ function open(locale: "ar" | "en") {
       dashboard: [widget("reporting.sales_today", "إيراد اليوم", "s"), widget("reporting.sales_month", "مبيعات الشهر", "s"),
         widget("pos.shift_status", "الوردية", "s"), widget("reporting.sales_trend", "المنحنى", "l")] });
     if (url === "/stock/warehouses") return Promise.resolve([{ id: "w1", name: "Main shop", mine: true }]);
+    if (url === "/shifts/current") return Promise.resolve(null);
     return Promise.reject(new Error("not in this test: " + url));
   });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>);
