@@ -1,8 +1,11 @@
 // Sales saved on this device: the notice that there is no connection, the counts in the till's
 // ribbon, and the list with what each one waits for or why it was refused.
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { CloudOff, CloudUpload, TriangleAlert } from "lucide-react";
 import { Button, ConfirmDialog, Modal, Spinner } from "@/components/ui";
+import { api } from "@/lib/api";
+import { useAuth } from "@/stores/auth";
 import { D, dateTime, formatTime, money, qty } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useConnection } from "@app/lib/connection";
@@ -42,13 +45,21 @@ export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
 export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
   const { tf } = useErpText();
   const { waiting, failed, others } = useSaleQueue();
+  const stopped = useStoppedSellers();
+  const toSend = others.filter((s) => stopped.some((u) => u.id === s.user_id)).length; // by the reader, not by themselves
+  const later = waiting.length + others.length - toSend;
   const chip = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 pointer-coarse:min-h-11 pointer-coarse:px-4 text-[11px] font-bold transition";
   const open = () => { sound.click(); onOpen(); };
   return (
     <>
-      {waiting.length + others.length > 0 && (
+      {later > 0 && (
         <button type="button" onClick={open} className={`${chip} bg-primary/10 text-primary hover:bg-primary/20`}>
-          <CloudUpload size={12} aria-hidden /> {tf("محفوظة على الجهاز وستُرسل: {n}", { n: waiting.length + others.length })}
+          <CloudUpload size={12} aria-hidden /> {tf("محفوظة على الجهاز وستُرسل: {n}", { n: later })}
+        </button>
+      )}
+      {toSend > 0 && (
+        <button type="button" onClick={open} className={`${chip} bg-warning/10 text-warning-ink hover:bg-warning/20`}>
+          <CloudUpload size={12} aria-hidden /> {tf("فواتير موظف موقوف تنتظر أن ترسلها: {n}", { n: toSend })}
         </button>
       )}
       {failed.length > 0 && (
@@ -60,13 +71,32 @@ export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** Colleagues who sold on this device and can't sign in to send it, their access being stopped, for whoever may
+ * send it instead: who approves at the counter. */
+export function useStoppedSellers(): { id: string; full_name: string }[] {
+  const { others } = useSaleQueue();
+  const may = useAuth((s) => !!s.user?.is_manager || s.can("supervise"));
+  const reachable = useConnection((s) => s.reachable);
+  const ids = [...new Set(others.map((s) => s.user_id!))].sort();
+  const stopped = useQuery({
+    queryKey: ["stopped-cashiers", ids],
+    queryFn: () => api.get<{ id: string; full_name: string }[]>(`/shifts/stopped-cashiers?${ids.map((id) => `ids=${id}`).join("&")}`),
+    enabled: may && reachable && ids.length > 0,
+    retry: false,
+  });
+  return may && ids.length ? stopped.data ?? [] : [];
+}
+
+/** `mine`: the reader's to send, theirs or a stopped colleague's. */
 function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean; onDiscard: () => void }) {
   const { t, tf, named } = useErpText();
   const s = sale.summary;
+  const me = useAuth((a) => a.user?.id);
+  const theirs = !!sale.user_id && sale.user_id !== me;
   const state = !mine ? tf("تُرسل عندما يدخل {name} بحسابه على هذا الجهاز", { name: sale.user_name ?? "—" })
     : sale.status === "failed" ? t("لم يقبلها الخادم")
       : sale.needs_renewal ? t("محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك")
-      : sale.needs_shift ? t("تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها") : t("محفوظة على الجهاز، وتُرسل عند عودة الاتصال");
+      : sale.needs_shift ? t(theirs ? "لا توجد له وردية مفتوحة تُسجَّل فيها" : "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها") : t(theirs ? "محفوظة على الجهاز، ولم تُرسل بعد" : "محفوظة على الجهاز، وتُرسل عند عودة الاتصال");
   return (
     <li className="precision-surface flex flex-col gap-2 rounded-xl p-3 text-xs">
       <div className="flex items-start justify-between gap-3">
@@ -80,7 +110,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
       {sale.error && <p className="font-medium text-destructive-ink">{tf("السبب: {why}", { why: named(sale.error, sale.error_en) })}</p>}
       {mine && sale.status === "failed" && (
         <div className="flex gap-2">
-          <Button variant="outline" className="h-9 pointer-coarse:h-11 text-xs" onClick={async () => { sound.click(); await retrySale(sale); void sendWaiting(); }}>{t("إعادة الإرسال")}</Button>
+          <Button variant="outline" className="h-9 pointer-coarse:h-11 text-xs" onClick={async () => { sound.click(); await retrySale(sale); void sendWaiting(theirs ? sale.user_id : undefined); }}>{t("إعادة الإرسال")}</Button>
           <Button variant="ghost" className="h-9 pointer-coarse:h-11 text-xs text-destructive-ink" onClick={onDiscard}>{t("حذفها من الجهاز")}</Button>
         </div>
       )}
@@ -89,11 +119,13 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
 }
 
 export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useErpText();
+  const { t, tf } = useErpText();
+  const stopped = useStoppedSellers();
   const { mine, waiting, failed, others, sending } = useSaleQueue();
   const reachable = useConnection((s) => s.reachable);
   const [discarding, setDiscarding] = useState<QueuedSale | null>(null);
   const rows = [...failed, ...waiting];
+  const colleagues = others.filter((s) => !stopped.some((u) => u.id === s.user_id)); // who send their own
   return (
     <>
       <Modal open={open && !discarding} onClose={onClose} title={t("فواتير محفوظة على هذا الجهاز")}>
@@ -104,15 +136,34 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
           {failed.length > 0 && (
             <p className="text-xs text-muted-foreground">{t("عالج السبب (مع المدير إن لزم) ثم أعد الإرسال. الفاتورة المحذوفة لا تُسجَّل في المبيعات ولا تُخصم من المخزون.")}</p>
           )}
-          <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
-            {rows.map((s) => <SavedSale key={s.id} sale={s} mine onDiscard={() => setDiscarding(s)} />)}
-            {others.map((s) => <SavedSale key={s.id} sale={s} mine={false} onDiscard={() => undefined} />)}
-          </ul>
+          {rows.length + colleagues.length > 0 && (
+            <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+              {rows.map((s) => <SavedSale key={s.id} sale={s} mine onDiscard={() => setDiscarding(s)} />)}
+              {colleagues.map((s) => <SavedSale key={s.id} sale={s} mine={false} onDiscard={() => undefined} />)}
+            </ul>
+          )}
           {waiting.length > 0 && (
             <Button className="tactile-btn w-full pointer-coarse:h-12" disabled={sending || !reachable} onClick={() => void sendWaiting()}>
               {sending ? <Spinner /> : reachable ? t("إرسال الآن") : t("تُرسل عند عودة الاتصال")}
             </Button>
           )}
+          {stopped.map((u) => {
+            const theirs = others.filter((s) => s.user_id === u.id);
+            const n = theirs.filter((s) => s.status === "waiting").length;
+            return (
+              <section key={u.id} className="flex flex-col gap-2 border-line not-first:border-t not-first:pt-3">
+                <p className="text-xs leading-5">{tf("دخول {name} متوقف. أرسل فواتيره أنت، وتُسجَّل باسمه.", { name: `\u2068${u.full_name}\u2069` })}</p>
+                <ul className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
+                  {theirs.map((s) => <SavedSale key={s.id} sale={s} mine onDiscard={() => setDiscarding(s)} />)}
+                </ul>
+                {n > 0 && (
+                  <Button className="tactile-btn w-full pointer-coarse:h-12" disabled={sending || !reachable} onClick={() => void sendWaiting(u.id)}>
+                    {sending ? <Spinner /> : tf("إرسال فواتير {name} ({n})", { name: `\u2068${u.full_name}\u2069`, n })}
+                  </Button>
+                )}
+              </section>
+            );
+          })}
         </div>
       </Modal>
       <ConfirmDialog
@@ -127,18 +178,26 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
   );
 }
 
-/** A branch's sales still on this device: their cash isn't in the shift's expected amount yet. */
-export function useUnsentSales(warehouseId: string | null | undefined) {
-  const { waiting, failed } = useSaleQueue();
+/** A branch's sales still on this device: their cash isn't in the shift's expected amount yet. The reader's, or
+ * `cashierId`'s when a manager closes a colleague's shift; `sends`: the reader can send them. */
+export function useUnsentSales(warehouseId: string | null | undefined, cashierId?: string | null) {
+  const { mine, others } = useSaleQueue();
+  const me = useAuth((s) => s.user?.id);
+  const stopped = useStoppedSellers();
+  const theirs = !!cashierId && cashierId !== me;
+  const sales = theirs ? others.filter((s) => s.user_id === cashierId) : mine;
+  const waiting = sales.filter((s) => s.status === "waiting"), failed = sales.filter((s) => s.status === "failed");
   const here = (s: QueuedSale) => s.payload.warehouse_id === warehouseId;
+  const sends = !theirs || stopped.some((u) => u.id === cashierId);
   // One that waits for the renewal can't be sent first: like a refused one, it doesn't keep the shift open.
-  return { unsent: waiting.filter((s) => here(s) && !s.needs_renewal), later: waiting.filter((s) => here(s) && s.needs_renewal), refused: failed.filter(here) };
+  return { sends, unsent: waiting.filter((s) => here(s) && !s.needs_renewal), later: waiting.filter((s) => here(s) && s.needs_renewal), refused: failed.filter(here) };
 }
 
 /** In the dialogs that close a shift: what to do about them first. */
-export function UnsentNotice({ warehouseId }: { warehouseId: string | null | undefined }) {
+export function UnsentNotice({ warehouseId, cashierId }: { warehouseId: string | null | undefined; cashierId?: string | null }) {
   const { t, tf } = useErpText();
-  const { unsent, later, refused } = useUnsentSales(warehouseId);
+  const { sends, unsent, later, refused } = useUnsentSales(warehouseId, cashierId);
+  const me = useAuth((s) => s.user?.id);
   const { sending } = useSaleQueue();
   if (!unsent.length && !later.length && !refused.length) return null;
   const cash = (sales: QueuedSale[]) => money(sales.reduce((s, x) => s.plus(D(x.summary?.cash)), D(0)));
@@ -147,9 +206,12 @@ export function UnsentNotice({ warehouseId }: { warehouseId: string | null | und
       {unsent.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1">{tf("على هذا الجهاز فواتير لم تُرسل بعد ({n}). أرسلها أولًا، وإلا ظهرت نقديتها زيادة في الدرج.", { n: unsent.length })}</p>
-          <Button type="button" variant="outline" className="h-9 pointer-coarse:h-11 text-xs" disabled={sending} onClick={() => void sendWaiting()}>
-            {sending ? <Spinner /> : t("إرسال الآن")}
-          </Button>
+          {sends ? (
+            <Button type="button" variant="outline" className="h-9 pointer-coarse:h-11 text-xs" disabled={sending}
+                    onClick={() => void sendWaiting(cashierId && cashierId !== me ? cashierId : undefined)}>
+              {sending ? <Spinner /> : t("إرسال الآن")}
+            </Button>
+          ) : <p>{tf("تُرسل عندما يدخل {name} بحسابه على هذا الجهاز", { name: unsent[0].user_name ?? "—" })}</p>}
         </div>
       )}
       {later.length > 0 && (

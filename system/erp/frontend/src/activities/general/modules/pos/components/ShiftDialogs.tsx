@@ -180,14 +180,14 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
       onClose();
     },
   });
-  const { unsent } = useUnsentSales(shift?.warehouse_id);
-  const blocked = close.isPending || unsent.length > 0 || counted.trim() === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0 || !!keepIssue
+  const { unsent, sends } = useUnsentSales(shift?.warehouse_id, shift?.cashier_id);
+  const blocked = close.isPending || (sends && unsent.length > 0) || counted.trim() === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0 || !!keepIssue
     || (withManager && (!managerId || !password));
 
   return (
     <Modal open={!!shift} onClose={onClose} title={closer ? tf("إغلاق وردية {name}", { name: shift?.cashier_name ?? "—" }) : t("إغلاق الوردية")} wide>
       <form className="flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (!blocked) close.mutate(); }}>
-        <UnsentNotice warehouseId={shift?.warehouse_id} />
+        <UnsentNotice warehouseId={shift?.warehouse_id} cashierId={shift?.cashier_id} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">{t("جارٍ حساب ملخص الوردية…")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

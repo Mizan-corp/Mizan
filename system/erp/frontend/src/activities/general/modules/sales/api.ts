@@ -52,6 +52,9 @@ export interface SaleDetail extends SaleRow {
   items?: SaleItemRow[];
   returns?: SaleReturnRef[];
   return_of_number?: string | null;
+  /** Set when a manager sent it from the till of a cashier whose access had been stopped. */
+  sent_by_name?: string | null;
+  sold_by_name?: string | null;
   remaining?: number;
 }
 

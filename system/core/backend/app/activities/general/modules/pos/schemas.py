@@ -14,6 +14,14 @@ class ShiftOpen(BaseModel):
     initial_amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="عهدة الدرج الافتتاحية")
     warehouse_id: uuid.UUID
     supervisor_id: uuid.UUID | None = None
+    # The stopped cashier who opened it on a till with no connection (stopped_till.py).
+    cashier_id: uuid.UUID | None = None
+
+
+class StoppedCashier(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    model_config = {"from_attributes": True}
 
 
 class ShiftClose(BaseModel):

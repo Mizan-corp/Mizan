@@ -24,4 +24,6 @@ addErpStrings({
   "ملغاة": "Cancelled",
   "عرض سعر": "Quotation",
   "مسودة": "Draft",
+  "البائع {seller}. أُرسلت من جهازه بحساب {sender} بعد إيقاف دخوله.":
+    "Sold by {seller}. Sent from their device by {sender} after their access was stopped.",
 });

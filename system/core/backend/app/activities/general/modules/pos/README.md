@@ -53,6 +53,9 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   now, or waits for one. A shift can be opened without a connection; closing or handing over one waits
   until this device's sales are sent.
 - **Time:** an invoice gets its number and date when it is sent; its notes say when it was sold.
+- **A cashier whose access was stopped** can't sign in to send theirs: whoever approves at the counter sends them
+  from the same device (`pos/stopped_till.py`, `sold_by` in `POST /sales`). They stay the cashier's, in their
+  shift; `sales.sent_by` is who sent them. Nobody sends for a colleague who can sign in.
 - **Reopening the app** without a connection needs the service worker: a production build over HTTPS (or
   localhost).
 

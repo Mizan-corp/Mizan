@@ -78,11 +78,11 @@ export async function told(id: string): Promise<void> {
 // ── A shift opened without a connection ───────────────────────────────────────────────────────
 
 export interface PendingShift { warehouse_id: string; initial_amount: string; at: string }
-const shiftKey = (warehouseId: string) => `${SHIFT_KEY}${useAuth.getState().user?.id ?? "-"}|${warehouseId}`;
+const shiftKey = (warehouseId: string, userId = useAuth.getState().user?.id) => `${SHIFT_KEY}${userId ?? "-"}|${warehouseId}`;
 export const savePendingShift = (s: PendingShift) => kvSet(shiftKey(s.warehouse_id), s);
 
-export async function pendingShifts(): Promise<PendingShift[]> {
-  const prefix = shiftKey("");
+export async function pendingShifts(userId?: string): Promise<PendingShift[]> {
+  const prefix = shiftKey("", userId);
   const keys = (await idb<IDBValidKey[]>(KV, "readonly", (s) => s.getAllKeys())).map(String).filter((k) => k.startsWith(prefix));
   return Promise.all(keys.map((k) => idb<PendingShift>(KV, "readonly", (s) => s.get(k))));
 }
@@ -99,23 +99,24 @@ export async function shiftHere(warehouse_id: string): Promise<{ id: string; sta
   return local ? { id: LOCAL_SHIFT, started_at: local.at } : null;
 }
 
-const currentShift = (warehouse_id: string) =>
-  api.get<{ id: string } | null>("/shifts/current", { warehouse_id }, { timeoutMs: 8000 });
+const currentShift = (warehouse_id: string, soldBy?: string) => soldBy
+  ? api.get<{ id: string }[]>("/shifts", { warehouse_id, cashier_id: soldBy, open_only: "true" }, { timeoutMs: 8000 }).then((s) => s[0] ?? null)
+  : api.get<{ id: string } | null>("/shifts/current", { warehouse_id }, { timeoutMs: 8000 });
 
 /** Open on the server the shifts opened on the device, before their sales. A refusal ends it: the
  * cashier is told, and opens one again. */
-async function sendShifts(): Promise<void> {
-  for (const s of await pendingShifts()) {
+async function sendShifts(soldBy?: string): Promise<void> {
+  for (const s of await pendingShifts(soldBy)) {
     try {
-      if (!(await currentShift(s.warehouse_id))) {
-        await api.post("/shifts/open", { warehouse_id: s.warehouse_id, initial_amount: s.initial_amount }, { timeoutMs: 20_000 });
+      if (!(await currentShift(s.warehouse_id, soldBy))) {
+        await api.post("/shifts/open", { warehouse_id: s.warehouse_id, initial_amount: s.initial_amount, cashier_id: soldBy }, { timeoutMs: 20_000 });
       }
     } catch (e) {
       const refused = e instanceof ApiError && !isUnreachable(e) && e.status !== 401 && e.status !== 429 && e.status < 500;
-      if (refused) await kvDelete(shiftKey(s.warehouse_id));
+      if (refused) await kvDelete(shiftKey(s.warehouse_id, soldBy));
       throw e;
     }
-    await kvDelete(shiftKey(s.warehouse_id));
+    await kvDelete(shiftKey(s.warehouse_id, soldBy));
   }
 }
 
@@ -129,30 +130,36 @@ async function oneSender<T>(work: () => Promise<T>): Promise<T | null> {
   return locks.request("mizan-sale-sync", { ifAvailable: true }, (lock) => (lock ? work() : null));
 }
 
-export interface SendResult { sent: number; failed: number; finished: number; skipped: number; shiftError: string | null }
+export interface SendResult { sent: number; failed: number; finished: number; skipped: number; shiftError: string | null; theirs?: boolean }
 
-export function sendWaiting(): Promise<SendResult | null> {
+/** The signed-in user's waiting sales, or those of `soldBy`: a colleague whose access is stopped, who can't
+ * sign in to send them. The server checks both, and records them as sold by the one and sent by the other. */
+export function sendWaiting(soldBy?: string): Promise<SendResult | null> {
   return oneSender(async () => {
     const userId = useAuth.getState().user?.id;
     if (!userId || !useAuth.getState().token) return null;
-    const result: SendResult = { sent: 0, failed: 0, finished: 0, skipped: 0, shiftError: null };
+    const result: SendResult = { sent: 0, failed: 0, finished: 0, skipped: 0, shiftError: null, theirs: !!soldBy };
     useStore.setState({ sending: true });
     try {
       try {
-        await sendShifts();
+        await sendShifts(soldBy);
       } catch (e) {
         if (isUnreachable(e)) { noteConnection(false); return result; }
         if (e instanceof ApiError && e.status === 401) return result;
         result.shiftError = (e as Error).message;
       }
-      const waiting = (await listQueue()).filter((s) => isMine(s, userId) && s.status === "waiting");
+      const waiting = (await listQueue()).filter((s) => (soldBy ? s.user_id === soldBy : isMine(s, userId)) && s.status === "waiting");
+      // A stopped cashier won't be back to see what became of a sale: it leaves the device once recorded.
+      const seen = (s: QueuedSale): QueuedSale => (soldBy ? { ...s, unfinished: undefined } : s);
       const done = await sendSales(waiting, {
         post: (payload) => {
           // Someone else may have signed in on the way: a sale is never sent as another cashier's.
           if (useAuth.getState().user?.id !== userId) throw new ApiError(401, "");
-          return api.post<RecordedSale>("/sales", payload, { timeoutMs: 20_000 });
+          return api.post<RecordedSale>("/sales", soldBy ? { ...payload, sold_by: soldBy } : payload, { timeoutMs: 20_000 });
         },
-        currentShift, get: getSale, change: changeSale,
+        currentShift: (warehouseId) => currentShift(warehouseId, soldBy),
+        get: (id) => getSale(id).then((s) => s && seen(s)),
+        change: (id, next) => changeSale(id, (s) => next(seen(s))),
         planEnded: () => readAccess().then((a) => !!a.ended, () => false),
       });
       const { stopped, ...counts } = done;
@@ -215,7 +222,9 @@ export function SaleSync() {
     if (last.sent) toast("success", tf("أُرسلت الفواتير المحفوظة على هذا الجهاز ({n})", { n: last.sent }));
     if (last.sent || last.finished) for (const key of CHANGED) void qc.invalidateQueries({ queryKey: [key] });
     if (last.failed) toast("error", t("لم يقبل الخادم بعض الفواتير المحفوظة. افتح نقطة البيع لتعرف السبب."));
-    if (last.shiftError) toast("error", tf("لم تُفتح الوردية التي بدأتها دون اتصال: {why}", { why: last.shiftError }));
+    if (last.shiftError) {
+      toast("error", tf(last.theirs ? "لم تُفتح الوردية التي بدأها زميلك دون اتصال: {why}" : "لم تُفتح الوردية التي بدأتها دون اتصال: {why}", { why: last.shiftError }));
+    }
   }, [last]);
 
   useEffect(() => {

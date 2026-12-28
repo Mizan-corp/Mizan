@@ -626,10 +626,12 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     """A confirmed sale (POS). The server decides everything the client used to (SAL-1): prices,
     discounts and stock follow the workspace's settings and the user's permissions; the money
     goes into the user's own open shift in the sale's branch (SAL-3). A sale sent again with the
-    same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2)."""
+    same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2).
+    `actor` is someone else only when a manager sends a stopped cashier's sale (pos/stopped_till.py): the sale
+    and its shift are the cashier's, and it is allowed what the manager is."""
     from app.platform.tenancy.context import current_tenant_id
 
-    actor = await checks.load_actor(db, cashier_id, actor)
+    actor = await checks.load_actor(db, actor.id if actor is not None else cashier_id, actor)
     tid = current_tenant_id.get()
     if not tid and actor.tenant_id:
         tid = actor.tenant_id
@@ -670,6 +672,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
         notes=data.notes or None,
         status=SaleStatus.confirmed,
         created_by=cashier_id,
+        sent_by=actor.id if actor.id != cashier_id else None,
     )
     # Set here only for a sale made offline and sent later (one made now gets its time when it is saved):
     # its stock leaves at that time, and a count made in between keeps its number.
@@ -723,8 +726,12 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
                             amount=sale.net_total, ref_id=sale.id, created_by=cashier_id,
                             metadata_={"items_count": len(data.items), "mode": str(data.sale_mode)}))
 
+    sold_by = {}
+    if sale.sent_by:
+        sold_by = {"sold_by": await db.scalar(text("SELECT full_name FROM users WHERE id = :u AND tenant_id = :t"), {"u": cashier_id, "t": tid})}
     await _audit(db, actor, "sale", "create", sale.id, {"invoice_number": sale.invoice_number, "total": float(sale.total),
-                                                        "net_total": float(sale.net_total)}, f"فاتورة {sale.invoice_number}")
+                                                        "net_total": float(sale.net_total), **sold_by},
+                 f"فاتورة {sale.invoice_number}" + (f" للبائع {sold_by['sold_by']}، أُرسلت بحساب {actor.full_name}" if sold_by else ""))
     _hooks = await _sale_event(db, "sale.confirmed", sale, sale_items)
     await db.commit()
     _send(_hooks)

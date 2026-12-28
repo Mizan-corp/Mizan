@@ -478,6 +478,13 @@ export default function SalesPage() {
               <p className="text-xs text-muted-foreground">
                 {d.customer_name ?? "عميل نقدي"} · {paymentLabel(d)}{d.notes ? ` · ${d.notes}` : ""}
               </p>
+              {d.sent_by_name && (
+                <p className="rounded-lg border p-3 text-xs text-muted-foreground">
+                  {tf("البائع {seller}. أُرسلت من جهازه بحساب {sender} بعد إيقاف دخوله.", {
+                    seller: `\u2068${d.sold_by_name ?? "—"}\u2069`, sender: `\u2068${d.sent_by_name}\u2069`,
+                  })}
+                </p>
+              )}
               {d.order_number && (
                 <p className="rounded-lg border p-3 text-xs text-muted-foreground">
                   فاتورة طلب الموقع <bdi className="font-mono font-semibold text-foreground">{d.order_number}</bdi>. لإلغائها أرجِع الطلب خطوة من «طلبات الموقع».

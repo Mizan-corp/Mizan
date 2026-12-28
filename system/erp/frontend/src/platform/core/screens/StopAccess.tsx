@@ -55,7 +55,7 @@ export function StopAccessDialog({ user, sells, onClose }: { user: { id: string;
         )}
         {!stop.isSuccess && sells && (
           <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-warning-ink">
-            {t("لو كان بيبيع والنت مقطوع، ممكن يكون على جهازه فواتير لسه ما اتبعتتش، وبعد الإيقاف مش هتتبعت إلا لما ترجّع دخوله ويدخل من نفس الجهاز. وصّل الجهاز بالنت الأول وهو لسه داخل، واستنى لحد ما تتبعت.")}
+            {t("لو كان بيبيع والنت مقطوع، ممكن يكون على جهازه فواتير لسه ما اتبعتتش. الأحسن توصّل الجهاز بالنت الأول وهو لسه داخل، وتستنى لحد ما تتبعت. ولو وقفته قبلها، ادخل بحسابك على نفس الجهاز وابعتها إنت، وهتتسجل باسمه.")}
           </p>
         )}
         {stop.isError && <ErrorBox message={(stop.error as Error).message} />}
