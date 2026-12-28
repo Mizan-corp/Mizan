@@ -85,6 +85,7 @@ _A4 = """@page{size:A4;margin:13mm 15mm}
 _FIT = """["one","one tight",""].some(function(how){document.documentElement.className=how;
 return !how||[].every.call(document.querySelectorAll(".copy"),function(c){
 return c.lastElementChild.getBoundingClientRect().bottom<=c.getBoundingClientRect().bottom-25})});"""
+_LOOK = "html{background:#fff}.copies{margin:0}"  # a sample fills its frame, as the paper it stands for
 _ROLL = """.track{border:solid #000;border-width:.5mm 0;text-align:center;margin:2mm 0;padding:1.5mm 0}
 .track b{display:block;font-size:19pt;font-weight:700;line-height:1.35}
 .facts>div{padding:1mm 0}.facts dt{font-size:9pt}.facts dd{font-weight:600;white-space:pre-line}
@@ -215,5 +216,5 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
                 f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{agree("customer_sign")}</section>')
         css, fit = _A4, _FIT
     copies = f'<main class="copies">{body}</main>'
-    return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css),
+    return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css + (_LOOK if sample_of else "")),
                        f'<div class="{_sample_fit(said)}">{copies}</div>' if sample_of else copies + sheet.when_ready(fit))
