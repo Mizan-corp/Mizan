@@ -189,6 +189,21 @@ async def test_receipts_and_reminders_go_once_to_verified_addresses(inbox):
         mine = [m for m in inbox if m["to"] == address]
         assert len(mine) == 1 and "التجربة" in mine[0]["subject"]
 
+        # The same end date nears: a step each at 7, 3 and 1 days, and one when it has ended.
+        end = datetime.now(UTC) + timedelta(days=9)
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        (await db.get(Tenant, tenant.id)).trial_ends_at = end
+        await db.commit()
+        before, told = len(mine), []
+        for left in (9, 8, 7, 6, 4, 3, 2, 1, 0, -1):
+            now = end - timedelta(days=left) + (timedelta(minutes=1) if left <= 0 else timedelta())
+            await billing_reminders(db, now)
+            await billing_reminders(db, now)
+            mine = [m for m in inbox if m["to"] == address]
+            told += [left] * (len(mine) - before)
+            before = len(mine)
+        assert told == [7, 3, 1, 0]
+
         await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
         inv = await new_invoice(db, await db.get(Tenant, tenant.id), plan="starter", cycle="monthly", method="card")
         await activate_invoice(db, inv, reference="test")
@@ -198,4 +213,4 @@ async def test_receipts_and_reminders_go_once_to_verified_addresses(inbox):
         receipt = [m for m in inbox if m["to"] == address][-1]
         assert inv.invoice_ref in receipt["subject"] and receipt["attachments"][0]["filename"].startswith("Mizan-")
         rows = (await db.execute(select(OwnerEmailLog.kind).where(OwnerEmailLog.owner_id == owner.id))).scalars().all()
-        assert sorted(rows) == ["receipt", "trial_ending"]
+        assert sorted(rows) == ["receipt", "trial_ending", "trial_ending", "trial_ending", "trial_ending", "trial_expired"]

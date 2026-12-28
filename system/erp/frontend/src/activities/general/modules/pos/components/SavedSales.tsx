@@ -65,6 +65,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
   const s = sale.summary;
   const state = !mine ? tf("تُرسل عندما يدخل {name} بحسابه على هذا الجهاز", { name: sale.user_name ?? "—" })
     : sale.status === "failed" ? t("لم يقبلها الخادم")
+      : sale.needs_renewal ? t("محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك")
       : sale.needs_shift ? t("تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها") : t("محفوظة على الجهاز، وتُرسل عند عودة الاتصال");
   return (
     <li className="precision-surface flex flex-col gap-2 rounded-xl p-3 text-xs">

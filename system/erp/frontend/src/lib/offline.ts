@@ -35,6 +35,8 @@ export interface QueuedSale {
   error?: string;
   /** It was sold in a shift, and the cashier has none open to put it in. */
   needs_shift?: boolean;
+  /** The plan ended before it could be taken: it is sent once the plan is renewed. */
+  needs_renewal?: boolean;
   in_shift?: boolean;
   user_id?: string;
   user_name?: string;
@@ -191,10 +193,17 @@ export async function takeBack(id: string): Promise<QueuedSale | undefined> {
 
 // ── Sending what was kept ─────────────────────────────────────────────────────────────────────
 
+/** The payload as it is sent, with how long ago it was sold: the server takes a sale from before the plan's end
+ * after it. An age, not a time, so a wrong clock on the device doesn't matter. */
+export const withAge = (sale: QueuedSale, now = Date.now()): SalePayload =>
+  ({ ...sale.payload, saved_seconds_ago: Math.max(0, Math.floor((now - Date.parse(sale.savedAt)) / 1000)) });
+
 export interface SendIo {
   post: (payload: SalePayload) => Promise<RecordedSale>;
   /** The user's open shift in a branch, or null. */
   currentShift: (warehouseId: string) => Promise<{ id: string } | null>;
+  /** Whether the workspace's plan has ended. */
+  planEnded: () => Promise<boolean>;
   get: (id: string) => Promise<QueuedSale | undefined>;
   change: (id: string, next: (s: QueuedSale) => QueuedSale | undefined) => Promise<unknown>;
 }
@@ -220,7 +229,7 @@ export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<Sendin
         const open = sale.in_shift ? shifts.get(wh) : undefined;
         // Its shift may have closed since: it goes into the one open now. If the server already has it,
         // it is found by its local_id and stays where it was recorded.
-        const { id: saleId, invoice_number } = await io.post(open ? { ...sale.payload, shift_id: open.id } : sale.payload);
+        const { id: saleId, invoice_number } = await io.post({ ...withAge(sale), ...(open && { shift_id: open.id }) });
         count(sale, "sent");
         await io.change(id, (s) => (s.unfinished ? { ...s, status: "recorded", recorded: { id: saleId, invoice_number }, error: undefined } : undefined));
       } catch (e) {
@@ -230,10 +239,11 @@ export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<Sendin
           // The server's own fault: again next time.
           if (e instanceof ApiError && e.status >= 500 && !isUnreachable(e)) await again({ error, needs_shift: false });
           else done.stopped = e;
-        } else if (sale.in_shift && shifts.get(wh) === null) await again({ error: undefined, needs_shift: true });
+        } else if ((e as ApiError).status === 403 && (await io.planEnded())) await again({ error, needs_shift: false, needs_renewal: true });
+        else if (sale.in_shift && shifts.get(wh) === null) await again({ error: undefined, needs_shift: true, needs_renewal: false });
         else {
           count(sale, "failed");
-          await io.change(id, (s) => ({ ...s, status: "failed", error, needs_shift: false }));
+          await io.change(id, (s) => ({ ...s, status: "failed", error, needs_shift: false, needs_renewal: false }));
         }
       }
       return true;

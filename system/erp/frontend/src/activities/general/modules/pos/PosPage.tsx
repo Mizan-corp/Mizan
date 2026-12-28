@@ -39,6 +39,7 @@ import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToas
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
 import { Kbd } from "@/components/kit/kbd";
+import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { type NewSale, newLocalId, NotKept, type QueuedSale } from "@app/lib/offline";
@@ -52,6 +53,7 @@ import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
 import { NoBranch } from "./components/NoBranch";
+import { SellingEnded } from "./components/SellingEnded";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { UnfinishedSale } from "./components/UnfinishedSale";
@@ -256,7 +258,10 @@ export default function PosPage() {
   // Whether a sale can be paid now, and in cash: cash always needs the user's open shift here;
   // with require_active_shift on (the default) every sale does (the server's rule, SAL-3).
   const gate = paymentGate(shift.isSuccess ? !!shift.data : undefined, settings.requireActiveShift);
-  const canOpenShift = can("shifts");
+  // The trial or the plan ended: no sale is started. A shift still opens for sales this device has to send.
+  const access = useAccess();
+  const ended = access?.ended ?? null;
+  const canOpenShift = can("shifts") && (!ended || saved.mine.length > 0);
 
   /** Going over the branch's stock, when it is known, plays a warning (#61). */
   function checkStock(p: Product, qty: Decimal, available?: string | number | null) {
@@ -337,7 +342,7 @@ export default function PosPage() {
       scanBarcode(box.includes("*") && box.endsWith(code) ? box : code);
     },
     playSound: true,
-    enabled: !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen && !unfinished,
+    enabled: !ended && !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen && !unfinished,
   });
 
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
@@ -435,6 +440,7 @@ export default function PosPage() {
         if (/^F([1-46-9]|10)$/.test(e.key)) e.preventDefault();
         return;
       }
+      if (ended) return;
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
       // Cart keys work from the (empty) scan box too, so the cashier never has to leave it;
@@ -631,6 +637,7 @@ export default function PosPage() {
     },
     onError: () => {
       sound.error();
+      void qc.invalidateQueries({ queryKey: ACCESS_KEY }); // refused because the plan has just ended?
     },
     onSettled: () => setPaying(false),
   });
@@ -759,7 +766,7 @@ export default function PosPage() {
             <span className="size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
             نقطة البيع
           </span>
-          {keys && (<>
+          {keys && !ended && (<>
           <span className="text-border">|</span>
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => barcodeRef.current?.focus()}>
             <Kbd>F1</Kbd> بحث
@@ -806,7 +813,7 @@ export default function PosPage() {
           </span>
           </>)}
           {/* On touch and narrow screens: no keys, and only what nothing else on the screen does. */}
-          {!keys && [
+          {!keys && !ended && [
             { on: held.length > 0, label: `${t("استئناف")} (${held.length})`, act: () => { sound.click(); setResumeOpen(true); } },
             { on: !!lastSale, label: t("آخر إيصال"), act: () => lastSale && printReceipt(lastSale.id) },
             { on: cart.length > 0, label: t("تفريغ"), act: () => { sound.click(); setConfirmClear(true); } },
@@ -842,10 +849,11 @@ export default function PosPage() {
         </div>
       </div>
 
-      <ConnectionNotice syncedAt={kept.data?.at} />
+      {!ended && <ConnectionNotice syncedAt={kept.data?.at} />}
 
       {/* Main split grid: Catalog & Fast Scanner on Left / Mechanical Receipt on Right */}
-      <div className="pos-layout-grid">
+      {ended && <SellingEnded why={ended} pays={!!access?.pays} />}
+      <div className={ended ? "hidden" : "pos-layout-grid"}>
         {/* ── Catalog & Barcode Engine ── (columns follow this column's width, not the window's: #59) */}
         <div className="@container min-w-0 space-y-3">
           {/* Scanner search control card */}
@@ -1272,7 +1280,7 @@ export default function PosPage() {
       </div>
 
       {/* ── Mobile Fixed Sticky Bottom Action Bar ── */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line bg-background/95 px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden shadow-lg">
+      <div className={`${ended ? "hidden" : "flex"} fixed inset-x-0 bottom-0 z-30 items-center justify-between gap-3 border-t border-line bg-background/95 px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden shadow-lg`}>
         <div className="flex flex-col leading-tight">
           <span className="text-[10px] text-muted-foreground font-medium">الإجمالي الصافي</span>
           <span className="num font-mono text-lg font-black text-foreground">{money(total)} <span className="text-xs font-sans text-muted-foreground font-normal">ج.م</span></span>

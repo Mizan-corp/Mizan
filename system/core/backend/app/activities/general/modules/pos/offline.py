@@ -26,13 +26,30 @@ def _sign(product_id, retail: Decimal, wholesale: Decimal, at: str) -> str:
     return base64.urlsafe_b64encode(hmac.new(keys.derive(keys.TILL_OFFER), message.encode(), hashlib.sha256).digest()[:16]).rstrip(b"=").decode()
 
 
+def _given(item):
+    """The line's offer when this workspace's server did give it, else None."""
+    offer = getattr(item, "offer", None)
+    if offer is None or not hmac.compare_digest(offer.sig, _sign(item.product_id, offer.retail, offer.wholesale, offer.at)):
+        return None
+    return offer
+
+
+def saved_at(sale) -> datetime | None:
+    """When a till saved this sale without a connection, as far as it can be proven; None when it can't, or when
+    the sale wasn't saved. The device says how long ago (so its clock may be wrong), and that alone could be made
+    up: the signed offers show when it last had a connection, and the sale is never taken as older than that."""
+    ago = getattr(sale, "saved_seconds_ago", None)
+    synced = [datetime.fromisoformat(offer.at) for offer in map(_given, sale.items) if offer]
+    if ago is None or not synced:
+        return None
+    return max(datetime.now(UTC) - timedelta(seconds=ago), *synced)
+
+
 def offered_price(item, wholesale_mode: bool) -> Decimal | None:
     """The price this workspace's server gave the till for the line's product, or None: no offer, one
     it never gave, or one older than OFFER_DAYS."""
-    offer = getattr(item, "offer", None)
+    offer = _given(item)
     if offer is None:
-        return None
-    if not hmac.compare_digest(offer.sig, _sign(item.product_id, offer.retail, offer.wholesale, offer.at)):
         return None
     if datetime.now(UTC) - datetime.fromisoformat(offer.at) > timedelta(days=OFFER_DAYS):
         return None

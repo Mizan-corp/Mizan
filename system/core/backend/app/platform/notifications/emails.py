@@ -128,7 +128,9 @@ def receipt_email(name: str, workspace: str, ref: str, amount: str, paid_for: st
 def reminder_email(kind: str, name: str, workspace: str, days: int, url: str) -> tuple[str, str, str]:
     first = escape((name or "").split(" ")[0])
     ws = escape(workspace)
-    when = "اليوم" if days <= 0 else ("غدًا" if days == 1 else f"بعد {days} أيام")
+    from app.platform.billing.services.end_notice import when_ar
+
+    when = when_ar(days)
     if kind == "trial_ending":
         subject, title = f"تنتهي التجربة المجانية لـ{workspace} {when}", "تنتهي فترتك التجريبية قريبًا"
         msg = (f"تنتهي الفترة التجريبية لمنشأة <b>{ws}</b> {when}. اختر باقة الآن لتستمر في العمل دون توقف؛ "

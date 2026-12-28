@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   Boxes,
   ChefHat,
   Clock,
@@ -38,68 +37,6 @@ export function useHotkeySearch(open: () => void) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-}
-
-/* ── Trial banner — routes to pricing (the SaaS conversion loop) ── */
-/** Where the workspace stands: trial days, a paid period about to end, or read-only (#66). */
-export function TrialBanner() {
-  const { tenant } = useAuth();
-  const { t, tf } = useErpText();
-  if (!tenant) return null;
-  const end = tenant.plan === "trial" ? tenant.trial_ends_at : tenant.paid_until;
-  if (!end) return null;
-  const ms = new Date(end).getTime() - Date.now();
-  const days = Math.max(0, Math.ceil(ms / 86_400_000));
-  const isTrial = tenant.plan === "trial";
-
-  if (ms <= 0) {
-    return (
-      <div role="status" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-destructive/30 bg-destructive/15 px-4 py-2.5 text-sm text-destructive-ink font-medium">
-        <span className="font-bold flex items-center gap-1.5">
-          <span aria-hidden>⚠️</span>
-          <span>
-            {tf(isTrial ? "انتهت الفترة التجريبية لمساحة العمل «{name}» — وضع القراءة فقط"
-              : "انتهت فترة الاشتراك لمساحة العمل «{name}» — وضع القراءة فقط", { name: tenant.name })}
-          </span>
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {t(isTrial ? "بياناتك محفوظة ويمكن عرضها وتصديرها، لكن لا يمكن إضافة أو تعديل شيء حتى الاشتراك من لوحة المالك."
-            : "بياناتك محفوظة ويمكن عرضها وتصديرها، لكن لا يمكن إضافة أو تعديل شيء حتى التجديد من لوحة المالك.")}
-        </span>
-        <Link to="/pricing" className="inline-flex items-center gap-1 font-bold text-primary underline hover:opacity-90">
-          {t(isTrial ? "اختر باقتك" : "جدّد الاشتراك")}
-          <ArrowLeft className="size-4 ltr:rotate-180" aria-hidden />
-        </Link>
-      </div>
-    );
-  }
-
-  if (!isTrial) {
-    if (days > 7) return null;
-    return (
-      <div role="status" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
-        <span>
-          <strong className="font-bold">{t("ينتهي الاشتراك")}</strong> {tf("خلال {days} يوم — بعدها تصبح «{name}» للقراءة فقط", { days, name: tenant.name })}
-        </span>
-        <Link to="/pricing" className="inline-flex items-center gap-1 font-bold text-primary hover:underline">
-          {t("جدّد الآن")}
-          <ArrowLeft className="size-4 ltr:rotate-180" aria-hidden />
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <div className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-primary/20 bg-primary/10 px-4 py-2 text-sm">
-      <span>
-        <strong className="font-bold">{t("تجربة مجانية")}</strong> — {tf("باقي {days} يوم على «{name}»", { days, name: tenant.name })}
-      </span>
-      <Link to="/pricing" className="inline-flex items-center gap-1 font-bold text-primary hover:underline">
-        {t("فعّل خطتك الآن")}
-        <ArrowLeft className="size-4 ltr:rotate-180" aria-hidden />
-      </Link>
-    </div>
-  );
 }
 
 interface SearchProduct {

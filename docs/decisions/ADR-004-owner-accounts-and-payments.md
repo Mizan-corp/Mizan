@@ -84,9 +84,14 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
   account's password is never a staff password, so it is reset like any other.
 - **The admin panel** can email an owner a reset code (verified address only) or set a temporary password; both update the linked workspace logins.
 - **Receipts** are emailed (with the PDF) when a payment is applied, online or marked paid by
-  the team; **reminders** go out daily (`owner_billing_reminders`): trials 3 days before and at
-  the end, paid periods 7 days before and at the end. Each once (`owner_email_log`), to
-  verified addresses only, cloud workspaces only.
+  the team; **reminders** go out daily (`owner_billing_reminders`): 7, 3 and 1 days
+  before a trial or a paid period ends (Cairo days), and at the end. Each once (`owner_email_log`),
+  to verified addresses only, cloud workspaces only. The ERP's bell tells those who run the workspace
+  on the same days (`billing/services/end_notice.py`).
+- **After the end** the workspace is read-only: every ERP screen says so to everyone in it
+  (`GET /billing/access`), the owner with how to pay, the others with who to ask. The till stops before
+  a sale is started. Sales it saved offline before the end are still taken for 7 days, proven by the
+  signed prices of its last sync (`pos/offline.saved_at`); later ones wait on the device for the renewal.
 - **Delivery**: SMTP (`EMAIL_SMTP_*`, `EMAIL_FROM`, `EMAIL_REPLY_TO`); production sends through
   Brevo's relay as `Mizan <no-reply@allmizan.live>` (domain authenticated in Brevo), replies to
   `support@allmizan.live`. Without a host, mail is only logged and the panel hides the

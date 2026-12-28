@@ -113,6 +113,9 @@ async def ensure_workspace_open(db: AsyncSession, user: User) -> None:
 # While read-only, people can still sign in and out, switch role, print, read notifications and
 # see billing; renewing happens in the owner panel.
 READ_ONLY_ALLOWED = ("/auth/", "/notifications", "/billing")
+# These decide for themselves (check_tenant_active_and_writable): a sale a till saved before the end is still taken,
+# and a shift opens for it.
+READ_ONLY_OWN_RULE = {("POST", "/sales"), ("POST", "/shifts/open")}
 
 
 async def ensure_workspace_writable(db: AsyncSession, user: User, request: Request) -> None:
@@ -123,7 +126,7 @@ async def ensure_workspace_writable(db: AsyncSession, user: User, request: Reque
     path, root = request.scope.get("path", ""), request.scope.get("root_path", "")
     if root and path.startswith(root):
         path = path[len(root):]
-    if path.startswith(READ_ONLY_ALLOWED):
+    if path.startswith(READ_ONLY_ALLOWED) or (request.method, path) in READ_ONLY_OWN_RULE:
         return
     from app.platform.billing.services.plan_gating import READ_ONLY_DETAIL, lapse
     from app.platform.tenancy.models import Tenant

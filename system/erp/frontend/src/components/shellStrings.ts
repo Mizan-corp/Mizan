@@ -40,21 +40,6 @@ addErpStrings({
   "جدولة الأتمتة (Cron Worker)": "Automation schedule (cron worker)",
   "لوحة المالك: الاشتراكات ومساحات العمل": "Owner panel: subscriptions and workspaces",
   "تسجيل الخروج": "Sign out",
-  // Trial and subscription banner
-  "انتهت الفترة التجريبية لمساحة العمل «{name}» — وضع القراءة فقط": "The trial of “{name}” has ended. It is read-only now.",
-  "انتهت فترة الاشتراك لمساحة العمل «{name}» — وضع القراءة فقط": "The subscription of “{name}” has ended. It is read-only now.",
-  "بياناتك محفوظة ويمكن عرضها وتصديرها، لكن لا يمكن إضافة أو تعديل شيء حتى الاشتراك من لوحة المالك.":
-    "Your data is kept and you can view and export it, but nothing can be added or changed until you subscribe from the owner panel.",
-  "بياناتك محفوظة ويمكن عرضها وتصديرها، لكن لا يمكن إضافة أو تعديل شيء حتى التجديد من لوحة المالك.":
-    "Your data is kept and you can view and export it, but nothing can be added or changed until you renew from the owner panel.",
-  "اختر باقتك": "Choose your plan",
-  "جدّد الاشتراك": "Renew the subscription",
-  "ينتهي الاشتراك": "The subscription ends",
-  "خلال {days} يوم — بعدها تصبح «{name}» للقراءة فقط": "in {days} days. Then “{name}” becomes read-only.",
-  "جدّد الآن": "Renew now",
-  "تجربة مجانية": "Free trial",
-  "باقي {days} يوم على «{name}»": "{days} days left for “{name}”",
-  "فعّل خطتك الآن": "Activate your plan now",
   // Command palette
   "حجز موعد كشف جديد": "Book a new appointment",
   "العيادات والمواعيد": "Clinics and appointments",

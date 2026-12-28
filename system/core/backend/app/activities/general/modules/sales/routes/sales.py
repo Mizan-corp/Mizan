@@ -54,12 +54,13 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User) -> Sa
     return sale
 
 
-async def _writable(db: AsyncSession, user: User) -> None:
-    """Refuses a sale in a workspace that is suspended or whose trial or subscription ended. The
-    plan's monthly invoices never refuse one: after it, _tell_invoice_limit."""
+async def _writable(db: AsyncSession, user: User, sale: SaleCreate | None = None) -> None:
+    """Refuses a sale in a workspace that is suspended or whose trial or subscription ended, unless a till saved
+    it before the end. The plan's monthly invoices never refuse one: after it, _tell_invoice_limit."""
     if user.tenant_id:
+        from app.activities.general.modules.pos.offline import saved_at
         from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
-        await check_tenant_active_and_writable(db, user.tenant_id)
+        await check_tenant_active_and_writable(db, user.tenant_id, saved_at=saved_at(sale) if sale else None)
 
 
 async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
@@ -71,7 +72,7 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
 
 @router.post("", response_model=SaleOut)
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
-    await _writable(db, current_user)
+    await _writable(db, current_user, data)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     sale = await sale_service.create_sale(db, data, current_user.id, actor=current_user)
     await _tell_invoice_limit(db, current_user)

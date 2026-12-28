@@ -16,10 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.billing.plans import PLANS_CONFIG
 from app.platform.tenancy.context import current_tenant_id
 from app.db.base import get_db
-from app.dependencies import require_perm
+from app.core.config import settings
+from app.dependencies import get_current_user, require_perm
 from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.user import User
-from app.platform.billing.services.plan_gating import get_tenant_limits_and_usage
+from app.platform.billing.services.end_notice import who_pays
+from app.platform.billing.services.plan_gating import ends_at, get_tenant_by_id, get_tenant_limits_and_usage, lapse
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -29,6 +31,22 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 async def list_available_plans() -> dict[str, Any]:
     """Return all public SaaS subscription plans and tiers."""
     return {"plans": list(PLANS_CONFIG.values())}
+
+
+@router.get("/access")
+async def workspace_access(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """When the workspace becomes read-only, or why it is: every screen and the till say it to whoever is signed in.
+    `pays`: the next step is theirs; the others ask the owner. What the plan costs and was paid is /subscription.
+    On-site installs follow their licence."""
+    if settings.MIZAN_MODE != "cloud":
+        from app.onprem import licence
+
+        lic = licence.current()
+        return {"trial": False, "ends_at": lic.get("valid_until"), "ended": None if lic["status"] == "active" else "licence", "pays": False}
+    tenant = await get_tenant_by_id(db, current_user.tenant_id)
+    end = ends_at(tenant)
+    return {"trial": tenant.plan == "trial", "ends_at": end.isoformat() if end else None, "ended": lapse(tenant),
+            "pays": current_user.id in await who_pays(db, tenant.id)}
 
 
 @router.get("/subscription")

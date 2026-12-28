@@ -278,7 +278,7 @@ async def generate_system_alerts(
     Intelligent system scanner:
     1. Low stock products alert.
     2. Pending web storefront orders.
-    3. Subscription trial expiry reminder.
+    3. The end of the trial or the paid period (end_notice.py: 7, 3 and 1 days before).
     Whoever opens the ERP runs it; each alert goes to the people it is for (notify_people), and the
     counts it answers are the caller's own.
     One alert of each kind per workspace in 20 hours, also when several people open the ERP at once
@@ -342,52 +342,13 @@ async def generate_system_alerts(
     except Exception as e:
         logger.debug(f"Storefront check skipped: {e}")
 
-    # 3. Tenant subscription / trial check, for those who run the workspace
-    from app.platform.billing.services.invoice_notice import RUNS, tell_invoice_limit
+    # 3. The trial or the paid period is about to end: those who run the workspace hear, 7, 3 and 1 days before.
+    from app.platform.billing.services.end_notice import warn_before_the_end
+    from app.platform.billing.services.invoice_notice import tell_invoice_limit
 
     tenant = await db.get(Tenant, current_user.tenant_id)
-    paid_end = tenant.paid_until if tenant and tenant.plan != "trial" else None
-    if paid_end:
-        if paid_end.tzinfo is None:
-            paid_end = paid_end.replace(tzinfo=UTC)
-        left = (paid_end - now).days
-        if left <= 7:  # #66: a week of reminders, then read-only on the end date
-            if await claim_alert(db, current_user.tenant_id, "billing_alert", ALERT_AGAIN_AFTER):
-                told += await notify_people(
-                    db, RUNS,
-                    tenant_id=current_user.tenant_id,
-                    type="billing_alert",
-                    severity="warning" if left > 0 else "error",
-                    title=("اقتراب انتهاء فترة الاشتراك" if left > 0 else "انتهت فترة الاشتراك",
-                           "Your subscription ends soon" if left > 0 else "Your subscription has ended"),
-                    body=(f"تنتهي فترة اشتراك «{tenant.name}» خلال {max(0, left)} أيام، وبعدها تصبح مساحة العمل للقراءة فقط. جدّد من لوحة المالك."
-                          if left > 0 else f"انتهت فترة اشتراك «{tenant.name}»: مساحة العمل للقراءة فقط وبياناتك محفوظة. جدّد من لوحة المالك.",
-                          f"The subscription of “{tenant.name}” ends in {count(max(0, left), 'day')}; after that the workspace "
-                          "becomes read-only. Renew it from the owner portal." if left > 0 else
-                          f"The subscription of “{tenant.name}” has ended: the workspace is read-only and your data is kept. "
-                          "Renew it from the owner portal."),
-                    link="/pricing",
-                    data={"remaining_days": left},
-                )
-    if tenant and tenant.plan == "trial" and tenant.trial_ends_at:
-        trial_end = tenant.trial_ends_at
-        if trial_end.tzinfo is None:
-            trial_end = trial_end.replace(tzinfo=UTC)
-        remaining_days = (trial_end - now).days
-        if remaining_days <= 5:
-            if await claim_alert(db, current_user.tenant_id, "billing_alert", ALERT_AGAIN_AFTER):
-                told += await notify_people(
-                    db, RUNS,
-                    tenant_id=current_user.tenant_id,
-                    type="billing_alert",
-                    severity="warning" if remaining_days > 0 else "error",
-                    title=("تنبيه: اقتراب انتهاء الفترة التجريبية لمساحة العمل", "Your free trial ends soon"),
-                    body=(f"متبقي {max(0, remaining_days)} أيام على انتهاء التجربة المجانية لمساحة عملك «{tenant.name}». قم بترقية باقتك للاستمرار دون انقطاع.",
-                          f"{count(max(0, remaining_days), 'day')} left in the free trial of “{tenant.name}”. "
-                          "Upgrade your plan to carry on without a break."),
-                    link="/pricing",
-                    data={"remaining_days": remaining_days},
-                )
+    if tenant:
+        told += await warn_before_the_end(db, tenant)
 
     # 4. The month's invoices against the plan's, for those who run the workspace (never a refusal).
     if tenant:

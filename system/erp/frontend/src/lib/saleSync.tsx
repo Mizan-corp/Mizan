@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui";
 import { api, ApiError, isUnreachable } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { readAccess } from "./access";
 import { checkConnection, isReachable, noteConnection, remembered, useConnection } from "./connection";
 import { forgetAnswers, idb, KV, kvDelete, kvSet, SHIFT_KEY } from "./deviceStore";
 import { useErpText } from "./erpStrings";
@@ -152,6 +153,7 @@ export function sendWaiting(): Promise<SendResult | null> {
           return api.post<RecordedSale>("/sales", payload, { timeoutMs: 20_000 });
         },
         currentShift, get: getSale, change: changeSale,
+        planEnded: () => readAccess().then((a) => !!a.ended, () => false),
       });
       const { stopped, ...counts } = done;
       if (stopped && isUnreachable(stopped)) noteConnection(false);
@@ -165,7 +167,7 @@ export function sendWaiting(): Promise<SendResult | null> {
 }
 
 export async function retrySale(sale: QueuedSale): Promise<void> {
-  await changeSale(sale.id, (s) => ({ ...s, status: "waiting", error: undefined, needs_shift: false }));
+  await changeSale(sale.id, (s) => ({ ...s, status: "waiting", error: undefined, needs_shift: false, needs_renewal: false }));
   await refreshQueue();
 }
 

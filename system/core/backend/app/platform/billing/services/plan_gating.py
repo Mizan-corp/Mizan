@@ -32,15 +32,28 @@ def _aware(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
+def ends_at(tenant: Tenant) -> datetime | None:
+    """When the trial or the paid period ends; None for a plan without an end."""
+    return _aware(tenant.trial_ends_at if tenant.plan == "trial" else getattr(tenant, "paid_until", None))
+
+
 def lapse(tenant: Tenant, now: datetime | None = None) -> str | None:
     """Why the workspace is read-only: "trial" (the trial ended) or "paid" (the paid period
     ended, no grace, #66); None while it is writable."""
-    now = now or datetime.now(UTC)
-    if tenant.plan == "trial":
-        end = _aware(tenant.trial_ends_at)
-        return "trial" if end and now > end else None
-    end = _aware(getattr(tenant, "paid_until", None))
-    return "paid" if end and now > end else None
+    end = ends_at(tenant)
+    if end is None or (now or datetime.now(UTC)) <= end:
+        return None
+    return "trial" if tenant.plan == "trial" else "paid"
+
+
+# Sales a till saved without a connection before the end are taken for this long after it: as long as the prices
+# it sold at are honoured (pos/offline.OFFER_DAYS). Later ones wait on the device for the renewal.
+SAVED_SALE_DAYS = 7
+
+
+def takes_saved_sales(tenant: Tenant, now: datetime | None = None) -> bool:
+    end = ends_at(tenant)
+    return end is not None and (now or datetime.now(UTC)) <= end + timedelta(days=SAVED_SALE_DAYS)
 
 
 READ_ONLY_DETAIL = {
@@ -49,8 +62,12 @@ READ_ONLY_DETAIL = {
 }
 
 
-async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
-    """Verify the workspace is not suspended and its trial or paid period has not ended."""
+async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUID, *, saved_at: datetime | None = None,
+                                           shift_for_saved_sales: bool = False) -> Tenant:
+    """Verify the workspace is not suspended and its trial or paid period has not ended.
+
+    After the end, for SAVED_SALE_DAYS, it still takes a sale proven to be saved before it (`saved_at`,
+    pos/offline.saved_at), and opens a shift for such sales to go into (on its own a shift sells nothing)."""
     tenant = await get_tenant_by_id(db, tenant_id)
 
     if tenant.status == "suspended":
@@ -59,8 +76,9 @@ async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUI
             detail="تم تعليق مساحة العمل من قبل إدارة المنصة. يرجى مراجعة الدعم الفني.",
         )
     reason = lapse(tenant)
-    if reason:
-        raise HTTPException(status_code=403, detail=READ_ONLY_DETAIL[reason])
+    before_the_end = shift_for_saved_sales or (saved_at is not None and saved_at <= ends_at(tenant)) if reason else False
+    if reason and not (before_the_end and takes_saved_sales(tenant)):
+        raise HTTPException(status_code=403, detail=READ_ONLY_DETAIL[reason], headers={"X-Mizan-Read-Only": reason})
     return tenant
 
 

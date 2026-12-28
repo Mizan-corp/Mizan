@@ -22,6 +22,7 @@ import { forgetAnswers } from "@app/lib/deviceStore";
 import { useWaiting } from "@app/lib/waiting";
 import { WaitingCount } from "@app/components/WaitingCount";
 import { useErpText } from "@app/lib/erpStrings";
+import { useAccess } from "@app/lib/access";
 import { SaleSync, shiftHere } from "@app/lib/saleSync";
 import "./shellStrings";
 import { HOST_WORKSPACE } from "@app/lib/tenant";
@@ -51,7 +52,8 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/kit/sheet";
 import { PageTransition } from "@/components/motion";
 import { dateTime, dayMonth } from "@/lib/format";
-import { CommandPalette, TrialBanner, useHotkeySearch } from "@app/components/shell-parts";
+import { CommandPalette, useHotkeySearch } from "@app/components/shell-parts";
+import { PlanEndBanner } from "@app/components/PlanEndBanner";
 import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
 import { useUiStore } from "@/stores/ui";
 import { CLASSIC_SHELL, SHELL_VARIANTS } from "@app/framework/shellVariants";
@@ -126,12 +128,8 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
   const currentPreset = presets.find((p) => p.id === activePreset);
-  // The trial's end date, or "" when the workspace has none: /tenants/resolve doesn't send it, and an
-  // unreadable date would throw in Intl.
-  const trialEnd = tenant?.trial_ends_at ? new Date(tenant.trial_ends_at) : null;
-  const tenantTrialEnds = trialEnd && !Number.isNaN(trialEnd.getTime())
-    ? dayMonth(trialEnd)
-    : "";
+  const access = useAccess();
+  const tenantTrialEnds = access?.trial && access.ends_at ? dayMonth(access.ends_at) : "";
 
   const sectorBadge = tenant?.sector ? SECTOR_BADGES[tenant.sector] : null;
   // The role's menu and home (ADR-006 phase 5): built by the backend from what modules declare.
@@ -231,7 +229,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </div>
       </nav>
-      {tenant?.plan === "trial" && (
+      {access?.trial && access.pays && !access.ended && (
         <div className="shrink-0 border-t border-sidebar-border bg-sidebar/95 p-3 backdrop-blur">
           <Link to="/pricing" className="block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
             <p className="text-xs font-bold text-sidebar-foreground">{t("فعّل خطتك")}</p>
@@ -644,7 +642,7 @@ export default function Shell() {
           <AppTopbar onOpenMenu={() => setMenuOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
         </div>
         {variant.nav.kind === "topbar" && !inSettings && <AppTopNav />}
-        <TrialBanner />
+        <PlanEndBanner />
         <OnPremLicenceBanner />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
         <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />

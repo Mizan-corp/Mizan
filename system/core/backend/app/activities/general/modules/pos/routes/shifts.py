@@ -40,6 +40,9 @@ async def _shift(db: AsyncSession, shift_id: uuid.UUID) -> Shift:
 
 @router.post("/open", response_model=ShiftOut)
 async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+    from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
+
+    await check_tenant_active_and_writable(db, current_user.tenant_id, shift_for_saved_sales=True)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     shift = await shift_service.open_shift(db, current_user.id, data.warehouse_id, data.initial_amount, data.supervisor_id)
     out = ShiftOut.model_validate(shift)

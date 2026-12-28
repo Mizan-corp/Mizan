@@ -44,6 +44,7 @@ addErpStrings({
   "كل الفواتير أُرسلت، ولا شيء محفوظ على الجهاز.": "Every invoice was sent; nothing is saved on this device.",
   "عالج السبب (مع المدير إن لزم) ثم أعد الإرسال. الفاتورة المحذوفة لا تُسجَّل في المبيعات ولا تُخصم من المخزون.":
     "Fix the reason (with your manager if needed), then send again. A deleted invoice is never recorded in sales or taken off the stock.",
+  "محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك": "Saved on this device, sent once the subscription is renewed",
   "إرسال الآن": "Send now",
   "تُرسل عند عودة الاتصال": "Sent when the connection is back",
   "حذف فاتورة لم تُسجَّل": "Delete an invoice that wasn’t recorded",
@@ -73,6 +74,7 @@ addErpStrings({
   "رقمها": "Its number is",
   "، فلا تسجّلها مرة أخرى.": ", so don’t record it again.",
   "لا تسجّلها مرة أخرى حتى يظهر رقمها.": "Don’t record it again until its number shows.",
+  "تُرسل بعد تجديد الاشتراك، فلا تسجّلها مرة أخرى.": "It is sent once the subscription is renewed, so don’t record it again.",
   "تُرسل عندما تفتح وردية، فلا تسجّلها مرة أخرى.": "It is sent when you open a shift, so don’t record it again.",
   "لم تُرسل بعد، وستُرسل وحدها، فلا تسجّلها مرة أخرى.": "It isn’t sent yet and will be sent by itself, so don’t record it again.",
   "رجوع الأصناف إلى السلة": "Back to the cart",
