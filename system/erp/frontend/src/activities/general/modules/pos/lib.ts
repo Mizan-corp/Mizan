@@ -1,7 +1,7 @@
 // The point of sale's and the shifts screen's rules, kept apart from the screens so they are
 // tested: the workspace's POS settings, a cart line's price (the product's, or another one for
 // those allowed), whether a sale can be paid without a shift, and the drawer's rows.
-import type Decimal from "decimal.js";
+import Decimal from "decimal.js";
 import { D } from "@/lib/format";
 import { parseNumber } from "../inventory/lib";
 
@@ -76,10 +76,48 @@ export function splitScan(typed: string): { times: string | null; code: string }
   return m ? { times: m[1], code: m[2].trim() } : { times: null, code: typed.trim() };
 }
 
+// ── Discounts ─────────────────────────────────────────────────────────────────────────────────
+
+/** As typed. A percentage stays one, so it follows the quantity; the server is sent the amount. */
+export interface Discount { kind: "percent" | "amount"; value: string }
+
+const cents = (v: Decimal): Decimal => v.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+/** What a discount takes off `amount`, to the piastre, never more than all of it. */
+export function discountOf(d: Discount | null | undefined, amount: Decimal): Decimal {
+  if (!d) return D(0);
+  return Decimal.min(cents(d.kind === "percent" ? amount.times(d.value).div(100) : D(d.value)), cents(amount));
+}
+
+/** A typed discount: «10%» or «10٪» is a percentage whatever `kind` is chosen; empty or 0 is none. */
+export function readDiscount(text: string, kind: Discount["kind"]): { discount: Discount | null } | { issue: "invalid" } {
+  const percent = /[%٪]/.test(text);
+  const bare = text.replace(/[%٪]/g, "").trim();
+  if (!bare) return { discount: null };
+  const v = parseNumber(bare, 2);
+  const as = percent ? "percent" : kind;
+  if (!v || (as === "percent" && v.gt(100))) return { issue: "invalid" };
+  return { discount: v.isZero() ? null : { kind: as, value: v.toString() } };
+}
+
+/** The most a role may take off `lines` (quantity × price), as the server works it out
+ * (sales/services/discounts.py): each line to the piastre, and the whole. */
+export function mostOff(amounts: Decimal[], max: Decimal.Value): Decimal {
+  const each = amounts.reduce((s, a) => s.plus(cents(a.times(max).div(100))), D(0));
+  return Decimal.max(each, cents(amounts.reduce((s, a) => s.plus(a), D(0)).times(max).div(100)));
+}
+
+/** Whether the sale is within the role's maximum; else the line over it, or the whole sale. */
+export function overLimit(lines: { name: string; amount: Decimal; off: Decimal }[], whole: Decimal, max: Decimal.Value): { name: string | null } | null {
+  const line = lines.find((l) => l.off.gt(cents(l.amount.times(max).div(100))));
+  if (line) return { name: line.name };
+  return lines.reduce((s, l) => s.plus(l.off), whole).gt(mostOff(lines.map((l) => l.amount), max)) ? { name: null } : null;
+}
+
 // ── Cart lines ────────────────────────────────────────────────────────────────────────────────
 
 export interface PricedProduct { retail_price: string; wholesale_price: string }
-export interface Line<P extends PricedProduct = PricedProduct> { product: P; qty: string; discount: string; price?: string }
+export interface Line<P extends PricedProduct = PricedProduct> { product: P; qty: string; discount?: Discount | null; price?: string }
 
 /** The product's price: wholesale in wholesale mode when it has one, else retail. */
 export function listedPrice(p: PricedProduct, mode: "retail" | "wholesale"): Decimal {
@@ -94,8 +132,13 @@ export function linePrice(l: Line, mode: "retail" | "wholesale", override: boole
   return listedPrice(l.product, mode);
 }
 
-export const lineTotal = (l: Line, mode: "retail" | "wholesale", override: boolean): Decimal =>
-  linePrice(l, mode, override).times(l.qty).minus(D(l.discount || "0"));
+export const lineAmount = (l: Line, mode: "retail" | "wholesale", override: boolean): Decimal =>
+  linePrice(l, mode, override).times(l.qty);
+
+export function lineTotal(l: Line, mode: "retail" | "wholesale", override: boolean): Decimal {
+  const amount = lineAmount(l, mode, override);
+  return amount.minus(discountOf(l.discount, amount));
+}
 
 /** Whether a line is sold at another price than the product's. */
 export const priceChanged = (l: Line, mode: "retail" | "wholesale", override: boolean): boolean =>

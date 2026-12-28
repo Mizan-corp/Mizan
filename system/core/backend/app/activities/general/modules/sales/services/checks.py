@@ -1,8 +1,8 @@
 """What the server decides about a sale, whatever the client sent (production readiness, Phase A).
 
 - SAL-1: prices are the product's (retail or wholesale) unless the POS setting
-  `allow_price_override` is on and the user holds `sales:override_price`; discounts follow the
-  sales setting `allow_manual_discount`; selling more than the stock follows the inventory
+  `allow_price_override` is on and the user holds `sales:override_price`; discounts follow
+  `sales:discount` and the role's maximum (discounts.py); selling more than the stock follows the inventory
   setting `prevent_negative_stock` and `sales:negative_stock`. No flag from the client changes
   any of this.
 - SAL-3: the shift a sale goes into is the user's own open shift in the sale's branch; cash
@@ -11,7 +11,7 @@
   written.
 """
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -126,10 +126,10 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
                 raise BusinessError(
                     f"سعر «{product.name}» هو {listed:.2f} — البيع بسعر آخر ({price:.2f}) يحتاج تفعيل "
                     "«السماح بتعديل سعر البيع يدوياً» في إعدادات نقطة البيع وصلاحية «البيع بسعر غير سعر الصنف»")
-    discounted = Decimal(str(invoice_discount or 0)) > 0 or any(Decimal(str(i.discount or 0)) > 0 for i in items)
-    if discounted and not await setting_on(db, "sales", "allow_manual_discount", True) \
-            and not can(actor, "sales:override_price"):
-        raise BusinessError("الخصم اليدوي غير مسموح في إعدادات المبيعات")
+    from app.activities.general.modules.sales.services import discounts
+
+    await discounts.check(db, [(rows[i.product_id].name, Decimal(str(i.qty)) * Decimal(str(i.unit_price)), Decimal(str(i.discount or 0)))
+                               for i in items], Decimal(str(invoice_discount or 0)), actor)
 
 
 def totals(items, invoice_discount) -> tuple[Decimal, Decimal, Decimal]:
@@ -137,7 +137,7 @@ def totals(items, invoice_discount) -> tuple[Decimal, Decimal, Decimal]:
     gross = sum((Decimal(str(i.qty)) * Decimal(str(i.unit_price)) for i in items), Decimal("0"))
     line_discounts = sum((Decimal(str(i.discount or 0)) for i in items), Decimal("0"))
     net = gross - line_discounts - Decimal(str(invoice_discount or 0))
-    if net < 0:
+    if net.quantize(Decimal("0.01"), ROUND_HALF_UP) < 0:  # a whole line off is rounded as its price is
         raise BusinessError("الخصم أكبر من إجمالي الفاتورة")
     return gross, net, line_discounts
 

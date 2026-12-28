@@ -48,6 +48,7 @@ import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
+import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
 import { NoBranch } from "./components/NoBranch";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
@@ -56,10 +57,12 @@ import { DrugInfo, PrescriptionPanel, prescriptionNeeds } from "@activities/phar
 import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
 import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
-import { usePosSettings } from "./api";
+import { useDiscountLimit, usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
 import "./posStrings";
-import { canOverridePrice, linePrice, listedPrice, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty } from "./lib";
+import {
+  canOverridePrice, type Discount, discountOf, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
+} from "./lib";
 
 interface Warehouse { id: string; name: string }
 interface Product {
@@ -77,10 +80,10 @@ interface Wallet { id: string; name: string; type: string }
 /** `price`: another price than the product's, typed by a user allowed to (POS setting
  * allow_price_override and sales:override_price); the server checks the same. */
 /** `qty`: exact, as text (up to three decimals). */
-interface CartItem { product: Product; qty: string; discount: string; price?: string }
+interface CartItem { product: Product; qty: string; discount?: Discount | null; price?: string }
 interface SplitPart { method: string; amount: string; wallet_id: string }
 interface SaleResult { id: string; invoice_number: string; status?: string; extra?: Record<string, unknown> }
-interface HeldBill { id: string; cart: CartItem[]; mode: "retail" | "wholesale"; at: string }
+interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | null; mode: "retail" | "wholesale"; at: string }
 
 const SALE_TIMEOUT_MS = 12_000;
 
@@ -92,7 +95,7 @@ function buildSaleBody(args: {
   warehouseId: string; shiftId: string | null; mode: "retail" | "wholesale";
   customerId: string; cart: CartItem[]; isCredit: boolean; cashInput: string;
   split: SplitPart[]; walletId: string; paidSoFar: { toString: () => string }; total: { toString: () => string };
-  extra?: Record<string, string>; localId: string; overridePrice: boolean;
+  extra?: Record<string, string>; localId: string; overridePrice: boolean; wholeDiscount: Decimal;
 }) {
   const payments = args.split.length
     ? [
@@ -115,8 +118,9 @@ function buildSaleBody(args: {
       product_id: i.product.id,
       qty: i.qty,
       unit_price: linePrice(i, args.mode, args.overridePrice).toString(),
-      discount: D(i.discount).toString(),
+      discount: discountOf(i.discount, lineAmount(i, args.mode, args.overridePrice)).toFixed(2),
     })),
+    discount_amount: args.wholeDiscount.toFixed(2),
     is_credit: args.isCredit,
     payment_method: args.isCredit ? "credit" : payments ? "cash" : args.walletId ? "wallet" : "cash",
     wallet_id: !args.isCredit && !payments && args.walletId ? args.walletId : null,
@@ -135,6 +139,10 @@ export default function PosPage() {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [mode, setMode] = useState<"retail" | "wholesale">("retail");
+  // The discount on the whole sale, after the lines' own.
+  const [saleDiscount, setSaleDiscount] = useState<Discount | null>(null);
+  const maxDiscount = useDiscountLimit();
+  const discounts = D(maxDiscount).gt(0);
   const [payOpen, setPayOpen] = useState(false);
   const [isCredit, setIsCredit] = useState(false);
   const [customerId, setCustomerId] = useState("");
@@ -149,7 +157,7 @@ export default function PosPage() {
   const [held, setHeld] = useState<HeldBill[]>(() => {
     try {
       const bills = JSON.parse(localStorage.getItem(HELD_KEY) ?? localStorage.getItem(LEGACY_HELD_KEY) ?? "[]") as HeldBill[];
-      return bills.map((b) => ({ ...b, cart: b.cart.map((i) => ({ ...i, qty: String(i.qty) })) })); // held as numbers before
+      return bills.map((b) => ({ ...b, cart: b.cart.map((i) => ({ ...i, qty: String(i.qty), discount: i.discount?.kind ? i.discount : null })) })); // held as numbers before
     } catch { return []; }
   });
   const [resumeOpen, setResumeOpen] = useState(false);
@@ -266,7 +274,7 @@ export default function PosPage() {
         next[i] = { ...next[i], qty: D(next[i].qty).plus(qty).toString() };
         return next;
       }
-      return [...c, { product: p, qty, discount: "0" }];
+      return [...c, { product: p, qty }];
     });
   }
 
@@ -310,9 +318,9 @@ export default function PosPage() {
   useBarcodeScanner({
     // «2.5*» typed in the box, then a scan: the reader's digits follow it there.
     onScan: (code) => {
-      // Scanned with a quantity being typed: the reader's digits are in that field too. Undo it.
+      // Scanned with a quantity or a discount being typed: the reader's digits are in that field too. Undo it.
       const field = document.activeElement as HTMLElement | null;
-      if (field?.dataset.quantityInput) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (field?.dataset.cartNumber) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       const box = barcodeRef.current?.value.trim() ?? "";
       scanBarcode(box.includes("*") && box.endsWith(code) ? box : code);
     },
@@ -328,22 +336,23 @@ export default function PosPage() {
   // VAT as the server will store it (ADR-014 D6): with prices including VAT (the default) the total
   // is unchanged and shows the tax it contains; with prices excluding VAT the tax is added on top.
   const vat = useVat();
-  const vatTotals = useMemo(
-    () => sumTaxes(documentTaxes(cart.map((i) => ({ amount: unitPrice(i).times(i.qty).minus(D(i.discount)),
-                                                     code: i.product.tax_code ?? null })), 0, vat.data)),
-    [cart, mode, vat.data, override],
-  );
+  const sums = useMemo(() => {
+    const lines = cart.map((i) => {
+      const amount = lineAmount(i, mode, override);
+      return { name: i.product.name, code: i.product.tax_code ?? null, amount, off: discountOf(i.discount, amount) };
+    });
+    const before = lines.reduce((s, l) => s.plus(l.amount), D(0));
+    const goods = lines.reduce((s, l) => s.plus(l.amount.minus(l.off)), D(0));
+    const whole = discountOf(saleDiscount, goods);
+    return {
+      lines, before, goods, whole, off: before.minus(goods).plus(whole),
+      vat: sumTaxes(documentTaxes(lines.map((l) => ({ amount: l.amount.minus(l.off), code: l.code })), whole, vat.data)),
+    };
+  }, [cart, mode, vat.data, override, saleDiscount]);
+  const vatTotals = sums.vat;
   const total = vatTotals.gross;
-
-  const subtotalBeforeDiscount = useMemo(
-    () => cart.reduce((s, i) => s.plus(unitPrice(i).times(i.qty)), D(0)),
-    [cart, mode, override],
-  );
-
-  const totalDiscount = useMemo(
-    () => cart.reduce((s, i) => s.plus(D(i.discount || "0")), D(0)),
-    [cart],
-  );
+  const subtotalBeforeDiscount = sums.before;
+  const totalDiscount = sums.off;
 
   const splitTotal = split.reduce((s, p) => s.plus(D(p.amount || "0")), D(0));
   const paidSoFar = D(cashInput || "0").plus(splitTotal);
@@ -357,9 +366,21 @@ export default function PosPage() {
   function handleHoldBill() {
     if (!cart.length) return;
     sound.hold();
-    persistHeld([...held, { id: String(Date.now()), cart, mode, at: new Date().toISOString() }]);
+    persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, at: new Date().toISOString() }]);
     setCart([]);
+    setSaleDiscount(null);
     toast("info", "تم تعليق الفاتورة بنجاح");
+  }
+
+  /** A discount can pass the role's maximum later (a smaller quantity, a role changed): said before paying. */
+  function withinDiscount(): boolean {
+    const over = sums.off.gt(0) ? overLimit(sums.lines, sums.whole, maxDiscount) : null;
+    if (!over) return true;
+    sound.error();
+    toast("warning", over.name
+      ? tf("خصم «{name}» أكبر من أقصى خصم لدورك ({max}%)", { name: over.name, max: maxDiscount })
+      : tf("الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)", { max: maxDiscount }));
+    return false;
   }
 
   function openPaymentModal(asCredit = false) {
@@ -368,6 +389,7 @@ export default function PosPage() {
       if (gate.message) toast("warning", gate.message);
       return;
     }
+    if (!withinDiscount()) return;
     sound.click();
     setIsCredit(asCredit);
     setCashInput(asCredit || !gate.cashAllowed ? "" : total.toFixed(2));
@@ -378,6 +400,11 @@ export default function PosPage() {
   function editQty(productId: string) {
     setSelectedId(productId);
     document.getElementById(quantityFieldId(productId))?.focus();
+  }
+
+  function editDiscount(what: string) {
+    if (what !== WHOLE_SALE) setSelectedId(what);
+    document.getElementById(discountControlId(what))?.click();
   }
 
   // Keyboard navigation & hardware hotkeys
@@ -393,12 +420,13 @@ export default function PosPage() {
       const picked = cart.findIndex((x) => x.product.id === selectedId);
       const sel = picked >= 0 ? picked : cart.length - 1;
 
-      if (cartKeys && sel >= 0 && (e.key === "+" || e.key === "-" || e.key === "*" || e.key === "Delete" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      if (cartKeys && sel >= 0 && (e.key === "+" || e.key === "-" || e.key === "*" || (e.key === "/" && discounts) || e.key === "Delete" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         sound.click();
         if (e.key === "+") setQty(cart[sel].product, stepQty(cart[sel].qty, 1));
         else if (e.key === "-") setQty(cart[sel].product, stepQty(cart[sel].qty, -1));
         else if (e.key === "*") editQty(cart[sel].product.id);
+        else if (e.key === "/") editDiscount(cart[sel].product.id);
         else if (e.key === "Delete") {
           setCart((c) => c.filter((_, j) => j !== sel));
           setSelectedId(cart[sel + 1]?.product.id ?? cart[sel - 1]?.product.id ?? null);
@@ -483,19 +511,20 @@ export default function PosPage() {
   // One id per sale being checked out: kept while the same cart is retried (a lost answer, a
   // double click), new once the cart changes or the sale is done.
   const localIdRef = useRef<string | null>(null);
-  useEffect(() => { localIdRef.current = null; }, [cart, mode, customerId, isCredit]);
+  useEffect(() => { localIdRef.current = null; }, [cart, mode, customerId, isCredit, saleDiscount]);
 
   const body = () => {
     if (!localIdRef.current) localIdRef.current = newLocalId();
     return buildSaleBody({
       warehouseId, shiftId: shift.data && shift.data.id !== LOCAL_SHIFT ? shift.data.id : null, mode, customerId, cart,
       isCredit, cashInput, split, walletId, paidSoFar, total, extra: pharmacy ? rx : undefined,
-      localId: localIdRef.current, overridePrice: override,
+      localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole,
     });
   };
 
   function clearSale() {
     localIdRef.current = null;
+    setSaleDiscount(null);
     setCart([]); setPayOpen(false); setCashInput(""); setSplit([]);
     setIsCredit(false); setCustomerId(""); setWalletId(""); setRx({});
   }
@@ -582,6 +611,7 @@ export default function PosPage() {
   /** Completes the sale; with auto_print_receipt on, the receipt opens in a tab made now (inside
    * the click or the key press, so the browser allows it) and filled once the sale is recorded. */
   function pay() {
+    if (!withinDiscount()) return;
     const win = settings.autoPrintReceipt ? window.open("about:blank", "_blank") : null;
     checkout.mutate(undefined, {
       onSuccess: async (r) => {
@@ -608,6 +638,7 @@ export default function PosPage() {
     onSuccess: (r) => {
       sound.success();
       setSaleDone(r);
+      setSaleDiscount(null);
       setCart([]); setPayOpen(false); setCashInput(""); setSplit([]);
       setIsCredit(false); setCustomerId(""); setWalletId("");
       toast("success", `تم حفظ عرض السعر ${r.invoice_number}`);
@@ -965,7 +996,8 @@ export default function PosPage() {
                   {cart.map((i, idx) => {
                     const price = unitPrice(i);
                     const changed = priceChanged(i, mode, override);
-                    const lineTotal = price.times(i.qty).minus(D(i.discount || "0"));
+                    const { amount, off } = sums.lines[idx];
+                    const lineTotal = amount.minus(off);
                     const selected = (cart.some((x) => x.product.id === selectedId) ? selectedId : cart[cart.length - 1]?.product.id) === i.product.id;
                     return (
                       <li
@@ -1019,10 +1051,12 @@ export default function PosPage() {
                             <span>×</span>
                             <span className="num font-bold text-foreground">{fq(i.qty)}</span>
                             <span className="font-sans">{i.product.unit}</span>
-                            {D(i.discount || "0").gt(0) && (
-                              <span className="num text-[10px] text-emerald-600 bg-emerald-500/10 px-1 rounded">
-                                -{money(i.discount)}
-                              </span>
+                            {discounts && (
+                              <DiscountControl
+                                what={i.product.id} name={i.product.name} of={amount} value={i.discount} max={maxDiscount}
+                                onSet={(discount) => setCart((c) => c.map((x, j) => (j === idx ? { ...x, discount } : x)))}
+                                onDone={() => barcodeRef.current?.focus()} onWhole={() => editDiscount(WHOLE_SALE)}
+                              />
                             )}
                           </div>
                         </div>
@@ -1096,6 +1130,15 @@ export default function PosPage() {
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <span>إجمالي الخصم</span>
                     <span className="num font-mono">-{money(totalDiscount)} ج.م</span>
+                  </div>
+                )}
+                {discounts && cart.length > 0 && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>{t("على الفاتورة كلها")}</span>
+                    <DiscountControl
+                      what={WHOLE_SALE} name={t("الفاتورة كلها")} of={sums.goods} value={saleDiscount} max={maxDiscount}
+                      onSet={setSaleDiscount} onDone={() => barcodeRef.current?.focus()}
+                    />
                   </div>
                 )}
                 {vat.data?.vat_registered && cart.length > 0 && (
@@ -1504,6 +1547,7 @@ export default function PosPage() {
         onConfirm={() => {
           sound.click();
           setCart([]);
+          setSaleDiscount(null);
           setConfirmClear(false);
           toast("info", "تم تفريغ الفاتورة");
         }}
@@ -1537,6 +1581,7 @@ export default function PosPage() {
                     onClick={() => {
                       sound.click();
                       setCart(b.cart);
+                      setSaleDiscount(b.discount ?? null);
                       setMode(b.mode);
                       persistHeld(held.filter((x) => x.id !== b.id));
                       setResumeOpen(false);

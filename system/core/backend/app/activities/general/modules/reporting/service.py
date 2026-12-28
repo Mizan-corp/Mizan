@@ -115,6 +115,20 @@ async def workspace_day_sales(db: AsyncSession, tenant_id: uuid.UUID, day: date)
     return await _sales_totals(db, *day_range(day, day), Scope(None), tenant_id)
 
 
+# What was taken off a document, its lines' discounts and its own, as given at the counter (with VAT where
+# prices include it). A return gives its share back, so a period's figure is what customers kept.
+_OFF = ("(COALESCE(s.discount_amount, 0) + COALESCE((SELECT SUM(d.discount) FROM sale_items d "
+        "WHERE d.tenant_id = s.tenant_id AND d.sale_id = s.id), 0))")
+
+
+async def _discounts(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> Decimal:
+    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    return await db.scalar(text(f"""
+        SELECT COALESCE(SUM({SIGN} * {_OFF}), 0) FROM sales s
+        WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
+    """), params)
+
+
 async def daily_sales(db: AsyncSession, target_date: date, scope: Scope) -> dict:
     start, end = day_range(target_date, target_date)
     out = await _sales_totals(db, start, end, scope)
@@ -123,7 +137,8 @@ async def daily_sales(db: AsyncSession, target_date: date, scope: Scope) -> dict
         SELECT COALESCE(SUM({SIGN} * si.qty), 0) FROM sale_items si JOIN sales s ON s.id = si.sale_id
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
     """), params)).scalar_one()
-    return {"date": target_date.isoformat(), **out, "total_items": qty(items)}
+    return {"date": target_date.isoformat(), **out, "total_items": qty(items),
+            "discounts_total": money(await _discounts(db, start, end, scope))}
 
 
 async def sales_trend(db: AsyncSession, days: int, scope: Scope) -> list[dict]:
@@ -151,7 +166,8 @@ async def sales_trend(db: AsyncSession, days: int, scope: Scope) -> list[dict]:
 async def monthly_sales(db: AsyncSession, year: int, month: int, scope: Scope) -> dict:
     last_day = calendar.monthrange(year, month)[1]
     start, end = day_range(date(year, month, 1), date(year, month, last_day))
-    return {"year": year, "month": month, **await _sales_totals(db, start, end, scope)}
+    return {"year": year, "month": month, **await _sales_totals(db, start, end, scope),
+            "discounts_total": money(await _discounts(db, start, end, scope))}
 
 
 async def top_products(db: AsyncSession, date_from: date, date_to: date, scope: Scope, limit: int = 10) -> list[dict]:
@@ -182,14 +198,16 @@ async def sales_by_cashier(db: AsyncSession, date_from: date, date_to: date, sco
         SELECT u.id, u.full_name,
                COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
-               COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned
+               COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
+               COALESCE(SUM({SIGN} * {_OFF}), 0) AS discounts
         FROM sales s JOIN users u ON u.id = s.cashier_id
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
         GROUP BY u.id, u.full_name
         ORDER BY COALESCE(SUM({SIGN} * {v['doc']}), 0) DESC, u.full_name
     """), params)).all()
     return [{"cashier_id": str(r.id), "cashier_name": r.full_name, "invoice_count": r.invoices,
-             "gross_sales": money(r.sales), "returns_total": money(r.returned), "total_sales": money(r.sales - r.returned)}
+             "gross_sales": money(r.sales), "returns_total": money(r.returned), "total_sales": money(r.sales - r.returned),
+             "discounts_total": money(r.discounts)}
             for r in rows]
 
 

@@ -1,6 +1,7 @@
 // Point of Sale (POS): this module's API calls, used by its screens and widgets.
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useAuth } from "@/stores/auth";
 import { REMEMBERED, remembered } from "@app/lib/connection";
 import { type PosSettings, posSettings } from "./lib";
 
@@ -24,6 +25,19 @@ export function useRecentSales(limit = 7) {
       return Array.isArray(data) ? data : data.items ?? [];
     },
   });
+}
+
+/** The most the user's role may take off a sale, in percent; "0": no discounts. */
+export function useDiscountLimit(): string {
+  const role = useAuth((s) => s.user?.acting_role?.id ?? "none");
+  const q = useQuery({
+    queryKey: ["discount-limit", role],
+    queryFn: () => remembered<{ percent: string }>("/sales/discount-limit"),
+    staleTime: 60_000,
+    retry: false,
+    ...REMEMBERED,
+  });
+  return q.data?.percent ?? "0";
 }
 
 /** The workspace's POS settings (module centre), with the manifest's defaults until loaded or

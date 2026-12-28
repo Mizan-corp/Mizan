@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
+import { DiscountLimitsDialog } from "./DiscountLimitsDialog";
 import { NewUserBranches, useBranches, UserBranchesDialog, type UserBranchInfo, worksInBranch } from "./UserBranches";
 import "./usersStrings";
 
@@ -32,6 +33,7 @@ export default function UsersPage() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: "", full_name: "", password: "", role: "cashier" });
   const [newBranches, setNewBranches] = useState<string[]>([]);
+  const [limits, setLimits] = useState(false);
   const [branchesFor, setBranchesFor] = useState<UserRow | null>(null);
   const [permFor, setPermFor] = useState<UserRow | null>(null);
   const [perms, setPerms] = useState<string[]>([]);
@@ -153,7 +155,10 @@ export default function UsersPage() {
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{t("المستخدمون والصلاحيات")}</h1>
         </div>
-        <Button onClick={() => setCreating(true)}><Plus size={16} /> {t("مستخدم جديد")}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setLimits(true)}>{t("أقصى خصم")}</Button>
+          <Button onClick={() => setCreating(true)}><Plus size={16} /> {t("مستخدم جديد")}</Button>
+        </div>
       </div>
 
       {stuck.length > 0 && (
@@ -374,6 +379,8 @@ export default function UsersPage() {
           </Button>
         </div>
       </Modal>
+
+      {limits && <DiscountLimitsDialog onClose={() => setLimits(false)} />}
 
       {branchesFor && <UserBranchesDialog user={branchesFor} onClose={() => setBranchesFor(null)} />}
 
