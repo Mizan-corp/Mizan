@@ -1,14 +1,16 @@
-"""Repairs: the intake receipt, the paper a customer leaves with when their device stays.
+"""Repairs: the intake receipt, the paper a customer leaves with when their device stays, from the shared
+parts of a sheet and of a roll (platform/printing/sheet.py and receipt.py), in Arabic or English.
 
 It says what was taken in: the ticket's code, the customer, the device with the activity's fields
 (its condition, what came with it) and the fault, then the shop's own conditions and where to follow
 the ticket, if the shop has a page for it. A sensitive field (the device's password) is never printed,
-whoever prints. Black on white: it is read off a receipt roll.
+whoever prints. A sheet of A4 is two copies to cut apart, the customer's and the shop's, each signed by the
+other; A5 and the rolls are one copy that both sign.
 """
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -19,56 +21,76 @@ from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.schemas import ReceiptSettings
 from app.activities.general.modules.repairs.service import fields_of
 from app.framework import tracking
-from app.platform.printing.roll import PRINTED, roll_page, roll_width, set_roll_width, sheet_page
-from app.platform.printing.routes import h
+from app.platform.printing import receipt as roll
+from app.platform.printing import sheet
+from app.platform.printing.barcodes import qr
+from app.platform.printing.roll import roll_width, set_roll_width
+from app.platform.printing.sheet import Html, code, h
 from app.platform.settings import countries
 from app.platform.settings.branding import upsert_setting
 from app.platform.settings.models import StoreSetting
-from app.platform.settings.shop_name import shop_of
 from app.platform.tenancy.context import bound_tenant_id
 
 SETTING_KEY = "repairs.receipt"
 WORDS = {
-    "title": ("إيصال استلام جهاز", "Device intake receipt"),
+    "title": ("استلام جهاز", "Device received"),
     "code": ("كود التذكرة", "Ticket code"),
-    "date": ("تاريخ الاستلام", "Received on"),
+    "track_code": ("كود المتابعة", "Tracking code"),  # when the shop has a page to follow it on
     "customer": ("العميل", "Customer"),
-    "phone": ("رقم التليفون", "Phone number"),
     "device": ("الجهاز", "Device"),
     "fault": ("العطل", "Fault"),
-    "terms": ("شروط الاستلام", "Conditions"),
-    "track": ("تابع جهازك بالكود ورقم تليفونك", "Follow your device with the code and your phone number"),
+    "track": ("تابع جهازك بالكود ورقم تليفونك على", "Follow your device with the code and your phone number at"),
+    "track_short": ("تابع جهازك:", "Follow your device:"),
+    "customer_copy": ("نسخة العميل", "Customer’s copy"),
+    "shop_copy": ("نسخة المحل", "Shop’s copy"),
     "customer_sign": ("توقيع العميل", "Customer’s signature"),
     "shop_sign": ("توقيع المحل", "Shop’s signature"),
-    "cancelled": ("التذكرة دي اتلغت", "This ticket was cancelled"),
+    "cut": ("قص هنا", "Cut here"),
+    "cancelled": ("ملغاة", "CANCELLED"),
     "yes": ("أيوه", "Yes"),
 }
-# The printed width and text size on each paper; a roll's page and its length are printing/roll.py's.
-PAPERS = {
-    "80mm": f"body{{width:{PRINTED['80mm']}mm}}",
-    "58mm": f"body{{width:{PRINTED['58mm']}mm;font-size:11px}}.code{{font-size:17px}}",
-    "A5": "body{max-width:128mm}",
-    "A4": "body{max-width:180mm;font-size:14px}",
-}
-SHEETS = {"A5": 10, "A4": 15}  # their margins, in millimetres
-CSS = """*{box-sizing:border-box;margin:0;padding:0}
-body{margin:0 auto;padding:2mm 0 5mm;background:#fff;color:#000;font:13px/1.6 'Cairo','Segoe UI',Tahoma,sans-serif}
-header{text-align:center;border-bottom:2px solid #000;padding-bottom:8px}
-header img{max-width:44px;max-height:44px}
-.shop{font-size:1.25em;font-weight:800}
-h1{font-size:1.1em;margin-top:6px}
-.code{text-align:center;font-size:22px;font-weight:800;letter-spacing:1px;border:2px solid #000;margin:8px 0;padding:4px}
-.code small{display:block;font-size:11px;font-weight:400;letter-spacing:0}
-dl>div{display:flex;gap:8px;border-bottom:1px dotted #777;padding:3px 0;break-inside:avoid}
-dt{flex:0 0 38%}dd{flex:1;font-weight:700;overflow-wrap:anywhere;white-space:pre-line}
-section{margin-top:10px;break-inside:avoid}
-h2{font-size:1em}
-.text{white-space:pre-line;overflow-wrap:anywhere}
-.link{overflow-wrap:anywhere;font-weight:700}
-.signs{display:flex;gap:16px;margin-top:34px}
-.signs div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px}
-.void{border:2px solid #000;text-align:center;font-weight:800;margin-top:8px;padding:4px}
+SHEETS = ("A5", "A4")
+WIDE = 60  # letters of a fact that takes the whole width of an A4 copy
+
+_SHEET = """.copies{background:#fff;margin:5mm auto}
+.top{padding-bottom:4mm;border-width:.9mm}.brand img{max-height:11mm;margin-bottom:2mm}.wordmark{font-size:18pt}.doc h1{font-size:21pt}
+.ticket{display:flex;justify-content:space-between;align-items:center;padding:4mm 0}.ticket span{font-size:9pt;color:#4d4d4d}
+.ticket b{display:block;font-size:22pt;font-weight:700;line-height:1.35}.ticket p{font-size:9.5pt}.link{overflow-wrap:anywhere}.qr{display:block;flex:none;margin-START:8mm}
+.facts{border-top:.45mm solid #111}.facts>div{display:flex;align-items:baseline;padding:1.5mm 0;border-bottom:.2mm solid #c9c9c9;break-inside:avoid}
+.facts dt{flex:none;color:#4d4d4d;font-size:9.5pt;line-height:1.35}.facts dd{flex:1;min-width:0;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
+.terms{font-size:9.5pt;white-space:pre-line;overflow-wrap:anywhere}
+.sign{border-top:.3mm solid #111;padding-top:1.5mm;text-align:center;font-size:9.5pt}
+@media print{html{background:#fff}.copies{margin:0}}
 """
+_A5 = """@page{size:A5;margin:10mm}
+@media screen{.copies{width:148mm;padding:10mm}}
+.brand{max-width:78mm}.facts>div{padding:1.1mm 0}.facts dt{width:38mm;padding-END:3mm}.terms{margin-top:4mm}
+.signs{display:flex;justify-content:space-between;break-inside:avoid;padding-top:12mm}.sign{width:54mm}
+"""
+# Two copies on one page once the page's script saw that they fit it, if need be with the words set closer; a page
+# for each, or more, when the shop's conditions are too long for that.
+_A4 = """@page{size:A4;margin:13mm 15mm}
+@page one{size:A4;margin:0}
+@media screen{.copies{width:210mm;padding:13mm 15mm}}
+.cut+.copy{break-before:page;margin-top:14mm}.cut{display:none}
+.facts{display:grid;grid-template-columns:1fr 1fr;column-gap:10mm;grid-auto-flow:row dense}.facts .wide{grid-column:1/-1}.facts dt{width:27mm;padding-END:3mm}
+.agree{display:flex;justify-content:space-between;align-items:flex-end;padding-top:4mm}.terms{flex:1;padding-END:12mm}.sign{width:50mm;margin-START:auto;margin-top:9mm;flex:none}
+.one .copies{page:one;width:210mm;height:296mm;padding:0}
+.one .copy{height:148mm;padding:9mm 15mm 7mm;display:flex;flex-direction:column}.one .cut+.copy{break-before:auto;margin:0}.one .copy>*{flex:none}.one .agree{margin-top:auto}
+.one .cut{display:block;height:0;border-top:.3mm dashed #888;text-align:center}
+.one .cut span{position:relative;top:-3mm;background:#fff;padding:0 3mm;font-size:8.5pt;color:#4d4d4d}
+.tight .copy{padding-top:7mm}.tight .top{padding-bottom:2.5mm}.tight .ticket{padding:3mm 0}.tight .facts>div{padding:.8mm 0}.tight .terms{font-size:8pt;line-height:1.45}.tight .agree{padding-top:2.5mm}
+"""
+_FIT = """["one","one tight",""].some(function(how){document.documentElement.className=how;
+return !how||[].every.call(document.querySelectorAll(".copy"),function(c){
+return c.lastElementChild.getBoundingClientRect().bottom<=c.getBoundingClientRect().bottom-25})});"""
+_ROLL = """.track{border:solid #000;border-width:.5mm 0;text-align:center;margin:2mm 0;padding:1.5mm 0}
+.track b{display:block;font-size:19pt;font-weight:700;line-height:1.35}
+.facts>div{padding:1mm 0}.facts dt{font-size:9pt}.facts dd{font-weight:600;white-space:pre-line}
+.terms{border-top:.3mm solid #000;margin-top:2mm;padding-top:2mm;font-size:9pt;white-space:pre-line}
+.signs{display:flex;justify-content:space-between}.sign{width:47%;border-top:.3mm solid #000;padding-top:1.5mm;margin-top:13mm;text-align:center;font-size:9pt}
+"""
+_ROLL_58 = ".track b{font-size:15pt}.facts dt,.terms,.sign{font-size:8.5pt}"
 
 
 async def settings_of(db: AsyncSession) -> ReceiptSettings:
@@ -114,8 +136,22 @@ def field_text(field: dict, value, en: bool) -> str:
     return names.get(value) or str(value)
 
 
-def _rows(pairs) -> str:
-    return "".join(f'<div><dt>{h(label)}</dt><dd><bdi>{h(value)}</bdi></dd></div>' for label, value in pairs if value)
+def _facts(ticket: RepairTicket, fields: list[dict], en: bool) -> Html:
+    """The customer, the device, the fault, then the activity's own fields, less those the device's name already says."""
+    device = ticket.device_label.strip()
+    known = {w.casefold() for w in device.split()}
+    own = [(_named(f, en), field_text(f, (ticket.extra or {}).get(f["key"]), en).strip()) for f in fields
+           if not f["sensitive"] and f["type"] not in ("reference", "structured")]
+    rows = [(WORDS["customer"][en], Html(" · ".join([f"<bdi>{h(ticket.customer_name.strip())}</bdi>"] + ([code(ticket.customer_phone)] if ticket.customer_phone else [])))),
+            (WORDS["device"][en], device), (WORDS["fault"][en], ticket.fault.strip()),
+            *((label, said) for label, said in own if not {w.casefold() for w in said.split()} <= known)]
+    drawn = []
+    for label, said in rows:
+        if not said:
+            continue
+        wide = not isinstance(said, Html) and (len(said) > WIDE or "\n" in said)
+        drawn.append(f'<div{" class=wide" if wide else ""}><dt>{h(label)}</dt><dd>{said if isinstance(said, Html) else f"<bdi>{h(said)}</bdi>"}</dd></div>')
+    return Html(f'<dl class="facts">{"".join(drawn)}</dl>')
 
 
 async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None = None) -> str:
@@ -125,28 +161,40 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     def w(key: str) -> str:
         return h(WORDS[key][en])
 
-    store = await shop_of(db, lang)
     own = await settings_of(db)
+    rolled = own.paper not in SHEETS
+    shop = await sheet.shop_on_paper(db, lang, black=rolled)
     zone = ZoneInfo(await countries.workspace_time_zone(db))
-    taken: datetime = ticket.created_at.astimezone(zone)
-    described = [(_named(f, en), field_text(f, (ticket.extra or {}).get(f["key"]), en)) for f in await fields_of(db)
-                 if not f["sensitive"] and f["type"] not in ("reference", "structured")]
-    terms = (en and own.terms_en) or own.terms
+    title, number = WORDS["title"][en], ticket.tracking_code
+    void = WORDS["cancelled"][en] if ticket.cancelled_at else ""
+    facts = _facts(ticket, await fields_of(db), en)
+    said = (en and own.terms_en) or own.terms
+    terms = f'<p class="terms" dir="auto">{h(said)}</p>' if said else ""
     link = await tracking.page_url(db, lang)
-    logo = f'<img src="{h(store["logo_url"])}" alt="">' if store["logo_url"] else ""
-    phones = [store["phone"], *(c.get("phone") if isinstance(c, dict) else c for c in store["contacts"])]
-    contact = " · ".join(dict.fromkeys(str(x) for x in (store["address"], *phones) if x))
-    return f"""<!DOCTYPE html><html lang="{lang}" dir="{'ltr' if en else 'rtl'}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{w('title')} {h(ticket.tracking_code)}</title>
-{sheet_page(own.paper, SHEETS[own.paper]) if own.paper in SHEETS else roll_page(own.paper)}
-<style>{CSS}{PAPERS[own.paper]}</style></head><body>
-<header>{logo}<div class="shop" dir="auto">{h(store['name'])}</div>{f'<div dir="auto">{h(contact)}</div>' if contact else ''}<h1>{w('title')}</h1></header>
-{f'<p class="void">{w("cancelled")}</p>' if ticket.cancelled_at else ''}
-<p class="code"><small>{w('code')}</small><bdi dir="ltr">{h(ticket.tracking_code)}</bdi></p>
-<dl>{_rows([(WORDS['date'][en], taken.strftime('%d/%m/%Y %H:%M')), (WORDS['customer'][en], ticket.customer_name),
-            (WORDS['phone'][en], ticket.customer_phone), (WORDS['device'][en], ticket.device_label), *described,
-            (WORDS['fault'][en], ticket.fault.strip())])}</dl>
-{f'<section><h2>{w("terms")}</h2><p class="text" dir="auto">{h(terms)}</p></section>' if terms else ''}
-{f'<section><h2>{w("track")}</h2><p class="link"><bdi dir="ltr">{h(link.removeprefix("https://"))}</bdi></p></section>' if link else ''}
-<div class="signs"><div>{w('customer_sign')}</div><div>{w('shop_sign')}</div></div>
-</body></html>"""
+    page = f'<bdi class="link" dir="ltr">{h(link.removeprefix("https://"))}</bdi>' if link else ""
+    label = f"<span>{w('track_code' if link else 'code')}</span><b>{code(number)}</b>"
+    signs = f'<div class="signs"><p class="sign">{w("customer_sign")}</p><p class="sign">{w("shop_sign")}</p></div>'
+
+    if rolled:
+        follow = f'<footer>{qr(link, 26)}<p>{w("track_short")} {page}</p></footer>' if link else ""
+        others = Html(" · ".join(f"{h(who)} {code(phone)}".strip() for who, phone in shop.contacts if phone != shop.phone))
+        return roll.page(shop, title, number, roll.heading(shop, others), roll.about(title, "", (roll.moment(ticket.created_at, lang, zone),), void),
+                         f'<div class="track">{label}</div>', facts, terms, signs, follow,
+                         width=own.paper, css=_ROLL + (_ROLL_58 if own.paper == "58mm" else ""))
+
+    def top(whose: str = "") -> Html:
+        return sheet.heading(shop, title, under=(sheet.moment(ticket.created_at, lang, zone), whose), void=void)
+
+    follow = f"<p>{w('track')} {page}</p>" if link else ""
+    ticket_of_customer = f'<div class="ticket"><div>{label}{follow}</div>{qr(link, 22) if link else ""}</div>'
+    if own.paper == "A5":
+        body, css, fit = f"{top()}{ticket_of_customer}{facts}{terms}{signs}", _A5, ""
+    else:
+        def agree(sign: str) -> str:
+            return f'<div class="agree">{terms}<p class="sign">{w(sign)}</p></div>'
+
+        body = (f'<section class="copy">{top(WORDS["customer_copy"][en])}{ticket_of_customer}{facts}{agree("shop_sign")}</section>'
+                f'<div class="cut"><span>{w("cut")}</span></div>'
+                f'<section class="copy">{top(WORDS["shop_copy"][en])}<div class="ticket"><div>{label}</div></div>{facts}{agree("customer_sign")}</section>')
+        css, fit = _A4, _FIT
+    return sheet.shell(shop, f"{title} {number}", sheet.style(shop, sheet.BASE + _SHEET + css), f'<main class="copies">{body}</main>{sheet.when_ready(fit)}')
