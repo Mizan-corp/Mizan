@@ -1,0 +1,5 @@
+{#- One step's title and words. -#}
+{% macro step(it) -%}
+<{{ h["steps.title"] }} class="mz-st-title">{{ it.title | tx }}</{{ h["steps.title"] }}>
+{%- if it.text is shown %}<div class="mz-st-text mz-prose">{{ it.text | rich }}</div>{% endif %}
+{%- endmacro %}

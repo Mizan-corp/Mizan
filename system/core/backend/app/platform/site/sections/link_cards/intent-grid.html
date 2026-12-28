@@ -1,0 +1,17 @@
+{#- allwirya.live's «إيه اللي محتاجه؟»: two in a row on a phone. The whole card leads there; its other links stay their own. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/link.html" import link_to with context %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "h3") }}
+<ul class="mz-lc-grid mz-lc-grid--{{ s.settings.columns }}" data-mz-items>
+{%- for it in c["items"] or [] %}
+{%- set to = target(it.link.to) if it.link else None %}
+<li class="mz-lc-card{% if to %} mz-lc-card--to mz-tap{% endif %}">
+{%- if it.icon or it.badge is shown %}<div class="mz-lc-top">{% if it.icon %}<span class="mz-icon-tile mz-surface-ink">{{ icon(it.icon) }}</span>{% endif %}{% if it.badge is shown %}<span class="mz-lc-badge mz-lc-badge--{{ it.tone or "brand" }}">{{ it.badge | tx }}</span>{% endif %}</div>{% endif %}
+<{{ h["items.title"] }} class="mz-lc-title">{% if to %}<a class="mz-card-link" href="{{ to[0] }}"{% if to[1] %} rel="noopener"{% endif %}>{{ it.title | tx }}</a>{% else %}{{ it.title | tx }}{% endif %}</{{ h["items.title"] }}>
+{%- if it.hint is shown %}<p class="mz-lc-hint">{{ it.hint | tx }}</p>{% endif %}
+{%- if it.extra %}<p class="mz-lc-extra">{% for x in it.extra %}{{ link_to(x.link) }}{% endfor %}</p>{% endif %}
+</li>
+{%- endfor %}
+</ul>
+</div>

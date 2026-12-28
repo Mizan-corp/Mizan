@@ -441,11 +441,14 @@ Motion: entrance `rise` (AW 32 px, 800 / 1000 ms; title `line-reveal` 90 ms per 
 
 ### `steps`: Steps
 Where: pages, templates · Today: **new**
+Built: all four
 Variants: `numbered-columns` (AW home «كيف نعمل»: one column per group) · `numbered-cards` (AW services) ·
 `hairline-grid` (AW about: 4 columns with hairlines, mono numbers) · `timeline` (DT journey: one line per
 milestone, optional date)
 Content: heading; `steps` list 2–12 {`group` text?, `icon` icon?, `title` text, `text` rich_text, `date`
-date?}. `numbered-columns` draws one column per distinct `group`.
+date?}. `numbered-columns` draws one column per distinct `group`, numbered from one; a step without a
+group goes with the one before it, and the first icon in a column is the column's. `date` is short text
+(a year, a month, "after the check"), not a calendar date.
 Data: static
 Settings: columns, surface
 Runtime: none
@@ -470,11 +473,13 @@ Motion: signature `marquee` (DT 30 s linear); pause control; stops under reduced
 
 ### `link-cards`: Link cards
 Where: pages, templates · Today: **new**
+Built: `intent-grid`, `two-up`, `link-bar`, `icon-rows`; `name-price-rows` and `pick` come with the records (M3, M4)
 Variants: `intent-grid` (AW home «إيه اللي محتاجه؟»: icon, kind badge, title, hint, extra links) ·
 `two-up` (AW phone shortcut tiles) · `link-bar` (AW dark finder bar: icon, one line, arrow) · `icon-rows`
 (AW categories page lists of services and books) · `name-price-rows` (AW service page "related services")
 Content: heading; `items` list 1–12 {`icon` icon, `badge` {label text, tone choice}?, `title` text,
-`hint` text 120, `link` link, `extra_links` list ≤ 3, `price` money?}
+`hint` text 120, `link` link, `extra` list ≤ 3 {`link`}, `price` money? (with `name-price-rows`)}; the badge
+is two fields, `badge` text 20 and `tone` (`brand`, `green`, `amber`)
 Data: static, or `pick` of records (pages, services, categories, products); an unpublished target falls back
 to its listing, never a 404 (AW)
 Settings: columns, surface
