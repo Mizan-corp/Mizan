@@ -1,8 +1,8 @@
 """The outside addresses a public page may link to (owner decision, 23 Dec 2026).
 
 A published page's links stay on the site, with a short allow-list of places a shop sends its
-customers: a WhatsApp chat, the shop on Google Maps, its Facebook page and its Instagram account,
-always over https, plus tel: and mailto: links. Everything else off the site is still refused.
+customers: a WhatsApp chat, the shop on Google Maps and its review page there (PLAN E1-07), its
+Facebook page and its Instagram account, always over https, plus tel: and mailto: links. Everything else off the site is still refused.
 
 One rule, read everywhere it is enforced: the publish and make-public checks
 (`service.synthetic_scope_violations`), the request-time check on the public site
@@ -22,8 +22,11 @@ TRUSTED_HOSTS = frozenset({
     "facebook.com", "www.facebook.com", "m.facebook.com", "fb.com", "www.fb.com",  # Facebook
     "instagram.com", "www.instagram.com",                             # Instagram
 })
-# Hosts allowed only under one path: Google Maps on google.com and its goo.gl short links.
-TRUSTED_PATHS = {"google.com": "/maps", "www.google.com": "/maps", "goo.gl": "/maps"}
+# Hosts allowed only under one path: Google Maps on google.com and its goo.gl short links, and a shop's
+# Google review page.
+MAPS_PATHS = {"google.com": "/maps", "www.google.com": "/maps", "goo.gl": "/maps"}
+REVIEW_PATHS = {"g.page": "/r", "search.google.com": "/local/writereview"}
+TRUSTED_PATHS = {**MAPS_PATHS, **REVIEW_PATHS}
 
 
 def _parts(value) -> tuple[str, str, str] | None:
@@ -64,7 +67,27 @@ def google_maps_link(value) -> bool:
     if not trusted_web_link(value):
         return False
     host = urlsplit(value).hostname.lower()
-    return host in ("maps.google.com", "maps.app.goo.gl") or host in TRUSTED_PATHS
+    return host in ("maps.google.com", "maps.app.goo.gl") or host in MAPS_PATHS
+
+
+def google_review_link(value) -> bool:
+    """A shop's Google review link: from its Google profile, or its page on Google Maps."""
+    return trusted_web_link(value) and (urlsplit(value).hostname.lower() in REVIEW_PATHS or google_maps_link(value))
+
+
+def _page_on(value, *domains: str) -> bool:
+    if not trusted_web_link(value):
+        return False
+    host = urlsplit(value).hostname.lower()
+    return host.removeprefix("www.").removeprefix("m.") in domains and len(urlsplit(value).path.strip("/")) > 0
+
+
+def facebook_link(value) -> bool:
+    return _page_on(value, "facebook.com", "fb.com")
+
+
+def instagram_link(value) -> bool:
+    return _page_on(value, "instagram.com")
 
 
 def contact_link(value) -> bool:

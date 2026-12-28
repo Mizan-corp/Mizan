@@ -2,7 +2,7 @@
 browser checks and the benchmark, made by `python manage.py site seed-bench <name>`.
 
 Each bench is a file here (`electronics.json` is `bench-electronics`): its workspace, branch,
-brands, specs, categories with their products, and services. Every row is checked with the schema
+business profile, brands, specs, categories with their products, and services. Every row is checked with the schema
 the ERP's own screens use before anything is written. Seeding a bench:
 - creates its workspace the way the admin panel does (an owner account, then
   `tenancy.service.create_workspace` without demo data), on a plan that does not lapse, and marks
@@ -118,6 +118,12 @@ def check(bench: dict) -> list[str]:
         valid(OfferingCreate, f"service {s['name']}", name=s["name"], name_en=s["name_en"],
               description=s["description"], description_en=s["description_en"],
               starting_amount=s["from"], currency=CURRENCY)
+    from app.platform.settings import business_profile
+    for field, value in bench["profile"].items():
+        try:
+            business_profile.clean(field, value, "eg", "en")
+        except business_profile.ProfileError as e:
+            problems.append(f"profile {field}: {e}")
     problems += _unique("brand", brands)
     problems += _unique("spec key", [s["key"] for s in bench["specs"]])
     problems += _unique("spec name", [s["name"] for s in bench["specs"]])
@@ -145,6 +151,10 @@ async def seed(db: AsyncSession, name: str, *, password: str | None = None, slug
     await db.commit()
     for module, values in bench["settings"].items():
         await registry.save_settings(db, module, values)
+    # Every detail of its business profile shown, for the bench site's footer and WhatsApp links (PLAN E1-07).
+    from app.platform.settings import business_profile
+    await business_profile.save(db, tenant.id, bench["profile"], {d: True for d in business_profile.DETAILS})
+    await db.commit()
     products = sum(len(c["products"]) for c in bench["categories"])
     return {"bench": name, "workspace": tenant.slug, "username": admin.username, "created": created,
             "generated": generated, "password_set": bool(password),

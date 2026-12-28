@@ -8,7 +8,7 @@ The actual general activity inherits core, contacts, inventory, operations, sale
 
 | Module | Actual source / visitor-facing role | Safe implementation boundary |
 |---|---|---|
-| core/settings | StoreSetting and tenant identity, existing invoice/business settings | Separate explicit website business profile, default absent. Never fall back to legal/invoice name, address, phone or tax number. |
+| core/settings | StoreSetting and tenant identity, existing invoice/business settings | Separate explicit website business profile, default absent. Never fall back to legal/invoice name, address, phone or tax number: a detail of Settings › Business profile (`settings/business_profile.py`, PLAN E1-07) is public only when its own switch is on, and every switch is off until the owner turns it on. |
 | inventory | Product, Category, Subcategory, ProductImage, ProductCollection | Opt-in per record, independent from is_active. Start reviewed text projection from selected active products/categories. Never costs, wholesale, barcodes, stock balances, shelves, warehouses or extra JSON. Money/media need typed runtime support. |
 | contacts | Customer and Supplier, balances/credit/contact details | No public listing. Future signed-in own-customer profile only, after shopper identity mapping exists. No ERP-user identity shortcut. |
 | sales | Sale/line/payment, quotations and invoices | Future signed-in own-order/invoice view after shopper identity mapping. No public invoice or order tracking, no writes in data binding. |
