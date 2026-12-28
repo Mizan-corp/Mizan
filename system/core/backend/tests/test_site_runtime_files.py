@@ -108,7 +108,7 @@ class StylesheetTests(unittest.TestCase):
         try:
             folder = root / 'site' / 'sections' / 'promo'
             folder.mkdir(parents=True)
-            (folder / 'section.py').write_text('')
+            (folder / 'strip.html').write_text('')
             (folder / 'section.css').write_text('.own{}\n')
             (folder / 'strip.css').write_text('.strip{}')
             (folder / 'banner.css').write_text('.banner{}')

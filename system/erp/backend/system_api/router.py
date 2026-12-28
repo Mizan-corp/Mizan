@@ -76,8 +76,15 @@ def api_routers() -> list:
     dependencies it is mounted with (a (router, dependencies) pair, which create_app understands).
 
     Every module's routes come from the one loader: the general modules (the core ERP), the module
-    centre (platform/marketplace) and every activity's modules. No module is imported by hand."""
+    centre (platform/marketplace) and every activity's modules. No module is imported by hand.
+
+    With the modules described and none of their code found, it refuses to start: such a server answers its
+    health check and signs people in, and then has no products, no sales and no till (on-site 1.0.2)."""
     routers: list = list(PLATFORM_ROUTERS)
-    for module_id, module_router in registry.get_routers().items():
+    modules = registry.get_routers()
+    if not modules:
+        raise RuntimeError(f"{len(manifest_index())} modules are described and none of them has any routes: "
+                           "this build is missing the modules' code")
+    for module_id, module_router in modules.items():
         routers.append((module_router, _activity_gate(module_id, module_router)))
     return routers

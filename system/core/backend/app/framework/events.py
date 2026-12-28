@@ -18,7 +18,6 @@ import importlib
 import inspect
 from collections.abc import Callable
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,14 +26,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 @lru_cache(maxsize=1)
 def _listeners() -> dict[str, list[tuple[str, Callable]]]:
     """Event → [(module id, listener)], from every module's listeners.py."""
-    from app.framework.loader import module_dirs
+    from app.framework.loader import code_in, module_dirs
 
-    app_root = Path(__file__).resolve().parents[1]
     out: dict[str, list[tuple[str, Callable]]] = {}
     for module_id, path in sorted(module_dirs().items()):
-        if not (path / "listeners.py").is_file():
+        if not (dotted := code_in(path, "listeners")):
             continue
-        dotted = ".".join(("app", *path.relative_to(app_root).parts, "listeners"))
         mod = importlib.import_module(dotted)
         for event, fn in (getattr(mod, "LISTENERS", None) or {}).items():
             out.setdefault(event, []).append((module_id, fn))
