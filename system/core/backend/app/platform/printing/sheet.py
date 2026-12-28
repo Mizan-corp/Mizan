@@ -20,7 +20,7 @@ import base64
 import html
 import logging
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 
@@ -48,13 +48,13 @@ PIECE = "عدد"  # a product's unit when none was chosen: "3" says as much as "
 INK = "#111111"
 HEIGHT_MM = 296  # of A4's 297: a sheet as tall as the page can push out an empty one
 
-# START and END are the page's own sides: the PDF engine reads no logical properties.
-_CSS = """*{box-sizing:border-box;margin:0;padding:0}
+# START and END are the page's own sides: the PDF engine reads no logical properties. The first part, with the
+# shop's heading, is also a page's that a module lays out itself.
+BASE = """*{box-sizing:border-box;margin:0;padding:0}
 html{background:#dedad5}
 body{font:400 10.5pt/1.6 STACK;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 bdi{font-variant-numeric:tabular-nums lining-nums}.m{white-space:nowrap;direction:ltr;unicode-bidi:isolate}
 small{font-size:8.5pt;color:#4d4d4d}
-.sheet{width:210mm;margin:5mm auto;padding:13mm 15mm 10mm;background:#fff}
 .top{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:6mm;border-bottom:1.1mm solid SHOP}
 .brand{max-width:100mm}.brand img{display:block;max-height:15mm;max-width:62mm;margin-bottom:3mm}
 .wordmark{display:block;font-size:22pt;font-weight:700;line-height:1.4;color:SHOP}
@@ -62,6 +62,8 @@ small{font-size:8.5pt;color:#4d4d4d}
 .doc{text-align:END;white-space:nowrap}.doc h1{font-size:28pt;font-weight:700;line-height:1.3}
 .doc p{color:#4d4d4d}.doc .no{font-size:14pt;color:#111;font-weight:700}
 .void{display:inline-block;border:.6mm solid #111;padding:0 3mm;margin-START:2mm;font-size:12pt;line-height:1.5;color:#111}
+"""
+_CSS = """.sheet{width:210mm;margin:5mm auto;padding:13mm 15mm 10mm;background:#fff}
 .party{display:flex;justify-content:space-between;padding:6mm 0 8mm}.party>div:first-child{max-width:110mm}
 .party span{display:block;font-size:9pt;color:#4d4d4d}.party b{font-size:13.5pt;font-weight:700;line-height:1.5}.party p{color:#4d4d4d}
 .state{text-align:END}
@@ -100,12 +102,7 @@ _NUMBERS = """@page long{@top-START{content:TITLE;font:600 10pt STACK;color:#111
 @bottom-center{content:PAGE counter(page) OF counter(pages);font:400 8.5pt STACK;color:#4d4d4d}}
 @page long:first{@top-START{content:none}}
 """
-# What the browser does once the page is laid out: one page or more, then the print dialog. The tab stays
-# open, so a document can also just be read.
-_SCRIPT = """<script>addEventListener("load",function(){document.fonts.ready.then(function(){
-if(document.querySelector(".sheet").getBoundingClientRect().height*25.4/96<=%d)document.documentElement.className="one";%s
-})});</script>"""
-_DIALOG = "setTimeout(function(){window.print()},100);"
+_FIT = 'if(document.querySelector(".sheet").getBoundingClientRect().height*25.4/96<=%d)document.documentElement.className="one";' % HEIGHT_MM
 
 
 def h(value) -> str:
@@ -158,10 +155,10 @@ def day(value, lang: str) -> str:
     return f"{value.day} {(EN_MONTHS if lang == 'en' else AR_MONTHS)[value.month - 1]} {value.year}"
 
 
-def moment(value: datetime, lang: str) -> str:
+def moment(value: datetime, lang: str, zone: tzinfo = clock.TZ) -> str:
     """The day and the time of it."""
-    at = (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(clock.TZ)
-    return f"{day(value, lang)}{', ' if lang == 'en' else '، '}{at.hour % 12 or 12}:{at:%M} {WORDS[lang]['pm' if at.hour >= 12 else 'am']}"
+    at = (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(zone)
+    return f"{day(at.date(), lang)}{', ' if lang == 'en' else '، '}{at.hour % 12 or 12}:{at:%M} {WORDS[lang]['pm' if at.hour >= 12 else 'am']}"
 
 
 def on_paper(color: str | None) -> str:
@@ -251,7 +248,7 @@ async def shop_on_paper(db: AsyncSession, lang: str, *, black: bool = False) -> 
 
 # ── The parts ─────────────────────────────────────────────────────────────────
 
-def heading(shop: Shop, title: str, number: str, under=(), *, tax_number: bool = False, void: str = "") -> Html:
+def heading(shop: Shop, title: str, number: str = "", under=(), *, tax_number: bool = False, void: str = "") -> Html:
     """Whose document it is, what it is and its number. `under`: the lines below the number; `void`: why
     it doesn't count («ملغاة»)."""
     name = (f'<img src="{h(shop.logo)}" alt="">' if shop.logo else "") + (
@@ -260,8 +257,9 @@ def heading(shop: Shop, title: str, number: str, under=(), *, tax_number: bool =
     rest = [f"<b>{h(shop.name)}</b>" if shop.logo else "", reach,
             " · ".join(f"{h(who)} <b>{code(phone)}</b>".strip() for who, phone in shop.contacts if phone != shop.phone),
             f"{h(WORDS[shop.lang]['tax_number'])} <b>{code(shop.tax_number)}</b>" if tax_number and shop.tax_number else ""]
+    which = " ".join(x for x in (code(number) if number else "", f'<b class="void">{h(void)}</b>' if void else "") if x)
     return Html(f'<header class="top"><div class="brand">{name}<p>{"<br>".join(x for x in rest if x)}</p></div>'
-                f'<div class="doc"><h1>{h(title)}</h1><p class="no">{code(number)}{f' <b class="void">{h(void)}</b>' if void else ""}</p>'
+                f'<div class="doc"><h1>{h(title)}</h1>{f'<p class="no">{which}</p>' if which else ""}'
                 + "".join(f"<p>{text(x)}</p>" for x in under if x) + "</div></header>")
 
 
@@ -329,17 +327,34 @@ def foot(title: str = "", words: str = "", sign: str = "", number: str = "") -> 
     return Html(f'<footer class="foot"><div class="policy">{said}</div>{drawn}</footer>')
 
 
+def when_ready(steps: str = "", *, dialog: bool = True) -> str:
+    """What the browser does once the page is laid out with its fonts: `steps`, then the print dialog. The tab
+    stays open, so a document can also just be read."""
+    opens = "setTimeout(function(){window.print()},100);" if dialog else ""
+    return f'<script>addEventListener("load",function(){{document.fonts.ready.then(function(){{{steps}{opens}}})}});</script>'
+
+
+def style(shop: Shop, css: str) -> str:
+    """`css` with STACK, SHOP, START and END filled in: the typefaces, the shop's colour and the language's sides."""
+    ltr = shop.lang == "en"
+    css = css.replace("STACK", typefaces.STACK).replace("SHOP", shop.color)
+    return css.replace("START", "left" if ltr else "right").replace("END", "right" if ltr else "left")
+
+
+def shell(shop: Shop, title: str, css: str, body: str) -> str:
+    """The page itself around a body that is ready, with the typefaces inside it."""
+    return (f'<!DOCTYPE html><html lang="{shop.lang}" dir="{"ltr" if shop.lang == "en" else "rtl"}"><head><meta charset="utf-8">'
+            f"<title>{h(title)}</title><style>{typefaces.faces()}{css}</style></head><body>{body}</body></html>")
+
+
 def page(shop: Shop, title: str, number: str, *parts: str, many: bool = False, dialog: bool = False) -> str:
     """The document. `many`: enough lines to set them closer; `dialog`: opens the print dialog."""
-    ltr, w = shop.lang == "en", WORDS[shop.lang]
-    css = (_CSS + _NUMBERS).replace("STACK", typefaces.STACK).replace("SHOP", shop.color)
-    css = css.replace("START", "left" if ltr else "right").replace("END", "right" if ltr else "left")
+    w, css = WORDS[shop.lang], style(shop, BASE + _CSS + _NUMBERS)
     # The title last: it holds the shop's own words.
     for name, said in (("PAGE", f"{w['page']} "), ("OF", f" {w['of']} "), ("TITLE", " · ".join(x for x in (shop.name, title, number) if x))):
         css = css.replace(name, _css_text(said), 1)
-    return (f'<!DOCTYPE html><html lang="{shop.lang}" dir="{"ltr" if ltr else "rtl"}"><head><meta charset="utf-8">'
-            f"<title>{h(title)} {h(number)}</title><style>{typefaces.faces()}{css}</style></head>"
-            f'<body><main class="sheet{" dense" if many else ""}">{"".join(parts)}</main>{_SCRIPT % (HEIGHT_MM, _DIALOG if dialog else "")}</body></html>')
+    return shell(shop, f"{title} {number}", css,
+                 f'<main class="sheet{" dense" if many else ""}">{"".join(parts)}</main>{when_ready(_FIT, dialog=dialog)}')
 
 
 def _css_text(value: str) -> str:

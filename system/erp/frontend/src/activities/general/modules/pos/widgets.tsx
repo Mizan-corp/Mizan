@@ -91,22 +91,31 @@ export function RecentSales() {
                 <TableHead>{t("رقم الفاتورة")}</TableHead>
                 <TableHead>{t("العميل")}</TableHead>
                 <TableHead className="text-end">{t("الإجمالي")}</TableHead>
-                <TableHead>{t("الحالة")}</TableHead>
-                <TableHead className="hidden w-[170px] whitespace-nowrap sm:table-cell">{t("التوقيت")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((inv) => (
                 <TableRow key={inv.id} className="text-xs transition-colors hover:bg-secondary/30">
-                  <TableCell className="num font-mono font-bold text-foreground">{inv.invoice_number}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    <span className="flex flex-col items-start gap-0.5">
-                      {inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}<SampleTag show={inv.is_demo} />
+                  <TableCell>
+                    <span className="flex flex-col items-start">
+                      <span className="num font-mono font-bold text-foreground">{inv.invoice_number}</span>
+                      <span className="num font-mono text-[11px] text-muted-foreground">{formatDateTime(inv.created_at)}</span>
                     </span>
                   </TableCell>
-                  <TableCell className="text-end font-mono font-black text-foreground"><Money value={Number(inv.total)} /></TableCell>
-                  <TableCell><StatusBadge status={statusLabel(inv)} label={t(statusLabel(inv))} /></TableCell>
-                  <TableCell className="num hidden w-[170px] whitespace-nowrap font-mono text-[11px] text-muted-foreground sm:table-cell">{formatDateTime(inv.created_at)}</TableCell>
+                  {/* The name takes what the other two leave, on two lines at most: the table never outgrows its box. */}
+                  <TableCell className="w-full max-w-0 whitespace-normal text-muted-foreground">
+                    <span className="flex flex-col items-start gap-0.5">
+                      {inv.customer_name ? <span dir="auto" className="line-clamp-2 max-w-full" title={inv.customer_name} lang={lang(inv.customer_name)}>{inv.customer_name}</span>
+                        : t("عميل نقدي")}
+                      <SampleTag show={inv.is_demo} />
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-end">
+                    <span className="flex flex-col items-end gap-1">
+                      <span className="font-mono font-black text-foreground"><Money value={Number(inv.net_total)} /></span>
+                      <StatusBadge status={statusLabel(inv)} label={t(statusLabel(inv))} />
+                    </span>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

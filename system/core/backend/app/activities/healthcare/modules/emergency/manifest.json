@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-13",
-  "nav_items": [
-    {
-      "label": "إدارة الطوارئ والفرز (ER Triage)",
-      "path": "/clinic/emergency",
-      "icon": "Flame"
-    }
-  ],
   "settings_schema": [
     {
       "key": "emergency_auto_notify",

@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-14",
-  "nav_items": [
-    {
-      "label": "العمليات الجراحية وغرف العمليات (OT)",
-      "path": "/clinic/surgery",
-      "icon": "Scissors"
-    }
-  ],
   "settings_schema": [
     {
       "key": "surgery_auto_notify",

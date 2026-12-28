@@ -50,11 +50,6 @@ def roll_page(width: str, *, autoprint: bool = True) -> str:
         _script(_FIT % {"mm": mm} + _DIALOG) if autoprint else "")
 
 
-def sheet_page(size: str, margin_mm: int) -> str:
-    """The head of a page on a sheet of paper ("A5", "A4") that opens the print dialog the same way."""
-    return f'<style id="page">@page{{size:{size};margin:{margin_mm}mm}}</style>' + _script(_DIALOG)
-
-
 def _profiles():
     """The till's printer settings: their table by name, as the platform imports no module."""
     return Base.metadata.tables["pos_hardware_profiles"]

@@ -1,24 +1,9 @@
 // Inventory: logic the screens share, kept free of React so it is tested on its own.
 import Decimal from "decimal.js";
-import { D } from "@/lib/format";
+import { D, parseNumber } from "@/lib/format";
 import type { Category, CollectionItem, Subcategory, LowStockRow } from "./api";
 
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-
-/** A quantity or amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point.
- * null: not a number, negative, or more decimals than `places`. "" is null too (nothing typed). */
-export function parseNumber(raw: string | null | undefined, places = 3): Decimal | null {
-  let s = (raw ?? "").trim();
-  if (!s) return null;
-  s = s.replace(/[٠-٩]/g, (c) => String(ARABIC_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(PERSIAN_DIGITS.indexOf(c)));
-  s = s.replace(/٬/g, "").replace(/\s/g, "").replace(/٫/g, ".");
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
-  else s = s.replace(/,/g, ".");
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const v = D(s);
-  return v.decimalPlaces() > places ? null : v;
-}
+export { parseNumber };
 
 /** How each stock movement reads, and whether it brings stock in. */
 export const MOVEMENT_LABEL: Record<string, { label: string; inbound: boolean }> = {

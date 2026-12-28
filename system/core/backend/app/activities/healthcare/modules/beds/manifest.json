@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-08",
-  "nav_items": [
-    {
-      "label": "إدارة الأسرة والأجنحة والغرف",
-      "path": "/clinic/beds",
-      "icon": "Bed"
-    }
-  ],
   "settings_schema": [
     {
       "key": "beds_auto_notify",

@@ -3,6 +3,8 @@
 EAN-13 and EAN-8 for a valid factory number, Code 128 for anything else a keyboard can type. A 13-digit
 number that starts with 0 is written in Code 128 too: many readers report such an EAN-13 as 12 digits
 (a UPC-A), and the till would not find it.
+
+`qr` is for a phone's camera: an address, not a product.
 """
 from __future__ import annotations
 
@@ -87,3 +89,16 @@ def encode(code: str) -> Bars | None:
     if _is_ean(code, 8):
         return Bars("ean8", f"101{''.join(_L[int(d)] for d in code[:4])}01010{''.join(_R[int(d)] for d in code[4:])}101", 7)
     return Bars("code128", _code128(code), 10)
+
+
+def qr(value: str, size_mm: int) -> str:
+    """A QR code. The empty edge a camera needs, four of its squares, is the page's to leave."""
+    from reportlab.graphics.barcode.qrencoder import QRCode, QRErrorCorrectLevel
+
+    drawn = QRCode(None, QRErrorCorrectLevel.M)
+    drawn.addData(value)
+    drawn.make()
+    n = drawn.getModuleCount()
+    path = "".join(f"M{x} {y}h1v1h-1z" for y in range(n) for x in range(n) if drawn.isDark(y, x))
+    return (f'<svg class="qr" viewBox="0 0 {n} {n}" shape-rendering="crispEdges" '
+            f'style="width:{size_mm}mm;height:{size_mm}mm"><path d="{path}"/></svg>')

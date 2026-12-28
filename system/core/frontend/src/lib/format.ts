@@ -4,10 +4,31 @@ import Decimal from "decimal.js";
 export const D = (v: string | number | Decimal | null | undefined): Decimal =>
   new Decimal(v ?? 0);
 
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+
+/** A quantity or amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point.
+ * null: not a number, negative, or more decimals than `places`. "" is null too (nothing typed). */
+export function parseNumber(raw: string | null | undefined, places = 3): Decimal | null {
+  let s = (raw ?? "").trim();
+  if (!s) return null;
+  s = latinDigits(s).replace(/\s/g, "");
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+  else s = s.replace(/,/g, ".");
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const v = D(s);
+  return v.decimalPlaces() > places ? null : v;
+}
+
+/** Text typed in a number box with its Arabic or Persian digits and marks as the server reads them; the rest is left as typed. */
+export const latinDigits = (raw: string): string => raw
+  .replace(/[٠-٩]/g, (c) => String(ARABIC_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(PERSIAN_DIGITS.indexOf(c)))
+  .replace(/٬/g, "").replace(/٫/g, ".");
+
 const LOC = "ar-EG-u-nu-latn"; // Arabic locale, Western (Latin) digits — matches spec & tabular-nums
 const LOC_EN = "en-GB";
 /** The page's language (E1-06b): the ERP sets <html lang> from its locale, the website per page. */
-const english = (): boolean => typeof document !== "undefined" && document.documentElement?.lang === "en";
+export const english = (): boolean => typeof document !== "undefined" && document.documentElement?.lang === "en";
 const nf2 = new Intl.NumberFormat(LOC, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nf3 = new Intl.NumberFormat(LOC, { maximumFractionDigits: 3 });
 

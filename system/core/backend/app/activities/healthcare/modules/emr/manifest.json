@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-05",
-  "nav_items": [
-    {
-      "label": "السجل الطبي الإلكتروني التراكمي",
-      "path": "/clinic/emr",
-      "icon": "FileText"
-    }
-  ],
   "settings_schema": [
     {
       "key": "emr_auto_notify",

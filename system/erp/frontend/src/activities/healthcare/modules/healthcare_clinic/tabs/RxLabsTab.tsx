@@ -149,10 +149,12 @@ export default function RxLabsTab() {
                   <span className="text-muted-foreground">النتيجة:</span>
                   <span className="num font-bold text-primary">{lab.result_value}</span>
                 </div>
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-muted-foreground">المعدل المرجعي:</span>
-                  <span className="text-muted-foreground">{lab.reference_range}</span>
-                </div>
+                {lab.reference_range && (
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-muted-foreground">المعدل المرجعي:</span>
+                    <span className="text-muted-foreground">{lab.reference_range}</span>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-between pt-1">

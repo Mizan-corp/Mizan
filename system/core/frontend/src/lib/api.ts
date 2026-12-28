@@ -7,6 +7,7 @@
  * The admin and owner panels (COOKIE_SESSION) have no token: their session is an
  * httpOnly cookie on their API, and writes carry its CSRF token from memory.
  */
+import { english } from "@/lib/format";
 import { COOKIE_SESSION, useAuth } from "@/stores/auth";
 
 // Each app points at its own backend (system / website / admin) via VITE_API_URL,
@@ -22,6 +23,14 @@ export class ApiError extends Error {
     this.status = status;
     this.body = body;
   }
+}
+
+/** What to say when the server refused a value: its own Arabic sentence when a check wrote one, never the
+ * validator's English or a field's code name. The whole answer stays in ApiError.body. */
+function refusedValue(detail: { type?: string; msg?: string }[]): string {
+  const said = detail.find((d) => d?.type === "value_error" && /[\u0600-\u06FF]/.test(d.msg ?? ""));
+  if (said) return said.msg!.replace(/^Value error, /, "");
+  return english() ? "One of the values isn't right. Check what you typed and try again." : "فيه خانة مكتوبة غلط. راجع اللي كتبته وجرّب تاني.";
 }
 
 /** No usable answer came: no connection, a timeout, or a server that is down (a gateway's 502-504,
@@ -110,8 +119,7 @@ async function request<T>(
         body = d;
         if (typeof d?.detail === "string") msg = d.detail;
         else if (Array.isArray(d?.detail)) {
-          const f = d.detail[0];
-          msg = f?.msg ? `${f.msg} (${(f.loc ?? []).join(".")})` : msg;
+          msg = refusedValue(d.detail);
         }
       }
     } catch {

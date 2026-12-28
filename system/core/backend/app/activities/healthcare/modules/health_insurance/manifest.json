@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-16",
-  "nav_items": [
-    {
-      "label": "التأمين الطبي والمطالبات",
-      "path": "/clinic/insurance",
-      "icon": "ShieldCheck"
-    }
-  ],
   "settings_schema": [
     {
       "key": "insurance_auto_notify",
