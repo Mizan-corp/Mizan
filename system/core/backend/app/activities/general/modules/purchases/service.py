@@ -156,7 +156,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
         FROM purchase_order_items poi
         JOIN products p ON p.id = poi.product_id
         WHERE poi.tenant_id = :tid AND poi.po_id = :po_id
-        ORDER BY p.name, poi.id
+        ORDER BY poi.line_no, p.name, poi.id
     """), {"tid": bound_tenant_id(), "po_id": po_id})
     receipts = (await db.execute(text("""
         SELECT r.*, u.full_name AS created_by_name, sf.name AS safe_name, pw.name AS wallet_name
@@ -221,9 +221,10 @@ async def create_purchase(
             "UPDATE purchase_orders SET amount_paid=:ap, received_by_name=:rbn, safe_id=:sid, wallet_id=:wid WHERE id=:id"
         ), {"ap": data.amount_paid or 0, "rbn": data.received_by_name or "", "sid": data.safe_id,
             "wid": data.wallet_id, "id": po.id})
-    for item in data.items:
+    for n, item in enumerate(data.items, 1):
         db.add(PurchaseOrderItem(
             po_id=po.id,
+            line_no=n,
             product_id=item.product_id,
             qty_ordered=item.qty,
             unit_cost=item.unit_cost,
@@ -279,9 +280,10 @@ async def update_purchase(
     if data.items is not None:
         await db.execute(text("DELETE FROM purchase_order_items WHERE tenant_id = :tid AND po_id=:id"),
                          {"tid": bound_tenant_id(), "id": po_id})
-        for item in data.items:
+        for n, item in enumerate(data.items, 1):
             db.add(PurchaseOrderItem(
                 po_id=po.id,
+                line_no=n,
                 product_id=item.product_id,
                 qty_ordered=item.qty,
                 unit_cost=item.unit_cost,
