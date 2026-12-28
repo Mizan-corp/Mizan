@@ -81,15 +81,16 @@ async def list_products(
     status: Literal["active", "inactive", "all"] = "active",
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=500),
+    ids: list[uuid.UUID] | None = Query(None, max_length=100),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(can_read),
 ):
     """A page of the products with their stock and the total ({items, total, page, pages}): the
-    active ones; stopped ones (`status` inactive or all) only for `inventory`."""
+    active ones; stopped ones (`status` inactive or all) only for `inventory`. `ids` keeps to those named."""
     if status != "active" and not can(current_user, "inventory"):
         raise HTTPException(403, "عرض الأصناف الموقوفة يتطلب صلاحية المخزون")
     return await product_service.list_products(
-        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status
+        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status, ids
     )
 
 

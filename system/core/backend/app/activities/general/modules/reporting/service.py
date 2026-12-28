@@ -235,8 +235,9 @@ async def _ledger_start(db: AsyncSession, tenant_id: uuid.UUID) -> date | None:
 async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> dict[uuid.UUID | None, dict]:
     """The goods sold (less returns) in [:start, :end) at no cost: their whole price counts as profit, so
     every report of profit says how much that is. Per branch, and under None for all of them: `sales`,
-    how many `products`, and `without_cost`, those that still have none (their first cost corrects the
-    sales). A service costs nothing and isn't here."""
+    how many `products`, `without_cost`, those that still have none (their first cost corrects the sales),
+    and `product_ids`, the 100 of those that sold most, for a screen to open. A service costs nothing and is
+    never here, sold or not; goods nobody counts (`never_count`) are, until they get a cost."""
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
     rows = (await db.execute(text(f"""
         WITH {await _lines_cte(db, scope, params)}, bare AS (
@@ -245,11 +246,11 @@ async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope
              WHERE p.tenant_id = :tid AND l.cost = 0 AND p.kind <> 'service'
              GROUP BY 1, 2, 3 HAVING SUM(l.sign * l.qty) <> 0)
         SELECT warehouse_id, GROUPING(warehouse_id) = 1 AS everything, COALESCE(SUM(sales), 0) AS sales, COUNT(DISTINCT product_id) AS products,
-               COUNT(DISTINCT product_id) FILTER (WHERE no_cost) AS without_cost
+               COUNT(DISTINCT product_id) FILTER (WHERE no_cost) AS without_cost, ARRAY_AGG(product_id ORDER BY sales DESC) FILTER (WHERE no_cost) AS ids
           FROM bare GROUP BY GROUPING SETS ((), (warehouse_id))
     """), params)).all()
-    return {None if r.everything else r.warehouse_id: {"sales": money(r.sales), "products": r.products, "without_cost": r.without_cost}
-            for r in rows}
+    return {None if r.everything else r.warehouse_id: {"sales": money(r.sales), "products": r.products, "without_cost": r.without_cost,
+                                                                   "product_ids": list(dict.fromkeys(r.ids or []))[:100]} for r in rows}
 
 
 async def profit_report(db: AsyncSession, date_from: date, date_to: date, scope: Scope) -> dict:
