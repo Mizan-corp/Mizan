@@ -12,6 +12,7 @@ from app.core.exceptions import BusinessError, ForbiddenError, NotFoundError
 from app.core.ratelimit import RateLimiter
 from app.framework.events import notify
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.offline import within
 from app.platform.tenancy.context import bound_tenant_id
 
 if TYPE_CHECKING:
@@ -54,7 +55,8 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
         """), {"eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
 
 
-async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None) -> Shift:
+async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None,
+                     opened_at: datetime | None = None) -> Shift:
     """Open a new shift. One open shift per (cashier, warehouse): concurrent opens wait on an
     advisory lock keyed in SQL (hashtext: the same in every process, unlike Python's hash()), and
     a partial unique index refuses a second open shift whatever happens (POS-3)."""
@@ -92,6 +94,11 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
         supervisor_id=supervisor_id,
         initial_amount=initial_amount,
     )
+    if opened_at is not None:
+        # Opened on the till without a connection: not before the cashier's last one there closed.
+        last = await db.scalar(select(func.max(Shift.closed_at)).where(Shift.warehouse_id == warehouse_id, Shift.cashier_id == cashier_id))
+        if at := within(opened_at, last, datetime.now(UTC)):
+            shift.started_at = at
     db.add(shift)
     try:
         await db.commit()

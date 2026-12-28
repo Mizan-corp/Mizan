@@ -218,11 +218,12 @@ def cash_involved(*, payments=None, is_credit=False, paid_amount=None, wallet_id
 
 
 async def sale_shift(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UUID, shift_id: uuid.UUID | None,
-                     *, cash: bool, require_setting: bool = True) -> uuid.UUID | None:
+                     *, cash: bool, require_setting: bool = True, may_have_closed: bool = False) -> uuid.UUID | None:
     """The shift a sale goes into: the one named, if it is the user's, open and in the sale's
     branch; otherwise the user's open shift in that branch. Cash can't be taken without one; with
     `require_active_shift` on (the default), no sale can. The shift row is share-locked so it
-    can't be closed while the sale is written."""
+    can't be closed while the sale is written. With `may_have_closed` (a sale the till dates itself), one
+    whose own shift closed before it was sent goes into the open one."""
     from app.activities.general.modules.pos.models import Shift, ShiftStatus
 
     if shift_id is not None:
@@ -231,11 +232,12 @@ async def sale_shift(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UU
             raise NotFoundError("الوردية غير موجودة")
         if shift.cashier_id != user_id:
             raise BusinessError("هذه الوردية لا تخصك")
-        if shift.status != ShiftStatus.open:
+        if shift.status != ShiftStatus.open and not may_have_closed:
             raise BusinessError("هذه الوردية مغلقة — افتح وردية جديدة")
         if shift.warehouse_id != warehouse_id:
             raise BusinessError("هذه الوردية مفتوحة في فرع غير فرع الفاتورة")
-        return shift.id
+        if shift.status == ShiftStatus.open:
+            return shift.id
     found = (await db.execute(
         select(Shift.id).where(Shift.cashier_id == user_id, Shift.warehouse_id == warehouse_id,
                                Shift.status == ShiftStatus.open)

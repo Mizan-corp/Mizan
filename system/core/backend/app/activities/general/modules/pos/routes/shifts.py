@@ -47,7 +47,7 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
     await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=datetime.min.replace(tzinfo=UTC))
     await verify_warehouse_access(db, current_user, data.warehouse_id)
-    shift = await shift_service.open_shift(db, current_user.id, data.warehouse_id, data.initial_amount, data.supervisor_id)
+    shift = await shift_service.open_shift(db, current_user.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at)
     out = ShiftOut.model_validate(shift)
     out.cashier_name = current_user.full_name
     return out
