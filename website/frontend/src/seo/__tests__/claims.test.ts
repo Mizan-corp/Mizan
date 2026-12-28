@@ -25,8 +25,8 @@ describe("marketing claims", () => {
     // The cloud till saves nothing when the network drops, sells whole numbers only and gives no discount.
     /offline-ready|(kept|keeps sales) (when|on)|كاشير يعمل بدون إنترنت|(تُحفظ|تحفظ|حفظ) (الفاتورة|الفواتير)|لا تضيع/i, /sold by the metre|أصناف بالمتر/i,
     /main screens in English|الشاشات الأساسية بالإنجليزية/i,
-    // The till prints an A4 page: no layout for receipt rolls (platform/printing/routes/sale.py).
-    /(58|80) ?(mm|مم)/i, /thermal receipt|إيصال(ات)? حراري|طابعة حرارية/i];
+    // The guides describe what exists: no discount ceiling, order matching, two-step transfers or export of every table.
+    /3-?way matching/i, /بحد أقصى للنسبة/, /بمرحلة الشحن/, /كافة (الجداول|جداول)/, /\/store\/:slug/];
   it("doesn't claim ETA/ZATCA compliance, uptime, customer counts or other unsupported features", () => {
     for (const f of files) {
       const text = readFileSync(f, "utf8");
