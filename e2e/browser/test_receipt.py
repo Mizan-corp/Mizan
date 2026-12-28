@@ -28,7 +28,7 @@ def till(workspace) -> dict:
         assert r.is_success, (path, r.status_code, r.text[:300])
         return r.json()
 
-    branch = call("POST", "/stock/warehouses", name="الفرع الرئيسي", code="MAIN")["id"]
+    branch = call("GET", "/stock/warehouses")[0]["id"]  # a new shop starts with one, all its plan allows
     products = [call("POST", "/products", name=n, unit="كجم", retail_price=p, wholesale_price=p, cost_price=10, stock_status="untracked")
                 for n, p in (("أرز مصري فاخر حبة طويلة من الدلتا", 38), ("زيت", 90))]
     call("POST", "/shifts/open", warehouse_id=branch, initial_amount=0)
