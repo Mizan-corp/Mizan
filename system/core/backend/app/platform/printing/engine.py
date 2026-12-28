@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,13 @@ ENGINE_DIR = Path(__file__).resolve().parent
 # Templates live inside each module: <module folder>/templates/<category>/*.html
 TEMPLATES_DIR = ENGINE_DIR / "templates"
 CONFIG_FILE = ENGINE_DIR / "config.json"
+
+
+_TAG = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+
+
+class Html(str):
+    """A piece of a page the caller built, its texts already escaped. Any other value is escaped."""
 
 
 class PrintEngine:
@@ -110,23 +118,14 @@ class PrintEngine:
         if not tpl_path.exists():
             raise FileNotFoundError(f"Template not found at {tpl_path}")
 
-        raw = tpl_path.read_text(encoding="utf-8")
+        ctx = {"currency": self._config.get("default_currency", "ج.م"), **context}
 
-        # Context helpers
-        ctx = {
-            "currency": self._config.get("default_currency", "ج.م"),
-            "now": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            **context,
-        }
+        def fill(tag: re.Match) -> str:
+            value = ctx.get(tag.group(1))
+            return value if isinstance(value, Html) else self.escape(value)
 
-        # Simple string replacement for tags {{ key }}
-        rendered = raw
-        for key, val in ctx.items():
-            if isinstance(val, (str, int, float, bool)):
-                rendered = rendered.replace(f"{{{{ {key} }}}}", str(val))
-                rendered = rendered.replace(f"{{{{{key}}}}}", str(val))
-
-        return rendered
+        # One pass: a tag typed into a product's name is text, never filled in.
+        return _TAG.sub(fill, tpl_path.read_text(encoding="utf-8"))
 
     def render(self, module_id: str, category: str, name: str, context: dict[str, Any]) -> str:
         """Convenience render method that looks up a template inside a module."""

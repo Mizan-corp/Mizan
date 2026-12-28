@@ -2,6 +2,7 @@
 // and downloadExport throw an ApiError with the server's Arabic message; these show it as a toast.
 import { toast } from "sonner";
 import { ApiError, DocumentError, downloadExport, openPrintDoc } from "@/lib/api";
+import { useI18nStore } from "@/i18n";
 
 type Params = Record<string, string | number | undefined>;
 
@@ -17,6 +18,14 @@ export function showDocumentError(err: unknown): void {
 /** Open a print page or PDF in a new tab; a failure is a toast, never an unhandled rejection. */
 export function printDocument(path: string, params?: Params): Promise<void> {
   return openPrintDoc(path, params).catch(showDocumentError);
+}
+
+/** The till's receipt of a sale or a return, in the screen's language: the server lays it out for the
+ * roll in the printer settings and the tab opens the print dialog. */
+export const receiptPath = (saleId: string) => `/print/receipt/${saleId}`;
+export const receiptParams = () => ({ lang: useI18nStore.getState().locale === "en" ? "en" : "ar" });
+export function printReceipt(saleId: string): Promise<void> {
+  return printDocument(receiptPath(saleId), receiptParams());
 }
 
 /** Download a file (an export, a PDF); a failure is a toast. */

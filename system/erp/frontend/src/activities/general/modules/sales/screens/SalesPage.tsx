@@ -29,7 +29,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { ConfirmDialog, ErrorBox, Input, Modal, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary } from "../api";
-import { fullyReturned, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
+import { printReceipt } from "@app/lib/documents";
+import { fullyReturned, hasReceipt, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
 
@@ -67,6 +68,7 @@ export default function SalesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [emailFor, setEmailFor] = useState<SaleRow | null>(null);
+  const [returned, setReturned] = useState<{ id: string; number: string } | null>(null);
   const [targetEmail, setTargetEmail] = useState("");
 
   useEffect(() => setPage(1), [search, view, from, to]);
@@ -94,7 +96,7 @@ export default function SalesPage() {
   const onFail = (e: unknown) => toast("error", (e as Error).message);
 
   const act = useMutation({
-    mutationFn: async (p: Pending): Promise<{ doc_number?: string; detail?: string } | undefined> => {
+    mutationFn: async (p: Pending): Promise<{ doc_number?: string; sale_id?: string; detail?: string } | undefined> => {
       const id = p.sale.id;
       if (p.kind === "cancel") return api.put(`/sales/${id}/cancel`);
       if (p.kind === "full-return") return api.post(`/sales/${id}/return`);
@@ -107,6 +109,7 @@ export default function SalesPage() {
         : p.kind === "delete" ? `حُذف ${p.sale.status === "quotation" ? "عرض السعر" : "المستند"} ${p.sale.invoice_number}`
         : res?.doc_number ? `تم تسجيل المرتجع ${res.doc_number}` : "تم تسجيل المرتجع";
       toast("success", msg);
+      if (res?.doc_number && res.sale_id) setReturned({ id: res.sale_id, number: res.doc_number });
       if (p.kind === "partial-return") setReturnQty({});
       setPending(null);
       refresh();
@@ -290,8 +293,11 @@ export default function SalesPage() {
                           <DropdownMenuGroup>
                             <DropdownMenuItem onClick={() => setDetailId(inv.id)}>عرض التفاصيل</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => openPrintDoc(`/print/sale/${inv.id}`).catch(onFail)}>
-                              <Printer /> طباعة
+                              <Printer /> طباعة A4
                             </DropdownMenuItem>
+                            {hasReceipt(inv) && (
+                              <DropdownMenuItem onClick={() => printReceipt(inv.id)}><Receipt /> طباعة إيصال</DropdownMenuItem>
+                            )}
                             <DropdownMenuItem onClick={() => downloadPdf(inv)}><Download /> تحميل PDF</DropdownMenuItem>
                             {a.email && (
                               <DropdownMenuItem onClick={() => { setEmailFor(inv); setTargetEmail(""); }}><Mail /> إرسال بالبريد</DropdownMenuItem>
@@ -479,8 +485,11 @@ export default function SalesPage() {
 
               <div className="flex flex-wrap gap-2">
                 <Button onClick={() => openPrintDoc(`/print/sale/${d.id}`).catch(onFail)}>
-                  <Printer data-icon="inline-start" /> طباعة
+                  <Printer data-icon="inline-start" /> طباعة A4
                 </Button>
+                {hasReceipt(d) && (
+                  <Button variant="outline" onClick={() => printReceipt(d.id)}><Receipt className="size-4" /> طباعة إيصال</Button>
+                )}
                 <Button variant="outline" className="gap-1.5" onClick={() => downloadPdf(d)}>
                   <Download className="size-4" /> PDF
                 </Button>
@@ -527,6 +536,15 @@ export default function SalesPage() {
       />
       <ConfirmDocumentDialog doc={confirming} onClose={() => setConfirming(null)} />
       <EditDocumentModal docId={editingId} onClose={() => setEditingId(null)} />
+
+      <Modal open={!!returned} onClose={() => setReturned(null)} title={`تم تسجيل المرتجع ${returned?.number ?? ""}`}>
+        <div className="flex justify-end gap-2 p-1">
+          <Button variant="outline" onClick={() => setReturned(null)}>إغلاق</Button>
+          <Button onClick={() => { if (returned) printReceipt(returned.id); setReturned(null); }}>
+            <Receipt className="size-4" /> طباعة إيصال المرتجع
+          </Button>
+        </div>
+      </Modal>
 
       <Modal open={!!emailFor} onClose={() => setEmailFor(null)} title={`إرسال ${emailFor?.invoice_number ?? ""} بالبريد`}>
         <form
