@@ -145,7 +145,9 @@ composed.
 (the fields sent), `DELETE /hr/shifts/{id}` (an unused shift is deleted; one an employee or an
 attendance day names is stopped). An employee's shift is chosen from them (`shift_id`, checked in
 the workspace: 404 otherwise) or typed (`shift_schedule`, "09:00-17:00"); the chosen one wins. The
-engine counts whole hours (the minutes of a shift's times are ignored).
+engine counts the minutes of both (`parse_shift` gives minutes after midnight). Typed times may carry
+صباحًا/مساءً, ص/م or am/pm; without them they are on the 24-hour clock. Times that can't be read («صباحي»,
+«12 مساءً») count as no shift, and the payroll page names the employee.
 
 ## Reports
 
@@ -189,7 +191,7 @@ server's.
 ## Tests
 
 `system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_payroll_only_the_shops_rules.py`, `test_payroll_recalculation.py`,
-`test_salary_without_attendance.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
+`test_shift_minutes.py`, `test_salary_without_attendance.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
 `e2e/api/test_hr.py`, `test_periods.py`, `test_security.py`, `test_sessions.py`.
 
 ## Screens
@@ -207,7 +209,7 @@ first; a tap opens the rest.
 
 ## Known limits
 
-Still fixed: the Egypt time zone. The engine counts shifts in whole hours. The pickers of the
+Still fixed: the Egypt time zone. The pickers of the
 attendance and advances tabs list the first 200 active employees (no search yet). Shifts are not in the HR audit log. Nothing keeps an employee's last day of work: whoever
 is stopped before the month is calculated isn't in it. A carried advance of an employee who is stopped before the
 next month waits in the advances list (and the ledger) until the employee is active again.
