@@ -4,7 +4,10 @@ import { DEV_HOST } from "@app/features/developers/paths";
 import { trackContactClicks, trackPageView } from "@app/analytics";
 import { startAnalyticsConsent } from "@app/analytics/consent";
 import { ConsentBanner } from "@app/analytics/ConsentBanner";
-import { langOf } from "./paths";
+import { basePath, langOf } from "./paths";
+
+// The sign-up steps show the consent question inside the page, where it covers no field.
+const CONSENT_IN_PAGE = new Set(["/signup", "/onboarding"]);
 
 // Toasts only follow an action: their code loads after the page is up.
 const Toaster = lazy(() => import("@/components/kit/sonner").then((m) => ({ default: m.Toaster })));
@@ -60,7 +63,7 @@ export function SiteEffects() {
   if (!mounted) return null;
   return (
     <>
-      <ConsentBanner />
+      {!CONSENT_IN_PAGE.has(basePath(location.pathname)) && <ConsentBanner />}
       <Suspense fallback={null}>
         <Toaster position="top-center" dir="rtl" />
       </Suspense>

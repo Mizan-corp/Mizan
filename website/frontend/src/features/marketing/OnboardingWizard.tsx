@@ -55,6 +55,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { startOwnerSession, toOwnerPanel } from "@app/lib/ownerSession";
 import { track } from "@app/analytics";
+import { ConsentBanner } from "@app/analytics/ConsentBanner";
 import { type TenantInfo } from "@/stores/auth";
 import { applyTheme, type ThemePack } from "@/lib/theme";
 import { Button, ErrorBox, Input } from "@/components/ui";
@@ -1338,6 +1339,7 @@ export default function OnboardingWizard() {
         <p className="mt-4 text-center text-xs text-muted-foreground">
           {L("هتدخل على لوحة المالك ومنها تفتح مساحة عملك. تقدر تضيف وحدات أو تطلب تغيير النشاط في أي وقت.", "You land in your owner panel and open the workspace from there. You can add modules, or ask to change the activity, at any time.")}
         </p>
+        <ConsentBanner inPage className="mx-auto mt-4 max-w-xl" />
       </div>
     </div>
   );
