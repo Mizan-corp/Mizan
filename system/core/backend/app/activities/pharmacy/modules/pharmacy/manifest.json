@@ -56,7 +56,7 @@
       "label_en": "Pharmacy and prescriptions",
       "label": "الصيدلية والروشتات",
       "icon": "Pill",
-      "permission": "pos"
+      "permission": "pos|inventory"
     }
   ],
   "widgets": [],

@@ -90,6 +90,16 @@ class PlacementTests(unittest.TestCase):
         out = screens.resolve({}, "retail", "owner", frozenset(), _modules())
         self.assertNotIn("/helpdesk", _paths(out))
 
+    def test_a_pharmacys_stock_people_have_its_screen_in_their_menu(self):
+        # The medicines and batches are open to whoever sells or keeps stock (pharmacy/router.py).
+        from app.platform.permissions.roles import standard_permissions
+
+        for role in ("admin", "pharmacist", "cashier", "storekeeper", "accountant"):
+            out = screens.resolve({}, "pharmacy", role, frozenset(standard_permissions(role)), _modules())
+            self.assertEqual(_paths(out).count("/pharmacy"), 1, role)
+        out = screens.resolve({}, "pharmacy", "nurse", frozenset(standard_permissions("nurse")), _modules())
+        self.assertNotIn("/pharmacy", _paths(out))
+
     def test_the_output_still_fits_the_response_schema(self):
         from app.framework.layout_schema import resolved_screens
 

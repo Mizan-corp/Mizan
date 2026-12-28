@@ -16,7 +16,7 @@ import {
   Globe,
 } from "lucide-react";
 import { api, signOutSession } from "@/lib/api";
-import { iconFor, menuLabel, useRoleScreens } from "@app/lib/nav";
+import { iconFor, menuLabel, useRoleScreens, type RoleScreens, type ScreenItem } from "@app/lib/nav";
 import { REMEMBERED, remembered } from "@app/lib/connection";
 import { forgetAnswers } from "@app/lib/deviceStore";
 import { useWaiting } from "@app/lib/waiting";
@@ -33,7 +33,6 @@ import { type RoleRef, useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { useI18nStore } from "@/i18n";
 import { businessName } from "@/lib/businessName";
-import { MizanAppLauncher } from "@app/components/MizanAppLauncher";
 import { WorkspaceMark } from "@/components/WorkspaceMark";
 import { Avatar, AvatarFallback } from "@/components/kit/avatar";
 import { Badge } from "@/components/kit/badge";
@@ -118,6 +117,13 @@ export function useBranch() {
   };
 }
 
+/** The role's home when no menu group places it: the server leaves it to the shell to show. */
+function homeOutsideMenu(data: RoleScreens | undefined): ScreenItem | null {
+  const home = data?.home;
+  if (!data || !home || home === "/" || data.menu.some((g) => g.items.some((i) => i.path === home))) return null;
+  return data.screens.find((s) => s.path === home) ?? null;
+}
+
 /* ── 1. Classic Full Sidebar (Tree View) ── */
 function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { tenant } = useAuth();
@@ -139,9 +145,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const screens = useRoleScreens();
   const groups = screens.data?.menu ?? [];
   const waiting = useWaiting(groups);
-  const home = screens.data?.home;
-  const inMenu = (path: string) => groups.some((g) => g.items.some((i) => i.path === path));
-  const featured = home && home !== "/" && !inMenu(home) ? screens.data?.screens.find((x) => x.path === home) ?? null : null;
+  const featured = homeOutsideMenu(screens.data);
   const FeaturedIcon = iconFor(featured?.icon);
 
   return (
@@ -256,9 +260,11 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const brand = businessName(tenant?.login_config, tenant?.name, locale === "ar");
   const setAppearanceModalOpen = useUiStore((s) => s.setAppearanceModalOpen);
 
-  const groups = useRoleScreens().data?.menu ?? [];
+  const { data } = useRoleScreens();
+  const groups = data?.menu ?? [];
   const waiting = useWaiting(groups);
-  const visible = groups.flatMap((g) => g.items);
+  const home = homeOutsideMenu(data);
+  const visible = [...(home ? [home] : []), ...groups.flatMap((g) => g.items)];
 
   return (
     <div className="flex h-full w-16 flex-col items-center bg-sidebar text-sidebar-foreground border-e border-sidebar-border py-3">
@@ -315,8 +321,10 @@ function AppTopNav() {
   const { tenantTo, isPathActive } = useTenantNav();
   const { locale, t } = useErpText();
 
-  const groups = useRoleScreens().data?.menu ?? [];
+  const { data } = useRoleScreens();
+  const groups = data?.menu ?? [];
   const waiting = useWaiting(groups);
+  const home = homeOutsideMenu(data);
 
   return (
     <div className="no-print hidden lg:flex items-center gap-1 border-b border-border/80 bg-card px-6 py-1.5 text-xs">
@@ -329,6 +337,17 @@ function AppTopNav() {
       >
         {t("لوحة التحكم")}
       </Link>
+      {home && (
+        <Link
+          to={tenantTo(home.path)}
+          className={cn(
+            "px-2.5 py-1 rounded font-medium transition hover:bg-muted",
+            isPathActive(home.path) ? "bg-primary text-primary-foreground font-semibold" : "text-foreground"
+          )}
+        >
+          {menuLabel(home, locale)}
+        </Link>
+      )}
 
       {groups.map((group) => {
         const hasActiveItem = group.items.some((item) => isPathActive(item.path));
@@ -420,18 +439,16 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
 
   return (
     <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border/70 bg-card/90 px-4 backdrop-blur md:px-6">
-      {/* Zone 1: Mobile toggle + App Launcher + Branch Selector */}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" className="lg:hidden" onClick={onOpenMenu} aria-label={t("فتح القائمة")}>
+      {/* Zone 1: Mobile toggle + Branch Selector */}
+      <div className="flex min-w-0 items-center gap-2 max-sm:gap-1">
+        <Button variant="ghost" size="icon" className="size-11 shrink-0 max-sm:-ms-3 lg:hidden" onClick={onOpenMenu} aria-label={t("فتح القائمة")}>
           <Menu className="size-4" />
         </Button>
 
-        <MizanAppLauncher />
-
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 font-medium border-border bg-white hover:bg-muted/50" />}>
-            <Building2 className="size-3.5 text-primary" data-icon="inline-start" />
-            <span className="max-w-32 truncate text-xs font-semibold">{branchName}</span>
+          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 min-w-0 shrink gap-1.5 px-2.5 font-medium border-border bg-white hover:bg-muted/50 max-lg:h-11" />}>
+            <Building2 className="size-3.5 text-primary max-sm:hidden" data-icon="inline-start" />
+            <span className="truncate text-xs font-semibold sm:max-w-32">{branchName}</span>
             <ChevronDown className="size-3 opacity-50" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
@@ -485,8 +502,8 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
       </div>
 
       {/* Zone 3: Mobile search + Notifications + Unified User Profile Menu */}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" className="h-8 w-8 md:hidden" onClick={onOpenSearch} aria-label={t("بحث شامل")}>
+      <div className="flex shrink-0 items-center gap-2 max-sm:gap-0.5">
+        <Button variant="ghost" size="icon" className="size-11 md:hidden" onClick={onOpenSearch} aria-label={t("بحث شامل")}>
           <Search className="size-4" />
         </Button>
 
@@ -495,7 +512,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
 
         {/* Unified User Preferences & Profile Menu */}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" className="h-9 gap-2 px-2 hover:bg-muted/50 rounded-lg" />} aria-label={t("قائمة المستخدم")}>
+          <DropdownMenuTrigger render={<Button variant="ghost" className="h-9 gap-2 px-2 hover:bg-muted/50 rounded-lg max-lg:h-11 max-sm:-me-2" />} aria-label={t("قائمة المستخدم")}>
             <Avatar className="size-7 ring-1 ring-border">
               <AvatarFallback className="text-xs font-semibold bg-primary/10 text-primary">{(user?.full_name ?? (locale === "en" ? "?" : "؟")).split(" ")[0].slice(0, 2)}</AvatarFallback>
             </Avatar>

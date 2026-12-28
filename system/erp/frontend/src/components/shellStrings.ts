@@ -1,5 +1,5 @@
 // The ERP shell in English (E1-06b, sf4): the sidebar's own words, the top bar, the trial banner, the
-// command palette and the app launcher. Arabic first (the key), English beside it (lib/erpStrings).
+// command palette. Arabic first (the key), English beside it (lib/erpStrings).
 // The menu's entries are not here: each one carries its English where it is declared (label_en).
 import { addErpStrings } from "@app/lib/erpStrings";
 
@@ -89,10 +89,6 @@ addErpStrings({
   "للاختيار": "to choose",
   "للإغلاق": "to close",
   "ميزان · لوحة القيادة السريعة": "Mizan · quick commands",
-  // App launcher
-  "{n} تطبيق مفعل في المنشأة": "{n} apps on in this workspace",
-  "تطبيقات ميزان": "Mizan apps",
-  "ابحث عن تطبيق أو قسم…": "Search for an app or a section…",
-  "سوق التطبيقات والوحدات": "Apps and modules marketplace",
+  // What waits on the shop, beside a menu entry
   "في انتظارك: {n}": "{n} waiting for you",
 });

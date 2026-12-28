@@ -73,6 +73,7 @@ vi.mock("@app/components/OnPremLicenceBanner", () => ({ OnPremLicenceBanner: () 
 
 import Shell from "./AppShell";
 import { useI18nStore } from "@/i18n";
+import { useUiStore } from "@/stores/ui";
 
 afterEach(() => {
   cleanup();
@@ -169,6 +170,29 @@ describe("the shell in Arabic", () => {
       expect(screen.getByRole("button", { name: "قائمة المستخدم" }).textContent).toContain("مدير عام · Wirya");
     } finally {
       auth.user = { ...auth.user, acting_role: null, roles: [] };
+    }
+  });
+});
+
+// The server leaves the role's home out of the menu for the shell to show, in every layout.
+describe.each(["sidebar", "rail", "topnav"] as const)("the %s layout", (layout) => {
+  it("links to the role's home that no menu group places", async () => {
+    localStorage.setItem("mizan.layout", layout);
+    const before = useUiStore.getState().layoutMode;
+    useUiStore.setState({ layoutMode: layout });
+    try {
+      useI18nStore.getState().setLocale("en");
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter initialEntries={["/"]}>
+            <Routes><Route element={<Shell />}><Route index element={<p>Today</p>} /></Route></Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      const home = await screen.findByRole("link", { name: "Cashier (POS)" });
+      expect(home.getAttribute("href")).toMatch(/\/pos$/);
+    } finally {
+      useUiStore.setState({ layoutMode: before });
     }
   });
 });
