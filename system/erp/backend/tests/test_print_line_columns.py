@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATA
 
 PLAIN = "سكر سايب"  # 1.25 kg at 40, no discount: 50
 REDUCED = "زيت"  # 3 at 30 with 15 off the line: 75
-WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+ARABIC_DIGITS = re.compile("[٠-٩۰-۹]")
 
 
 class _Tables(HTMLParser):
@@ -51,11 +51,13 @@ class _Tables(HTMLParser):
 
     def handle_data(self, data):
         if self._cell is not None:
-            self._cell[0] += data.translate(WESTERN)
+            self._cell[0] += data
 
 
 def lines(page: str) -> list[dict[str, str]]:
-    """The rows of the table that lists products, as {heading: value}."""
+    """The rows of the table that lists products, as {heading: value}. Every number on the page is in
+    Latin digits, as in the rest of the app (they were ٥٨٥٫٠٠ beside a date in 28/12/2026)."""
+    assert not ARABIC_DIGITS.search(page), ARABIC_DIGITS.search(page)
     parser = _Tables()
     parser.feed(page)
     table = next(t for t in parser.tables if t and any("الكمية" in c[0] for c in t[0]))
@@ -202,4 +204,4 @@ def test_a_document_prints_the_shops_time():
 def test_a_quantity_prints_as_it_was_sold(qty, printed):
     from app.platform.printing.routes import ar_qty
 
-    assert ar_qty(D(qty)).translate(WESTERN) == printed
+    assert ar_qty(D(qty)) == printed

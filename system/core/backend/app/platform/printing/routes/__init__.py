@@ -121,12 +121,10 @@ async def get_settings(db):
 
 
 def ar_num(n, decimals=2):
+    """A number on an Arabic document, in Latin digits as everywhere else in the app."""
     try:
-        n = float(n)
-        formatted = f'{n:,.{decimals}f}'
-        arabic = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')
-        return formatted.translate(arabic)
-    except Exception:
+        return f'{float(n):,.{decimals}f}'
+    except (TypeError, ValueError):
         return str(n)
 
 
