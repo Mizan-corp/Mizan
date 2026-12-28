@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -26,6 +27,32 @@ class ReadyMessages(BaseModel):
     suggested: str | None
     items: list[MessageText]
     consent: ConsentOut | None
+
+
+class WaitingMessage(BaseModel):
+    """A message waiting for one tap, written from its record as it is now."""
+    id: uuid.UUID
+    record: str
+    record_id: uuid.UUID
+    message: str
+    name: str
+    name_en: str
+    text: str
+    text_en: str
+    whatsapp: str
+    lang: Literal["ar", "en"] | None
+    customer: str
+    ref: str
+    link: str
+    since: datetime
+
+
+class WaitingOut(BaseModel):
+    items: list[WaitingMessage]
+
+
+class WaitingCount(BaseModel):
+    n: int
 
 
 class OpenedIn(BaseModel):

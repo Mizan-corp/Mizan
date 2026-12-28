@@ -530,6 +530,10 @@ describe("WebsiteOrders", () => {
     const link = async () => await screen.findByRole("link", { name: "افتح واتساب" });
     const href = async () => decodeURIComponent((await link()).getAttribute("href") ?? "");
     expect(await href()).toBe("https://wa.me/201000000000?text=طلبك وصلنا");
+    const change = () => fireEvent.click(screen.getByRole("button", { name: "تغيير" }));
+    // The message and its button come first; the choices open under them.
+    expect(screen.queryByRole("group", { name: "رد جاهز" })).toBeNull();
+    change();
     const kinds = () => within(screen.getByRole("group", { name: "رد جاهز" })).getAllByRole("button").map((b) => b.textContent);
     expect(kinds()).toEqual(["وصلنا الطلب", "تواصل عادي"]);
     fireEvent.click(screen.getByRole("button", { name: "English" }));
@@ -542,7 +546,10 @@ describe("WebsiteOrders", () => {
     state.updateStatus.mockResolvedValue({ ok: true, status: "confirmed", payment_status: "unpaid",
       messages: { ...order.messages, suggested: confirmed.id, items: [confirmed, ...order.messages.items] } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "confirmed" } });
-    await waitFor(() => expect(kinds()[0]).toBe("اتأكد الطلب"));
+    // The message that fits the new stage, closed again, still in the language picked for this customer.
+    await waitFor(async () => expect(await href()).toContain("Your order is confirmed"));
+    change();
+    expect(kinds()[0]).toBe("اتأكد الطلب");
   });
 
   it("opens no chat for a number that isn't whole", async () => {

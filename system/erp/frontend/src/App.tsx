@@ -2,6 +2,7 @@ import "@app/framework/settings/leaving"; // before the router: it has to hear B
 import { moduleDefinitions } from "@app/framework/registry";
 import { lazy, Suspense } from "react";
 const DashboardPage = lazy(() => import("@app/platform/core/screens/DashboardPage"));
+const CustomerMessagesPage = lazy(() => import("@app/platform/core/screens/CustomerMessagesPage"));
 const ProductsPage = lazy(() => import("@app/activities/general/modules/inventory/screens/ProductsPage"));
 const CustomersPage = lazy(() => import("@app/activities/general/modules/contacts/screens/CustomersPage"));
 const SettingsFrame = lazy(() => import("@app/framework/settings/SettingsFrame"));
@@ -128,6 +129,7 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       <Route path="archive" element={<Guard perm="archive"><ArchivePage /></Guard>} />
       <Route path="reports" element={<Guard perm="reports"><ReportsPage /></Guard>} />
       <Route path="users" element={<Guard perm="users"><UsersPage /></Guard>} />
+      <Route path="customer-messages" element={<Guard perm=""><CustomerMessagesPage /></Guard>} />
       {/* The settings pages, as their owners declare them; each is open by its own permission. */}
       <Route path="settings/*" element={<Guard perm=""><SettingsFrame /></Guard>} />
       {/* Community modules (ADR-007): their records, drawn from the entity they declare. */}

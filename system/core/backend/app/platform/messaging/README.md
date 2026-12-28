@@ -18,6 +18,12 @@ What a shop tells its customers about their orders and devices.
 - **Who sends** (`providers.py`): today a person, with one tap. The screens open WhatsApp with the text written
   and call `POST /customer-messages/opened`; the message is then `sent`, with who and when. That says someone
   opened it, not that it arrived: WhatsApp doesn't tell us.
+- **What waits** (`GET /customer-messages/waiting`, the ERP's `/customer-messages`): one list of every message
+  waiting for one tap, limited to the records each user may open. Each is checked against its record when read, so
+  one that expired, is no longer true, or whose customer has since said no, isn't there. `…/{id}/drop` is "we
+  won't send this one". The screen is
+  in the menu while an installed module has messages the role may send (`"serves": "messages"`,
+  `framework/screens.py`).
 
 To add a provider that sends by itself: a class in `providers.py` that leaves its messages `queued`, a choice in
 `provider_of`, and a job that sends after the commit and writes the status, `provider_ref`, `cost` and `currency`

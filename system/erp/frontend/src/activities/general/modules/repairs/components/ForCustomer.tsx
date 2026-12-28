@@ -32,11 +32,14 @@ export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: Repa
 
   const speaks = lang ?? (messages ? messages.lang ?? "ar" : undefined);
   const receipt = (
-    <Button type="button" variant="outline" onClick={() => void printDocument(`/repairs/tickets/${ticket.id}/receipt`, { lang: speaks })}>
+    <Button type="button" variant="outline" className="pointer-coarse:h-11" onClick={() => void printDocument(`/repairs/tickets/${ticket.id}/receipt`, { lang: speaks })}>
       <Printer data-icon="inline-start" />
       {t("اطبع إيصال الاستلام")}
     </Button>
   );
+  // Who said no is told before the message, not after it.
+  const refused = messages?.consent?.agreed === false;
+  const consent = messages && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />;
   return (
     <div className="flex flex-col gap-3 text-sm">
       {failed && (
@@ -45,7 +48,7 @@ export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: Repa
           <button type="button" className="underline" onClick={() => void load()}>{t("جرّب تاني")}</button>
         </p>
       )}
-      {messages && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />}
+      {refused && consent}
       {messages && speaks ? (
         <CustomerMessages key={`${ticket.id}:${ticket.updated_at}`} lang={speaks} onLang={setLang} langLabel={t("لغة الرسالة والإيصال")}
           messages={messages} onOpened={(message, inLang) => api.messageOpened(ticket.id, message, inLang)}
@@ -53,6 +56,7 @@ export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: Repa
           {receipt}
         </CustomerMessages>
       ) : <div>{receipt}</div>}
+      {!refused && consent}
     </div>
   );
 }

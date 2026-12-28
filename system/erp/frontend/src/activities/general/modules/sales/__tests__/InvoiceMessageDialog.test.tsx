@@ -32,6 +32,7 @@ describe("sending an invoice on WhatsApp", () => {
     expect(get).toHaveBeenCalledWith("/invoices/s1/messages");
     fireEvent.click(screen.getByRole("button", { name: "نزّل ملف PDF" }));
     expect(onPdf).toHaveBeenCalledWith(SALE);
+    fireEvent.click(screen.getByRole("button", { name: "تغيير" }));
     fireEvent.click(screen.getByRole("button", { name: "English" }));
     expect(await href("افتح واتساب")).toContain("This is your invoice INV-7");
   });

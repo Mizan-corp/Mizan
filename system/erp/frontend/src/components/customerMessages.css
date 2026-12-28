@@ -1,4 +1,2 @@
-/* The ready messages for a customer (CustomerMessages.tsx): the choices and the text. */
-.customer-chip{border:1px solid var(--border,#d9cbea);border-radius:999px;background:var(--muted,#faf7ff);color:inherit;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
-.customer-chip[aria-pressed="true"]{background:var(--primary,#5b1533);border-color:var(--primary,#5b1533);color:var(--primary-foreground,#fff);font-weight:600}
+/* The text of a ready message for a customer (CustomerMessages.tsx). */
 .customer-message{margin:0;border:1px solid var(--border,#d9cbea);border-radius:8px;background:var(--muted,#faf7ff);padding:10px 12px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere}

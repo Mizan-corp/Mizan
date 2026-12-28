@@ -155,11 +155,11 @@ async def test_a_provider_that_sends_by_itself_fits_without_reshaping(shops, mon
     assert tuple(row) == ("robot", "sent", "wamid.1", Decimal("0.003600"), "USD", True)
 
 
-async def test_a_website_order_goes_through_the_same_queue(shops):  # noqa: F811
+async def _order(t) -> uuid.UUID:
+    """An order from the site, offered to the queue as the checkout does."""
     from app.db.base import AsyncSessionLocal
     from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
-    t, h = await shops(["core", "website"], orders=["site.orders"])
     order = uuid.uuid4()
     await _rows("INSERT INTO storefront_orders (id, tenant_id, order_number, customer_name, customer_phone, delivery_type, subtotal,"
                 " delivery_fee, discount_amount, total_amount, status, payment_method, payment_status)"
@@ -169,6 +169,12 @@ async def test_a_website_order_goes_through_the_same_queue(shops):  # noqa: F811
         await queue.offer(db, "website_order", SimpleNamespace(id=order))
         await db.commit()
     current_tenant_id.set(None)
+    return order
+
+
+async def test_a_website_order_goes_through_the_same_queue(shops):  # noqa: F811
+    t, h = await shops(["core", "website"], orders=["site.orders"])
+    order = await _order(t)
     assert await _queued(t) == [("order.received", "waiting", None)]
     async with _client() as c:
         said = (await c.get("/site/orders", headers=h["orders"])).json()["items"][0]["messages"]
@@ -178,3 +184,78 @@ async def test_a_website_order_goes_through_the_same_queue(shops):  # noqa: F811
             "record": "website_order", "record_id": str(order), "message": "order.received", "lang": "ar"})
         assert r.status_code == 200, r.text
     assert await _queued(t) == [("order.received", "sent", None)]
+
+
+async def _waiting(c, headers) -> list[dict]:
+    """The list, which the menu's count always agrees with."""
+    r = await c.get("/customer-messages/waiting", headers=headers)
+    assert r.status_code == 200, r.text
+    assert (await c.get("/customer-messages/waiting/count", headers=headers)).json() == {"n": len(r.json()["items"])}
+    return r.json()["items"]
+
+
+async def test_the_list_holds_what_waits_about_the_records_each_person_may_open(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs", "website"], desk=DESK, orders=["site.orders"], both=[*DESK, "site.orders"], seller=["sales"])
+    _, other = await shops(["core", "repairs"], desk=DESK)
+    async with _client() as c:
+        await _order(t)
+        ticket = await _book(c, h["desk"], customer_name="Omar Adel")
+        await _move(c, ticket, "ready", h["desk"])
+        assert [m["message"] for m in await _waiting(c, h["both"])] == ["order.received", "repair.ready"], "the oldest first"
+        assert [m["message"] for m in await _waiting(c, h["orders"])] == ["order.received"]
+        assert await _waiting(c, other["desk"]) == []
+        for path in ("/customer-messages/waiting", "/customer-messages/waiting/count"):
+            assert (await c.get(path, headers=h["seller"])).status_code == 403
+        [m] = await _waiting(c, h["desk"])
+        assert (m["customer"], m["lang"], m["link"]) == ("Omar Adel", "en", ticket)
+        assert m["whatsapp"].isdigit() and m["ref"] in m["text"] and m["ref"] in m["text_en"]
+
+        for who, answer in ((h["orders"], 404), (h["seller"], 403), (other["desk"], 404)):
+            assert (await c.post(f"/customer-messages/waiting/{m['id']}/drop", headers=who)).status_code == answer
+        assert (await c.post(f"/customer-messages/waiting/{m['id']}/drop", headers=h["desk"])).status_code == 200
+        assert await _waiting(c, h["desk"]) == []
+        # It was a choice: coming back to the same stage doesn't bring it back.
+        await _move(c, ticket, "repairing", h["desk"], internal_note="رجع")
+        await _move(c, ticket, "ready", h["desk"])
+        assert await _waiting(c, h["desk"]) == []
+        row = await _rows("SELECT status, reason, user_name FROM customer_messages WHERE tenant_id = :t AND message = 'repair.ready'", t=t)
+        assert [tuple(r) for r in row] == [("skipped", "dropped", "desk")]
+
+
+async def test_the_list_leaves_out_what_expired_what_was_sent_and_who_said_no_since(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=DESK)
+    async with _client() as c:
+        tickets = [await _book(c, h["desk"], customer_phone=f"0101234567{n}") for n in range(4)]
+        for ticket in tickets:
+            await _move(c, ticket, "ready", h["desk"])
+        assert [m["link"] for m in await _waiting(c, h["desk"])] == tickets
+        old, sent, refused, left = tickets
+        await _rows("UPDATE customer_messages SET expires_at = now() WHERE tenant_id = :t AND record_id = :i", t=t, i=uuid.UUID(old.rsplit("/", 1)[1]))
+        assert (await _opened(c, sent, "repair.ready", h["desk"])).status_code == 200
+        assert (await c.put(f"{refused}/consent", json={"agreed": False}, headers=h["desk"])).status_code == 200
+        assert [m["link"] for m in await _waiting(c, h["desk"])] == [left]
+        # Dropping one a colleague has just sent leaves it sent.
+        row = (await _rows("SELECT id FROM customer_messages WHERE tenant_id = :t AND status = 'sent'", t=t))[0]
+        assert (await c.post(f"/customer-messages/waiting/{row.id}/drop", headers=h["desk"])).status_code == 200
+        assert [s for _, s, _ in await _queued(t)].count("sent") == 1
+
+
+def test_the_list_is_in_the_menu_where_an_installed_module_has_messages_the_role_may_send():
+    from app.framework import messages, screens
+
+    def beside(granted, active, activity="retail"):
+        """The entry before it in its group, the group's own name when it comes first; None: it isn't in the menu."""
+        for g in screens.resolve({}, activity, "owner", frozenset(granted), active)["menu"]:
+            paths = [i["path"] for i in g["items"]]
+            if "/customer-messages" in paths:
+                at = paths.index("/customer-messages")
+                return paths[at - 1] if at else g["id"]
+        return None
+
+    assert messages.senders()
+    for module_id, permission in messages.senders():
+        for activity in ("retail", "electronics", "maintenance"):
+            assert beside({permission, "customers"}, ["core", "finance", module_id], activity) == "/customers"
+        assert beside({permission}, ["core", "finance", module_id]) in ("/website", "/repairs"), "no customers for this role: by the module's own screen"
+        assert beside({"sales", "customers"}, ["core", "finance", module_id]) is None, "nobody sends without the module's permission"
+        assert beside({permission, "customers"}, ["core", "finance", "pos"]) is None, "nor without a module that has messages"

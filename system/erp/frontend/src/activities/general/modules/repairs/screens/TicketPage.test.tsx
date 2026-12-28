@@ -93,6 +93,7 @@ describe("a repair ticket's page", () => {
     open();
     const href = async () => decodeURIComponent((await screen.findByRole("link", { name: "افتح واتساب" })).getAttribute("href") ?? "");
     expect(await href()).toBe("https://wa.me/201001234567?text=Now: Waiting for parts");
+    fireEvent.click(screen.getByRole("button", { name: "تغيير" }));
     fireEvent.click(screen.getByRole("button", { name: "عربي" }));
     fireEvent.click(screen.getByRole("button", { name: "استلمنا الجهاز" }));
     expect(await href()).toBe("https://wa.me/201001234567?text=استلمنا جهازك");

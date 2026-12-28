@@ -97,6 +97,16 @@
       "label": "المستخدمون والصلاحيات",
       "icon": "ShieldCheck",
       "permission": "users"
+    },
+    {
+      "id": "core.customer_messages",
+      "path": "/customer-messages",
+      "label_en": "Messages to send",
+      "label": "رسايل للعملاء",
+      "icon": "MessageCircle",
+      "permission": "",
+      "serves": "messages",
+      "beside": "customers"
     }
   ],
   "widgets": []

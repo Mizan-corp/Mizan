@@ -26,6 +26,8 @@ logger = logging.getLogger("mizan.messaging")
 
 SETTING_KEY = "messages.on"
 NEWER = "newer"  # skipped: the record moved on before anyone sent it
+DROPPED = "dropped"  # skipped: someone of the team chose not to send it
+SHOWN = 200  # the most the list of waiting messages holds
 
 
 # ── What to say ──────────────────────────────────────────────────────────────────────────────
@@ -123,6 +125,42 @@ def _apply(row: CustomerMessage, outcome: providers.Outcome) -> None:
         row.cost, row.currency = outcome.cost, outcome.currency
     if outcome.status == "sent":
         row.sent_at = datetime.now(UTC)
+
+
+async def waiting(db: AsyncSession, allowed: list[Messages]) -> list[dict]:
+    """What waits for one tap about the records of `allowed`, the oldest first. Each is checked against its record as it
+    is now: one that expired, is no longer true, or whose customer has since said no, is left out."""
+    M = CustomerMessage
+    rows = (await db.execute(select(M).where(
+        M.tenant_id == bound_tenant_id(), M.status == "waiting", M.expires_at > datetime.now(UTC),
+        M.record.in_([s.record for s in allowed])).order_by(M.created_at, M.id).limit(SHOWN))).scalars().all()
+    if not rows:
+        return []
+    country, found = await countries.workspace_country(db), []
+    for source in allowed:
+        mine = [r for r in rows if r.record == source.record]
+        ready = await source.ready(db, list({r.record_id for r in mine})) if mine else {}
+        answers = await consent.of(db, [r.phone for r in ready.values()])
+        for row in mine:
+            r, message = ready.get(row.record_id), source.get(row.message)
+            if r is None or message is None or message.id not in r.says or row.once != _once(message, row.record_id, r):
+                continue
+            number, answer = consent.key(r.phone, country), answers.get(r.phone)
+            if number is None or (answer and not answer["agreed"]):
+                continue
+            found.append({
+                "id": row.id, "record": row.record, "record_id": row.record_id, "message": message.id, "name": message.name,
+                "name_en": message.name_en, "text": message.text("ar", r.values), "text_en": message.text("en", r.values),
+                "whatsapp": number[1:], "lang": r.lang, "customer": r.customer, "ref": r.ref, "link": r.link,
+                "since": row.created_at})
+    return sorted(found, key=lambda m: (m["since"], m["id"]))
+
+
+async def drop(db: AsyncSession, row: CustomerMessage, user) -> None:
+    """Someone of the team won't send this one. It doesn't come back; one already sent stays sent."""
+    M = CustomerMessage
+    await db.execute(update(M).where(M.tenant_id == bound_tenant_id(), M.id == row.id, M.status.in_(OPEN)).values(
+        status="skipped", reason=DROPPED, user_id=user.id, user_name=user.full_name))
 
 
 async def opened(db: AsyncSession, source: Messages, record_id: uuid.UUID, message_id: str, lang: str, user) -> bool:

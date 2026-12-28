@@ -25,7 +25,8 @@
       "label_en": "Customers (AR)",
       "label": "العملاء (AR)",
       "icon": "Contact",
-      "permission": "customers"
+      "permission": "customers",
+      "place": "customers"
     },
     {
       "id": "finance.finance",

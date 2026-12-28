@@ -12,7 +12,9 @@ What a user sees, for the role they act as: the workspace's layout for the role,
 activity's for that role, else the activity's, else general's; then only screens and widgets of
 installed modules that the role's permissions allow. A screen's permission is its own: a menu
 arranges and renames screens, it never changes who may see them. A variant can relabel a screen
-("screens" with a dict value in variant.json).
+("screens" with a dict value in variant.json). A platform screen for what modules bring to a
+contribution point names the point, not the modules ("serves": "messages", SERVED): it is there while
+an installed module brings something the role may use.
 
 Every label has its English beside it where it is declared ("label_en", E1-06b): a screen's, a
 group's and a menu entry's. An entry that renames a screen says its own English; without one it
@@ -21,7 +23,9 @@ has none, rather than the English of the name it replaced. The app shows label_e
 A menu arranges; it never hides an installed module. Whatever the resolved menu came from, any
 screen of an installed module the role may open that no group placed is appended to it: into the
 group the screen declares ("group": {"id", "label"} on its manifest entry), else into one shared
-fallback group. The role's home and the index screen are exempt, because the shell already reaches both.
+fallback group. A platform screen that belongs next to a module's names a place, not the module ("beside":
+"customers"), and the module's screen says it is that place ("place": "customers"): it follows it in the
+menu, or follows a screen of a module it serves when the role has no such place. The role's home and the index screen are exempt, because the shell already reaches both.
 So a workspace whose layout predates a module, and an activity whose menu was written before one,
 both still reach the screen.
 """
@@ -32,11 +36,13 @@ from functools import lru_cache
 
 from fastapi import HTTPException
 
-from app.framework import variants
+from app.framework import messages, variants
 from app.framework.layout_schema import SHELL_IDS
 
 # Available to every workspace whatever its active modules (their routes have no module guard).
 ALWAYS_ON = ("core", "reporting")
+# The contribution points a platform screen can serve: (module id, permission) of each module there.
+SERVED = {"messages": messages.senders}
 SIZES = ("s", "m", "l")
 GROUP_ID = re.compile(r"^[a-z0-9_]{1,40}$")
 # Where a screen goes when no menu group placed it and it declares no group of its own: one group
@@ -91,6 +97,19 @@ def _item(s: dict, entry: dict | None = None) -> dict:
     return {"id": s["id"], "path": s["path"], "label": entry.get("label") or s.get("label"),
             "label_en": entry.get("label_en") if renamed else s.get("label_en"),
             "icon": entry.get("icon") or s.get("icon")}
+
+
+def _put_beside(menu: list[dict], s: dict) -> bool:
+    """Put `s` after the screen that is the place it names, else after one of a module it serves. False: neither is there."""
+    screens = catalogue()[0]
+    serving = {m for m, _ in SERVED[s["serves"]]()} if s.get("serves") else set()
+    for near in (lambda other: other.get("place") == s["beside"], lambda other: other.get("module") in serving):
+        for group in menu:
+            for i, item in enumerate(group["items"]):
+                if near(screens.get(item["id"], {})):
+                    group["items"].insert(i + 1, _item(s))
+                    return True
+    return False
 
 
 def _dashboard_entry(entry) -> dict:
@@ -151,6 +170,8 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
         s = screen(screen_id, activity_id)
         if not s or not installed(s["module"], active) or not allowed(s.get("permission"), granted):
             return None
+        if s.get("serves") and not any(installed(m, active) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):
+            return None
         return s
 
     menu = []
@@ -177,11 +198,15 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
     if home:
         placed.add(home["path"])
     fallback: list[dict] = []
+    beside: list[dict] = []
     for sid in catalogue()[0]:
         s = visible(sid)
         if not s or s["path"] in placed:
             continue
         placed.add(s["path"])
+        if s.get("beside"):
+            beside.append(s)
+            continue
         item = _item(s)
         declared = s.get("group")
         gid = str(declared.get("id") or "") if isinstance(declared, dict) else ""
@@ -196,6 +221,9 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             label = str(declared.get("label") or s.get("label") or gid)[:64]
             label_en = declared.get("label_en") if declared.get("label") else s.get("label_en")
             menu.append({"id": gid, "label": label, "label_en": label_en, "items": [item]})
+    for s in beside:
+        if not _put_beside(menu, s):
+            fallback.append(_item(s))
     if fallback:
         existing = next((g for g in menu if g.get("id") == FALLBACK_GROUP[0]), None)
         if existing is not None:
