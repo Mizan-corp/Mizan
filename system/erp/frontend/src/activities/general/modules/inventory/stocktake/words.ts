@@ -125,6 +125,7 @@ addErpStrings({
   "اجرد {what}": "Count {what}", "كمّل {what}": "Finish {what}", "مش دلوقتي": "Not now", "الجرد ده اتلغى. الرصيد ما اتغيّرش.": "This count was cancelled. Stock didn’t change.",
 
   // Prices and costs that waited
+  "ارجع للجرد": "Back to stocktakes",
   "باقي {items}": "{items} left", "كله كمل": "All done", "كله كامل": "All complete", "كل اللي اتعدّ ليه سعر وتكلفة.": "Everything counted has a price and a cost.",
   "كل صنف ليه سعر. الناقص تكلفة بس.": "Every product has a price. Only costs are missing.", "بيتحفظ وانت بتكتب.": "Saved as you type.",
   "سعر البيع": "Selling price", "العدد {n}": "Quantity {n}", "اكتب رقم، زي 120 أو 99.5.": "Type a number, like 120 or 99.5.",

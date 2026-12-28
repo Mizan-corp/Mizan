@@ -32,6 +32,10 @@ def _signed(text: str, value: Decimal, sign: bool) -> str:
 def record(shop: str, s: dict, review: dict, lang: str) -> str:
     """`s`: the stocktake with its branch, category and people by name."""
     w = WORDS[lang]
+    people = ("، " if lang == "ar" else ", ").join(f"<bdi>{h(name)}</bdi>" for name in s["counted_by"])
+    closed = fmt_dt(s["closed_at"])  # with the Arabic ص and م
+    if lang != "ar":
+        closed = closed.replace("ص", "AM").replace("م", "PM")
 
     def number(value: Decimal | None, sign: bool = False) -> str:
         return "" if value is None else _signed(ar_qty(value), value, sign)
@@ -65,7 +69,7 @@ def record(shop: str, s: dict, review: dict, lang: str) -> str:
     same = f'<p>{w["same"]}: {review["totals"]["same"]}</p>' if review["totals"]["same"] else ""
     return f"""<!doctype html><html lang="{lang}" dir="{'rtl' if lang == 'ar' else 'ltr'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{w['title']} {s['number']}</title><style>{CSS}</style>{sheet_page('A4', 12)}</head><body><main>
-<header><div><h1>{w['title']}</h1><p>{h(shop)} · {h(s['warehouse_name'])}</p></div><p>{w['no']} {s['number']}<br>{fmt_dt(s['closed_at'])}</p></header>
-<p>{w['what']}: {what}</p><p>{w['by']}: {h(('، ' if lang == 'ar' else ', ').join(s['counted_by']))}</p>
+<header><div><h1>{w['title']}</h1><p>{h(shop)} · {h(s['warehouse_name'])}</p></div><p>{w['no']} {s['number']}<br>{closed}</p></header>
+<p>{w['what']}: {what}</p><p>{w['by']}: {people}</p>
 <p>{w['ok']}: {h(s['closed_by_name'])}</p>{tables}{same}
 <div class="sign"><span>{w['sign_by']}</span><span>{w['sign_owner']}</span></div></main></body></html>"""

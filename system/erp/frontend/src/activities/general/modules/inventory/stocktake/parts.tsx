@@ -86,11 +86,12 @@ export function Waiting({ boxes }: { boxes: string[] }) {
   return <div className="grid gap-4" aria-busy="true">{boxes.map((b, i) => <Skeleton key={i} className={cn("w-full rounded-xl", b)} />)}</div>;
 }
 
-export function Failed({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
+export function Failed({ title, message, onRetry, back }: { title: string; message: string; onRetry: () => void; back?: string }) {
   const { t } = useWords();
   return (
     <Notice icon={<CircleAlert className="size-8" aria-hidden />} title={title} text={message}>
       <Button className={TAP} onClick={onRetry}>{t("جرّب تاني")}</Button>
+      {back && <GoTo to={back}>{t("ارجع للجرد")}</GoTo>}
     </Notice>
   );
 }

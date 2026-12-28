@@ -24,7 +24,7 @@ export default function StartPage() {
   const [choice, setChoice] = useState<{ scope: "part" | "uncounted" | "all"; part?: string } | null>(null);
   const [show, setShow] = useState(false);
   const o = overview.data;
-  if (overview.isError && !o) return <Failed title={t("الجرد ما فتحش")} message={(overview.error as Error).message} onRetry={() => overview.refetch()} />;
+  if (overview.isError && !o) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(overview.error as Error).message} onRetry={() => overview.refetch()} />;
   if (!o) return <Waiting boxes={["h-12", "h-24", "h-72"]} />;
   if (o.open && !busy) return <Navigate to={tenantTo(countUrl(o.open.id))} replace />;
 

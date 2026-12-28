@@ -110,7 +110,7 @@ export default function CountPage() {
     }
   };
 
-  if (c.query.isError && !c.query.data) return <Failed title={t("الجرد ما فتحش")} message={(c.query.error as Error).message} onRetry={() => { void c.query.refetch(); void stocktake.refetch(); }} />;
+  if (c.query.isError && !c.query.data) return <Failed back="/inventory/stocktakes" title={t("الجرد ما فتحش")} message={(c.query.error as Error).message} onRetry={() => { void c.query.refetch(); void stocktake.refetch(); }} />;
   if (!c.query.data || !s) return <Waiting boxes={["h-12", "h-56", "h-64"]} />;
   if (s.status !== "open" && !c.waiting) return (
     <div className="grid gap-4">

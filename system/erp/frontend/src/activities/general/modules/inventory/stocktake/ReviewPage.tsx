@@ -36,7 +36,7 @@ export default function ReviewPage() {
   const [just, setJust] = useState(false);
   const s = stocktake.data, r = review.data;
 
-  if (review.isError && !r) return <Failed title={t("الجرد ما فتحش")} message={(review.error as Error).message} onRetry={() => { void review.refetch(); void stocktake.refetch(); }} />;
+  if (review.isError && !r) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(review.error as Error).message} onRetry={() => { void review.refetch(); void stocktake.refetch(); }} />;
   if (!r || !s) return <Waiting boxes={["h-12", "h-40", "h-96"]} />;
   if (r.status === "approved") return <Record s={s} r={r} just={just} />;
   if (r.status === "cancelled") return <div className="grid gap-4"><Head back={HOME} title={tf("جرد رقم {n}", { n: s.number })} sub={title(s)} /><Panel><p className={cn(PAD, "text-[15px]")}>{t("الجرد ده اتلغى. الرصيد ما اتغيّرش.")}</p></Panel></div>;

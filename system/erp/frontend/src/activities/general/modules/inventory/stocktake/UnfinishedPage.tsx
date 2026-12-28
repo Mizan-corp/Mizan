@@ -28,7 +28,7 @@ export default function UnfinishedPage() {
   if (list.data && !first) setFirst([...list.data].sort((a, b) => Number(Number(a.retail_price) > 0) - Number(Number(b.retail_price) > 0)));
   const from = query.get("from");
   const back = from ? `${HOME}/${from}` : HOME;
-  if (list.isError && !first) return <Failed title={t("الجرد ما فتحش")} message={(list.error as Error).message} onRetry={() => list.refetch()} />;
+  if (list.isError && !first) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(list.error as Error).message} onRetry={() => list.refetch()} />;
   if (!first) return <Waiting boxes={["h-12", "h-96"]} />;
   const has = (p: Unfinished, field: Field) => Number(saved[p.product_id]?.[field] ?? (field === "retail_price" ? p.retail_price : p.cost)) > 0;
   const left = first.filter((p) => !has(p, "retail_price") || !has(p, "cost_price")).length, noPrice = first.filter((p) => !has(p, "retail_price")).length;
