@@ -46,10 +46,11 @@ Download → "ملف الترخيص"), or copied. Otherwise paste the key.
 **Command line** (servers, scripts):
 
 ```bash
-MizanSetup install --licence "MZN1.…" --admin-password '…' [--admin-username nour] [--demo]
-#   or: --licence-file "Mizan - Al Amal.mzn"; the password can come from MIZAN_ADMIN_PASSWORD
+MizanSetup install --licence "MZN1.…" [--admin-username nour] [--demo]     # asks for the admin's password
+#   or: --licence-file "Mizan - Al Amal.mzn"; a script sets MIZAN_ADMIN_PASSWORD. --admin-password works too, but
+#   other users of the computer can read it while the install runs.
 # Linux without the graphical setup:
-sh mizan-setup-1.0.0-linux-x86_64.run install --licence "MZN1.…" --admin-password '…'
+sh mizan-setup-1.0.0-linux-x86_64.run install --licence "MZN1.…"
 ```
 
 Running the install again repairs or updates in place (same database, workspace and settings).

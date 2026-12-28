@@ -1,6 +1,6 @@
 """mizan-server — install and manage Mizan on this computer.
 
-    mizan-server install --licence KEY --admin-password PASS [--demo] [--json]
+    mizan-server install --licence KEY [--demo] [--json]
     mizan-server status [--json]
     mizan-server start | stop | restart
     mizan-server licence show | set KEY | check-in
@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import sys
@@ -74,6 +75,8 @@ def cmd_install(a) -> int:
     emit = _emitter(a.json)
     key = a.licence or (Path(a.licence_file).read_text(encoding="utf-8").strip() if a.licence_file else "")
     password = a.admin_password or os.environ.get("MIZAN_ADMIN_PASSWORD", "")
+    if not password and not a.json and sys.stdin.isatty():
+        password = getpass.getpass("Password for the admin (at least 8 characters): ")
     try:
         engine.install(
             licence_key=key, admin_password=password, emit=emit, admin_username=a.admin_username, admin_name=a.admin_name,
@@ -90,20 +93,17 @@ def cmd_install(a) -> int:
 
 
 def cmd_setup_workspace(a) -> int:
-    """Internal: the workspace step, run with the app's environment."""
+    """Internal: the workspace step, run with the app's environment. What it needs comes as JSON on standard
+    input: everyone on a Linux computer can read a running program's arguments, a password there included."""
     from mizan_server.runner import app_import_path
 
     app_import_path()
     from app.onprem.setup import main as setup_main
 
-    args = ["--licence", a.licence, "--admin-password", a.admin_password]
-    if a.admin_username:
-        args += ["--admin-username", a.admin_username]
-    if a.admin_name:
-        args += ["--admin-name", a.admin_name]
-    if a.demo:
-        args.append("--demo")
-    return setup_main(args)
+    given = json.loads(sys.stdin.buffer.read())
+    # "--name=value": a value of its own that starts with "-" would be read as another option.
+    args = [f"--{name}={given[name]}" for name in ("licence", "admin-password", "admin-username", "admin-name") if given.get(name)]
+    return setup_main([*args, *(["--demo"] if given.get("demo") else [])])
 
 
 def cmd_run(a) -> int:
@@ -384,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("install", help="install (or repair) Mizan with a licence key")
     i.add_argument("--licence", help="the licence key from the owner panel")
     i.add_argument("--licence-file", help="a .mzn licence file")
-    i.add_argument("--admin-password", help="or set MIZAN_ADMIN_PASSWORD")
+    i.add_argument("--admin-password", help="asked for when left out; or set MIZAN_ADMIN_PASSWORD")
     i.add_argument("--admin-username")
     i.add_argument("--admin-name")
     i.add_argument("--port", type=int)
@@ -397,11 +397,6 @@ def main(argv: list[str] | None = None) -> int:
     i.set_defaults(func=cmd_install)
 
     w = sub.add_parser("setup-workspace", help=argparse.SUPPRESS)
-    for flag in ("--licence", "--admin-password"):
-        w.add_argument(flag, required=True)
-    w.add_argument("--admin-username")
-    w.add_argument("--admin-name")
-    w.add_argument("--demo", action="store_true")
     w.set_defaults(func=cmd_setup_workspace)
 
     v = sub.add_parser("verify-licence", help=argparse.SUPPRESS)

@@ -19,6 +19,7 @@ install's state (`last_update`), shown by `mizan-server status` and the app.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -231,17 +232,19 @@ def _migrate(cfg: Config) -> None:
     if not key:
         raise UpdateError("This install has no licence key.")
     exe = cfg.install / "server" / f"mizan-server{EXE}"
-    args = [str(exe), "--data-dir", str(cfg.data), "setup-workspace", "--licence", key,
-            # Only used when the workspace has no admin, which an installed one always has.
-            "--admin-password", secrets.token_urlsafe(18)]
+    args = [str(exe), "--data-dir", str(cfg.data), "setup-workspace"]
+    # The password is only used when the workspace has no admin, which an installed one always has.
+    given = {"licence": key, "admin-password": secrets.token_urlsafe(18)}
     env = {**os.environ, **cfg.app_environment(), "MIZAN_CONFIG": str(cfg.data / "config.json")}
     logs = cfg.data / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     out, err = logs / "migrate.out", logs / "migrate.err"
     with open(out, "wb") as o, open(err, "wb") as e:
-        proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=o, stderr=e, env=env, start_new_session=not IS_WINDOWS,
+        proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=o, stderr=e, env=env, start_new_session=not IS_WINDOWS,
                                 creationflags=0x08000000 if IS_WINDOWS else 0)
         try:
+            with contextlib.suppress(OSError), proc.stdin:  # ended already: its exit code says why
+                proc.stdin.write(json.dumps(given).encode())
             _watch(cfg, proc, out)
         except BaseException:
             _end(proc)

@@ -50,9 +50,11 @@ def peek_licence(key: str) -> dict:
         raise InstallError("check", "This isn't a Mizan licence key.") from None
 
 
-def _internal(args: list[str], env: dict[str, str], step: str) -> dict:
-    """Run one of this program's internal commands; it prints one JSON line."""
-    r = subprocess.run([*self_command(), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, **env},
+def _internal(command: str, given: dict, env: dict[str, str], step: str) -> dict:
+    """Run one of this program's internal commands: `given` goes to its standard input, never on the command
+    line; it prints one JSON line."""
+    r = subprocess.run([*self_command(), command], input=json.dumps(given), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env={**os.environ, **env},
                        creationflags=0x08000000 if IS_WINDOWS else 0)
     lines = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
     result = json.loads(lines[-1]) if lines else {}
@@ -168,14 +170,9 @@ def install(
 
     # ── workspace: schema, migrations, the licensed workspace and its admin ──
     emit("workspace", "running", workspace=workspace.get("name"))
-    args = ["setup-workspace", "--licence", licence_key, "--admin-password", admin_password]
-    if admin_username:
-        args += ["--admin-username", admin_username]
-    if admin_name:
-        args += ["--admin-name", admin_name]
-    if demo:
-        args.append("--demo")
-    result = _internal(args, {**cfg.app_environment(), "MIZAN_CONFIG": str(cfg.data / "config.json")}, "workspace")
+    result = _internal("setup-workspace", {
+        "licence": licence_key, "admin-password": admin_password, "admin-username": admin_username, "admin-name": admin_name,
+        "demo": demo}, {**cfg.app_environment(), "MIZAN_CONFIG": str(cfg.data / "config.json")}, "workspace")
     if run_as:
         subprocess.run(["chown", "-R", f"{run_as}:{run_as}", str(cfg.data)], check=True)
     emit("workspace", "done", admin=result.get("admin"), admin_created=result.get("admin_created"))

@@ -41,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
 WINDOWS = os.name == "nt"
 EXE = ".exe" if WINDOWS else ""
-PASSWORD = "Smoke1234!"
+PASSWORD = "-Smoke1234!"  # starts with "-": it must never be taken for an option
 UNVERIFIED = ssl._create_unverified_context()
 
 

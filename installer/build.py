@@ -134,7 +134,7 @@ def write_version() -> None:
 
 RUN_HEADER = r"""#!/bin/sh
 # Mizan (ميزان) {version} — Linux installer. Command line:
-#   sh {name} install --licence <key> --admin-password <password> [--demo]
+#   sh {name} install --licence <key> [--demo]     (asks for the admin's password)
 #   sh {name} --extract-only /opt/mizan
 # Unpacks itself (to /opt/mizan as root, ~/.local/opt/mizan otherwise), then runs
 # `mizan-server` with the arguments given (default: install).
