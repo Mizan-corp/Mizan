@@ -12,18 +12,19 @@ SIZES = """() => [...document.querySelectorAll('[role=dialog] button, main butto
 
 @pytest.mark.parametrize("touch", [True, False], ids=["finger", "mouse"])
 def test_shared_buttons_fit_a_finger(browser: Browser, workspace, touch):
-    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=touch, has_touch=touch, reduced_motion="reduce")
+    # The mouse is on a wide screen: on a phone's width the pages show only the phone's own buttons.
+    context = browser.new_context(viewport={"width": 390 if touch else 1280, "height": 844}, is_mobile=touch, has_touch=touch, reduced_motion="reduce")
     try:
         page = context.new_page()
         assert erp_sign_in(page, workspace).ok
         for path, opens in (("/sales", None), ("/products", "صنف جديد")):
             page.goto(workspace_url(workspace["slug"], path))
             if opens:
-                page.locator("main button", has_text=opens).first.click()
+                page.locator("main button:visible", has_text=opens).first.click()
                 page.locator("[role=dialog]").wait_for()
                 page.wait_for_timeout(600)  # the dialog grows into place
             else:
-                page.locator("main [data-slot=button]").first.wait_for()
+                page.locator("main [data-slot=button]:visible").first.wait_for()  # the first one may be for wider screens
             sizes = page.evaluate(SIZES)
             assert sizes, path
             small = [s for s in sizes if min(s[1:]) < 44]
