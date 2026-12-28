@@ -160,6 +160,27 @@ export function paymentGate(hasShift: boolean | undefined, requireActiveShift: b
   return { canPay: true, cashAllowed: false, message: CASH_NEEDS_SHIFT };
 }
 
+/** What is typed in an amount box, as a number can be read from it at every key: Arabic digits become Latin,
+ * and what isn't part of an amount is left out. */
+export function typedAmount(raw: string): string {
+  const s = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
+    .replace(/٫/g, ".").replace(/[^\d.]/g, "");
+  const [whole, ...rest] = s.split(".");
+  return rest.length ? `${whole || "0"}.${rest.join("").slice(0, 2)}` : whole;
+}
+
+/** What the amount box holds when paying starts, or switches between cash and credit: the whole total in
+ * cash; nothing on credit, where what is typed is a down payment. */
+export const openingAmount = (credit: boolean, total: Decimal, cashAllowed: boolean): string =>
+  credit || !cashAllowed ? "" : total.toFixed(2);
+
+/** A sale on credit: what is paid now, and what the customer owes for it. A down payment that covers it all
+ * isn't credit (the server refuses it too). */
+export function creditParts(typed: string, total: Decimal): { down: Decimal; owed: Decimal; paidInFull: boolean } {
+  const down = D(typed || "0");
+  return { down, owed: Decimal.max(0, total.minus(down)), paidInFull: down.gt(0) && down.gte(total) };
+}
+
 // ── The drawer ────────────────────────────────────────────────────────────────────────────────
 
 export const TX_LABEL: Record<string, string> = {

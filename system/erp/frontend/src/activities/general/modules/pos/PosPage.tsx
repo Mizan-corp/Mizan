@@ -11,7 +11,7 @@
  *   enable_quick_numpad (لوحة الأرقام في نافذة الدفع).
  */
 import Decimal from "decimal.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
@@ -64,7 +64,8 @@ import { useDiscountLimit, usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
+  canOverridePrice, creditParts, type Discount, discountOf, lineAmount, linePrice, listedPrice, openingAmount, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
+  typedAmount,
 } from "./lib";
 
 interface Warehouse { id: string; name: string }
@@ -368,6 +369,7 @@ export default function PosPage() {
   const splitTotal = split.reduce((s, p) => s.plus(D(p.amount || "0")), D(0));
   const paidSoFar = D(cashInput || "0").plus(splitTotal);
   const remaining = total.minus(paidSoFar);
+  const onCredit = creditParts(cashInput, total);
 
   function persistHeld(bills: HeldBill[]) {
     setHeld(bills);
@@ -380,6 +382,7 @@ export default function PosPage() {
     persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, at: new Date().toISOString() }]);
     setCart([]);
     setSaleDiscount(null);
+    setCustomerId(""); // the next cart is someone else's
     toast("info", "تم تعليق الفاتورة بنجاح");
   }
 
@@ -394,6 +397,13 @@ export default function PosPage() {
     return false;
   }
 
+  /** Cash or credit: neither keeps what was typed or split for the other. */
+  function payBy(credit: boolean) {
+    setIsCredit(credit);
+    setCashInput(openingAmount(credit, total, gate.cashAllowed));
+    setSplit([]);
+  }
+
   function openPaymentModal(asCredit = false) {
     if (!cart.length || !gate.canPay) {
       sound.error();
@@ -402,9 +412,7 @@ export default function PosPage() {
     }
     if (!withinDiscount()) return;
     sound.click();
-    setIsCredit(asCredit);
-    setCashInput(asCredit || !gate.cashAllowed ? "" : total.toFixed(2));
-    setSplit([]);
+    payBy(asCredit);
     setPayOpen(true);
   }
 
@@ -418,8 +426,9 @@ export default function PosPage() {
     document.getElementById(discountControlId(what))?.click();
   }
 
-  // Keyboard navigation & hardware hotkeys
-  useEffect(() => {
+  // Keyboard navigation & hardware hotkeys. In place as soon as the cart is on screen: an effect that runs
+  // after it would let F2 right behind a scan act on the cart from before.
+  useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       // While a sale is being recorded, or one is waiting to be read about, nothing changes under it.
       if (checkout.isPending || unfinished) {
@@ -495,6 +504,7 @@ export default function PosPage() {
         }
       } else if (e.key === "F8") {
         e.preventDefault();
+        if (dialogOpen) return; // the total would change under the payment
         sound.click();
         setMode((m) => (m === "retail" ? "wholesale" : "retail"));
       } else if (e.key === "F9") {
@@ -550,8 +560,8 @@ export default function PosPage() {
     const short = refusal(catalogue, cart, saved.mine);
     if (short) throw new ApiError(400, tf("المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)", short));
     const owed = saved.waiting.filter((x) => x.payload.is_credit && x.payload.customer_id === customerId)
-      .reduce((sum, x) => sum.plus(D(x.summary?.total)), D(customer?.balance));
-    if (isCredit && customer?.credit_limit && owed.plus(total).gt(customer.credit_limit)) {
+      .reduce((sum, x) => sum.plus(D(x.summary?.total)).minus(D(x.summary?.cash)), D(customer?.balance));
+    if (isCredit && customer?.credit_limit && owed.plus(onCredit.owed).gt(customer.credit_limit)) {
       throw new ApiError(400, tf("تجاوز حد الائتمان للعميل حسب آخر مزامنة (الحد: {limit})", { limit: money(customer.credit_limit) }));
     }
   }
@@ -559,7 +569,7 @@ export default function PosPage() {
   /** The sale as the device keeps it: with the last sync's prices, and the cart. */
   function toKeep(payload: ReturnType<typeof body>, catalogue: Awaited<ReturnType<typeof keptCatalogue>>): NewSale {
     const user = useAuth.getState().user;
-    const cash = isCredit || walletId ? D(0) : Decimal.max(0, Decimal.min(total, total.minus(splitTotal)));
+    const cash = isCredit ? onCredit.down : walletId ? D(0) : Decimal.max(0, Decimal.min(total, total.minus(splitTotal)));
     return {
       payload: {
         ...payload,
@@ -647,7 +657,7 @@ export default function PosPage() {
 
   // Cash in the payment without the shift it needs (require_active_shift off, no shift open).
   const cashWithoutShift = !gate.cashAllowed && (D(cashInput || "0").gt(0) || split.some((p) => p.method === "cash" && D(p.amount || "0").gt(0)));
-  const payBlocked = checkout.isPending || (isCredit && !customerId) || rxMissing || cashWithoutShift;
+  const payBlocked = checkout.isPending || (isCredit && (!customerId || onCredit.paidInFull)) || rxMissing || cashWithoutShift;
 
   /** Completes the sale; with auto_print_receipt on, the receipt opens in a tab made now (inside
    * the click or the key press, so the browser allows it) and filled once the sale is recorded. */
@@ -716,7 +726,7 @@ export default function PosPage() {
 
   const creditWarning =
     isCredit && customer && customer.credit_limit
-      ? D(customer.balance).plus(total).gt(D(customer.credit_limit))
+      ? D(customer.balance).plus(onCredit.owed).gt(D(customer.credit_limit))
       : false;
 
   // Numpad input helper for cash tender
@@ -1314,7 +1324,7 @@ export default function PosPage() {
                   type="button"
                   role="radio"
                   aria-checked={isCredit === credit}
-                  onClick={() => { sound.click(); setIsCredit(credit); }}
+                  onClick={() => { sound.click(); if (credit !== isCredit) payBy(credit); }}
                   className={`tactile-btn flex items-center justify-center gap-2 rounded-xl border p-3 font-bold transition text-xs ${
                     isCredit === credit
                       ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/20"
@@ -1355,8 +1365,29 @@ export default function PosPage() {
                   )}
                   <div className="flex justify-between border-t border-border/40 pt-1 font-bold">
                     <span>الرصيد الجديد المتوقع:</span>
-                    <span className="num font-mono text-primary">{money(D(customer.balance).plus(total))} ج.م</span>
+                    <span className="num font-mono text-primary">{money(D(customer.balance).plus(onCredit.owed))} ج.م</span>
                   </div>
+                </div>
+              )}
+
+              {gate.cashAllowed && (
+                <div>
+                  <label htmlFor="pos-down-payment" className="mb-1 block text-xs font-bold">{t("المقدّم (نقدًا، إن وُجد)")}</label>
+                  <InputGroup className="h-10 pointer-coarse:h-12">
+                    <InputGroupInput
+                      id="pos-down-payment"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={cashInput}
+                      onChange={(e) => setCashInput(typedAmount(e.target.value))}
+                      aria-invalid={onCredit.paidInFull}
+                      className="num font-mono font-bold"
+                    />
+                    <InputGroupAddon>
+                      <span className="text-xs text-muted-foreground">ج.م</span>
+                    </InputGroupAddon>
+                  </InputGroup>
+                  {onCredit.paidInFull && <p role="alert" className="mt-1 text-xs font-medium text-destructive-ink">{t("المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة».")}</p>}
                 </div>
               )}
 
@@ -1405,7 +1436,7 @@ export default function PosPage() {
                     type="text"
                     inputMode="decimal"
                     value={cashInput}
-                    onChange={(e) => setCashInput(e.target.value)}
+                    onChange={(e) => setCashInput(typedAmount(e.target.value))}
                     placeholder="0.00"
                     className="num font-mono text-lg font-bold"
                   />
@@ -1535,7 +1566,7 @@ export default function PosPage() {
                       inputMode="decimal"
                       placeholder="المبلغ"
                       value={p.amount}
-                      onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
+                      onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: typedAmount(e.target.value) } : x)))}
                     />
 
                     <button
@@ -1588,6 +1619,7 @@ export default function PosPage() {
           sound.click();
           setCart([]);
           setSaleDiscount(null);
+          setCustomerId("");
           setConfirmClear(false);
           toast("info", "تم تفريغ الفاتورة");
         }}

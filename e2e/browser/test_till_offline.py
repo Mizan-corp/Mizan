@@ -32,7 +32,7 @@ def shop(workspace) -> dict:
     def sold() -> int:
         return len(api.get("/sales", params={"product_search": "صنف الكاشير"}).json())
 
-    return {**workspace, "barcode": barcode, "sold": sold}
+    return {**workspace, "barcode": barcode, "sold": sold, "api": api}
 
 
 def _sell(page: Page, barcode: str) -> None:
