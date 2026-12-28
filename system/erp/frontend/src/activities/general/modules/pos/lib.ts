@@ -129,6 +129,17 @@ export function listedPrice(p: PricedProduct, mode: "retail" | "wholesale"): Dec
   return mode === "wholesale" && D(p.wholesale_price || "0").gt(0) ? D(p.wholesale_price) : D(p.retail_price || "0");
 }
 
+/** Whether anyone has priced it: 0 is how a price that was never set is stored, and the server doesn't sell it. */
+export const hasPrice = (p: PricedProduct, mode: "retail" | "wholesale"): boolean => cents(listedPrice(p, mode)).gt(0);
+
+/** The lines the server would refuse because they charge nothing: `unpriced`, whose product has no price, and
+ * `free`, put at 0 by hand. */
+export function chargingNothing<P extends PricedProduct & { name: string }>(cart: Line<P>[], mode: "retail" | "wholesale", override: boolean) {
+  const nothing = cart.filter((l) => cents(linePrice(l, mode, override)).lte(0));
+  const names = (priced: boolean) => nothing.filter((l) => hasPrice(l.product, mode) === priced).map((l) => l.product.name);
+  return { unpriced: names(false), free: names(true) };
+}
+
 /** The price a line is sold at: the one typed (when allowed) or the product's. */
 export function linePrice(l: Line, mode: "retail" | "wholesale", override: boolean): Decimal {
   if (override && l.price !== undefined && l.price !== "" && Number.isFinite(Number(l.price)) && Number(l.price) >= 0) {
