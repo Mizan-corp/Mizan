@@ -3,6 +3,7 @@
 // those allowed), whether a sale can be paid without a shift, and the drawer's rows.
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
+import { countForm } from "@app/lib/countForm";
 import { parseNumber } from "../inventory/lib";
 
 export type Can = (perm: string) => boolean;
@@ -260,3 +261,7 @@ export function nextDayIssue(counted: string, keep: string): string | null {
   if (Number.isFinite(Number(counted)) && k > Number(counted)) return "المبلغ المتروك أكبر من الرصيد المعدود";
   return null;
 }
+
+const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"];
+/** How many products a cart has: «صنف واحد», «3 أصناف», «11 صنف». */
+export const itemCount = (n: number, tf: (ar: string, vars: { n: number }) => string) => tf(ITEMS[countForm(n)], { n });
