@@ -6,7 +6,7 @@ time, and every route checks a permission (`require_perm`), never a role name. N
 a permission their acting role doesn't hold. Positions (job titles) describe people and grant
 nothing. Details: [`USER_ROLES_AND_PERMISSIONS.md`](USER_ROLES_AND_PERMISSIONS.md). The route
 sweep (§7) fails on a route that checks no permission and is on no reviewed list; the only
-exception is a fixed, shrinking list of today's activity prototypes.
+exception is a fixed, shrinking list: today the restaurant and its kitchen display.
 
 ## 1a. The admin panel (E1-12)
 - **Its session is a cookie the page cannot read.** The admin panel signs in on its own API and
@@ -294,8 +294,8 @@ way, in about a minute (helpers in `tests/route_sweep.py`):
    (its own modules, the ones signup turns on, its optional ones). Offered is
    `app.catalog.sectors.OFFERED`: every activity whose `activity.json` doesn't say `"offered": false`
    (PLAN E1-08). Website sign-up, the owner portal's new workspace and its activity change refuse the
-   others (422); the admin panel can still create any. The 28 activities that run a prototype say
-   `"offered": false`, so signup no longer reaches a prototype module (SYSTEM-REVIEW R7's signup gap).
+   others (422); the admin panel can still create any. An activity that isn't finished says
+   `"offered": false`, so signup never reaches a prototype module (SYSTEM-REVIEW R7's signup gap).
 4. **Anonymous.** Every signed-in route answers 401 without a session.
 5. **Calling every route without permissions.** A user whose role holds no permission calls every
    signed-in route, with random ids and minimal bodies built from the OpenAPI schema. A route with a
@@ -324,10 +324,9 @@ and every route checks one. Never add it to `PROTOTYPES`, never raise a count th
 signup an activity that runs a module on that list: give the prototype's routes permissions first,
 then lower or remove its entry.
 
-**Activities' modules** (gym, hotel, logistics…, outside the production plan for now) answer only
-workspaces that use the activity: `require_activity` is added when the module's router is mounted
+**Activities' modules** (restaurant, pharmacy, clinic) answer only workspaces that use the activity: `require_activity` is added when the module's router is mounted
 (`system_api/router.py`) unless all its signed-in routes already check their module. Inside such a
-workspace the ones on `PROTOTYPES` (33 modules, 372 routes on 25 Dec 2026) check no permission yet
-(their manifests declare none): a known limit (SYSTEM-REVIEW R7), which may only shrink.
+workspace the ones on `PROTOTYPES` (`restaurant` and `kitchen_display`, 10 routes) check no permission
+yet: a known limit (SYSTEM-REVIEW R7), which may only shrink. The other 31 were removed (ADR-023).
 
 **Not swept:** workspace upload files are served by the `/uploads/{path}` readback route, which is swept: it checks the ERP session and the owning module's permission inside, and answers anonymous requests only for the current sign-in branding. Also not called with real records: the community modules' screens (on `CHECKED_INSIDE`: their permission is checked per screen inside the route and needs an installed package). Not swept at all: the owner, admin and website APIs.

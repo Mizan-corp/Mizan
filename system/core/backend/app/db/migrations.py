@@ -6502,3 +6502,95 @@ MIGRATIONS.append(("v183_recorded_payments", """
         ADD COLUMN IF NOT EXISTS voided_at timestamptz,
         ADD COLUMN IF NOT EXISTS void_reason text;
 """))
+
+# The activity prototypes are gone (ADR-023): 31 modules nobody will build, and the 27 activities that
+# ran them. Their workspaces stay, on what is left of them: the `general` ERP, or `electronics` for the
+# field maintenance one, whose work is the `repairs` module's. This drops no table and deletes no
+# record (the tables go in a later migration), and it keeps what it changed: every workspace gets an
+# audit_log line with its activity and modules before and after, and a changed activity is in
+# activity_changes, where its owner sees it. The ids are written here, not read from
+# catalog/legacy_ids.json, so this migration always does the same.
+# The permissions go from every role too: a role still holding one can't be edited or assigned
+# (permissions/routes_access.py refuses an id no module declares).
+MIGRATIONS.append(("v175_remove_activity_prototypes", """
+    CREATE TEMP TABLE v175 ON COMMIT DROP AS
+    WITH gone AS (SELECT ARRAY[
+            'agency', 'agr', 'agriculture', 'banking', 'banquet_events', 'billing_folio', 'bnk',
+            'construction', 'cst', 'ecommerce', 'energy', 'eng', 'ent', 'events', 'field_service', 'fod',
+            'food_manufacturing', 'gov', 'government', 'gym', 'gym-pos', 'gym_fitness', 'hospitality',
+            'hot_banquet_events', 'hot_billing_folio', 'hot_housekeeping', 'hot_night_audit', 'hot_pms',
+            'hotel_pms', 'housekeeping', 'ins', 'insurance', 'law', 'logistics', 'manufacturing', 'mfg',
+            'night_audit', 'oil', 'oil_gas', 'pharma_manufacturing', 'phm', 'printing', 'prn',
+            'real_estate', 'rec', 'salon', 'school', 'services', 'travel', 'wholesale', 'wms'
+        ]::text[] AS modules, ARRAY[
+            'agency', 'agriculture', 'banking', 'construction', 'consulting', 'discrete_mfg', 'ecommerce',
+            'energy', 'entertainment', 'field_service', 'food', 'food_mfg', 'government', 'gym', 'hotel',
+            'insurance', 'law_firm', 'legal', 'logistics', 'maintenance', 'manufacturing', 'oil_gas',
+            'petroleum', 'pharma_mfg', 'pharmaceuticals', 'printing', 'property', 'real_estate', 'salon',
+            'school', 'services', 'travel', 'warehousing', 'wholesale', 'wms_3pl'
+        ]::text[] AS activities)
+    SELECT t.id, t.sector AS sector_before, t.active_modules AS modules_before,
+           t.sector = ANY(g.activities) AS moves,
+           CASE WHEN t.sector IN ('maintenance', 'field_service') THEN 'electronics'
+                WHEN t.sector = ANY(g.activities) THEN 'general'
+                ELSE t.sector END AS sector_after,
+           (SELECT COALESCE(jsonb_agg(m ORDER BY ord), '[]'::jsonb) FROM (
+                SELECT m, min(ord) AS ord FROM (
+                    SELECT m, ord FROM jsonb_array_elements_text(t.active_modules) WITH ORDINALITY AS e(m, ord)
+                    WHERE m <> ALL(g.modules)
+                    UNION ALL
+                    SELECT m, 1000 + ord FROM unnest(ARRAY['helpdesk', 'website', 'repairs']) WITH ORDINALITY AS a(m, ord)
+                    WHERE t.sector IN ('maintenance', 'field_service')
+                ) AS kept GROUP BY m) AS ordered) AS modules_after
+    FROM tenants t, gone g
+    WHERE t.sector = ANY(g.activities) OR t.active_modules ?| g.modules;
+
+    INSERT INTO audit_log (id, tenant_id, entity_type, action_type, user_name, details, reason)
+    SELECT gen_random_uuid(), id, 'module', 'prototypes_removed', 'Mizan',
+           jsonb_build_object('activity_before', sector_before, 'activity_after', sector_after,
+                              'modules_before', modules_before, 'modules_after', modules_after)::text,
+           'v175: activity prototypes removed (ADR-023)'
+    FROM v175;
+
+    INSERT INTO activity_changes (tenant_id, from_activity, to_activity, data_mode, status, decision_note, result, decided_at)
+    SELECT id, sector_before, sector_after, 'keep', 'applied', 'v175: activity prototypes removed (ADR-023)',
+           jsonb_build_object('from', sector_before, 'to', sector_after, 'data_mode', 'keep',
+               'removed', (SELECT COALESCE(jsonb_agg(m), '[]'::jsonb) FROM jsonb_array_elements_text(modules_before) m
+                           WHERE NOT modules_after ? m),
+               'added', (SELECT COALESCE(jsonb_agg(m), '[]'::jsonb) FROM jsonb_array_elements_text(modules_after) m
+                         WHERE NOT modules_before ? m)),
+           now()
+    FROM v175 WHERE moves;
+
+    UPDATE tenants t SET sector = v.sector_after, active_modules = v.modules_after,
+                         business_type = CASE WHEN v.moves THEN v.sector_after ELSE t.business_type END
+    FROM v175 v WHERE t.id = v.id;
+
+    DELETE FROM store_settings WHERE key = 'active_business_preset' AND value = ANY(ARRAY[
+        'agr', 'bnk', 'creative_agency', 'cst', 'ecommerce', 'eng', 'ent', 'field_service', 'fod', 'gov',
+        'gym_sports', 'hospitality_hotel', 'ins', 'law_firm', 'logistics', 'mfg', 'oil', 'phm', 'prn',
+        'rec', 'salon_spa', 'school', 'services', 'travel_agency', 'wholesale', 'wms_3pl'
+    ]);
+
+    UPDATE sys_roles r SET grants = (
+        SELECT COALESCE(jsonb_agg(g ORDER BY ord), '[]'::jsonb)
+        FROM jsonb_array_elements_text(r.grants) WITH ORDINALITY AS e(g, ord) WHERE g <> ALL(p.ids))
+    FROM (SELECT ARRAY[
+        'fod.batches.create', 'fod.batches.execute', 'fod.haccp.log', 'fod.recall.simulate',
+        'fod.recipes.manage', 'fod.view', 'mfg.bom.manage', 'mfg.oee.manage', 'mfg.orders.create',
+        'mfg.orders.execute', 'mfg.qc.inspect', 'mfg.view', 'phm.calibration.manage', 'phm.capa.manage',
+        'phm.deviations.manage', 'phm.ebr.sign', 'phm.qp.release', 'phm.view', 'prn.finishing.track',
+        'prn.imposition.manage', 'prn.jobs.create', 'prn.jobs.execute', 'prn.mhr.cost', 'prn.view',
+        'helpdesk:work:view', 'helpdesk:work:complete', 'helpdesk:work:create', 'helpdesk:work:record',
+        'helpdesk:cost:manage', 'helpdesk:selling:manage'
+    ]::text[] AS ids) AS p
+    WHERE r.grants ?| p.ids;
+
+    -- The activities' standard job titles, unless someone holds one: it stays theirs.
+    DELETE FROM org_positions p WHERE p.tenant_id IS NULL AND p.activity = ANY(ARRAY[
+        'agency', 'agriculture', 'banking', 'construction', 'consulting', 'ecommerce', 'energy',
+        'entertainment', 'food', 'government', 'gym', 'hotel', 'insurance', 'legal', 'logistics',
+        'maintenance', 'manufacturing', 'petroleum', 'pharmaceuticals', 'printing', 'property', 'salon',
+        'school', 'services', 'travel', 'warehousing', 'wholesale'
+    ]) AND NOT EXISTS (SELECT 1 FROM user_positions u WHERE u.position_id = p.id);
+"""))

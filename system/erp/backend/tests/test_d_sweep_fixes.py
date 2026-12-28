@@ -9,8 +9,8 @@
 - The receipt printer's settings could be changed by anyone; its test print was a 500.
 - GET /billing/subscription (Mizan's invoices to the workspace) and the WhatsApp message log
   (customers' phone numbers) needed a sign-in only; wipe-demo checked the role's name.
-- The restaurant and consulting demo data had fixed primary keys: every workspace but the first got
-  a 500 on those screens.
+- The restaurant demo data had fixed primary keys: every workspace but the first got
+  a 500 on that screen.
 - A batch's trace and a product's stock breakdown answered 200 for an unknown id.
 - The clinic: an invoice or claim for an unknown patient, and a patient field longer than its
   column, were 500s.
@@ -23,12 +23,16 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from fastapi import APIRouter, Depends
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from main import app
 from app.activities.general.modules.contacts.models.party import Customer
-from app.db.base import AsyncSessionLocal
+from app.db.base import AsyncSessionLocal, get_db
+from app.dependencies import get_current_user
+from app.factory import create_app
+from app.framework.loader import registry
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from tests.test_route_security_sweep import _user, _workspace
 
@@ -138,18 +142,13 @@ async def test_subscription_message_log_and_wipe_demo_need_a_permission():
         assert (await c.post("/platform/wipe-demo", headers=named_manager)).status_code == 403
 
 
-async def test_restaurant_and_consulting_demo_data_reach_every_workspace():
+async def test_restaurant_demo_data_reaches_every_workspace():
     async with _client() as c:
         for _ in range(2):
             tid = await _workspace()
             admin = await _user(tid, "admin")
-            for path in ("/modules/restaurant/recipes", "/modules/services/engagements", "/modules/services/timesheets"):
-                r = await c.get(path, headers=admin)
-                assert r.status_code == 200 and r.json(), (path, r.text)
-            engagements = {e["id"] for e in (await c.get("/modules/services/engagements", headers=admin)).json()}
-            sheets = (await c.get("/modules/services/timesheets", headers=admin)).json()
-            sheets = sheets["sheets"]
-            assert {s["engagement_id"] for s in sheets} <= engagements
+            r = await c.get("/modules/restaurant/recipes", headers=admin)
+            assert r.status_code == 200 and r.json(), r.text
 
 
 async def test_unknown_ids_are_a_404():
@@ -179,13 +178,24 @@ async def test_clinic_bills_only_its_own_patients_and_bounds_their_fields():
 async def test_what_the_database_refuses_is_a_4xx_not_a_500():
     tid = await _workspace()
     admin = await _user(tid, "admin")
-    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test") as c:
-        # An activity prototype that doesn't check its references or lengths itself.
-        r = await c.post("/agr/seasons", headers=admin, json={
-            "plot_id": str(uuid.uuid4()), "season_code": "S1", "crop_name": "قمح", "variety": "x",
-            "planting_date": "2026-01-01", "expected_harvest_date": "2026-05-01"})
-        assert r.status_code == 400 and r.json()["detail"] == "أحد المعرّفات المرسلة غير موجود"
-        r = await c.post("/logistics/drivers", headers=admin, json={
-            "name": "x", "phone": "1" * 200, "national_id": "1", "license_expiry": "2030-01-01"})
-        assert r.status_code == 400 and "أطول من المسموح" in r.json()["detail"]
+    unchecked = APIRouter()
+
+    @unchecked.post("/unchecked-position/{position_id}")
+    async def give_position(position_id: uuid.UUID, db=Depends(get_db), user=Depends(get_current_user)):
+        await db.execute(text("INSERT INTO user_positions (id, user_id, position_id, is_primary, tenant_id) "
+                              "VALUES (gen_random_uuid(), :u, :p, true, :t)"),
+                         {"u": user.id, "p": position_id, "t": user.tenant_id})
+
+    # A route that doesn't check its references, and a prototype that doesn't check its lengths.
+    net = create_app(title="net", routers=[unchecked, registry.get_routers()["restaurant"]], create_tables=False)
+    async with AsyncSessionLocal() as s:
+        await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        await s.execute(text("UPDATE tenants SET active_modules = active_modules || '[\"restaurant\"]' WHERE id = :t"), {"t": tid})
+        await s.commit()
+    async with AsyncClient(transport=ASGITransport(app=net, raise_app_exceptions=False), base_url="http://test") as c:
+        r = await c.post(f"/unchecked-position/{uuid.uuid4()}", headers=admin)
+        assert r.status_code == 400 and r.json()["detail"] == "أحد المعرّفات المرسلة غير موجود", r.text
+        r = await c.post("/modules/restaurant/waste", headers=admin, json={
+            "item_name": "x" * 200, "qty": 1, "estimated_cost": 1, "reason": "spoiled"})
+        assert r.status_code == 400 and "أطول من المسموح" in r.json()["detail"], r.text
         assert "SQL" not in r.text and "INSERT" not in r.text

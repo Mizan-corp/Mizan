@@ -1,5 +1,5 @@
 """Every activity's site_kit.json stays within the bounds the page and settings validators hold
-(ADR-017 D2.1). Phase 1 ships general, retail, maintenance and healthcare."""
+(ADR-017 D2.1). Phase 1 ships general, retail and healthcare."""
 import json
 import os
 import sys
@@ -14,7 +14,12 @@ from app.platform.site.simple import site_kit as sk  # noqa: E402
 
 class SiteKitFiles(unittest.TestCase):
     def test_phase_one_activities_ship_a_kit(self):
-        self.assertTrue({"general", "retail", "maintenance", "healthcare"} <= set(sk.kit_files()))
+        self.assertTrue({"general", "retail", "healthcare"} <= set(sk.kit_files()))
+
+    def test_a_removed_activity_reads_the_copy_of_the_one_it_became(self):
+        # Sites built with the wizard keep the activity they picked in their saved answers.
+        self.assertEqual(sk.site_kit("maintenance"), sk.site_kit("electronics"))
+        self.assertEqual(sk.site_kit("salon"), sk.site_kit("general"))
 
     def test_every_file_is_within_bounds(self):
         for activity, path in sk.kit_files().items():

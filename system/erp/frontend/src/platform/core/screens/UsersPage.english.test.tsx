@@ -31,7 +31,7 @@ const PERMISSIONS = [
   { id: "pos", name: "نقطة البيع", name_en: "Point of sale", module: "pos", installed: true },
   { id: "inventory", name: "المخزون والأصناف", name_en: "Inventory and products", module: "inventory", installed: true },
   { id: "users", name: "المستخدمون والأدوار", name_en: "Users and roles", module: "core", installed: true },
-  { id: "mfg.view", name: "عرض التصنيع", name_en: "View manufacturing", module: "manufacturing", installed: false },
+  { id: "repairs:view", name: "عرض تذاكر الصيانة", name_en: "View repair tickets", module: "repairs", installed: false },
   { id: "clinic", name: "العيادة كاملة", name_en: "Whole clinic", module: "healthcare_clinic", installed: false },
 ];
 const ROLES = [
@@ -113,7 +113,7 @@ describe("Users in English", () => {
     expect((within(dialog).getByLabelText("Inventory and products") as HTMLInputElement).checked).toBe(false);
     expect(within(dialog).getByLabelText("Users and roles")).toBeTruthy();
     // Not installed and not held: left out.
-    expect(within(dialog).queryByLabelText("View manufacturing")).toBeNull();
+    expect(within(dialog).queryByLabelText("View repair tickets")).toBeNull();
     // Not installed but held: listed apart, still ticked.
     const apart = within(dialog).getByRole("group", { name: "Held from modules that aren't installed" });
     expect((within(apart).getByLabelText("Whole clinic") as HTMLInputElement).checked).toBe(true);

@@ -7,7 +7,6 @@
   "target_business_types": [
     "retail",
     "supermarket",
-    "wholesale",
     "restaurant",
     "pharmacy"
   ],

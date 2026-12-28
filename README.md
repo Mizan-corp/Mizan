@@ -8,7 +8,7 @@
 **One system for every kind of business.**
 
 An Arabic-first, multi-tenant ERP that shapes itself around the business using it,
-whether that's a corner shop, a restaurant, a pharmacy, a hotel or a factory.
+whether that's a corner shop, a pharmacy, a clinic or a building-supplies store.
 
 [![CI/CD](https://github.com/mizan-corp/Mizan/actions/workflows/ci.yml/badge.svg)](https://github.com/mizan-corp/Mizan/actions/workflows/ci.yml)
 &nbsp;![RTL](https://img.shields.io/badge/Arabic-RTL%20first-651E2C)
@@ -194,7 +194,7 @@ and the module centre at `/modules` turns modules on and off per workspace. See
 
 **3. Permissions mirror real jobs.**
 Mizan separates **positions** (what someone does: pharmacist, cashier, chief accountant;
-248 are catalogued across activities), **roles** and **permissions**
+122 are catalogued across activities), **roles** and **permissions**
 (declared by each module, held by roles; a user acts as one role at a time). Clinical
 records are fenced off from non-clinical staff.
 
@@ -281,8 +281,8 @@ The full canon lives in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md),
 | Status | What |
 |---|---|
 | ✅ **Live** | Multi-tenant SaaS · self-serve signup & onboarding · owner panel with multiple workspaces per owner · POS (online + offline) · sales · inventory · purchasing · customers & suppliers · finance & ledger · HR & payroll · reports · notifications · storefront · thermal printing & barcode scanning · Arabic/English · admin panel · plan limits · workspace suspension |
-| 🧱 **Working, being deepened** | Restaurant & kitchen display · pharmacy · clinic (billing, clinical roles, FEFO dispensing, claims) · hotel PMS · school · gym · salon · wholesale |
-| 🪴 **Scaffolded** | Manufacturing, projects, specialised and remaining service modules: models, API and screens exist, with workflows still to be filled in |
+| 🧱 **Working, being deepened** | Pharmacy · clinic (billing, clinical roles, FEFO dispensing, claims) |
+| 🪴 **Not finished, not offered at sign-up** | Restaurant & kitchen display · repair & electronics shop · dental clinic · clothing shop |
 | ✅ **Developer platform** | Developer portal and docs at dev.allmizan.live (English, Arabic) · signed community modules installed from file, with scope approval · `/ext/v1` and signed webhooks · theme packs · activity packages (built, checked and signed; running one in a workspace comes with #107) · `mizan` CLI · packages by kind (`.mzmo` module, `.mzba` activity, `.mzth` theme; `.mzm` still read) in signed format 2 (the kind is signed) · marketplace review, free listings only · publishing needs accepting the developer terms (terms text: not written yet). Compiled (WebAssembly) modules are **design only**: [`docs/wasm-sandbox-design.md`](docs/wasm-sandbox-design.md); no community code runs on a workspace yet. GitHub sign-in for developers: planned, not built |
 | 🔌 **In progress** | WhatsApp receipts (configured and logged; live sending queued) · Paymob payments (built and tested against signed callbacks; needs the production keys) · subscription expiry (paid periods are tracked; lapsing to read-only isn't automatic yet) · the module marketplace and paid modules/themes (#105, after Paymob) |
 | ✅ **On site** | Single-device and LAN workspaces: licences bound to one computer, Mizan Setup for Windows and Linux (built and smoke-tested in CI), `mizan.local`, daily and on-demand local backups, updates with automatic rollback, the in-app network page ([installer/](installer/README.md)) |

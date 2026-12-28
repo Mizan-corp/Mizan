@@ -416,7 +416,7 @@ export function MizanDashboardHeroMockup() {
                       strokeDasharray="36.9 88"
                       strokeDashoffset="0"
                     />
-                    {/* Services 34% */}
+                    {/* Building materials 34% */}
                     <circle
                       cx="18"
                       cy="18"
@@ -427,7 +427,7 @@ export function MizanDashboardHeroMockup() {
                       strokeDasharray="29.9 88"
                       strokeDashoffset="-36.9"
                     />
-                    {/* Manufacturing 24% */}
+                    {/* Pharmacy 24% */}
                     <circle
                       cx="18"
                       cy="18"
@@ -449,11 +449,11 @@ export function MizanDashboardHeroMockup() {
                   </div>
                   <div className="flex items-center gap-1.5 text-[#55504D]">
                     <span className="h-2 w-2 rounded-full bg-[#B86B76]" />
-                    <span>{isAr ? "الخدمات 34%" : "Services 34%"}</span>
+                    <span>{isAr ? "مواد البناء 34%" : "Building materials 34%"}</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-[#77716E]">
                     <span className="h-2 w-2 rounded-full bg-[#D4626E]" />
-                    <span>{isAr ? "التصنيع 24%" : "Manufacturing 24%"}</span>
+                    <span>{isAr ? "الصيدلية 24%" : "Pharmacy 24%"}</span>
                   </div>
                 </div>
               </div>

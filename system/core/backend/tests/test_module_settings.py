@@ -72,7 +72,7 @@ class GetSettingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["values"], manifest_defaults)
         self.assertEqual(data["values"]["service_catalog"], False)
         self.assertEqual([f["key"] for f in data["schema"]],
-                         ["service_catalog", "work_completion", "work_intake", "work_actuals"])
+                         ["service_catalog"])
 
     async def test_saved_merges_over_defaults_and_unknown_keys_stay_hidden(self):
         row = _Row(json.dumps({"service_catalog": True, "dropped_key": "x"}))
@@ -87,12 +87,12 @@ class GetSettingsTests(unittest.IsolatedAsyncioTestCase):
 
 class SaveSettingsTests(unittest.IsolatedAsyncioTestCase):
     async def test_partial_update_keeps_other_saved_values(self):
-        row = _Row(json.dumps({"service_catalog": True}))
+        row = _Row(json.dumps({"auto_print_receipt": True}))
         db = _FakeDB(row)
-        updated = await _registry().save_settings(db, "helpdesk", {"work_completion": True})
-        self.assertEqual(updated["values"]["service_catalog"], True)
-        self.assertEqual(updated["values"]["work_completion"], True)
-        self.assertEqual(json.loads(row.value), {"service_catalog": True, "work_completion": True})
+        updated = await _registry().save_settings(db, "pos", {"allow_price_override": True})
+        self.assertEqual(updated["values"]["auto_print_receipt"], True)
+        self.assertEqual(updated["values"]["allow_price_override"], True)
+        self.assertEqual(json.loads(row.value), {"auto_print_receipt": True, "allow_price_override": True})
         self.assertEqual(db.commits, 1)
 
     async def test_null_resets_key_to_default(self):

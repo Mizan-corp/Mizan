@@ -45,14 +45,17 @@ export const PALETTES: { id: Exclude<PaletteId, 'logo' | 'site'>; ar: string; p:
     to `general` for the rest (D2.1). Choosing one here only picks the copy. */
 export const ACTIVITIES: { id: string; ar: string }[] = [
   { id: 'retail', ar: 'تجارة، تجزئة، وسوبرماركت' },
-  { id: 'ecommerce', ar: 'تجارة إلكترونية ومتاجر رقمية' },
-  { id: 'maintenance', ar: 'صيانة وخدمات ميدانية وتشغيل' },
+  { id: 'electronics', ar: 'محل صيانة وإلكترونيات' },
   { id: 'healthcare', ar: 'عيادات ومراكز طبية ومستشفيات' },
   { id: 'restaurant', ar: 'مطاعم، كافيهات، وضيافة' },
   { id: 'pharmacy', ar: 'صيدليات ومستلزمات طبية' },
-  { id: 'salon', ar: 'صالونات تجميل ومراكز سبا' },
   { id: 'general', ar: 'نشاط تاني' },
 ];
+
+/** Activities the wizard used to offer (ADR-023), in the saved answers of sites built then. The
+    server reads them the same way (site_kit.py). */
+const MOVED: Record<string, string> = { maintenance: 'electronics', salon: 'general', ecommerce: 'general' };
+const current = (id: unknown) => { const a = String(id ?? ''); return MOVED[a] ?? a; };
 
 export const STEPS = 5;
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -107,11 +110,11 @@ function prefillName(name: unknown): { ar: string; en: string } {
 
 /** The activity's usual offer, as the mockup sets it when the owner picks an activity. */
 export function sellsFor(activity: string, can: { products: boolean; services: boolean }): Sells {
-  const serviceFirst = activity === 'healthcare' || activity === 'salon';
+  const serviceFirst = activity === 'healthcare';
   return {
     products: can.products && !serviceFirst,
-    services: can.services && (serviceFirst || activity === 'maintenance' || activity === 'retail'),
-    track: activity === 'maintenance',
+    services: can.services && (serviceFirst || activity === 'electronics' || activity === 'retail'),
+    track: activity === 'electronics',
     accounts: false,
   };
 }
@@ -137,8 +140,8 @@ export function initialAnswers(state: SimpleState, switches: ProductSwitches | n
     if (fromBrand && own) fromBrand[l] = own;
   }
   const name = saved?.name ? { ar: saved.name.ar ?? '', en: saved.name.en ?? '' } : fromBrand ?? fromStore;
-  const known = ACTIVITIES.some(a => a.id === pre.activity) ? String(pre.activity) : 'general';
-  const activity = saved?.activity && ACTIVITIES.some(a => a.id === saved.activity) ? saved.activity : known;
+  const known = ACTIVITIES.some(a => a.id === current(pre.activity)) ? current(pre.activity) : 'general';
+  const activity = saved?.activity && ACTIVITIES.some(a => a.id === current(saved.activity)) ? current(saved.activity) : known;
   const can = { products: pre.has_inventory !== false && (pre.product_count ?? 0) > 0, services: !!pre.has_helpdesk && (pre.service_count ?? 0) > 0 };
   const kitSells = pre.sells && activity === known ? pre.sells : null;
   const tracks = pre.has_tracking !== false; // no active module has records to follow: no page for it

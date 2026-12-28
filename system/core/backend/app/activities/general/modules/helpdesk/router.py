@@ -10,7 +10,7 @@ from app.framework.loader import registry
 import json
 from app.platform.audit.models import AuditLog
 from .models import HelpdeskOffering
-from .schemas import EnquiryStatus, EnquiryWorkRequest, OfferingCreate, OfferingArchive, FsmCompletion, PropertyRequestCreate, OfferingUpdate
+from .schemas import EnquiryStatus, OfferingCreate, OfferingArchive, OfferingUpdate
 
 router = APIRouter(prefix="/helpdesk", tags=["Help Desk"], dependencies=[Depends(require_module("helpdesk"))])
 
@@ -68,67 +68,6 @@ async def archive_offering(offering_id: UUID, payload: OfferingArchive,
     await db.commit()
     return result
 
-@router.get("/work")
-async def list_legacy_work(db: AsyncSession = Depends(get_db),
-                           user=Depends(require_perm("helpdesk:work:view")),
-                           _=Depends(require_perm("operations"))):
-    from .work import list_source_work
-    return await list_source_work(db, user)
-
-@router.post('/work/field_service/{source_id}/complete')
-async def complete_field_service(source_id: str, payload: FsmCompletion,
-        db: AsyncSession = Depends(get_db),
-        user=Depends(require_perm('helpdesk:work:complete')),
-        _read=Depends(require_perm('helpdesk:work:view')),
-        _source=Depends(require_perm('operations')),
-        _module=Depends(require_module('field_service'))):
-    from .completion import complete_fsm
-    values = (await registry.get_settings(db, 'helpdesk'))['values']
-    if values.get('work_completion') is not True:
-        raise HTTPException(409, 'Field-service work completion is disabled')
-    try:
-        result = await complete_fsm(db,user=user,source_id=source_id,
-            operation_id=UUID(payload.operation_id),expected_status=payload.expected_status,
-            completion_notes=payload.completion_notes)
-        await db.commit()
-        return result
-    except Exception:
-        await db.rollback()
-        raise
-
-@router.get('/work/{source}/{source_id}/history')
-async def work_history(source: str, source_id: str,
-        db: AsyncSession=Depends(get_db),
-        user=Depends(require_perm('helpdesk:work:view')),
-        _source=Depends(require_perm('operations'))):
-    from .history import source_history
-    return await source_history(db,user=user,source=source,source_id=source_id)
-
-async def intake_allowed(db: AsyncSession=Depends(get_db),
-        _create=Depends(require_perm('helpdesk:work:create')),
-        _read=Depends(require_perm('helpdesk:work:view')),
-        _source=Depends(require_perm('operations')),
-        _module=Depends(require_module('real_estate'))):
-    if (await registry.get_settings(db,'helpdesk'))['values'].get('work_intake') is not True:
-        raise HTTPException(409,'Property request intake is disabled')
-
-@router.get('/work/real_estate/units',dependencies=[Depends(intake_allowed)])
-async def intake_units(db: AsyncSession=Depends(get_db),user=Depends(require_perm('helpdesk:work:create'))):
-    from .intake import unit_choices
-    return await unit_choices(db,user)
-
-@router.post('/work/real_estate/requests',status_code=201,dependencies=[Depends(intake_allowed)])
-async def property_intake(payload: PropertyRequestCreate,db: AsyncSession=Depends(get_db),
-        user=Depends(require_perm('helpdesk:work:create'))):
-    from .intake import create_property_request
-    try:
-        result=await create_property_request(db,user=user,payload=payload)
-        await db.commit()
-        return result
-    except Exception:
-        await db.rollback()
-        raise
-
 @router.patch('/offerings/{offering_id}',dependencies=[Depends(catalog_enabled)])
 async def update_offering(offering_id: UUID,payload: OfferingUpdate,
         db: AsyncSession=Depends(get_db),user=Depends(require_perm('helpdesk:manage'))):
@@ -147,9 +86,6 @@ async def update_offering(offering_id: UUID,payload: OfferingUpdate,
         'price_kind':'starting_at','currency':row.currency})
     await db.commit()
     return project(row)
-
-from .actuals_router import router as actuals_router
-router.include_router(actuals_router)
 
 
 @router.get("/enquiries")
@@ -202,24 +138,3 @@ async def set_enquiry_status(enquiry_id: UUID, body: EnquiryStatus, db: AsyncSes
                         details=json.dumps({"reference": row.reference, "from": previous, "to": row.status})))
         await db.commit()
     return project_enquiry(row)
-
-
-@router.post("/enquiries/{enquiry_id}/work-request", status_code=201, dependencies=[Depends(intake_allowed)])
-async def enquiry_work_request(enquiry_id: UUID, body: EnquiryWorkRequest, db: AsyncSession = Depends(get_db),
-                               user=Depends(require_perm("helpdesk:work:create"))):
-    """Start a property request from a website enquiry, through the existing work intake.
-
-    Same gates as the intake itself (work intake on, real estate active, create and
-    view permissions). The request opens with no cost and no dispatch; no price,
-    invoice or booking is created.
-    """
-    from .enquiries import create_work_from_enquiry
-    try:
-        result = await create_work_from_enquiry(db, user=user, enquiry_id=enquiry_id,
-                                                operation_id=body.operation_id, unit_id=body.unit_id,
-                                                category=body.category)
-        await db.commit()
-        return result
-    except Exception:
-        await db.rollback()
-        raise

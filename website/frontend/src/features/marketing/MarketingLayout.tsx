@@ -99,8 +99,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
         { href: "/industries", label: "Retail & Supermarkets" },
         { href: "/industries", label: "Building Materials & Finishing" },
         { href: "/industries", label: "Clinics & Healthcare" },
-        { href: "/industries", label: "Manufacturing", soon: true },
-        { href: "/industries", label: "Professional Services", soon: true },
+        { href: "/industries", label: "Restaurants & Cafes", soon: true },
       ],
     },
     { href: "/demo", label: "Live Demo", hasDropdown: false },
@@ -143,8 +142,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
         { href: "/industries", label: "التجزئة والسوبرماركت" },
         { href: "/industries", label: "مواد البناء والتشطيبات" },
         { href: "/industries", label: "العيادات والرعاية الصحية" },
-        { href: "/industries", label: "التصنيع", soon: true },
-        { href: "/industries", label: "الخدمات والاستشارات", soon: true },
+        { href: "/industries", label: "المطاعم والكافيهات", soon: true },
       ],
     },
     { href: "/pricing", label: "الأسعار", hasDropdown: false },
@@ -524,25 +522,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                 </li>
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "التوزيع والتجارة بالجملة" : "Wholesale & Distribution"}
-                    {footerSoon}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "التصنيع وتتبع خطوط الإنتاج" : "Manufacturing & BOM"}
-                    {footerSoon}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "الخدمات المهنية والاستشارات" : "Professional Services"}
-                    {footerSoon}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "الضيافة والمطاعم" : "Hospitality & Restaurants"}
+                    {isAr ? "المطاعم والكافيهات" : "Restaurants & Cafes"}
                     {footerSoon}
                   </Link>
                 </li>

@@ -38,6 +38,7 @@ The canon. Code, reviews and designs are measured against these.
 - [MODULE_STANDARD.md](MODULE_STANDARD.md) — the module standard (the contract every module follows)
 - [decisions/ADR-022-system-structure.md](decisions/ADR-022-system-structure.md) — endpoint paths, module boundaries, dependencies, response models, how old paths are kept, and how a module carries everything of its own (contribution points, its own migrations)
 - [MODULE_CATALOG.md](MODULE_CATALOG.md) — the module catalog
+- [decisions/ADR-023-activity-prototypes-removed.md](decisions/ADR-023-activity-prototypes-removed.md) — the activity prototypes are removed: what went, and where their workspaces are
 - [modular-core-exploration.md](modular-core-exploration.md) — modular core: map and proposal
 - [module-settings-refactor.md](module-settings-refactor.md) — module-based ERP settings
 - [wasm-sandbox-design.md](wasm-sandbox-design.md) — WASM sandbox for community modules
@@ -72,15 +73,10 @@ The canon. Code, reviews and designs are measured against these.
 - [helpdesk-current-status.md](helpdesk-current-status.md) — implementation status, start here
 - [helpdesk-navigation.md](helpdesk-navigation.md) — how the Help Desk is reached from the ERP, and where the left navigation still leaves it out
 - [helpdesk-srs-gap-assessment.md](helpdesk-srs-gap-assessment.md) — SRS gap assessment
-- [helpdesk-unification-impact-map.md](helpdesk-unification-impact-map.md) — unification impact map
 - [helpdesk-service-catalog-proposal.md](helpdesk-service-catalog-proposal.md) — service catalog contract proposal
-- [helpdesk-property-fsm-handoff-map.md](helpdesk-property-fsm-handoff-map.md) — property-to-field-service handoff map
-- [helpdesk-native-write-contract-review.md](helpdesk-native-write-contract-review.md) — native write consolidation review
-- [helpdesk-execution-cost-trace.md](helpdesk-execution-cost-trace.md) — execution cost trace
-- Acceptance: [history intake](helpdesk-history-intake-acceptance.md), [internal catalog](helpdesk-internal-catalog-acceptance.md), [offering edit](helpdesk-offering-edit-acceptance.md), [read-only work](helpdesk-read-only-work-acceptance.md)
+- Acceptance: [internal catalog](helpdesk-internal-catalog-acceptance.md), [offering edit](helpdesk-offering-edit-acceptance.md)
 - [helpdesk-consent-scope-v1.md](helpdesk-consent-scope-v1.md) — consent scope v1
 - [products-and-helpdesk-domain-boundary.md](products-and-helpdesk-domain-boundary.md) — products and Help Desk are separate domains
-- [salon-consulting-absorption-proposal.md](salon-consulting-absorption-proposal.md) — salon and consulting absorption proposal
 
 ## Storefront experiments
 

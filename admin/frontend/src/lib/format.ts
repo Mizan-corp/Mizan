@@ -74,34 +74,7 @@ const SECTORS: Record<string, string> = {
   retail: "Retail",
   restaurant: "Restaurant & café",
   pharmacy: "Pharmacy",
-  consulting: "Consulting & accounting",
-  school: "School",
-  wholesale: "Wholesale",
-  logistics: "Logistics",
-  warehousing: "3PL warehousing",
-  ecommerce: "E-commerce",
   healthcare: "Clinic & hospital",
-  legal: "Law firm",
-  travel: "Travel agency",
-  hotel: "Hotel",
-  gym: "Gym",
-  salon: "Salon & spa",
-  agency: "Creative agency",
-  maintenance: "Field service",
-  manufacturing: "Manufacturing",
-  food: "Food production",
-  pharmaceuticals: "Pharma manufacturing",
-  printing: "Printing & packaging",
-  construction: "Construction",
-  property: "Real estate",
-  agriculture: "Agriculture",
-  energy: "Energy",
-  banking: "Banking",
-  insurance: "Insurance",
-  government: "Government & NGO",
-  entertainment: "Entertainment",
-  petroleum: "Oil & gas",
-  services: "Services",
   plumbing: "Plumbing supplies",
   electrical: "Electrical supplies",
   tiles: "Tiles",
@@ -110,8 +83,9 @@ const SECTORS: Record<string, string> = {
   dental: "Dental clinic",
 };
 /** An activity's name: Mizan's from the list, a developer's from `name` (ADR-012). */
-export const sectorLabel = (s: string, name?: string | null) => SECTORS[s] ?? name ?? s.replace(/_/g, " ");
-export const SECTOR_OPTIONS = Object.entries(SECTORS).slice(0, 30);
+export const sectorLabel = (s: string, name?: string | null) =>
+  SECTORS[s] ?? (s === "general" ? "General" : name ?? s.replace(/_/g, " "));
+export const SECTOR_OPTIONS = Object.entries(SECTORS);
 
 // Module families (system/core/backend/app/catalog/families.json).
 const CATEGORIES: Record<string, string> = {
