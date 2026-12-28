@@ -18,7 +18,6 @@ interface WaMessage {
   template_name: string | null;
   status: string;
   provider_message_id: string | null;
-  error_detail: string | null;
   created_at: string | null;
 }
 

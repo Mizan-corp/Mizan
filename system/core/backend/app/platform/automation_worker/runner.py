@@ -357,6 +357,9 @@ JOB_REGISTRY = {
 }
 
 
+FAILED = "المهمة ما اكتملتش. السبب متسجل عندنا."
+
+
 async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None) -> dict[str, Any]:
     """Execute a single registered automation worker task by key."""
     if job_name not in JOB_REGISTRY:
@@ -410,14 +413,14 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
         job_log.end_time = datetime.datetime.now(datetime.timezone.utc)
         job_log.duration_ms = duration_ms
         job_log.error_details = str(exc)
-        job_log.message = f"فشلت المهمة: {exc}"
+        job_log.message = FAILED
         await db.commit()
         return {
             "status": "failed",
             "job_name": job_name,
             "title": job_def["title"],
             "duration_ms": duration_ms,
-            "error": str(exc),
+            "error": type(exc).__name__,  # its text is in the log above, not in an answer
         }
 
 
