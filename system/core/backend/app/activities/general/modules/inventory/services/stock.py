@@ -297,6 +297,39 @@ async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal
     return avg
 
 
+async def settle_own_stock(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, qty: Decimal, *,
+                           note: str, user_id: uuid.UUID) -> None:
+    """Leave a product with `qty` in a branch once its sample stock goes (framework/samples.py). The
+    balance is the sum of the movements again: what they don't account for is one adjustment, with no
+    cost, so it moves no average. Batches lose the sample ones first, then the first to expire."""
+    p = {"tid": bound_tenant_id(), "pid": product_id, "wid": warehouse_id}
+    moved = Decimal(str(await db.scalar(text(
+        "SELECT COALESCE(SUM(CASE WHEN movement_type::text = ANY(:ins) THEN qty ELSE -qty END), 0) FROM stock_movements "
+        "WHERE tenant_id = :tid AND product_id = :pid AND warehouse_id = :wid"), {**p, "ins": list(IN_TYPES)})))
+    if qty != moved:
+        db.add(StockMovement(product_id=product_id, warehouse_id=warehouse_id, qty=abs(qty - moved), note=note, created_by=user_id,
+                             movement_type=MovementType.adjustment_in if qty > moved else MovementType.adjustment_out))
+        await db.flush()
+    await db.execute(text("""
+        INSERT INTO stock_balances (product_id, warehouse_id, qty, updated_at) VALUES (:pid, :wid, :q, now())
+        ON CONFLICT (product_id, warehouse_id) DO UPDATE SET qty = :q, updated_at = now()"""), {**p, "q": qty})
+    lots = (await db.execute(text("""
+        SELECT l.id, l.qty, EXISTS (SELECT 1 FROM batches_lot_movements x JOIN stock_movements m ON m.id = x.movement_id
+                                    WHERE x.lot_id = l.id AND m.movement_type::text = ANY(:ins)) AS received
+        FROM batches_lots l WHERE l.tenant_id = :tid AND l.product_id = :pid AND l.warehouse_id = :wid
+        ORDER BY 3, l.expiry_date NULLS LAST, l.created_at, l.id"""), {**p, "ins": list(IN_TYPES)})).all()
+    over = sum((Decimal(r.qty) for r in lots), Decimal("0")) - max(qty, Decimal("0"))
+    for lot in lots:
+        if over <= 0:
+            break
+        out = min(over, Decimal(lot.qty))
+        over -= out
+        await db.execute(text("UPDATE batches_lots SET qty = qty - :o WHERE id = :id"), {"o": out, "id": lot.id})
+    await db.execute(text("""
+        DELETE FROM batches_lots l WHERE l.tenant_id = :tid AND l.product_id = :pid AND l.warehouse_id = :wid AND l.qty = 0
+          AND NOT EXISTS (SELECT 1 FROM batches_lot_movements x WHERE x.lot_id = l.id)"""), p)
+
+
 async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
     """Get inventory valuation — uses maintained balances for O(n) query (n = products with stock)."""
     result = await db.execute(

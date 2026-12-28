@@ -37,6 +37,11 @@ async def seed(db, ctx) -> None:
         sale.paid_amount = Decimal("0") if is_credit else total
         if not is_credit:
             payments.append(SalePayment(id=ctx.new_id(), sale_id=sale.id, method="cash", amount=total, created_at=ts, is_demo=True))
+        elif sale.status == SaleStatus.confirmed:
+            # What the sales screen calls owed is what the customers screen shows. `sample_balance` marks
+            # that the sale is in the balance (framework/samples.py takes it out again).
+            cust.balance = (cust.balance or Decimal("0")) + total
+            cust.extra = {**(cust.extra or {}), "sample_balance": True}
         sales.append(sale)
     db.add_all(sales)
     db.add_all(payments)

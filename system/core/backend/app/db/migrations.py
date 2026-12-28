@@ -6449,3 +6449,16 @@ MIGRATIONS.append(("v178_repair_prices", """
         USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
         WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))
+
+# The sample customers owed nothing while the sample credit invoices said they did, so the sales screen
+# and the customers screen disagreed. Sample rows only; `sample_balance` marks that the debt is in the
+# balance, for framework/samples.py to take out again.
+MIGRATIONS.append(("v182_sample_customer_balances", """
+    UPDATE customers c
+    SET balance = COALESCE(c.balance, 0) + d.owed, extra = COALESCE(c.extra, '{}'::jsonb) || '{"sample_balance": true}'::jsonb
+    FROM (SELECT tenant_id, customer_id,
+                 SUM(GREATEST(COALESCE(net_total, 0) - COALESCE(returns_total, 0) - COALESCE(paid_amount, 0), 0)) AS owed
+          FROM sales WHERE is_demo AND is_credit AND status::text = 'confirmed' AND customer_id IS NOT NULL
+          GROUP BY tenant_id, customer_id) d
+    WHERE c.is_demo AND c.id = d.customer_id AND c.tenant_id = d.tenant_id AND NOT COALESCE(c.extra, '{}'::jsonb) ? 'sample_balance';
+"""))
