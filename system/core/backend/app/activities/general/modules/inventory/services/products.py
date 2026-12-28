@@ -173,11 +173,20 @@ async def _category(db: AsyncSession, cat_id: uuid.UUID) -> Category:
     return cat
 
 
+async def _bring_to_site(db: AsyncSession, **which) -> None:
+    """A product on the site brings its category there (storefront/simple.py)."""
+    from app.activities.general.modules.inventory.storefront.simple import bring_categories
+
+    await db.flush()
+    await bring_categories(db, bound_tenant_id(), **which)
+
+
 async def upload_category_image(db: AsyncSession, cat_id: uuid.UUID, content: bytes, filename: str,
                                 content_type: str) -> Category:
     """The photo a category shows on the site, in place of one of its products' (storefront/rows.py)."""
     cat = await _category(db, cat_id)
     cat.image_url = await _store_photo(db, content, category_photo_owner(cat_id), filename, content_type)
+    await _bring_to_site(db, categories={cat_id})
     await db.commit()
     await db.refresh(cat)
     return cat
@@ -682,8 +691,11 @@ async def update_product(
         payload["previous_slugs"] = previous
     await _set_stock_kind(db, p, payload)
     had_cost = p.avg_cost or p.cost_price
+    filed = (p.category_id, p.subcategory_id)
     for k, v in payload.items():
         setattr(p, k, v)
+    if (p.category_id, p.subcategory_id) != filed:
+        await _bring_to_site(db, products={p.id})
     if not had_cost and p.cost_price:
         await db.flush()
         await stock.first_costs(db, {p.id: p.cost_price}, current_user.id)
@@ -874,6 +886,7 @@ async def move_product(
     old_subcat = str(p.subcategory_id)
     p.subcategory_id = new_subcategory_id
     p.category_id = new_sub.category_id
+    await _bring_to_site(db, products={p.id})
     await audit_log(db, "product", "move", current_user.id, current_user.full_name, product_id, {"from_subcategory": old_subcat, "to_subcategory": str(p.subcategory_id)}, "نقل منتج بين الفئات")
     await db.commit()
     return {"detail": "Moved"}
