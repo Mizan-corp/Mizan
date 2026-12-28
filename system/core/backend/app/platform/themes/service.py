@@ -40,6 +40,8 @@ LEGACY_PALETTES = {"wirya": "azure"}
 # What a shop's public site wears while its workspace is on Mizan's own theme and has picked no
 # palette. The burgundy is Mizan's identity, not the shop's, and live sites keep these colours.
 SITE_PALETTE = "azure"
+# One shop's colours: theirs to keep, never offered to a new owner at sign-up.
+SHOP_PALETTES = frozenset({"azure"})
 
 
 @lru_cache(maxsize=1)
