@@ -103,7 +103,7 @@ async def test_saved_sales_wait_for_the_renewal_once_a_week_has_passed():
     async with _client() as c:
         h = env["h"]["cashier"]
         fresh = _offer(await _sync(c, env))
-        days = plan_gating.SAVED_SALE_DAYS
+        days = plan_gating.LATE_DAYS
         body = {**_offline_sale(env, _synced(env, fresh, timedelta(days=days, hours=3))), "saved_seconds_ago": int(timedelta(days=days, hours=2).total_seconds())}
         await _ends(env, timedelta(days=days, hours=1))
         assert (await c.post("/sales", json=body, headers=h)).status_code == 403
@@ -130,7 +130,7 @@ async def test_a_shift_opens_after_the_end_for_the_saved_sales_and_sells_nothing
     async with _client() as c:
         h = late["h"]["cashier"]
         assert (await c.post(f"/shifts/{late['shift']}/close", json={"closing_balance": "1000"}, headers=h)).status_code == 200
-        await _ends(late, timedelta(days=plan_gating.SAVED_SALE_DAYS, hours=1))
+        await _ends(late, timedelta(days=plan_gating.LATE_DAYS, hours=1))
         assert (await c.post("/shifts/open", json={"warehouse_id": str(late["wh"]), "initial_amount": "0"}, headers=h)).status_code == 403
 
 

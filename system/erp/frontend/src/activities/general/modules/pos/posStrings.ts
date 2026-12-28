@@ -4,6 +4,8 @@ import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
   "نقطة البيع": "Point of sale",
+  "وردية نشطة": "Shift open",
+  "وردية مغلقة — فتح الآن": "No open shift. Open one",
   "الورديات": "Shifts",
   // No branch yet (#171)
   "حسابك غير مسند إلى فرع بعد": "Your account has no branch yet",
@@ -91,6 +93,15 @@ addErpStrings({
   "آخر إيصال": "Last receipt",
   "تفريغ": "Clear",
   "الطابعة والورق": "Printer and paper",
+  // The trial or the plan ended
+  "البيع متوقف": "Selling has stopped",
+  "انتهت الفترة التجريبية، فلا يمكن بدء بيع جديد.": "The free trial has ended, so a new sale can’t be started.",
+  "انتهى الاشتراك، فلا يمكن بدء بيع جديد.": "The subscription has ended, so a new sale can’t be started.",
+  "ترخيص ميزان على هذا الجهاز غير ساري، فلا يمكن بدء بيع جديد.": "Mizan’s licence on this device isn’t valid, so a new sale can’t be started.",
+  "ادفع ليعود البيع. يفتح وحده هنا بعد تأكيد الدفع.": "Pay to start selling again. It opens here by itself once the payment is confirmed.",
+  "كلّم صاحب المحل. يعود البيع هنا وحده بعد التجديد.": "Talk to the shop’s owner. Selling opens here by itself after the renewal.",
+  "على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.":
+    "Invoices on this device aren’t sent yet ({n}). They are kept, and those sold before the end are sent by themselves.",
   // Discounts
   "خصم": "Discount",
   "خصم على {name}": "Discount on {name}",

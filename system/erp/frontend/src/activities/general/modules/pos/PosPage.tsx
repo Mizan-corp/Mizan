@@ -763,8 +763,8 @@ export default function PosPage() {
       <div className="precision-glass flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1.5 font-bold text-foreground">
-            <span className="size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
-            نقطة البيع
+            {!ended && <span className="size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />}
+            {t("نقطة البيع")}
           </span>
           {keys && !ended && (<>
           <span className="text-border">|</span>
@@ -834,14 +834,14 @@ export default function PosPage() {
           {shift.data ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
               <span className="size-1.5 rounded-full bg-emerald-500" />
-              وردية نشطة
+              {t("وردية نشطة")}
             </span>
           ) : canOpenShift && (
             <button
               onClick={() => { sound.click(); setOpenShiftFor(warehouses.find((w) => w.id === warehouseId) ?? null); }}
               className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 pointer-coarse:min-h-11 pointer-coarse:px-4 text-[11px] font-bold text-amber-800 dark:text-amber-400 hover:bg-amber-500/25 transition"
             >
-              وردية مغلقة — فتح الآن
+              {t("وردية مغلقة — فتح الآن")}
             </button>
           )}
 

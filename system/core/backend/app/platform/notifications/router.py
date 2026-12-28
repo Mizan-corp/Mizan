@@ -284,7 +284,6 @@ async def generate_system_alerts(
     One alert of each kind per workspace in 20 hours, also when several people open the ERP at once
     (claim_alert, #556).
     """
-    now = datetime.now(UTC)
     told: list[uuid.UUID] = []  # who got an alert, once per alert
 
     # 1. Low stock, by the one rule (inventory/services/stock.LOW_STOCK), unless the workspace switched

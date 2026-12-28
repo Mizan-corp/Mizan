@@ -46,14 +46,8 @@ def lapse(tenant: Tenant, now: datetime | None = None) -> str | None:
     return "trial" if tenant.plan == "trial" else "paid"
 
 
-# Sales a till saved without a connection before the end are taken for this long after it: as long as the prices
-# it sold at are honoured (pos/offline.OFFER_DAYS). Later ones wait on the device for the renewal.
-SAVED_SALE_DAYS = 7
-
-
-def takes_saved_sales(tenant: Tenant, now: datetime | None = None) -> bool:
-    end = ends_at(tenant)
-    return end is not None and (now or datetime.now(UTC)) <= end + timedelta(days=SAVED_SALE_DAYS)
+# A change proven to be made before the end, and sent after it, is taken for this long.
+LATE_DAYS = 7
 
 
 READ_ONLY_DETAIL = {
@@ -62,12 +56,9 @@ READ_ONLY_DETAIL = {
 }
 
 
-async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUID, *, saved_at: datetime | None = None,
-                                           shift_for_saved_sales: bool = False) -> Tenant:
-    """Verify the workspace is not suspended and its trial or paid period has not ended.
-
-    After the end, for SAVED_SALE_DAYS, it still takes a sale proven to be saved before it (`saved_at`,
-    pos/offline.saved_at), and opens a shift for such sales to go into (on its own a shift sells nothing)."""
+async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUID, *, made_at: datetime | None = None) -> Tenant:
+    """Verify the workspace is not suspended and its trial or paid period has not ended. A change made before the
+    end (`made_at`, which the caller has to prove) is still taken for LATE_DAYS after it."""
     tenant = await get_tenant_by_id(db, tenant_id)
 
     if tenant.status == "suspended":
@@ -76,8 +67,9 @@ async def check_tenant_active_and_writable(db: AsyncSession, tenant_id: uuid.UUI
             detail="تم تعليق مساحة العمل من قبل إدارة المنصة. يرجى مراجعة الدعم الفني.",
         )
     reason = lapse(tenant)
-    before_the_end = shift_for_saved_sales or (saved_at is not None and saved_at <= ends_at(tenant)) if reason else False
-    if reason and not (before_the_end and takes_saved_sales(tenant)):
+    end = ends_at(tenant)
+    late = made_at is not None and end is not None and made_at <= end and datetime.now(UTC) <= end + timedelta(days=LATE_DAYS)
+    if reason and not late:
         raise HTTPException(status_code=403, detail=READ_ONLY_DETAIL[reason], headers={"X-Mizan-Read-Only": reason})
     return tenant
 

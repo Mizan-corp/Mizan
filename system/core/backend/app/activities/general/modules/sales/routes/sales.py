@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundError
 from app.db.base import get_db
-from app.dependencies import require_is_manager, require_open_period, require_perm, verify_warehouse_access
+from app.dependencies import decides_after_end, require_is_manager, require_open_period, require_perm, verify_warehouse_access
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
 from app.platform.auth.models.user import User
@@ -60,7 +60,7 @@ async def _writable(db: AsyncSession, user: User, sale: SaleCreate | None = None
     if user.tenant_id:
         from app.activities.general.modules.pos.offline import saved_at
         from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
-        await check_tenant_active_and_writable(db, user.tenant_id, saved_at=saved_at(sale) if sale else None)
+        await check_tenant_active_and_writable(db, user.tenant_id, made_at=saved_at(sale) if sale else None)
 
 
 async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
@@ -71,6 +71,7 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
 
 
 @router.post("", response_model=SaleOut)
+@decides_after_end
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     await _writable(db, current_user, data)
     await verify_warehouse_access(db, current_user, data.warehouse_id)

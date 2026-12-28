@@ -4,7 +4,7 @@ import { HowToPay } from "@app/components/PlanEndBanner";
 import type { Access } from "@app/lib/access";
 import { useErpText } from "@app/lib/erpStrings";
 import { useSaleQueue } from "@app/lib/saleSync";
-import "@app/components/planEndStrings";
+import "../posStrings";
 
 const WHY = {
   trial: "انتهت الفترة التجريبية، فلا يمكن بدء بيع جديد.",
@@ -24,9 +24,9 @@ export function SellingEnded({ why, pays }: { why: NonNullable<Access["ended"]>;
         <p className="text-sm leading-7">{t(WHY[why])}</p>
         <p className="text-sm leading-7">{t(pays ? "ادفع ليعود البيع. يفتح وحده هنا بعد تأكيد الدفع." : "كلّم صاحب المحل. يعود البيع هنا وحده بعد التجديد.")}</p>
       </div>
-      {pays && <HowToPay className="min-h-11" />}
+      {pays && <HowToPay />}
       {saved > 0 && (
-        <p className="text-xs leading-6 text-muted-foreground">
+        <p className="text-sm leading-7 text-muted-foreground">
           {tf("على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.", { n: saved })}
         </p>
       )}

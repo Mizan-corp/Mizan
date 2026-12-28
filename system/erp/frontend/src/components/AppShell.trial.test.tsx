@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { dayMonth } from "@/lib/format";
 
 const access = vi.hoisted(() => ({ now: {} as Record<string, unknown> }));
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -55,7 +56,7 @@ const RESOLVED = { id: "t1", name: "محل التجربة", slug: "shop", sector
 
 afterEach(cleanup);
 
-async function renderShell(now: Record<string, unknown>) {
+async function renderShell(now: Record<string, unknown>, shown = "فعّل خطتك") {
   auth.tenant = RESOLVED;
   access.now = now;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -70,15 +71,22 @@ async function renderShell(now: Record<string, unknown>) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findAllByText("فعّل خطتك");
+  await screen.findAllByText(shown);
   await waitFor(() => expect(document.querySelectorAll('[aria-busy="true"]').length).toBe(0));
 }
 
 describe("the sidebar's trial card", () => {
   it("says until when the trial runs when the workspace has an end date", async () => {
-    await renderShell({ ends_at: "2027-01-08T06:59:32+00:00" });
+    const end = new Date(Date.now() + 12 * 86_400_000).toISOString();
+    await renderShell({ ends_at: end });
     // The date carries its own direction marks (lib/format).
-    expect(screen.getAllByText(/^النسخة التجريبية حتى \u20678 يناير\u2069 — بياناتك محفوظة$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`النسخة التجريبية حتى ${dayMonth(end)} — بياناتك محفوظة`).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^تنتهي التجربة المجانية/)).toBeNull();
+  });
+
+  it("gives way to the banner in the last week: the date is said once", async () => {
+    await renderShell({ ends_at: new Date(Date.now() + 3 * 86_400_000).toISOString() }, "تنتهي التجربة المجانية بعد 3 أيام");
+    expect(screen.queryAllByText("فعّل خطتك")).toEqual([]);
   });
 
   it("leaves the line out when there is no end date, instead of «حتى  —»", async () => {

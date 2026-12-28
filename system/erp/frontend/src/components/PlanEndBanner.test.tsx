@@ -37,16 +37,16 @@ const link = () => screen.queryByRole("link", { name: "كيف تدفع" }) as HT
 describe("the plan-end banner", () => {
   it("tells staff why, and to talk to the owner", async () => {
     await show({ ended: "paid", ends_at: inDays(-1) });
-    expect(screen.getByRole("status").textContent).toContain("انتهى اشتراك «Wirya»");
+    expect(screen.getByRole("status").textContent).toContain("انتهى الاشتراك");
     expect(screen.getByRole("status").textContent).toContain("كلّم صاحب المحل");
     expect(link()).toBeNull();
   });
 
-  it("takes the owner to the workspace in the panel, where paying is explained", async () => {
+  it("takes the owner to where paying is explained, in the owner panel", async () => {
     await show({ trial: true, ended: "trial", ends_at: inDays(-1), pays: true });
-    expect(screen.getByRole("status").textContent).toContain("انتهت الفترة التجريبية لـ«Wirya»");
+    expect(screen.getByRole("status").textContent).toContain("انتهت الفترة التجريبية");
     expect(screen.queryByText(/كلّم صاحب المحل/)).toBeNull();
-    expect(link()?.href).toMatch(/\/workspaces\/t1$/);
+    expect(link()?.href).toMatch(/\/workspaces\/t1\?plan=pro$/);
   });
 
   it("warns the owner within the week before, and not staff", async () => {
@@ -66,7 +66,7 @@ describe("the plan-end banner", () => {
     expect(screen.queryByRole("status")).toBeNull();
     server.access = { trial: false, ends_at: new Date(Date.now()).toISOString(), ended: "paid", pays: false };
     await act(async () => { await vi.advanceTimersByTimeAsync(62_000); });
-    expect(screen.getByRole("status").textContent).toContain("انتهى اشتراك");
+    expect(screen.getByRole("status").textContent).toContain("انتهى الاشتراك");
   });
 
   it("is in English in English mode, on the till too", async () => {

@@ -23,6 +23,12 @@ const day = (at: number) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZo
 /** Days on Cairo's calendar until `end`: 0 is today, 1 tomorrow. As the owner's emails count them. */
 export const daysUntil = (end: string, now = Date.now()) => Math.round((day(Date.parse(end)) - day(now)) / 86_400_000);
 
+const WARN_DAYS = 7;
+
+/** Whether the banner is up: it has ended, or whoever pays has a week left. */
+export const noticeDue = (a: Access) =>
+  a.ended ? a.ended !== "licence" : a.pays && !!a.ends_at && daysUntil(a.ends_at) <= WARN_DAYS;
+
 /** The server's word while it answers. Without a connection its last answer, and the end date it gave. */
 export function endedNow(a: Access, reachable: boolean, now = Date.now()): Access["ended"] {
   if (a.ended || reachable || !a.ends_at || now <= Date.parse(a.ends_at)) return a.ended;

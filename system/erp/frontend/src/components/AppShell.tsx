@@ -22,7 +22,7 @@ import { forgetAnswers } from "@app/lib/deviceStore";
 import { useWaiting } from "@app/lib/waiting";
 import { WaitingCount } from "@app/components/WaitingCount";
 import { useErpText } from "@app/lib/erpStrings";
-import { useAccess } from "@app/lib/access";
+import { noticeDue, useAccess } from "@app/lib/access";
 import { SaleSync, shiftHere } from "@app/lib/saleSync";
 import "./shellStrings";
 import { HOST_WORKSPACE } from "@app/lib/tenant";
@@ -128,6 +128,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { activePreset, presets } = useModulesStore();
   const { tenantTo, isPathActive } = useTenantNav();
   const currentPreset = presets.find((p) => p.id === activePreset);
+  // In the trial's last week the banner says when it ends, instead of the card here.
   const access = useAccess();
   const tenantTrialEnds = access?.trial && access.ends_at ? dayMonth(access.ends_at) : "";
 
@@ -229,7 +230,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </div>
       </nav>
-      {access?.trial && access.pays && !access.ended && (
+      {access?.trial && access.pays && !noticeDue(access) && (
         <div className="shrink-0 border-t border-sidebar-border bg-sidebar/95 p-3 backdrop-blur">
           <Link to="/pricing" className="block rounded-xl bg-sidebar-primary/15 p-2.5 ring-1 ring-sidebar-primary/30 transition hover:bg-sidebar-primary/25">
             <p className="text-xs font-bold text-sidebar-foreground">{t("فعّل خطتك")}</p>
