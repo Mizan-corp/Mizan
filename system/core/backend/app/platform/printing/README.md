@@ -1,8 +1,8 @@
 # printing
 
 What every printed document shares, and the ones that haven't moved to their module yet (/print/… and
-/print/pdf/…: `router.py` re-exports `routes/`: receipts, purchases, shifts, inventory, dispatch, archive).
-A module builds and serves its own documents (sales: `services/invoices.py`). The template engine and paper profiles: `engine.py`,
+/print/pdf/…: `router.py` re-exports `routes/`: purchases, shifts, inventory, dispatch, archive).
+A module builds and serves its own documents (sales: `services/invoices.py`, `receipts.py`). The template engine and paper profiles: `engine.py`,
 `config.json`.
 
 ## Opening a document
@@ -17,7 +17,7 @@ Each document needs its permission and a branch the user works in (a manager, `s
 | Route | Permission | Branch |
 |---|---|---|
 | `/sales/{id}/document` (sales; also `/print/sale/{id}`) | `sales`, `pos` or `accounting:view` | the sale's |
-| `/print/receipt/{id}` | as the sale's document | the sale's |
+| `/sales/{id}/receipt` (sales; also `/print/receipt/{id}`) | as the sale's document | the sale's |
 | `/print/purchase/{id}` | `purchases` | the order's |
 | `/print/shift/{id}` | the shift's own cashier, or a manager / `supervise` | the shift's |
 | `/print/dispatch/{doc_number}` | `operations` or `inventory` | a branch the goods left or reached |
@@ -49,11 +49,10 @@ module's own included: `roll_width(db)` reads it, `set_roll_width(db, …)` chan
 length, and opens the print dialog. `sheet_page(size, margin)` does the same for a sheet. Don't keep another
 width, or another way to size a page.
 
-## The till's receipt (`routes/receipt.py`)
-`/print/receipt/{id}?lang=ar|en` prints a sale, its return or a quotation on a roll: 80 or 58 mm wide, as the
-till's printer settings say (F10, `integrations/pos_hardware`: one setting per workspace). It fills the POS
-module's `templates/receipts/`; the settings screen previews the same page (`sample_page`). The cash a customer handed
-over and the change aren't printed: a sale doesn't store them.
+The parts of a receipt are in `receipt.py`, as a sheet's are in `sheet.py`: `heading`, `about`, `items`, `sums`,
+`foot` and `page`. The print head knows black or nothing, so there are no greys and no hairlines, the logo goes in as
+black as it gets, and the bars are the widest a scanner reads off that roll. The till's receipt is the sales
+module's (`sales/services/receipts.py`).
 
 ## Escaping (PLAT-5)
 Every text that comes from the workspace (the store's name and address, customers, suppliers,

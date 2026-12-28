@@ -9,4 +9,4 @@
 pos
 
 ## Dependencies
-pos
+pos, sales (the receipt it previews: `sales/services/receipts.py`)
