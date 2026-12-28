@@ -27,7 +27,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
 import { imageSrc, subcategoriesOf } from "@activities/general/modules/inventory/lib";
-import { LabelsDialog, MAX_LABEL_PRODUCTS } from "@activities/general/modules/inventory/components/LabelsDialog";
+import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import { LeadDaysField, BackorderSwitch, TrackingSwitch, leadDaysBody, leadDaysProblem } from "@activities/general/modules/inventory/components/ProductSwitches";
@@ -296,8 +296,7 @@ export default function ProductsPage() {
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {selected.length > MAX_LABEL_PRODUCTS && <span className="text-muted-foreground">{tf("الملصقات لحد {n} صنف في المرة", { n: MAX_LABEL_PRODUCTS })}</span>}
-            <Button size="sm" variant="outline" disabled={selected.length > MAX_LABEL_PRODUCTS} onClick={() => setLabels(true)}>
+            <Button size="sm" variant="outline" onClick={() => setLabels(true)}>
               <Barcode className="size-4" /> {t("ملصقات الباركود")}
             </Button>
             {siteState && (

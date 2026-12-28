@@ -284,5 +284,7 @@ addErpStrings({
     "In the print window choose the label printer and the same paper size, with no margins.",
   "اطبع الملصقات ({n})": "Print labels ({n})",
   "الحد الأقصى {n} ملصق في المرة": "At most {n} labels at a time",
-  "الملصقات لحد {n} صنف في المرة": "Labels for up to {n} products at a time",
+  "الأصناف {n}: بتتطبع على دفعات": "{n} products, printed in parts",
+  "من {from} لـ {to}": "{from} to {to}",
+  "أصناف موقوفة مالهاش ملصق: {n}.": "Inactive products, which have no label: {n}.",
 });

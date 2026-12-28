@@ -9,7 +9,8 @@ import { printDocument } from "@app/lib/documents";
 import { useErpText } from "@app/lib/erpStrings";
 import "../inventoryStrings";
 
-export const MAX_LABEL_PRODUCTS = 100;
+/** Products the server takes at a time (services/labels.py); more are printed in parts. */
+const PART = 100;
 const MAX_LABELS = 2000;
 
 /** The sizes services/labels.py prints, on a roll and on an A4 sheet (with how many a sheet has). */
@@ -44,7 +45,9 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
   const [labelLang, setLabelLang] = useState<"ar" | "en">(locale === "en" ? "en" : "ar");
   const [start, setStart] = useState("1");
   const [copies, setCopies] = useState<Record<string, string>>({});
-  const ids = (items ?? []).map((i) => i.id);
+  const [part, setPart] = useState(0);
+  const parts = Math.ceil((items?.length ?? 0) / PART);
+  const ids = (items ?? []).slice(part * PART, (part + 1) * PART).map((i) => i.id);
   const key = ["label-products", ...ids];
   const info = useQuery({
     queryKey: key,
@@ -56,11 +59,12 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
   useEffect(() => {
     setCopies(Object.fromEntries((items ?? []).map((i) => [i.id, String(i.copies)])));
     setStart("1");
+    setPart(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened]);
 
   const give = useMutation({
-    mutationFn: () => api.post<{ given: number; items: Info[] }>("/inventory/labels/barcodes", { product_ids: ids }),
+    mutationFn: () => api.post<{ given: number; items: Info[] }>("/inventory/labels/barcodes", { product_ids: rows.map((p) => p.id) }),
     onSuccess: (r) => {
       qc.setQueryData(key, { items: r.items });
       void qc.invalidateQueries({ queryKey: ["products"] });
@@ -76,6 +80,7 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
   };
   const rows = info.data?.items ?? [];
   const bare = rows.filter((p) => !p.barcode);
+  const stopped = info.data ? ids.length - rows.length : 0;
   const fits = (p: Info) => p.sizes.includes(choice.size);
   const count = (p: Info) => (fits(p) ? Math.max(0, Math.floor(Number(copies[p.id]) || 0)) : 0);
   const total = rows.reduce((sum, p) => sum + count(p), 0);
@@ -134,6 +139,16 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
                 </Button>
               </div>
             )}
+            {parts > 1 && (
+              <label className="flex flex-col gap-1 text-xs text-muted-foreground">{tf("الأصناف {n}: بتتطبع على دفعات", { n: items!.length })}
+                <Select value={String(part)} onChange={(e) => setPart(Number(e.target.value))}>
+                  {Array.from({ length: parts }, (_, i) => (
+                    <option key={i} value={i}>{tf("من {from} لـ {to}", { from: i * PART + 1, to: Math.min((i + 1) * PART, items!.length) })}</option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            {stopped > 0 && <p role="status" className="m-0 text-xs text-muted-foreground">{tf("أصناف موقوفة مالهاش ملصق: {n}.", { n: stopped })}</p>}
             <ul className="m-0 flex max-h-72 list-none flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border p-0">
               {rows.map((p) => {
                 const name = named(p.name, p.name_en);

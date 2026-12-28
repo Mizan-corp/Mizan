@@ -5,20 +5,22 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Ban, CheckCheck, FileUp, PackageCheck, Pencil, Printer, Trash2, Undo2 } from "lucide-react";
+import { ArrowRight, Ban, Barcode, CheckCheck, FileUp, PackageCheck, Pencil, Printer, Trash2, Undo2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, apiUrl, openPrintDoc } from "@/lib/api";
 import { D, date as fmtDate, dateTime, money, moneyEGP, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, useToast } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { imageSrc } from "@activities/general/modules/inventory/lib";
+import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import type { PurchaseDetail } from "../api";
 import { OrderForm } from "../components/OrderForm";
 import { PurchasesHeader } from "../components/PurchasesHeader";
 import { ReceiveModal } from "../components/ReceiveModal";
 import { ReturnModal } from "../components/ReturnModal";
-import { actionsFor, STATUS } from "../lib";
+import { actionsFor, receivedLabels, STATUS } from "../lib";
 
 type Confirm = "cancel" | "delete" | "close" | null;
 
@@ -28,11 +30,13 @@ export default function PurchaseOrderPage() {
   const navigate = useNavigate();
   const { tenantTo } = useTenantNav();
   const { toast } = useToast();
+  const { t } = useErpText();
   const canBuy = useAuth((s) => s.can)("purchases");
   const [editing, setEditing] = useState(false);
   const [receiving, setReceiving] = useState(false);
   const [returning, setReturning] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [labels, setLabels] = useState<{ id: string; copies: number }[] | null>(null);
   const invoiceInput = useRef<HTMLInputElement>(null);
   const [deleted, setDeleted] = useState(false);
   const order = useQuery({ queryKey: ["purchases", "detail", id], queryFn: () => api.get<PurchaseDetail>(`/purchases/${id}`), enabled: !deleted });
@@ -75,6 +79,11 @@ export default function PurchaseOrderPage() {
     );
   }
   const can = actionsFor(po.status);
+  // A label for each piece that came: of one receipt, or of an order received before receipts were kept.
+  const labelsButton = (items: { id: string; copies: number }[]) => (
+    <Button variant="outline" size="sm" onClick={() => setLabels(items)}><Barcode className="size-4" /> {t("ملصقات الباركود")}</Button>
+  );
+  const olderLabels = receivedLabels(po.items.map((i) => ({ product_id: i.product_id, qty: i.qty_received })));
   const left = po.items.reduce((s, i) => s.plus(D(i.qty_remaining)), D(0));
 
   return (
@@ -151,7 +160,10 @@ export default function PurchaseOrderPage() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-bold">إذونات الاستلام</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold">إذونات الاستلام</h2>
+          {canBuy && !po.receipts.length && olderLabels.length > 0 && labelsButton(olderLabels)}
+        </div>
         {!po.receipts.length ? (
           <Empty text={po.status === "received" ? "استُلم هذا الأمر قبل تسجيل الإذونات منفصلة" : "لم يُستلم شيء بعد"}
                  hint={po.status === "received" ? "الكميات المستلمة في جدول الأصناف أعلاه." : undefined} />
@@ -164,6 +176,7 @@ export default function PurchaseOrderPage() {
                   <span className="flex items-center gap-3 text-xs">
                     <span>القيمة <span className="num font-bold">{moneyEGP(r.total)}</span></span>
                     {D(r.amount_paid).gt(0) && <span>مدفوع <span className="num font-bold">{moneyEGP(r.amount_paid)}</span> من {r.safe_name ?? r.wallet_name}</span>}
+                    {canBuy && labelsButton(receivedLabels(r.items))}
                   </span>
                 </div>
                 <table className="w-full text-xs">
@@ -234,6 +247,7 @@ export default function PurchaseOrderPage() {
           : "يصبح الأمر مستلماً بما وصل فقط؛ لا يُستلم الباقي بعد ذلك (سجّل أمراً جديداً إن وصل). لا يُرحَّل شيء جديد."}
         confirmLabel={confirm === "delete" ? "حذف" : confirm === "cancel" ? "إلغاء الأمر" : "إغلاق"}
       />
+      <LabelsDialog items={labels} onClose={() => setLabels(null)} />
     </div>
   );
 }

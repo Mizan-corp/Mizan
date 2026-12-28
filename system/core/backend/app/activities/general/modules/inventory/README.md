@@ -138,6 +138,7 @@ that doesn't send them keeps the stored ones (it used to zero them).
 
 ## Known limits
 - Labels print the price of one unit, without naming the unit.
+- A receipt's labels are counted from its quantities: 2.5 kg gives 3.
 - The availability of a collection whose items are all untracked is answered as 999 (the screen
   shows «not tracked»).
 - Workspaces whose balances were clamped at zero before this rule keep those rows: history is not

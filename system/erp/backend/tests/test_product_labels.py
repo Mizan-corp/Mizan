@@ -144,8 +144,8 @@ async def test_a_product_without_a_barcode_gets_one_that_the_till_finds():
         assert json.loads(details) == {"barcode": code}
         # Another shop can neither see nor label them.
         theirs = _auth(other["keeper"], other["tenant_id"])
-        for path in ("products", "barcodes"):
-            assert (await c.post(f"/inventory/labels/{path}", json={"product_ids": ids}, headers=theirs)).status_code == 404
+        assert (await c.post("/inventory/labels/products", json={"product_ids": ids}, headers=theirs)).json() == {"items": []}
+        assert (await c.post("/inventory/labels/barcodes", json={"product_ids": ids}, headers=theirs)).status_code == 404
         assert (await _print(c, {**other, "mouse": env["mouse"]}, "keeper", {"mouse": 1})).status_code == 404
 
 
@@ -171,6 +171,9 @@ async def test_what_is_refused():
         assert (await _print(c, env, "cashier", {"mouse": 1})).status_code == 403
         assert (await _print(c, env, "buyer", {"mouse": 1})).status_code == 200
         assert (await _print(c, env, "keeper", {"stopped": 1})).status_code == 404
+        # The dialog of a receipt that holds a product stopped since still opens, without it.
+        r = await c.post("/inventory/labels/products", json={"product_ids": [str(env["stopped"]), str(env["mouse"])]}, headers=_auth(env["buyer"], env["tenant_id"]))
+        assert [i["id"] for i in r.json()["items"]] == [str(env["mouse"])]
         # Too long for the label: said, with which, never bars too fine to scan.
         r = await _print(c, env, "keeper", {"long": 1}, accept="text/html")
         assert r.status_code == 422 and "صنف long" in r.text and r.headers["content-type"].startswith("text/html")

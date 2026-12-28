@@ -75,22 +75,23 @@ def barcode_of(product: Product) -> str | None:
     return product.barcode or (extra[0].barcode if extra else None)
 
 
-async def _products(db: AsyncSession, ids: list[uuid.UUID], *, lock: bool = False) -> list[Product]:
-    """The active products of these ids, in their order; 404 when one isn't there or is stopped (the till
-    wouldn't find its label)."""
+async def _products(db: AsyncSession, ids: list[uuid.UUID], *, lock: bool = False, every: bool = True) -> list[Product]:
+    """The active products of these ids, in their order. One that isn't there or is stopped (the till
+    wouldn't find its label) is a 404, or left out unless `every`."""
     stmt = select(Product).options(selectinload(Product.barcodes)).where(Product.id.in_(ids), Product.is_active)
     if lock:
         stmt = stmt.order_by(Product.id).with_for_update().execution_options(populate_existing=True)
     found = {p.id: p for p in (await db.execute(stmt)).scalars()}
-    if set(ids) - set(found):
+    if every and set(ids) - set(found):
         raise HTTPException(404, "صنف من المختارين غير موجود أو موقوف")
-    return [found[i] for i in dict.fromkeys(ids)]
+    return [found[i] for i in dict.fromkeys(ids) if i in found]
 
 
 async def label_info(db: AsyncSession, ids: list[uuid.UUID]) -> list[dict]:
-    """What the print dialog needs of each product: its barcode, and the sizes its bars fit."""
+    """What the print dialog needs of each product: its barcode, and the sizes its bars fit. A product that
+    can have no label (stopped, or not there) isn't in the answer."""
     out = []
-    for p in await _products(db, ids):
+    for p in await _products(db, ids, every=False):
         code = barcode_of(p)
         bars = encode(code) if code else None
         out.append({"id": str(p.id), "name": p.name, "name_en": p.name_en, "barcode": code,

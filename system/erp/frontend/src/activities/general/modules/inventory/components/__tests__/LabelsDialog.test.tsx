@@ -84,4 +84,17 @@ describe("the barcode labels dialog", () => {
     fireEvent.change(screen.getByLabelText("عدد ملصقات ماوس"), { target: { value: "" } });
     await waitFor(() => expect((screen.getByRole("button", { name: "اطبع الملصقات (0)" }) as HTMLButtonElement).disabled).toBe(true));
   });
+
+  it("prints a long list in parts of a hundred, and says which have no label", async () => {
+    const ids = Array.from({ length: 130 }, (_, i) => `x${i}`);
+    calls.post.mockImplementation(async (_path: string, body: { product_ids: string[] }) => ({
+      items: body.product_ids.filter((id) => id !== "x5").map((id) => ({ ...MOUSE, id, name: id })) }));
+    show(ids);
+    await screen.findByText("أصناف موقوفة مالهاش ملصق: 1.");
+    expect(screen.getByRole("button", { name: "اطبع الملصقات (99)" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("الأصناف 130: بتتطبع على دفعات"), { target: { value: "1" } });
+    fireEvent.click(await screen.findByRole("button", { name: "اطبع الملصقات (30)" }));
+    expect(calls.post).toHaveBeenLastCalledWith("/inventory/labels/products", { product_ids: ids.slice(100) });
+    expect(String(printed()[1].items).split(",")).toHaveLength(30);
+  });
 });
