@@ -16,7 +16,7 @@ Measured on master `ae68b907c`:
 | Parts of a module | Can't be turned off. HR's six tabs are written in `HrPage.tsx`, all behind the one permission `payroll` |
 | Payroll without attendance | An employee on 6,000 with no attendance recorded is paid **0.00**: a day with no record is an absence (`payroll_engine.py`) |
 | A module that is off | Answers 403 where a route checks. An activity's module also answers when any other module of that activity is on (`require_activity`). ADR-022 D3 replaces both, and isn't built |
-| Removing a module | Outside `general`, its data is **deleted after 30 days** (`composition.purge_due`) |
+| Removing a module | Outside `general`, its data is **deleted after 30 days**, by the row `uninstall` writes in `module_retention`. Taken out of `active_modules` without that row, as the admin portal does, it is only hidden |
 | `tenants.scale` | The number of branches: `small`, `medium`, `large`, with `medium` as the default. Both portals show it, sample data uses it, and it is in every on-site licence key |
 | `tenants.features` | The extra modules picked at sign-up. They are added to `active_modules` there; afterwards only one sample-data file reads the column |
 | Ready-made picks | `BUSINESS_PRESETS` in `activation.py`: a core file that names modules |
@@ -49,7 +49,7 @@ Measured on master `ae68b907c`:
 ```json
 "features": [
   {"id": "attendance", "name": "الحضور والشيفتات", "name_en": "Attendance and shifts",
-   "opens": "…", "opens_en": "…", "per": "company", "default": "on", "open_work": true}],
+   "opens": "…", "opens_en": "…", "per": "company", "default": "on", "open_work": true, "stays": "…", "stays_en": "…"}],
 "variations": [
   {"id": "visit", "name": "شكل الكشف", "name_en": "Visit form", "for": "person", "default": "general"}],
 "screens": [
@@ -60,9 +60,15 @@ Measured on master `ae68b907c`:
   doesn't list them. One list can't disagree with another, and a new kind of contribution (ADR-022 D10) needs no new list.
 - **`per`** is `company` (when left out) or `branch`.
 - **`needs`** names modules or features. A company feature can't need a branch one: there would be no answer to "on where?".
+- **`stays`** says in the shop's words what can still be read when the feature is off (D5), or is `false`. The page shows it before saving.
 - **An option of a variation is a folder:** `options/<variation>/<option>/option.json` with its name and picture, and its code beside it. The
   manifest names only the variation and its default, so a new specialty edits no file. Another module may add one from its own folder,
   `options/<module>.<variation>/<option>/`; it is there while that module is on.
+- **An option may have `needs`**, as a feature does: paying by the day needs attendance. Picking it brings that feature and says so first. If the feature
+  is off, the option isn't used, and the variation's `default` is. When the default itself needs something, the manifest names an `otherwise` that needs
+  nothing.
+- **An option may have `suggests`:** picking dental offers the treatment plan, already ticked. This lives only in the page. The server turns on what was
+  saved, never what was suggested.
 - **An id is for good**, like a migration's. Shops' choices, sizes and outside developers' packages name it. A feature that is removed
   goes to a retired list, and its id isn't used again.
 
@@ -81,7 +87,8 @@ sale is judged against the moment a feature was turned off (D7), so each needs i
 anyway. Reading costs one indexed query a request, kept for the rest of it.
 
 - **Modules stay in `tenants.active_modules`.** Routes, events, screens, licences and both portals read it, and a second place would
-  sooner or later disagree with it.
+  sooner or later disagree with it. A module has a row here too, but it says only who switched it last, when, and whether a size did. The one function that
+  changes `active_modules` for a shop writes both.
 - **The size chosen** is a new column, `tenants.size`: empty for every shop of today. `tenants.scale` isn't converted: it means something else, and
   its default would make every shop "medium". It goes later, when nothing reads it. So does `tenants.features`.
 
@@ -105,7 +112,7 @@ worked out when read. Removing HR therefore stops doctors' shares without writin
 |---|---|---|
 | Company | | A row |
 | Branch | The branch **of the record**: this sale's, this visit's. The caller passes it | A row, else the company's |
-| Person | The user **the record is about**: the visit's doctor, not the assistant who opened it. A doctor with no user account gets the company's answer | A row, else the company's |
+| Person | The person **the record belongs to**: the visit's doctor, not whoever is signed in. A doctor with no user account gets the company's answer | A row, else the company's |
 | Device | This browser | On the device, else the company's row |
 
 - **A device's pick changes only the screen.** The server knows no devices and can't check one, so it accepts the same requests from a till in
@@ -115,13 +122,13 @@ worked out when read. Removing HR therefore stops doctors' shares without writin
 - Any other choice is a field of the module's own record. Whether a kitchen station prints or shows a screen is a field of the station.
 
 ### D5. What off means
-**A feature that is off takes on nothing new. It still finishes or undoes what it began, and deletes nothing.**
+**A feature that is off takes on nothing new. It still finishes or undoes what it began, deletes nothing, and never hides what missing it could harm.**
 
 | | When off |
 |---|---|
-| Routes | 404 with `code: "feature_off"`, beside ADR-022 D3's `module_not_installed` |
+| Routes | 404 with `code: "feature_off"`, beside ADR-022 D3's `module_not_installed`. Those that read what stays go on answering |
 | Screens, widgets, settings, search, notices, menu entries | Not in the server's answer, so the app has nothing to show |
-| Permissions | Not in the role editor. A role that has one keeps it for when the feature is on again |
+| Permissions | Not in the role editor, unless one still guards something that stays readable. A role that has one keeps it |
 | Jobs | Skip the workspace |
 | Its data | Stays, and past reports, prints and balances still read it |
 | `/ext/v1` | Doesn't change. It is a frozen contract (ADR-007) and reads what is stored |
@@ -131,6 +138,11 @@ worked out when read. Removing HR therefore stops doctors' shares without writin
 - **In the app:** `useFeature("hr.attendance")`, for buttons and tabs inside a page that stays. An open page doesn't hear of a change; its next
   refused request makes it fetch the list again and say why.
 - **The other gates keep their own words:** not in your plan, turned off, not used in this branch, not allowed for you.
+- **What was recorded stays readable where missing it could harm someone:** a lab result in a patient's file, a debt, a warranty. There, off only stops new
+  work. The always-on screen shows it (the patient's file, the customer's account), its route has no `require_feature` and keeps its permission, and the
+  feature declares it in `stays`.
+- **Off never lets more people see something.** A check on who may see or do a thing is never part of a feature: it goes on applying to what was
+  recorded. The clinic's record of who may open a file is one.
 - **The always-on part must work without the feature.** Hiding a screen isn't enough: with attendance off, payroll has to pay the whole month.
 
 ### D6. Listeners in other modules
@@ -150,7 +162,8 @@ from `dependencies`.
 
 ### D7. Turning off, and the till with no connection
 **`open_work(db, branch)`**, in the module, returns what is unfinished: what it is, how many, and a link. Anything found refuses the switch and
-is shown. A feature that can leave nothing unfinished declares `"open_work": false`; saying neither is an error.
+is shown. A feature that can leave nothing unfinished declares `"open_work": false`; saying neither is an error. A module may
+have one for the whole of it (the till: an open shift), asked together with those of its features.
 
 **The server can't see what sits on a till.** So:
 
@@ -165,23 +178,29 @@ is shown. A feature that can leave nothing unfinished declares `"open_work": fal
 
 A feature that needs the server isn't offered while the till is offline.
 
-### D8. Sizes
+### D8. Sizes, and the page that shows them
 In `activity.json`:
 
 ```json
 "sizes": [
   {"id": "single", "name": "عيادة واحدة", "name_en": "One clinic", "on": ["clinic", "hr", "clinic.waiting_list"]},
   {"id": "group", "name": "مجمع عيادات", "name_en": "Group of clinics", "extends": "single",
-   "on": ["clinic.doctor_shares", "hr.attendance"], "set": {"clinic.visit": "general"}}]
+   "on": ["clinic.doctor_shares", "hr.attendance"], "set": {"clinic.visit": "general"}}],
+"areas": [
+  {"id": "clinic", "name": "العيادة", "name_en": "Clinic", "modules": ["clinic", "scheduling"]}]
 ```
 
 - **A size has no power of its own.** Picking one presses the switches a person could press, for the company. A guard refuses code that reads the size,
   apart from picking it and showing it.
 - **It is copied when picked.** Editing its list changes only who picks it later.
-- **Picking another size** first shows what will appear, what will hide, and what was changed by hand, which stays. Only rows with
-  `source = size` change. `open_work` applies.
-- **It adds modules and never removes one.** Removing a clinic's module starts the 30 days to deletion, which breaks "off hides, never deletes". The
-  page lists the modules the new size doesn't use, and each is removed by hand on its own page, as today.
+- **Picking another size** first shows three lists, and an empty one isn't shown: «هيظهر», «هيستخبى», «هيتغيّر». Any line can be left as it is; that line
+  then counts as changed by hand. What was changed by hand before is named under them, and stays.
+- **What has unfinished work stays on** and says why. The rest of the change goes ahead.
+- **A module can hide the same way.** It leaves `active_modules` with no row in `module_retention`, so its data is kept with no end date, and those that depend
+  on it hide with it. **Nothing on this page deletes.** Removing a module with its data, now or after 30 days, moves to «بياناتك».
+- **«اللي غيّرته بإيدك»** lists each row with `source = hand`: what, when, who, and a link to its switch.
+- **Areas** are the page's parts, each holding modules. A module no area names gets one of its own. An area's line comes from the first of its modules that
+  writes one, `area_line(on, chosen)` in its `features.py`, in both languages and without the database; without one, it names the first two things that are on.
 - **Sign-up asks** only when the activity offers two sizes or more. `BUSINESS_PRESETS` goes when «شكل الشغل» replaces the page that uses it.
 
 ### D9. On a shop's own computer
@@ -195,7 +214,7 @@ In `activity.json`:
   happens to a feature already in use when a plan ends is decided with that feature.
 
 ### D10. Activities from outside developers
-- An activity package may have `sizes`. Today its check refuses the key. They may name only the modules the package lists and Mizan's own features and variations.
+- An activity package may have `sizes` and `areas`. Today its check refuses both keys. They may name only the modules the package lists and Mizan's own features and variations.
 - **Unknown names are refused in review and skipped afterwards.** Approved packages are read again whenever the store changes; an error over a feature retired
   since then would take the activity away from the shops that run it.
 - A package's own modules have no features yet: they have no routes, listeners or jobs of the kind this turns off. A package can't add an option either. Both
@@ -205,42 +224,38 @@ In `activity.json`:
 
 | Refused | By |
 |---|---|
-| An unknown name, a circle in `needs`, a company feature that needs a branch one, a feature nothing points to, one silent about `open_work` | A test, over every manifest and activity |
+| An unknown name, a circle in `needs`, a company feature that needs a branch one, a feature nothing points to, one silent about `open_work` or `stays`, a variation whose default needs something and names no `otherwise` | A test, over every manifest and activity |
 | An id removed without being retired, or a changed `default` | CI, against the base commit, as for migrations |
 | Code that reads the size, or a module that asks about another module's feature | The structure guard |
 | `require_feature` on a route that devices queue for | A test, with the list of those routes |
 
-**Each feature** is tested on and off in its module; a branch feature with two branches, one off. **Each size** gets a whole day in the browser. **A mix of
+**Each feature** is tested on and off in its module: with it off, what `stays` is still read, and by nobody new. A branch feature is tested with two branches, one off. **Each size** gets a whole day in the browser. **A mix of
 switches** must start, open every menu page and close a shift: fixed mixes on every PR, random ones at night with the mix printed, so nobody's PR fails
 over a mix it didn't cause.
 
 ## Order
 
-| Step | What | After |
-|---|---|---|
-| 0 | An update on a shop's computer keeps the shop's own modules (D9) | |
-| 1 | `framework/features.py`, the table, routes, listeners, screens, the app's hook, the guard. Tested with the scratch module of ADR-022 D12; no real module declares anything | #637, #641 |
-| 2 | HR, as the proof (below) | 1 |
-| 3 | «شكل الشغل», in place of the modules page. `BUSINESS_PRESETS` goes | 1, and its mockup approved |
-| 4 | Clinics and restaurants declare features from their first PR | 1, and ADR-022 D3: until then a module that is off answers while another of its activity is on |
-| 5 | Other modules when next reworked; the till's view first | 1 |
+| Step | What | Who | After |
+|---|---|---|---|
+| 0 | An update on a shop's computer keeps the shop's own modules (D9) | M0 | |
+| 1 | `framework/features.py`, the table, routes, listeners, screens, the app's hook, the guard. Tested with the scratch module of ADR-022 D12; no real module declares anything | M0 | 0, #637, #641 |
+| 2 | Payroll pays a salary without attendance | settings | |
+| 3 | HR cut into features, as the proof | settings | 1, 2 |
+| 4 | «شكل الشغل», in place of the modules page. `BUSINESS_PRESETS` goes | settings | 1, and its mockup approved |
+| 5 | Clinics and restaurants declare features from their first PR | their lanes | 1, and ADR-022 D3: until then a module that is off answers while another of its activity is on |
+| 6 | Other modules when next reworked; the till's view first | their lanes | 1 |
 
 Until a module declares features it works exactly as today.
 
-**HR**
-
-| | |
-|---|---|
-| Always there | Employees, payroll, bonuses and deductions |
-| `attendance`, default on | Attendance, shifts, the CSV import, lateness and overtime, their reports |
-| `advances`, default on | Cash advances (سلفة) only. A till's shortage is a deduction in the same table, and must reach payroll with advances off |
-| Unfinished | An earlier month with attendance that isn't approved yet; an advance not yet recovered |
-| New work it can't avoid | With attendance off, payroll pays the whole month less deductions. A month is counted one way from its first day to its last, and keeps it: the month in which attendance is turned on or off is paid whole, and the page says so before saving |
+**HR: what the code asks of steps 2 and 3**
+- `attendance` and `advances` both default to on. Shops use them today.
+- `advances` is cash advances (سلفة) only. Bonuses, deductions and a till's shortage are in the same table, `hr_advances`, and must reach payroll with it off.
+- Attendance can be switched in the middle of a month. The days before must not become absences, and an approved month keeps how it was counted.
+- HR's six tabs are written in `HrPage.tsx`. A tab hides with `useFeature`, or becomes a screen of its own and hides by itself.
 
 ## Left out on purpose
 - **Steps of one module** ("HR: simple, attendance, full"). HR has two switches. A size can list them, and a third layer of names isn't worth it yet.
 - **The lists of features per module** in the design. Each is decided in its own module's PR, once it works alone and through a whole day.
-- **Turning a module off without removing it.** Useful, and a change to ADR-006 of its own.
 
 ## What differs from the design, and why
 
@@ -256,6 +271,7 @@ Until a module declares features it works exactly as today.
 | Menus follow alone | Only for a part that has its own screen. HR's tabs don't | They are written in the page |
 | `require_feature` knows the branch | The service checks it (D5) | A request carries none |
 | Listeners of a feature that is off don't run | Except those that undo, or keep the books right (D6) | What a feature did must still be undone after it is off |
-| Changing the size hides what isn't in it | It never removes a module (D8) | Removing one deletes its data after 30 days |
-| HR cut with nothing new added | Payroll learns to pay without attendance | It pays 0.00 today |
+| A module hides like a feature | Yes, but not through today's removal (D8) | That one deletes its data after 30 days |
+| An option may need a feature | And the variation says what is used without it (D2) | Today's way of paying needs attendance, and has to stay the default |
+| Off hides, but not what could harm | Each feature declares what stays, and access checks are never part of one (D2, D5) | Otherwise nobody can test it, and nothing tells the shop |
 | A module's own sizes | Left out | Nothing needs them yet |
