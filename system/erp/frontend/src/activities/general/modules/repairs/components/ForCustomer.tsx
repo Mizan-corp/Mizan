@@ -11,8 +11,9 @@ import { useUILang } from "@app/platform/site/studio/uiStrings";
 import type { RepairsClient, Ticket } from "../api";
 
 /** What a ticket gives its customer: a message ready for WhatsApp, the one that fits its stage first,
- * and the printed intake receipt, both in the customer's language. The team sends the message. */
-export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: RepairsClient }) {
+ * and the printed intake receipt, both in the customer's language. The team sends the message. `quiet`: another
+ * button is the next step; `onSent`: the message that fits was opened in WhatsApp. */
+export default function ForCustomer({ ticket, api, quiet, onSent }: { ticket: Ticket; api: RepairsClient; quiet?: boolean; onSent?: () => void }) {
   const manage = useAuth((s) => s.can)("repairs:manage");
   const [messages, setMessages] = useState<ReadyMessages | null>(null);
   const [failed, setFailed] = useState(false);
@@ -51,7 +52,10 @@ export default function ForCustomer({ ticket, api }: { ticket: Ticket; api: Repa
       {refused && consent}
       {messages && speaks ? (
         <CustomerMessages key={`${ticket.id}:${ticket.updated_at}`} lang={speaks} onLang={setLang} langLabel={t("لغة الرسالة والإيصال")}
-          messages={messages} onOpened={(message, inLang) => api.messageOpened(ticket.id, message, inLang)}
+          messages={messages} quiet={quiet} onOpened={async (message, inLang) => {
+            await api.messageOpened(ticket.id, message, inLang);
+            if (message === messages.suggested) onSent?.();
+          }}
           noNumber={t("رقم العميل في التذكرة مش رقم واتساب كامل، فمش هينفع نفتح المحادثة.")}>
           {receipt}
         </CustomerMessages>

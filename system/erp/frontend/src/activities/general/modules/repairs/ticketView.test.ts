@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { typedAmount } from "./ticketView";
+import type { Stage } from "@app/framework/stages";
+import type { Ticket, TicketPrice } from "./api";
+import { nextStep, typedAmount } from "./ticketView";
 
 describe("typedAmount", () => {
   it("reads an amount as people type it, and never rounds one", () => {
@@ -7,5 +9,28 @@ describe("typedAmount", () => {
       expect(typedAmount(typed), typed).toBe(amount);
     }
     for (const typed of ["", "0", "0.00", "-5", "10.555", "abc", "12345678901", "1.2.3"]) expect(typedAmount(typed), typed).toBeNull();
+  });
+});
+
+describe("nextStep", () => {
+  const stages = [{ id: "received", kind: "open" }, { id: "ready", kind: "ready" }, { id: "delivered", kind: "done" }] as Stage[];
+  const at = (stage: string, price?: TicketPrice["state"], moves = [{ id: "x" }]) =>
+    ({ stage, step_key: stage, cancelled: false, moves, price: price ? { state: price } : null }) as unknown as Ticket;
+  const all = () => true;
+  const without = (denied: string) => (p: string) => p !== denied;
+
+  it("is the price, then the message, then the answer, then the stage", () => {
+    expect(nextStep(at("received"), stages, true, all)).toBe("price");
+    expect(nextStep(at("received", "asked"), stages, true, all)).toBe("message");
+    expect(nextStep(at("received", "asked"), stages, false, all)).toBe("answer");
+    expect(nextStep(at("received", "approved"), stages, false, all)).toBe("stage");
+    expect(nextStep(at("received", "declined"), stages, false, all)).toBe("stage");
+    expect(nextStep(at("ready", "approved"), stages, true, all)).toBe("message");
+  });
+  it("passes over what this person can't do, and what a finished ticket no longer needs", () => {
+    expect(nextStep(at("received"), stages, false, without("repairs:price"))).toBe("stage");
+    expect(nextStep(at("received", "asked"), stages, false, without("repairs:manage"))).toBeNull();
+    expect(nextStep(at("delivered", undefined, []), stages, false, all)).toBeNull();
+    expect(nextStep(at("delivered", undefined, []), stages, true, all)).toBe("message");
   });
 });

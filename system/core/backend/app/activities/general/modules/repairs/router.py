@@ -50,7 +50,8 @@ async def create_ticket(data: TicketIn, db: AsyncSession = Depends(get_db), user
 @tickets.get("/{ticket_id}", response_model=TicketDetailOut)
 async def get_ticket(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                      user: User = Depends(require_perm(VIEW, MANAGE))):
-    return await service.ticket_detail(db, ticket_id, user)
+    detail = await service.ticket_detail(db, ticket_id, user)
+    return {**detail, "message_waiting": bool(await queue.waiting(db, [messages.MESSAGES], ticket_id))}
 
 
 @tickets.post("/{ticket_id}/stage", response_model=TicketWriteOut)

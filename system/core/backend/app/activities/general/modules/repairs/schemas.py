@@ -111,6 +111,7 @@ class TicketListOut(TicketPageOut):
 class TicketDetailOut(TicketPageOut):
     item: TicketOut
     prices: list[PriceOut]  # every price given, the last first
+    message_waiting: bool  # the message that fits it waits for someone to open WhatsApp
 
 
 class TicketWriteOut(BaseModel):
