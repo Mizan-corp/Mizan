@@ -47,6 +47,8 @@ class Sale(TenantScoped, Base):
     status: Mapped[SaleStatus] = mapped_column(SAEnum(SaleStatus, name="sale_status_enum"), default=SaleStatus.confirmed, index=True)
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    # How much of discount_amount is the piastres a cashier let go (services/sales.py, _accept_gap).
+    rounding_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default=text("0"))
     net_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     # What the customer pays for delivery, VAT included, and the VAT in it. Both are part of net_total and
     # tax_amount, and are no line: the goods are net_total - delivery_fee (M2-20).

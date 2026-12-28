@@ -152,6 +152,7 @@ class SaleOut(BaseModel):
     shift_id: uuid.UUID | None
     total: Decimal
     discount_amount: Decimal
+    rounding_amount: Decimal = Decimal("0")  # part of discount_amount
     net_total: Decimal
     tax_amount: Decimal = Decimal("0")
     paid_amount: Decimal | None

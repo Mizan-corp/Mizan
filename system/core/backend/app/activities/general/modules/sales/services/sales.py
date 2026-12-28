@@ -169,6 +169,37 @@ async def _check_credit_limit(db, customer_id, amount: Decimal) -> None:
             raise BusinessError(f"تجاوز حد الائتمان (الحد: {c.credit_limit:.2f}, المتبقي: {remaining:.2f})")
 
 
+# A gap below this between what is due and what was received is rounding (small change). A till accepts
+# it offline by the same rule, so a change here is one there too (pos/lib.ts, ROUNDING_BELOW).
+ROUNDING_BELOW = Decimal("1")
+
+
+async def _accept_gap(db, sale: Sale, items, payments=None, paid_amount=None) -> None:
+    """A sale that isn't on credit and was paid less than its total: a few piastres become a rounding
+    discount, outside the cashier's own limit, and the sale costs what was received; more is refused.
+    No amount, or 0, means the exact total."""
+    if sale.is_credit or any(p.method == "credit" for p in payments or []):
+        return
+    received = sum((_d(p.amount) for p in payments), Decimal("0")) if payments else _d(paid_amount or 0)
+    received = received.quantize(_CENT)
+    due = _d(sale.net_total)
+    gap = due - received
+    if received <= 0 or gap <= 0:
+        return
+    if gap >= ROUNDING_BELOW:
+        raise BusinessError(f"المدفوع ({received}) أقل من إجمالي الفاتورة ({due}): سجّل الباقي آجل على عميل، أو اعمل الفرق خصم")
+    # With prices excluding VAT the discount comes off before the VAT: its part of the gap, then what
+    # rounding the tax leaves, on the largest line.
+    goods = sum((_d(i.qty) * _d(i.unit_price) - _d(i.discount) for i in items), Decimal("0")) - _d(sale.discount_amount)
+    sale.rounding_amount = (gap * min(goods / due, Decimal("1"))).quantize(_CENT)
+    sale.discount_amount = _d(sale.discount_amount) + sale.rounding_amount
+    await _apply_vat(db, sale, items)
+    left = received - _d(sale.net_total)
+    if left:
+        max(items, key=lambda i: _d(i.net_amount)).net_amount += left
+        sale.net_total = received
+
+
 async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=None) -> None:
     """The money side of a sale being confirmed (POS sale or a draft): its sale_payments lines, the
     cash in the shift's drawer, wallet balances and the customer's balance for the part on credit.
@@ -668,8 +699,9 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     sale.total = Decimal(str(gross_total))
     sale.net_total = Decimal(str(net_total))
     await _apply_vat(db, sale, sale_items)
-    await _record_payments(db, sale, cashier_id, payments=getattr(data, "payments", None),
-                           paid_amount=getattr(data, "paid_amount", None))
+    paid = {"payments": getattr(data, "payments", None), "paid_amount": getattr(data, "paid_amount", None)}
+    await _accept_gap(db, sale, sale_items, **paid)
+    await _record_payments(db, sale, cashier_id, **paid)
 
     # Auto-archive within the same transaction
     from app.platform.archive.models import ArchivedDocument, DocType

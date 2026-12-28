@@ -423,6 +423,7 @@ async def print_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), cur
         "items": items_out,
         "subtotal": subtotal,
         "discount": float(sale.discount_amount),
+        "rounding": float(sale.rounding_amount or 0),
         "delivery_fee": float(sale.delivery_fee or 0),
         "total": total,
         "vat": has_vat,

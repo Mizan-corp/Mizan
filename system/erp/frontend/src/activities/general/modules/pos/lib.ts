@@ -169,6 +169,43 @@ export function typedAmount(raw: string): string {
   return rest.length ? `${whole || "0"}.${rest.join("").slice(0, 2)}` : whole;
 }
 
+/** A gap below this between the total and what was received is rounding: the server's own number too
+ * (sales/services/sales.py, ROUNDING_BELOW). */
+export const ROUNDING_BELOW = 1;
+
+export interface PaidPart { method: string; amount: string; wallet_id?: string }
+
+/** A sale that isn't on credit, by what was received. Nothing typed is the exact total. A gap of piastres is a
+ * rounding discount; a bigger one is `short`, and can't be confirmed. `change` comes out of the cash; `extra`
+ * is what a wallet or a bank would pay over the total, which nothing gives back. */
+export function settle(typed: string, split: PaidPart[], total: Decimal): { due: Decimal; change: Decimal; rounding: Decimal; short: Decimal; extra: Decimal } {
+  const none = D(0);
+  if (!typed && !split.length) return { due: total, change: none, rounding: none, short: none, extra: none };
+  const sum = (parts: PaidPart[]) => parts.reduce((s, p) => s.plus(D(p.amount || "0")), none);
+  const cash = D(typed || "0").plus(sum(split.filter((p) => p.method === "cash")));
+  const other = sum(split.filter((p) => p.method !== "cash"));
+  const received = cash.plus(other);
+  const gap = total.minus(received);
+  const rounding = received.gt(0) && gap.gt(0) && gap.lt(ROUNDING_BELOW) ? gap : none;
+  return {
+    due: total.minus(rounding), rounding, short: gap.gt(0) && rounding.isZero() ? gap : none,
+    change: Decimal.max(0, gap.neg()), extra: Decimal.max(0, other.minus(total)),
+  };
+}
+
+/** A split payment as it is recorded: all the cash in one line, less the change, then the other ways. */
+export function paidParts(typed: string, split: PaidPart[], change: Decimal): PaidPart[] {
+  const cash = split.reduce((s, p) => (p.method === "cash" ? s.plus(D(p.amount || "0")) : s), D(typed || "0")).minus(change);
+  return [{ method: "cash", amount: cash.toFixed(2) }, ...split.filter((p) => p.method !== "cash")]
+    .filter((p) => D(p.amount || "0").gt(0)).map((p) => ({ ...p, amount: D(p.amount).toFixed(2) }));
+}
+
+/** The discount on the whole sale that brings its total down by `gap`. With prices excluding VAT it comes off
+ * before the VAT, and is rounded down: the piastre left over is rounding. */
+export const gapDiscount = (gap: Decimal, whole: Decimal, afterDiscounts: Decimal, total: Decimal): Discount => ({
+  kind: "amount", value: whole.plus(gap.times(Decimal.min(1, afterDiscounts.div(total))).toDecimalPlaces(2, Decimal.ROUND_DOWN)).toFixed(2),
+});
+
 /** What the amount box holds when paying starts, or switches between cash and credit: the whole total in
  * cash; nothing on credit, where what is typed is a down payment. */
 export const openingAmount = (credit: boolean, total: Decimal, cashAllowed: boolean): string =>

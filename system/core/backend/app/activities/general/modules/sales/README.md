@@ -45,6 +45,10 @@ Whatever the client sends:
 - **Shift**: a sale goes into the user's own open shift in the sale's branch (the `shift_id` sent must
   be that one). Cash needs one; with the POS setting `require_active_shift` on (the default) every POS
   sale and every confirmed draft does. Quotations confirmed into a safe or on credit need none.
+- **What was received is what is recorded.** A sale that isn't on credit can't be paid less than its total: the
+  rest goes on a customer's account or is a discount. A gap under 1 EGP (`ROUNDING_BELOW`) is rounding: the sale
+  costs what was received, and the gap is in `rounding_amount`, a part of `discount_amount` that the cashier's
+  maximum doesn't count. No amount, or 0, means the exact total. A credit sale paid in full is refused.
 - **Branch**: writes check `verify_warehouse_access`; lists show only the user's branches
   (managers and `supervise`: all); reading needs `sales` or `pos`.
 - **Ids** (branch, customer, wallets, products) are found in the workspace first (404 in Arabic).

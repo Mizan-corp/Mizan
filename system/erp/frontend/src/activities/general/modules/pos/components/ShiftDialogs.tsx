@@ -40,6 +40,7 @@ export interface ShiftSummary {
   withdrawals_total: string;
   revenue_delivery_total: string;
   discounts_total?: string;
+  rounding_total?: string;
   expected_balance: string;
   wallet_total: string | null;
   closing_balance: string | null;
@@ -93,7 +94,10 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
         </div>
       </div>
       {D(s.discounts_total).gt(0) && (
-        <p className="text-xs text-muted-foreground">{tf("خصومات الوردية: {amount}، مخصومة بالفعل من المبيعات ومن المتوقع في الدرج.", { amount: moneyEGP(s.discounts_total) })}</p>
+        <p className="text-xs text-muted-foreground">
+          {tf("خصومات الوردية: {amount}، مخصومة بالفعل من المبيعات ومن المتوقع في الدرج.", { amount: moneyEGP(s.discounts_total) })}
+          {D(s.rounding_total).gt(0) && <> {tf("منها خصم تقريب {amount}.", { amount: moneyEGP(s.rounding_total) })}</>}
+        </p>
       )}
       {s.payment_breakdown.length > 0 && (
         <div className="rounded-lg border border-line p-2.5">

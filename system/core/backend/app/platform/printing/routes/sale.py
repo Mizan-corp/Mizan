@@ -238,6 +238,8 @@ async def print_sale(sale_id: uuid.UUID,
 
     subtotal = sum(float(i['qty']) * float(i['unit_price']) - float(i.get('discount',0)) for i in items)
     disc = float(sale.get('discount_amount', 0))
+    rounding = float(sale.get('rounding_amount') or 0)  # part of the discount
+    given = round(disc - rounding, 2)
     # What the document says it costs (with VAT added on top when prices exclude it).
     total = float(sale.get('net_total') or 0) if items else subtotal - disc
 
@@ -281,7 +283,8 @@ async def print_sale(sale_id: uuid.UUID,
         <td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;color:#555;white-space:nowrap">المجموع الفرعي</td>
         <td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;font-weight:700;white-space:nowrap;min-width:90px;text-align:left">{ar_egp(subtotal)}</td>
       </tr>
-      {f'<tr><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;color:#555;white-space:nowrap">الخصم{f" ({round(disc/subtotal*100, 1):.1f}%)" if subtotal > 0 else ""}</td><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;font-weight:700;white-space:nowrap;color:#dc2626;text-align:left">({ar_egp(disc)})</td></tr>' if disc else ''}
+      {f'<tr><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;color:#555;white-space:nowrap">الخصم{f" ({round(given/subtotal*100, 1):.1f}%)" if subtotal > 0 else ""}</td><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;font-weight:700;white-space:nowrap;color:#dc2626;text-align:left">({ar_egp(given)})</td></tr>' if given > 0 else ''}
+      {f'<tr><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;color:#555;white-space:nowrap">خصم تقريب</td><td style="padding:4px 12px;font-size:10px;border-bottom:1px solid #e8e8e8;font-weight:700;white-space:nowrap;color:#dc2626;text-align:left">({ar_egp(rounding)})</td></tr>' if rounding else ''}
       {_delivery_row(sale)}
       {_vat_rows(sale, items)}
       <tr style="background:#111">

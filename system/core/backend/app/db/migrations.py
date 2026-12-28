@@ -6702,3 +6702,10 @@ MIGRATIONS.append(("v186_notices_to_their_people", """
 # The removed prototypes' 131 tables (ADR-023). Refuses in the cloud when one holds a row; on site it
 # keeps them and logs why, so an update never fails on it.
 MIGRATIONS.append(("v176_drop_prototype_tables", "python:app.db.drop_prototype_tables:migrate"))
+
+# The piastres a cashier lets go when a sale is paid (190 for 190.25): recorded as a discount of their own kind,
+# so an invoice and a shift show them apart from the discounts someone gave.
+MIGRATIONS.append(("v190_sales_rounding", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE sales ADD COLUMN IF NOT EXISTS rounding_amount numeric(12, 2) NOT NULL DEFAULT 0;
+"""))

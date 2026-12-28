@@ -28,6 +28,8 @@ export interface SaleRow {
   sale_mode: string;
   notes?: string | null;
   discount_amount?: string | number;
+  /** The part of discount_amount that is piastres let go. */
+  rounding_amount?: string | number;
   return_of?: string | null;
   returns_total?: string | number | null;
   /** VAT stored on the document (ADR-014 D6). */
