@@ -11,7 +11,7 @@
  */
 import { Suspense } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, LayoutDashboard, ShoppingCart, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, LayoutDashboard, ShoppingCart, Sparkles } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -23,8 +23,10 @@ import { useBranch } from "@app/components/AppShell";
 import { FirstSteps } from "@app/platform/core/components/FirstSteps";
 import { HomeInvoiceLimitNotice } from "@app/components/HomeInvoiceLimitNotice";
 import { widgetComponent } from "@app/framework/registry";
-import { useRoleScreens, type DashboardWidget } from "@app/lib/nav";
+import { useErpText } from "@app/lib/erpStrings";
+import { menuLabel, useRoleScreens, type DashboardWidget } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
+import "./homeStrings";
 
 const SPAN: Record<string, string> = {
   s: "col-span-1",
@@ -33,12 +35,13 @@ const SPAN: Record<string, string> = {
 };
 
 function WidgetFrame({ widget }: { widget: DashboardWidget }) {
+  const { t, tf, en } = useErpText();
   const Widget = widgetComponent(widget.id);
   const span = SPAN[widget.size ?? "s"] ?? SPAN.s;
   const height = widget.size === "s" || !widget.size ? "h-32" : "h-64";
   const unavailable = (
     <div className={cn("precision-surface flex items-center justify-center rounded-xl p-4 text-xs text-muted-foreground", height)}>
-      تعذر عرض «{widget.label}»
+      {en ? t("تعذر عرض هذا المؤشر") : tf("تعذر عرض «{widget}»", { widget: widget.label })}
     </div>
   );
   return (
@@ -57,6 +60,7 @@ function WidgetFrame({ widget }: { widget: DashboardWidget }) {
 }
 
 export default function DashboardPage() {
+  const { t, tf, en, locale, lang } = useErpText();
   const { branchName } = useBranch();
   const tenant = useAuth((s) => s.tenant);
   const { tenantTo } = useTenantNav();
@@ -68,26 +72,26 @@ export default function DashboardPage() {
   const canSell = screens.data?.screens.some((s) => s.path === "/pos");
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 max-sm:[&_[data-slot=button]]:h-11">
       {/* ── Precision Masthead ── */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
             <h1 className="text-sm font-extrabold tracking-tight text-foreground">
-              دفتر اليوم · {branchName}
+              {t("دفتر اليوم")} · <span lang={lang(branchName)}>{branchName}</span>
             </h1>
             <span className="text-xs text-muted-foreground font-mono">({longDate(new Date())})</span>
           </div>
           <p className="text-xs text-muted-foreground">
-            موجز النشاط اليومي كما يحتاجه دورك في العمل.
+            {t("موجز النشاط اليومي كما يحتاجه دورك في العمل.")}
           </p>
         </div>
 
         {canSell && (
           <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm" className="font-bold text-xs shadow-xs gap-1.5">
             <ShoppingCart data-icon="inline-start" className="size-3.5" />
-            <span>نقطة البيع</span>
+            <span>{t("نقطة البيع")}</span>
             <kbd className="ms-1 rounded bg-primary-foreground/20 px-1.5 py-0.5 text-[10px] font-mono">F2</kbd>
           </Button>
         )}
@@ -105,37 +109,37 @@ export default function DashboardPage() {
                 <Sparkles className="size-4" />
               </span>
               <span className="shrink-0 rounded-full border border-primary/30 bg-primary/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-primary">
-                منظومة {sectorBadge || "النشاط"} التخصصية
+                {sectorBadge ? tf("منظومة {activity} التخصصية", { activity: t(sectorBadge) }) : t("منظومة النشاط التخصصية")}
               </span>
             </div>
-            <h2 className="truncate text-sm font-extrabold text-foreground sm:text-base">{homeScreen.label}</h2>
-            <p className="text-xs leading-relaxed text-muted-foreground">الشاشة الرئيسية لدورك في هذا النشاط.</p>
+            <h2 className="truncate text-sm font-extrabold text-foreground sm:text-base">{menuLabel(homeScreen, locale)}</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">{t("الشاشة الرئيسية لدورك في هذا النشاط.")}</p>
           </div>
           <Button nativeButton={false} render={<Link to={tenantTo(homeScreen.path)} />} size="sm" className="h-9 w-full gap-2 px-4 text-xs font-bold shadow-xs md:w-auto">
-            <span>فتح {homeScreen.label}</span>
-            <ArrowLeft className="size-3.5" />
+            <span>{tf("فتح {screen}", { screen: menuLabel(homeScreen, locale) })}</span>
+            {en ? <ArrowRight className="size-3.5" /> : <ArrowLeft className="size-3.5" />}
           </Button>
         </div>
       )}
 
       {/* ── The role's widgets ── */}
       {screens.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" aria-label="جارٍ تحميل اللوحة">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" aria-label={t("جارٍ تحميل اللوحة")}>
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}
         </div>
       ) : screens.isError ? (
         <div className="precision-surface flex flex-col items-center gap-3 rounded-2xl p-8 text-center">
-          <p className="text-sm text-destructive-ink">تعذر تحميل لوحة التحكم.</p>
-          <Button variant="outline" size="sm" onClick={() => screens.refetch()}>إعادة المحاولة</Button>
+          <p className="text-sm text-destructive-ink">{t("تعذر تحميل لوحة التحكم.")}</p>
+          <Button variant="outline" size="sm" onClick={() => screens.refetch()}>{t("إعادة المحاولة")}</Button>
         </div>
       ) : widgets.length === 0 ? (
         <div className="precision-surface flex flex-col items-center gap-2 rounded-2xl p-8 text-center">
           <LayoutDashboard className="size-6 text-muted-foreground" />
-          <p className="text-sm font-bold text-foreground">لا توجد مؤشرات لدورك</p>
-          <p className="text-xs text-muted-foreground">استخدم القائمة للوصول إلى شاشاتك، أو اطلب من المالك إضافة مؤشرات إلى لوحة دورك.</p>
+          <p className="text-sm font-bold text-foreground">{t("لا توجد مؤشرات لدورك")}</p>
+          <p className="text-xs text-muted-foreground">{t("استخدم القائمة للوصول إلى شاشاتك، أو اطلب من المالك إضافة مؤشرات إلى لوحة دورك.")}</p>
         </div>
       ) : (
-        <section aria-label="المؤشرات" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section aria-label={t("المؤشرات")} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {widgets.map((w) => <WidgetFrame key={w.id} widget={w} />)}
         </section>
       )}
