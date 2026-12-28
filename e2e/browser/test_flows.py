@@ -26,7 +26,7 @@ def test_signup_lands_in_the_owner_panel_and_opens_the_workspace(page: Page, cre
     page.get_by_placeholder(re.compile("مجمع الوادي التجاري")).fill(f"سوبرماركت {tag}")
     expect(page.get_by_role("radio", name=re.compile("ابدأ فاضي"))).to_be_checked()
     page.get_by_role("button", name="التالي ←").click()
-    # The visual-identity step: recommendations preselect a palette, continue with it.
+    # The visual-identity step: Mizan's own look is preselected, continue with it.
     page.get_by_role("button", name="التالي ←").click()
     page.get_by_role("button", name=re.compile("أنشئ مساحة عملي الآن")).click()
 
