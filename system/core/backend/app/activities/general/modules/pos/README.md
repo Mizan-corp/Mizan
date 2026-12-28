@@ -27,6 +27,9 @@ Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /mod
   معدّل»), and no edit to anyone else.
 - `auto_print_receipt` (default off): the screen opens the receipt (`/print/sale/{id}`) as soon as a
   sale is recorded, in a tab opened during the click or key press so the browser allows it.
+- `fractional_units`: the units sold in fractions («متر، كجم…»). A product in one of them, or with a
+  scale code, takes quantities like 2.335; any other is sold whole. Quantities are kept to three
+  decimals everywhere, and the server refuses more rather than round them.
 - `enable_quick_numpad` (default on): shows or hides the numpad in the payment dialog.
 
 ## Without a connection

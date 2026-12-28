@@ -41,6 +41,12 @@ export function PosKeyboardShortcutsModal({ isOpen, onClose }: PosKeyboardShortc
       icon: <ShoppingBag className="h-4 w-4 text-primary" />,
     },
     {
+      key: "* / F6",
+      title: "كتابة الكمية",
+      description: "اكتب الكمية للسطر المحدد ثم Enter، أو اكتب «2.5*» في خانة البحث ثم امسح الصنف. الكسور لما يُباع بالوزن أو الطول",
+      icon: <ShoppingBag className="h-4 w-4 text-primary" />,
+    },
+    {
       key: "F7",
       title: "إعادة طباعة آخر إيصال",
       description: "طباعة إيصال آخر فاتورة تمت في هذه الجلسة مرة أخرى",
