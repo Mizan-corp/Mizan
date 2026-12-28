@@ -1,4 +1,4 @@
-// The payroll rules (HR-12): typed settings, today's former fixed values as defaults. They apply
+// The payroll rules (HR-12): typed settings; a deduction rule stays empty until the shop sets it. They apply
 // from the next calculation; an approved month keeps what it was approved with.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +13,6 @@ import { Rows } from "./common";
 const FLAGS: { key: keyof HrSettings; label: string; en: string }[] = [
   { key: "weekend_paid", label: "يوم العطلة الأسبوعية مدفوع (لا يُحسب غياباً)", en: "The weekly day off is paid (not counted as absence)" },
   { key: "overtime_enabled", label: "احتساب العمل الإضافي", en: "Count overtime" },
-  { key: "apply_missing_checkout_penalty", label: "خصم نسيان بصمة الانصراف", en: "Deduct for a missed check-out punch" },
 ];
 
 const HINTS: Record<string, [ar: string, en: string]> = {
@@ -88,7 +87,7 @@ export function SettingsTab() {
           </div>
         </>
       )}
-      {!payload && <ErrorBox message={L("قيمة خارج الحدود المسموحة: راجع الحقول (أرقام صحيحة إلا المضاعف والساعات)", "A value is out of range. Check the fields: whole numbers, except the multiplier and the hours.")} />}
+      {!payload && <ErrorBox message={L("قيمة خارج الحدود المسموحة: راجع الحقول (أرقام صحيحة إلا المضاعف والساعات، والوردية الافتراضية ببدايتها ونهايتها)", "A value is out of range. Check the fields: whole numbers, except the multiplier and the hours. A default shift needs both its start and its end.")} />}
       {save.isError && <ErrorBox message={(save.error as Error).message} />}
       <div>
         <Button type="submit" disabled={!payload || save.isPending}>{save.isPending ? <Spinner /> : <><Save className="size-4" /> {L("حفظ الإعدادات", "Save settings")}</>}</Button>
