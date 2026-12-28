@@ -97,18 +97,19 @@ def test_a_long_name_never_pushes_collecting_out(browser: Browser, shop, width):
 @pytest.mark.parametrize("lang", ["ar", "en"])
 def test_what_a_list_is_read_for_is_on_the_phone(browser: Browser, shop, lang):
     lists = {
-        "/customers": ["48,250.75", {"ar": "تحصيل", "en": "Collect"}[lang]],
-        "/sales": [shop["invoice"], "48,250.75", {"ar": "متبقي", "en": "Unpaid"}[lang]],
+        "/customers": [NAME, "48,250.75", {"ar": "تحصيل", "en": "Collect"}[lang]],
+        "/sales": [NAME, shop["invoice"], "48,250.75", {"ar": "متبقي", "en": "Unpaid"}[lang]],
+        "/products": [PRODUCT, "48,250.75", {"ar": "لسه ما اتجردش", "en": "Not counted yet"}[lang]],
     }
     context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     try:
         context.add_init_script(f"localStorage.setItem('mizan.locale', '{lang}')")
         page = context.new_page()
         assert erp_sign_in(page, shop).ok
-        for path, texts in lists.items():
+        for path, (name, *texts) in lists.items():
             page.goto(workspace_url(shop["slug"], path))
-            page.locator("main").get_by_text(NAME).first.wait_for()
-            problems = {text: why for text, why in page.evaluate(UNREADABLE, [NAME, texts]).items() if why}
+            page.locator("main").get_by_text(name).first.wait_for()
+            problems = {text: why for text, why in page.evaluate(UNREADABLE, [name, texts]).items() if why}
             assert not problems, (path, lang, problems)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (path, lang, "the page scrolls sideways")
     finally:

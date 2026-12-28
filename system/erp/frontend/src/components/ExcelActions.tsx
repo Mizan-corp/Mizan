@@ -1,6 +1,6 @@
 // A list's Excel actions, the same on every page: buttons on a wide screen, in the «…» on a phone. The
 // download is the list as the page shows it: `params` are the page's own search and filters.
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet, type LucideIcon } from "lucide-react";
 import { RowMenu } from "@/components/app/list";
 import { Button } from "@/components/kit/button";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
@@ -12,19 +12,22 @@ const EXPORTS = {
   suppliers: "/purchases/suppliers/export", purchases: "/purchases/export", expenses: "/finance/expenses/export", sales: "/sales/export",
 };
 
-export function ExcelActions({ list, params, onImport }: {
+export function ExcelActions({ list, params, onImport, more = [] }: {
   list: keyof typeof EXPORTS;
   params?: Record<string, string | string[] | undefined>;
   onImport?: () => void;
+  /** The page's own lesser actions, beside these: on a phone they share the one «…». */
+  more?: { icon: LucideIcon; label: string; run: () => void; phoneOnly?: boolean }[];
 }) {
   const { en } = useErpText();
-  const actions = [
+  const actions: NonNullable<typeof more> = [
     ...(onImport ? [{ icon: FileSpreadsheet, label: en ? "Import from Excel" : "استيراد من Excel", run: onImport }] : []),
     { icon: Download, label: en ? "Download Excel" : "تنزيل Excel", run: () => void downloadFile(EXPORTS[list], params, `${list}.xlsx`) },
+    ...more,
   ];
   return (
     <>
-      {actions.map(({ icon: Icon, label, run }) => (
+      {actions.filter((a) => !a.phoneOnly).map(({ icon: Icon, label, run }) => (
         <Button key={label} variant="outline" size="lg" className="max-md:hidden" onClick={run}><Icon /> {label}</Button>
       ))}
       <div className="md:hidden">
