@@ -8,6 +8,7 @@ says what to write instead, in the page's language.
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 
 from . import _read
@@ -40,6 +41,33 @@ def normalize(raw: object, country: str | None = None) -> str | None:
     return f"+{cc}{national}"
 
 
+def callable_number(raw: object, country: str | None = None) -> str | None:
+    """A number the team writes down for someone in front of them, or None when nobody could call it: it has letters, or
+    too few or too many digits, or is a mobile of the country with a digit missing. Unlike the site's rule, a landline and
+    a number from abroad are fine. A mobile of the country comes back as it is dialled there ("01012345678"), any other
+    as its digits, with + when it had a country code."""
+    if not isinstance(raw, str) or not _PHONE.fullmatch(raw.strip()):
+        return None
+    rules = _read(country)["phone"]
+    cc, trunk = rules["country_code"], rules["trunk_prefix"]
+    if mobile := normalize(raw, country):
+        return trunk + mobile[1 + len(cc):]
+    digits = _digits(raw)
+    abroad = raw.strip().startswith("+") or digits.startswith("00")
+    if abroad:
+        digits = digits.removeprefix("00")
+    national = digits.removeprefix(cc if abroad else trunk)
+    if (not abroad or digits.startswith(cc)) and any(national.startswith(p) for p in rules["mobile_prefixes"]):
+        return None
+    if not (8 if abroad else 7) <= len(digits) <= 15:
+        return None
+    return f"+{digits}" if abroad else digits
+
+
+# What a phone may be written with: digits, an opening +, and what people put between them.
+_PHONE = re.compile(r"\+?[\d\s().\-]+")
+
+
 def rules(country: str | None = None) -> dict:
     """The rule as a page hands it to the browser, which checks a number the same way before it is sent."""
     r = _read(country)["phone"]
@@ -54,8 +82,16 @@ def example(country: str | None = None) -> str:
 
 def invalid_message(lang: str | None, country: str | None = None) -> str:
     """Why a number was refused and what to write, in Arabic or English."""
-    copy = _read(country)["phone"]["invalid"]
+    return _in(lang, _read(country)["phone"]["invalid"])
+
+
+def _in(lang: str | None, copy: dict) -> str:
     return copy["en"] if str(lang or "ar").split("-")[0] == "en" else copy["ar"]
+
+
+def uncallable(country: str | None = None) -> dict[str, str]:
+    """Why `callable_number` refused one and what to write, in both languages."""
+    return dict(_read(country)["phone"]["uncallable"])
 
 
 def masked(number: str | None, country: str | None = None) -> str | None:

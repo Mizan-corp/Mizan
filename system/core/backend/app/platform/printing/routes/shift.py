@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from fastapi import Depends, HTTPException
 from fastapi.responses import HTMLResponse
@@ -64,17 +65,15 @@ async def print_shift_summary(shift_id: uuid.UUID,
     txns = [dict(r._mapping) for r in tx_rows.fetchall()]
 
     sales_rows = await db.execute(text("""
-        SELECT s.id, s.invoice_number, s.created_at,
-               COALESCE(c.name,'عميل عادي') as customer,
-               COALESCE(s.payment_method,'cash') as payment_method,
-               pw.name as wallet_name,
-               COALESCE(SUM(si.qty * si.unit_price - si.discount),0) - COALESCE(SUM(s.discount_amount),0) as total
+        SELECT s.id, s.invoice_number, s.created_at, s.payment_method, s.is_credit, pw.name as wallet_name,
+               COALESCE(s.discount_amount, 0) as discount_amount, s.rounding_amount, s.delivery_fee,
+               COALESCE(s.net_total, 0) as net_total,
+               (SELECT COUNT(DISTINCT (sp.method, sp.wallet_id)) FROM sale_payments sp
+                 WHERE sp.tenant_id = s.tenant_id AND sp.sale_id = s.id) as ways
         FROM sales s
-        LEFT JOIN customers c ON c.id = s.customer_id
         LEFT JOIN payment_wallets pw ON pw.id = s.wallet_id
-        LEFT JOIN sale_items si ON si.sale_id = s.id
         WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
-        GROUP BY s.id, c.name, pw.name ORDER BY s.created_at
+        ORDER BY s.created_at
     """), {"tid": bound_tenant_id(), "sid": shift_id})
     sales = [dict(r._mapping) for r in sales_rows.fetchall()]
 
@@ -83,7 +82,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
         items_rows = await db.execute(text("""
             SELECT si.sale_id, p.name as product_name, p.unit, si.qty, si.unit_price,
                    (si.qty * si.unit_price - si.discount) as line_total
-            FROM sale_items si JOIN products p ON p.id = si.product_id
+            FROM sale_items si LEFT JOIN products p ON p.id = si.product_id
             WHERE si.tenant_id = :tid AND si.sale_id = ANY(:sale_ids)
             ORDER BY si.id
         """), {"tid": bound_tenant_id(), "sale_ids": sale_ids})
@@ -96,8 +95,10 @@ async def print_shift_summary(shift_id: uuid.UUID,
             s2["items"] = items_by_sale.get(str(s2["id"]), [])
 
     ret_rows = await db.execute(text("""
+        -- An invoice marked returned (before returns were documents of their own) kept only what was left of it.
         SELECT s.invoice_number, s.created_at,
-               COALESCE(NULLIF(MAX(s.net_total), 0), SUM(si.qty * si.unit_price), 0) as total
+               CASE WHEN s.return_of IS NULL THEN COALESCE(SUM(si.qty * si.unit_price - si.discount), 0) - COALESCE(s.discount_amount, 0)
+                    ELSE COALESCE(s.net_total, 0) END as total
         FROM sales s LEFT JOIN sale_items si ON si.sale_id = s.id
         WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'returned'
         GROUP BY s.id ORDER BY s.created_at
@@ -124,51 +125,46 @@ async def print_shift_summary(shift_id: uuid.UUID,
         <td style="padding:3px 10px;text-align:left;font-weight:700;font-size:10px;border-bottom:1px solid #eee;white-space:nowrap">{ar_egp(v)}</td></tr>
     """ for wn, v in wallet_totals.items())
 
-    cash_sales_total = sum(float(p["total"]) for p in pb if p["method"] == "cash")
-    total_returns = float(summary.get('returns_total', 0))
-    total_expenses = float(summary.get('expenses_total', 0))
+    # The drawer's own movements, by the names the database keeps (return_): with the opening balance they come to
+    # cash_in_drawer.
+    drawer = dict((await db.execute(text("""
+        SELECT type, SUM(amount) FROM drawer_transactions
+        WHERE tenant_id = :tid AND shift_id = :sid AND cancelled_at IS NULL AND COALESCE(payment_method, 'cash') <> 'wallet'
+        GROUP BY type
+    """), {"tid": bound_tenant_id(), "sid": shift_id})).tuples().all())
+
+    def money(amount) -> str:
+        """In an amounts column. The mark keeps the minus on the left of its number, in a page written from the right."""
+        return "" if amount is None else ("\u200e" if amount < 0 else "") + ar_egp(amount)
+
+    def row(when, name, note="", kind="sale", **amounts):
+        """`amounts`: total, expense or ret, each summed under its column."""
+        return {"time": when, "name": h(name), "qty": "", "unit": "", "price": "", "note": h(note), "row_type": kind, **amounts}
 
     flat_rows = []
     for s2 in sales:
-        items = s2.get("items", [])
-        pm = s2.get("wallet_name") or "نقدي"
+        items, number, when = s2.get("items", []), s2["invoice_number"], s2["created_at"]
+        note = ("آجل" if s2["is_credit"] else "أكثر من طريقة" if s2["ways"] > 1
+                else s2["wallet_name"] or {"bank": "بنك", "cheque": "شيك"}.get(s2["payment_method"], ""))
         for it in items:
-            flat_rows.append({
-                "time": s2["created_at"],
-                "name": h(it["product_name"]),
-                "qty": ar_qty(it["qty"]),
-                "unit": h(it["unit"]),
-                "price": ar_egp(float(it["unit_price"])),
-                "total": ar_egp(float(it["line_total"])),
-                "expense": "",
-                "ret": "",
-                "note": h(pm) if pm != "نقدي" else "",
-                "row_type": "sale"
-            })
+            flat_rows.append(row(when, it["product_name"] or "—", note, total=it["line_total"]) | {
+                "qty": ar_qty(it["qty"]), "unit": h(it["unit"]), "price": ar_egp(it["unit_price"])})
+        # What is on the invoice and on none of its lines, so the page adds up to what the customers were charged.
+        goods = sum((it["line_total"] for it in items), Decimal("0")) - s2["discount_amount"]
+        added = s2["net_total"] - goods - s2["delivery_fee"]
+        for name, amount in ((f"خصم على الفاتورة {number}", s2["rounding_amount"] - s2["discount_amount"]),
+                             (f"تقريب {number}", -s2["rounding_amount"]), (f"توصيل {number}", s2["delivery_fee"]),
+                             (f"ضريبة القيمة المضافة {number}", max(added, Decimal("0")))):
+            if amount:
+                flat_rows.append(row(when, name, note, total=amount))
     for r2 in returns:
-        flat_rows.append({
-            "time": r2["created_at"],
-            "name": h(r2["invoice_number"]),
-            "qty": "", "unit": "", "price": "",
-            "total": "",
-            "expense": "",
-            "ret": ar_egp(float(r2["total"])),
-            "note": "مرتجع",
-            "row_type": "return"
-        })
+        flat_rows.append(row(r2["created_at"], r2["invoice_number"], "مرتجع", "return", ret=r2["total"]))
     for t2 in txns:
         is_exp = t2["type"] in ("expense", "withdrawal")
-        flat_rows.append({
-            "time": t2["created_at"],
-            "name": h(t2.get("note") or TX_AR.get(t2["type"], t2["type"])),
-            "qty": "", "unit": "", "price": "",
-            "total": "" if is_exp else ar_egp(float(t2["amount"])),
-            "expense": ar_egp(float(t2["amount"])) if is_exp else "",
-            "ret": "",
-            "note": h(t2.get("wallet_name") or "نقدي"),
-            "row_type": "expense" if is_exp else "deposit"
-        })
+        flat_rows.append(row(t2["created_at"], t2.get("note") or TX_AR.get(t2["type"], t2["type"]), t2.get("wallet_name") or "نقدي",
+                             "expense" if is_exp else "deposit", **{"expense" if is_exp else "total": t2["amount"]}))
     flat_rows.sort(key=lambda x: x["time"])
+    column = {k: sum((r.get(k, Decimal("0")) for r in flat_rows), Decimal("0")) for k in ("total", "expense", "ret")}
 
     def row_style(rt):
         if rt == "return":
@@ -179,6 +175,18 @@ async def print_shift_summary(shift_id: uuid.UUID,
             return "background:#f0fff4"
         return ""
 
+    # A line for what every shift has, and for the others when they happened.
+    drawer_html = "".join(f"""
+        <tr><td style="padding:3px 8px;border-bottom:1px solid #eee;font-size:10px">{name}</td>
+        <td style="padding:3px 8px;text-align:left;font-weight:700;color:{color};border-bottom:1px solid #eee;font-size:10px">{value}</td></tr>
+    """ for name, value, color in (
+        ("الرصيد الافتتاحي", ar_egp(shift["initial_amount"]), "#111"),
+        *((name, ar_egp(drawer.get(kind, 0)), "#166534") for name, kind, always in (("مبيعات نقدي", "sale", True), ("دواخل", "deposit", False))
+          if always or drawer.get(kind)),
+        *((name, f"({ar_egp(drawer.get(kind, 0))})", "#991b1b")
+          for name, kind, always in (("مرتجعات", "return_", True), ("مصروفات", "expense", True), ("سحب", "withdrawal", False),
+                                     ("توريد إلى خزنة", "revenue_delivery", False)) if always or drawer.get(kind))))
+
     B = "border-left:1px solid #ccc"
     flat_rows_html = "".join(f"""
         <tr style="{row_style(r['row_type'])};border-bottom:1px solid #e8e8e8">
@@ -186,9 +194,9 @@ async def print_shift_summary(shift_id: uuid.UUID,
           <td style="padding:4px 4px;text-align:center;font-size:10px;white-space:nowrap;{B}">{r['qty']}</td>
           <td style="padding:4px 4px;text-align:center;font-size:9px;color:#666;white-space:nowrap;{B}">{r['unit']}</td>
           <td style="padding:4px 6px;text-align:left;font-size:10px;white-space:nowrap;{B}">{r['price']}</td>
-          <td style="padding:4px 6px;text-align:left;font-weight:700;font-size:10px;white-space:nowrap;color:#166534;{B}">{r['total']}</td>
-          <td style="padding:4px 6px;text-align:left;font-weight:700;font-size:10px;white-space:nowrap;color:#991b1b;{B}">{r['expense']}</td>
-          <td style="padding:4px 6px;text-align:left;font-weight:700;font-size:10px;white-space:nowrap;color:#dc2626;{B}">{r['ret']}</td>
+          <td style="padding:4px 6px;text-align:left;font-weight:700;font-size:10px;white-space:nowrap;color:#166534;{B}">{money(r.get('total'))}</td>
+          <td style="padding:4px 6px;text-align:left;font-weight:700;font-size:10px;white-space:nowrap;color:#991b1b;{B}">{money(r.get('expense'))}</td>
+          <td style="padding:4px 6px;text-align:left;font-weight:700;font-size:10px;white-space:nowrap;color:#dc2626;{B}">{money(r.get('ret'))}</td>
           <td style="padding:4px 4px;font-size:8px;color:#888;text-align:center;white-space:nowrap">{r['note']}</td>
         </tr>
     """ for r in flat_rows)
@@ -242,9 +250,9 @@ async def print_shift_summary(shift_id: uuid.UUID,
     <tfoot>
       <tr style="border-top:2px solid #111;background:#f5f5f5">
         <td colspan="4" style="padding:5px 6px;font-weight:800;font-size:10px;border-left:1px solid #ccc">المجموع</td>
-        <td style="padding:5px 6px;font-weight:900;font-size:11px;color:#166534;white-space:nowrap;border-left:1px solid #ccc">{ar_egp(float(summary.get('sales_total',0)))}</td>
-        <td style="padding:5px 6px;font-weight:900;font-size:11px;color:#991b1b;white-space:nowrap;border-left:1px solid #ccc">{ar_egp(total_expenses)}</td>
-        <td style="padding:5px 6px;font-weight:900;font-size:11px;color:#dc2626;white-space:nowrap;border-left:1px solid #ccc">{ar_egp(total_returns)}</td>
+        <td style="padding:5px 6px;font-weight:900;font-size:11px;color:#166534;white-space:nowrap;border-left:1px solid #ccc">{money(column['total'])}</td>
+        <td style="padding:5px 6px;font-weight:900;font-size:11px;color:#991b1b;white-space:nowrap;border-left:1px solid #ccc">{money(column['expense'])}</td>
+        <td style="padding:5px 6px;font-weight:900;font-size:11px;color:#dc2626;white-space:nowrap;border-left:1px solid #ccc">{money(column['ret'])}</td>
         <td></td>
       </tr>
     </tfoot>
@@ -252,17 +260,14 @@ async def print_shift_summary(shift_id: uuid.UUID,
 
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;page-break-inside:avoid;break-inside:avoid">
     <table style="border-collapse:collapse;border:1px solid #ccc;font-size:10px">
-      <thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;font-size:9px">ملخص النقدي</th></tr></thead>
+      <thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;color:#111;font-size:9px">ملخص النقدي</th></tr></thead>
       <tbody>
-        <tr><td style="padding:3px 8px;border-bottom:1px solid #eee;font-size:10px">الرصيد الافتتاحي</td><td style="padding:3px 8px;text-align:left;font-weight:700;border-bottom:1px solid #eee;font-size:10px">{ar_egp(float(shift.get('initial_amount',0)))}</td></tr>
-        <tr><td style="padding:3px 8px;border-bottom:1px solid #eee;font-size:10px">مبيعات نقدي</td><td style="padding:3px 8px;text-align:left;font-weight:700;color:#166534;border-bottom:1px solid #eee;font-size:10px">{ar_egp(cash_sales_total)}</td></tr>
-        <tr><td style="padding:3px 8px;border-bottom:1px solid #eee;font-size:10px">مرتجعات</td><td style="padding:3px 8px;text-align:left;font-weight:700;color:#991b1b;border-bottom:1px solid #eee;font-size:10px">({ar_egp(total_returns)})</td></tr>
-        <tr><td style="padding:3px 8px;border-bottom:1.5px solid #111;font-size:10px">مصروفات</td><td style="padding:3px 8px;text-align:left;font-weight:700;color:#991b1b;border-bottom:1.5px solid #111;font-size:10px">({ar_egp(total_expenses)})</td></tr>
+        {drawer_html}
         <tr><td style="padding:5px 8px;font-weight:800;font-size:11px">💵 صافي النقدي</td><td style="padding:5px 8px;text-align:left;font-weight:900;font-size:14px;white-space:nowrap">{ar_egp(cash_in)}</td></tr>
       </tbody>
     </table>
     <div style="display:flex;flex-direction:column;gap:6px">
-      {"" if not wallet_totals else '<table style="border-collapse:collapse;border:1px solid #ccc;font-size:10px;width:100%"><thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;font-size:9px">المحافظ الإلكترونية</th></tr></thead><tbody>' + wallet_summary_html + '</tbody></table>'}
+      {"" if not wallet_totals else '<table style="border-collapse:collapse;border:1px solid #ccc;font-size:10px;width:100%"><thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;color:#111;font-size:9px">المحافظ الإلكترونية</th></tr></thead><tbody>' + wallet_summary_html + '</tbody></table>'}
       <div style="border:2px solid #111;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-top:auto">
         <span style="font-size:11px;font-weight:700">الإجمالي الكلي</span>
         <span style="font-size:20px;font-weight:900">{ar_egp(total_all)}</span>

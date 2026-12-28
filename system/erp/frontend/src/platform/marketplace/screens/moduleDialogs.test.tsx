@@ -45,6 +45,26 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
 const start = () => useModulesStore.setState({ catalog: catalog(), activeModules: on, presets: [], families: [] });
 
+describe("what the page lists", () => {
+  it("follows the server's list, and leaves out a filter with nothing behind it", () => {
+    const at = (id: string, name: string, category: string, more = {}) => module(id, name, id, { category, ...more });
+    useModulesStore.setState({ activeModules: ["healthcare_clinic"], presets: [],
+      families: [{ id: "trade", name: "تجارة" }, { id: "food", name: "مطاعم" }, { id: "care", name: "رعاية" }] as never,
+      catalog: [at("inventory", "المخزون", "trade"), at("restaurant", "المطعم", "food", { listed: false }),
+        at("healthcare_clinic", "العيادة", "care", { listed: true, is_installed: true })] as never });
+    h.get.mockImplementation(() => new Promise(() => {}));
+    mount();
+    expect(screen.getByRole("heading", { name: "المخزون" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "العيادة" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "المطعم" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /مطاعم/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /رعاية/ })).toBeTruthy();
+    expect(screen.queryByText("مفيش وحدة بالاسم ده.")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("ابحث عن وحدة…"), { target: { value: "المطعم" } });
+    expect(screen.getByText("مفيش وحدة بالاسم ده.")).toBeTruthy();
+  });
+});
+
 describe("turning a module on", () => {
   it("says what comes with it, and does nothing until it is agreed to", async () => {
     start(); mount();

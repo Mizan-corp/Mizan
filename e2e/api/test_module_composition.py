@@ -25,6 +25,7 @@ def pharmacy(owner_api, db):
 def test_install_rules_follow_the_activity(owner_api, pharmacy):
     catalog = {m["id"]: m for m in owner_api.ok(owner_api.get("/modules"))["catalog"]}
     assert catalog["healthcare_clinic"]["installable"]  # same family (health)
+    assert not catalog["healthcare_clinic"]["listed"]  # but unfinished: the modules page keeps it to those who have it
     assert not catalog["restaurant"]["installable"] and catalog["restaurant"]["not_installable_reason"]
     assert owner_api.post("/modules/restaurant/toggle", json={"enabled": True}).status_code == 403
     assert owner_api.post("/modules/pos/toggle", json={"enabled": False}).status_code == 409  # removal has its own flow

@@ -3,6 +3,7 @@ import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
   "إلغاء": "Cancel",
+  "مفيش وحدة بالاسم ده.": "No module by that name.",
   "، ": ", ",
   "تثبيت وحدة «{name}»": "Install “{name}”",
   "هتتثبّت معاها كمان:": "These will be installed with it:",

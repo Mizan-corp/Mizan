@@ -8,6 +8,12 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 - **Stages and fields** come from the activity: `variants/standard` ships the six-step ladder, the
   electronics activity its own set and device fields. Their engines are `framework/stages.py` and
   `framework/fields.py`.
+- **Customer**: a ticket takes only a number somebody can call (`callable_number` in
+  `platform/settings/countries/phone.py`): a landline and a number from abroad are fine, letters and a mobile with
+  a digit missing aren't. The list and the ticket send the rule, so the screen says so while it is typed. The name
+  and number can be put right at any stage, on `repairs:manage`: `/repairs/tickets/{id}/customer` writes both to the
+  activity log, and what the customer answered about being messaged moves to the right number.
+- **Language**: the screens' words are in the Studio's catalogue; `useStudioWords` makes them follow the ERP's language.
 - **API**: `/repairs/tickets`, `/repairs/tickets/{id}` and its `/stage`, `/cancel` and `/history`.
   The paths before the module (`/site/maintenance…`) answer for one release (`router.legacy`).
 - **Price** (`prices.py`, table `repair_prices`): one total price per ticket, given on `repairs:price`
