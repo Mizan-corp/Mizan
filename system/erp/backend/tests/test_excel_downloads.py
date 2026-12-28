@@ -1,0 +1,153 @@
+"""Each page's Excel download holds the rows the page lists with the same search and filters, follows the
+user's permissions and branches, and never turns text into a formula."""
+import io
+import uuid
+
+import openpyxl
+from tests.test_b_platform import _user
+from tests.test_reporting import _auth, _client, _scenario, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+
+
+def _sheet(r) -> list[dict]:
+    assert r.status_code == 200, r.text
+    ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
+    assert ws.sheet_view.rightToLeft
+    heads = [c.value for c in ws[1]]
+    return [dict(zip(heads, row, strict=True)) for row in ws.iter_rows(min_row=2)]
+
+
+def _values(r, column: str) -> list:
+    return sorted(row[column].value for row in _sheet(r))
+
+
+async def _parties(env) -> None:
+    for table, more, value in (("customers", ", is_cash", ", false"), ("suppliers", "", "")):
+        for name, phone, balance, active in (("=1+1", "01000000031", 5, True), ("+شركة النصر", "+201000000032", 0, True),
+                                             ("@هناء", "01000000033", 0, True), ("-موقوف عليه", "01000000034", 70, False),
+                                             ("موقوف خالص", "01000000035", 0, False)):
+            await _sql(env, f"INSERT INTO {table} (id, tenant_id, name, phone, balance, is_active{more}) VALUES (:id, :t, :n, :p, :b, :a{value})",
+                       id=uuid.uuid4(), t=env["tenant_id"], n=name, p=phone, b=balance, a=active)
+
+
+async def test_text_is_never_a_formula_and_phones_keep_their_zero():
+    env = await _scenario()
+    await _parties(env)
+    await _sql(env, "UPDATE products SET name = '=HYPERLINK(\"http://x\")' WHERE id = :p", p=env["product_id"])
+    h = _auth(env["users"]["manager"], env["tenant_id"])
+    async with _client() as c:
+        for path in ("/contacts/customers/export", "/purchases/suppliers/export"):
+            rows = {row["الاسم"].value: row for row in _sheet(await c.get(path, headers=h))}
+            for name in ("=1+1", "+شركة النصر", "@هناء", "-موقوف عليه"):
+                assert rows[name]["الاسم"].data_type == "s" and rows[name]["الاسم"].quotePrefix, (path, name)
+            assert rows["=1+1"]["الهاتف"].value == "01000000031" and rows["=1+1"]["الهاتف"].data_type == "s"
+            assert rows["+شركة النصر"]["الهاتف"].value == "+201000000032"
+        for path, params in (("/inventory/products/export", {}), ("/export/stock", {}),
+                             ("/inventory/stock/export", {"warehouse_id": str(env["warehouse_id"])})):
+            assert [row["الاسم"].data_type for row in _sheet(await c.get(path, params=params, headers=h))][0] == "s", path
+        # The sales export, by a customer's name.
+        customer = (await _sql(env, "SELECT id FROM customers WHERE name = '=1+1' AND tenant_id = :t", t=env["tenant_id"]))[0][0]
+        await _sql(env, "UPDATE sales SET customer_id = :c WHERE tenant_id = :t", c=customer, t=env["tenant_id"])
+        for path in ("/export/sales", "/sales/export"):
+            names = [row["العميل"] for row in _sheet(await c.get(path, headers=h))]
+            assert names and all(n.value == "=1+1" and n.data_type == "s" for n in names)
+
+
+async def test_customers_and_suppliers_are_the_ones_listed():
+    env = await _scenario()
+    await _parties(env)
+    h = _auth(env["users"]["manager"], env["tenant_id"])
+    async with _client() as c:
+        for what, export in (("customers", "/contacts/customers/export"), ("suppliers", "/purchases/suppliers/export")):
+            for params in ({}, {"search": "شركة"}, {"search": "0100000003"}, {"include_inactive": "true"},
+                           {"inactive_with_balance": "true"}):
+                listed = (await c.get(f"/{what}", params=params, headers=h)).json()
+                listed = sorted(p["name"] for p in (listed if isinstance(listed, list) else listed["items"]))
+                file = await c.get(export, params={"include_inactive": "false", **params}, headers=h)
+                assert listed and _values(file, "الاسم") == listed, (what, params)
+        clerk = _auth(env["users"]["clerk"], env["tenant_id"])
+        assert (await c.get("/purchases/suppliers/export", headers=clerk)).status_code == 403
+        # The old address still answers, with every record.
+        assert len(_sheet(await c.get("/export/customers", headers=h))) >= 5
+
+
+async def test_products_and_stock_are_the_ones_listed():
+    env = await _scenario()
+    t = env["tenant_id"]
+    for name, code, active in (("كابل", "C-1", True), ("كابل قديم", "C-2", False), ("لمبة", "L-1", True)):
+        await _sql(env, "INSERT INTO products (id, tenant_id, name, code, unit, retail_price, wholesale_price, cost_price, is_active) "
+                        "VALUES (:id, :t, :n, :c, 'قطعة', 10, 9, 5, :a)", id=uuid.uuid4(), t=t, n=name, c=code, a=active)
+    h = _auth(env["users"]["manager"], t)
+    async with _client() as c:
+        for params in ({"status": "active"}, {"status": "inactive"}, {"status": "active", "search": "كابل"}, {"status": "active", "search": "l-1"}):
+            listed = sorted(p["name"] for p in (await c.get("/products", params=params, headers=h)).json()["items"])
+            assert listed and _values(await c.get("/inventory/products/export", params=params, headers=h), "الاسم") == listed, params
+        # The products a notice names (`ids`), and no cost written where none is known.
+        named = (await c.get("/products", params={"search": "كابل"}, headers=h)).json()["items"][0]["id"]
+        assert _values(await c.get("/inventory/products/export", params={"ids": [named]}, headers=h), "الاسم") == ["كابل"]
+        # Stock: a branch lists what it counted, and the rest with no quantity.
+        stock = {"warehouse_id": str(env["warehouse2_id"])}
+        rows = {row["الاسم"].value: row for row in _sheet(await c.get("/inventory/stock/export", params=stock, headers=h))}
+        assert set(rows) == {"صنف", "كابل", "لمبة"}
+        assert rows["صنف"]["الكمية"].value == 47 and rows["صنف"]["الحالة"].value == "متوفر"
+        assert rows["كابل"]["الكمية"].value is None and rows["كابل"]["الحالة"].value == "لسه ما اتجردش"
+        assert _values(await c.get("/inventory/stock/export", params={**stock, "state": "uncounted"}, headers=h), "الاسم") == ["كابل", "لمبة"]
+        assert _values(await c.get("/inventory/stock/export", params={**stock, "search": "لمبة"}, headers=h), "الاسم") == ["لمبة"]
+
+
+async def test_sales_expenses_and_purchases_are_the_ones_listed():
+    env = await _scenario()
+    t, wh1, wh2 = env["tenant_id"], env["warehouse_id"], env["warehouse2_id"]
+    supplier = uuid.uuid4()
+    await _sql(env, "INSERT INTO suppliers (id, tenant_id, name) VALUES (:id, :t, 'السويدي')", id=supplier, t=t)
+    for number, status, branch in (("PO-1", "draft", wh1), ("PO-2", "cancelled", wh2)):
+        await _sql(env, "INSERT INTO purchase_orders (id, tenant_id, po_number, supplier_id, warehouse_id, status, created_by) "
+                        "VALUES (:id, :t, :n, :s, :w, CAST(:st AS po_status_enum), :u)",
+                   id=uuid.uuid4(), t=t, n=number, s=supplier, w=branch, st=status, u=env["users"]["manager"])
+    await _sql(env, "INSERT INTO expenses (id, tenant_id, amount, description, date, status, payment_method) "
+                    "VALUES (:id, :t, 9, '=كهرباء', CURRENT_DATE, 'draft', 'cash')", id=uuid.uuid4(), t=t)
+    await _sql(env, "UPDATE sales SET status = 'cancelled' WHERE id = (SELECT id FROM sales WHERE warehouse_id = :w AND status = 'confirmed' LIMIT 1)", w=wh2)
+    manager, clerk = _auth(env["users"]["manager"], t), _auth(env["users"]["clerk"], t)
+    async with _client() as c:
+        number = (await c.get("/sales/page", params={"kind": "invoices"}, headers=manager)).json()["items"][0]["invoice_number"]
+        for h in (manager, clerk):
+            for params in ({"kind": "invoices"}, {"kind": "quotations"}, {"kind": "invoices", "search": number},
+                           {"kind": "invoices", "source": "website"}, {"kind": "invoices", "to_date": "2001-01-01"}):
+                page = await c.get("/sales/page", params=params, headers=h)
+                if page.status_code == 403:
+                    continue
+                listed = sorted(s["invoice_number"] for s in page.json()["items"])
+                assert _values(await c.get("/sales/export", params=params, headers=h), "رقم الفاتورة") == listed, params
+        states = _values(await c.get("/sales/export", params={"kind": "invoices"}, headers=manager), "الحالة")
+        assert "ملغى" in states
+        # The reports' export still counts sales and returns only.
+        assert "ملغى" not in _values(await c.get("/export/sales", headers=manager), "الحالة")
+
+        for params in ({}, {"status": "draft"}, {"search": "كهرباء"}, {"status": "rejected"}):
+            listed = sorted(e["description"] for e in (await c.get("/expenses", params=params, headers=manager)).json()["data"])
+            assert _values(await c.get("/finance/expenses/export", params=params, headers=manager), "البيان") == listed, params
+        for params in ({}, {"status": "draft"}, {"search": "po-2"}, {"search": "السويدي"}):
+            listed = (await c.get("/purchases", params=params, headers=manager)).json()["items"]
+            rows = _sheet(await c.get("/purchases/export", params=params, headers=manager))
+            assert listed and sorted(row["رقم أمر الشراء"].value for row in rows) == sorted(p["po_number"] for p in listed), params
+
+
+async def test_downloads_follow_the_users_branches_and_hide_costs():
+    env = await _scenario()
+    t, wh1, wh2 = env["tenant_id"], env["warehouse_id"], env["warehouse2_id"]
+    supplier = uuid.uuid4()
+    await _sql(env, "INSERT INTO suppliers (id, tenant_id, name) VALUES (:id, :t, 'السويدي')", id=supplier, t=t)
+    for number, branch in (("PO-1", wh1), ("PO-2", wh2)):
+        await _sql(env, "INSERT INTO purchase_orders (id, tenant_id, po_number, supplier_id, warehouse_id, status, created_by) "
+                        "VALUES (:id, :t, :n, :s, :w, 'draft', :u)", id=uuid.uuid4(), t=t, n=number, s=supplier, w=branch, u=env["users"]["manager"])
+    store = _auth(await _user(env, ["inventory", "purchases"], [wh1]), t)
+    manager = _auth(env["users"]["manager"], t)
+    async with _client() as c:
+        assert (await c.get("/inventory/stock/export", params={"warehouse_id": str(wh2)}, headers=store)).status_code == 403
+        assert (await c.get("/purchases/export", params={"warehouse_id": str(wh2)}, headers=store)).status_code == 403
+        assert _values(await c.get("/purchases/export", headers=store), "رقم أمر الشراء") == ["PO-1"]
+        assert _values(await c.get("/purchases/export", headers=manager), "رقم أمر الشراء") == ["PO-1", "PO-2"]
+        for path, params in (("/inventory/products/export", {}), ("/inventory/stock/export", {"warehouse_id": str(wh1)})):
+            assert "سعر التكلفة" not in _sheet(await c.get(path, params=params, headers=store))[0], path
+            assert "سعر التكلفة" in _sheet(await c.get(path, params=params, headers=manager))[0], path
+        for path in ("/contacts/customers/export", "/finance/expenses/export", "/sales/export"):
+            assert (await c.get(path, headers=store)).status_code == 403, path

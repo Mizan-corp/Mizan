@@ -21,6 +21,7 @@ import { SearchField, TablePagination, TableShell } from "@/components/app/share
 import { Badge as KitBadge } from "@/components/kit/badge";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
@@ -285,7 +286,7 @@ export default function ProductsPage() {
           ? L(`${total} صنف نشط`, total === 1 ? "1 active product" : `${total} active products`)
           : L(`${total} صنف موقوف`, total === 1 ? "1 inactive product" : `${total} inactive products`)}
         actions={<>
-          <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet size={16} /> {L("استيراد من Excel", "Import from Excel")}</Button>
+          <ExcelActions list="products" params={{ search: search || undefined, status, category_id: categoryId || undefined, ids: soldNoCost ? soldNoCost.split(",") : undefined }} onImport={() => setImporting(true)} />
           <Button variant="outline" onClick={() => setCatalog(true)}><Tags size={16} /> {L("الماركات والمواصفات", "Brands and specs")}</Button>
           <Button className="max-sm:order-first" onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
         </>}

@@ -72,8 +72,8 @@ async def approve(change_id: uuid.UUID, body: Decision, request: Request, db: As
 
     await bind_tenant(db, tenant_id)
     add_notification(
-        db, tenant_id=tenant_id, title=("تغيّر نشاط المنشأة", "Your business activity changed"),
-        body=(f"أصبح نشاط مساحة العمل «{isolated(to_name)}». القوائم والشاشات تتبع النشاط الجديد.",
+        db, tenant_id=tenant_id, title=("نشاطك اتغيّر", "Your business activity changed"),
+        body=(f"نشاطك بقى «{isolated(to_name)}». القوائم والشاشات ماشية على النشاط الجديد.",
               f"The workspace's activity is now “{isolated(to_name_en)}”. Menus and screens follow the new activity."),
         type="system", severity="info",
     )

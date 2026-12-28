@@ -478,8 +478,8 @@ async def storefront_checkout(
             tenant_id=tenant.id,
             type="storefront_order",
             severity="info",
-            title=(f"طلب متجر إلكتروني جديد ({number})", f"New online shop order ({number})"),
-            body=(f"قام العميل «{customer}» بإرسال طلب جديد بقيمة {isolated(f'{total_amount} ج.م')} بانتظار التجهيز.",
+            title=(f"طلب جديد من المتجر ({number})", f"New online shop order ({number})"),
+            body=(f"من {customer}، بإجمالي {isolated(f'{total_amount} ج.م')}، ومستني التجهيز.",
                   f"{customer} placed a new order worth {isolated(f'{total_amount} EGP')}, waiting to be prepared."),
             link="/storefront",
             data={

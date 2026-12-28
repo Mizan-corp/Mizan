@@ -142,11 +142,14 @@ export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: Ba
 export const priceText = (price: Pick<TicketPrice, "amount" | "currency">, lang: "ar" | "en"): string =>
   moneyText(price.amount, lang, price.currency);
 
-/** An amount as typed («١٬٨٥٠٫٥», "1,850.5") as decimal text, or null when it isn't one the shop can ask for. */
+/** An amount as typed («١٬٨٥٠٫٥», "1,850.5") as decimal text, or null when it isn't one the shop can ask for. A comma
+ * between groups of three digits is left out; any other is the decimal point ("33,5"), and so is one after a 0, as no
+ * group of thousands starts with it ("0,500" isn't 500). */
 export function typedAmount(typed: string): string | null {
-  const text = typed.trim()
+  const plain = typed.trim()
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/\u066b/g, ".").replace(/[,\u066c\s]/g, "");
+    .replace(/\u066b/g, ".").replace(/\u066c/g, ",").replace(/\s/g, "");
+  const text = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(plain) ? plain.replace(/,/g, "") : plain.replace(/,/g, ".");
   return /^\d{1,10}(\.\d{1,2})?$/.test(text) && Number(text) > 0 ? text : null;
 }

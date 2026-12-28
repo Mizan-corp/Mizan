@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { ListState } from "@/components/app/shared";
 import { Button, buttonVariants } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useTenantNav } from "@app/lib/tenant";
 import { createSimpleClient } from "@app/platform/site/simple/simpleApi";
@@ -33,12 +34,6 @@ type Choices = {
 /** How many names show before «شوف الكل». */
 const FIRST = 8;
 
-async function getJson<T>(apiBase: string, path: string): Promise<T> {
-  const res = await fetch(`${apiBase}${path}`, { credentials: "include" });
-  if (!res.ok) throw new Error(`request failed: ${res.status}`);
-  return (await res.json()) as T;
-}
-
 export default function WebsitePublishedProducts({ apiBase }: { apiBase: string }) {
   const lang = useUILang();
   const { tenantTo } = useTenantNav();
@@ -47,8 +42,8 @@ export default function WebsitePublishedProducts({ apiBase }: { apiBase: string 
     queryKey: ["website", "published-products"],
     queryFn: async () => {
       const [cards, choices, simple] = await Promise.all([
-        getJson<{ value: CardsPolicy }>(apiBase, "/site/module-settings/inventory/cards"),
-        getJson<Choices>(apiBase, "/site/module-settings/inventory/choices"),
+        api.get<{ value: CardsPolicy }>("/site/module-settings/inventory/cards"),
+        api.get<Choices>("/site/module-settings/inventory/choices"),
         createSimpleClient({ baseUrl: apiBase }).state().catch(() => null),
       ]);
       return { policy: cards.value, products: choices.products, simple: !!simple?.enabled };

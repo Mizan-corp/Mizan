@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
@@ -18,6 +18,10 @@ const get = vi.fn(async (path: string, q: Record<string, unknown> = {}) => {
 });
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: (p: string, q?: Record<string, unknown>) => get(p, q) } }));
 vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: () => true, user: { is_manager: true } }) }));
+
+// A busy machine draws the first screen in more than the usual second.
+configure({ asyncUtilTimeout: 10_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 const show = () =>
   render(

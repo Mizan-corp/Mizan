@@ -664,8 +664,10 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
         "SELECT COALESCE(SUM(amount), 0) FROM customer_payments "
         "WHERE tenant_id = :tid AND created_at >= :start AND created_at < :end", p) if whole else ZERO
     supplier_payments = await scalar(
-        "SELECT COALESCE(SUM(amount), 0) FROM supplier_transactions WHERE tenant_id = :tid AND type = 'credit' "
-        "AND created_at >= :start AND created_at < :end", p) if whole else ZERO
+        # A return is a credit too: it takes goods off his account, not money out.
+        "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' "
+        "AND st.created_at >= :start AND st.created_at < :end AND NOT EXISTS (SELECT 1 FROM purchase_returns r "
+        "WHERE r.tenant_id = :tid AND r.po_id = st.purchase_id AND r.return_number = st.reference_doc)", p) if whole else ZERO
     purchase_refunds = await scalar(
         "SELECT COALESCE(SUM(refund_amount), 0) FROM purchase_returns "
         "WHERE tenant_id = :tid AND created_at >= :start AND created_at < :end", p) if whole else ZERO

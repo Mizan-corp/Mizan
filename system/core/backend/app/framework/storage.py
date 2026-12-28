@@ -190,10 +190,10 @@ async def measure_all(db: AsyncSession) -> int:
                 full = u["state"] == "full"
                 await notify_people(
                     db, "settings", tenant_id=tid, type="storage_alert", severity="error" if full else "warning", link="/settings",
-                    title=("مساحة التخزين ممتلئة" if full else "مساحة التخزين تقترب من الحد",
+                    title=("مساحة التخزين اتملت" if full else "مساحة التخزين قرّبت تتملي",
                            "Storage is full" if full else "Storage is nearly full"),
-                    body=(f"تستخدم منشأتك {u['percent']}% من مساحة التخزين. حرّر مساحة أو رقِّ الباقة من لوحة المالك."
-                          + (" رفع الملفات متوقف حتى ذلك؛ البيع والعمل اليومي مستمران." if full else ""),
+                    body=(f"مستخدم {u['percent']}% من مساحة التخزين. فضّي مساحة أو كبّر الباقة من لوحة المالك."
+                          + (" رفع الملفات واقف لحد ما تفضّي مساحة؛ البيع وشغل اليوم مكمّلين." if full else ""),
                           f"Your business uses {u['percent']}% of its storage. Free some space or upgrade the plan "
                           "from the owner portal." + (" Uploads are stopped until then; selling and daily work go on."
                                                       if full else "")),

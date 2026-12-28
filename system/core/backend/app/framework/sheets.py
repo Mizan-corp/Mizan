@@ -1,0 +1,160 @@
+"""Excel files of a list: Arabic titles (written even when there is no row), money and quantities as
+number cells, dates as date cells, statuses and payment methods as Arabic words, at most EXPORT_LIMIT
+rows. Text is never a formula (core/excel.write_text).
+
+A page's download (`GET /<module>/.../export`) takes the page's search and filters and finds its rows with the
+list's own filter code, so the file holds what the page shows. Costs only with `COSTS`."""
+import io
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import Query
+from fastapi.responses import StreamingResponse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.excel import write_text
+from app.platform.auth.models.user import User
+from app.platform.tenancy.clock import TZ
+
+COSTS = "reports:finance"
+EXPORT_LIMIT = 50000
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+TITLES = {
+    "name": "الاسم", "code": "الكود", "barcode": "الباركود", "is_active": "نشط", "company": "الشركة", "unit": "الوحدة", "retail_price": "سعر البيع", "wholesale_price": "سعر الجملة",
+    "cost_price": "سعر التكلفة", "category": "التصنيف", "subcategory": "التصنيف الفرعي", "stock_status": "الجرد",
+    "invoice_number": "رقم الفاتورة", "date": "التاريخ", "customer": "العميل", "total": "الإجمالي",
+    "discount_amount": "خصم الفاتورة", "net_total": "الصافي", "paid_amount": "المدفوع", "is_credit": "آجل",
+    "payment_method": "طريقة الدفع", "cashier": "الكاشير", "status": "الحالة", "warehouse": "الفرع", "qty": "الكمية",
+    "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
+    "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
+    "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
+    "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
+}
+STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock": "وصل لحد الطلب", "out_of_stock": "نفد الرصيد",
+            "out_here": "خلص في الفرع ده", "uncounted": "لسه ما اتجردش", "confirmed": "مؤكدة", "returned": "مرتجع", "draft": "مسودة", "approved": "معتمد", "rejected": "مرفوض",
+            "cancelled": "ملغى", "received": "مستلم", "partial": "مستلم جزئيًا", "pending": "قيد الانتظار",
+            "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة"}
+METHODS = {"cash": "نقدي", "card": "بطاقة", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
+           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام"}
+SOURCES = {"till": "المحل", "website": "الموقع", "phone": "التليفون"}
+MONEY_FORMAT = "#,##0.00"
+QTY_FORMAT = "#,##0.###"
+
+
+def _cell(ws, row: int, col: int, val, key: str) -> None:
+    if isinstance(val, bool):
+        ws.cell(row=row, column=col, value="نعم" if val else "لا")
+    elif isinstance(val, (Decimal, float, int)):
+        c = ws.cell(row=row, column=col, value=float(val) if isinstance(val, Decimal) else val)
+        if key == "qty":
+            c.number_format = QTY_FORMAT
+        elif not isinstance(val, int):
+            c.number_format = MONEY_FORMAT
+    elif isinstance(val, datetime):
+        c = ws.cell(row=row, column=col, value=val.astimezone(TZ).replace(tzinfo=None) if val.tzinfo else val)
+        c.number_format = "yyyy-mm-dd hh:mm"
+    elif isinstance(val, date):
+        ws.cell(row=row, column=col, value=val).number_format = "yyyy-mm-dd"
+    elif val is None:
+        ws.cell(row=row, column=col, value="")
+    else:
+        val = getattr(val, "value", val)
+        text_val = str(val)
+        if key in ("status", "stock_status"):
+            text_val = STATUSES.get(text_val, text_val)
+        elif key == "payment_method":
+            text_val = METHODS.get(text_val, text_val)
+        elif key == "source":
+            text_val = SOURCES.get(text_val, text_val)
+        write_text(ws.cell(row=row, column=col), text_val)
+
+
+async def to_excel(rows: list[dict], sheet_name: str = "Sheet1", keys: list[str] | None = None) -> bytes:
+    """One sheet, right to left: a header row of Arabic titles (`keys`, else the first row's), then
+    the rows. An export with no row still has its header."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = sheet_name
+    ws.sheet_view.rightToLeft = True
+    keys = keys if keys is not None else (list(rows[0].keys()) if rows else [])
+    for ci, k in enumerate(keys, 1):
+        cell = ws.cell(row=1, column=ci)
+        write_text(cell, TITLES.get(k, k))
+        cell.fill = PatternFill(start_color="1e3a5f", end_color="1e3a5f", fill_type="solid")
+        cell.font = Font(bold=True, color="ffffff", size=11)
+        cell.alignment = Alignment(horizontal="center")
+        ws.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = 20
+    ws.freeze_panes = "A2"
+    for ri, row in enumerate(rows, 2):
+        for ci, k in enumerate(keys, 1):
+            _cell(ws, ri, ci, row.get(k), k)
+    wb.save(buf := io.BytesIO())
+    return buf.getvalue()
+
+
+def download(data: bytes, filename: str) -> StreamingResponse:
+    return StreamingResponse(io.BytesIO(data), media_type=XLSX, headers={"Content-Disposition": f"attachment; filename={filename}"})
+
+
+async def sheet(db: AsyncSession, sql: str, params: dict, sheet_name: str, record: str | None = None,
+                 user: User | None = None) -> bytes:
+    """The query's rows as a sheet; with `record`, plus one column per custom field of the record."""
+    result = await db.execute(text(sql), params)
+    keys = list(result.keys())
+    rows = [dict(r) for r in result.mappings().fetchall()]
+    if record:
+        rows, keys = await with_fields(db, record, rows, keys, user)
+    return await to_excel(rows, sheet_name, keys)
+
+
+async def with_fields(db: AsyncSession, record: str, rows: list[dict], keys: list[str],
+                       user: User | None = None) -> tuple[list[dict], list[str]]:
+    """The rows with one column per custom field of the record (titled by its label), taken from
+    the row's `extra` (ADR-006 phase 5: custom fields are usable in reports), and the columns.
+    Sensitive fields read «••••» for a user without `privacy` (ERP-GAPS G4, R19)."""
+    from app.framework.fields import fields_for, masker
+    from app.framework.hooks import workspace_activity
+
+    activity_id = await workspace_activity(db)
+    fields = await fields_for(db, record, activity_id)
+    mask = await masker(db, record, user, activity_id)
+    keys = [k for k in keys if k != "extra"]
+    titles, kinds = [], {f["key"]: f["type"] for f in fields}
+    for f in fields:
+        title = f.get("label") or f["key"]
+        titles.append((f["key"], title if title not in keys and title not in [t for _, t in titles] else f"{title} ({f['key']})"))
+    out = []
+    for row in rows:
+        extra = mask(row.pop("extra", None) or {}) or {}
+        for key, title in titles:
+            row[title] = _field_cell(extra.get(key), kinds[key])
+        out.append(row)
+    return out, keys + [t for _, t in titles]
+
+
+def _field_cell(value, kind: str):
+    """A custom field's value as a cell: yes/no, lists joined, numbers and money as numbers."""
+    if isinstance(value, bool):
+        return "نعم" if value else "لا"
+    if isinstance(value, list):
+        return "، ".join(str(v) for v in value)
+    if isinstance(value, dict):
+        import json
+
+        return json.dumps(value, ensure_ascii=False)
+    if kind in ("number", "money") and isinstance(value, str):
+        try:
+            d = Decimal(value)
+        except ArithmeticError:
+            return value
+        return int(d) if kind == "number" and d == d.to_integral_value() else d
+    return value
+
+
+# A list's search box, as a parameter.
+Search = Annotated[str | None, Query(max_length=200)]

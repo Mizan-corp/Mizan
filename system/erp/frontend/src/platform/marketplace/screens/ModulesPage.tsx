@@ -36,7 +36,10 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { downloadFile } from "@app/lib/documents";
 import { useQuery } from "@tanstack/react-query";
+import { InstallDialog } from "./InstallDialog";
 import { UninstallDialog } from "./UninstallDialog";
+import { useErpText } from "@app/lib/erpStrings";
+import "../marketplaceStrings";
 import { sound } from "@/lib/sound";
 import { useModulesStore, type ModuleManifest } from "@app/stores/modules";
 
@@ -70,6 +73,8 @@ export default function ModulesPage() {
   const [search, setSearch] = useState("");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ModuleManifest | null>(null);
+  const [adding, setAdding] = useState<ModuleManifest | null>(null);
+  const { t, tf, named } = useErpText();
   const retention = useQuery({
     queryKey: ["module-retention"],
     queryFn: () => api.get<{ id: string; module_id: string; mode: "kept" | "deleted"; purge_after: string | null; removed_at: string; has_export: boolean }[]>("/modules/retention"),
@@ -78,26 +83,33 @@ export default function ModulesPage() {
 
   const activePresetObj = presets.find((p) => p.id === activePreset);
 
-  async function handleToggle(mod: ModuleManifest) {
+  function handleToggle(mod: ModuleManifest) {
     if (mod.is_core) return;
     if (mod.is_installed) {
-      setRemoving(mod);  // removal: preview, typed delete, keep or delete the data (ADR-006 D2)
+      setRemoving(mod);  // says what goes with it and what happens to the data (ADR-006 D2)
       return;
     }
     if (mod.installable === false) {
       toast("error", mod.not_installable_reason || "هذه الوحدة لا تناسب نشاط منشأتك");
       return;
     }
+    if (mod.comes_with?.length) {
+      setAdding(mod);  // others come on with it: said first
+      return;
+    }
+    void install(mod);
+  }
+
+  async function install(mod: ModuleManifest) {
     try {
       setTogglingId(mod.id);
-      const nextState = !mod.is_installed;
-      await toggleModule(mod.id, nextState);
-      toast(
-        "success",
-        nextState ? `تم تثبيت وتفعيل وحدة «${mod.name}»` : `تمت إزالة وحدة «${mod.name}»`,
-      );
+      await toggleModule(mod.id, true);
+      setAdding(null);
+      toast("success", tf(mod.comes_with?.length ? "اتثبّتت وحدة «{name}» والوحدات اللي معاها" : "اتثبّتت وحدة «{name}»", { name: named(mod.name, mod.name_en) }));
+      fetchModules();  // what each module left brings has changed
+      retention.refetch();
     } catch (e: any) {
-      toast("error", e.message || "فشل تغيير حالة الوحدة");
+      toast("error", e.message || t("مقدرناش نثبّت الوحدة."));
     } finally {
       setTogglingId(null);
     }
@@ -300,7 +312,7 @@ export default function ModulesPage() {
                         onClick={() => handleToggle(mod)}
                         disabled={isToggling || (!isInstalled && mod.installable === false)}
                         title={!isInstalled && mod.installable === false ? mod.not_installable_reason : undefined}
-                        aria-label={isInstalled ? "إزالة الوحدة" : "تثبيت الوحدة"}
+                        aria-label={isInstalled ? "إيقاف الوحدة" : "تثبيت الوحدة"}
                         className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                           isInstalled ? "bg-primary" : "bg-muted"
                         }`}
@@ -343,6 +355,14 @@ export default function ModulesPage() {
         </div>
       </section>
 
+      <InstallDialog
+        module={adding}
+        comesWith={catalog.filter((m) => adding?.comes_with?.includes(m.id))}
+        busy={!!togglingId}
+        onClose={() => setAdding(null)}
+        onInstall={install}
+      />
+
       <UninstallDialog
         module={removing}
         onClose={() => setRemoving(null)}
@@ -361,23 +381,25 @@ export default function ModulesPage() {
       <CommunityModules />
 
       {!!retention.data?.length && (
-        <section className="flex flex-col gap-2" aria-label="وحدات أُزيلت">
-          <h2 className="text-sm font-bold text-foreground">وحدات أُزيلت</h2>
+        <section className="flex flex-col gap-2" aria-label={t("وحدات وقّفتها")}>
+          <h2 className="text-sm font-bold text-foreground">{t("وحدات وقّفتها")}</h2>
           <ul className="divide-y divide-line rounded-xl border border-line text-xs">
             {retention.data.map((r) => {
-              const name = catalog.find((m) => m.id === r.module_id)?.name ?? r.module_id;
+              const mod = catalog.find((m) => m.id === r.module_id);
               return (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                  <span className="font-bold">{name}</span>
-                  {r.mode === "kept" ? (
-                    <span className="text-muted-foreground">بياناتها محفوظة حتى <span className="num">{r.purge_after?.slice(0, 10)}</span> — ثبّتها لاستعادتها</span>
+                  <span className="font-bold">{mod ? named(mod.name, mod.name_en) : r.module_id}</span>
+                  {r.mode === "kept" && !r.purge_after ? (
+                    <span className="text-muted-foreground">{t("بياناتها محفوظة. ثبّتها وهتلاقيها زي ما هي.")}</span>
+                  ) : r.mode === "kept" ? (
+                    <span className="text-muted-foreground">{tf("بياناتها محفوظة لحد {date}. ثبّتها قبلها وهتلاقيها زي ما هي.", { date: r.purge_after?.slice(0, 10) ?? "" })}</span>
                   ) : (
                     <span className="flex items-center gap-2 text-muted-foreground">
-                      حُذفت بياناتها
+                      {t("بياناتها اتمسحت")}
                       {r.has_export && (
                         <button type="button" className="font-semibold text-primary hover:underline"
                           onClick={() => downloadFile(`/modules/retention/${r.id}/export`, {}, `${r.module_id}-data.json.gz`)}>
-                          تنزيل النسخة
+                          {t("تنزيل النسخة")}
                         </button>
                       )}
                     </span>

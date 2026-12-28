@@ -9,10 +9,14 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { useBranch } from "@app/components/AppShell";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
 import { useTenantNav } from "@app/lib/tenant";
+import { countForm, type CountForms } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
 import "./inventoryStrings";
 import { SampleTag } from "@app/components/SampleTag";
+
+/** Beside the card's own large number. */
+const TO_RESTOCK: CountForms = ["صنف محتاج توريد", "محتاجين توريد", "أصناف محتاجة توريد", "صنف محتاجين توريد"];
 
 export function LowStockCount() {
   const { branchId } = useBranch();
@@ -41,7 +45,7 @@ export function LowStockCount() {
           <span className={`num font-mono text-3xl font-black tracking-tight ${count > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
             <Num value={count} />
           </span>
-          <span className="text-xs font-bold text-muted-foreground">{t("صنف بحاجة لتوريد")}</span>
+          <span className="text-xs font-bold text-muted-foreground">{t(TO_RESTOCK[countForm(count)])}</span>
         </div>
       )}
     </KpiCard>

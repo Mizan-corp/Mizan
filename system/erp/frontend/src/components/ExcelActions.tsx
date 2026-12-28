@@ -1,0 +1,39 @@
+// A list's Excel actions, the same on every page: buttons on a wide screen, in the «…» on a phone. The
+// download is the list as the page shows it: `params` are the page's own search and filters.
+import { Download, FileSpreadsheet } from "lucide-react";
+import { RowMenu } from "@/components/app/list";
+import { Button } from "@/components/kit/button";
+import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
+import { downloadFile } from "@app/lib/documents";
+import { useErpText } from "@app/lib/erpStrings";
+
+const EXPORTS = {
+  products: "/inventory/products/export", stock: "/inventory/stock/export", customers: "/contacts/customers/export",
+  suppliers: "/purchases/suppliers/export", purchases: "/purchases/export", expenses: "/finance/expenses/export", sales: "/sales/export",
+};
+
+export function ExcelActions({ list, params, onImport }: {
+  list: keyof typeof EXPORTS;
+  params?: Record<string, string | string[] | undefined>;
+  onImport?: () => void;
+}) {
+  const { en } = useErpText();
+  const actions = [
+    ...(onImport ? [{ icon: FileSpreadsheet, label: en ? "Import from Excel" : "استيراد من Excel", run: onImport }] : []),
+    { icon: Download, label: en ? "Download Excel" : "تنزيل Excel", run: () => void downloadFile(EXPORTS[list], params, `${list}.xlsx`) },
+  ];
+  return (
+    <>
+      {actions.map(({ icon: Icon, label, run }) => (
+        <Button key={label} variant="outline" size="lg" className="max-md:hidden" onClick={run}><Icon /> {label}</Button>
+      ))}
+      <div className="md:hidden">
+        <RowMenu label={en ? "More" : "المزيد"}>
+          <DropdownMenuGroup>
+            {actions.map(({ icon: Icon, label, run }) => <DropdownMenuItem key={label} onClick={run}><Icon /> {label}</DropdownMenuItem>)}
+          </DropdownMenuGroup>
+        </RowMenu>
+      </div>
+    </>
+  );
+}

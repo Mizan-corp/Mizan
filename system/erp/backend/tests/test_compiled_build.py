@@ -12,6 +12,7 @@ import pytest
 
 from app.framework import events, hooks, loader, tracking, variants
 from app.framework.loader import APP_DIR, ModuleRegistry
+from app.models.registry import model_files
 from app.platform.site import runtime_files
 from app.platform.site.sections.registry import load as load_section_types
 from system_api import router as system_api_router
@@ -28,6 +29,7 @@ def _found() -> dict:
                         if hooks._hooks_module(module, variant)),
         "tracking": [module for module, _ in tracking._sources.__wrapped__()],
         "sections": sorted(types.types),
+        "models": model_files(),
         "styles": sorted(runtime_files.stylesheets.__wrapped__()),
         "errors": [*modules.errors, *types.errors],
     }

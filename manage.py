@@ -432,6 +432,8 @@ def migrate_production(opts: argparse.Namespace) -> None:
     step(f"Production database: {host}")
     r = _migrator(url, "--status", capture=True)
     if r.returncode != 0:
+        if "✘ refused" in r.stderr:  # a migration file breaks the rules: every one is named
+            die(r.stderr[r.stderr.index("✘ refused") + 2:].strip())
         die(f"Can't read the database: {((r.stderr or r.stdout).strip().splitlines() or [''])[-1][:200]}")
     state = json.loads(r.stdout.strip().splitlines()[-1])
     pending, kinds = state["pending"], dict(_migration_list())

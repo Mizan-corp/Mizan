@@ -23,14 +23,13 @@ import {
   Trash2,
   ExternalLink,
   Clock,
-  Sparkles,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { sound } from "@/lib/sound";
 import { useTenantNav } from "@app/lib/tenant";
-import { countForm } from "@app/lib/countForm";
+import { counted, type CountForms } from "@app/lib/countForm";
 import { dataLang, erpNamed } from "@app/lib/erpStrings";
 import { Button } from "@/components/kit/button";
 import { Badge } from "@/components/kit/badge";
@@ -64,26 +63,24 @@ interface NotificationsResponse {
   items: InAppNotification[];
 }
 
-// The bell's Arabic counts, in the forms of countForm: one, two, three to ten, eleven up.
-type Forms = readonly [string, string, string, string];
-const MINUTES: Forms = ["دقيقة", "دقيقتين", "{n} دقائق", "{n} دقيقة"];
-const HOURS: Forms = ["ساعة", "ساعتين", "{n} ساعات", "{n} ساعة"];
-const DAYS: Forms = ["يوم", "يومين", "{n} أيام", "{n} يومًا"];
-const NEW: Forms = ["جديد واحد", "جديدان", "{n} جديدة", "{n} جديدًا"];
-const UNREAD: Forms = ["تنبيه غير مقروء", "تنبيهان غير مقروءين", "{n} تنبيهات غير مقروءة", "{n} تنبيهًا غير مقروء"];
-const counted = (n: number, forms: Forms) => forms[countForm(n)].replace("{n}", String(n));
+// How old an alert is and how many there are, in Arabic: one, two, three to ten, eleven up.
+const MINUTES: CountForms = ["دقيقة", "دقيقتين", "{n} دقايق", "{n} دقيقة"];
+const HOURS: CountForms = ["ساعة", "ساعتين", "{n} ساعات", "{n} ساعة"];
+const DAYS: CountForms = ["يوم", "يومين", "{n} أيام", "{n} يوم"];
+const NEW: CountForms = ["واحد جديد", "اتنين جداد", "{n} جديدة", "{n} جديد"];
+const UNREAD: CountForms = ["تنبيه مش مقروء", "تنبيهين مش مقروءين", "{n} تنبيهات مش مقروءة", "{n} تنبيه مش مقروء"];
 
 function formatRelativeTime(dateStr: string, en = false): string {
   try {
     const d = new Date(dateStr);
     const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
-    if (diffSec < 60) return en ? "just now" : "الآن";
+    if (diffSec < 60) return en ? "just now" : "دلوقتي";
     const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return en ? `${diffMin} min ago` : `منذ ${counted(diffMin, MINUTES)}`;
+    if (diffMin < 60) return en ? `${diffMin} min ago` : `من ${counted(diffMin, MINUTES)}`;
     const diffHours = Math.floor(diffMin / 60);
-    if (diffHours < 24) return en ? `${diffHours} h ago` : `منذ ${counted(diffHours, HOURS)}`;
+    if (diffHours < 24) return en ? `${diffHours} h ago` : `من ${counted(diffHours, HOURS)}`;
     const diffDays = Math.floor(diffHours / 24);
-    return en ? `${diffDays} ${diffDays === 1 ? "day" : "days"} ago` : `منذ ${counted(diffDays, DAYS)}`;
+    return en ? `${diffDays} ${diffDays === 1 ? "day" : "days"} ago` : `من ${counted(diffDays, DAYS)}`;
   } catch {
     return "";
   }
@@ -133,7 +130,7 @@ export function NotificationCenter() {
     },
     onSuccess: () => {
       sound.click();
-      toast.success(L("تم تحديد كافة التنبيهات كمقروءة", "All notifications are marked as read"));
+      toast.success(L("كل التنبيهات اتعلّمت كمقروءة", "All notifications are marked as read"));
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
@@ -198,11 +195,11 @@ export function NotificationCenter() {
   function getSeverityBadge(severity: string) {
     switch (severity) {
       case "error":
-        return <Badge variant="destructive" className="text-[9px] px-1 py-0">{L("هام جداً", "Urgent")}</Badge>;
+        return <Badge variant="destructive" className="text-[9px] px-1 py-0">{L("مهم جدًا", "Urgent")}</Badge>;
       case "warning":
         return <Badge variant="outline" className="text-[9px] px-1 py-0 text-amber-600 border-amber-500/30">{L("تحذير", "Warning")}</Badge>;
       case "success":
-        return <Badge variant="outline" className="text-[9px] px-1 py-0 text-emerald-600 border-emerald-500/30">{L("نجاح", "Done")}</Badge>;
+        return <Badge variant="outline" className="text-[9px] px-1 py-0 text-emerald-600 border-emerald-500/30">{L("تم", "Done")}</Badge>;
       default:
         return null;
     }
@@ -238,7 +235,7 @@ export function NotificationCenter() {
       <PopoverContent
         align="end"
         sideOffset={6}
-        className="w-[360px] max-w-[calc(100vw-1rem)] sm:w-[420px] p-0 rounded-2xl bg-popover border border-border shadow-2xl overflow-hidden text-start"
+        className="w-[360px] max-w-[calc(100vw-1rem)] sm:w-[420px] gap-0 p-0 rounded-2xl bg-popover border border-border shadow-2xl overflow-hidden text-start"
         dir={en ? "ltr" : "rtl"}
       >
         {/* Header */}
@@ -263,8 +260,8 @@ export function NotificationCenter() {
                 generateAlertsMutation.mutate();
               }}
               disabled={generateAlertsMutation.isPending || isFetching}
-              title={L("فحص وتحديث التنبيهات", "Check and refresh notifications")}
-              aria-label={L("فحص وتحديث التنبيهات", "Check and refresh notifications")}
+              title={L("شوف التنبيهات الجديدة", "Check and refresh notifications")}
+              aria-label={L("شوف التنبيهات الجديدة", "Check and refresh notifications")}
             >
               <RefreshCw aria-hidden="true" className={`size-3.5 ${isFetching ? "animate-spin text-primary" : ""}`} />
             </Button>
@@ -320,16 +317,16 @@ export function NotificationCenter() {
           {isLoading ? (
             <div className="py-12 text-center text-muted-foreground space-y-2">
               <span className="size-5 inline-block animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              <p className="text-xs">{L("جاري تحميل التنبيهات...", "Loading notifications…")}</p>
+              <p className="text-xs">{L("بنحمّل التنبيهات…", "Loading notifications…")}</p>
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground space-y-2 px-4">
               <div className="size-10 rounded-full bg-muted/60 text-muted-foreground/60 mx-auto flex items-center justify-center">
                 <CheckCircle2 aria-hidden="true" className="size-5" />
               </div>
-              <p className="text-xs font-bold text-foreground">{L("لا توجد تنبيهات جديدة", "No new notifications")}</p>
+              <p className="text-xs font-bold text-foreground">{L("مفيش تنبيهات جديدة", "No new notifications")}</p>
               <p className="text-[11px] text-muted-foreground">
-                {L("كافة عمليات مساحة العمل تسير بشكل طبيعي ومحدثة.", "Everything in this workspace is up to date.")}
+                {L("الطلبات الجديدة والأصناف اللي قرّبت تخلص هتظهر هنا.", "New orders and products running low will show up here.")}
               </p>
             </div>
           ) : (
@@ -401,8 +398,8 @@ export function NotificationCenter() {
                       {!n.is_read && (
                         <button
                           onClick={() => markReadMutation.mutate(n.id)}
-                          title={L("تحديد كمقروء", "Mark as read")}
-                          aria-label={L(`حدّد كمقروء: ${title}`, `Mark as read: ${title}`)}
+                          title={L("علّمه كمقروء", "Mark as read")}
+                          aria-label={L(`علّمه كمقروء: ${title}`, `Mark as read: ${title}`)}
                           className="flex size-6 max-lg:size-11 items-center justify-center text-muted-foreground hover:text-foreground rounded hover:bg-muted transition"
                         >
                           <CheckCheck aria-hidden="true" className="size-3 max-lg:size-4" />
@@ -411,8 +408,8 @@ export function NotificationCenter() {
 
                       <button
                         onClick={() => deleteMutation.mutate(n.id)}
-                        title={L("حذف التنبيه", "Delete notification")}
-                        aria-label={L(`احذف التنبيه: ${title}`, `Delete notification: ${title}`)}
+                        title={L("امسح التنبيه", "Delete notification")}
+                        aria-label={L(`امسح التنبيه: ${title}`, `Delete notification: ${title}`)}
                         className="flex size-6 max-lg:size-11 items-center justify-center text-muted-foreground hover:text-destructive-ink rounded hover:bg-muted transition"
                       >
                         <Trash2 aria-hidden="true" className="size-3 max-lg:size-4" />
@@ -423,12 +420,6 @@ export function NotificationCenter() {
               </div>
             ); })
           )}
-        </div>
-
-        {/* Footer info */}
-        <div className="p-2 border-t border-border bg-muted/20 text-center text-[10px] text-muted-foreground flex items-center justify-center gap-1">
-          <Sparkles aria-hidden="true" className="size-3 text-primary" />
-          <span>{L("تنبيهات فورية متزامنة مع المتجر ونقاط البيع", "Live alerts from the shop and the tills")}</span>
         </div>
       </PopoverContent>
     </Popover>

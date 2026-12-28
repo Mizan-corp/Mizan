@@ -304,9 +304,9 @@ async def generate_system_alerts(
                 tenant_id=current_user.tenant_id,
                 type="low_stock",
                 severity="warning",
-                title=("تنبيه: أصناف قاربت على النفاد بالمستودع", "Products running low in stock"),
-                body=(f"{counted(low_count, 'منتج واحد', 'منتجان', 'منتجات', 'منتجًا')} عند حد إعادة الطلب أو أقل"
-                      f"{'، منها' if more else ''}: {sample_names}. يُرجى إصدار أمر شراء.",
+                title=("أصناف قرّبت تخلص من المخزن", "Products running low in stock"),
+                body=(f"{counted(low_count, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل"
+                      f"{'، منها' if more else ''}: {sample_names}. اعمل أمر شراء.",
                       f"{count(low_count, 'product')} at or below the reorder point{', including' if more else ''}: {sample_en}. "
                       "Please raise a purchase order."),
                 link="/inventory",
@@ -331,9 +331,9 @@ async def generate_system_alerts(
                     tenant_id=current_user.tenant_id,
                     type="storefront_order",
                     severity="info",
-                    title=("طلبات متجر إلكتروني بانتظار التأكيد", "Online shop orders waiting for confirmation"),
-                    body=(f"لديك {counted(pending_orders_count, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا')} من المتجر الإلكتروني "
-                          "بانتظار موافقة التجهيز والشحن.",
+                    title=("طلبات من المتجر مستنية تأكيدك", "Online shop orders waiting for confirmation"),
+                    body=(f"عندك {counted(pending_orders_count, 'طلب واحد لسه ما اتأكدش', 'طلبين لسه ما اتأكدوش', 'طلبات لسه ما اتأكدتش', 'طلب لسه ما اتأكدش')}. "
+                          "افتح الطلبات وأكّد قبل التجهيز والشحن.",
                           f"You have {count(pending_orders_count, 'online shop order')} waiting to be approved for "
                           "preparing and shipping."),
                     link="/website/orders" if site else "/storefront",
@@ -364,7 +364,7 @@ async def generate_system_alerts(
         "ok": True,
         "generated_count": generated_count,
         "unread_count": unread_count,
-        "message": counted(generated_count, "تنبيه جديد", "تنبيهان جديدان", "تنبيهات جديدة", "تنبيهًا جديدًا") if generated_count > 0 else "لا توجد تنبيهات جديدة",
+        "message": counted(generated_count, "تنبيه جديد", "تنبيهين جداد", "تنبيهات جديدة", "تنبيه جديد") if generated_count > 0 else "مفيش تنبيهات جديدة",
     }
 
 
