@@ -306,7 +306,7 @@ async def get_draft(draft_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @router.post("/drafts", status_code=201)
 async def create_draft(data: DraftIn, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm("accounting:journal"))):
-    await journal.branches_in_reach(db, data, user)
+    await journal.names_their_branches(db, data, user)
     draft = await journal.save(db, user.tenant_id, data, user.id)
     out = await journal.view(db, user.tenant_id, draft)
     await db.commit()
@@ -316,8 +316,8 @@ async def create_draft(data: DraftIn, db: AsyncSession = Depends(get_db),
 @router.put("/drafts/{draft_id}")
 async def update_draft(draft_id: uuid.UUID, data: DraftIn, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm("accounting:journal"))):
-    await journal.draft_in_reach(db, draft_id, user)
-    await journal.branches_in_reach(db, data, user)
+    await journal.draft_to_change(db, draft_id, user)
+    await journal.names_their_branches(db, data, user)
     draft = await journal.save(db, user.tenant_id, data, user.id, draft_id)
     out = await journal.view(db, user.tenant_id, draft)
     await db.commit()
@@ -327,7 +327,7 @@ async def update_draft(draft_id: uuid.UUID, data: DraftIn, db: AsyncSession = De
 @router.delete("/drafts/{draft_id}", status_code=204)
 async def delete_draft(draft_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                        user: User = Depends(require_perm("accounting:journal"))):
-    await journal.draft_in_reach(db, draft_id, user)
+    await journal.draft_to_change(db, draft_id, user)
     await journal.remove(db, user.tenant_id, draft_id)
     await db.commit()
 
@@ -339,7 +339,7 @@ async def post_draft(draft_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     suppliers', safes' and wallets' balances follow it. Posting twice returns the same entry."""
     from app.platform.audit.service import log as audit_log
 
-    await journal.draft_in_reach(db, draft_id, user)
+    await journal.draft_to_change(db, draft_id, user)
     out = await journal.post_draft(db, user.tenant_id, draft_id, user.id)
     if not out["already"]:
         await audit_log(db, "acc_entry", "post", user.id, user.full_name, out["entry"]["id"],
@@ -358,7 +358,7 @@ async def reverse_entry(entry_id: uuid.UUID, data: ReverseIn | None = None, db: 
     from app.platform.permissions.access import can
 
     data = data or ReverseIn()
-    await journal.entry_in_reach(db, entry_id, user)
+    await journal.entry_to_change(db, entry_id, user)
     entry = await journal.entry_or_404(db, user.tenant_id, entry_id)
     needed = "accounting:journal" if journal.reversal_kind(entry) == "journal" else "accounting:settings"
     if not can(user, needed):

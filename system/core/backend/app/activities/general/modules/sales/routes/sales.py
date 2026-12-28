@@ -42,7 +42,7 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User, reach
     sale = (await db.execute(select(Sale).where(Sale.id == sale_id))).scalar_one_or_none()
     if not sale:
         raise NotFoundError(SALE_NOT_FOUND)
-    await reach(db, user, sale.warehouse_id, missing=SALE_NOT_FOUND)
+    await reach(db, user, sale.warehouse_id, missing=SALE_NOT_FOUND, what="الفاتورة دي")
     return sale
 
 

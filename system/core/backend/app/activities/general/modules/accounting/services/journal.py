@@ -35,7 +35,7 @@ from app.activities.general.modules.accounting.services import posting
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.core.exceptions import BusinessError, NotFoundError
 from app.framework.events import notify
-from app.platform.permissions.branches import Branches, readable
+from app.platform.permissions.branches import Branches, must_work_in, readable
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -207,10 +207,30 @@ async def entry_in_reach(db: AsyncSession, entry_id: uuid.UUID, user) -> None:
         raise NotFoundError(ENTRY_NOT_FOUND)
 
 
-async def branches_in_reach(db: AsyncSession, data, user) -> None:
-    """The branches a draft is about to name are ones the user reads."""
-    for branch in {data.warehouse_id, *(ln.warehouse_id for ln in data.lines)} - {None}:
-        await readable(db, user, branch)
+async def draft_to_change(db: AsyncSession, draft_id: uuid.UUID, user) -> None:
+    """A draft the user reads, whose every branch they work in."""
+    await draft_in_reach(db, draft_id, user)
+    await _works_in(db, user, "acc_drafts", "acc_draft_lines", "draft_id", draft_id)
+
+
+async def entry_to_change(db: AsyncSession, entry_id: uuid.UUID, user) -> None:
+    """The same for a posted entry. The opening entry names every branch and is the company's."""
+    await entry_in_reach(db, entry_id, user)
+    if await db.scalar(select(Entry.source_type).where(Entry.tenant_id == user.tenant_id, Entry.id == entry_id)) == SOURCE:
+        await _works_in(db, user, "acc_entries", "acc_lines", "entry_id", entry_id)
+
+
+async def _works_in(db: AsyncSession, user, head: str, lines: str, owner: str, id_: uuid.UUID) -> None:
+    named = (await db.execute(text(f"""
+        SELECT warehouse_id FROM {head} WHERE tenant_id = :t AND id = :id
+        UNION SELECT warehouse_id FROM {lines} WHERE tenant_id = :t AND {owner} = :id"""),  # noqa: S608
+        {"t": user.tenant_id, "id": id_})).scalars().all()
+    await must_work_in(db, user, *named, what="القيد ده")
+
+
+async def names_their_branches(db: AsyncSession, data, user) -> None:
+    """The branches a draft is about to name are ones the user works in."""
+    await must_work_in(db, user, data.warehouse_id, *(ln.warehouse_id for ln in data.lines))
 
 
 async def _draft(db: AsyncSession, tenant_id: uuid.UUID, draft_id: uuid.UUID, lock: bool = False) -> Draft:

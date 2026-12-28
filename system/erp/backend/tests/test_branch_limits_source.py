@@ -17,7 +17,7 @@ import main  # noqa: F401  (loads every model)
 from app.db.base import Base
 
 BACKEND = Path(__file__).resolve().parents[4] / "system" / "core" / "backend"
-RULE = {"readable", "must_read", "must_change", "verify_warehouse_access"}
+RULE = {"readable", "must_read", "must_change", "must_work_in"}
 METHODS = {"get", "post", "put", "patch", "delete"}
 
 # Tables with a branch that any branch may read, and why.
@@ -29,7 +29,7 @@ COMPANY = {
 # Records that reach their branch through another row.
 THROUGH = {"archived_documents"}
 
-FINANCE = "`finance` keeps the whole company's expenses, whichever branch they are for"
+FINANCE = "the company's vendors and categories: only how many expenses each has"
 BOOKS = "the company's books, not one entry: which months and years have entries, are open or closed"
 CUSTOMERS = "a customer is the company's: every branch reads what they owe and takes their payment"
 PAYROLL = "payroll is the company's: its expense names no branch"
@@ -51,8 +51,6 @@ OPEN = {
     "contacts/routes/parties.py:set_customer_balance": CUSTOMERS,
     "contacts/routes/parties.py:delete_customer": "only whether the customer has invoices",
     "finance/routes/expenses.py:list_vendors": FINANCE,
-    "finance/routes/expenses.py:cancel_expense": FINANCE,
-    "finance/routes/expenses.py:delete_expense": FINANCE,
     "finance/routes/finance.py:delete_category": FINANCE,
     "hr/routes/hr.py:approve_payroll_period": PAYROLL,
     "hr/routes/hr.py:pay_payroll_period": PAYROLL,
@@ -170,7 +168,7 @@ def test_every_address_that_reaches_a_branchs_records_asks_the_rule():
     found = Source(_backend(), _tables()).unlimited()
     open_ = {place.replace(".py", "").replace("/", "."): place for place in OPEN}
     new = {k: v for k, v in found.items() if not any(f".{k}".endswith(f".{o}") for o in open_)}
-    assert not new, ("these reach a branch's records without readable(), must_read() or must_change() "
+    assert not new, ("these reach a branch's records without readable(), must_read(), must_change() or must_work_in() "
                      "(platform/permissions/branches.py), so a user of another branch reads or changes them:\n"
                      + "\n".join(f"  {k}: {v}" for k, v in new.items()))
     gone = [place for o, place in open_.items() if not any(f".{k}".endswith(f".{o}") for k in found)]

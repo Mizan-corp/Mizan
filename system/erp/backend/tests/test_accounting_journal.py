@@ -54,12 +54,12 @@ def _line(account_id, debit=0, credit=0, **kw) -> dict:
 
 
 async def _journal_only_headers(env) -> dict:
-    """A user who may write journal entries (and read) but not change the chart or the opening."""
+    """A user who reads the company's books and writes journal entries, but can't change the chart or the opening."""
     t = env["tenant_id"]
     current_tenant_id.set(None)
     async with AsyncSessionLocal() as s:
         u = User(id=uuid.uuid4(), tenant_id=t, username=f"journal_{t.hex[:8]}", full_name="كاتب قيود", role="accountant",
-                 password_hash=hash_password("Pass12345!"), permissions=["accounting:view", "accounting:journal"], is_active=True)
+                 password_hash=hash_password("Pass12345!"), permissions=["accounting:view", "accounting:journal", "reports:finance"], is_active=True)
         s.add(u)
         await give_roles(s)
         await s.commit()

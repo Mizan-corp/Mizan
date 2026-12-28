@@ -10,6 +10,7 @@ from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import must_work_in
 from app.platform.tenancy import clock
 from app.activities.general.modules.finance.schemas.expense import ExpenseStatus, ExpenseApprove, ExpenseCancel, ExpenseCreate, ExpenseUpdate, ExpenseVendorCreate, ExpenseVendorUpdate
 from app.activities.general.modules.finance.services import expenses as expenses_service
@@ -204,12 +205,13 @@ async def create_expense(data: ExpenseCreate, db: AsyncSession = Depends(get_db)
 
 @router.put("/expenses/{eid}")
 async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession = Depends(get_db),
-                         _: User = Depends(require_perm("finance"))):
+                         current_user: User = Depends(require_perm("finance"))):
     current = (await db.execute(sqlt("""
-        SELECT status, amount, tax_amount, date, is_recurring, recurring_interval, recurring_end_date
+        SELECT warehouse_id, status, amount, tax_amount, date, is_recurring, recurring_interval, recurring_end_date
         FROM expenses WHERE id = :id FOR UPDATE"""), {"id": eid})).first()
     if current is None:
         raise NotFoundError(EXPENSE_NOT_FOUND)
+    await must_work_in(db, current_user, current.warehouse_id, what=expenses_service.THIS_EXPENSE)
     existing = current.status
     # Exclude 'status' — it must be changed via the approve/reject/cancel endpoints only
     allowed = set(ExpenseUpdate.model_fields.keys()) - {"status"}
@@ -228,7 +230,7 @@ async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession =
     updates = {k: v for k, v in changes.items() if k in allowed}
     if not updates:
         raise HTTPException(400, NO_CHANGES)
-    await _check_refs(db, _, updates)
+    await _check_refs(db, current_user, updates)
     if "amount" in updates or "tax_amount" in updates:
         updates["tax_amount"] = await expenses_service.check_tax(
             db, updates.get("amount") or current.amount,
@@ -261,12 +263,13 @@ async def cancel_expense(eid: uuid.UUID, data: ExpenseCancel | None = None, db: 
 
 @router.delete("/expenses/{eid}", status_code=204)
 async def delete_expense(eid: uuid.UUID, db: AsyncSession = Depends(get_db),
-                         _=Depends(require_perm("finance"))):
+                         current_user=Depends(require_perm("finance"))):
     """Only drafts and rejected expenses are deleted; an approved one is cancelled instead."""
-    status = (await db.execute(sqlt("SELECT status FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).scalar_one_or_none()
-    if status is None:
+    current = (await db.execute(sqlt("SELECT warehouse_id, status FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).first()
+    if current is None:
         raise NotFoundError(EXPENSE_NOT_FOUND)
-    if status in expenses_service.FINAL_STATUSES:
+    await must_work_in(db, current_user, current.warehouse_id, what=expenses_service.THIS_EXPENSE)
+    if current.status in expenses_service.FINAL_STATUSES:
         raise HTTPException(409, "لا يمكن حذف مصروف معتمد أو ملغى. استخدم الإلغاء لإرجاع المبلغ")
     await db.execute(sqlt("DELETE FROM expenses WHERE id = :id"), {"id": eid})
     await db.commit()

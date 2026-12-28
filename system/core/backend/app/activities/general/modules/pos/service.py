@@ -681,7 +681,7 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     shift = result.scalar_one_or_none()
     if not shift:
         raise NotFoundError(SHIFT_NOT_FOUND)
-    await must_change(db, current_user, shift.warehouse_id, missing=SHIFT_NOT_FOUND)
+    await must_change(db, current_user, shift.warehouse_id, missing=SHIFT_NOT_FOUND, what="الوردية دي")
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية مغلقة بالفعل")
     privileged = bool(current_user.is_manager or can(current_user, "supervise"))

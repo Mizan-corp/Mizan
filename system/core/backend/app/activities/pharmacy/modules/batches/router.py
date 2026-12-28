@@ -60,7 +60,7 @@ async def set_status(lot_id: uuid.UUID, data: LotStatus, db: AsyncSession = Depe
     lot = await db.get(Lot, lot_id)
     if not lot:
         raise HTTPException(404, LOT_NOT_FOUND)
-    await must_change(db, user, lot.warehouse_id, missing=LOT_NOT_FOUND)
+    await must_change(db, user, lot.warehouse_id, missing=LOT_NOT_FOUND, what="التشغيلة دي")
     lot.status = data.status
     await db.commit()
     return {"id": str(lot.id), "status": lot.status}

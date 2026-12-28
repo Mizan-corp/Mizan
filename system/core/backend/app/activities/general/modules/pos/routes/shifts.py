@@ -36,7 +36,7 @@ async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_c
     shift = await db.get(Shift, shift_id)
     if not shift:
         raise HTTPException(status_code=404, detail=shift_service.SHIFT_NOT_FOUND)
-    await reach(db, user, shift.warehouse_id, missing=shift_service.SHIFT_NOT_FOUND)
+    await reach(db, user, shift.warehouse_id, missing=shift_service.SHIFT_NOT_FOUND, what="الوردية دي")
     return shift
 
 
@@ -223,5 +223,5 @@ async def delete_drawer_transaction(tx_id: uuid.UUID, db: AsyncSession = Depends
     tx = await db.get(DrawerTransaction, tx_id)
     if tx is None:
         raise HTTPException(status_code=404, detail="العملية غير موجودة")
-    await must_change(db, current_user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة")
+    await must_change(db, current_user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة", what="الحركة دي")
     await shift_service.delete_drawer_transaction(db, tx_id, current_user.id)

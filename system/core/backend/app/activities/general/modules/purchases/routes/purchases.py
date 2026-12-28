@@ -108,7 +108,7 @@ async def receive_purchase(po_id: uuid.UUID, data: PurchaseReceive = None, db: A
     wallet) also needs `finance`. Refused in a closed month."""
     data = data or PurchaseReceive()
     warehouse_id, planned = await purchase_service.order_warehouse(db, po_id)
-    await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND)
+    await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND, what=purchase_service.THIS_ORDER)
     if (data.amount_paid if data.amount_paid is not None else planned) > 0:
         _require_finance(current_user)
     return await purchase_service.receive_purchase(db, po_id, data, current_user)
@@ -127,7 +127,7 @@ async def create_purchase_return(po_id: uuid.UUID, data: PurchaseReturnCreate, d
     """Return received goods to the supplier: stock out at the cost it came in at, and the supplier's
     balance goes down by the value (or a refund goes into a safe or wallet, which needs `finance`)."""
     warehouse_id, _ = await purchase_service.order_warehouse(db, po_id)
-    await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND)
+    await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND, what=purchase_service.THIS_ORDER)
     if data.refund_amount:
         _require_finance(current_user)
     return await purchase_service.create_purchase_return(db, po_id, data, current_user)

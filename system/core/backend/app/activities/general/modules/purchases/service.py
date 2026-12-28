@@ -57,6 +57,7 @@ TOTAL_SQL = """ROUND(COALESCE((SELECT SUM(CASE WHEN po.status IN ('received', 'p
 
 FINANCE_NEEDED = "دفع مبلغ للمورد أو استلام مبلغ منه في خزنة أو محفظة يتطلب صلاحية المالية"
 ORDER_NOT_FOUND = "أمر الشراء غير موجود"
+THIS_ORDER = "أمر الشراء ده"
 SUPPLIER_NOT_FOUND = "المورد غير موجود"
 PRODUCT_NOT_FOUND = "الصنف غير موجود"
 SUPPLIER_PRICE_NOT_FOUND = "سعر المورد غير موجود"
@@ -68,7 +69,7 @@ async def order_in_reach(db: AsyncSession, po_id: uuid.UUID, user: User, reach=m
     row = (await db.execute(select(PurchaseOrder.warehouse_id).where(PurchaseOrder.id == po_id))).first()
     if not row:
         raise NotFoundError(ORDER_NOT_FOUND)
-    await reach(db, user, row.warehouse_id, missing=ORDER_NOT_FOUND)
+    await reach(db, user, row.warehouse_id, missing=ORDER_NOT_FOUND, what=THIS_ORDER)
 
 
 async def order_warehouse(db: AsyncSession, po_id: uuid.UUID) -> tuple[uuid.UUID, Decimal]:
@@ -256,7 +257,7 @@ async def _draft_for_change(db: AsyncSession, po_id: uuid.UUID, user: User, what
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
-    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND)
+    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND, what=THIS_ORDER)
     if _status(po) != "draft":
         raise BusinessError(f"لا {what} إلا أمر شراء في حالة المسودة — هذا الأمر "
                             + {"partial": "مستلم جزئياً", "received": "مستلم", "cancelled": "ملغي"}.get(_status(po), _status(po)))
@@ -344,7 +345,7 @@ async def close_purchase(db: AsyncSession, po_id: uuid.UUID, user: User, reason:
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
-    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND)
+    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND, what=THIS_ORDER)
     if _status(po) != "partial":
         raise BusinessError("يُغلق أمر الشراء المستلم جزئياً فقط — المسودة تُلغى، والمستلم بالكامل مغلق بالفعل")
     po.status = POStatus.received
