@@ -79,8 +79,10 @@ the page back with each problem at its field (`site/form_posts.py`). The module 
   the browser and the server accept the same things. `src/fields.ts` runs them.
 - A field is checked when it is left with something in it, and all of them on send. A problem is tied to its field with
   `aria-invalid` and `aria-describedby`; on send a `role="alert"` line says there is one, and the first gets the focus.
+  A field left by pressing a button is checked after the press, so the button doesn't move away from under it.
 - It posts to the form's own address asking for JSON: `{sent: true}`, or 422 with `{errors: {field: problem}}`. Offline,
   or after too many tries, it says so and keeps every word.
+- A WhatsApp link beside the form takes along what was typed in the field `data-mz-carry` names.
 - Once sent, the thanks takes the form's place and the focus, and `runtime.emit('form-sent', { id })` tells other modules.
 
 ## Building and serving
