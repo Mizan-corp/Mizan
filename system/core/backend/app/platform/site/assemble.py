@@ -104,6 +104,19 @@ UI = {
     "toast_saved": {"ar": "أُضيف إلى المفضلة", "en": "Saved"},
     "toast_removed": {"ar": "تم الحذف", "en": "Removed"},
     "toast_error": {"ar": "حصلت مشكلة، حاول تاني", "en": "Something went wrong, please try again"},
+    "previous": {"ar": "السابق", "en": "Previous"},
+    "next": {"ar": "التالي", "en": "Next"},
+    "see_all": {"ar": "عرض الكل", "en": "View all"},
+    "from_price": {"ar": "تبدأ من {price}", "en": "From {price}"},
+    "in_stock": {"ar": "متوفر", "en": "In stock"},
+    "on_order": {"ar": "متاح بالطلب", "en": "Available to order"},
+    "out_of_stock": {"ar": "غير متوفر حاليًا", "en": "Out of stock"},
+    "add_to_cart": {"ar": "أضف للسلة: {name}", "en": "Add to cart: {name}"},
+    "ask_price": {"ar": "اسأل عن السعر", "en": "Ask for the price"},
+    "ask_price_of": {"ar": "عايز أعرف سعر: {name}", "en": "How much is: {name}"},
+    "cart_stock": {"ar": "الكمية المطلوبة أكتر من المتاح في المخزن.",
+                   "en": "The requested quantity is more than we have in stock."},
+    "cart_price": {"ar": "المنتج ده لسه من غير سعر. كلّمنا نقولك سعره.", "en": "This product has no price yet. Contact us for it."},
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")
@@ -224,7 +237,9 @@ def environment() -> SandboxedEnvironment:
                        other_languages=_page_call("other_languages"), is_current=_page_call("is_current"),
                        parent=_page_call("parent"), lit_tab=_page_call("lit_tab"),
                        crumbs=_page_call("crumbs"), shop_details=_page_call("shop_details"),
-                       shop_facts=_page_call("shop_facts"), form_view=_page_call("form_view"))
+                       shop_facts=_page_call("shop_facts"), form_view=_page_call("form_view"),
+                       shop_path=_page_call("internal"), cart_address=_page_call("cart_address"),
+                       product_name=_page_call("product_name"), product_count=_page_call("product_count"))
     return env
 
 
@@ -291,6 +306,10 @@ class PageRender:
     # Where this page's forms post (`/forms/<site>/<page>`; None: nowhere, in a preview), the workspace's
     # country, whose phone rule they follow, and what became of a post: section id → form_posts.State.
     form_base: str | None = None
+    # Where a product is put in the cart (None: nowhere).
+    cart_base: str | None = None
+    # What became of the visitor's last add, when the page came back from it: `added`, `stock` or `price`.
+    cart_said: str | None = None
     country: str | None = None
     forms: Mapping[str, form_posts.State] = field(default_factory=dict)
     css: list[str] = field(default_factory=list)
@@ -555,6 +574,18 @@ class PageRender:
                 out.append({**fact, "links": links})
         return out
 
+    def cart_address(self) -> str | None:
+        """Where a card's button adds to the cart, on a site whose cart a visitor can open."""
+        return f"{self.cart_base}/add?lang={self.lang}" if self.cart_base and self.action("cart") else None
+
+    def product_name(self, name: str) -> Markup:
+        from .shop_render import name_html
+        return Markup(name_html(name, self.lang))  # noqa: S704 (escaped there, its Latin runs kept whole)
+
+    def product_count(self, n) -> str:
+        from .shop_render import _count_text
+        return _count_text(int(n), self.lang)
+
     def form_address(self, sid: str) -> str | None:
         return f"{self.form_base}/{sid}?lang={self.lang}" if self.form_base else None
 
@@ -772,6 +803,15 @@ _DOCUMENT = (
     '{footer}{phone}{overlays}</body>\n</html>\n')
 
 
+def _cart_said(page: PageRender) -> str:
+    """What became of an add to the cart, on the page a browser without script came back to."""
+    words = {"added": "toast_added", "stock": "cart_stock", "price": "cart_price"}.get(page.cart_said or "")
+    to = page.action("cart")
+    if not words or to is None:
+        return ""
+    return str(Markup('<p class="mz-wrap mz-said" role="status">{} <a href="{}">{}</a></p>').format(page.ui(words), to["href"], to["label"]))
+
+
 def _logo_sizes(facts) -> str:
     """The logo's drawn width: 2.25rem high (`.mz-brand img`), as wide as its proportions make it."""
     if not facts or not facts.get("height"):
@@ -851,8 +891,10 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     page.share_url = page.address(canonical, page.lang) if canonical else ""
     site_name = page.plain(identity.get("name"))
     h1_owner = owner if owner is not None and _draws_title(owner.type, owner.variant, owner.section, page) else None
-    main = "".join((caption(s.section) if caption else "") + draw_section(s, page, has_h1=s is h1_owner)
-                   for s in sections)
+    drawn = {id(s): draw_section(s, page, has_h1=s is h1_owner) for s in sections}
+    if h1_owner is not None and not drawn[id(h1_owner)]:  # it had no records to show
+        h1_owner = None
+    main = _cart_said(page) + "".join((caption(s.section) if caption else "") + drawn[id(s)] for s in sections)
     h1 = "" if h1_owner is not None else str(Markup('<h1 class="mz-sr">{}</h1>').format(page_title))
     drawers = [_prepare(x, types, page) for x in (groups.get("overlays") or {}).get("sections") or []]
     page.drawers = frozenset(s.variant.id for s in drawers if s and s.type.id == "nav-drawer")
@@ -1003,13 +1045,14 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
                       here: str | None = None, prefixed: bool = False,
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
-                      form_base: str | None = None, country: str | None = None,
+                      form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
+                      country: str | None = None,
                       forms: Mapping[str, form_posts.State] | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
-    shop shows of its business profile, where the site has none of its own. `form_base`, `country` and
+    shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
     `forms`: see PageRender."""
     from sqlalchemy import text
 
@@ -1034,7 +1077,9 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
-                      counts=dict(counts or {}), form_base=form_base, country=country, forms=dict(forms or {}),
+                      counts=dict(counts or {}), form_base=form_base, cart_base=cart_base, cart_said=cart_said,
+                      country=country,
+                      forms=dict(forms or {}),
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]

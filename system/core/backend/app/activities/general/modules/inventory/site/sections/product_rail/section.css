@@ -1,0 +1,11 @@
+.mz-s--product-rail .mz-head{gap:.25rem;margin-block-end:1.25rem}
+.mz-s--product-rail .mz-lead{font-size:.9375rem;line-height:1.6}
+.mz-pr-row+.mz-pr-row{margin-block-start:3rem}
+.mz-pr-head{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin-block-end:1rem}
+.mz-pr-name{margin:0;font-size:var(--mz-text-h3)}
+.mz-pr-from{margin:.25rem 0 0;color:var(--mz-muted);font-size:.9375rem}
+.mz-pr-head .mz-link{flex:none}
+.mz-pr-item{inline-size:min(40vw,13rem)}
+/* the arrows sit level with the photos */
+.mz-pr-row .mz-strip-go{inset-block-start:6.5rem}
+@media (min-width:640px){.mz-pr-row+.mz-pr-row{margin-block-start:4rem}.mz-pr-item{inline-size:13rem}}

@@ -704,7 +704,8 @@ Motion: entrance `rise`; stagger `items` (ZY 60 ms)
 
 ### `product-rail`: Products
 Where: pages, templates · Today: **block** `product_rail` (`source` `new` / `category`, limit 3–12);
-**simple** `products`, `category`
+**simple** `products`, `category`; **built** `compact`, from `inventory.category_rows` (the repeat per category
+below; the newest products where no category has three to buy) or `inventory.shop_products` (newest or picked)
 Variants: `rail` (ZY rail with arrows; AW related; JZ recommended; Mizan today) · `compact` (AW home
 category rows: mini cards, «تبدأ من {category.min_price}», «عرض الكل») · `tabs` (JZ «DENIM PICKS»: one tab
 per set, sliding underline) · `mini-rows` (JZ «in your size» rows in the cart and the added popup) ·
@@ -722,7 +723,8 @@ Motion: hover per card (ZY `lift` −4 px 250 ms + `zoom` 1.03 / 700 ms + altern
 
 ### `category-nav`: Categories
 Where: pages, templates · Today: **block** `category_tiles` (name, address word and count, no image,
-`INV/storefront/catalog.py:486-491`); **simple** `categories`
+`INV/storefront/catalog.py:486-491`); **simple** `categories`; **built** `photo-strip`, from
+`inventory.category_photos` (the photo of the category's newest product, until M2-02 gives it one of its own)
 Variants: `photo-strip` (AW home: round on phones, squares from 640 px, 7 columns from 1024 px) · `pills`
 (AW shop pills; JZ «Find your fit» chips) · `photo-cards` (AW categories page with counts; ZY and JZ
 collections pages; Mizan today) · `circles` (ZY story circles with a ring) · `tall-glass-label` (ZY tall

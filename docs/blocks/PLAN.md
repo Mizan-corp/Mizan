@@ -304,9 +304,16 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 4. M1-15 (motion) straight after, since "one-to-one with allwirya" includes it. Sections declare their
    motion slots from the start, so it changes no stored content. Then `steps` and `link-cards`, which that
    home page needs, before the owner compares the two (coordinator, 28 Dec 2026).
-5. The rest of the themes and runtime: M1-12, M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
-6. Editor: M1-26…36, then M1-44.
-7. Cut-over: M1-37…41, on the owner's date.
+5. M1-12, then **what sells on allwirya.live's home, before more polish** (coordinator, 28 Dec 2026), each
+   compared beside allwirya.live:
+   1. product rows and categories with photos: `product-rail` `compact`, `category-nav` `photo-strip`, the
+      `carousel` runtime and adding to the cart in place (the first part of M2-06 and M2-08);
+   2. services with their prices: `service-menu` (part of M3);
+   3. «اطلب أي جهاز»: the request box, whose posts land in the messages that exist today (part of M3);
+   4. the workshop's guides: `article-list` (part of M4).
+6. The rest of the runtime: M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
+7. Editor: M1-26…36, then M1-44.
+8. Cut-over: M1-37…41, on the owner's date.
 
 ### 4.10 Done when
 

@@ -19,10 +19,10 @@ def product_links(db, link_products=False):
     which link the products an owner chose too, by their whole address; today's repeats over them
     carry no links and stay so."""
     async def links(context, module, source, keys):
-        if (module, source) == ('inventory', 'shop_categories') and keys:
-            by_id = (await category_addresses(db)(context)).by_id
-            return {k: f"/category/{by_id.get(k) or 'c/' + k}" for k in keys}
-        linked = {'category_products', 'products'} if link_products else {'category_products'}
+        if module == 'inventory' and source in ('shop_categories', 'category_photos') and keys:
+            addresses = await category_addresses(db)(context)
+            return {k: addresses.path(k) for k in keys}
+        linked = {'category_products'} | ({'products', 'shop_products', 'category_rows'} if link_products else set())
         if module != 'inventory' or source not in linked or not keys:
             return {}
         from .card_runtime import product_page_published

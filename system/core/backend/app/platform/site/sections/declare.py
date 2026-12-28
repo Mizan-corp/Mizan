@@ -74,6 +74,8 @@ class DataSlot:
     sources: tuple[str, ...]
     modes: tuple[str, ...] = ("query", "pick")
     limit: int = 24
+    # False: only records fill it (products have a price and a stock nobody types into a page).
+    by_hand: bool = True
 
 
 @dataclass
@@ -224,7 +226,7 @@ def declaration_problems(t: SectionType, folder: str | None = None) -> list[str]
         elif level != ("h3" if "." in path else "h2"):
             out.append(f"{where}: heading {path!r} is {'h3 (an item title)' if '.' in path else 'h2 (the section title)'}")
     for path, slot in t.data.items():
-        if _field_at(t, path.replace(".*", "")) is None:
+        if slot.by_hand and _field_at(t, path.replace(".*", "")) is None:
             out.append(f"{where}: data slot {path!r} isn't a content field")
         out += [f"{where}: data slot {path!r} mode {m!r} isn't a binding mode" for m in slot.modes if m not in BINDING_MODES]
     return out

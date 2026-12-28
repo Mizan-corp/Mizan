@@ -105,7 +105,8 @@ def inventory_providers(db):
             return result
         async def pick(context:SourceContext,keys):return await read(context,len(keys),frozenset(keys))
         return CollectionProvider(text_contract(kind),read,pick=pick)
-    return (make('products',Product),make('categories',Category),category_products_provider(db),shop_categories_provider(db))
+    from app.activities.general.modules.inventory.storefront.rows import row_providers
+    return (make('products',Product),make('categories',Category),category_products_provider(db),shop_categories_provider(db),*row_providers(db))
 
 
 # Route-selected category contents (Phase 3 category templates). The category

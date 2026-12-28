@@ -29,7 +29,7 @@
 }
 @media (hover:hover){
 [data-mz-motion~="hover:zoom"] [data-mz-photo] img{transition:transform 900ms var(--mz-ease)!important}
-[data-mz-motion~="hover:zoom"] :is(.mz-panel,[data-mz-photo]):hover img{transform:scale(1.05)!important}
+[data-mz-motion~="hover:zoom"] :is(.mz-panel,.mz-mini,[data-mz-photo]):hover img{transform:scale(1.05)!important}
 [data-mz-motion~="hover:lift"] [data-mz-items]>:has(a):not([data-mz-enter]){transition:translate var(--mz-dur-base) var(--mz-ease),box-shadow var(--mz-dur-base) var(--mz-ease)!important}
 [data-mz-motion~="hover:lift"] [data-mz-items]>:has(a):hover{translate:0 -4px!important;box-shadow:var(--mz-shadow-raised)!important}
 }

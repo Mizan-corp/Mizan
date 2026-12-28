@@ -27,6 +27,8 @@ and forms post. A module upgrades what is already on the page and never draws wh
 | `motion` | What moves in a section: entrances, photos tied to the scroll, and what follows the pointer. See below. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `forms` | A visitor's form: checked field by field, sent without leaving the page. See below. |
+| `carousel` | The arrows of a list that scrolls sideways (`[data-mz-carousel]`): each shows only where there is more to see, and moves four fifths of what is in view. |
+| `cart` | Adding to the cart from a card (`form[data-mz-add]`) without leaving the page: the count, a tick and a message; what the server refuses is said in the page's words (`data-mz-cart`). Without it the form posts and the page says it. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
 
 A module is a file in `src/modules/` exporting `init(runtime)` (`src/runtime.ts`); its name must be

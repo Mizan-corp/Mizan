@@ -10,6 +10,7 @@ system/core/backend/tests/test_stock_guard_rules.py; DB is mocked like
 test_public_cart.py, with the stock read itself patched so the balance is an
 explicit number.
 """
+import json
 import os
 import sys
 import types
@@ -170,6 +171,20 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
             res = await pc.cart_add("site", "shop", make_request(form=GOOD_ADD), db)
         self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=price")
         db.commit.assert_not_awaited()
+
+    async def test_the_runtime_gets_the_count_or_the_reason(self):
+        asks = make_request(form=GOOD_ADD)
+        asks.headers["accept"] = "application/json"
+        p1, p2, p3 = self.patches(available=3)
+        with p1, p2, p3:
+            res = await pc.cart_add("site", "shop", asks, db_scripted(add_script() + [None]))
+        self.assertEqual((res.status_code, json.loads(res.body)), (200, {"count": 1}))
+        self.assertIn(pc._CART_COOKIE, res.headers["set-cookie"])
+        p1, p2, p3 = self.patches(available=0)
+        with p1, p2, p3:
+            res = await pc.cart_add("site", "shop", asks, db_scripted(add_script()))
+        self.assertEqual((res.status_code, json.loads(res.body)), (409, {"error": "stock"}))
+        self.assertNotIn("set-cookie", res.headers)
 
     async def test_the_refusal_carries_the_language_back(self):
         db = db_scripted(add_script())

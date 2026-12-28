@@ -1558,6 +1558,18 @@ async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTM
     return await _site_not_found(db, host, slug, request)
 
 
+def wants_json(request: Request) -> bool:
+    """Whether the runtime sent this post, and not the browser on its own."""
+    accept = request.headers.get("accept", "")
+    return "application/json" in accept and "text/html" not in accept
+
+
+def _cart_said(request: Request) -> str | None:
+    """What the cart's redirect says of an add, as one of the words the page knows."""
+    query = getattr(request, "query_params", None) or {}
+    return "added" if query.get("cart_added") else query.get("cart_error")
+
+
 async def section_page(db: AsyncSession, request: Request, row, page, slug: str, page_path: str, *, lang: str | None,
                        canonical_host: str | None = None, at_root: bool = False, indexable: bool = False,
                        forms: dict | None = None) -> str:
@@ -1578,7 +1590,8 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
         canonical=f"https://{canonical_host}{path}" if canonical_host else None,
         contacts=contacts(details, _whatsapp_href(theme)), details=details,
         served=await _served_paths(db, host, slug, row.tid), allow_data=bool(row.allow_data), indexable=indexable,
-        here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}",
+        here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}", cart_base=f"/cart/{slug}/{page_path}",
+        cart_said=_cart_said(request),
         country=getattr(row, "country", None), forms=forms,
         counts={"cart": await _cart_quantity(db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
 
