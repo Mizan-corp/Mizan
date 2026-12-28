@@ -606,7 +606,7 @@ class ProductImporter:
         filing = " / ".join(x for x in (v.get("category"), v.get("subcategory")) if x)
         stock = sum((qty for _, qty in row.data.get("opening") or []), Decimal("0"))
         return {"name": v.get("name"), "retail_price": v.get("retail_price"), "category": filing or None,
-                "stock": stock.normalize() if stock else None}
+                "stock": f"{stock.normalize():f}" if stock else None}  # 100, not 1E+2
 
     def notes_for(self, ctx: _Ctx, rows: list[Row], done: bool) -> list[Msg]:
         """Opening stock turns «يتتبع المخزون» on for a product that did not track its stock (every
