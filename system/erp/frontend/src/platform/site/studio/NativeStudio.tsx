@@ -98,7 +98,7 @@ export default function NativeStudio({apiBase='/__studio/api',previewLabel:_prev
   const [chromeTarget,setChromeTarget]=useState<{part:'header'|'footer'|'design'}>({part:'header'});
   const [motionReplay,setMotionReplay]=useState(0);
   const [moduleDirty,setModuleDirty]=useState(false);
-  const [panel,rawSetPanel]=useState<'add'|'layers'|'templates'|'explorer'|'motion'|'chrome'|'connect'|null>(null);
+  const [panel,rawSetPanel]=useState<'add'|'layers'|'templates'|'explorer'|'motion'|'chrome'|'connect'|null>(()=>new URLSearchParams(location.search).get('panel')==='data'?'connect':null);
   const setPanel=async(next:typeof panel)=>{if(panel==='connect'&&next!=='connect'&&moduleDirty&&!await confirmAction(t('تسيب إعدادات ربط البيانات اللي ما اتحفظتش؟ القيم المحفوظة زي ما هي.')))return;if(next!=='connect')setModuleDirty(false);rawSetPanel(next)};
    const [pageId,setPageId]=useState(()=>new URLSearchParams(location.search).get('page')??'');
   const loadedOnce=useRef(false);

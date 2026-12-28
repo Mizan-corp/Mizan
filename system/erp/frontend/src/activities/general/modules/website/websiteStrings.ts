@@ -12,14 +12,21 @@ export function inLang(ar: string, en: string): string {
 addStrings({
   // The page
   "الموقع": "Website",
-  "بيانات موقعك وطلباته. دورة الصفحات كلها (إنشاء، تصميم، نشر) في Studio - بيفتح في تبويب جديد منفصل.":
-    "Your website’s data and orders. Everything about pages (creating, designing, publishing) happens in Studio, which opens in a new tab.",
-  "اللي وصلك من موقعك، على قد صلاحيات دورك.": "What came in from your website, as far as your role allows.",
-  "فتح Studio": "Open Studio",
-  "مقدرناش نحمّل الصفحات. مفيش حاجة اتغيرت.": "We could not load the pages. Nothing has changed.",
-  "لسه مفيش صفحات. ابني موقعك، وبعدها انشره.": "No pages yet. Build your site, then publish it.",
+  "شغّال على {host}": "Live at {host}",
+  "موقعك لسه مش ظاهر للناس. كمّله وانشره.": "Visitors can’t see your site yet. Finish it, then publish it.",
+  "لسه ما بنيتش موقعك.": "You haven’t built your site yet.",
+  "افتح موقعك": "Open your site",
+  "عدّل موقعك": "Edit your site",
+  "كمّل موقعك": "Finish your site",
   "ابني موقعك": "Build your site",
-  "بيانات الموقع": "Website data",
+  "مقدرناش نوصل لبيانات موقعك. مفيش حاجة اتغيرت.": "We couldn’t reach your site’s details. Nothing has changed.",
+  "لسه ما حددتش مناطق التوصيل وأسعارها، فموقعك بيقول للعميل إنكم هتتفقوا عليه.":
+    "You haven’t set delivery areas and prices, so your site tells customers you’ll agree it with them.",
+  "حدّد التوصيل": "Set up delivery",
+  "متقدّم": "Advanced",
+  "صفحات الموقع وبياناته": "the site’s pages and data",
+  "اسم الموقع، والأقسام والخدمات اللي بتظهر عليه، بتتظبط من الاستوديو.": "The site’s name, and the categories and services it shows, are set in the Studio.",
+  "بيانات الموقع": "Site data",
   "تحديث": "Refresh",
 
   // Orders
@@ -47,11 +54,10 @@ addStrings({
 
   // Customer accounts
   "حسابات العملاء": "Customer accounts",
-  "دخول العميل بالموبايل وكود لمرة واحدة. الأكواد تحت بتتقرا للعميل بنفسك - ده المسار المؤقت لحد ما إرسال واتساب يشتغل.":
-    "Customers sign in with their mobile number and a one-time code. You read the codes below to the customer yourself: this is the interim route until sending by WhatsApp works.",
+  "العميل بيدخل بموبايله وكود لمرة واحدة. اقرا له الكود من هنا لحد ما إرسال واتساب يشتغل.":
+    "Customers sign in with their mobile number and a one-time code. Read them the code from here until sending by WhatsApp works.",
   "واتساب متصل": "WhatsApp connected",
   "واتساب مش متصل - الأكواد هنا بس": "WhatsApp not connected: the codes show only here",
-  "المسار المؤقت: الأكواد بتظهر هنا": "Interim route: the codes show here",
   "لسه مفيش حسابات عملاء": "No customer accounts yet",
   "لما عميل يطلب كود دخول، الكود هيظهر هنا تقراه له، وبعد ما يدخل هيظهر في قايمة العملاء.":
     "When a customer asks for a sign-in code, it shows here for you to read to them. Once they sign in, they appear in the customer list.",
@@ -101,16 +107,18 @@ addStrings({
   "تحديد كمقروءة": "Mark as read",
 
   // Products on the website
-  "المنتجات المنشورة على الموقع": "Products on the website",
-  "لسه مفيش منتجات منشورة": "No products on the website yet",
-  "اختار المنتجات اللي تظهر على الموقع من إعدادات بيانات الموقع تحت.":
-    "Choose the products the website shows in the website data settings below.",
+  "المنتجات اللي على موقعك": "Products on your site",
+  "لسه مفيش منتجات على موقعك": "No products on your site yet",
+  "شغّل «يظهر في الموقع» على المنتجات اللي عايز الناس تشوفها.": "Turn on “Shows on the site” for the products you want people to see.",
+  "اختار من الاستوديو المنتجات اللي عايز الناس تشوفها.": "Choose in the Studio the products you want people to see.",
+  "اختار المنتجات": "Choose products",
+  "شوف الكل ({n})": "See all ({n})",
+  "اعرض أقل": "Show less",
+  "متوقّفة عن البيع، فمش ظاهرة على الموقع:": "No longer sold, so not on the site:",
   "السعر ظاهر": "Price shown",
   "السعر مخفي": "Price hidden",
   "الصورة ظاهرة": "Image shown",
   "الصورة مخفية": "Image hidden",
-  "الوصف ظاهر": "Description shown",
-  "الوصف مخفي": "Description hidden",
 
   // The ready WhatsApp message on an order
   "رقم العميل في الطلب مش رقم واتساب كامل، فمش هينفع نفتح المحادثة.":

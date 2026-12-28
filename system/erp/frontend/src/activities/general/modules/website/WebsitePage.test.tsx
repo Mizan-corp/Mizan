@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-// Website tab (user decisions 2026-11-25, revised split approved 19:05): the full
-// page lifecycle lives in Studio; the Website tab owns modules data/access/orders
-// and launches the standalone Studio in a NEW full browser tab (target _blank +
-// noopener) with the page id in the query string, never a token.
+// /website: open the site, edit it, see which products are on it. Pages and the site's data live in the
+// Studio (user decisions 2026-11-25), which opens in a NEW browser tab (target _blank + noopener) with the
+// page id in the query string, never a token; the ways to them are folded under «متقدّم».
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
 import { MemoryRouter } from "react-router-dom";
 
@@ -12,17 +11,17 @@ const state = vi.hoisted(() => ({
   open: vi.fn(),
 }));
 
-vi.mock("@app/platform/site/studio/WebsiteModuleSettings", () => ({ default: () => null }));
 // The published-products panel has its own suite, as the other screens do (websiteRoutes.test.tsx).
 // The pages list reads /site/pages through the studio's own client; the stub returns
 // whatever the case needs, so no request leaves the test.
-const site = vi.hoisted(() => ({ listPages: vi.fn() }));
+const site = vi.hoisted(() => ({ listPages: vi.fn(), getPublicAccess: vi.fn(), delivery: vi.fn() }));
 vi.mock("@app/platform/site/studio/sitePages", () => ({
-  createSitePagesClient: () => ({ listPages: site.listPages }),
+  createSitePagesClient: () => ({ listPages: site.listPages, getPublicAccess: site.getPublicAccess }),
 }));
+vi.mock("@app/platform/site/simple/deliveryModel", () => ({ createDeliveryClient: () => ({ get: site.delivery }) }));
 vi.mock("./WebsitePublishedProducts", () => ({ default: () => <div data-testid="products-panel" /> }));
 // The role's permissions (ERP-GAPS G6): each part of the tab shows for its own area.
-const SITE_AREAS = ["site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
+const SITE_AREAS = ["inventory", "site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
 const auth = vi.hoisted(() => ({ perms: new Set<string>() }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) =>
@@ -36,11 +35,13 @@ import { useI18nStore } from "@/i18n";
 
 vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => p }) }));
 
+configure({ asyncUtilTimeout: 5000 }); // the page asks for its pages, then its address: a busy machine needs longer than 1 s
+
 const mount = () => renderWithQuery(<MemoryRouter><WebsitePage /></MemoryRouter>);
 
 const pageRow = (id: string, title: string, slug: string, status = "published") => ({
   id, slug, titles: { ar: title, en: title }, status, has_draft: false, published: status === "published",
-  is_home: false, created_at: null, updated_at: null,
+  is_home: slug === "home", created_at: null, updated_at: null,
 });
 
 beforeEach(() => {
@@ -65,47 +66,74 @@ describe("studioLaunchUrl", () => {
   });
 });
 
+const HOME = pageRow("p1", "الرئيسية", "home");
+const live = () => {
+  site.listPages.mockResolvedValue({ items: [HOME, pageRow("p2", "من نحن", "about", "draft")] });
+  site.getPublicAccess.mockResolvedValue({ enabled: true, host: "shop.example", url: "https://shop.example/home" });
+};
+
 describe("WebsitePage", () => {
-  it("launches the standalone Studio in a new tab from the header action", () => {
-    site.listPages.mockResolvedValue({ items: [] });
+  beforeEach(() => {
     vi.stubGlobal("open", state.open);
+    site.getPublicAccess.mockResolvedValue({ enabled: false, host: null, url: null });
+    site.delivery.mockResolvedValue({ zones: [], pickup: { enabled: true, address: null, address_en: null } });
+  });
+
+  it("opens a live site at its front page, and the Studio beside it", async () => {
+    live();
     mount();
-    fireEvent.click(screen.getByRole("button", { name: /فتح Studio/ }));
+    const link = await screen.findByRole("link", { name: "افتح موقعك" });
+    expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["https://shop.example/", "_blank", "noopener noreferrer"]);
+    expect(site.getPublicAccess).toHaveBeenCalledWith("p1");
+    expect(screen.getByText(/شغّال على/).textContent).toContain("shop.example");
+    fireEvent.click(screen.getByRole("button", { name: "عدّل موقعك" }));
     expect(state.open).toHaveBeenCalledWith("/studio-preview.html", "_blank", "noopener,noreferrer");
   });
 
-  // 2026-12-09: the page rows are navigation, not management. Each row opens the Studio
-  // on that page so the owner reaches any page in two clicks; creating, designing,
-  // publishing, renaming and archiving stay in Studio (the 2026-11-25 split).
-  it("opens the Studio on a page when its row is clicked", async () => {
-    site.listPages.mockResolvedValue({ items: [pageRow("p1", "الرئيسية", "home"), pageRow("p2", "من نحن", "about", "draft")] });
-    vi.stubGlobal("open", state.open);
+  it.each([
+    ["with no pages", [], "لسه ما بنيتش موقعك.", "ابني موقعك"],
+    ["with a draft home page", [pageRow("p1", "الرئيسية", "home", "draft")], "موقعك لسه مش ظاهر للناس. كمّله وانشره.", "كمّل موقعك"],
+    ["with a home page closed to visitors", [HOME], "موقعك لسه مش ظاهر للناس. كمّله وانشره.", "كمّل موقعك"],
+  ])("%s, says so and offers the next step, never a link that leads nowhere", async (_name, items, says, button) => {
+    site.listPages.mockResolvedValue({ items });
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: /من نحن/ }));
-    expect(state.open).toHaveBeenCalledWith("/studio-preview.html?page=p2", "_blank", "noopener,noreferrer");
+    expect(await screen.findByText(says)).toBeTruthy();
+    expect(screen.getByRole("button", { name: button })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "افتح موقعك" })).toBeNull();
   });
 
-  it("keeps page lifecycle in Studio: the list has no create, publish, rename or archive action", async () => {
-    site.listPages.mockResolvedValue({ items: [pageRow("p1", "الرئيسية", "home")] });
+  it("says delivery isn't set only while it isn't", async () => {
+    live();
+    site.delivery.mockResolvedValue({ zones: [{ active: false }], pickup: { enabled: false, address: null, address_en: null } });
     mount();
-    await screen.findByRole("button", { name: /الرئيسية/ });
-    expect(screen.queryByRole("button", { name: /صفحة جديدة/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /نشر|أرشفة|إعادة تسمية/ })).toBeNull();
+    expect((await screen.findByRole("link", { name: "حدّد التوصيل" })).getAttribute("href")).toBe("/website/delivery");
+    cleanup();
+    site.delivery.mockResolvedValue({ zones: [{ active: true }], pickup: { enabled: false, address: null, address_en: null } });
+    mount();
+    await screen.findByRole("link", { name: "افتح موقعك" });
+    await waitFor(() => expect(site.delivery).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("link", { name: "حدّد التوصيل" })).toBeNull();
   });
 
-  it("says there are no pages yet instead of showing an empty list", async () => {
-    site.listPages.mockResolvedValue({ items: [] });
+  it("keeps the pages and the site's data one tap away, closed until asked for", async () => {
+    live();
     mount();
-    expect(await screen.findByText(/لسه مفيش صفحات/)).toBeTruthy();
+    const advanced = (await screen.findByText("متقدّم")).closest("details")!;
+    expect(advanced.open).toBe(false);
+    expect(within(advanced).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["الرئيسية/home", "من نحن/aboutمسودة"]);
+    fireEvent.click(within(advanced).getByRole("button", { name: /من نحن/, hidden: true }));
+    expect(state.open).toHaveBeenLastCalledWith("/studio-preview.html?page=p2", "_blank", "noopener,noreferrer");
+    fireEvent.click(within(advanced).getByRole("button", { name: "بيانات الموقع", hidden: true }));
+    expect(state.open).toHaveBeenLastCalledWith("/studio-preview.html?page=p1&panel=data", "_blank", "noopener,noreferrer");
   });
 
-  it("offers a retry when the pages do not load", async () => {
-    site.listPages.mockRejectedValueOnce(new Error("offline"));
+  it("offers a retry when the site's details do not load", async () => {
+    site.listPages.mockRejectedValue(new Error("offline"));
     mount();
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    site.listPages.mockResolvedValue({ items: [pageRow("p1", "الرئيسية", "home")] });
+    expect(await screen.findByRole("alert", undefined, { timeout: 5000 })).toBeTruthy();
+    live();
     fireEvent.click(screen.getByRole("button", { name: "حاول تاني" }));
-    expect(await screen.findByRole("button", { name: /الرئيسية/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "افتح موقعك" })).toBeTruthy();
   });
 
   it("syncs embedded Studio components to the ERP locale without persisting over the Studio choice", async () => {

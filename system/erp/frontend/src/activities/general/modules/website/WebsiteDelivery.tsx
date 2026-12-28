@@ -78,7 +78,7 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
     <section aria-labelledby="website-delivery-title" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 id="website-delivery-title" className="text-lg font-semibold">{t("التوصيل")}</h2>
+          <h2 id="website-delivery-title" className="sr-only">{t("التوصيل")}</h2>
           <p className="m-0 text-sm text-muted-foreground">{summaryText(view)}</p>
         </div>
         {!editing && <Button type="button" variant="outline" onClick={() => setEditing({ id: null, draft: EMPTY_ZONE })}><Plus data-icon="inline-start" /> {t("منطقة توصيل")}</Button>}

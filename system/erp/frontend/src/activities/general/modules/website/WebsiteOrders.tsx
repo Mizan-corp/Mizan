@@ -39,6 +39,7 @@ import { LIVE, listStatus } from "./api";
 import OrderMessages from "./OrderMessages";
 import { createSiteOrdersClient, type OrderStage, type SiteOrder, type SiteOrdersList, type StageHistory } from "./siteOrders";
 import { ORDER_STATUS_LABELS, stageLabel } from "./stageNames";
+import { ScreenTools } from "./WebsiteLayout";
 
 const PAYMENT_LABELS: Record<string, string> = {
   cod: "عند الاستلام",
@@ -360,8 +361,8 @@ export default function WebsiteOrders({ apiBase, asked }: { apiBase: string; ask
 
   return (
     <section aria-label={t("طلبات الموقع")} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">{t("الطلبات")}</h2>
+      <h2 className="sr-only">{t("الطلبات")}</h2>
+      <ScreenTools>
         <Button
           type="button"
           variant="ghost"
@@ -372,7 +373,7 @@ export default function WebsiteOrders({ apiBase, asked }: { apiBase: string; ask
           <RefreshCw data-icon="inline-start" />
           {t("تحديث")}
         </Button>
-      </div>
+      </ScreenTools>
       {fix && (
         <div role="group" aria-label={t("المخزن")} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm">
           <p className="m-0">

@@ -24,6 +24,7 @@ import { LIVE, listStatus } from "./api";
 import { createSiteFormsClient, type SiteFormAnswer, type SiteFormSubmission, type SiteFormSubmissionsList } from "./siteForms";
 import { orderDate } from "./WebsiteOrders";
 import { inLang } from "./websiteStrings";
+import { ScreenTools } from "./WebsiteLayout";
 
 /**
  * The wa.me address for the phone a visitor left, the way the kit writes the owner's own number
@@ -96,9 +97,8 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
 
   return (
     <section aria-label={t("رسائل الموقع")} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">{t("الرسائل")}</h2>
-        <div className="flex items-center gap-2">
+      <h2 className="sr-only">{t("الرسائل")}</h2>
+      <ScreenTools>
           <Button
             type="button"
             variant={unreadOnly ? "secondary" : "ghost"}
@@ -117,8 +117,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
             <RefreshCw data-icon="inline-start" />
             {t("تحديث")}
           </Button>
-        </div>
-      </div>
+      </ScreenTools>
       <ListState
         status={status}
         isEmpty={status === "ready" && !submissions?.length}

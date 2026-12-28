@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-// Website tab published-products summary: read-only view over the existing consent
-// endpoints - which products are on the site and under which website attributes.
+// The products on the site, once: a read-only view over the existing consent endpoints. A product that
+// left the catalogue is named or left out, never shown as its id.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
+
+vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => `/c/shop${p}` }) }));
 
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
 
@@ -26,10 +29,12 @@ const CHOICES = {
   },
 };
 
-function stubFetch(cards: unknown = CARDS, choices: unknown = CHOICES, fail = false) {
+const mount = () => renderWithQuery(<MemoryRouter><WebsitePublishedProducts apiBase="/api" /></MemoryRouter>);
+
+function stubFetch(cards: unknown = CARDS, choices: unknown = CHOICES, fail = false, simple = true) {
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     if (fail) return { ok: false, status: 500, json: async () => ({}) } as Response;
-    const payload = input.includes("/cards") ? cards : choices;
+    const payload = input.includes("/cards") ? cards : input.includes("/simple/state") ? { enabled: simple } : choices;
     return { ok: true, status: 200, json: async () => payload } as Response;
   }));
 }
@@ -40,27 +45,58 @@ afterEach(() => {
 });
 
 describe("WebsitePublishedProducts", () => {
-  it("lists published product names with the website attribute policy", async () => {
+  it("says how many are on the site and names them, with the way to choose", async () => {
     stubFetch();
-    renderWithQuery(<WebsitePublishedProducts apiBase="/api" />);
+    mount();
     expect(await screen.findByText("عصير ليمون")).toBeTruthy();
     expect(screen.getByText("تشيز كيك")).toBeTruthy();
-    expect(screen.getByText("2 منتج")).toBeTruthy();
-    expect(screen.getByText("السعر ظاهر")).toBeTruthy();
-    expect(screen.getByText("الصورة مخفية")).toBeTruthy();
-    expect(screen.getByText("الوصف ظاهر")).toBeTruthy();
-    expect(screen.getByText("EGP")).toBeTruthy();
+    expect(screen.getByText("2 منتج · السعر ظاهر · الصورة مخفية")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "اختار المنتجات" }).getAttribute("href")).toBe("/c/shop/inventory");
+    expect(screen.queryByRole("button", { name: /شوف الكل/ })).toBeNull();
   });
 
-  it("shows the empty state when nothing is published", async () => {
-    stubFetch({ value: { products: [], show_price: false, show_image: false, show_description: false, currency: null } });
-    renderWithQuery(<WebsitePublishedProducts apiBase="/api" />);
-    expect(await screen.findByText("لسه مفيش منتجات منشورة")).toBeTruthy();
+  it("opens the Studio to choose them where the product has no switch of its own", async () => {
+    const open = vi.fn();
+    stubFetch(CARDS, CHOICES, false, false);
+    vi.stubGlobal("open", open);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "اختار المنتجات" }));
+    expect(open).toHaveBeenCalledWith("/studio-preview.html", "_blank", "noopener,noreferrer");
+  });
+
+  it("names a product that stopped being sold, and never shows an id", async () => {
+    stubFetch({ value: { ...CARDS.value, products: ["p1", "p2", "off", "deleted", "far"] } }, { products: { items: CHOICES.products.items, unavailable: [
+      { id: "off", name: "شاشة قديمة", reason: "inactive" }, { id: "deleted", name: null, reason: "missing" }, { id: "far", name: "ياميش", reason: "unlisted" },
+    ] } });
+    mount();
+    expect(await screen.findByText(/^3 منتج/)).toBeTruthy();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["عصير ليمون", "تشيز كيك", "ياميش"]);
+    expect(screen.getByText(/متوقّفة عن البيع/).textContent).toContain("شاشة قديمة");
+    expect(document.body.textContent).not.toMatch(/deleted|off/);
+  });
+
+  it("shows the first names of a long list, and all of them when asked", async () => {
+    const items = Array.from({ length: 48 }, (_, i) => ({ id: `x${i}`, name: `منتج رقم ${i + 1}` }));
+    stubFetch({ value: { ...CARDS.value, products: items.map((p) => p.id) } }, { products: { items } });
+    mount();
+    const more = await screen.findByRole("button", { name: "شوف الكل (48)" });
+    expect(screen.queryByText("منتج رقم 9")).toBeNull();
+    fireEvent.click(more);
+    expect(screen.getByText("منتج رقم 48")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "اعرض أقل" }));
+    expect(screen.queryByText("منتج رقم 48")).toBeNull();
+  });
+
+  it("shows the empty state, with the same way to choose, when nothing is on the site", async () => {
+    stubFetch({ value: { products: [], show_price: false, show_image: false } });
+    mount();
+    expect(await screen.findByText("لسه مفيش منتجات على موقعك")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "اختار المنتجات" })).toHaveLength(1);
   });
 
   it("shows the retry state on failure and reloads", async () => {
     stubFetch(undefined, undefined, true);
-    renderWithQuery(<WebsitePublishedProducts apiBase="/api" />);
+    mount();
     const retry = await screen.findByRole("button", { name: /إعادة المحاولة/ });
     stubFetch();
     fireEvent.click(retry);

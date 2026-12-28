@@ -14,7 +14,6 @@ vi.mock("@/stores/auth", () => ({
     sel({ can: (p: string) => p.split("|").some((x) => auth.perms.has(x)) }),
 }));
 vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => `/c/shop${p}` }) }));
-vi.mock("@app/platform/site/studio/WebsiteModuleSettings", () => ({ default: () => null }));
 vi.mock("@app/platform/site/studio/sitePages", () => ({ createSitePagesClient: () => ({ listPages: async () => ({ items: [] }) }) }));
 const panel = (id: string) => ({ default: () => <div data-testid="panel">{id}</div> });
 vi.mock("./WebsiteOrders", () => panel("orders"));
@@ -29,7 +28,7 @@ import { WEBSITE_SCREENS } from "./websiteScreens";
 import { moduleDefinitions } from "@app/framework/registry";
 import { ERP_PATH } from "@app/platform/site/simple/todayModel";
 
-const ALL = ["site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
+const ALL = ["inventory", "site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
 const routes = definition.routes ?? [];
 
 function open(path: string) {
@@ -100,7 +99,16 @@ describe("the Website module's screens", () => {
     expect(router.state.historyAction).toBe("REPLACE");
     // Only its own areas in the menu; no menu for a single one.
     expect(screen.queryByRole("navigation") ? within(menu()).getAllByRole("link", { hidden: true }).map((a) => a.textContent) : []).toEqual(links);
-    expect(screen.queryByRole("button", { name: /فتح Studio/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /موقعك/ })).toBeNull();
+    // One screen has no menu to name it, so the page does.
+    if (!links.length) expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(WEBSITE_SCREENS.find((s) => s.id === id)!.label);
+  });
+
+  it("keeps the other screens in view on the site's own, so a phone shows what came in", async () => {
+    open("/website");
+    await shown("site");
+    expect(within(menu()).queryByRole("button")).toBeNull();
+    expect(within(menu()).getByRole("list").className).not.toMatch(/(^| )hidden( |$)/);
   });
 
   it("folds the menu behind one button on a phone, which names the screen open now", async () => {
