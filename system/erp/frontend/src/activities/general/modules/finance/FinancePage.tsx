@@ -15,6 +15,7 @@ import { useAuth } from "@/stores/auth";
 import { D, dateTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Badge, ErrorBox, Input } from "@/components/ui";
+import { UncostedNotice, type Uncosted } from "@app/components/UncostedNotice";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import type { PeriodMonth, Safe, WalletRow } from "./api";
 import { CategoriesVendorsWorkspace } from "./components/CategoriesVendorsWorkspace";
@@ -185,7 +186,7 @@ export default function FinancePage() {
 const CASH_TYPE_LABEL: Record<CashEntry["type"], string> = { deposit: "إيداع", withdrawal: "سحب", expense: "مصروف" };
 
 /** Money comes as decimal strings (REP-15). */
-interface Profit { net_revenue: string; gross_profit: string; net_profit: string; source: "ledger" | "operations" }
+interface Profit { net_revenue: string; gross_profit: string; net_profit: string; source: "ledger" | "operations"; uncosted?: Uncosted }
 
 function CashMovementsWorkspace() {
   const cur = useCurrency();
@@ -273,6 +274,7 @@ function CashMovementsWorkspace() {
           </div>
         </div>
       )}
+      {canProfit && <UncostedNotice uncosted={profit.data?.uncosted} />}
 
       {movements.isLoading ? (
         <div className="space-y-2">

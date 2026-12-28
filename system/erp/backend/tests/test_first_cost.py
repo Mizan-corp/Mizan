@@ -3,8 +3,10 @@ puts the books, the invoices and the website orders where they would be had the 
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
+from openpyxl import load_workbook
 
 from app.activities.general.modules.accounting.services import opening, reports
 from app.activities.general.modules.inventory.models.stock import MovementType
@@ -146,3 +148,34 @@ async def test_a_product_with_a_cost_is_left_alone():
     await _call(env, "PUT", f"/products/{env['pid']}", cost_price="80")
     assert await _books(env) == before
     assert {r.unit_cost for r in await _sql(env, "SELECT unit_cost FROM sale_items WHERE product_id = :p", p=env["pid"])} == {COST}
+
+
+async def test_profit_without_a_cost_is_marked_until_it_has_one():
+    env = await _shop(0)
+    span = f"from_date={today()}&to_date={today()}"
+    await _sell(env, 3)
+    await _count(env, 10)
+
+    async def marks() -> list[dict]:
+        async with _client() as c:
+            profit, overview = [(await c.get(path, headers=env["h"])).json() for path in (f"/reports/profit?{span}", f"/admin/overview?{span}")]
+        branch = next(b for b in overview["branches"] if b["id"] == str(env["a"]))
+        assert overview["uncosted"] == profit["uncosted"] and branch["uncosted_sales"] == profit["uncosted"]["sales"]
+        return [profit["uncosted"], profit]
+
+    async def exported() -> tuple:
+        async with _client() as c:
+            r = await c.get("/export/stock", headers=env["h"])
+        sheet = load_workbook(BytesIO(r.content)).active
+        rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
+        head = next(i for i, row in enumerate(rows) if "سعر التكلفة" in row)
+        line = next(row for row in rows[head + 1:] if row[0] == "شاحن")
+        return tuple(line[rows[head].index(k)] or None for k in ("سعر التكلفة", "قيمة المخزون بالتكلفة"))
+
+    mark, profit = await marks()
+    assert mark == {"sales": profit["net_revenue"], "products": 1, "without_cost": 1} and D(mark["sales"]) > 0
+    assert await exported() == (None, None)
+    await _learn(env, "typed")
+    mark, profit = await marks()
+    assert mark == {"sales": "0.00", "products": 0, "without_cost": 0} and profit["total_cogs"] == "150.00"
+    assert await exported() == (50, 500)

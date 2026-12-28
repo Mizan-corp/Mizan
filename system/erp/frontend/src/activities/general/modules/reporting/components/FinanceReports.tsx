@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { date as fmtDate, D } from "@/lib/format";
 import { Badge, Empty, ErrorBox, Select } from "@/components/ui";
+import { UncostedNotice } from "@app/components/UncostedNotice";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { ExportButtons, type Range, RangeFilters, SkeletonRows, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
@@ -78,6 +79,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
               <Stat label={D(p.net_profit).gte(0) ? "صافي الربح" : "صافي الخسارة"} value={moneyIn(p.net_profit, cur)}
                     hint={`هامش ${p.net_margin}%`} tone={D(p.net_profit).lt(0) ? "neg" : undefined} />
             </div>
+            <UncostedNotice uncosted={p.uncosted} />
             <div className="mx-auto w-full max-w-3xl overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full text-sm">
                 <tbody>
@@ -318,13 +320,13 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
       <Loading query={q}>
         {(o) => {
           const s = o.summary;
-          const branchRows: Cell[][] = o.branches.map((b) => [b.name, b.invoice_count, n(b.revenue), n(b.gross_profit), n(b.cash_sales), n(b.credit_sales)]);
+          const branchRows: Cell[][] = o.branches.map((b) => [b.name, b.invoice_count, n(b.revenue), n(b.gross_profit), n(b.uncosted_sales ?? 0), n(b.cash_sales), n(b.credit_sales)]);
           return (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted">المبيعات بعد الخصومات والمرتجعات وبدون الضريبة؛ المخزون بمتوسط التكلفة؛ النقدية كما تتوقعها الأدراج المفتوحة.</p>
                 <ExportButtons filename="overview-branches" title="نظرة عامة — الفروع" subtitle={subtitle}
-                               columns={["الفرع", "الفواتير", "صافي المبيعات", "مجمل الربح", "نقدي", "آجل"]} rows={branchRows} />
+                               columns={["الفرع", "الفواتير", "صافي المبيعات", "مجمل الربح", "منه من غير تكلفة", "نقدي", "آجل"]} rows={branchRows} />
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <Stat label="صافي المبيعات" value={moneyIn(s.total_revenue, cur)} />
@@ -335,8 +337,9 @@ export function OverviewView({ range, onRange }: { range: Range; onRange: (r: Ra
                 <Stat label="صافي رأس المال العامل" value={moneyIn(s.net_capital, cur)}
                       hint={`لنا ${moneyIn(s.total_customer_debt, cur)} · علينا ${moneyIn(s.total_supplier_debt, cur)}`} />
               </div>
-              <Table title="الفروع" head={["الفرع", "الفواتير", "صافي المبيعات", "مجمل الربح", "نقدي", "آجل"]}
-                     rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
+              <UncostedNotice uncosted={o.uncosted} />
+              <Table title="الفروع" head={["الفرع", "الفواتير", "صافي المبيعات", "مجمل الربح", "منه من غير تكلفة", "نقدي", "آجل"]}
+                     rows={o.branches.map((b) => [b.name, b.invoice_count, moneyIn(b.revenue, cur), moneyIn(b.gross_profit, cur), moneyIn(b.uncosted_sales ?? 0, cur), moneyIn(b.cash_sales, cur), moneyIn(b.credit_sales, cur)])} />
               <div className="grid gap-4 lg:grid-cols-2">
                 <Table title="المخزون حسب الفرع" head={["الفرع", "بالتكلفة", "بسعر البيع", "أصناف لسه ما اتجردتش"]}
                        rows={o.stock_per_warehouse.map((w) => [w.name, moneyIn(w.stock_cost_value, cur), moneyIn(w.stock_retail_value, cur), w.uncounted])} />
