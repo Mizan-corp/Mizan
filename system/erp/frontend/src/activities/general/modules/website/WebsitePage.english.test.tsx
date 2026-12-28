@@ -10,8 +10,9 @@ import { arabicShown } from "@app/testing/arabicShown";
 
 const SITE_AREAS = ["inventory", "site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
 vi.mock("@/stores/auth", () => ({
-  useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) =>
-    sel({ can: (p: string) => p.split("|").some((x) => SITE_AREAS.includes(x)) }),
+  COOKIE_SESSION: false,
+  useAuth: Object.assign((sel: (s: { can: (p: string) => boolean }) => unknown) =>
+    sel({ can: (p: string) => p.split("|").some((x) => SITE_AREAS.includes(x)) }), { getState: () => ({ token: "t" }) }),
 }));
 
 vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => p }) }));
