@@ -88,6 +88,7 @@ SIGNED_IN = {
     ("GET", "/billing/access"): "when the workspace becomes read-only: staff read why, and an offline till stops by it (no price or payment)",
     ("POST", "/auth/me/acting-role"): "act as another of one's own assigned roles (403 for any other)",
     ("PUT", "/auth/me/password"): "one's own password (asks for the current one)",
+    ("POST", "/auth/session"): "the cookie of the session it already carries in its header; nothing new is allowed",
     ("POST", "/auth/print-token"): "a print token opens documents only, each with its own permission check",
     ("POST", "/auth/reauthenticate"): "a colleague's password for a handover or approval (5 a minute); answers their name only",
     ("GET", "/auth/roles"): "the names of the standard roles",
