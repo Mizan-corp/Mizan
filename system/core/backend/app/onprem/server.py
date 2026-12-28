@@ -88,12 +88,13 @@ async def set_licence(body: LicenceKey, _: User = Depends(_require_admin)):
         payload = licence.accept_key(body.key)
     except licensing.LicenceError as e:
         raise HTTPException(status_code=400, detail=f"مفتاح الترخيص غير مقبول: {e}") from None
+    await licence.apply_plan()
     return {"ok": True, "valid_until": payload["valid_until"], "status": licence.current()["status"]}
 
 
 @router.post("/check-in")
 async def check_in_now(_: User = Depends(_require_admin)):
-    return await checkin.check_in_once()
+    return await checkin.renew()
 
 
 def _finishes(api: FastAPI, scope: dict) -> bool:
