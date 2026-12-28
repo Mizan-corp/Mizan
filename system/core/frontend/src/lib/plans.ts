@@ -41,7 +41,8 @@ export const INVOICE_LIMIT: { counts: Text; rule: Text } = data.invoice_limit;
 export const HOW_TO_PAY: Text = data.how_to_pay;
 
 /** Setup by our team, and the launch offer while the plans file has one. */
-export const SETUP: { price: Text; offer: Text | null } = {
+export const SETUP: { label: Text; price: Text; offer: Text | null } = {
+  label: data.setup.label,
   price: {
     ar: `${data.setup.label.ar}: ${data.setup.price_egp.toLocaleString("en-US")} ج.م مرة واحدة.`,
     en: `${data.setup.label.en}: ${data.setup.price_egp.toLocaleString("en-US")} EGP, once.`,

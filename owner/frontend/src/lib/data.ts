@@ -89,12 +89,16 @@ export interface Invoice {
   workspace_name: string | null;
   plan: string;
   cycle: "monthly" | "annual" | string;
+  /** The months it pays for: 0 for one-off items alone (setup), null for a free period and for older invoices. */
+  months: number | null;
+  items: { key: "setup"; amount_egp: number }[];
   amount_egp: number;
   method: string;
   status: string;
   period_start: string | null;
   period_end: string | null;
   paid_at: string | null;
+  voided_at: string | null;
   created_at: string | null;
 }
 

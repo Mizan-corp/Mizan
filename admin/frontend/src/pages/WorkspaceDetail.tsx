@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { openWithSession, openWorkspaceWithSession } from "@/lib/handoff";
 import { workspaceUrl } from "@/lib/urls";
 import { actions, type Module, useAction, useModules, useOwners, useWorkspace, type WorkspaceDetail as Detail } from "@app/lib/data";
-import { ago, categoryLabel, date, dateTime, errorText, moduleLabel, modeLabel, money, num, PLANS, planLabel, planPrice, plural, pulse, sectorLabel, trialText } from "@app/lib/format";
+import { ago, cairoDay, categoryLabel, date, dateTime, errorText, moduleLabel, modeLabel, money, num, PLANS, planLabel, planPrice, plural, pulse, sectorLabel, trialText } from "@app/lib/format";
 import { TRIAL_DAYS } from "@/lib/plans";
+import { planSpans } from "@/lib/planTime";
 import {
   ActivityList,
   Badge,
@@ -33,7 +34,11 @@ import {
   Textarea,
 } from "@app/ui";
 import { InvoiceTable } from "@app/pages/Billing";
+import { RecordPaymentDialog } from "@app/pages/RecordPayment";
 import { PlanCell } from "@app/pages/Workspaces";
+
+/** The longest a plan can be given for free, as the API allows (workspaces.py). */
+const MAX_FREE_DAYS = 731;
 
 type Tab = "summary" | "plan" | "licence" | "modules" | "people" | "activity" | "settings";
 
@@ -117,17 +122,55 @@ function Summary({ d }: { d: Detail }) {
 
 // ─── Plan & billing ────────────────────────────────────────────────────────
 
+/** When the plan ends, whether it was paid for, and what is already arranged after it. */
+function PlanEnd({ d }: { d: Detail }) {
+  const until = d.workspace.paid_until;
+  if (!until) {
+    return (
+      <p className="mt-3 text-[13px] text-mute">
+        <Badge tone="warn">No end date</Badge> Given before plans had one: it never expires. Record a payment, or set a date it is free until.
+      </p>
+    );
+  }
+  if (new Date(until).getTime() <= Date.now()) {
+    return (
+      <p className="mt-3 text-[13px] text-mute">
+        <Badge tone="bad">Ended</Badge> on {date(until)}. The workspace is read-only until it's renewed.
+      </p>
+    );
+  }
+  const spans = planSpans(d.invoices);
+  const [now, ...later] = spans.length ? spans : [{ plan: d.workspace.plan, free: false, until }];
+  const daysLeft = Math.ceil((new Date(now.until).getTime() - Date.now()) / 86_400_000);
+  return (
+    <div className="mt-3 grid gap-1 text-[13px] text-mute">
+      <p>
+        <Badge tone={now.free ? "info" : "ok"}>{now.free ? "Complimentary" : "Paid"}</Badge> until {date(now.until)} · {plural(daysLeft, "day")} left
+      </p>
+      {later.map((s) => (
+        <p key={s.until}>
+          Then {planLabel(s.plan)}, {s.free ? "complimentary" : "paid"} until {date(s.until)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function PlanTab({ d }: { d: Detail }) {
   const w = d.workspace;
   const [plan, setPlan] = useState(w.plan);
+  const [until, setUntil] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const setPlanM = useAction(actions.setPlan, { success: (v) => `Moved to ${planLabel(v.plan)}` });
+  const [recording, setRecording] = useState(false);
+  const setPlanM = useAction(actions.setPlan, {
+    success: (v) => (v.until ? `${planLabel(v.plan)} is free until ${date(v.until)}` : `Moved to ${planLabel(v.plan)}`),
+  });
   const extend = useAction(actions.extendTrial, { success: (v) => `Trial extended by ${v.days} days` });
   const trial = trialText(w.trial_days_left);
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Panel title="Current plan">
           <div className="flex items-baseline justify-between">
             <div className="text-2xl font-bold tracking-[-0.02em] text-ink">{planLabel(w.plan)}</div>
@@ -152,24 +195,43 @@ function PlanTab({ d }: { d: Detail }) {
               </div>
             </div>
           )}
+          {w.plan !== "trial" && <PlanEnd d={d} />}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button variant="primary" disabled={w.status === "suspended"} onClick={() => setRecording(true)}>
+              Record a payment
+            </Button>
+            {w.status === "suspended" && <span className="text-[13px] text-mute">Reactivate the workspace first.</span>}
+          </div>
         </Panel>
-        <Panel title="Change plan">
-          <p className="mb-3 text-[13px] text-mute">
-            Applies the plan's limits now, without an invoice. Use it for agreed deals; paid upgrades should go through an invoice.
-          </p>
-          <div className="flex gap-2">
-            <Select value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Plan">
-              {Object.entries(PLANS).map(([v, p]) => (
-                <option key={v} value={v}>
-                  {p.label}
-                  {` — ${v === "trial" ? `${TRIAL_DAYS} days` : planPrice(p.price)}`}
-                </option>
-              ))}
-            </Select>
-            <Button variant="primary" disabled={plan === w.plan} onClick={() => setConfirming(true)}>
+        <Panel title="Change plan without a payment">
+          <p className="mb-3 text-[13px] text-mute">A complimentary plan, or a new trial. If they paid, record the payment instead.</p>
+          <form
+            className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setConfirming(true);
+            }}
+          >
+            <Field label="Plan">
+              <Select value={plan} onChange={(e) => setPlan(e.target.value)}>
+                {Object.entries(PLANS).map(([v, p]) => (
+                  <option key={v} value={v}>
+                    {p.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {plan === "trial" ? (
+              <p className="text-[13px] text-mute sm:pb-2">A fresh {TRIAL_DAYS} days.</p>
+            ) : (
+              <Field label="Free until">
+                <Input type="date" required min={cairoDay(1)} max={cairoDay(MAX_FREE_DAYS)} value={until} onChange={(e) => setUntil(e.target.value)} />
+              </Field>
+            )}
+            <Button type="submit" variant="primary" disabled={plan === "trial" && w.plan === "trial"}>
               Change
             </Button>
-          </div>
+          </form>
         </Panel>
       </div>
 
@@ -177,19 +239,22 @@ function PlanTab({ d }: { d: Detail }) {
         <InvoiceTable invoices={d.invoices.map((i) => ({ ...i, tenant_id: w.id, tenant_name: w.name }))} />
       </Panel>
 
-
+      {recording && <RecordPaymentDialog d={d} onClose={() => setRecording(false)} />}
       <Confirm
         open={confirming}
         onClose={() => setConfirming(false)}
-        title={`Move ${w.name} to ${planLabel(plan)}?`}
+        title={plan === "trial" ? `Move ${w.name} to a trial?` : `Give ${w.name} ${planLabel(plan)} for free until ${date(until)}?`}
         body={
           plan === "trial"
             ? `It goes back to a fresh ${TRIAL_DAYS}-day trial with trial limits.`
-            : `Its limits change to ${planLabel(plan)} now and any trial ends. No invoice is created.`
+            : `${planLabel(plan)} starts now and ends by itself after ${date(until)}. An earlier free period ends; time they paid for stays, and runs on after it.`
         }
-        confirmLabel={`Move to ${planLabel(plan)}`}
-        withReason
-        onConfirm={(reason) => setPlanM.mutateAsync({ id: w.id, plan, reason: reason || undefined })}
+        confirmLabel={plan === "trial" ? "Move to a trial" : `Give ${planLabel(plan)} for free`}
+        withReason={plan === "trial"}
+        needsReason={plan !== "trial"}
+        onConfirm={(reason) =>
+          setPlanM.mutateAsync({ id: w.id, plan, until: plan === "trial" ? undefined : until, reason: reason || undefined }).then(() => setUntil(""))
+        }
       />
     </div>
   );

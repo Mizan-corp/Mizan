@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowUpLeft, Check, ChevronRight, CreditCard, FlaskConical, MessageCircle, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowUpLeft, Check, ChevronRight, CreditCard, FlaskConical, MessageCircle, Phone, ShieldCheck, Smartphone } from "lucide-react";
 import {
   actions,
   type Invoice,
@@ -20,20 +20,21 @@ import {
   type Workspace as WorkspaceT,
 } from "@app/lib/data";
 import { useOpenWorkspace } from "@app/lib/open";
-import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
+import { ago, date, errorText, LICENCE_STATUS, METHOD_LABEL, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { whatsappHref } from "@/lib/contact";
-import { HOW_TO_PAY, SETUP } from "@/lib/plans";
+import { PHONE_DIGITS, whatsappHref } from "@/lib/contact";
+import { SETUP } from "@/lib/plans";
+import { planSpans } from "@/lib/planTime";
 import { appUrl, workspaceUrl } from "@/lib/urls";
 import { Badge, Button, buttonClass, ErrorNote, Field, Input, LoadError, Meter, Modal, ModalActions, PageSkeleton, Panel, Money, Select } from "@app/ui";
 import { PlanBadge } from "@app/pages/Workspaces";
 import { DownloadButton } from "@app/DownloadDialog";
-import { InvoiceTable } from "@app/pages/Invoices";
+import { InvoiceTable, ReceiptButton } from "@app/pages/Invoices";
 
 const ORDER = ["trial", "starter", "pro", "enterprise"];
 
-function CurrentPlan({ w }: { w: WorkspaceT }) {
+function CurrentPlan({ w, invoices }: { w: WorkspaceT; invoices: Invoice[] }) {
   if (w.plan === "trial") {
     const t = trialState(w.trial_days_left);
     return (
@@ -52,21 +53,82 @@ function CurrentPlan({ w }: { w: WorkspaceT }) {
     );
   }
   const p = paidState(w.paid_until);
+  const [now, ...later] = p?.ended ? [] : planSpans(invoices);
   return (
     <>
       <div className="title text-2xl text-ink">باقة {planLabel(w.plan)}</div>
       <p className={cn("mt-1 text-sm", p?.tone === "bad" ? "text-bad" : p?.tone === "warn" ? "text-warn" : "text-mute")}>
-        {w.monthly_price_egp == null ? "بالاتفاق" : <><Money value={w.monthly_price_egp} /> شهريًا</>}
-        {w.paid_until && ` · ${p?.ended ? "انتهت في" : "مدفوعة حتى"} ${date(w.paid_until)}`}
+        {now?.free ? `مجانًا حتى ${date(now.until)}` : (
+          <>
+            {w.monthly_price_egp == null ? "بالاتفاق" : <><Money value={w.monthly_price_egp} /> شهريًا</>}
+            {w.paid_until && ` · ${p?.ended ? "انتهت في" : "مدفوعة حتى"} ${date(now?.until ?? w.paid_until)}`}
+          </>
+        )}
       </p>
-      {p && (
+      {later.map((s) => (
+        <p key={s.until} className="mt-1 text-sm text-mute">
+          ثم باقة {planLabel(s.plan)}، {s.free ? "مجانًا" : "مدفوعة"} حتى {date(s.until)}
+        </p>
+      ))}
+      {p ? (
         <p className="mt-3 text-sm leading-relaxed text-ink-2">
           {p.ended
             ? "انتهت فترة الاشتراك: مساحة العمل للقراءة فقط وبياناتك محفوظة. جدّد لتعود الإضافة والتعديل فورًا."
-            : "جدّد قبل نهاية الفترة لتستمر بدون توقف؛ تبدأ الفترة الجديدة من نهاية الحالية."}
+            : now?.free
+              ? "تنتهي الفترة المجانية قريبًا. اشترك قبل نهايتها لتستمر بدون توقف."
+              : "جدّد قبل نهاية الفترة لتستمر بدون توقف؛ تبدأ الفترة الجديدة من نهاية الحالية."}
         </p>
+      ) : now?.free && !later.length && (
+        <p className="mt-3 text-sm leading-relaxed text-ink-2">هذه الفترة بدون مقابل. لتستمر بعدها، اشترك قبل نهايتها.</p>
       )}
     </>
+  );
+}
+
+/** What was paid last, and its receipt. */
+function LastPayment({ invoices }: { invoices: Invoice[] }) {
+  const last = invoices.filter((i) => i.status === "paid" && i.amount_egp > 0 && i.paid_at).sort((a, b) => b.paid_at!.localeCompare(a.paid_at!))[0];
+  if (!last) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4 text-sm">
+      <span className="text-ink-2">
+        آخر دفعة: <Money value={last.amount_egp} className="font-semibold text-ink" /> · {METHOD_LABEL[last.method] ?? last.method} · {date(last.paid_at)}
+      </span>
+      <ReceiptButton invoiceRef={last.ref} />
+    </div>
+  );
+}
+
+/** While there is no online payment: how a shop pays, step by step. The methods are the ones the team records. */
+function HowToPay({ w, me }: { w: WorkspaceT; me: Owner }) {
+  const steps = [
+    { title: "راسلنا أو اتصل بنا", body: "قل لنا الباقة والمدة. زر كل باقة بالأسفل يكتب الرسالة عنك." },
+    { title: "ادفع بالطريقة المتفق عليها", body: "إنستاباي، أو محفظة إلكترونية، أو تحويل بنكي، أو نقدًا." },
+    { title: "نؤكد وصول المبلغ", body: `تتفعّل باقتك وتظهر الفاتورة هنا، ${me.email_verified ? "ويصلك الإيصال على بريدك." : "ومعها إيصالها للتنزيل."}` },
+  ];
+  return (
+    <Panel title="كيف تدفع" className="mb-4">
+      <ol className="grid gap-3 text-sm leading-relaxed text-ink-2 sm:grid-cols-3 sm:gap-5">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex gap-3">
+            <span className="data flex size-6 shrink-0 items-center justify-center rounded-full bg-wine-soft text-xs font-bold text-wine">{i + 1}</span>
+            <span>
+              <b className="block text-ink">{s.title}</b>
+              {s.body}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <a href={whatsappHref(subscribeMessage(w))} target="_blank" rel="noopener noreferrer" className={buttonClass("primary")}>
+          <MessageCircle /> راسلنا على واتساب
+        </a>
+        <a href={`tel:+${PHONE_DIGITS}`} className={buttonClass()}>
+          <Phone /> اتصل بنا <span className="data" dir="ltr">0{PHONE_DIGITS.slice(2)}</span>
+        </a>
+      </div>
+      <p className="mt-3 text-[13px] text-mute">الدفع عبر الإنترنت غير متاح بعد.</p>
+    </Panel>
   );
 }
 
@@ -254,14 +316,19 @@ function PayDialog({
   );
 }
 
+const workspaceLine = (w: Pick<WorkspaceT, "name" | "slug">) => `مساحة العمل: ${w.name}${w.slug ? ` (${w.slug})` : ""}.`;
+
+/** The WhatsApp message before a plan is chosen. */
+export const subscribeMessage = (w: Pick<WorkspaceT, "name" | "slug">) => `أريد دفع اشتراك ميزان. ${workspaceLine(w)}`;
+
 /** The WhatsApp message that asks for a plan: which one, for how long, for which workspace. */
 export function planMessage(w: Pick<WorkspaceT, "name" | "slug">, p: Plan, cycle: "monthly" | "annual"): string {
   const price = cycle === "annual" ? p.price_annual_egp : p.price_monthly_egp;
   const what = price == null ? "" : cycle === "annual" ? `، سنة بـ ${money(price)}` : `، شهر بـ ${money(price)}`;
-  return `أريد باقة ${planLabel(p.id)} من ميزان${what}. مساحة العمل: ${w.name}${w.slug ? ` (${w.slug})` : ""}.`;
+  return `أريد باقة ${planLabel(p.id)} من ميزان${what}. ${workspaceLine(w)}`;
 }
 
-function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
+export function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
   const q = usePlans();
   const [params] = useSearchParams();
   const [cycle, setCycle] = useState<"monthly" | "annual">(params.get("cycle") === "annual" ? "annual" : "monthly");
@@ -301,7 +368,7 @@ function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
       </div>
 
       {!q.data.online_payment && (
-        <p className="mb-4 rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">{HOW_TO_PAY.ar}</p>
+        <HowToPay w={w} me={me} />
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -802,7 +869,8 @@ export default function Workspace() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Panel title="الاشتراك الحالي">
-          <CurrentPlan w={w} />
+          <CurrentPlan w={w} invoices={invoices} />
+          <LastPayment invoices={invoices} />
         </Panel>
         {onPrem ? (
           <Panel title="الترخيص والأجهزة" aside={MODE[w.deployment_mode].label}>
@@ -865,7 +933,7 @@ export default function Workspace() {
 
 
       <Panel title="فواتير مساحة العمل" flush>
-        <InvoiceTable invoices={invoices as Invoice[]} />
+        <InvoiceTable invoices={invoices} />
       </Panel>
 
       <Settings key={`${w.name}|${w.slug}`} w={w} staff={quotas.users.used} />

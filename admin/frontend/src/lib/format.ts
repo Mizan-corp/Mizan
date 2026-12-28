@@ -13,9 +13,14 @@ const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
 const rel = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 export const money = (v: number | null | undefined) => `EGP ${egp.format(Math.round(v ?? 0))}`;
+/** Whole pounds without decimals, anything else with two: what was received is shown to the piastre. */
+export const exactMoney = (v: number) => `EGP ${v.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
 export const num = (v: number | null | undefined) => count.format(v ?? 0);
 export const date = (iso: string | null | undefined) => (iso ? dateFmt.format(new Date(iso)) : "—");
 export const dateTime = (iso: string | null | undefined) => (iso ? dateTimeFmt.format(new Date(iso)) : "—");
+
+/** A day in Cairo as a date input writes it ("2026-12-28"): the API's own day, whatever this computer's clock is set to. */
+export const cairoDay = (offset = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(Date.now() + offset * 86_400_000);
 
 export function ago(iso: string | null | undefined): string {
   if (!iso) return "never";
@@ -49,6 +54,20 @@ export const PLANS: Record<string, { label: string; price: number | null }> = Ob
 export const planLabel = (p: string) => PLANS[p]?.label ?? p;
 /** What a plan costs, for the plan menus and the workspace page. */
 export const planPrice = (price: number | null) => (price == null ? "by agreement" : price ? `${money(price)}/month` : "free");
+
+export const METHODS: Record<string, string> = {
+  instapay: "InstaPay",
+  wallet: "Mobile wallet",
+  bank_transfer: "Bank transfer",
+  cash: "Cash",
+  paymob: "Paymob (online)",
+  card: "Card",
+  vodafone_cash: "Vodafone Cash",
+  fawry: "Fawry",
+  bank: "Bank transfer",
+  manual: "By hand",
+};
+export const methodLabel = (m: string) => METHODS[m] ?? m;
 
 const SECTORS: Record<string, string> = {
   fashion: "Fashion retail",

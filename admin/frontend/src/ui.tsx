@@ -196,6 +196,7 @@ export function Segmented<T extends string>({
       {items.map((it) => (
         <button
           key={it.value}
+          type="button"
           aria-pressed={value === it.value}
           onClick={() => onChange(it.value)}
           className={cn(
@@ -284,7 +285,7 @@ export function Modal({
 }) {
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent showCloseButton={false} className={cn("gap-0 rounded-2xl bg-card p-0 font-[family-name:var(--font-admin)]", wide ? "sm:max-w-xl" : "sm:max-w-md")}>
+      <DialogContent showCloseButton={false} className={cn("max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto rounded-2xl bg-card p-0 font-[family-name:var(--font-admin)]", wide ? "sm:max-w-xl" : "sm:max-w-md")}>
         <div className="flex items-start justify-between gap-4 border-b border-line-soft px-5 py-4">
           <div>
             <DialogTitle className="text-base font-bold text-ink">{title}</DialogTitle>
@@ -301,10 +302,10 @@ export function Modal({
 }
 
 export function ModalActions({ children }: { children: ReactNode }) {
-  return <div className="-mx-5 mt-5 -mb-4 flex justify-end gap-2 border-t border-line-soft bg-paper/60 px-5 py-3">{children}</div>;
+  return <div className="sticky bottom-0 -mx-5 mt-5 -mb-4 flex justify-end gap-2 border-t border-line-soft bg-paper px-5 py-3">{children}</div>;
 }
 
-/** A confirmation that can require a reason. */
+/** A confirmation that can ask for a reason, or refuse to go on without one. */
 export function Confirm({
   open,
   onClose,
@@ -313,6 +314,7 @@ export function Confirm({
   confirmLabel,
   danger,
   withReason,
+  needsReason,
   onConfirm,
 }: {
   open: boolean;
@@ -322,6 +324,7 @@ export function Confirm({
   confirmLabel: string;
   danger?: boolean;
   withReason?: boolean;
+  needsReason?: boolean;
   onConfirm: (reason: string) => Promise<unknown>;
 }) {
   const [reason, setReason] = useState("");
@@ -335,9 +338,9 @@ export function Confirm({
   return (
     <Modal open={open} onClose={close} title={title}>
       <div className="text-sm text-ink-2">{body}</div>
-      {withReason && (
+      {(withReason || needsReason) && (
         <div className="mt-4">
-          <Field label="Reason" hint="Saved in the activity log.">
+          <Field label={needsReason ? "Reason" : "Reason (optional)"} hint="Saved in the activity log.">
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why are you doing this?" />
           </Field>
         </div>
@@ -350,6 +353,7 @@ export function Confirm({
         <Button
           variant={danger ? "danger" : "primary"}
           busy={busy}
+          disabled={needsReason && reason.trim().length < 3}
           onClick={async () => {
             setBusy(true);
             setError(null);

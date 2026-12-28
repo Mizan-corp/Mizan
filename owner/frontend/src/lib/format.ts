@@ -31,6 +31,12 @@ export function days(n: number): string {
   return `${num(v)} يومًا`;
 }
 
+/** "شهر", "شهران", "6 أشهر", "سنة": how long an invoice pays for. */
+export function monthsText(n: number): string {
+  if (n % 12 === 0) return n === 12 ? "سنة" : n === 24 ? "سنتان" : `${num(n / 12)} سنوات`;
+  return n === 1 ? "شهر" : n === 2 ? "شهران" : `${num(n)} ${n <= 10 ? "أشهر" : "شهرًا"}`;
+}
+
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 0) return "تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.";
@@ -104,11 +110,14 @@ export const INVOICE_STATUS: Record<string, { label: string; tone: Tone }> = {
   pending: { label: "بانتظار الدفع", tone: "warn" },
   failed: { label: "فشل الدفع", tone: "bad" },
   refunded: { label: "مستردة", tone: "mute" },
+  void: { label: "ملغاة", tone: "mute" },
 };
 
 export const METHOD_LABEL: Record<string, string> = {
   paymob: "بطاقة / محفظة (Paymob)",
   card: "بطاقة",
+  wallet: "محفظة إلكترونية",
+  cash: "نقدًا",
   instapay: "إنستاباي",
   vodafone_cash: "فودافون كاش",
   fawry: "فوري",
