@@ -126,9 +126,9 @@ link (`also_on`), never as a second control.
 | Where | Keys |
 |---|---|
 | page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words`; for one that is a screen elsewhere for now: `to` (its address) in place of `view` |
-| section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional` |
-| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now` |
-| types | `boolean`, `choice`, `text`, `long_text`, `number`, `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
+| section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional`, `beside` (below) |
+| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `suggest`, `ltr`, `also_on` (`["till/rules"]`), `to`, `now`, `beside`, `needs`, `missing` |
+| types | `boolean`, `choice`, `text`, `long_text`, `number`, `image` (PNG, JPG or WebP up to 5 MB, below), `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
 | group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
 
 - **Every text has its `_en`.** `words` are what people call it, in both languages, for search. A page or section may be
@@ -146,7 +146,13 @@ link (`also_on`), never as a second control.
   people, which branches) comes from the owner's `settings.py`: `async now(db) -> {page id: (ar, en)}`. What a shop has to finish
   before it works well comes from `async checks(db) -> [framework.settings.Check]`: looked up in its data, never ticked by hand.
   A shop may truly have none of it: a `Check` with `none` offers that answer («مفيش عنوان للمحل»), and the owner's
-  `async none(db, has_none)` remembers it.
+  `async none(db, has_none)` remembers it. A `Check` may name the settings still to write in `missing=("phone", "address")`: "Finish it"
+  opens the page at the first, and each says what its own `missing` text says until it's written.
+- **A switch about a field** (`"beside": "settings.phone"`, any owner's field in the same section) stands in a column next to it, and is off
+  while the field is empty. The section's `beside` names the column (`title`), the switch on a phone (`label`) and its states (`on`, `off`).
+- **A switch that means nothing without another** on its page says so: `"needs": "settings.vat_registered"`. It rests while that one is off.
+- **A picture** (`image`) comes to the owner's `save()` as a `data:` URL with the rest of the page: `framework.settings.picture(value)` gives its
+  bytes and type, and the owner keeps it and answers with its address. `""` takes it away.
 - **A preview** beside a page: the page says so in `preview` (`title`, `open`: the button on a phone, `note` and `source`: the page the rest
   comes from), and each section that makes something has its own `preview` (`title`, `note`: what isn't real in it). Its owner draws it, in
   `settings.py`: `async preview(db, section, values, lang, user) -> framework.settings.Preview(html, width, height)`, in millimetres, from
@@ -155,7 +161,8 @@ link (`also_on`), never as a second control.
 - **Search** is over `words`, labels, help, options and titles, in both languages at once (`src/framework/settings/search.ts`). Ctrl+K finds
   the same things.
 - **A component of its own** (`view`): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
-  `settings: { "printing.roll": lazy(() => import("./settings/Roll")) }`. It is given `{ values, set, problems, path, onDirty }`
+  `settings: { "printing.roll": lazy(() => import("./settings/Roll")) }`. One that opens a single thing of a list to change it does so in
+  `Editor` (`src/framework/settings/Editor.tsx`). It is given `{ values, set, problems, path, onDirty }`
   (`src/framework/settings/types.ts`): the page's unsaved values, and its one save bar.
 - **A module that is off leaves nothing:** no page, search result or address.
 - **No pointless repeats:** a panel with one setting shows no heading (the frame leaves it out), and a `view` doesn't open with

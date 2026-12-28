@@ -450,3 +450,88 @@ describe("leaving with something unsaved", () => {
     expect(await screen.findByText("the work")).toBeTruthy();
   });
 });
+
+describe("fields with a column of switches", () => {
+  const column = { ...say("على القمر", "On the moon", "title"), ...say("باين", "Show it"), ...say("ظاهر", "Shown", "on"), ...say("مخفي", "Hidden", "off") };
+  const FLAG = "data:image/png;base64,AAAA";
+  const answer = (values: object, missing: string[] = []) => ({
+    ...ANSWER,
+    sections: [
+      { page: "light", id: "all", order: 1, ...say("كله", "All of it", "title"), beside: column, settings: [
+        setting("motto", "text", say("ناقص، ومكانه فاضي.", "Missing, and its place is empty.", "missing")), setting("say_motto", "boolean", { beside: "moon.motto", ...say("اعرض الشعار", "Show the motto") }),
+        setting("flag", "image", { ...say("العلم", "Flag"), ...say("PNG.", "PNG.", "help") }), setting("fly_flag", "boolean", { beside: "moon.flag", ...say("ارفع العلم فوق", "Fly the flag") }),
+        setting("lonely", "boolean", { beside: "moon.gone" }), setting("loud", "boolean", { needs: "moon.say_motto" }),
+      ] },
+    ],
+    values: { "moon.motto": "", "moon.say_motto": false, "moon.flag": "", "moon.fly_flag": false, "moon.lonely": true, "moon.loud": true, ...values },
+    checks: [{ ...ANSWER.checks[0], page: "light", missing }],
+  }) as unknown as SettingsAnswer;
+  const pick = (file: File) => fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
+
+  it("has nothing to switch on until the field is written, and is off again once it's emptied", async () => {
+    mount("/settings/light", answer({}));
+    const shown = await toggle("اعرض الشعار");
+    expect(shown.hasAttribute("disabled") || shown.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(screen.getByText("اكتبه الأول")).toBeTruthy();
+    expect(screen.getByText("ارفعه الأول")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("اسم motto"), { target: { value: "للأمام" } });
+    fireEvent.click(await toggle("اعرض الشعار"));
+    expect(screen.getByText("ظاهر")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("اسم motto"), { target: { value: "" } });
+    expect((await toggle("اعرض الشعار")).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("says what is wrong right under the field, before its switch", async () => {
+    state.put.mockRejectedValue(new ApiError(422, "x", { problems: { "moon.motto": { ar: "طويل.", en: "Too long." } } }));
+    mount("/settings/light", answer({}));
+    const motto = await screen.findByLabelText("اسم motto");
+    fireEvent.change(motto, { target: { value: "للأمام" } });
+    fireEvent.click(save());
+    const why = await screen.findByText("طويل.");
+    expect(motto.parentElement!.contains(why)).toBe(true);
+    expect(why.compareDocumentPosition(await toggle("اعرض الشعار")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText("طويل.")).toHaveLength(1);
+  });
+
+  it("gives a switch whose field isn't here a line of its own, and rests one that needs another", async () => {
+    mount("/settings/light", answer({ "moon.motto": "للأمام" }));
+    expect((await toggle("اسم lonely")).getAttribute("aria-checked")).toBe("true");
+    const loud = await toggle("اسم loud");
+    expect(loud.getAttribute("aria-disabled") ?? loud.getAttribute("disabled")).not.toBeNull();
+    fireEvent.click(await toggle("اعرض الشعار"));
+    expect((await toggle("اسم loud")).getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("says a field is missing only while the shop is asked for it, or has just emptied it", async () => {
+    const { unmount } = mount("/settings/light", answer({}));
+    await screen.findByLabelText("اسم motto");
+    expect(screen.queryByText("ناقص، ومكانه فاضي.")).toBeNull();
+    unmount();
+    mount("/settings/light", answer({}, ["moon.motto"]));
+    expect(await screen.findByText("ناقص، ومكانه فاضي.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("اسم motto"), { target: { value: "للأمام" } });
+    expect(screen.queryByText("ناقص، ومكانه فاضي.")).toBeNull();
+  });
+
+  it("takes a picture with the page's save, and says why another won't do", async () => {
+    mount("/settings/light", answer({}));
+    await screen.findByRole("button", { name: "ارفع العلم" });
+    pick(new File(["x"], "flag.gif", { type: "image/gif" }));
+    expect(screen.getByRole("alert").textContent).toContain("PNG أو JPG أو WebP");
+    const big = new File(["x"], "flag.png", { type: "image/png" });
+    Object.defineProperty(big, "size", { value: 6 * 1024 * 1024 });
+    pick(big);
+    expect(screen.getByRole("alert").textContent).toContain("أكبر من 5 ميجا");
+    pick(new File([new Uint8Array([0, 0, 0])], "flag.png", { type: "image/png" }));
+    expect((await screen.findByAltText("العلم")).getAttribute("src")).toBe(FLAG);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/values", { values: { "moon.flag": FLAG } }));
+  }, 20_000);
+
+  it("opens the page at the first thing still to write", async () => {
+    mount("/settings", answer({}, ["moon.motto", "moon.flag"]));
+    const link = await screen.findByRole("button", { name: /^كمّلها/ });
+    expect(link.getAttribute("href")).toBe("/settings/light?at=moon.motto");
+  });
+});

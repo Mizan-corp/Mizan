@@ -1,14 +1,20 @@
 """Warehouses: adding, updating, deactivating and resetting the stock of one. Callers commit."""
 import uuid
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import BusinessError, ConflictError, NotFoundError
+from app.activities.general.modules.inventory.models.stock_balance import StockBalance
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
+from app.catalog.plans import UNLIMITED_FROM
+from app.core.exceptions import BusinessError, ConflictError, NotFoundError
+from app.framework.settings import Refused
 from app.platform.audit.service import changed, log as audit_log
-from app.platform.auth.services.branches import assign_only_branch
+from app.platform.auth.models.user import User
+from app.platform.auth.services.branches import assign_only_branch, branches_of_users
+from app.platform.settings import business_profile
 from app.platform.tenancy.context import bound_tenant_id
+from app.platform.tenancy.models import Tenant
 
 RESET_LIMIT = 1000
 MAIN_BRANCH = "الفرع الرئيسي"
@@ -26,21 +32,57 @@ async def ensure_main_branch(db: AsyncSession) -> Warehouse | None:
     return w
 
 
-async def create(db: AsyncSession, *, code: str, name: str, warehouse_type: str, user) -> Warehouse:
+async def create(db: AsyncSession, *, name: str, warehouse_type: str, user, code: str | None = None,
+                 address: str = "", phone: str = "") -> Warehouse:
     """Add a warehouse (a branch): within the plan's branch limit, with a code no other warehouse
-    of the workspace uses. Recorded in the audit log. The caller checks `settings`."""
+    of the workspace uses (the next free one when none is given). Recorded in the audit log. The caller
+    checks `settings`."""
     if user.tenant_id:
         from app.platform.billing.services.plan_gating import check_branch_creation_limit
 
         await check_branch_creation_limit(db, user.tenant_id)
-    await ensure_code_free(db, code)
-    w = Warehouse(code=code, name=name, warehouse_type=warehouse_type)
+    if code:
+        await ensure_code_free(db, code)
+    code = code or await next_code(db)
+    w = Warehouse(code=code, name=name, warehouse_type=warehouse_type, address=address.strip(), phone=_phone(phone))
     db.add(w)
     await db.flush()
     await assign_only_branch(db)  # a shop's first branch: whoever was added before it works there
     await audit_log(db, "warehouse", "create", user.id, user.full_name, w.id,
                     {"code": code, "name": name, "warehouse_type": warehouse_type}, f"إضافة المخزن {name}", branch_id=w.id)
     return w
+
+
+async def next_code(db: AsyncSession) -> str:
+    """WH2 after WH1: the first number no warehouse of the workspace has."""
+    taken = set((await db.scalars(select(Warehouse.code))).all())
+    return next(code for n in range(1, len(taken) + 2) if (code := f"WH{n}") not in taken)
+
+
+def _phone(value: str) -> str:
+    if not business_profile.is_phone(value := value.strip()) and value:
+        raise Refused({"phone": business_profile.PROBLEMS["phone"]})
+    return value
+
+
+async def branches(db: AsyncSession) -> dict:
+    """Every branch and store, stopped ones last, with who works in each and what it still holds; and how
+    many the plan has."""
+    rows = (await db.scalars(select(Warehouse).order_by(Warehouse.is_active.desc(), Warehouse.created_at, Warehouse.code))).all()
+    held = dict((await db.execute(select(StockBalance.warehouse_id, func.count()).where(StockBalance.qty != 0)
+                                  .group_by(StockBalance.warehouse_id))).tuples().all())
+    open_in = set((await db.scalars(text("SELECT warehouse_id FROM shifts WHERE tenant_id = :t AND status = 'open'"),
+                                    {"t": bound_tenant_id()})).all())
+    work = await branches_of_users(db)
+    people = [(name or login, work[uid]) for uid, name, login in (await db.execute(
+        select(User.id, User.full_name, User.username).where(User.id.in_(work), User.is_active.is_(True)).order_by(User.is_manager.desc(), User.created_at))).all()]
+    from app.platform.billing.services.plan_gating import get_plan_limits
+
+    limit = get_plan_limits(await db.scalar(select(Tenant.plan).where(Tenant.id == bound_tenant_id())))["max_branches"]
+    return {"limit": None if limit >= UNLIMITED_FROM["max_branches"] else limit, "branches": [
+        {**{key: getattr(w, key) for key in ("id", "code", "name", "warehouse_type", "is_active", "address", "phone", "is_demo")},
+         "people": [name for name, at in people if at["all_branches"] or str(w.id) in {b["id"] for b in at["branches"]}],
+         "stock": held.get(w.id, 0), "open_shift": w.id in open_in} for w in rows]}
 
 
 async def free_code(db: AsyncSession, base: str) -> str:
@@ -95,6 +137,8 @@ async def update(db: AsyncSession, warehouse_id: uuid.UUID, data, user) -> Wareh
     if not w:
         raise NotFoundError("المخزن غير موجود")
     changes = data.model_dump(exclude_none=True)
+    if "phone" in changes:
+        changes["phone"] = _phone(changes["phone"])
     if "code" in changes and changes["code"] != w.code:
         await ensure_code_free(db, changes["code"], exclude=w.id)
     if changes.get("is_active") is False and w.is_active:

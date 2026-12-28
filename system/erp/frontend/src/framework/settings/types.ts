@@ -11,7 +11,7 @@ export interface Setting {
   name: string;
   key: string;
   /** `fact` is shown and can't be changed; `link` opens the screen at `to`. */
-  type: "boolean" | "choice" | "text" | "long_text" | "number" | "fact" | "link";
+  type: "boolean" | "choice" | "text" | "long_text" | "image" | "number" | "fact" | "link";
   order: number;
   label: string;
   label_en: string;
@@ -30,7 +30,17 @@ export interface Setting {
   to?: string;
   /** The panels of other pages that show it as a link: "<page>/<section>". */
   also_on?: string[];
+  /** The full name of the field a switch is about: it stands beside it, in the section's column. */
+  beside?: string;
+  /** The full name of the switch it does nothing without. */
+  needs?: string;
+  /** What an empty one costs the shop, said under its name until it's written. */
+  missing?: string;
+  missing_en?: string;
 }
+
+/** The column of switches beside a section's fields: its heading, its name on a phone, and each state. */
+export interface SettingsColumn { title: string; title_en: string; label: string; label_en: string; on: string; on_en: string; off: string; off_en: string }
 
 export interface SettingsSection {
   page: string;
@@ -48,6 +58,7 @@ export interface SettingsSection {
   view?: string;
   /** What its settings make, in the page's preview: its name, and what isn't real in it. */
   preview?: { title: string; title_en: string; note: string; note_en: string };
+  beside?: SettingsColumn;
   settings: Setting[];
 }
 
@@ -83,6 +94,8 @@ export interface SettingsCheck {
   /** What a shop taps that has none; "" when it isn't offered. */
   none: string;
   none_en: string;
+  /** The settings still to write, by full name. */
+  missing?: string[];
 }
 
 export interface SettingsAnswer {

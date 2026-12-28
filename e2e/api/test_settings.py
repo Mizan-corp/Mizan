@@ -34,25 +34,30 @@ def test_manifest_served(admin_api):
     assert "json" in r.headers.get("content-type", "").lower() or "manifest" in r.text[:200]
 
 
-def test_upload_logo_accepts_image(admin_api, db):
+def _logo(admin_api, png: bytes):
+    import base64
+    return admin_api.put("/settings/values", json={"values": {"settings.logo_url": "data:image/png;base64," + base64.b64encode(png).decode()}})
+
+
+def test_the_logo_is_saved_with_the_page(admin_api):
     import base64
     one_px_png = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
     )
-    r = admin_api.client.post(
-        "/settings/upload-logo",
-        files={"file": ("logo.png", one_px_png, "image/png")},
-    )
-    assert r.status_code in (200, 201), r.text[:300]
-    assert r.json().get("logo_url")
+    try:
+        r = _logo(admin_api, one_px_png)
+        assert r.status_code == 200, r.text[:300]
+        logo = admin_api.ok(admin_api.get("/settings/pages"))["values"]["settings.logo_url"]
+        assert logo and not logo.startswith("data:"), "an address, not the picture itself"
+    finally:
+        admin_api.put("/settings/values", json={"values": {"settings.logo_url": ""}})
 
 
-def test_upload_logo_rejects_invalid_image(admin_api):
-    r = admin_api.client.post(
-        "/settings/upload-logo",
-        files={"file": ("logo.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")},
-    )
-    assert r.status_code in (400, 422), r.text[:300]
+def test_a_broken_logo_is_refused(admin_api):
+    r = _logo(admin_api, b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)
+    assert r.status_code == 422, r.text[:300]
+    assert "settings.logo_url" in r.json()["problems"]
+
 
 def test_module_settings_save_only_the_keys_sent(admin_api):
     """A save changes the keys sent and keeps the others; unknown keys and wrong values are a 422."""

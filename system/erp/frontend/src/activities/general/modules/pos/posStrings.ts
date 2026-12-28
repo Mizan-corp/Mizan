@@ -49,11 +49,11 @@ addErpStrings({
     "You can do it yourself: open “Users and permissions”, press “Branches” on your row and pick your branch.",
   "فتح المستخدمين": "Open users",
   "لا يوجد فرع في المنشأة بعد": "The workspace has no branch yet",
-  "البيع يكون من فرع له مخزون. أضف أول فرع من «المخازن والفروع»، وسيعمل فيه كل المستخدمين تلقائيًا.":
-    "Sales come out of a branch’s stock. Add the first branch in “Warehouses and branches”; every user works there at once.",
-  "البيع يكون من فرع له مخزون. اطلب من المدير إضافة أول فرع من «المخازن والفروع»، وسيعمل فيه كل المستخدمين تلقائيًا.":
-    "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Warehouses and branches”; every user works there at once.",
-  "المخازن والفروع": "Warehouses and branches",
+  "البيع يكون من فرع له مخزون. أضف أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.":
+    "Sales come out of a branch’s stock. Add the first branch in “Branches and stores”; every user works there at once.",
+  "البيع يكون من فرع له مخزون. اطلب من المدير إضافة أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.":
+    "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Branches and stores”; every user works there at once.",
+  "الفروع والمخازن": "Branches and stores",
   "إعادة المحاولة": "Try again",
   // Paying
   "المقدّم (نقدًا، إن وُجد)": "Paid now in cash (if any)",
