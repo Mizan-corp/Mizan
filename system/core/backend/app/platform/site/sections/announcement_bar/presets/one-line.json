@@ -9,8 +9,8 @@
       {
         "id": "i_notice",
         "text": {
-          "ar": "الاستلام من المحل متاح",
-          "en": "Pickup from the shop is available"
+          "ar": "بنأكد طلبك معاك الأول",
+          "en": "We confirm your order with you first"
         },
         "link": {
           "to": {
