@@ -58,8 +58,9 @@ addErpStrings({
   "لحاجة ما بتتعدّش زي المسامير: بتتباع عادي ومن غير رصيد.": "For things nobody counts, like screws: they sell as usual, with no stock shown.",
   "في أنهي فرع": "In which branch",
   "اكتب رقم، أو سيبها فاضية.": "Write a number, or leave it empty.",
-  "سيبها فاضية لو لسه ما عدّيتوش: هيتباع عادي لحد ما تجرده. واكتب 0 لو مفيش منه.":
-    "Leave it empty if you haven't counted yet: it sells as usual until you do. Write 0 if there are none.",
+  "مش عارف العدد؟ سيبها فاضية وعدّه بعدين.": "Not sure? Leave it empty and count it later.",
+  "من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.":
+    "Without it, each sale counts as all profit in the reports, until you write it.",
 
   // Counting a branch: the «لسه ما اتجردش» tab and the adjustments screen
   "الأصناف دي بتتباع عادي، بس محدش يعرف باقي منها كام. عدّ الموجود واكتبه: من بعدها الرصيد بيتحسب لوحده.":

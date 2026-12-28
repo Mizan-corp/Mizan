@@ -75,6 +75,7 @@ function mount() {
 
 async function openNewForm() {
   fireEvent.click((await screen.findAllByRole("button", { name: /صنف جديد/ }))[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "تفاصيل أكتر" }));
   const name = await waitFor(() => {
     const input = document.getElementById("f-product-name");
     if (!input) throw new Error("the form is not open yet");

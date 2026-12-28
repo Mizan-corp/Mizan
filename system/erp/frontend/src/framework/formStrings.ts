@@ -3,6 +3,7 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "تفاصيل أكتر": "Other details",
   "•••• محفوظ ومخفي، اكتب لتغييره": "•••• Saved and hidden; type to change it",
   "— اختر —": "— Choose —",
   // BilingualField

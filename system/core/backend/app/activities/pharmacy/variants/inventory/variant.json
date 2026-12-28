@@ -51,6 +51,11 @@
       }
     ]
   },
+  "form_without": {
+    "product": [
+      "opening_qty"
+    ]
+  },
   "uses": [
     "batches"
   ],

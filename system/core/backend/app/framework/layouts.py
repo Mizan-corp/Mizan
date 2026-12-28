@@ -95,8 +95,14 @@ def _form(record: str) -> dict:
 
 async def _fields(db: AsyncSession, record: str, activity_id: str | None) -> dict[str, dict]:
     """The form's fields by key: built-in, then custom (visible ones), in their default order."""
+    from app.framework.variants import variant
+
     out = {}
-    for f in _form(record)["fields"]:
+    form = _form(record)
+    without = (variant(form["module"], activity_id).get("form_without") or {}).get(record) or []
+    for f in form["fields"]:
+        if f["key"] in without:
+            continue
         out[f["key"]] = {"key": f["key"], "label": f.get("label") or f["key"], "label_en": f.get("label_en"),
                          "builtin": True, "locked": bool(f.get("locked")), "default_hidden": bool(f.get("hidden"))}
     for f in await F.fields_for(db, record, activity_id):

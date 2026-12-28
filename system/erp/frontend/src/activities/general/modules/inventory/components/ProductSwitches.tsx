@@ -72,7 +72,7 @@ export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: 
       </div>
       {wrong
         ? <p className="text-xs text-destructive" role="alert">{t("اكتب رقم، أو سيبها فاضية.")}</p>
-        : <p className="text-xs text-muted-foreground">{t("سيبها فاضية لو لسه ما عدّيتوش: هيتباع عادي لحد ما تجرده. واكتب 0 لو مفيش منه.")}</p>}
+        : <p className="text-xs text-muted-foreground">{t("مش عارف العدد؟ سيبها فاضية وعدّه بعدين.")}</p>}
     </div>
   );
 }

@@ -5,7 +5,8 @@
  * Fields and sections carry their English name (label_en); an English screen shows it, and the
  * owner's own name as written when it has none, marked lang="ar" (E1-06b).
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Input, Select } from "@/components/ui";
@@ -113,17 +114,23 @@ export function CustomFieldInput({ field, value, onChange, id }: {
  * The form's fields in the workspace's sections. `builtin` maps a built-in field's key to its
  * control (the page keeps its own state and validation); `required` marks built-in ones with *.
  * Until the layout loads, or if it can't, the built-in controls show in the page's order.
+ * `first`: the fields shown at once, in this order, with the workspace's own required ones; the
+ * others wait under «تفاصيل أكتر», which starts open with `detailsOpen` and ends with `more`.
  */
-export function RecordFormFields({ record, builtin, required = [], wide = [], extra, onExtra }: {
+export function RecordFormFields({ record, builtin, required = [], wide = [], extra, onExtra, first, detailsOpen = false, more }: {
   record: string;
   builtin: Record<string, ReactNode>;
   required?: string[];
   wide?: string[];
   extra: ExtraValues;
   onExtra: (values: ExtraValues) => void;
+  first?: string[];
+  detailsOpen?: boolean;
+  more?: ReactNode;
 }) {
   const form = useRecordForm(record);
-  const { named, lang } = useErpText();
+  const { named, lang, t } = useErpText();
+  const [details, setDetails] = useState(detailsOpen);
   if (form.isLoading) {
     return <div className="flex flex-col gap-3" aria-busy="true">{Object.keys(builtin).slice(0, 3).map((k) => <Skeleton key={k} className="h-14 w-full" />)}</div>;
   }
@@ -131,33 +138,51 @@ export function RecordFormFields({ record, builtin, required = [], wide = [], ex
     id: "main", label: "", fields: Object.keys(builtin).map((key) => ({ key, label: key, builtin: true, locked: false })),
   }];
   const many = sections.length > 1;
+  const field = (f: FormField) => {
+    const control = f.builtin ? builtin[f.key] : (
+      <CustomFieldInput id={`f-${record}-${f.key}`} field={f} value={extra[f.key]} onChange={(v) => onExtra({ ...extra, [f.key]: v })} />
+    );
+    if (control === undefined) return null; // a built-in field this page doesn't edit
+    if (!f.builtin && (f.type === "reference" || f.type === "structured")) return null;
+    const star = f.builtin ? required.includes(f.key) : f.required && !f.readonly;
+    const full = wide.includes(f.key) || f.key === "name" || f.type === "long_text" || f.type === "multi_choice";
+    const label = named(f.label, f.label_en);
+    return (
+      <div key={f.key} className={cn("min-w-0", full && (first?.includes(f.key) ? "col-span-2" : "sm:col-span-2"))}>
+        <label htmlFor={`f-${record}-${f.key}`} className="mb-1.5 block text-xs font-semibold text-foreground">
+          <span lang={lang(label)}>{label}</span>{star && " *"}
+        </label>
+        {control}
+      </div>
+    );
+  };
+  const all = sections.flatMap((s) => s.fields);
+  const top = first ? [
+    ...first.flatMap((key) => all.filter((f) => f.builtin && f.key === key)),
+    ...all.filter((f) => !f.builtin && f.required && !f.readonly),
+  ] : [];
+  const rest = sections.map((s) => ({ ...s, fields: s.fields.filter((f) => !top.includes(f)) })).filter((s) => s.fields.length);
+  const shown = !first || details;
   return (
-    <div className="flex flex-col gap-4">
-      {sections.map((s) => (
+    // 44 px controls on a phone, the kit's own height elsewhere.
+    <div className="flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11">
+      {first && <div className="grid grid-cols-2 gap-3">{top.map(field)}</div>}
+      {first && rest.length > 0 && (
+        <button type="button" aria-expanded={details} onClick={() => setDetails(!details)}
+                className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted">
+          {t("تفاصيل أكتر")}
+          <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 transition-transform", details && "rotate-180")} />
+        </button>
+      )}
+      {shown && rest.map((s) => (
         <fieldset key={s.id} className={cn("flex flex-col gap-3", many && "rounded-lg border border-border/70 p-3")}>
           {many && <legend className="px-1 text-xs font-bold text-muted-foreground" lang={lang(named(s.label, s.label_en))}>{named(s.label, s.label_en)}</legend>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {s.fields.map((f) => {
-              const control = f.builtin ? builtin[f.key] : (
-                <CustomFieldInput id={`f-${record}-${f.key}`} field={f} value={extra[f.key]} onChange={(v) => onExtra({ ...extra, [f.key]: v })} />
-              );
-              if (control === undefined) return null; // a built-in field this page doesn't edit
-              if (!f.builtin && (f.type === "reference" || f.type === "structured")) return null;
-              const star = f.builtin ? required.includes(f.key) : f.required && !f.readonly;
-              const full = wide.includes(f.key) || f.key === "name" || f.type === "long_text" || f.type === "multi_choice";
-              const label = named(f.label, f.label_en);
-              return (
-                <div key={f.key} className={cn(full && "sm:col-span-2")}>
-                  <label htmlFor={`f-${record}-${f.key}`} className="mb-1.5 block text-xs font-semibold text-foreground">
-                    <span lang={lang(label)}>{label}</span>{star && " *"}
-                  </label>
-                  {control}
-                </div>
-              );
-            })}
+            {s.fields.map(field)}
           </div>
         </fieldset>
       ))}
+      {shown && more}
     </div>
   );
 }

@@ -190,7 +190,7 @@ export function Modal({
                     onClose();
                   }}
                   aria-label={t("common.closeWindow")}
-                  className="tactile-btn flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:scale-95"
+                  className="tactile-btn flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:scale-95 max-sm:-my-1.5 max-sm:-me-3 max-sm:size-11"
                 >
                   <X size={18} />
                 </button>
