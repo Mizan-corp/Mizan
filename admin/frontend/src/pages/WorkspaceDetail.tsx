@@ -228,7 +228,7 @@ function PlanTab({ d }: { d: Detail }) {
                 <Input type="date" required min={cairoDay(1)} max={cairoDay(MAX_FREE_DAYS)} value={until} onChange={(e) => setUntil(e.target.value)} />
               </Field>
             )}
-            <Button type="submit" variant="primary" disabled={plan === "trial" && w.plan === "trial"}>
+            <Button type="submit" disabled={plan === "trial" && w.plan === "trial"}>
               Change
             </Button>
           </form>
@@ -676,7 +676,7 @@ export default function WorkspaceDetail() {
               {suspended ? "Reactivate" : "Suspend"}
             </Button>
             {w.deployment_mode === "cloud_saas" && (
-              <Button variant="primary" busy={opening} onClick={openAsOwner} disabled={suspended} title={suspended ? "Reactivate it first" : undefined}>
+              <Button busy={opening} onClick={openAsOwner} disabled={suspended} title={suspended ? "Reactivate it first" : undefined}>
                 <LogIn /> Open as owner
               </Button>
             )}

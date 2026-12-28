@@ -76,7 +76,7 @@ describe("how to pay", () => {
     show();
     expect(screen.getByText("كيف تدفع")).toBeTruthy();
     expect(screen.getAllByRole("link").map((a) => a.getAttribute("href")!.split(/[?]/)[0])).toEqual([
-      "https://wa.me/201067790350", "tel:+201067790350", ...Array(3).fill("https://wa.me/201067790350"),
+      "tel:+201067790350", ...Array(3).fill("https://wa.me/201067790350"),
     ]);
     expect(screen.queryByRole("button")).toBeNull(); // nothing that opens a checkout
     expect(document.body.textContent).not.toMatch(/Paymob|بطاقات/);

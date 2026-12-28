@@ -22,11 +22,11 @@ export function ago(iso: string | null | undefined): string {
   return date(iso);
 }
 
-/** "يوم واحد", "يومان", "3 أيام", "11 يومًا". */
-export function days(n: number): string {
+/** "يوم واحد", "يومان", "3 أيام", "11 يومًا"; `after` a word like "خلال" or "منذ" two days are "يومين". */
+export function days(n: number, after = false): string {
   const v = Math.abs(n);
   if (v === 1) return "يوم واحد";
-  if (v === 2) return "يومان";
+  if (v === 2) return after ? "يومين" : "يومان";
   if (v >= 3 && v <= 10) return `${num(v)} أيام`;
   return `${num(v)} يومًا`;
 }
@@ -73,7 +73,7 @@ export const sectorLabel = (s: string, name?: string | null) => SECTOR_MAP[s] ??
 
 export function trialState(daysLeft: number | null | undefined): { text: string; tone: Tone } {
   if (daysLeft == null) return { text: "فترة تجريبية", tone: "info" };
-  if (daysLeft < 0) return { text: `انتهت التجربة منذ ${days(daysLeft)}`, tone: "bad" };
+  if (daysLeft < 0) return { text: `انتهت التجربة منذ ${days(daysLeft, true)}`, tone: "bad" };
   if (daysLeft === 0) return { text: "التجربة تنتهي اليوم", tone: "warn" };
   return { text: `متبقٍ ${days(daysLeft)} من التجربة`, tone: daysLeft <= 3 ? "warn" : "info" };
 }
@@ -81,9 +81,10 @@ export function trialState(daysLeft: number | null | undefined): { text: string;
 /** A paid plan's period (#66): read-only the moment it ends; a week of warning before. */
 export function paidState(paidUntil: string | null | undefined): { text: string; tone: Tone; ended: boolean } | null {
   if (!paidUntil) return null;
-  const left = Math.floor((new Date(paidUntil).getTime() - Date.now()) / 86_400_000);
+  // Days on the calendar, as the reminder emails and the ERP's banner count them.
+  const left = Math.round((new Date(paidUntil).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
   if (new Date(paidUntil).getTime() <= Date.now()) return { text: "انتهى الاشتراك — للقراءة فقط", tone: "bad", ended: true };
-  if (left <= 7) return { text: left <= 0 ? "ينتهي الاشتراك اليوم" : `ينتهي الاشتراك خلال ${days(left)}`, tone: "warn", ended: false };
+  if (left <= 7) return { text: left <= 0 ? "ينتهي الاشتراك اليوم" : `ينتهي الاشتراك خلال ${days(left, true)}`, tone: "warn", ended: false };
   return null;
 }
 

@@ -109,7 +109,7 @@ export function Meter({ label, used, max, limit }: { label: string; used: number
       <div className="mb-1.5 flex items-baseline justify-between text-sm">
         <span className="text-ink-2">{label}</span>
         <span className="data text-ink">
-          {used} <span className="text-mute">/ {unlimited ? "غير محدود" : max}</span>
+          {num(used)} <span className="text-mute">/ {unlimited ? "غير محدود" : num(max)}</span>
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-sand" role="meter" aria-valuenow={used} aria-valuemax={max} aria-label={label}>
