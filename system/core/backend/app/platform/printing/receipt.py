@@ -6,7 +6,7 @@ A receipt printer's head prints black or nothing: no greys, no hairlines and not
 part takes plain text and escapes it, except where it says `Html`."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from decimal import Decimal
 
 from app.platform.printing import typefaces
@@ -40,9 +40,9 @@ _NARROW = """body{font-size:9pt}.less{display:block}.items i{display:none}header
 .sums .grand{font-size:10.5pt}.sums .grand .m{font-size:15.5pt}.sums .grand small{font-size:8.5pt}footer{font-size:8.5pt}"""
 
 
-def moment(value: datetime, lang: str) -> Html:
+def moment(value: datetime, lang: str, zone: tzinfo = clock.TZ) -> Html:
     """«28/12/2026، 2:41 م», on the shop's clock."""
-    at = (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(clock.TZ)
+    at = (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(zone)
     return Html(f"{at:%d/%m/%Y}{', ' if lang == 'en' else '، '}{at.hour % 12 or 12}:{at:%M} {WORDS[lang]['pm' if at.hour >= 12 else 'am']}")
 
 
@@ -50,7 +50,7 @@ def heading(shop: Shop, note: str | None = "", *, tax_number: bool = False) -> H
     """The shop, and what it says at the top of its receipts."""
     name = f'<img src="{h(shop.logo)}" alt=""><b dir="auto">{h(shop.name)}</b>' if shop.logo else f'<b class="wordmark" dir="auto">{h(shop.name)}</b>'
     lines = (h(shop.address), code(shop.phone) if shop.phone else "",
-             f"{h(WORDS[shop.lang]['tax_number'])} {code(shop.tax_number)}" if tax_number and shop.tax_number else "", h(note))
+             f"{h(WORDS[shop.lang]['tax_number'])} {code(shop.tax_number)}" if tax_number and shop.tax_number else "", text(note or ""))
     return Html(f'<header>{name}{"".join(f"<p>{x}</p>" for x in lines if x)}</header>')
 
 
@@ -94,9 +94,9 @@ def foot(words: str | None, number: str, width: str) -> Html:
     return Html(f'<footer>{f"<p dir=auto>{text(words)}</p>" if words else ""}{drawn}</footer>')
 
 
-def page(shop: Shop, title: str, number: str, *parts: str, width: str, dialog: bool = True) -> str:
-    """The receipt. `dialog`: the page sets its own length and opens the print dialog."""
-    css = _CSS.replace("WIDE", str(PRINTED[width])) + (_NARROW if width == "58mm" else "")
+def page(shop: Shop, title: str, number: str, *parts: str, width: str, dialog: bool = True, css: str = "") -> str:
+    """The receipt. `dialog`: the page sets its own length and opens the print dialog; `css`: of the module's own parts."""
+    css = _CSS.replace("WIDE", str(PRINTED[width])) + (_NARROW if width == "58mm" else "") + css
     return (f'<!DOCTYPE html><html lang="{shop.lang}" dir="{"ltr" if shop.lang == "en" else "rtl"}"><head><meta charset="utf-8">'
             f"<title>{h(title)} {h(number)}</title>{roll_page(width, autoprint=dialog)}<style>{typefaces.faces()}{css.replace('STACK', typefaces.STACK)}</style></head>"
             f'<body>{"".join(parts)}</body></html>')
