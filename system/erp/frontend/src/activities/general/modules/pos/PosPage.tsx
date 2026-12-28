@@ -60,6 +60,7 @@ import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { NoProducts } from "./components/NoProducts";
 import { PriceField } from "./components/PriceField";
+import { PriceNow } from "./components/PriceNow";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { Under, wrong } from "./components/Under";
@@ -72,9 +73,10 @@ import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { useDiscountLimit, usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
+import { useNoPrice } from "./noPrice";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
+  canOverridePrice, type Discount, discountOf, hasPrice, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
 } from "./lib";
 import { readMoney, UNREAD } from "./money";
 
@@ -182,6 +184,9 @@ export default function PosPage() {
   const override = canOverridePrice(settings, can);
   // The line whose price is being typed (price override).
   const [pricing, setPricing] = useState<string | null>(null);
+  // A product nobody has priced, whose price is being written before it goes in the cart.
+  const [priceNow, setPriceNow] = useState<{ product: Product; qty: string; available?: string | null } | null>(null);
+  const noPrice = useNoPrice();
   // The activity's POS variant (ADR-006 phase 4): a pharmacy shows drug details and asks for the
   // prescription when the cart needs one.
   const profile = useWorkspaceProfile();
@@ -270,20 +275,28 @@ export default function PosPage() {
     setCart((c) => c.map((x) => (x.product.id === p.id ? { ...x, qty } : x)));
   }
 
-  /** Adds a product; `qty` is 1, a quantity typed before the code, or a weight from a scale label. */
-  function addToCart(p: Product, qty = "1", available?: string | null) {
-    const inCart = cart.find((x) => x.product.id === p.id)?.qty ?? "0";
+  /** Adds a product, or says why not (false); `qty` is 1, a quantity typed before the code, or a weight from a scale label. */
+  function addToCart(p: Product, qty = "1", available?: string | null, price?: string): boolean {
+    const line = cart.find((x) => x.product.id === p.id);
+    if (!price && !(line ? unitPrice(line).gt(0) : hasPrice(p, mode))) {
+      sound.error();
+      if (override) setPriceNow({ product: p, qty, available });
+      else toast("warning", noPrice.unpriced(p.name));
+      return false;
+    }
+    const inCart = line?.qty ?? "0";
     if (checkStock(p, D(inCart).plus(qty), available)) sound.scan();
     setSelectedId(p.id);
     setCart((c) => {
       const i = c.findIndex((x) => x.product.id === p.id);
       if (i >= 0) {
         const next = [...c];
-        next[i] = { ...next[i], qty: D(next[i].qty).plus(qty).toString() };
+        next[i] = { ...next[i], qty: D(next[i].qty).plus(qty).toString(), ...(price && { price }) };
         return next;
       }
-      return [...c, { product: p, qty }];
+      return [...c, { product: p, qty, ...(price && { price }) }];
     });
+    return true;
   }
 
   /** A barcode, or (retail) a weighing-scale label with the weight in it; null when no product has it. */
@@ -326,8 +339,7 @@ export default function PosPage() {
       setMissed((m) => m.filter((x) => !x.code.includes(whole) && !(x.why === "cut" && whole.includes(x.code))));
       const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
       if ("qty" in read) {
-        addToCart(r.product, read.qty, r.available);
-        return true;
+        return addToCart(r.product, read.qty, r.available);
       }
       sound.error();
       toast("warning", read.issue === "whole"
@@ -397,6 +409,15 @@ export default function PosPage() {
     toast("info", "تم تعليق الفاتورة بنجاح");
   }
 
+  /** What the server would refuse is said before the customer pays. */
+  function sellable(): boolean {
+    const why = noPrice.inCart(cart, mode, override);
+    if (!why) return withinDiscount();
+    sound.error();
+    toast("warning", why);
+    return false;
+  }
+
   /** A discount can pass the role's maximum later (a smaller quantity, a role changed): said before paying. */
   function withinDiscount(): boolean {
     // Taken when it fitted, and the quantity, the price or the cart got smaller since.
@@ -424,7 +445,7 @@ export default function PosPage() {
   const scans = useAfterScans((next: { credit: boolean } | { cash: number | "all" } | "hold") => {
     if (next === "hold") handleHoldBill();
     else if ("credit" in next) openPaymentModal(next.credit);
-    else {
+    else if (sellable()) {
       payment.payBy(false);
       handleQuickTender(next.cash === "all" ? total.toNumber() : next.cash);
       setPayOpen(true);
@@ -433,6 +454,7 @@ export default function PosPage() {
 
   /** Pays or holds. What is being typed in the cart is kept first, and a price or a discount that can't be taken stops it. */
   function start(next: Parameters<typeof scans.after>[0]) {
+    if (priceNow) { sound.error(); return; } // a price is being asked for
     const field = document.activeElement as HTMLElement | null;
     if (field?.dataset.cartNumber) flushSync(() => field.blur());
     const refused = document.querySelector<HTMLElement>("[data-cart-number][aria-invalid=true]");
@@ -445,7 +467,7 @@ export default function PosPage() {
       if (gate.message) toast("warning", gate.message);
       return;
     }
-    if (!withinDiscount()) return;
+    if (!sellable()) return;
     sound.click();
     payment.payBy(asCredit);
     setPayOpen(true);
@@ -478,7 +500,7 @@ export default function PosPage() {
       // Cart keys work from the (empty) scan box too, so the cashier never has to leave it;
       // a scan or a typed search is never taken over.
       const scanBoxEmpty = e.target === barcodeRef.current && !barcodeRef.current?.value;
-      const dialogOpen = payOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!savedSale || !!saleDone || !!unfinished;
+      const dialogOpen = payOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!savedSale || !!saleDone || !!unfinished || !!priceNow;
       const cartKeys = (!typing || scanBoxEmpty) && !dialogOpen && !e.ctrlKey && !e.metaKey && !e.altKey;
       const picked = cart.findIndex((x) => x.product.id === selectedId);
       const sel = picked >= 0 ? picked : cart.length - 1;
@@ -707,7 +729,7 @@ export default function PosPage() {
   /** Completes the sale; with auto_print_receipt on, the receipt opens in a tab made now (inside
    * the click or the key press, so the browser allows it) and filled once the sale is recorded. */
   function pay() {
-    if (!withinDiscount()) return;
+    if (!sellable()) return;
     const win = settings.autoPrintReceipt ? window.open("about:blank", "_blank") : null;
     checkout.mutate(undefined, {
       onSuccess: async (r) => {
@@ -1073,9 +1095,11 @@ export default function PosPage() {
                         </span>
                         {pharmacy && <DrugInfo product={p} compact />}
                         <div className="mt-auto flex items-baseline justify-between gap-1 pt-1 border-t border-border/40">
-                          <span className="num font-mono text-sm font-extrabold text-foreground">
-                            {money(currentPrice)} <span className="text-[10px] font-sans text-muted-foreground font-normal">ج.م</span>
-                          </span>
+                          {hasPrice(p, mode) ? (
+                            <span className="num font-mono text-sm font-extrabold text-foreground">
+                              {money(currentPrice)} <span className="text-[10px] font-sans text-muted-foreground font-normal">ج.م</span>
+                            </span>
+                          ) : <span className="text-xs font-bold text-warning-ink">{t("من غير سعر")}</span>}
                           <span className="text-[10px] text-muted-foreground">{p.unit}</span>
                         </div>
                       </div>
@@ -1733,6 +1757,13 @@ export default function PosPage() {
         )}
       </Modal>
 
+      {priceNow && (
+        <PriceNow
+          key={priceNow.product.id} name={priceNow.product.name}
+          onPrice={(price) => { addToCart(priceNow.product, priceNow.qty, priceNow.available, price); setPriceNow(null); barcodeRef.current?.focus(); }}
+          onClose={() => setPriceNow(null)}
+        />
+      )}
       <SavedSalesDialog open={queueOpen} onClose={() => setQueueOpen(false)} />
 
       {/* Saved on the device: the server gives the invoice its number later */}

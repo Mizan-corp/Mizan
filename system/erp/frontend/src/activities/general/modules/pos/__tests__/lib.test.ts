@@ -3,7 +3,7 @@ import { D } from "@/lib/format";
 import { erpFormat } from "@app/lib/erpStrings";
 import "../posStrings";
 import {
-  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
+  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, chargingNothing, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
   itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty, tooMuch,
 } from "../lib";
 
@@ -22,6 +22,22 @@ it("itemCount counts as people do", () => {
   const say = (locale: "ar" | "en") => [1, 2, 3, 11].map((n) => itemCount(n, (ar, vars) => erpFormat(locale, ar, vars)));
   expect(say("ar")).toEqual(["صنف واحد", "صنفين", "3 أصناف", "11 صنف"]);
   expect(say("en")).toEqual(["1 product", "2 products", "3 products", "11 products"]);
+});
+
+describe("a product nobody has priced", () => {
+  const line = (name: string, retail_price: string, wholesale_price: string, price?: string) => ({ product: { name, retail_price, wholesale_price }, qty: "1", price });
+  const cart = [line("tea", "50.00", "0"), line("new", "0.00", "0.00"), line("bulk", "0", "85.00"), line("typed", "0", "0", "30"), line("gift", "20", "0", "0")];
+
+  it("is told from one put at 0 by hand", () => {
+    expect(chargingNothing(cart, "retail", true)).toEqual({ unpriced: ["new", "bulk"], free: ["gift"] });
+  });
+  it("sells in the mode it is priced for, and a typed price counts only for whoever may type it", () => {
+    expect(chargingNothing(cart, "wholesale", true).unpriced).toEqual(["new"]);
+    expect(chargingNothing(cart, "retail", false)).toEqual({ unpriced: ["new", "bulk", "typed"], free: [] });
+  });
+  it("less than half a piastre is nothing, as on the server", () => {
+    expect(chargingNothing([line("dust", "0.004", "0"), line("piastre", "0.01", "0")], "retail", false).unpriced).toEqual(["dust"]);
+  });
 });
 
 describe("quantities", () => {

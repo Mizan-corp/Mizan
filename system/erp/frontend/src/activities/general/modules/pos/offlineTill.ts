@@ -93,7 +93,7 @@ export function offerFor(c: Catalogue | null, productId: string) {
   return p && c ? { at: c.at, retail: p.retail_price, wholesale: p.wholesale_price, sig: p.offer_sig } : undefined;
 }
 
-const NO_PRICE = "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.";
+export const NO_PRICE = "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.";
 
 interface SoldLine { product: { id: string; name: string }; qty: Decimal.Value; price?: string }
 
