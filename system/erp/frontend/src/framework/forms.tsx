@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { latinDigits } from "@/lib/format";
 import { Input, Select } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Switch } from "@/components/kit/switch";
@@ -97,7 +98,7 @@ export function CustomFieldInput({ field, value, onChange, id }: {
     case "number":
     case "money":
       return <Input id={id} className="num" inputMode="decimal" dir="ltr" value={text} placeholder={hint ?? (field.type === "money" ? "0.00" : undefined)}
-                    disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+                    disabled={disabled} onChange={(e) => onChange(latinDigits(e.target.value))} />;
     case "date":
       return <Input id={id} type="date" className="num" value={text} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
     case "long_text":
