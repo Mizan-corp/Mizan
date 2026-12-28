@@ -89,6 +89,22 @@ describe("the new product form", { timeout: 15_000 }, () => {
     expect(await saved()).toMatchObject({ retail_price: "0" });
   });
 
+  it("reads prices typed in Arabic digits, and says which one it can't read", async () => {
+    open(); await newProduct();
+    fireEvent.click(screen.getByRole("button", { name: "تفاصيل أكتر" }));
+    type("retail_price", "٣٣٫٥"); type("wholesale_price", "٣٠,٢٥"); type("cost_price", "۲۰"); type("compare_at_price", "١٬٢٥٠");
+    expect(screen.queryByRole("alert")).toBeNull();
+    const button = () => screen.getByRole("button", { name: "حفظ الصنف" }) as HTMLButtonElement;
+    for (const bad of ["abc", "-5", "33.555"]) {
+      type("retail_price", bad);
+      expect(screen.getByRole("alert").textContent, bad).toContain("اكتب السعر بالأرقام");
+      expect(screen.getByText("راجع الأرقام في: سعر التجزئة")).toBeTruthy();
+      expect(button().disabled).toBe(true);
+    }
+    type("retail_price", "٣٣٫٥");
+    expect(await saved()).toMatchObject({ retail_price: "33.5", wholesale_price: "30.25", cost_price: "20", compare_at_price: "1250" });
+  });
+
   it("says what a missing cost does to the profits, and refuses what isn't a number", async () => {
     open(); await newProduct();
     await waitFor(() => expect(el("opening_qty")).toBeTruthy());
