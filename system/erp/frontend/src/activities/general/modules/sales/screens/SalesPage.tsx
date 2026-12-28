@@ -47,7 +47,7 @@ type View = "invoices" | "quotations";
 type Pending =
   | { kind: "cancel"; sale: SaleRow }
   | { kind: "full-return"; sale: SaleRow }
-  | { kind: "partial-return"; sale: SaleRow; items: { product_id: string; qty: string }[] }
+  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[] }
   | { kind: "delete"; sale: SaleRow };
 
 /** Everything taken off a document: its lines' discounts and its own. */
@@ -597,8 +597,8 @@ export default function SalesPage() {
                             inputMode="decimal"
                             placeholder="0"
                             disabled={left.lte(0)}
-                            value={returnQty[it.product_id] ?? ""}
-                            onChange={(e) => setReturnQty((r) => ({ ...r, [it.product_id]: e.target.value }))}
+                            value={returnQty[it.id] ?? ""}
+                            onChange={(e) => setReturnQty((r) => ({ ...r, [it.id]: e.target.value }))}
                             aria-label={tf("كمية مرتجع {name} (المتبقي {left})", { name: it.product_name, left: fq(left) })}
                           />
                         </div>
