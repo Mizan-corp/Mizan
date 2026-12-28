@@ -15,6 +15,16 @@ const BUTTON: Record<Variant, string> = {
   danger: "bg-bad text-white hover:bg-bad/90",
 };
 
+type Size = "sm" | "md" | "lg";
+
+/** A button's look, for a link that acts like one. */
+export const buttonClass = (variant: Variant = "secondary", size: Size = "md") =>
+  cn(
+    "inline-flex select-none items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+    size === "sm" ? "h-8 px-3 text-[13px]" : size === "lg" ? "h-11 px-5 text-[15px]" : "h-10 px-4 text-sm",
+    BUTTON[variant],
+  );
+
 export function Button({
   variant = "secondary",
   size = "md",
@@ -23,17 +33,12 @@ export function Button({
   children,
   disabled,
   ...props
-}: ComponentProps<"button"> & { variant?: Variant; size?: "sm" | "md" | "lg"; busy?: boolean }) {
+}: ComponentProps<"button"> & { variant?: Variant; size?: Size; busy?: boolean }) {
   return (
     <button
       type="button"
       disabled={disabled || busy}
-      className={cn(
-        "inline-flex select-none items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
-        size === "sm" ? "h-8 px-3 text-[13px]" : size === "lg" ? "h-11 px-5 text-[15px]" : "h-10 px-4 text-sm",
-        BUTTON[variant],
-        className,
-      )}
+      className={cn(buttonClass(variant, size), className)}
       {...props}
     >
       {busy && <Loader2 className="animate-spin" />}

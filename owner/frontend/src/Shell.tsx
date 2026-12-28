@@ -75,7 +75,6 @@ function Sidebar({ onNavigate, tour }: { onNavigate?: () => void; tour?: boolean
             <LogOut className="size-4 rtl:-scale-x-100" />
           </button>
         </div>
-        <p className="mt-1 px-2 text-[10px] text-sidebar-foreground/50">المدفوعات تتم بأمان عبر Paymob</p>
       </div>
     </div>
   );

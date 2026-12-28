@@ -10,7 +10,6 @@ import { resolve } from "node:path";
 import { alternatePath, EN_APP_PAGES, localizeHref } from "../paths";
 import { HOME_FAQS } from "@app/features/marketing/faqs";
 import { PRICING_FAQS } from "@/features/billing/pricingFaqs";
-import { PLANS } from "@/lib/plans";
 
 type Node = Record<string, unknown>;
 const pages = prerenderPages();
@@ -139,7 +138,7 @@ describe("structured data", () => {
       expect(app.applicationCategory).toBe("BusinessApplication");
       expect(app).not.toHaveProperty("aggregateRating");
       const offers = app.offers as Node[];
-      expect(offers.map((o) => o.price)).toEqual(PLANS.filter((p) => p.price_egp > 0).map((p) => p.price_egp));
+      expect(offers.map((o) => o.price)).toEqual([449, 899]);
       for (const o of offers) expect(o.priceCurrency).toBe("EGP");
     }
   });

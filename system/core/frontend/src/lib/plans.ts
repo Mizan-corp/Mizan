@@ -19,8 +19,9 @@ export interface Plan {
   name: string;
   /** The plan's short name in badges and lists ("البداية" / "Starter"). */
   short: Text;
-  price_egp: number;
-  price_annual_egp: number;
+  /** Null: sold by agreement, "contact us" instead of a price, and no online checkout. */
+  price_egp: number | null;
+  price_annual_egp: number | null;
   popular?: boolean;
   tagline: string;
   features: string[];
@@ -36,12 +37,29 @@ export const TRIAL_SUMMARY: Text = data.trial.summary;
 export const ALL_ACTIVITIES: Text = data.all_activities;
 export const INVOICE_LIMIT: { counts: Text; rule: Text } = data.invoice_limit;
 
+/** How a shop pays today (no online payment yet). */
+export const HOW_TO_PAY: Text = data.how_to_pay;
+
+/** Setup by our team, and the launch offer while the plans file has one. */
+export const SETUP: { price: Text; offer: Text | null } = {
+  price: {
+    ar: `${data.setup.label.ar}: ${data.setup.price_egp.toLocaleString("en-US")} ج.م مرة واحدة.`,
+    en: `${data.setup.label.en}: ${data.setup.price_egp.toLocaleString("en-US")} EGP, once.`,
+  },
+  offer: data.setup.first_shops_free
+    ? {
+        ar: `مجانًا لأول ${data.setup.first_shops_free} محلات.`,
+        en: `Free for the first ${data.setup.first_shops_free} shops.`,
+      }
+    : null,
+};
+
 export const PLANS: Plan[] = data.plans.map((p) => ({
   id: p.id,
   name: p.name.ar,
   short: p.short_name,
   price_egp: p.price_monthly_egp,
-  price_annual_egp: p.price_monthly_egp * ANNUAL_MONTHS,
+  price_annual_egp: p.price_monthly_egp == null ? null : p.price_monthly_egp * ANNUAL_MONTHS,
   popular: p.popular,
   tagline: p.tagline.ar,
   features: p.features.ar,
@@ -491,57 +509,6 @@ export const FEATURE_OPTIONS = getSectorModules("retail").map((m) => ({
   label: m.label,
   desc: m.desc,
 }));
-
-export const DEPLOYMENT_MODES = [
-  {
-    id: "saas",
-    name: "سحابي بالكامل (Cloud SaaS)",
-    tagline: "جاهز فوراً في المتصفح مع استضافة مدارة وتحديثات آلية",
-    badge: "الأكثر مرونة",
-    bullets: [
-      "تشغيل فوري عبر متصفح الويب من أي جهاز",
-      "نسخ احتياطي يومي مشفر وتلقائي",
-      "شهادة أمان SSL ونطاق فرعي مخصص للمنشأة",
-      "قاعدة بيانات PostgreSQL",
-    ],
-  },
-  {
-    id: "offline",
-    name: "مكتبي مستقل أوفلاين (Standalone .exe)",
-    tagline: "يعمل على حاسوب واحد بدون إنترنت نهائياً مع ترخيص محمي",
-    badge: "دون اتصال نهائياً",
-    bullets: [
-      "لا يشترط وجود اتصال بالإنترنت للتشغيل والبيع",
-      "قاعدة بيانات PostgreSQL مدمجة في البرنامج",
-      "ترخيص رقمي مشفر بـ HMAC-SHA256 مقيد بالجهاز",
-      "مثالي للمناطق النائية أو الفروع ذات الاتصال غير المستقر",
-    ],
-  },
-  {
-    id: "lan",
-    name: "شبكة محلية داخلية (LAN Deployment)",
-    tagline: "خادم محلي يربط كافة أجهزة الكاشير والمكاتب داخل المنشأة",
-    badge: "سرعة فائقة بالموقع",
-    bullets: [
-      "مزامنة لحظية بين عدة نقاط بيع على الراوتر المحلي",
-      "قاعدة بيانات مركزية محلية (PostgreSQL أو MySQL)",
-      "استقلالية تامة عن سرعة الإنترنت الخارجي",
-      "طباعة فورية على طابعات الشبكة المحلية بدون تأخير",
-    ],
-  },
-  {
-    id: "vps",
-    name: "خادم سحابي خاص (Dedicated VPS)",
-    tagline: "بيئة استضافة خاصة ومستقلة بالكامل لشركتك وسلاسل فروعك",
-    badge: "سيادة وأمان فائق",
-    bullets: [
-      "عزل بنية تحتية كامل مع خادم مخصص للشركة",
-      "ربط نطاق مخصص رسمي (erp.yourdomain.com)",
-      "موارد حوسبة وتخزين مخصصة غير مشتركة",
-      "تحكم كامل في مواعيد التحديث والنسخ الاحتياطي",
-    ],
-  },
-];
 
 export const SECTOR_BADGES: Record<string, string> = {
   healthcare: "عيادات ومستشفيات",

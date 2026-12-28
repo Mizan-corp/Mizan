@@ -42,11 +42,13 @@ export function errorText(e: unknown): string {
 
 // ─── Labels ────────────────────────────────────────────────────────────────
 
-// From the plans file (app/catalog/plans.json): short English name and monthly price.
-export const PLANS: Record<string, { label: string; price: number }> = Object.fromEntries(
+// From the plans file (app/catalog/plans.json): short English name and monthly price (null: by agreement).
+export const PLANS: Record<string, { label: string; price: number | null }> = Object.fromEntries(
   SHARED_PLANS.map((p) => [p.id, { label: p.short.en, price: p.price_egp }]),
 );
 export const planLabel = (p: string) => PLANS[p]?.label ?? p;
+/** What a plan costs, for the plan menus and the workspace page. */
+export const planPrice = (price: number | null) => (price == null ? "by agreement" : price ? `${money(price)}/month` : "free");
 
 const SECTORS: Record<string, string> = {
   fashion: "Fashion retail",

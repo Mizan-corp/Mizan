@@ -6,7 +6,7 @@ import { actions, type DeploymentMode, useAction, useMe, useWorkspaces, type Wor
 import { cn } from "@/lib/utils";
 import { DownloadButton } from "@app/DownloadDialog";
 import { staffLoginUrl, useOpenWorkspace } from "@app/lib/open";
-import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
+import { ago, date, errorText, LICENCE_STATUS, MODE, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { Badge, Button, ErrorNote, Field, Input, LoadError, Modal, ModalActions, PageHeader, PageSkeleton, Select } from "@app/ui";
 import Tour from "@app/Tour";
 
@@ -76,7 +76,7 @@ function WorkspaceCard({ w, first, onOpen, opening, planQuery = "" }: { w: Works
         <div>
           <dt className="text-xs text-mute">{w.plan === "trial" ? "السعر" : "مدفوع حتى"}</dt>
           <dd className="mt-0.5 font-semibold text-ink">
-            {w.plan === "trial" ? "مجانًا" : w.paid_until ? date(w.paid_until) : money(w.monthly_price_egp)}
+            {w.plan === "trial" ? "مجانًا" : w.paid_until ? date(w.paid_until) : "غير محدد"}
           </dd>
         </div>
       </dl>

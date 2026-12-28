@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { actions, useAction, useWorkspaces, type WorkspaceRow } from "@app/lib/data";
-import { ago, date, errorText, money, num, PLANS, planLabel, pulse, SECTOR_OPTIONS, sectorLabel, trialText, MODES } from "@app/lib/format";
+import { ago, date, errorText, money, num, PLANS, planLabel, planPrice, pulse, SECTOR_OPTIONS, sectorLabel, trialText, MODES } from "@app/lib/format";
 import { TRIAL_DAYS } from "@/lib/plans";
 import {
   Badge,
@@ -109,7 +109,7 @@ function NewWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
               {Object.entries(PLANS).map(([v, p]) => (
                 <option key={v} value={v}>
                   {p.label}
-                  {p.price ? ` — EGP ${p.price}/month` : ""}
+                  {v === "trial" ? "" : ` — ${planPrice(p.price)}`}
                 </option>
               ))}
             </Select>

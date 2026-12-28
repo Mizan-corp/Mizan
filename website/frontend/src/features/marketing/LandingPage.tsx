@@ -29,7 +29,7 @@ const BuildingMaterialsPosDemo = lazy(() =>
 );
 const MizanScrollStory = lazy(() => import("./components/MizanScrollStory").then((m) => ({ default: m.MizanScrollStory })));
 import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
-import { ALL_ACTIVITIES, ANNUAL_MONTHS, PLANS, TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
+import { ALL_ACTIVITIES, ANNUAL_MONTHS, HOW_TO_PAY, PLANS, SETUP, TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
 import { useTranslation } from "@/i18n";
 import { assetUrl } from "@/lib/utils";
 import { toOwnerPanel, useOwner } from "@app/lib/ownerSession";
@@ -48,7 +48,7 @@ export default function LandingPage() {
   const heroCopyFrom = useEntrance(shouldReduceMotion ? false : { opacity: 0, y: 20 });
   const heroMockupFrom = useEntrance(shouldReduceMotion ? false : { opacity: 0, scale: 0.95 });
 
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("annual");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [activeModuleTab, setActiveModuleTab] = useState<number>(0);
 
@@ -610,7 +610,7 @@ export default function LandingPage() {
               <p className="text-sm sm:text-base text-[#77716E]">
                 {isAr
                   ? `ابدأ تجربتك المجانية لمدة ${TRIAL_DAYS} يومًا بلا بطاقة دفع. اختر الباقة المناسبة لحجم نشاطك.`
-                  : `Start your ${TRIAL_DAYS}-day free trial with no card required. Cancel or upgrade anytime.`}
+                  : `Start your ${TRIAL_DAYS}-day free trial with no card required, then pick the plan that fits your size.`}
               </p>
               <p className="text-xs sm:text-sm text-[#77716E]">
                 <span className="font-semibold text-[#262321]">{isAr ? ALL_ACTIVITIES.ar : ALL_ACTIVITIES.en}.</span>{" "}
@@ -648,9 +648,9 @@ export default function LandingPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
               {pricingPlans.map((plan) => {
                 const isAnnual = billingCycle === "annual";
-                const displayPrice = isAnnual
-                  ? Math.round(plan.price_annual_egp / 12)
-                  : plan.price_egp;
+                // The amount paid at once, in full; null is a plan sold by agreement.
+                const price = isAnnual ? plan.price_annual_egp : plan.price_egp;
+                const byAgreement = price == null;
 
                 return (
                   <div
@@ -684,20 +684,26 @@ export default function LandingPage() {
                       <div className="border-t border-[#E6DCD2] pt-4">
                         <div className="flex items-baseline gap-1">
                           <span className="text-3xl sm:text-4xl font-bold font-mono text-[#262321]">
-                            {displayPrice.toLocaleString("en-US")}
+                            {byAgreement ? (isAr ? "كلّمنا" : "Contact us") : price.toLocaleString("en-US")}
                           </span>
-                          <span className="text-xs font-medium text-[#77716E]">
-                            {isAr ? "ج.م / شهرياً" : "EGP / mo"}
-                          </span>
+                          {!byAgreement && (
+                            <span className="text-xs font-medium text-[#77716E]">
+                              {isAnnual ? (isAr ? "ج.م / سنة" : "EGP / year") : isAr ? "ج.م / شهر" : "EGP / month"}
+                            </span>
+                          )}
                         </div>
-                        <div className="text-xs text-[#77716E] font-mono mt-1">
-                          {isAnnual
+                        <div className="text-xs text-[#77716E] mt-1">
+                          {byAgreement
                             ? isAr
-                              ? `تُدفع ${plan.price_annual_egp.toLocaleString("en-US")} ج.م سنويًا (سعر ${ANNUAL_MONTHS} أشهر)`
-                              : `Billed annually at ${plan.price_annual_egp.toLocaleString("en-US")} EGP/yr (${ANNUAL_MONTHS} months' price)`
+                              ? "السعر بالاتفاق حسب احتياجك"
+                              : "Priced by agreement, for what you need"
+                            : isAnnual
+                            ? isAr
+                              ? `سنة كاملة بسعر ${ANNUAL_MONTHS} أشهر`
+                              : `A full year for the price of ${ANNUAL_MONTHS} months`
                             : isAr
-                            ? "دفع شهري متجدد"
-                            : "Billed monthly"}
+                            ? "تدفع كل شهر مقدمًا"
+                            : "Paid month by month, in advance"}
                         </div>
                       </div>
 
@@ -725,18 +731,18 @@ export default function LandingPage() {
                             : "bg-[#EFE4D6] text-[#262321] hover:bg-[#E7D6C1]"
                         }`}
                         render={
-                          signedIn && plan.id !== "enterprise" ? (
+                          signedIn && !byAgreement ? (
                             <button type="button" onClick={() => toPanel(`/?plan=${plan.id}`)} />
                           ) : (
-                            <Link to={plan.id === "enterprise" ? "/contact" : "/signup"} />
+                            <Link to={byAgreement ? "/contact" : "/signup"} />
                           )
                         }
-                        nativeButton={signedIn && plan.id !== "enterprise"}
+                        nativeButton={signedIn && !byAgreement}
                       >
-                        {plan.id === "enterprise"
+                        {byAgreement
                           ? isAr
-                            ? "تواصل مع فريق المبيعات"
-                            : "Contact Enterprise Sales"
+                            ? "تواصل معنا"
+                            : "Contact us"
                           : signedIn
                           ? isAr
                             ? "اختر الباقة من لوحتك"
@@ -749,6 +755,13 @@ export default function LandingPage() {
                   </div>
                 );
               })}
+            </div>
+            <div className="mx-auto max-w-3xl space-y-2 text-center text-sm leading-relaxed text-[#77716E]">
+              <p>
+                <span className="font-semibold text-[#262321]">{isAr ? SETUP.price.ar : SETUP.price.en}</span>
+                {SETUP.offer && ` ${isAr ? SETUP.offer.ar : SETUP.offer.en}`}
+              </p>
+              <p>{isAr ? HOW_TO_PAY.ar : HOW_TO_PAY.en}</p>
             </div>
           </div>
         </section>

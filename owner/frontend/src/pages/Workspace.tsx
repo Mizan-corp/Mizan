@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowUpLeft, Check, ChevronRight, CreditCard, FlaskConical, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowUpLeft, Check, ChevronRight, CreditCard, FlaskConical, MessageCircle, ShieldCheck, Smartphone } from "lucide-react";
 import {
   actions,
   type Invoice,
@@ -23,8 +23,10 @@ import { useOpenWorkspace } from "@app/lib/open";
 import { ago, date, errorText, LICENCE_STATUS, MODE, money, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { whatsappHref } from "@/lib/contact";
+import { HOW_TO_PAY, SETUP } from "@/lib/plans";
 import { appUrl, workspaceUrl } from "@/lib/urls";
-import { Badge, Button, ErrorNote, Field, Input, LoadError, Meter, Modal, ModalActions, PageSkeleton, Panel, Money, Select } from "@app/ui";
+import { Badge, Button, buttonClass, ErrorNote, Field, Input, LoadError, Meter, Modal, ModalActions, PageSkeleton, Panel, Money, Select } from "@app/ui";
 import { PlanBadge } from "@app/pages/Workspaces";
 import { DownloadButton } from "@app/DownloadDialog";
 import { InvoiceTable } from "@app/pages/Invoices";
@@ -54,7 +56,7 @@ function CurrentPlan({ w }: { w: WorkspaceT }) {
     <>
       <div className="title text-2xl text-ink">باقة {planLabel(w.plan)}</div>
       <p className={cn("mt-1 text-sm", p?.tone === "bad" ? "text-bad" : p?.tone === "warn" ? "text-warn" : "text-mute")}>
-        <Money value={w.monthly_price_egp} /> شهريًا
+        {w.monthly_price_egp == null ? "بالاتفاق" : <><Money value={w.monthly_price_egp} /> شهريًا</>}
         {w.paid_until && ` · ${p?.ended ? "انتهت في" : "مدفوعة حتى"} ${date(w.paid_until)}`}
       </p>
       {p && (
@@ -252,6 +254,13 @@ function PayDialog({
   );
 }
 
+/** The WhatsApp message that asks for a plan: which one, for how long, for which workspace. */
+export function planMessage(w: Pick<WorkspaceT, "name" | "slug">, p: Plan, cycle: "monthly" | "annual"): string {
+  const price = cycle === "annual" ? p.price_annual_egp : p.price_monthly_egp;
+  const what = price == null ? "" : cycle === "annual" ? `، سنة بـ ${money(price)}` : `، شهر بـ ${money(price)}`;
+  return `أريد باقة ${planLabel(p.id)} من ميزان${what}. مساحة العمل: ${w.name}${w.slug ? ` (${w.slug})` : ""}.`;
+}
+
 function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
   const q = usePlans();
   const [params] = useSearchParams();
@@ -292,9 +301,7 @@ function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
       </div>
 
       {!q.data.online_payment && (
-        <p className="mb-4 rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">
-          الدفع الإلكتروني غير متاح الآن. تواصل معنا لإتمام الاشتراك وسنفعّله لك يدويًا.
-        </p>
+        <p className="mb-4 rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">{HOW_TO_PAY.ar}</p>
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -303,7 +310,7 @@ function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
           const isCurrent = p.id === w.plan;
           const highlight = wanted ? wanted === p.id : p.popular;
           const price = cycle === "annual" ? p.price_annual_egp : p.price_monthly_egp;
-          const label = isCurrent ? "جدّد الاشتراك" : rank > current ? (w.plan === "trial" ? "اشترك" : "رقِّ إلى هذه الباقة") : "انتقل إلى هذه الباقة";
+          const label = price == null ? "كلّمنا" : isCurrent ? "جدّد الاشتراك" : rank > current ? (w.plan === "trial" ? "اشترك" : "رقِّ إلى هذه الباقة") : "انتقل إلى هذه الباقة";
           return (
             <article
               key={p.id}
@@ -318,31 +325,54 @@ function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
                 )}
               </div>
               <div className="mt-3 flex items-baseline gap-1">
-                <Money value={price} className="text-3xl font-bold text-ink" />
-                <span className="text-sm text-mute">/ {cycle === "annual" ? "سنة" : "شهر"}</span>
+                {price == null ? (
+                  <span className="text-3xl font-bold text-ink">بالاتفاق</span>
+                ) : (
+                  <>
+                    <Money value={price} className="text-3xl font-bold text-ink" />
+                    <span className="text-sm text-mute">/ {cycle === "annual" ? "سنة" : "شهر"}</span>
+                  </>
+                )}
               </div>
-              <ul className="mt-4 grid gap-2 text-sm text-ink-2">
+              <ul className="mt-4 grid flex-1 content-start gap-2 text-sm text-ink-2">
                 {p.features.map((f) => (
                   <li key={f} className="flex items-start gap-2">
                     <Check className="mt-0.5 size-4 shrink-0 text-ok" /> {f}
                   </li>
                 ))}
               </ul>
-              <Button
-                variant={highlight ? "primary" : "secondary"}
-                className="mt-5 w-full"
-                disabled={!q.data.online_payment || w.status === "suspended"}
-                onClick={() => setPaying(p)}
-              >
-                {label}
-              </Button>
+              {price != null && q.data.online_payment ? (
+                <Button
+                  variant={highlight ? "primary" : "secondary"}
+                  className="mt-5 w-full"
+                  disabled={w.status === "suspended"}
+                  onClick={() => setPaying(p)}
+                >
+                  {label}
+                </Button>
+              ) : (
+                // No checkout (Enterprise, or no online payment yet): WhatsApp, with the plan and workspace written out.
+                <a
+                  href={whatsappHref(planMessage(w, p, cycle))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn("mt-5 w-full", buttonClass(highlight ? "primary" : "secondary"))}
+                >
+                  <MessageCircle /> {label} {price == null ? "على" : "عبر"} واتساب
+                </a>
+              )}
             </article>
           );
         })}
       </div>
-      <p className="mt-3 flex items-center gap-1.5 text-[13px] text-mute">
-        <ShieldCheck className="size-4" /> الدفع ببطاقات فيزا وماستركارد وميزة والمحافظ عبر Paymob. لا نحتفظ ببيانات بطاقتك.
+      <p className="mt-3 text-[13px] text-mute">
+        {SETUP.price.ar}{SETUP.offer && ` ${SETUP.offer.ar}`}
       </p>
+      {q.data.online_payment && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-mute">
+          <ShieldCheck className="size-4" /> الدفع ببطاقات فيزا وماستركارد وميزة والمحافظ عبر Paymob. لا نحتفظ ببيانات بطاقتك.
+        </p>
+      )}
       {paying && (
         <PayDialog
           open

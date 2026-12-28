@@ -104,8 +104,8 @@ one, a workspace can change to it ([ADR-012](docs/decisions/ADR-012-running-acti
 
 | | Trial | Starter | Pro | Enterprise |
 |---|:---:|:---:|:---:|:---:|
-| **Price / month** | Free · 14 days | 450 EGP | 850 EGP | 1,950 EGP |
-| **Price / year** (10 months) | — | 4,500 EGP | 8,500 EGP | 19,500 EGP |
+| **Price / month** | Free · 14 days | 449 EGP | 899 EGP | Contact us |
+| **Price / year** (10 months) | — | 4,490 EGP | 8,990 EGP | Contact us |
 | **Users** | 3 | 5 | 15 | Unlimited |
 | **Branches** | 1 | 1 | 3 | Unlimited |
 | **Confirmed sales invoices / month** | 100 | 500 | 5,000 | Unlimited |
@@ -114,7 +114,10 @@ one, a workspace can change to it ([ADR-012](docs/decisions/ADR-012-running-acti
 
 The monthly invoice limit counts confirmed sales invoices only; quotations, drafts, returns,
 cancelled invoices and the sample data don't count. Reaching it never stops a sale: the owner and
-managers get a notice at 80% and at the limit. Everything above comes from one file,
+managers get a notice at 80% and at the limit. Every plan includes the website (cloud version) and can
+be installed on the shop's own computers. Setup by our team costs 1,500 EGP once, free for the first 5
+shops. There's no online payment yet: a shop agrees on the payment with us over WhatsApp or by phone,
+and its plan is turned on from the admin panel. Enterprise has no list price and no online checkout. Everything above comes from one file,
 `system/core/backend/app/catalog/plans.json`, which billing reads and every screen prints.
 
 ---

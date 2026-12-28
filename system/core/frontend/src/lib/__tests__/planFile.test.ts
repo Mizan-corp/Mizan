@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANNUAL_MONTHS, COMPARISON, INVOICE_LIMIT, PLANS, TRIAL_DAYS, TRIAL_SUMMARY, isUnlimited, limitText } from "../plans";
+import { ANNUAL_MONTHS, COMPARISON, INVOICE_LIMIT, PLANS, SETUP, TRIAL_DAYS, TRIAL_SUMMARY, isUnlimited, limitText } from "../plans";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -7,13 +7,26 @@ describe("the plans file (app/catalog/plans.json)", () => {
   it("keeps the owner's prices, and a year costs ten months", () => {
     expect(PLANS.map((p) => [p.id, p.price_egp])).toEqual([
       ["trial", 0],
-      ["starter", 450],
-      ["pro", 850],
-      ["enterprise", 1950],
+      ["starter", 449],
+      ["pro", 899],
+      ["enterprise", null],
     ]);
     expect(ANNUAL_MONTHS).toBe(10);
-    for (const p of PLANS) expect(p.price_annual_egp).toBe(p.price_egp * 10);
+    for (const p of PLANS) expect(p.price_annual_egp).toBe(p.price_egp == null ? null : p.price_egp * 10);
     expect(TRIAL_DAYS).toBe(14);
+  });
+
+  it("says what setup by our team costs, and the launch offer", () => {
+    expect(SETUP.price.ar).toContain("1,500 ج.م مرة واحدة");
+    expect(SETUP.price.en).toContain("1,500 EGP, once");
+    if (SETUP.offer) expect(SETUP.offer.en).toBe("Free for the first 5 shops.");
+  });
+
+  it("gives the website and the on-device install to every plan", () => {
+    for (const label of ["A website for your business", "Installed on your computer"]) {
+      const row = COMPARISON.find((r) => r.label.en.startsWith(label))!;
+      expect(Object.values(row.values), label).toEqual([true, true, true, true]);
+    }
   });
 
   it("says each plan's limits in its features, in Arabic and English", () => {

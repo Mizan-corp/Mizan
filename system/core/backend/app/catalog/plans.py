@@ -20,9 +20,10 @@ def plans() -> list[dict[str, Any]]:
     return DATA["plans"]
 
 
-def annual_price(plan: dict[str, Any]) -> int:
-    """A year costs `annual_months_charged` months."""
-    return plan["price_monthly_egp"] * ANNUAL_MONTHS
+def annual_price(plan: dict[str, Any]) -> int | None:
+    """A year costs `annual_months_charged` months; None for a plan sold by agreement."""
+    monthly = plan["price_monthly_egp"]
+    return None if monthly is None else monthly * ANNUAL_MONTHS
 
 
 def invoice_limit_text(lang: str = "ar") -> tuple[str, str]:
