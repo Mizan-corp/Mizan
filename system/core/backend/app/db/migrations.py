@@ -6489,3 +6489,16 @@ MIGRATIONS.append(("v181_sales_from_orders", """
     CREATE UNIQUE INDEX IF NOT EXISTS uq_sales_order ON sales (tenant_id, order_id)
         WHERE order_id IS NOT NULL AND status <> 'cancelled';
 """))
+
+# Payments recorded in the admin panel: a shop pays by agreement (InstaPay, wallet, transfer, cash) until online
+# payment is live. The same invoice as an online payment, with the months it pays for, its one-off items (setup)
+# and what undoing it needs. Invoices from before keep NULL months: their cycle says it.
+MIGRATIONS.append(("v183_recorded_payments", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE tenant_billing_invoices
+        ADD COLUMN IF NOT EXISTS months smallint,
+        ADD COLUMN IF NOT EXISTS items jsonb NOT NULL DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS undo jsonb,
+        ADD COLUMN IF NOT EXISTS voided_at timestamptz,
+        ADD COLUMN IF NOT EXISTS void_reason text;
+"""))

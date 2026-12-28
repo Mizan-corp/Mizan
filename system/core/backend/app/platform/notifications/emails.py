@@ -114,13 +114,14 @@ def email_change_email(name: str, login: str, new_email: str, undo_url: str, hou
     return subject, _layout("طلب تغيير البريد الإلكتروني", body, ("تراجع عن التغيير · Undo the change", undo_url), footer), text
 
 
-def receipt_email(name: str, workspace: str, ref: str, amount: str, plan: str, period: str, url: str) -> tuple[str, str, str]:
+def receipt_email(name: str, workspace: str, ref: str, amount: str, paid_for: str, period: str | None, url: str) -> tuple[str, str, str]:
     subject = f"إيصال دفع ميزان {ref}"
+    facts = [(k, v) for k, v in (("المنشأة", workspace), ("مقابل", paid_for), ("الفترة", period), ("المبلغ", amount), ("رقم الفاتورة", ref)) if v]
     rows = "".join(f'<tr><td style="padding:6px 0;color:{MUTE}">{k}</td><td style="padding:6px 0;font-weight:bold">{escape(v)}</td></tr>'
-                   for k, v in (("المنشأة", workspace), ("الباقة", plan), ("الفترة", period), ("المبلغ", amount), ("رقم الفاتورة", ref)))
+                   for k, v in facts)
     body = (f"<p>مرحبًا {escape((name or '').split(' ')[0])}،</p><p>استلمنا دفعتك، شكرًا لك. الإيصال مرفق بهذه الرسالة.</p>"
             f'<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:14px">{rows}</table>')
-    text = f"استلمنا دفعتك، شكرًا لك.\nالمنشأة: {workspace}\nالباقة: {plan}\nالفترة: {period}\nالمبلغ: {amount}\nرقم الفاتورة: {ref}\n\nالإيصال مرفق.\nميزان · allmizan.live"
+    text = "استلمنا دفعتك، شكرًا لك.\n" + "\n".join(f"{k}: {v}" for k, v in facts) + "\n\nالإيصال مرفق.\nميزان · allmizan.live"
     return subject, _layout("تم استلام دفعتك", body, ("فواتيري في لوحة المالك", url)), text
 
 

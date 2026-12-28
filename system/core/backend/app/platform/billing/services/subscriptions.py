@@ -35,34 +35,43 @@ def is_paying(tenant: Tenant) -> bool:
 
 
 async def monthly_recurring_revenue(db: AsyncSession) -> float:
-    """MRR from money actually paid: for every active workspace on a paid plan,
-    its latest paid invoice for that plan, annual invoices spread over 12 months."""
+    """MRR from money actually paid: for every active workspace on a paid plan, the paid
+    invoice running now, spread over the months it pays for."""
     return (await revenue_breakdown(db))["mrr_egp"]
 
 
 async def revenue_breakdown(db: AsyncSession) -> dict:
-    """MRR plus the paid-plan workspaces with no paid invoice (complimentary)."""
-    paying = (await db.execute(
-        select(Tenant.id, Tenant.plan).where(Tenant.status == "active", Tenant.plan.in_(PAID_PLANS))
-    )).all()
-    if not paying:
+    """MRR plus the workspaces on a paid plan that pay nothing now (complimentary). Paid time counts while a
+    bigger plan is free on top of it."""
+    on_paid_plans = (await db.execute(
+        select(Tenant.id).where(Tenant.status == "active", Tenant.plan.in_(PAID_PLANS))
+    )).scalars().all()
+    if not on_paid_plans:
         return {"mrr_egp": 0.0, "paying": 0, "complimentary": 0}
+    now = datetime.now(UTC)
     invoices = (await db.execute(
         select(BillingInvoice)
-        .where(BillingInvoice.status == "paid", BillingInvoice.tenant_id.in_([t for t, _ in paying]))
-        .order_by(BillingInvoice.paid_at.desc())
+        .where(BillingInvoice.status == "paid", BillingInvoice.tenant_id.in_(on_paid_plans), BillingInvoice.period_start <= now,
+               (BillingInvoice.period_end.is_(None)) | (BillingInvoice.period_end > now))
+        .order_by(BillingInvoice.period_start.desc(), BillingInvoice.paid_at.desc())
     )).scalars().all()
     latest: dict = {}
     for inv in invoices:
-        latest.setdefault((inv.tenant_id, inv.plan), inv)
-    mrr, complimentary = 0.0, 0
-    for tenant_id, plan in paying:
-        inv = latest.get((tenant_id, plan))
-        if inv is None:
-            complimentary += 1
-            continue
-        mrr += inv.amount_egp / 12 if inv.billing_cycle == "annual" else inv.amount_egp
-    return {"mrr_egp": round(mrr, 2), "paying": len(paying) - complimentary, "complimentary": complimentary}
+        if plan_amount(inv) > 0:
+            latest.setdefault(inv.tenant_id, inv)
+    mrr = sum(plan_amount(inv) / plan_months(inv) for inv in latest.values())
+    return {"mrr_egp": round(mrr, 2), "paying": len(latest), "complimentary": len(on_paid_plans) - len(latest)}
+
+
+def plan_months(inv: BillingInvoice) -> int:
+    return inv.months or (12 if inv.billing_cycle == "annual" else 1)
+
+
+def plan_amount(inv: BillingInvoice) -> float:
+    """What of the invoice paid for the plan: its amount without the one-off items (setup)."""
+    if inv.months == 0:
+        return 0.0
+    return float(inv.amount_egp) - sum(float(i["amount_egp"]) for i in inv.items or [])
 
 
 def invoice_amount(plan: str, cycle: str) -> float:
@@ -82,8 +91,13 @@ async def paid_until(db: AsyncSession, tenant_id: uuid.UUID) -> datetime | None:
     )
 
 
+def months_days(months: int) -> int:
+    """The days that many months buy: 30 for one, 365 for a year, and in between in proportion."""
+    return round(months * 365 / 12)
+
+
 def period_days(cycle: str) -> int:
-    return 365 if cycle == "annual" else 30
+    return months_days(12 if cycle == "annual" else 1)
 
 
 async def unused_paid_value(db: AsyncSession, tenant_id: uuid.UUID, now: datetime) -> float:
@@ -100,28 +114,21 @@ async def unused_paid_value(db: AsyncSession, tenant_id: uuid.UUID, now: datetim
             continue
         length = (inv.period_end - inv.period_start).total_seconds()
         if length > 0:
-            value += float(inv.amount_egp) * min(1.0, (inv.period_end - max(inv.period_start, now)).total_seconds() / length)
+            value += plan_amount(inv) * min(1.0, (inv.period_end - max(inv.period_start, now)).total_seconds() / length)
     return value
 
 
-async def checkout_quote(db: AsyncSession, tenant: Tenant, *, plan: str, cycle: str) -> dict:
-    """What paying for `plan` now costs and when it runs (#68). The owner sees this before paying.
+async def period_quote(db: AsyncSession, tenant: Tenant, *, plan: str, amount: float, days: int) -> dict:
+    """When `days` of `plan`, bought for `amount`, run (#68):
 
-    - new: no paid time left (trial, lapsed, complimentary): starts now.
+    - new: no paid time left (trial, lapsed): starts now.
     - renewal: the same plan; starts where the paid time ends.
-    - upgrade: a bigger plan; starts now, at full price, and the paid time not yet used becomes
-      extra days on the new plan, at the new plan's daily rate (nothing is lost, and the amount
-      sent to Paymob is always the plan's price).
+    - upgrade: a bigger plan; starts now, and the paid time not yet used becomes extra days on the new
+      plan, at the new plan's daily rate (nothing is lost, and the amount is always the plan's price).
     - downgrade: a smaller plan; starts where the paid time ends (the workspace keeps the plan it
       paid for until then).
     """
-    if plan not in ONLINE_PLANS:
-        raise ValueError(f"not a plan with a price: {plan}")
-    if cycle not in ("monthly", "annual"):
-        raise ValueError(f"unknown billing cycle: {cycle}")
     now = datetime.now(UTC)
-    amount = invoice_amount(plan, cycle)
-    days = period_days(cycle)
     current_end = await paid_until(db, tenant.id)
     has_paid_time = tenant.plan in PAID_PLANS and current_end is not None and current_end > now
     credit_egp, credit_days = 0.0, 0
@@ -137,9 +144,6 @@ async def checkout_quote(db: AsyncSession, tenant: Tenant, *, plan: str, cycle: 
         kind, start = "downgrade", current_end
     return {
         "kind": kind,
-        "plan": plan,
-        "cycle": cycle,
-        "amount_egp": amount,
         "period_start": start,
         "period_end": start + timedelta(days=days + credit_days),
         "credit_egp": credit_egp,
@@ -147,6 +151,30 @@ async def checkout_quote(db: AsyncSession, tenant: Tenant, *, plan: str, cycle: 
         "current_plan": tenant.plan,
         "current_paid_until": current_end,
     }
+
+
+async def checkout_quote(db: AsyncSession, tenant: Tenant, *, plan: str, cycle: str) -> dict:
+    """What paying for `plan` online now costs and when it runs (period_quote). The owner sees this
+    before paying."""
+    if plan not in ONLINE_PLANS:
+        raise ValueError(f"not a plan with a price: {plan}")
+    if cycle not in ("monthly", "annual"):
+        raise ValueError(f"unknown billing cycle: {cycle}")
+    amount = invoice_amount(plan, cycle)
+    return {"plan": plan, "cycle": cycle, "amount_egp": amount,
+            **await period_quote(db, tenant, plan=plan, amount=amount, days=period_days(cycle))}
+
+
+def credit_note(tenant: Tenant, quote: dict) -> str | None:
+    if quote["kind"] != "upgrade" or not quote["credit_days"]:
+        return None
+    return (f"ترقية من {plan_name(tenant.plan)}: أُضيف {quote['credit_days']} يومًا مقابل "
+            f"{quote['credit_egp']:g} ج.م من الفترة المدفوعة غير المستخدمة.")
+
+
+def new_ref(now: datetime) -> str:
+    """Unguessable: it's the gateway's merchant order id and appears in URLs."""
+    return f"INV-{now:%Y%m}-{uuid.uuid4().hex[:10].upper()}"
 
 
 async def new_invoice(
@@ -161,25 +189,19 @@ async def new_invoice(
     downgrades start where the paid time ends, upgrades start now with the unused paid time as
     extra days. The caller commits."""
     q = await checkout_quote(db, tenant, plan=plan, cycle=cycle)
-    now = datetime.now(UTC)
-    start = q["period_start"]
-    notes = None
-    if q["kind"] == "upgrade" and q["credit_days"]:
-        notes = (f"ترقية من باقة {plan_name(tenant.plan)}: أُضيف {q['credit_days']} يومًا مقابل "
-                 f"{q['credit_egp']:g} ج.م من الفترة المدفوعة غير المستخدمة.")
     invoice = BillingInvoice(
         id=uuid.uuid4(),
         tenant_id=tenant.id,
-        # Unguessable: it's the gateway's merchant order id and appears in URLs.
-        invoice_ref=f"INV-{now:%Y%m}-{uuid.uuid4().hex[:10].upper()}",
+        invoice_ref=new_ref(datetime.now(UTC)),
         plan=plan,
         billing_cycle=cycle,
+        months=12 if cycle == "annual" else 1,
         amount_egp=invoice_amount(plan, cycle),
         payment_method=method,
         status="pending",
-        period_start=start,
+        period_start=q["period_start"],
         period_end=q["period_end"],
-        notes=notes,
+        notes=credit_note(tenant, q),
     )
     db.add(invoice)
     await db.flush()
@@ -192,25 +214,30 @@ async def activate_invoice(
     *,
     reference: str | None = None,
     note: str | None = None,
+    received_at: datetime | None = None,
 ) -> Tenant | None:
     """Mark an invoice paid and move its workspace onto the invoiced plan.
 
     Ends the trial, applies the plan's limits, reactivates the workspace and
-    marks the latest subscription request active. Idempotent for paid invoices.
-    The caller commits.
+    marks the latest subscription request active. Keeps what undoing it needs
+    (payments.void). `received_at`: when the money came, if not now. Idempotent
+    for paid invoices. The caller commits.
     """
     if invoice.status == "paid":
         return await db.get(Tenant, invoice.tenant_id)
 
+    from app.platform.billing.services.payments import snapshot
+
+    now = datetime.now(UTC)
+    invoice.undo = await snapshot(db, invoice.tenant_id)
     invoice.status = "paid"
-    invoice.paid_at = datetime.now(UTC)
+    invoice.paid_at = received_at or now
     invoice.payment_gateway_ref = reference or invoice.payment_gateway_ref or f"MANUAL-{uuid.uuid4().hex[:10].upper()}"
     if note:
         invoice.notes = f"{invoice.notes}\n{note}" if invoice.notes else note
 
     tenant = await db.get(Tenant, invoice.tenant_id)
     if tenant:
-        now = invoice.paid_at
         starts_now = invoice.period_start is None or invoice.period_start <= now + timedelta(minutes=5)
         if starts_now and tenant.plan != invoice.plan:
             # An upgrade (or a new plan): the paid time it credited (#68) ends now, so an older

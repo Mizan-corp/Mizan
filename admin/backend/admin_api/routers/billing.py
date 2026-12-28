@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from admin_api.common import iso, record, tenant_names
+from admin_api.common import invoice_out, record, tenant_names
 from app.db.base import get_db
 from app.platform.auth.admin_session import require_admin
 from app.platform.billing.models import BillingInvoice
@@ -48,10 +48,7 @@ async def billing_overview(
             "collected_this_month_egp": float(collected or 0),
         },
         "invoices": [
-            {"ref": i.invoice_ref, "tenant_id": str(i.tenant_id), "tenant_name": names.get(i.tenant_id),
-             "plan": i.plan, "plan_name": plan_name(i.plan), "cycle": i.billing_cycle, "amount_egp": i.amount_egp,
-             "method": i.payment_method,
-             "paymob": (i.payment_gateway_ref or "").startswith("paymob-order:"), "status": i.status, "created_at": iso(i.created_at), "paid_at": iso(i.paid_at)}
+            {**await invoice_out(db, i), "tenant_id": str(i.tenant_id), "tenant_name": names.get(i.tenant_id), "plan_name": plan_name(i.plan)}
             for i in invoices
         ],
     }
@@ -119,7 +116,7 @@ async def invoice_receipt(ref: str, db: AsyncSession = Depends(get_db), _: Platf
     if not row:
         raise HTTPException(status_code=404, detail="Invoice not found")
     invoice, tenant, owner = row
-    if invoice.status != "paid":
+    if invoice.status != "paid" or not invoice.amount_egp:
         raise HTTPException(status_code=409, detail="Receipts exist for paid invoices only")
     content, media, ext = await receipt_file(invoice, tenant.name, (owner.full_name or owner.login) if owner else None)
     return Response(content, media_type=media,

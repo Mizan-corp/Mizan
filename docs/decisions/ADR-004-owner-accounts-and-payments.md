@@ -50,7 +50,8 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
   the owner account.
 - Online payment is off until `PAYMOB_SECRET_KEY`, `PAYMOB_PUBLIC_KEY`, `PAYMOB_HMAC_SECRET`
   and `PAYMOB_INTEGRATION_IDS` are set on `mizan-owner-api`; until then checkout answers 503
-  and the admin team can still mark invoices paid by hand.
+  and the admin team can still mark invoices paid by hand. *(2026-12-28: they can also record a payment
+  made by agreement, which makes the invoice; see `system/core/backend/app/platform/billing/README.md`.)*
 - Paid periods are tracked per invoice (renewals start where the paid period ends), but a
   lapsed subscription doesn't yet move a workspace to read-only on its own.
 
