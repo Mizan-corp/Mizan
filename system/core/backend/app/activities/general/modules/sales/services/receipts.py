@@ -32,7 +32,7 @@ def page(p: Paper, shop: Shop, notes: tuple[str | None, str | None], width: str,
         above += [(w["net"], p.total - p.tax), (w["rate"].format(rate=p.rate) if p.rate else w["vat"], p.tax)]
 
     label, words = w["total"], notes[1]
-    after = [(way(w["how"], m, wallet), value) for m, value, wallet in p.ways]
+    after = [(way(w["how"], m, wallet), value + (p.change if m == "cash" else 0)) for m, value, wallet in p.ways]  # cash as it was handed over
     if p.kind == "return":
         words = ""
         after = [(way(w["refunded"], m, wallet), value) for m, value, wallet in p.ways]
@@ -41,7 +41,7 @@ def page(p: Paper, shop: Shop, notes: tuple[str | None, str | None], width: str,
         confirm = papers.quotation_words(p, shop)
         words = Html(f"<b>{h(confirm[0])}</b>\n{confirm[1]}") if confirm else ""
     owed = w["owed_by"].format(customer=p.customer) if p.customer else w["owed"]
-    after += [(name, value, *last) for name, value, *last in ((w["paid_later"], p.later), (w["returned"], -p.back), (owed, p.owed, True)) if value]
+    after += [(name, value, *last) for name, value, *last in ((w["change"], p.change), (w["paid_later"], p.later), (w["returned"], -p.back), (owed, p.owed, True)) if value]
 
     return roll_parts.page(
         shop, title, p.number, roll_parts.heading(shop, notes[0], tax_number=p.tax is not None),

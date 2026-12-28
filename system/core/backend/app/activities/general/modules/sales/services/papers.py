@@ -25,7 +25,7 @@ WORDS = {
         "payment": "الدفع", "paid_in_full": "مدفوعة بالكامل", "still": "باقي", "original": "من فاتورة",
         "subtotal": "المجموع", "line_discounts": "خصم على الأصناف", "discount": "خصم على الفاتورة", "rounding": "خصم تقريب",
         "delivery": "التوصيل", "net": "الإجمالي قبل الضريبة", "vat": "ضريبة القيمة المضافة", "total": "الإجمالي",
-        "paid_later": "اتدفع بعد كده", "returned": "مرتجع", "owed": "الباقي", "refund": "إجمالي المرتجع",
+        "change": "الباقي لك", "paid_later": "اتدفع بعد كده", "returned": "مرتجع", "owed": "الباقي", "refund": "إجمالي المرتجع",
         "confirm": "عشان تأكد الطلب", "call": "كلمنا على {phone} وقول رقم العرض.",
         "money_back": "استلمت المبلغ", "sign": "توقيع العميل", "yes": "نعم", "exempt": "معفى من الضريبة", "rate": "ضريبة {rate}",
         "paid": {"cash": "مدفوع كاش", "wallet": "مدفوع على محفظة", "into": "مدفوع على {wallet}", "bank": "مدفوع بتحويل بنكي", "cheque": "مدفوع بشيك",
@@ -41,7 +41,7 @@ WORDS = {
         "payment": "Payment", "paid_in_full": "Paid in full", "still": "Still owed", "original": "From invoice",
         "subtotal": "Subtotal", "line_discounts": "Line discounts", "discount": "Invoice discount", "rounding": "Rounded off",
         "delivery": "Delivery", "net": "Before VAT", "vat": "VAT", "total": "Total",
-        "paid_later": "Paid later", "returned": "Returned", "owed": "Still owed", "refund": "Refund total",
+        "change": "Your change", "paid_later": "Paid later", "returned": "Returned", "owed": "Still owed", "refund": "Refund total",
         "confirm": "To confirm", "call": "Call {phone} with the quotation number.",
         "money_back": "Refund received", "sign": "Customer’s signature", "yes": "Yes", "exempt": "VAT exempt", "rate": "VAT {rate}",
         "paid": {"cash": "Paid in cash", "wallet": "Paid to a wallet", "into": "Paid to {wallet}", "bank": "Paid by bank transfer", "cheque": "Paid by cheque",
@@ -81,6 +81,7 @@ class Paper:
     tax: Decimal | None = None   # None when it was sold without VAT
     rate: str = ""               # «14%» when the whole sale has one
     ways: list[tuple] = field(default_factory=list)  # (method, amount, wallet): as it was paid at the time, or given back
+    change: Decimal = NONE       # of the cash handed over, what went back
     later: Decimal = NONE        # paid since
     back: Decimal = NONE         # returned since
     owed: Decimal = NONE
@@ -96,7 +97,8 @@ async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict],
     sale = (await db.execute(text("""
         SELECT sa.*, COALESCE(c.name, so.customer_name) AS customer_name, COALESCE(c.phone, so.customer_phone) AS customer_phone,
                COALESCE(c.address, so.delivery_address) AS customer_address, w.name AS branch,
-               COALESCE(cashier.full_name, u.full_name) AS seller, o.invoice_number AS original
+               COALESCE(cashier.full_name, u.full_name) AS seller, o.invoice_number AS original,
+               (SELECT SUM(p.cash_received - p.amount) FROM sale_payments p WHERE p.tenant_id = sa.tenant_id AND p.sale_id = sa.id) AS change
         FROM sales sa
         LEFT JOIN sales o ON o.id = sa.return_of
         LEFT JOIN customers c ON c.id = sa.customer_id
@@ -109,7 +111,7 @@ async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict],
         raise NotFoundError("الفاتورة غير موجودة")
     items = (await db.execute(text("""
         SELECT si.*, p.name, p.name_en, p.unit FROM sale_items si JOIN products p ON p.id = si.product_id
-        WHERE si.tenant_id = :tid AND si.sale_id = :id ORDER BY si.id"""), ids)).mappings().all()
+        WHERE si.tenant_id = :tid AND si.sale_id = :id ORDER BY si.line_no, si.id"""), ids)).mappings().all()
     paid = (await db.execute(text("""
         SELECT p.method, SUM(p.amount) AS amount, w.name AS wallet
         FROM sale_payments p LEFT JOIN payment_wallets w ON w.id = p.wallet_id
@@ -200,7 +202,7 @@ async def read(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> Paper:
         original=_original(sale) if returned else "", lines=lines, before=before, line_less=off, less=dec(sale["discount_amount"]) - rounding,
         rounding=rounding, delivery=dec(sale["delivery_fee"]), total=total, tax=dec(sale["tax_amount"]) if taxed else None,
         rate="" if each or not taxed else next(iter(rates)).rpartition(" ")[2],
-        ways=ways, later=later, back=back, owed=owed)
+        ways=ways, change=dec(sale["change"]) if status == "confirmed" else NONE, later=later, back=back, owed=owed)
 
 
 def quotation_words(paper: Paper, shop: sheet.Shop) -> tuple[str, Html] | None:

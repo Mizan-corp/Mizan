@@ -450,7 +450,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
                  'qty', si.qty, 'unit_price', si.unit_price, 'unit_cost', si.unit_cost,
                  'discount', si.discount, 'tax_code', si.tax_code, 'tax_rate', si.tax_rate,
                  'tax_amount', si.tax_amount, 'net_amount', si.net_amount
-                )) FILTER (WHERE si.id IS NOT NULL), '[]'::json) as items
+                ) ORDER BY si.line_no, si.id) FILTER (WHERE si.id IS NOT NULL), '[]'::json) as items
         FROM sales s
         LEFT JOIN customers c ON c.id = s.customer_id
         LEFT JOIN storefront_orders o ON o.id = s.order_id

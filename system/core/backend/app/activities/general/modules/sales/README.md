@@ -49,6 +49,11 @@ Whatever the client sends:
   rest goes on a customer's account or is a discount. A gap under 1 EGP (`ROUNDING_BELOW`) is rounding: the sale
   costs what was received, and the gap is in `rounding_amount`, a part of `discount_amount` that the cashier's
   maximum doesn't count. No amount, or 0, means the exact total. A credit sale paid in full is refused.
+- **The cash handed over** is on the cash line (`sale_payments.cash_received`): `paid_amount`, everything the
+  customer gave with the change in it, less what wasn't cash. The change is worked out from it, never stored, and
+  the receipt says it. It is empty when nobody said (no amount, or 0) and on sales from before v193.
+- **Lines keep their order** (`sale_items.line_no`, from 1): as the request listed them. Stock is still taken in
+  product order, so two sales at once can't lock each other.
 - **Branch**: writes check `verify_warehouse_access`; lists show only the user's branches
   (managers and `supervise`: all); reading needs `sales` or `pos`.
 - **Ids** (branch, customer, wallets, products) are found in the workspace first (404 in Arabic).

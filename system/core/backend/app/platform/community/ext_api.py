@@ -225,7 +225,7 @@ async def sales(since: str | None = None, limit: int = Limit, offset: int = Offs
     ids = [i["id"] for i in page["items"]]
     if ids:
         lines = (await db.execute(text("SELECT sale_id, product_id, qty, unit_price, discount FROM sale_items "
-                                       "WHERE tenant_id = :tid AND sale_id = ANY(CAST(:ids AS uuid[]))"),
+                                       "WHERE tenant_id = :tid AND sale_id = ANY(CAST(:ids AS uuid[])) ORDER BY line_no, id"),
                                   {"tid": bound_tenant_id(), "ids": ids})).mappings().all()
         by_sale: dict[str, list] = {}
         for ln in lines:

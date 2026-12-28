@@ -6751,3 +6751,11 @@ MIGRATIONS.append(("v177_product_counting", """
     INSERT INTO stock_movements (id, tenant_id, product_id, warehouse_id, movement_type, qty, unit_cost, unit_price, note)
         SELECT gen_random_uuid(), tenant_id, product_id, warehouse_id, 'opening_stock', qty, cost, 0, 'خرج من غير ما يكون محسوب في الجرد' FROM gone;
 """))
+
+# The place of a sale's line on its document, and the cash a customer handed over (the change is worked out from
+# it). Both stay empty on what was sold before: nobody recorded them.
+MIGRATIONS.append(("v193_sale_line_order_and_cash", """
+    SET LOCAL lock_timeout = '3s';
+    ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS line_no smallint;
+    ALTER TABLE sale_payments ADD COLUMN IF NOT EXISTS cash_received numeric(14, 2);
+"""))

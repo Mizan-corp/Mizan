@@ -62,10 +62,10 @@ async def on_site_order_completed(db: AsyncSession, *, order, user_id=None, ware
     db.add(sale)
     await db.flush()
     amounts, lines = [], []
-    for i in order.items:
+    for n, i in enumerate(order.items, 1):
         full = Decimal(str(i.quantity)) * Decimal(str(i.unit_price))
         amounts.append(Decimal(str(i.total_price)))
-        lines.append(SaleItem(sale_id=sale.id, product_id=i.product_id, qty=i.quantity, unit_price=i.unit_price,
+        lines.append(SaleItem(sale_id=sale.id, line_no=n, product_id=i.product_id, qty=i.quantity, unit_price=i.unit_price,
                               unit_cost=i.unit_cost or 0, discount=(full - amounts[-1]).quantize(_CENT)))
     db.add_all(lines)
     sale.total = sum((Decimal(str(i.qty)) * Decimal(str(i.unit_price)) for i in lines), Decimal("0")).quantize(_CENT)

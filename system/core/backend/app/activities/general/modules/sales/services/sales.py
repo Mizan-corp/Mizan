@@ -138,13 +138,13 @@ async def _apply_vat(db, sale: Sale, items, amounts=None, inclusive: bool | None
         sale.net_total = sum((t.gross for t in taxes), Decimal("0"))
 
 
-async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None) -> uuid.UUID:
+async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None, received=None) -> uuid.UUID:
     """One line of how a sale was paid (or, on a return document, refunded). Returns its id."""
     payment_id = uuid.uuid4()
     await db.execute(text(
-        "INSERT INTO sale_payments (id, sale_id, method, amount, wallet_id, safe_id) "
-        "VALUES (:id, :sid, :m, :amt, :wid, :safe)"
-    ), {"id": payment_id, "sid": sale_id, "m": method, "amt": amount, "wid": wallet_id, "safe": safe_id})
+        "INSERT INTO sale_payments (id, sale_id, method, amount, wallet_id, safe_id, cash_received) "
+        "VALUES (:id, :sid, :m, :amt, :wid, :safe, :received)"
+    ), {"id": payment_id, "sid": sale_id, "m": method, "amt": amount, "wid": wallet_id, "safe": safe_id, "received": received})
     return payment_id
 
 
@@ -198,6 +198,18 @@ async def _accept_gap(db, sale: Sale, items, payments=None, paid_amount=None) ->
         sale.net_total = received
 
 
+def _change(lines, handed_over) -> Decimal | None:
+    """What went back to the customer in cash. `handed_over`: everything they gave, the change included. None
+    when nobody said, or when it is less than the lines add up to. A sale with a part on credit has no change."""
+    given = _d(handed_over or 0).quantize(_CENT)
+    if given <= 0:
+        return None
+    if any(method == "credit" for method, _, _ in lines):
+        return Decimal("0")
+    change = given - sum((amount for _, amount, _ in lines), Decimal("0"))
+    return change if change >= 0 else None
+
+
 async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=None) -> None:
     """The money side of a sale being confirmed (POS sale or a draft): its sale_payments lines, the
     cash in the shift's drawer, wallet balances and the customer's balance for the part on credit.
@@ -228,13 +240,16 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         else:
             lines = [(sale.payment_method or "cash", net_total, None)]
     paid = Decimal("0")
+    change = _change(lines, paid_amount)
     for method, amount, wallet_id in lines:
         if method == "wallet" and not wallet_id:
             raise BusinessError("يجب اختيار المحفظة")
         if method == "credit" and not sale.customer_id:
             raise BusinessError("البيع الآجل يتطلب اختيار عميل")
-        await _add_payment(db, sale.id, method, amount, wallet_id)
+        received = amount + change if method == "cash" and change is not None else None
+        await _add_payment(db, sale.id, method, amount, wallet_id, received=received)
         if method == "cash":
+            change = Decimal("0") if received else change  # it came out of the first cash line
             paid += amount
             if shift_id:
                 db.add(DrawerTransaction(
@@ -278,8 +293,8 @@ async def create_quotation(db: AsyncSession, data, cashier_id: uuid.UUID, actor=
     )
     db.add(sale)
     await db.flush()
-    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty,
-                      unit_price=item.unit_price, unit_cost=item.unit_cost, discount=item.discount) for item in data.items]
+    lines = [SaleItem(sale_id=sale.id, line_no=n, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
+                      unit_cost=item.unit_cost, discount=item.discount) for n, item in enumerate(data.items, 1)]
     db.add_all(lines)
     await _apply_vat(db, sale, lines)
     # Auto-archive within same transaction
@@ -322,8 +337,8 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
                                       data.discount_amount if "discount_amount" in sent else row.discount_amount, actor)
             await db.execute(text("DELETE FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
                              {"tid": bound_tenant_id(), "id": sale_id})
-            for item in data.items:
-                db.add(SaleItem(sale_id=sale_id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
+            for n, item in enumerate(data.items, 1):
+                db.add(SaleItem(sale_id=sale_id, line_no=n, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
                                 unit_cost=item.unit_cost, discount=item.discount))
             await db.flush()
         rows = (await db.execute(text("SELECT si.qty, si.unit_price, si.discount, p.name FROM sale_items si "
@@ -506,8 +521,8 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
     )
     db.add(sale)
     await db.flush()
-    lines = [SaleItem(sale_id=sale.id, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
-                      unit_cost=item.unit_cost, discount=item.discount) for item in data.items]
+    lines = [SaleItem(sale_id=sale.id, line_no=n, product_id=item.product_id, qty=item.qty, unit_price=item.unit_price,
+                      unit_cost=item.unit_cost, discount=item.discount) for n, item in enumerate(data.items, 1)]
     db.add_all(lines)
     await _apply_vat(db, sale, lines)
     await _audit(db, actor, "sale", "create_draft", sale.id, {"draft_number": sale.invoice_number,
@@ -634,8 +649,9 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
             await db.commit()
             return await _sale_with_items(db, existing)
 
-    # Sort items by product_id to prevent deadlocks (consistent lock ordering)
+    # Sort items by product_id to prevent deadlocks (consistent lock ordering); `place` keeps the order they came in
     sorted_items = sorted(data.items, key=lambda i: str(i.product_id))
+    place = {id(item): n for n, item in enumerate(data.items, 1)}
     payments = data.payments or None
     await checks.check_references(db, warehouse_id=data.warehouse_id, customer_id=data.customer_id,
                                   wallet_ids=[data.wallet_id, *[p.wallet_id for p in payments or []]])
@@ -679,6 +695,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     for item in sorted_items:
         si = SaleItem(
             sale_id=sale.id,
+            line_no=place[id(item)],
             product_id=item.product_id,
             qty=item.qty,
             unit_price=item.unit_price,
@@ -909,7 +926,7 @@ async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_i
     for n, (oi, qty, before) in enumerate(lines):
         tax, value = taxes[n] if vat_doc else (Decimal("0"), None)
         service = await stock.is_service(db, oi.product_id)
-        db.add(SaleItem(sale_id=ret.id, product_id=oi.product_id, qty=qty, unit_price=oi.unit_price,
+        db.add(SaleItem(sale_id=ret.id, line_no=oi.line_no, product_id=oi.product_id, qty=qty, unit_price=oi.unit_price,
                         unit_cost=Decimal("0") if service else oi.unit_cost, discount=(_d(oi.discount) * qty / _d(oi.qty)).quantize(_CENT),
                         tax_code=oi.tax_code, tax_rate=_d(oi.tax_rate), tax_amount=tax, net_amount=value))
         # Back into stock at the cost the line left at, into the batches it came from.

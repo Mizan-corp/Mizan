@@ -375,10 +375,11 @@ async def _invoice_sale(db: AsyncSession, t_uuid: uuid.UUID, inv: ClinicInvoice,
     await db.flush()
 
     # Add charges as sale items
-    for c in inv.charges:
+    for n, c in enumerate(inv.charges, 1):
         amt = Decimal(str(round(float(c.get("amount", 0.0)), 2)))
         si = SaleItem(
             tenant_id=t_uuid,
+            line_no=n,
             sale_id=sale.id,
             product_id=prod.id,
             qty=Decimal("1.0"),

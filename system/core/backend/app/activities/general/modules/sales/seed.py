@@ -28,10 +28,10 @@ async def seed(db, ctx) -> None:
             is_credit=is_credit, payment_method="credit" if is_credit else "cash",
             created_at=ts, is_demo=True,
         )
-        for p in picked:
+        for n, p in enumerate(picked, 1):
             qty = Decimal(rng.randrange(1, 6))
             total += p.retail_price * qty
-            sale.items.append(SaleItem(id=ctx.new_id(), product_id=p.id, qty=qty, unit_price=p.retail_price,
+            sale.items.append(SaleItem(id=ctx.new_id(), line_no=n, product_id=p.id, qty=qty, unit_price=p.retail_price,
                                        unit_cost=p.cost_price, discount=Decimal("0"), is_demo=True))
         sale.total = sale.net_total = total
         sale.paid_amount = Decimal("0") if is_credit else total

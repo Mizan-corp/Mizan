@@ -85,7 +85,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
                    (si.qty * si.unit_price - si.discount) as line_total
             FROM sale_items si JOIN products p ON p.id = si.product_id
             WHERE si.tenant_id = :tid AND si.sale_id = ANY(:sale_ids)
-            ORDER BY si.id
+            ORDER BY si.line_no, si.id
         """), {"tid": bound_tenant_id(), "sale_ids": sale_ids})
         items_by_sale: dict = {}
         for r in items_rows.fetchall():

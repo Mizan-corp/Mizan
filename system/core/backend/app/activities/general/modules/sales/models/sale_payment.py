@@ -17,6 +17,8 @@ class SalePayment(TenantScoped, Base):
     sale_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("sales.id", ondelete="CASCADE"), index=True)
     method: Mapped[str] = mapped_column(String(32), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    # On a cash line, what the customer handed over; what is above `amount` went back as change. Empty: nobody said.
+    cash_received: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     wallet_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("payment_wallets.id", ondelete="SET NULL"), nullable=True)
     # The safe the money went into, when it didn't go through a drawer (a quotation confirmed into a safe).
     safe_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("safes.id", ondelete="SET NULL"), nullable=True)
