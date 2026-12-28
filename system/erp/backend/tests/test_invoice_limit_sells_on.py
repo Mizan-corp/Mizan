@@ -110,6 +110,7 @@ async def test_who_runs_the_workspace_is_told_at_80_percent_and_at_the_limit_onc
     for n in (near, reached):  # each says how many, and that selling goes on, in both languages
         assert "من 5" in n["title"] and "of 5" in n["title_en"]
         assert "البيع مستمر" in n["body"] and "Sales carry on" in n["body_en"]
+    assert reached["title"].startswith("وصلت إلى حد") and "used up" in reached["title_en"]
     assert await _notices(env, "cashier") == []
 
 
@@ -157,11 +158,13 @@ async def test_a_notice_that_fails_doesnt_fail_the_sale(limit_of, monkeypatch):
 async def test_a_workspace_already_past_it_hears_when_the_erp_opens(limit_of):
     env = await _env()
     async with _client() as c:
-        await _sell(c, env)
+        for _ in range(2):
+            await _sell(c, env)
         limit_of(1)  # invoices made without the sales screens (a clinic's), or before this release
         for who in ("cashier", "manager"):
             assert (await c.post("/notifications/generate-system-alerts", headers=env["h"][who])).status_code == 200
-    assert len(await _notices(env, "manager")) == 1
+    [n] = await _notices(env, "manager")
+    assert n["title"] == "تجاوزت حد فواتير الباقة: 2 من 1 هذا الشهر" and n["title_en"] == "Past your plan's invoices for this month: 2 of 1"
     assert await _notices(env, "cashier") == []
 
 

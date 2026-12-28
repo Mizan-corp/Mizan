@@ -38,8 +38,10 @@ describe("the invoice limit's notice", () => {
   it.each([
     ["ar", 412, "near", "اقتربت من حد فواتير الباقة: 412 من 500 هذا الشهر", "البيع مستمر", "ترقية الباقة"],
     ["en", 412, "near", "Close to your plan's invoices for this month: 412 of 500", "Sales carry on", "Upgrade the plan"],
-    ["ar", 1512, "reached", "وصلت إلى حد فواتير الباقة: 1,512 من 500 هذا الشهر", "البيع مستمر", "ترقية الباقة"],
-    ["en", 1512, "reached", "Your plan's invoices for this month are used up: 1,512 of 500", "Sales carry on", "Upgrade the plan"],
+    ["ar", 500, "reached", "وصلت إلى حد فواتير الباقة: 500 من 500 هذا الشهر", "البيع مستمر", "ترقية الباقة"],
+    ["en", 500, "reached", "Your plan's invoices for this month are used up: 500 of 500", "Sales carry on", "Upgrade the plan"],
+    ["ar", 1512, "reached", "تجاوزت حد فواتير الباقة: 1,512 من 500 هذا الشهر", "البيع مستمر", "ترقية الباقة"],
+    ["en", 1512, "reached", "Past your plan's invoices for this month: 1,512 of 500", "Sales carry on", "Upgrade the plan"],
   ] as const)("on the home (%s, %i)", async (locale, used, notice, title, body, link) => {
     mount(<HomeInvoiceLimitNotice />, { used, notice, locale });
     const box = await screen.findByRole("status");

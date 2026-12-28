@@ -18,6 +18,7 @@ vi.mock("@app/lib/saleSync", async (real) => ({
   useSaleQueue: () => ({ sending: false, mine: now.waiting, waiting: now.waiting, failed: [], others: [], unfinished: [] }),
 }));
 
+import { SellingEnded } from "../components/SellingEnded";
 import ShiftsPage from "../screens/ShiftsPage";
 import { ToastProvider } from "@/components/ui";
 
@@ -58,6 +59,15 @@ describe("the shifts screen after the plan's end", () => {
     now.waiting = [{ id: "1", status: "waiting", payload: { warehouse_id: "a" } }];
     mount(null);
     await screen.findByRole("button", { name: "فتح الوردية" });
+  });
+
+  it("is one tap from the stopped till, only while a shift is open", () => {
+    const till = (canClose: boolean) => render(<MemoryRouter><SellingEnded canClose={canClose} /></MemoryRouter>);
+    till(true);
+    expect(screen.getByText("اقفل الوردية").closest("a")!.getAttribute("href")).toMatch(/\/shifts$/);
+    cleanup();
+    till(false);
+    expect(screen.queryByText("اقفل الوردية")).toBeNull();
   });
 
   it("is as it was while the plan runs", async () => {

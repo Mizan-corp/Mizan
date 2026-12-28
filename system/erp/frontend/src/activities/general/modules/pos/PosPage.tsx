@@ -911,7 +911,7 @@ export default function PosPage() {
       {!ended && <ConnectionNotice syncedAt={kept.data?.at} />}
 
       {/* Main split grid: Catalog & Fast Scanner on Left / Mechanical Receipt on Right */}
-      {ended && <SellingEnded />}
+      {ended && <SellingEnded canClose={can("shifts") && !!shift.data && shift.data.id !== LOCAL_SHIFT} />}
       <div className={ended ? "hidden" : "pos-layout-grid"}>
         {/* ── Catalog & Barcode Engine ── (columns follow this column's width, not the window's: #59) */}
         <div className="@container min-w-0 space-y-3">

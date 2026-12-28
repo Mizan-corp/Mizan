@@ -46,11 +46,13 @@ async def tell_invoice_limit(db: AsyncSession, tenant_id: uuid.UUID) -> list[uui
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"invoice-limit:{tenant_id}"})
     if await db.scalar(already):
         return []
-    used, limit, reached = f"{state['used']:,}", f"{state['max']:,}", state["level"] == "reached"
+    used, limit, reached, passed = f"{state['used']:,}", f"{state['max']:,}", state["level"] == "reached", state["used"] > state["max"]
     told = await notify_people(
         db, RUNS, tenant_id=tenant_id, type="billing_alert", severity="warning",
-        title=(f"وصلت إلى حد فواتير الباقة: {used} من {limit} هذا الشهر" if reached else
+        title=(f"تجاوزت حد فواتير الباقة: {used} من {limit} هذا الشهر" if passed else
+               f"وصلت إلى حد فواتير الباقة: {used} من {limit} هذا الشهر" if reached else
                f"اقتربت من حد فواتير الباقة: {used} من {limit} هذا الشهر",
+               f"Past your plan's invoices for this month: {used} of {limit}" if passed else
                f"Your plan's invoices for this month are used up: {used} of {limit}" if reached else
                f"Close to your plan's invoices for this month: {used} of {limit}"),
         body=("البيع مستمر ولا يتوقف عند الحد. لو كان هذا حجم مبيعاتك كل شهر، فباقة أكبر تناسبك.",
