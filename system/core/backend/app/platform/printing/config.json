@@ -9,8 +9,6 @@
       "width_mm": 80,
       "character_width": 48,
       "dpi": 203,
-      "cut_command": true,
-      "drawer_kick": true,
       "margins_mm": { "top": 2, "bottom": 4, "left": 2, "right": 2 }
     },
     "thermal_58mm": {
@@ -18,8 +16,6 @@
       "width_mm": 58,
       "character_width": 32,
       "dpi": 203,
-      "cut_command": false,
-      "drawer_kick": false,
       "margins_mm": { "top": 1, "bottom": 2, "left": 1, "right": 1 }
     },
     "document_a4": {
