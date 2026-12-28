@@ -148,10 +148,10 @@ Where: group `phone` · Today: **chrome** (the phone header collapses into the `
 `site/render.py:2246`)
 Variants: `home` (AW: logo, search field, WhatsApp) · `inner` (AW: back, title, contextual action share /
 filter / search) · `floating-pill` (ZY: language start, logo centre, menu end; 374 × 48, inset 8)
-Content: `actions` choice set; titles come from the page or route record
+Content: `search_placeholder`; the title comes from the page or route record, the actions, WhatsApp and which
+variant is drawn from the page's phone shell (`site/shell.py`), whatever the section stores
 Data: route record title, cart count
-Settings: hide on scroll (AW after 64 px, 260 ms), WhatsApp in bar
-Runtime: `core`, `nav` (back target)
+Runtime: `core` (back, scroll direction), `share`
 Motion: chrome `hide-on-scroll`; stays still during page transitions
 
 ### `tab-bar`: Tab bar

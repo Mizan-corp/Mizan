@@ -179,11 +179,14 @@ class CategoryAddressTests(unittest.IsolatedAsyncioTestCase):
              'content': {'actions': ['cart', 'account', 'language']}, 'settings': {}},
             {'id': 's_catbar0001', 'type': 'category-bar', 'type_version': 1, 'variant': 'pill-row', 'variant_phone': None,
              'content': {}, 'data': {'nav': {'source': 'inventory.shop_categories', 'mode': 'query'}}, 'settings': {}}]}
+        phone = {'schema': 2, 'kind': 'group', 'template': 'phone', 'sections': [
+            {'id': 's_appbar0001', 'type': 'phone-app-bar', 'type_version': 1, 'variant': 'home', 'variant_phone': None,
+             'content': {}, 'settings': {}}]}
         site = {'schema': 2, 'identity': {'name': {'ar': 'متجر', 'en': 'Shop'}}, 'languages': {'list': ['ar', 'en'], 'default': 'ar'}}
         async with self.sm() as s:
             await s.execute(text("UPDATE categories SET name_en = 'Laptops' WHERE id = :c"), {'c': self.c['laptops']})
             for kind, page, template, tree_ in (('page', 'about', None, text_page), ('page', 'cart', None, text_page),
-                                                ('group', None, 'header', header), ('site', None, None, site)):
+                                                ('group', None, 'header', header), ('group', None, 'phone', phone), ('site', None, None, site)):
                 await s.execute(text(
                     "INSERT INTO site_pages (id, tenant_id, kind, template, slug, titles, status, draft_tree, published_tree, is_home)"
                     " VALUES (:id, :t, :k, :tp, :s, CAST(:ti AS jsonb), 'published', CAST(:tr AS jsonb), CAST(:tr AS jsonb), false)"), {
@@ -208,6 +211,10 @@ class CategoryAddressTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((await c.get(address)).status_code, 200)
                     self.assertIn('data-mz-count="cart">3</span>', res.text)
                     self.assertNotIn('mz-tool--account', res.text)  # this site has no account page
+                    # The phone's bar on a page that isn't the home page: back and the page's title.
+                    title = {'لابتوبات': 'عنّا', 'Laptops': 'About'}[name]
+                    self.assertIn('data-mz-type="phone-app-bar" data-mz-variant="inner"', res.text)
+                    self.assertIn(f'<p class="mz-ab-title">{title}</p>', res.text)
                 self.assertIn('data-mz-count="cart" hidden></span>', (await c.get('/about')).text)
         finally:
             async with self.sm() as s:

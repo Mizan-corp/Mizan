@@ -55,6 +55,7 @@ from .sections.declare import SectionType, Variant
 from .sections.kinds import TEMPLATE_ROUTES, UPLOAD, List, RichText
 from .sections.registry import SECTIONS_DIR
 from .sections.validate import UpgradeError, live_variant, upgrade_section
+from .shell import PARENTS, TABS, place_of, shell_for
 from .site_document import languages_of
 
 log = logging.getLogger(__name__)
@@ -79,6 +80,10 @@ UI = {
     "cart": {"ar": "السلة", "en": "Cart"},
     "whatsapp": {"ar": "واتساب", "en": "WhatsApp"},
     "phone": {"ar": "اتصل بنا", "en": "Call us"},
+    "back": {"ar": "رجوع", "en": "Back"},
+    "share": {"ar": "مشاركة", "en": "Share"},
+    "link_copied": {"ar": "تم نسخ الرابط", "en": "Link copied"},
+    "tabs": {"ar": "التنقل السريع", "en": "Quick navigation"},
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")
@@ -190,7 +195,8 @@ def environment() -> SandboxedEnvironment:
     env.globals.update(resolve=_resolve, ui=_ui, money=_money, media_file=_media_file, focal=_focal,
                        image=_image, stars=_stars, icon=icon, menu=_page_call("menu"), brand=_page_call("brand"),
                        action=_page_call("action"), target=_page_call("href"), search_target=_page_call("search_target"),
-                       other_languages=_page_call("other_languages"), is_current=_page_call("is_current"))
+                       other_languages=_page_call("other_languages"), is_current=_page_call("is_current"),
+                       parent=_page_call("parent"), lit_tab=_page_call("lit_tab"))
     return env
 
 
@@ -236,6 +242,11 @@ class PageRender:
     menus: Mapping[str, Mapping] = field(default_factory=dict)
     home: str | None = None
     counts: Mapping[str, int] = field(default_factory=dict)
+    # The phone shell (shell.py): the kind of page this is, its title, and what its bars show.
+    place: str = "page"
+    title: str = ""
+    share_url: str = ""  # the page's own absolute address
+    shell: dict = field(default_factory=lambda: shell_for("page"))
     prefixed: bool = False
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
@@ -482,6 +493,24 @@ class PageRender:
         url = urlsplit(target[0])
         return {"action": url.path, "href": target[0], "hidden": parse_qsl(url.query)}
 
+    def parent(self) -> str:
+        """Where "back" leads from a page with nothing behind it."""
+        for template in PARENTS.get(self.place, ()):
+            target = self.href({"kind": "template", "template": template})
+            if target:
+                return target[0]
+        return self.home or self.internal("/")
+
+    def lit_tab(self, tabs) -> str | None:
+        """The id of the tab lit on this page: the shell's own choice, else the tab that leads here, else
+        the one this kind of page belongs to (a category under the shop)."""
+        targets = {t["id"]: (t.get("link") or {}).get("to") or {} for t in tabs or []}
+        if self.shell.get("tab") in targets:
+            return self.shell["tab"]
+        here = next((i for i, to in targets.items() if self.is_current((self.href(to) or (None,))[0])), None)
+        family = TABS.get(self.place)
+        return here or next((i for i, to in targets.items() if family and to.get("template") == family), None)
+
     def other_languages(self) -> list[dict]:
         from .lang_switch import switch_href
         return [{"code": lang, "dir": direction(lang), "name": LANGUAGE_NAMES.get(lang, lang),
@@ -666,8 +695,13 @@ def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
                .format(brand_html, nav))
 
 
-def _group(name: str, doc, types, page: PageRender) -> str:
-    sections = [s for s in (_prepare(x, types, page) for x in (doc or {}).get("sections") or []) if s]
+def _group(name: str, doc, types, page: PageRender, keep: Callable[[SectionType], bool] | None = None) -> str:
+    """One of the site's groups (D6). `keep`: only the sections of these types."""
+    sections = [s for s in (_prepare(x, types, page) for x in (doc or {}).get("sections") or [])
+                if s and (keep is None or keep(s.type))]
+    for s in sections:
+        if s.type.variant_from:  # the phone shell picks it for each kind of page
+            s.variant = live_variant(s.type, page.shell.get(s.type.variant_from)) or s.variant
     if not sections:
         return ""
     tag = {"header": "header", "footer": "footer"}.get(name, "div")
@@ -697,11 +731,17 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     identity = site.get("identity") if isinstance(site.get("identity"), dict) else {}
     page.identity, page.home = identity, home
     page.menus = site.get("menus") if isinstance(site.get("menus"), dict) else {}
+    page.shell = shell_for(page.place, site.get("shell") if isinstance(site.get("shell"), dict) else None)
     page_title = page.plain(title) or page.plain(identity.get("name"))
+    page.title = page_title
+    page.share_url = page.address(canonical, page.lang) if canonical else ""
     site_name = page.plain(identity.get("name"))
     h1 = "" if h1_owner is not None else str(Markup('<h1 class="mz-sr">{}</h1>').format(page_title))
     header = _group("header", groups.get("header"), types, page) or _fallback_header(site, page, home)
-    parts = {name: _group(name, groups.get(name), types, page) for name in ("footer", "phone", "overlays")}
+    # The phone's app bar sits above the page, its other bars after it.
+    header += _group("phone", groups.get("phone"), types, page, lambda t: t.id == "phone-app-bar")
+    parts = {name: _group(name, groups.get(name), types, page) for name in ("footer", "overlays")}
+    parts["phone"] = _group("phone", groups.get("phone"), types, page, lambda t: t.id != "phone-app-bar")
 
     head = []
     from .render import INDEX_ROBOTS
@@ -845,14 +885,15 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     groups = {r.template: r.published_tree for r in rows if r.kind == "group"}
     served = served if served is not None else {r.slug for r in rows if r.kind == "page"}
     pages = {str(r.id): ("" if r.is_home else r.slug) for r in rows if r.kind == "page" and r.slug in served}
-    has_home = any(r.kind == "page" and r.is_home and r.slug in served for r in rows)
+    home_slug = next((r.slug for r in rows if r.kind == "page" and r.is_home), None)
+    has_home = home_slug in served
     titles = page_row.titles if isinstance(page_row.titles, dict) else {}
     languages = languages_of(site) or tuple(k for k in titles if isinstance(k, str)) or ("ar",)
     chosen = lang if lang in languages else languages[0]
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed,
-                      counts=dict(counts or {}))
+                      counts=dict(counts or {}), place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
     if allow_data and chosen in ("ar", "en") and bound:

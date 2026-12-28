@@ -1,0 +1,24 @@
+{
+  "id": "s_appbarfix1",
+  "type": "phone-app-bar",
+  "type_version": 1,
+  "variant": "home",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "search_placeholder": {
+      "ar": "ابحث في المتجر",
+      "en": "Search the shop"
+    }
+  },
+  "settings": {
+    "surface": "ink"
+  }
+}

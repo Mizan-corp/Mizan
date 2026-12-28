@@ -120,7 +120,7 @@ SHELL = Fields({
     "actions": Options(*SHELL_ACTIONS, max=2, optional=True),
     "back": Choice("history", "parent", optional=True),
     "bottom_bar": Choice("tabs", "buy", "total", "submit", "none", optional=True),
-    "tab": Pattern(ITEM_ID, "i_home", optional=True),  # the active item of the tab bar's menu
+    "tab": Pattern(ITEM_ID, "i_home", optional=True),  # the lit item of the tab bar's `tabs`
     "whatsapp": Bool(optional=True),
 })
 MENU = Fields({

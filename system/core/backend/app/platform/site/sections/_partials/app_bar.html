@@ -1,0 +1,5 @@
+{#- The WhatsApp button of the phone's top bar, where the page's shell has one. -#}
+{% macro whatsapp_button() -%}
+{%- set w = action("whatsapp") if P.shell.whatsapp else None %}
+{%- if w %}<a class="mz-tool mz-tap mz-ab-wa" href="{{ w.href }}" rel="noopener" title="{{ w.label }}" data-mz-haptic><span>{{ icon("whatsapp") }}</span><span class="mz-sr">{{ w.label }}</span></a>{% endif %}
+{%- endmacro %}

@@ -358,7 +358,8 @@ out or duplicated. Free sections above and below accept any type allowed on that
 template kind: app bar mode (`home` or `inner`), title source, contextual actions (`search`,
 `share`, `filter`), back target (history, else the parent route), bottom bar (`tabs`, `buy`,
 `total`, `submit`, `none`), active tab, and whether WhatsApp sits in the app bar (allwirya's
-`shellFor()` rules become these defaults).
+`shellFor()` rules become these defaults, `site/shell.py`). The shell picks the app bar's variant on each
+page, so the group holds one app bar.
 
 ### D7. One draft for the whole site
 - The site document (theme choice and overrides, identity, languages, analytics ids, shell

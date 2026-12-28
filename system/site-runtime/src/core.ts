@@ -80,6 +80,48 @@ export function pageState(win: Win): () => void {
 }
 
 /**
+ * `data-down` on <html> while the visitor is on the way down the page, past its first 64 px: the
+ * phone's top bar leaves then, and is back as soon as they turn (allwirya.live's rule). A move of
+ * 8 px or less is not a turn.
+ */
+export function scrollDirection(win: Win): () => void {
+  const root = win.document.documentElement;
+  let last = win.scrollY;
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const y = win.scrollY;
+    const moved = y - last;
+    if (y < 64 || moved < -8) root.removeAttribute('data-down');
+    else if (moved > 8) root.setAttribute('data-down', '');
+    if (y < 64 || Math.abs(moved) > 8) last = y;
+  };
+  win.addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(update);
+    else win.setTimeout(update, 16);
+  }, { passive: true });
+  return update;
+}
+
+/**
+ * `[data-mz-back]`, a link to the page above this one: the browser's own back when the visitor came
+ * here from a page of this site, so they land where they were; otherwise the link.
+ */
+export function backLinks(win: Win): void {
+  const doc = win.document;
+  doc.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target as Element | null)?.closest?.('[data-mz-back]')) return;
+    if (win.history.length < 2 || !doc.referrer || new URL(doc.referrer).origin !== win.location.origin) return;
+    event.preventDefault();
+    win.history.back();
+  });
+}
+
+/**
  * Which way a navigation goes, on <html> as `data-nav`, for the page transitions (PLAN M1-17): a
  * link's own `data-nav` (`tab`, `back`), else `forward` for a plain click on a link within the
  * site; `back` on the browser's back button.
@@ -118,7 +160,7 @@ export async function load(names: readonly string[], base: string, runtime: Runt
 
 /**
  * Starts the runtime once per page: marks <html> with `data-mz-js`, keeps the page-state
- * attributes, vibrates on taps of `[data-mz-haptic]`, loads the modules the page names, then
+ * attributes and the back links, vibrates on taps of `[data-mz-haptic]`, loads the modules the page names, then
  * emits `mz:ready`. Returns null when the page already runs it.
  */
 export function boot(win: Win, base: string, built: readonly string[],
@@ -128,7 +170,9 @@ export function boot(win: Win, base: string, built: readonly string[],
   root.setAttribute('data-mz-js', '');
   const runtime: Runtime = { root, ...events(win.document), haptic: haptics(win) };
   pageState(win);
+  scrollDirection(win);
   navIntent(win);
+  backLinks(win);
   win.document.addEventListener('click', (event) => {
     if ((event.target as Element | null)?.closest?.('[data-mz-haptic]')) runtime.haptic();
   });

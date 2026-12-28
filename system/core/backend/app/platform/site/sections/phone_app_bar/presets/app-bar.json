@@ -1,0 +1,16 @@
+{
+  "name": {
+    "ar": "شريط زي التطبيقات",
+    "en": "App-style top bar"
+  },
+  "variant": "home",
+  "content": {
+    "search_placeholder": {
+      "ar": "ابحث في المتجر",
+      "en": "Search the shop"
+    }
+  },
+  "settings": {
+    "surface": "ink"
+  }
+}

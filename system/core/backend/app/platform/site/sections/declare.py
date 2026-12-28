@@ -26,7 +26,7 @@ MOTION_SLOTS: dict[str, tuple[str, ...]] = {
     "hover": ("none", "lift", "zoom", "arrow-nudge", "underline-grow"),
     "scroll": ("none", "photo-settle", "parallax-soft", "progress"),
     "pointer": ("none", "tilt", "spotlight", "magnetic"),
-    "chrome": ("none", "glass-on-scroll"),  # the header's own (D9, chrome motion)
+    "chrome": ("none", "glass-on-scroll", "hide-on-scroll"),  # the header's and the app bar's (D9)
     "signature": ("marquee", "autoplay", "sticky-stack", "book-3d", "counter"),
 }
 # The public runtime's modules a variant may need (D10).
@@ -91,6 +91,8 @@ class SectionType:
     allowed_in: tuple[str, ...] = ("page", "template:*")
     headings: dict[str, str] = field(default_factory=dict)
     migrations: dict[int, Callable[[dict], dict]] = field(default_factory=dict)
+    # The phone shell's setting that picks the variant on each page (site/shell.py), over the stored one.
+    variant_from: str | None = None
     # Filled by the registry: the module that ships the type (None: the platform), its presets,
     # its fixtures (one per schema version) and the folder its variant templates are read from.
     module: str | None = None

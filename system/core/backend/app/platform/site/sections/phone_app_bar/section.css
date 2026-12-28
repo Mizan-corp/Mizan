@@ -1,0 +1,22 @@
+.mz-s--phone-app-bar{padding-block:0;border-block-end:1px solid var(--mz-border)}
+.mz-ab{display:flex;align-items:center;gap:.25rem;min-block-size:3.5rem;padding-inline:.25rem}
+.mz-ab--home{gap:.5rem;padding-inline:.75rem .5rem}
+.mz-ab .mz-brand{flex:none;max-inline-size:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mz-ab .mz-brand img{block-size:1.375rem;max-inline-size:100%;object-fit:contain}
+.mz-ab .mz-tool{min-inline-size:48px;block-size:48px;flex:none;padding:0;border:0;background:none;font:inherit;cursor:pointer}
+.mz-ab .mz-tool .mz-i{inline-size:1.375rem;block-size:1.375rem;stroke-width:2}
+.mz-ab-title{flex:1;min-inline-size:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mz-heading);font-size:1.0625rem;font-weight:700}
+.mz-ab .mz-search{margin:0;max-inline-size:none;min-inline-size:0}
+.mz-ab .mz-search-field{block-size:2.75rem;padding-inline:2.75rem 1rem;border-radius:999px;font-size:1rem}
+.mz-ab .mz-search-go{inline-size:2.5rem}
+.mz-ab-wa>span:first-child{display:inline-flex;align-items:center;justify-content:center;inline-size:2.5rem;block-size:2.5rem;border-radius:50%;background:var(--mz-whatsapp);color:#fff}
+.mz-ab-wa .mz-i{inline-size:1.25rem!important;block-size:1.25rem!important}
+@media (min-width:768px){.mz-s--phone-app-bar{display:none}}
+@media (max-width:767.98px){
+:root:has(.mz-g--phone .mz-ab){--mz-header-h:calc(3.5rem + env(safe-area-inset-top))}
+/* it is the header on phones; it leaves on the way down the page and is back on the way up */
+.mz-g--phone .mz-s--phone-app-bar{position:sticky;inset-block-start:0;z-index:31;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);transition:translate calc(var(--mz-motion) * 260ms) var(--mz-ease)}
+html[data-down]:not([data-overlay]) .mz-g--phone .mz-s--phone-app-bar:not([data-mz-motion~="chrome:none"]){translate:0 calc(-100% * var(--mz-motion))}
+:root:has(.mz-g--phone .mz-ab) :is(.mz-g--header>.mz-s--header,.mz-g.mz-g--plain){display:none}
+}
+@media print{.mz-s--phone-app-bar{display:none}}
