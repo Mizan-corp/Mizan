@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from app.activities.healthcare.modules.healthcare_clinic import media
-from app.activities.healthcare.modules.healthcare_clinic.routes import imaging
+from app.activities.healthcare.modules.clinic import media
+from app.activities.healthcare.modules.clinic.routes import imaging
 from app.framework import files, signed
 from tests.test_clinic_patient_access import _book, _client, _env, _patient, _sql
 

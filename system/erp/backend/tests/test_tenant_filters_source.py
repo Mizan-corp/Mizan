@@ -52,7 +52,7 @@ ALLOWED = {
     "system/core/backend/app/platform/permissions/migrate.py:SELECT:users":
         "migrate_users, run by migrations only: gives every workspace's users their roles, each in the "
         "tenant_id of its row",
-    "system/core/backend/app/activities/healthcare/modules/healthcare_clinic/migrate.py:SELECT:{t}":
+    "system/core/backend/app/activities/healthcare/modules/clinic/migrate.py:SELECT:{t}":
         "backfill_care_team, run by migrations only: copies every workspace's doctor links, tenant_id "
         "included",
 }

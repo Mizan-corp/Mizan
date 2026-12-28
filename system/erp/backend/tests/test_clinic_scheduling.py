@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from app.activities.healthcare.modules.healthcare_clinic.scheduling import DEFAULT_DEPARTMENTS, parse_slot
+from app.activities.healthcare.modules.clinic.scheduling import DEFAULT_DEPARTMENTS, parse_slot
 from tests.test_clinic_patient_access import _client, _env, _patient
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")

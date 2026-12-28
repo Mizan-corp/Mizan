@@ -18,8 +18,8 @@ from app.activities.general.modules.hr.services import payroll
 from app.activities.general.modules.pos import service as pos
 from app.activities.general.modules.sales.schemas import SplitPaymentItem
 from app.activities.general.modules.sales.services import record, sales
-from app.activities.healthcare.modules.healthcare_clinic import models as clinic
-from app.activities.healthcare.modules.healthcare_clinic import router as clinic_router
+from app.activities.healthcare.modules.clinic import models as clinic
+from app.activities.healthcare.modules.clinic import router as clinic_router
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
 from app.platform.tenancy import clock

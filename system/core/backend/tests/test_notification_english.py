@@ -25,7 +25,7 @@ MIGRATIONS = "system/core/backend/app/db/migrations.py"
 CALLS = {"add_notification", "notify_people", "notify_users", "notify_privacy_officers"}
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 APP = "system/core/backend/app/"
-CLINIC = APP + "activities/healthcare/modules/healthcare_clinic/"
+CLINIC = APP + "activities/healthcare/modules/clinic/"
 ARRIVALS = APP + "platform/site/arrivals.py"
 # Where Mizan writes notifications, and how many calls each place makes.
 WRITERS = {

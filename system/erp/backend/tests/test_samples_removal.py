@@ -565,7 +565,7 @@ async def test_nobody_is_written_to_from_a_sample(made):  # noqa: F811
 
 @pg
 async def test_a_clinic_keeps_the_patient_it_treated(made):  # noqa: F811
-    from app.activities.healthcare.modules.healthcare_clinic.seed import seed_clinic_records
+    from app.activities.healthcare.modules.clinic.seed import seed_clinic_records
 
     tid, h = await _new(made, sector="healthcare")
     assert not (await _rows(tid, "SELECT 1 FROM sample_records WHERE tenant_id = :t"))

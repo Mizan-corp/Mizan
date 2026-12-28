@@ -208,12 +208,16 @@ def compare(found: dict[str, list[str]], baseline: dict[str, list[str]]) -> tupl
 
 
 def _counted_as(rule: str, name: str) -> str:
-    """An import counts for its folder, so a file renamed inside its module is not a new violation."""
+    """An import counts for its folder, so a file renamed inside its module is not a new violation. Nor is a
+    renamed module's (catalog/legacy_ids.json): it counts under the module's current id."""
+    from app.catalog import canonical_module
+
     if not rule.endswith("_imports"):
         return name
     file, _, target = name.partition(" -> ")
     parts = file.split("/")
-    return f"{'/'.join(parts[:4] if parts[0] == 'activities' else parts[:2])} -> {target}"
+    folder = [*parts[:3], *map(canonical_module, parts[3:4])] if parts[0] == "activities" else parts[:2]
+    return f"{'/'.join(folder)} -> {target}"
 
 
 def grown(baseline: dict[str, list[str]], before: dict[str, list[str]]) -> list[str]:

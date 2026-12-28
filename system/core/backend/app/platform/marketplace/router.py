@@ -119,12 +119,12 @@ async def get_module_settings_endpoint(
     """A module's settings schema and this workspace's values. Under `settings`, as saving is: the
     values hold secrets (the WhatsApp access token)."""
     try:
-        data = await registry.get_settings(db, module_id)
+        data = await registry.get_settings(db, canonical_module(module_id))
         from app.framework.hooks import workspace_activity
         from app.framework.variants import variant_of
         activity_id = await workspace_activity(db)
         # Report the effective variation, never imply an editable workspace selector.
-        return {**data, "variation": {"id": variant_of(module_id, activity_id),
+        return {**data, "variation": {"id": variant_of(data["module_id"], activity_id),
                 "source": "activity", "editable": False}}
     except KeyError:
         raise HTTPException(status_code=404, detail="الوحدة المطلوبة غير مسجلة")
@@ -141,6 +141,7 @@ async def save_module_settings_endpoint(
     Each key and value is checked against the module's settings_schema: 422 otherwise."""
     from app.framework.loader import SettingsError
 
+    module_id = canonical_module(module_id)
     try:
         before = (await registry.get_settings(db, module_id))["values"]
         await registry.write_settings(db, module_id, data.settings)
@@ -257,7 +258,8 @@ async def retention(db: AsyncSession = Depends(get_db), _=Depends(require_perm("
         SELECT id, module_id, mode, removed_at, purge_after, export IS NOT NULL AS has_export
         FROM module_retention WHERE tenant_id = :tid AND mode IN ('kept', 'deleted') ORDER BY removed_at DESC
     """), {"tid": bound_tenant_id()})).mappings().all()
-    return [{**r, "purge_after": None if keeps_data(r["module_id"]) else r["purge_after"]} for r in rows]
+    named = [{**r, "module_id": canonical_module(r["module_id"])} for r in rows]
+    return [{**r, "purge_after": None if keeps_data(r["module_id"]) else r["purge_after"]} for r in named]
 
 
 @router.get("/retention/{retention_id}/export")
