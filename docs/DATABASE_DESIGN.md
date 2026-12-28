@@ -192,7 +192,22 @@ licence and installation identity live in files under the data folder
 (`app.onprem.state`), not in these tables.
 
 ## 4. Migration Rules
-- Database schema changes are tracked in `system/core/backend/app/db/migrations.py` under the ordered `MIGRATIONS` list (data only).
+- **A migration is a file in its owner's own folder** (ADR-022 D11, `app/framework/migrations.py`):
+  `migrations/<yyyymmdd>_<nn>_<what>.sql` in a module (`activities/<activity>/modules/<id>/`), a connector
+  (`integrations/<id>/`) or a platform part (`platform/<part>/`; the framework's own tables are
+  `platform/core`'s). It is recorded as `<owner>/<file name>`.
+- **The order** is the old list first (`MIGRATIONS` in `app/db/migrations.py`, history, which takes no new
+  entry), then every file by date and number; on a tie, a dependency's before its dependants'.
+- **One that needs Python** holds a single line, `python:<module>:<function>`, naming an `async def fn(db)` in
+  its owner's folder. There are no `.py` migrations: on-site servers ship no `.py` files.
+- **Refused before anything runs, and by a test:** another form of name, two files of one owner with the same
+  date and number, a file that creates or alters another owner's table (from the models), a `python:` line that
+  names code outside its owner's folder.
+- **Refused in CI, against the base commit** (`scripts/check_migrations.py`): a merged file edited, renamed or
+  deleted, a new one dated before its owner's newest or in the future, a new entry in the old list. A branch
+  that waited gives its file a new date.
+- Deleting a module's folder deletes its files and never its tables: their ids stay recorded. Dropping the
+  tables is a migration in `platform/core/migrations/`.
 - **One executor applies them everywhere:** `app/db/migrate.py` (`python -m app.db.migrate`). The
   release runs it through `python manage.py db migrate --production` (`deploy/server/deploy.sh`),
   local stacks and CI through `python manage.py db migrate`, on-site installs and updates through
