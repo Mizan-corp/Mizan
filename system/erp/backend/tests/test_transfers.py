@@ -359,7 +359,10 @@ async def test_products_not_counted_yet_and_services(env):
         pid = await _add(env, c, "كابل")
         await _sell(env, c, pid, 1)  # sold before anyone counted it, so what is left isn't known
         await _arrive(env, pid, MovementType.purchase, 5)
-        await _send(c, env, {pid: 1}, ok=400)
+        assert await _known(env, pid) is None
+        await _send(c, env, {pid: 6}, ok=400)  # more than what is recorded there; up to it may go
+        t = await _send(c, env, {pid: 1})
+        await _back(c, env, t)
         service = await _add(env, c, "تركيب", kind="service")
         await _send(c, env, {service: 1}, ok=400)
         # A selling branch that never counted it receives it, and still doesn't know how many it has.
