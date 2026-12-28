@@ -232,6 +232,57 @@ async def record_movement(db: AsyncSession, data, created_by: uuid.UUID, ref_id=
     return mv
 
 
+_DOCUMENT_TYPES = {
+    "purchase": "المشتريات تُسجَّل باستلام أمر شراء من شاشة المشتريات",
+    "return_out": "مرتجع المشتريات يُسجَّل من شاشة المشتريات (أمر الشراء)",
+    "sale": "المبيعات تُسجَّل بفاتورة بيع",
+    "return_in": "مرتجع المبيعات يُسجَّل من الفاتورة الأصلية",
+    "transfer_in": "التحويل بين المخازن يُسجَّل من شاشة التحويل أو إذن الصرف",
+    "transfer_out": "التحويل بين المخازن يُسجَّل من شاشة التحويل أو إذن الصرف",
+}
+
+
+async def check_hand_movement(db: AsyncSession, user, item) -> None:
+    """A movement entered by hand: only adjustments and damage (they post to the ledger as
+    stock.adjusted); opening stock with its own permission; everything else comes from its document.
+    The warehouse must exist, be active and be one the user works in; the product must exist."""
+    from fastapi import HTTPException
+
+    from app.activities.general.modules.inventory.models.warehouse import Warehouse
+    from app.core.exceptions import NotFoundError
+    from app.dependencies import verify_warehouse_access
+    from app.platform.permissions.access import can
+
+    kind = str(item.movement_type)
+    if kind in _DOCUMENT_TYPES:
+        raise HTTPException(400, f"لا تُسجَّل حركة من هذا النوع يدوياً — {_DOCUMENT_TYPES[kind]}")
+    if kind == OPENING_TYPE and not can(user, "inventory:opening"):
+        raise HTTPException(403, "تسجيل الرصيد الافتتاحي يتطلب صلاحية «الرصيد الافتتاحي للمخزون»")
+    if kind != OPENING_TYPE and kind not in HAND_TYPES:
+        raise HTTPException(400, "نوع الحركة غير مسموح يدوياً")
+    w = (await db.execute(select(Warehouse).where(Warehouse.id == item.warehouse_id))).scalar_one_or_none()
+    if not w:
+        raise NotFoundError("المخزن غير موجود")
+    if not w.is_active:
+        raise HTTPException(400, f"المخزن «{w.name}» موقوف")
+    await verify_warehouse_access(db, user, item.warehouse_id)
+    if not await db.scalar(select(Product.id).where(Product.id == item.product_id)):
+        raise NotFoundError("الصنف غير موجود")
+
+
+async def enter_by_hand(db: AsyncSession, user, data, reason: str = "حركة مخزون يدوية") -> StockMovement:
+    """A checked movement a person entered (the stock screen's, or a new product's opening stock),
+    with its audit entry. Callers check the month is open, and commit."""
+    from app.platform.audit.service import log as audit_log
+
+    await check_hand_movement(db, user, data)
+    mv = await record_movement(db, data, user.id)
+    await audit_log(db, "stock", "adjustment", user.id, user.full_name, mv.id,
+                    {"product_id": str(data.product_id), "warehouse_id": str(data.warehouse_id),
+                     "qty": str(data.qty), "type": str(data.movement_type)}, reason)
+    return mv
+
+
 async def transfer_stock(db: AsyncSession, data, user) -> dict:
     """Move stock from one warehouse to another: a transfer_out and its transfer_in (the same batches
     arrive, for workspaces that track them), with one reference and an audit entry. The source must

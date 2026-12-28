@@ -114,6 +114,10 @@ class ProductCreate(_LeadDays):
     tax_code: TaxCode = "standard"
     # As on ProductUpdate; stock coming in turns it on (services/stock.apply_movement).
     stock_status: str = Field(default="untracked", pattern="^(tracked|untracked)$")
+    # What is on the shelf in one branch when the product is added, at `cost_price`: a number is its
+    # opening stock, 0 is counted with none left, null is not counted yet (`stock_status` decides).
+    opening_qty: Decimal | None = Field(None, ge=0, le=QTY_MAX)
+    opening_warehouse_id: uuid.UUID | None = None
     # The shop may sell this product past zero on purpose; the storefront guard reads it.
     allow_backorder: bool = False
     # The brand and the shop's own previous price (ADR-020 P2-D1).

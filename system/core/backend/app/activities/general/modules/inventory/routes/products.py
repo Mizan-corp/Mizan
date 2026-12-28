@@ -95,7 +95,7 @@ async def list_products(
 
 @router.post("/products", response_model=ProductOut)
 async def create_product(data: ProductCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory"))):
-    return await product_service.create_product(db, data, current_user.id)
+    return await product_service.create_product(db, data, current_user)
 
 
 @router.get("/products/public-address")

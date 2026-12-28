@@ -471,8 +471,10 @@ async def _filing_category(db: AsyncSession, subcategory_id: uuid.UUID | None,
     return category_id
 
 
-async def create_product(db: AsyncSession, data: ProductCreate, current_user_id: uuid.UUID) -> ProductOut:
-    payload = data.model_dump()
+async def create_product(db: AsyncSession, data: ProductCreate, current_user: User) -> ProductOut:
+    """The product and, when a quantity was given, its opening stock: both are saved or neither."""
+    payload = data.model_dump(exclude={"opening_qty", "opening_warehouse_id"})
+    payload["stock_status"] = _count_state(data)
     for key in ("code", "barcode", "name_en", "warranty", "warranty_en", "description", "description_en"):
         if not (payload.get(key) or "").strip():
             payload[key] = None
@@ -485,9 +487,37 @@ async def create_product(db: AsyncSession, data: ProductCreate, current_user_id:
         await ensure_slug_free(db, payload["slug"])
     p = Product(**payload)
     db.add(p)
+    if data.opening_qty:
+        await _opening_stock(db, p, data, current_user)
     await _commit_or_conflict(db, _barcode_in_use(payload["barcode"]))
     await db.refresh(p)
     return p
+
+
+def _count_state(data: ProductCreate) -> str:
+    """A quantity, 0 included, means the shop counted it. Without one nobody has yet («لسه ما اتجردش»):
+    it sells freely and is never short, which is today's `untracked`. The one place that says so."""
+    return "tracked" if data.opening_qty is not None else data.stock_status
+
+
+async def _opening_stock(db: AsyncSession, p: Product, data: ProductCreate, user: User) -> None:
+    """The new product's opening stock, entered the way the stock screen enters it."""
+    from app.activities.general.modules.inventory.models.stock import MovementType
+    from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
+    from app.activities.general.modules.inventory.services.stock import enter_by_hand
+    from app.dependencies import require_open_period
+
+    if data.opening_warehouse_id is None:
+        raise BusinessError("اختر الفرع الذي توجد فيه الكمية")
+    await require_open_period(db, user)
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise ConflictError(_barcode_in_use(data.barcode)) from None
+    await enter_by_hand(db, user, StockMovementCreate(
+        product_id=p.id, warehouse_id=data.opening_warehouse_id, movement_type=MovementType.opening_stock,
+        qty=data.opening_qty, unit_cost=data.cost_price), "رصيد افتتاحي مع إضافة الصنف")
 
 
 async def get_product_by_barcode(db: AsyncSession, barcode: str) -> Product:

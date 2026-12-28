@@ -27,6 +27,10 @@ Documents copy it onto their lines when they are made; changing it never changes
   never by a missing `warehouse_product_status` row), the workspace switched off
   `prevent_negative_stock`, or the calling document passes `allow_negative` (offline sale sync).
   Transfers and dispatches always need the stock, whatever the setting.
+- **A new product's quantity** (`POST /products`, `opening_qty` and `opening_warehouse_id`): a number is
+  opening stock at the product's cost, recorded with the product or not at all, through the same path as
+  the stock screen (`stock.enter_by_hand`); 0 is counted with none left; empty is not counted yet
+  («لسه ما اتجردش»): `untracked`, decided in `products._count_state`, shown by `isUncounted` (lib.ts).
 - **By hand** (`POST /stock/movements`, `POST /stock/adjustment/bulk`): only `adjustment_in`,
   `adjustment_out` and `damage` (posted to the ledger as `stock.adjusted`), and `opening_stock` with
   the `inventory:opening` permission. Purchases, sales, returns and transfers are refused (400): they

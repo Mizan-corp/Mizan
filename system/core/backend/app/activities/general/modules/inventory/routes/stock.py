@@ -132,51 +132,10 @@ async def get_balance_breakdown(product_id: uuid.UUID, db: AsyncSession = Depend
     return [dict(r._mapping) for r in rows.fetchall()]
 
 
-_DOCUMENT_TYPES = {
-    "purchase": "المشتريات تُسجَّل باستلام أمر شراء من شاشة المشتريات",
-    "return_out": "مرتجع المشتريات يُسجَّل من شاشة المشتريات (أمر الشراء)",
-    "sale": "المبيعات تُسجَّل بفاتورة بيع",
-    "return_in": "مرتجع المبيعات يُسجَّل من الفاتورة الأصلية",
-    "transfer_in": "التحويل بين المخازن يُسجَّل من شاشة التحويل أو إذن الصرف",
-    "transfer_out": "التحويل بين المخازن يُسجَّل من شاشة التحويل أو إذن الصرف",
-}
-
-
-async def _check_hand_movement(db: AsyncSession, user: User, item: StockMovementCreate) -> None:
-    """A movement entered by hand: only adjustments and damage (they post to the ledger as
-    stock.adjusted); opening stock with its own permission; everything else comes from its document.
-    The warehouse must exist, be active and be one the user works in; the product must exist."""
-    from fastapi import HTTPException
-
-    from app.activities.general.modules.inventory.models.product import Product
-    from app.core.exceptions import NotFoundError
-    from app.platform.permissions.access import can
-
-    kind = str(item.movement_type)
-    if kind in _DOCUMENT_TYPES:
-        raise HTTPException(400, f"لا تُسجَّل حركة من هذا النوع يدوياً — {_DOCUMENT_TYPES[kind]}")
-    if kind == stock_service.OPENING_TYPE and not can(user, "inventory:opening"):
-        raise HTTPException(403, "تسجيل الرصيد الافتتاحي يتطلب صلاحية «الرصيد الافتتاحي للمخزون»")
-    if kind != stock_service.OPENING_TYPE and kind not in stock_service.HAND_TYPES:
-        raise HTTPException(400, "نوع الحركة غير مسموح يدوياً")
-    w = (await db.execute(select(Warehouse).where(Warehouse.id == item.warehouse_id))).scalar_one_or_none()
-    if not w:
-        raise NotFoundError("المخزن غير موجود")
-    if not w.is_active:
-        raise HTTPException(400, f"المخزن «{w.name}» موقوف")
-    await verify_warehouse_access(db, user, item.warehouse_id)
-    if not await db.scalar(select(Product.id).where(Product.id == item.product_id)):
-        raise NotFoundError("الصنف غير موجود")
-
-
 @router.post("/movements", response_model=StockMovementOut)
 async def add_movement(data: StockMovementCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory")), _=Depends(require_open_period)):
     """A stock adjustment, damage or (with `inventory:opening`) opening stock, entered by hand."""
-    await _check_hand_movement(db, current_user, data)
-    mv = await stock_service.record_movement(db, data, current_user.id)
-    await audit_log(db, "stock", "adjustment", current_user.id, current_user.full_name, mv.id,
-                    {"product_id": str(data.product_id), "warehouse_id": str(data.warehouse_id),
-                     "qty": str(data.qty), "type": str(data.movement_type)}, "حركة مخزون يدوية")
+    mv = await stock_service.enter_by_hand(db, current_user, data)
     await db.commit()
     await db.refresh(mv)
     return mv
@@ -244,7 +203,7 @@ async def bulk_adjustment(data: list[StockMovementCreate], db: AsyncSession = De
     if len(data) > 500:
         raise HTTPException(400, "عدد البنود كبير جداً (الحد الأقصى 500)")
     for item in data:
-        await _check_hand_movement(db, current_user, item)
+        await stock_service.check_hand_movement(db, current_user, item)
     for item in data:
         mv = await stock_service.record_movement(db, item, current_user.id)
         await audit_log(db, "stock", "adjustment", current_user.id, current_user.full_name, mv.id,
