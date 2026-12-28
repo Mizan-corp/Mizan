@@ -27,8 +27,10 @@ SECTION = SectionType(
     },
     variants=[
         Variant("icon-cards", name=label("كروت", "Cards"), renders=_HEAD,
-                motion=Slots(entrance=("rise", "fade", "scale"), stagger=("items",), hover=("lift",))),
-        Variant("big-word-rows", name=label("كلمة كبيرة في كل سطر", "A big word on each row"), renders=_HEAD, motion=_MOTION),
+                motion=Slots(entrance=("rise", "fade", "scale"), stagger=("items",), hover=("lift",),
+                             pointer=("spotlight", "tilt"))),
+        Variant("big-word-rows", name=label("كلمة كبيرة في كل سطر", "A big word on each row"), renders=_HEAD,
+                motion=Slots(entrance=("line-reveal", "rise", "fade"), stagger=("items",))),
         Variant("big-word-grid", name=label("كلمات كبيرة جنب بعض", "Big words side by side"), renders=_HEAD, motion=_MOTION),
         Variant("numbered-list", name=label("قائمة جنب العنوان", "List beside the title"), renders=_HEAD, motion=_MOTION),
     ],

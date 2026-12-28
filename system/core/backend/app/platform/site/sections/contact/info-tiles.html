@@ -4,6 +4,6 @@
 {% if facts or c.title is shown or c.note is shown %}
 {% set tag = "h3" if c.title is shown else "h2" %}
 <div class="mz-wrap">{{ section_heading(c, h.title, ids.title) }}
-{%- if facts %}<div class="mz-facts mz-facts--{{ s.settings.columns }}">{% for f in facts %}{{ fact_tile(f, tag=tag) }}{% endfor %}</div>{% endif %}
+{%- if facts %}<div class="mz-facts mz-facts--{{ s.settings.columns }}" data-mz-items>{% for f in facts %}{{ fact_tile(f, tag=tag) }}{% endfor %}</div>{% endif %}
 {%- if c.note is shown %}<div class="mz-facts-note mz-prose">{{ c.note | rich }}</div>{% endif %}</div>
 {% endif %}

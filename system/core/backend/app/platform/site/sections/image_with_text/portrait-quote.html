@@ -7,5 +7,5 @@
 <figure class="mz-iwt-quote"><blockquote>{{ c.quote | tx }}</blockquote>
 {%- if c.quote_name is shown or c.quote_role is shown %}<figcaption>{% if c.quote_name is shown %}<strong>{{ c.quote_name | tx }}</strong>{% endif %}{% if c.quote_role is shown %}<span>{{ c.quote_role | tx }}</span>{% endif %}</figcaption>{% endif %}</figure>
 {%- endif %}</div>
-{%- if photo %}<div class="mz-iwt-photo mz-iwt-photo--{{ s.settings.ratio }}">{{ image(c.photo, sizes="(min-width:1024px) 34vw,100vw") }}</div>{% endif %}
+{%- if photo %}<div class="mz-iwt-photo mz-iwt-photo--{{ s.settings.ratio }}" data-mz-photo>{{ image(c.photo, sizes="(min-width:1024px) 34vw,100vw") }}</div>{% endif %}
 </div>

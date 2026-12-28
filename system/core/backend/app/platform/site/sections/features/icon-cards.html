@@ -3,7 +3,7 @@
 {% from "partials/feature.html" import point with context %}
 <div class="mz-wrap">
 {{ section_heading(c, h.title, ids.title, "h2") }}
-<ul class="mz-fx-cards mz-fx-cards--{{ s.settings.columns }}">
+<ul class="mz-fx-cards mz-fx-cards--{{ s.settings.columns }}" data-mz-items>
 {%- for it in c["items"] or [] %}
 <li>{% if it.icon %}<span class="mz-icon-tile">{{ icon(it.icon) }}</span>{% endif %}{{ point(it) }}</li>
 {%- endfor %}

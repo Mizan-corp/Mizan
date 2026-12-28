@@ -484,15 +484,17 @@ reduced motion, on pages not marked as forms (checkout, booking, sign-in), never
 Programmatic scrolls (back to top 1.1 s, anchors 0.9 s, offset by the sticky header) go through it.
 
 **Rendering rules.**
-- CSS first: entrances and scroll effects compile to scroll-driven animations
-  (`animation-timeline: view()` / `scroll()`) inside `@supports` and
-  `@media (prefers-reduced-motion: no-preference)`; one shared `IntersectionObserver` in the
-  runtime covers browsers without them.
+- Scroll effects are CSS first: scroll-driven animations (`animation-timeline: view()` / `scroll()`) inside
+  `@supports` and `@media (prefers-reduced-motion: no-preference)`; the runtime gives browsers without
+  them the same numbers. Entrances are timed and play once, which a scroll-driven animation can't do (it
+  runs back when the visitor scrolls up), so an `IntersectionObserver` in the runtime starts them in every
+  browser, as on allwirya.live (M1-15).
 - **Content is never hidden unless the motion will run:** the runtime adds the armed state to
   sections below the fold on the first scroll (allwirya's rule), so screenshots, print, crawlers
   and no-JS visitors see everything.
 - Motion is applied through `data-mz-motion` attributes in a CSS cascade layer of its own, so no
-  utility style can cancel it (allwirya.live's home tiles lose their entrance that way).
+  utility style can cancel it (allwirya.live's home tiles lose their entrance that way). The server writes
+  what each slot plays there, the theme's motion already worked out, so a page without motion loads none.
 - Directions are logical (inline start / end), so Arabic mirrors.
 - Only `transform`, `opacity` and filters animate, except the header's background.
 

@@ -193,10 +193,10 @@ class StylesheetTests(unittest.TestCase):
             self.assertIn(f'<body class="mz-site mz-theme-{theme_id}">', html)
         self.assertIn(urls['classic'], page_html('no-such-theme'))
 
-    def test_a_theme_changes_nothing_in_the_page_but_its_name_its_file_and_its_fonts(self):
+    def test_a_theme_changes_nothing_in_the_page_but_its_name_its_file_its_fonts_and_what_moves(self):
         def rest(theme_id):
             html = page_html(theme_id).replace(stylesheet_url(f'theme-{theme_id}'), 'THEME').replace(f'mz-theme-{theme_id}', 'NAME')
-            return re.sub(r'<link rel="preload" as="font"[^>]*>\n|<style>@font-face.*?</style>', '', html)
+            return re.sub(r'<link rel="preload" as="font"[^>]*>\n|<style>@font-face.*?</style>| data-mz-(motion|runtime)="[^"]*"', '', html)
 
         self.assertEqual(len({rest(t) for t in SHIPPED}), 1)
 

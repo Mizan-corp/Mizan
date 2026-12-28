@@ -4,7 +4,7 @@
 .mz-iwt-words .mz-prose{font-size:1.0625rem}
 .mz-iwt-figure{margin:0}
 .mz-iwt-figure figcaption{margin-block-start:.75rem;color:var(--mz-muted);font-size:var(--mz-text-small)}
-.mz-iwt-photo{overflow:hidden;border-radius:var(--mz-radius-tile);aspect-ratio:4/3}
+.mz-iwt-photo{overflow:clip;border-radius:var(--mz-radius-tile);aspect-ratio:4/3}
 .mz-iwt-photo img{inline-size:100%;block-size:100%;object-fit:cover}
 .mz-iwt-photo--square{aspect-ratio:1}
 .mz-iwt-photo--portrait{aspect-ratio:4/5}

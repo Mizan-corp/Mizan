@@ -24,6 +24,7 @@ and forms post. A module upgrades what is already on the page and never draws wh
 | Module | Does |
 |---|---|
 | `core` | Boot (`data-mz-js` on `<html>`), the module loader, `mz:<name>` events, haptics (`[data-mz-haptic]`, 8 ms on touch screens), and the page-state attributes on `<html>`: `data-scrolled` past 8 px, `data-long` on a page taller than 2.5 screens, `data-far` past 1.5 screens on a page taller than 3, `data-down` on the way down past 64 px, `data-nav` (`forward`, `back`, `tab`) for the page transitions. `[data-mz-back]` links go back in the history when the visitor came from this site; `[data-mz-top]` scrolls to the top in 1.1 s. |
+| `motion` | What moves in a section: entrances, photos tied to the scroll, and what follows the pointer. See below. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `forms` | A visitor's form: checked field by field, sent without leaving the page. See below. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
@@ -51,6 +52,21 @@ A section draws an overlay closed, with `overlay()` from `sections/_partials/ove
   rest of it.
 - **Without the module** (no script, or an old browser) the opener's link shows the overlay as a panel
   through `:target`.
+
+## Motion
+
+The server writes what each section plays, `data-mz-motion="entrance:rise stagger:items …"`; `sections/_motion.css` holds
+how it looks. A page loads the module only if something on it moves.
+
+- **Entrances** (`src/motion/enter.ts`) follow allwirya.live's rule: nothing is hidden until the visitor first scrolls, and
+  then only what is still below the fold (`data-mz-armed`). Each part comes in once as it comes into view, a row's items
+  80 ms apart, a headline line by line; then the page is left as the server sent it. So a page nobody scrolls (a print, a
+  whole-page capture, a reader) shows everything.
+- **Photos tied to the scroll** (`src/motion/scroll.ts`) run in CSS where the browser has `animation-timeline: view()`;
+  elsewhere the module writes the same progress as `--mz-p`.
+- **The pointer** (`src/motion/pointer.ts`): a light, a tilt and a pull, only for a mouse or trackpad.
+- With reduced motion, or without the module, everything is simply there. Nothing here moves on its own; a part that does
+  for more than five seconds (a marquee, an autoplay) brings its own pause control.
 
 ## Forms
 

@@ -74,6 +74,20 @@ def faces(theme_id: str) -> str:
     return typefaces.css(kind["arabic"], kind["latin"])
 
 
+def personality(theme_id: str) -> str:
+    return themes()[theme_id]["motion"]["personality"]
+
+
+def motion_of(personality: str, slot: str, presets: tuple[str, ...]) -> str:
+    """What a theme plays in a slot of a section left on «زي الثيم» (ADR-021 D9). `lively`: the variant's first preset.
+    `calm`: a fade where the variant has one, small hovers, nothing tied to the scroll or the pointer. `none`: nothing."""
+    if personality == "none" or (personality == "calm" and slot in ("scroll", "pointer", "signature")):
+        return "none"
+    if personality == "calm" and slot == "entrance" and "fade" in presets:
+        return "fade"
+    return presets[0]
+
+
 def preloads(theme_id: str, lang: str) -> list[str]:
     """The font files the top of a page in `lang` needs."""
     kind = themes()[theme_id]["type"]

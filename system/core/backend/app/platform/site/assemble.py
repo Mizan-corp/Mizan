@@ -279,6 +279,8 @@ class PageRender:
     shell: dict = field(default_factory=lambda: shell_for("page"))
     # The menus this site has to open over the page: `full-screen-sheet`, `category-sheet` (nav-drawer).
     drawers: frozenset[str] = frozenset()
+    # The theme's motion personality (`none`, `calm`, `lively`): what a section left on «زي الثيم» plays.
+    personality: str = "calm"
     prefixed: bool = False
     # Where this page's forms post (`/forms/<site>/<page>`; None: nowhere, in a preview), the workspace's
     # country, whose phone rule they follow, and what became of a post: section id → form_posts.State.
@@ -687,9 +689,20 @@ def _draw_variant(s: _Section, v: Variant, page: PageRender, *, uid: str, has_h1
            "data": page.data.get(section["id"], {})})
 
 
-def _motion(s: _Section) -> str:
+# The slots the runtime's `motion` module plays; the others are the stylesheet's alone.
+_RUNTIME_MOTION = ("entrance", "scroll", "pointer")
+
+
+def _motion(s: _Section, page: PageRender) -> dict[str, str]:
+    """What moves in this section (D9): slot → preset, or `none`. A choice this variant doesn't allow is the theme's."""
     stored = s.section.get("motion") if isinstance(s.section.get("motion"), dict) else {}
-    return " ".join(f"{slot}:{stored.get(slot, 'theme')}" for slot in s.variant.motion.slots)
+    out = {}
+    for slot, presets in s.variant.motion.slots.items():
+        chosen = stored.get(slot)
+        if chosen not in (*presets, "off"):
+            chosen = themes.motion_of(page.personality, slot, presets)
+        out[slot] = "none" if chosen == "off" else chosen
+    return out
 
 
 def draw_section(s: _Section, page: PageRender, *, has_h1: bool = False) -> str:
@@ -716,9 +729,11 @@ def draw_section(s: _Section, page: PageRender, *, has_h1: bool = False) -> str:
              f'data-mz-type="{escape(s.type.id)}"', f'data-mz-variant="{escape(s.variant.id)}"']
     if _draws_title(s.type, s.variant, s.section, page):
         attrs.append(f'aria-labelledby="{escape(sid)}-title"')
-    motion = _motion(s)
+    motion = _motion(s, page)
     if motion:
-        attrs.append(f'data-mz-motion="{escape(motion)}"')
+        attrs.append(f'data-mz-motion="{escape(" ".join(f"{slot}:{preset}" for slot, preset in motion.items()))}"')
+        if any(motion.get(slot, "none") != "none" for slot in _RUNTIME_MOTION):
+            page.runtime.add("motion")
     return f"<section {' '.join(attrs)}>{inner}</section>"
 
 
@@ -806,6 +821,8 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     markup drawn before each section, from the stored section; no section then holds the h1."""
     site = site if isinstance(site, dict) else {}
     groups = groups or {}
+    theme = themes.known((site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None)
+    page.personality = themes.personality(theme)
     sections = [s for s in (_prepare(x, types, page) for x in doc.get("sections") or []) if s]
     owner = None
     if caption is None and doc.get("kind") == "template":
@@ -861,7 +878,6 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
         head.append(Markup('<meta property="og:description" content="{}">\n').format(description))
     if site_name:
         head.append(Markup('<meta property="og:site_name" content="{}">\n').format(site_name))
-    theme = themes.known((site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None)
     # Critical CSS stays inline: the font faces, so the fonts start loading with the page.
     fonts = "".join(f'<link rel="preload" as="font" type="font/woff2" href="{url}" crossorigin>\n'
                     for url in themes.preloads(theme, page.lang))

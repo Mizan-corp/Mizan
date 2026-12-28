@@ -6,6 +6,7 @@ from app.platform.site.sections.declare import DataSlot, SectionType, Slots, Var
 from app.platform.site.sections.kinds import Choice, Icon, Link, List, Media, RichText, Surface, Text
 
 _MOTION = Slots(entrance=("rise", "fade"), hover=("arrow-nudge",))
+_BUTTONS = Slots(entrance=("rise", "fade"), hover=("arrow-nudge",), pointer=("magnetic",))  # allwirya.live's last call on its services page
 
 SECTION = SectionType(
     id="cta-band", version=1, name=label("نداء بزراير", "Call to action"), group="content",
@@ -29,9 +30,9 @@ SECTION = SectionType(
     data={"thumbs": DataSlot(sources=("inventory.products",), modes=("query", "pick"), limit=4)},
     variants=[
         Variant("icon-text-buttons", name=label("أيقونة وكلام وزراير", "Icon, words and buttons"),
-                renders=("icon", "eyebrow", "title", "text", "actions"), motion=_MOTION),
+                renders=("icon", "eyebrow", "title", "text", "actions"), motion=_BUTTONS),
         Variant("centered-buttons", name=label("في النص", "Centred"),
-                renders=("eyebrow", "title", "text", "actions"), motion=_MOTION),
+                renders=("eyebrow", "title", "text", "actions"), motion=_BUTTONS),
         Variant("thumbs-band", name=label("كلام وصور صغيرة", "Words and small photos"),
                 renders=("icon", "eyebrow", "badge", "title", "text", "actions", "thumbs"), items_max={"actions": 1}, motion=_MOTION),
     ],
