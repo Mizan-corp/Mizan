@@ -59,6 +59,8 @@ addErpStrings({
   "في أنهي فرع": "In which branch",
   "اكتب رقم، أو سيبها فاضية.": "Write a number, or leave it empty.",
   "مش عارف العدد؟ سيبها فاضية وعدّه بعدين.": "Not sure? Leave it empty and count it later.",
+  "مش هيتباع لحد ما تكتب له سعر.": "It can't be sold until you give it a price.",
+  "هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.": "It sells wholesale only, until you write the retail price.",
   "من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.":
     "Without it, each sale counts as all profit in the reports, until you write it.",
 
