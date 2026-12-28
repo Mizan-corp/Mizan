@@ -111,3 +111,23 @@ async def test_a_posted_count_still_stops_a_stock_reset():
     async with _client() as c:
         r = await c.delete("/stock/movements", params={"warehouse_id": str(env["a"])}, headers=env["h"]["manager"])
     assert r.status_code == 409 and "مُرحّلة في الدفاتر" in r.json()["detail"], r.text
+
+
+async def test_every_counted_line_reaches_the_variants_hook_with_its_batch(monkeypatch):
+    """A pharmacy puts what is found in a batch and takes what is missing out of one."""
+    from app.framework import hooks
+
+    env, seen = await _shop(), []
+    more, less, same = await _products(env, 3)
+    await _count_all(env, {more: 5, less: 5, same: 5})
+
+    async def emit(point, db, activity_id=None, **ctx):
+        seen.append((point, ctx["movement"].product_id, ctx["movement"].qty, ctx["inbound"], ctx["lot"]))
+        return []
+
+    monkeypatch.setattr(hooks, "emit", emit)
+    async with _client() as c:
+        r = await c.post("/inventory/stock/counts", headers=env["h"]["manager"], json={"warehouse_id": str(env["a"]), "items": [
+            {"product_id": str(more), "qty": "7", "batch_number": "L-1"}, {"product_id": str(less), "qty": "4"}, {"product_id": str(same), "qty": "5"}]})
+    assert r.status_code == 200, r.text
+    assert seen == [("inventory.after_movement", more, D(2), True, {"batch_number": "L-1"}), ("inventory.after_movement", less, D(1), False, None)]
