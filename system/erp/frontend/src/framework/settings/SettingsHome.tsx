@@ -18,7 +18,7 @@ const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
 const LEAD = "text-base font-semibold";
 
 /** Words worth trying in the box, the likeliest first. Only those that find something here are offered. */
-const TRY = { ar: ["طابعة", "خصم", "توصيل", "ضريبة", "موظف"], en: ["printer", "discount", "delivery", "tax", "staff"] };
+const TRY = { ar: ["طابعة", "خصم", "توصيل"], en: ["printer", "discount", "delivery"] };
 
 /** The settings' first page: search, what the shop still has to finish, and every page with how it is set
  * now. What is typed is in the address (?q=), so Back returns to what was found. */
