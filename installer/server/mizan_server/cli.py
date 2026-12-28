@@ -349,6 +349,19 @@ def cmd_verify_licence(a) -> int:
         return 1
 
 
+def cmd_contents(a) -> int:
+    """Internal: the modules, routes, listeners and sections this build really has (contents.py)."""
+    from mizan_server.runner import app_import_path
+
+    app_import_path()
+    os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://x:x@127.0.0.1/x")
+    os.environ.setdefault("SECRET_KEY", "contents-only")
+    from mizan_server.contents import contents
+
+    print(json.dumps(contents()))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if os.name == "nt" and getattr(sys, "frozen", False):
         # Don't let programs started from here (PostgreSQL) inherit the packaged
@@ -390,6 +403,8 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("verify-licence", help=argparse.SUPPRESS)
     v.add_argument("key")
     v.set_defaults(func=cmd_verify_licence)
+
+    sub.add_parser("contents", help=argparse.SUPPRESS).set_defaults(func=cmd_contents)
 
     sub.add_parser("run", help="run Mizan in the foreground (what the service runs)").set_defaults(func=cmd_run)
     s = sub.add_parser("status", help="what's installed and running")

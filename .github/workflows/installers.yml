@@ -8,7 +8,7 @@ on:
     tags: ['v*']
     paths-ignore: ['**.md']
   pull_request:
-    paths: ['installer/**', 'system/core/backend/app/onprem/**', '.github/workflows/installers.yml']
+    paths: ['installer/**', 'system/core/backend/app/onprem/**', 'system/core/backend/app/framework/**', '.github/workflows/installers.yml']
   workflow_dispatch:
 
 concurrency:
@@ -70,7 +70,7 @@ jobs:
       - name: Build
         run: python installer/build.py
 
-      - name: Smoke test (install, run, sign in · single device and LAN · update to a newer release)
+      - name: Smoke test (everything the checkout has, install, run, sign in, products and sales · single device and LAN · update to a newer release)
         run: python installer/ci_smoke.py
 
       - uses: actions/upload-artifact@v4

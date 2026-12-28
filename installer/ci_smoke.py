@@ -5,9 +5,11 @@
 
 Uses installer/build/ output. Mints a throwaway licence signed with a key made
 for this run, then:
-1. single device: `payload/server/mizan-server install`, run, health, sign-in;
+0. the built server has everything the checkout has: module routes, event listeners,
+   hooks, site sections, print templates, jobs (`mizan-server contents`);
+1. single device: `payload/server/mizan-server install`, run, health, sign-in, products and sales;
 2. LAN: the one-file `dist/MizanSetup-*` headless install (unpacks its embedded
-   payload), run, HTTPS health, sign-in, the tills' certificate download.
+   payload), run, HTTPS health, sign-in, products and sales, the tills' certificate download.
 No background service is registered; everything lives in a temporary folder.
 """
 from __future__ import annotations
@@ -62,9 +64,11 @@ def licence(mode: str) -> str:
     return f"{body}.{b64(KEY.sign(body.encode()))}"
 
 
-def request(url: str, data: dict | None = None) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, data=json.dumps(data).encode() if data else None,
-                                 headers={"Content-Type": "application/json"} if data else {})
+def request(url: str, data: dict | None = None, token: str | None = None) -> tuple[int, bytes]:
+    headers = {"Content-Type": "application/json"} if data else {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=json.dumps(data).encode() if data else None, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=10, context=UNVERIFIED) as r:
             return r.status, r.read()
@@ -87,6 +91,36 @@ def wait_healthy(base: str, proc: subprocess.Popen, log: Path, timeout: float = 
     raise SystemExit(f"{base} didn't become healthy:\n{log.read_text(encoding="utf-8", errors='replace')[-3000:]}")
 
 
+def check_contents(server: Path) -> None:
+    """The built server against the checkout it was built from. 1.0.2 had every module's manifest and none
+    of their routes, and passed everything else here."""
+    def ask(cmd: list[str]) -> dict:
+        r = subprocess.run([*cmd, "contents"], cwd=HERE / "server", text=True, encoding="utf-8", errors="replace", capture_output=True)
+        lines = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
+        if r.returncode != 0 or not lines:
+            raise SystemExit(f"contents of {cmd[0]} failed ({r.returncode}):\n{r.stderr[-3000:]}")
+        return json.loads(lines[-1])
+
+    print("\n▸ contents: the build against the checkout", flush=True)
+    built, checkout = ask([str(server)]), ask([sys.executable, "-m", "mizan_server"])
+    for what, expected in checkout.items():
+        lost, extra = sorted(set(expected) - set(built[what])), sorted(set(built[what]) - set(expected))
+        if lost or extra:
+            raise SystemExit(f"contents: {what}: {len(built[what])} in the build, {len(expected)} in the checkout; "
+                             f"missing {lost[:5]}, unexpected {extra[:5]}")
+        if not expected and what != "errors":
+            raise SystemExit(f"contents: the checkout has no {what}: this check is looking in the wrong place")
+    print("✔ contents: " + ", ".join(f"{len(v)} {k}" for k, v in built.items()), flush=True)
+
+
+def check_modules(name: str, base: str, token: str) -> None:
+    """Signed in, the shop's own pages answer."""
+    for path in ("/api/products", "/api/sales"):
+        status, body = request(f"{base}{path}", token=token)
+        if status != 200:
+            raise SystemExit(f"{name}: {path} answered {status}: {body[:300]!r}")
+
+
 def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: Path, lan: bool) -> None:
     print(f"\n▸ {name}: install", flush=True)
     r = subprocess.run(cmd, env=env, text=True, encoding="utf-8", errors="replace", capture_output=True)
@@ -107,6 +141,7 @@ def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: P
         status, body = request(f"{base}/api/auth/login", {"username": "owner", "password": PASSWORD})
         if status != 200 or "access_token" not in json.loads(body):
             raise SystemExit(f"{name}: sign-in failed ({status}): {body[:300]!r}")
+        check_modules(name, base, json.loads(body)["access_token"])
         status, _ = request(f"{base}/")
         if status != 200:
             raise SystemExit(f"{name}: the app page returned {status}")
@@ -123,7 +158,7 @@ def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: P
         bk = subprocess.run([str(server), "backup"], env=env, text=True, encoding="utf-8", errors="replace", capture_output=True)
         if bk.returncode != 0:
             raise SystemExit(f"{name}: backup failed: {bk.stdout}{bk.stderr}")
-        print(f"✔ {name}: healthy, sign-in, licence active, backup", flush=True)
+        print(f"✔ {name}: healthy, sign-in, products and sales, licence active, backup", flush=True)
     finally:
         proc.terminate()
         try:
@@ -193,6 +228,7 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
         status, body = request(f"{base}/api/auth/login", {"username": "owner", "password": PASSWORD})
         if status != 200:
             raise SystemExit(f"update: sign-in after the update failed ({status}): {body[:300]!r}")
+        check_modules("update", base, json.loads(body)["access_token"])
         st = json.loads(subprocess.run([str(server), "status", "--json"], env=env, text=True, encoding="utf-8",
                                        errors="replace", capture_output=True).stdout)
         if st.get("version") != newer or not (st.get("last_update") or {}).get("ok"):
@@ -213,8 +249,10 @@ def main() -> int:
     common = ["--admin-username", "owner", "--no-service", "--app-env", "development",
               "--cloud-url", "http://127.0.0.1:9", "--licence-public-key", PUBLIC]
 
-    # 1. Single device, from the payload folder.
     server = BUILD / "payload" / "server" / f"mizan-server{EXE}"
+    check_contents(server)
+
+    # 1. Single device, from the payload folder.
     home = tmp / "desktop"
     env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
     check("single device", [str(server), "install", "--licence", licence("desktop"), "--port", "47900", *common],
