@@ -32,6 +32,11 @@
       "id": "inventory:approve_count",
       "name": "اعتماد جرد بيغيّر رصيد مسجل",
       "name_en": "Approve counts that change recorded stock"
+    },
+    {
+      "id": "inventory:count",
+      "name": "العد في الجرد",
+      "name_en": "Count in a stocktake"
     }
   ],
   "screens": [
@@ -58,6 +63,14 @@
       "label": "المنتجات",
       "icon": "Package",
       "permission": "inventory"
+    },
+    {
+      "id": "inventory.stocktakes",
+      "path": "/inventory/stocktakes",
+      "label_en": "Stocktake",
+      "label": "الجرد",
+      "icon": "ListChecks",
+      "permission": "inventory:count|inventory:approve_count"
     },
     {
       "id": "inventory.purchases",
