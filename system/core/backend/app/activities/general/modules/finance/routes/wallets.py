@@ -21,7 +21,7 @@ from app.platform.tenancy.context import bound_tenant_id
 router = APIRouter(prefix="/wallets", tags=["wallets"])
 
 NOT_FOUND = "المحفظة غير موجودة"
-PUBLIC_FIELDS = ("id", "name", "type", "phone", "is_active")
+PUBLIC_FIELDS = ("id", "name", "type", "phone", "is_active", "is_demo")
 
 
 @router.get("")

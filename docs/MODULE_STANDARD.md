@@ -45,6 +45,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 | `messages.py` (optional) | `MESSAGES = Messages(record=…, messages=…, ready=…)`: what the shop tells customers about this module's records, in Arabic and English (`app/framework/messages.py`). | The module calls `queue.offer(db, record, row)` after a record changes; the queue, the consent and who sends are `app/platform/messaging`'s. Offered only where the module is active. |
 | `listeners.py` (optional) | `LISTENERS = {"sale.confirmed": fn, …}`: business events from other modules this module reacts to (`app/framework/events.py`). | A module announces facts with `await notify("<event>", db, ...)` without knowing who listens; only modules active in the workspace run, in the caller's transaction (e.g. the accounting module's postings). |
 | `seed.py` | Demo data for a new workspace (`is_demo`, removable). | Called by `app/framework/demo.py` in a fixed order with one shared random generator; activities add a `CATALOG` and/or `seed(db, ctx)` in `app/activities/<id>/seed.py`. |
+| `samples.py` (optional) | `SAMPLES = Samples(tables=(Table("<table>", column="<its id in other tables>"), …))`: the tables `seed.py` writes, and what removing the sample data means for the module beyond deleting rows (`app/framework/samples.py`). | A table with no `is_demo` column is listed by the seeder with `samples.mark(...)`. `test_samples_removal.py` fails when a seeder writes a row nobody marked. |
 | `settings.json`, `settings.py` (optional) | The module's settings, and the code that keeps the ones that aren't in its own store. | See "Settings pages" below. |
 | `migrations/README.md` | The module's own migrations, in order. | Until the per-module runner exists, migrations go in `app/db/migrations.py`. |
 | `templates/README.md` | Print templates, `templates/<category>/<name>.html`. | Rendered by the print engine (`platform/printing/engine.py`); a variant can replace one. |
@@ -70,6 +71,7 @@ The general modules (the core ERP, always available) keep their historical URLs 
 | File | What goes in it |
 |---|---|
 | `index.ts` | The module's `ModuleDefinition` (`src/framework/types.ts`): id, activity, kind, status, screens, and `widgets` (widget id → lazy component, for every widget the manifest declares). Collected by `src/framework/registry.ts` (active modules only). Menus are not here: they come from the manifest's `screens` through `/settings/screens`. |
+| `samples.ts` (optional) | What the module's samples are called when they are counted, and its line in the removal dialog (`ModuleSamples` in `src/framework/types.ts`), given to `index.ts` as `samples`. |
 | `api.ts` | The module's API calls (paths under `/<module_id>`). |
 | `screens/README.md` | Full pages, one file each, `<Name>Page.tsx`. |
 | `components/README.md` | Parts used only by this module's screens; shared parts go in `@/components`. |

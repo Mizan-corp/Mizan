@@ -59,6 +59,7 @@ class CategoryCreate(BaseModel):
 
 class CategoryOut(BaseModel):
     id: uuid.UUID
+    is_demo: bool = False  # sample data (framework/samples.py)
     name: str
     name_en: str | None = None
     code: str | None = None
@@ -76,6 +77,7 @@ class SubcategoryCreate(BaseModel):
 
 class SubcategoryOut(BaseModel):
     id: uuid.UUID
+    is_demo: bool = False  # sample data (framework/samples.py)
     category_id: uuid.UUID
     name: str
     name_en: str | None = None
@@ -189,6 +191,7 @@ class ProductUpdate(_LeadDays):
 
 class ProductOut(BaseModel):
     id: uuid.UUID
+    is_demo: bool = False  # sample data (framework/samples.py)
     category_id: uuid.UUID | None = None
     subcategory_id: uuid.UUID | None = None
     name: str

@@ -445,7 +445,6 @@
   "POST /pharmacy/drugs",
   "POST /pharmacy/prescriptions",
   "POST /pharmacy/prescriptions/dispense",
-  "POST /platform/wipe-demo",
   "POST /products/bulk-reorder-level",
   "POST /products/import/history/{}/undo",
   "POST /products/import/preview",

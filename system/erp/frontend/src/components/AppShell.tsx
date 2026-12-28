@@ -55,6 +55,7 @@ import { CommandPalette, useHotkeySearch } from "@app/components/shell-parts";
 import { PlanEndBanner } from "@app/components/PlanEndBanner";
 import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
 import { PageSpinner } from "@app/components/PageSpinner";
+import { SampleDataBar } from "@app/components/SampleData";
 import { useUiStore } from "@/stores/ui";
 import { CLASSIC_SHELL, SHELL_VARIANTS } from "@app/framework/shellVariants";
 import { SettingsBar, SettingsNav } from "@app/framework/settings/SettingsNav";
@@ -515,7 +516,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
             <Avatar className="size-7 ring-1 ring-border">
               <AvatarFallback className="text-xs font-semibold bg-primary/10 text-primary">{(user?.full_name ?? (locale === "en" ? "?" : "؟")).split(" ")[0].slice(0, 2)}</AvatarFallback>
             </Avatar>
-            <span className="hidden flex-col items-start leading-tight md:flex">
+            <span className="hidden max-w-44 flex-col items-start leading-tight *:max-w-full *:truncate md:flex">
               <span className="text-xs font-semibold text-foreground">{user?.full_name}</span>
               <span className="text-[10px] text-muted-foreground">
                 {actingRole ? <><span lang={lang(actingRole)}>{actingRole}</span>{tenant?.name ? ` · ${tenant.name}` : ""}</> : (tenant?.name ?? user?.role)}
@@ -661,8 +662,13 @@ export default function Shell() {
           <AppTopbar onOpenMenu={() => setMenuOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
         </div>
         {variant.nav.kind === "topbar" && !inSettings && <AppTopNav />}
-        <PlanEndBanner />
-        <OnPremLicenceBanner />
+        {/* The workspace's notices share a line when they all fit, else each has its own; beside the sample
+            data's, the others are laid out like it */}
+        <div className="no-print flex flex-wrap *:grow [&:has(>section)>div]:justify-between md:[&:has(>section)>div]:px-6 md:[&:has(>section)>div>strong+span]:grow [&:has(>section)>div>strong+span]:text-start">
+          <PlanEndBanner />
+          <OnPremLicenceBanner />
+          <SampleDataBar />
+        </div>
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
         <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">

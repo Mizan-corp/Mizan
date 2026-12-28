@@ -32,11 +32,14 @@ import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { newClientId } from "@activities/general/modules/finance/api";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
+import { SampleTag } from "@app/components/SampleTag";
 import { useErpText } from "@app/lib/erpStrings";
 import "../contactsStrings";
 
 interface Customer {
   id: string;
+  /** Sample data (backend framework/samples.py). */
+  is_demo?: boolean;
   name: string;
   phone: string | null;
   email?: string | null;
@@ -423,7 +426,7 @@ export default function CustomersPage() {
                 {customers.map((c) => (
                   <TableRow key={c.id} className="border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0">
                     <TableCell className="p-3 font-semibold text-foreground">
-                      <span className="flex items-center gap-2"><bdi lang={lang(c.name)}>{c.name}</bdi>{stopped(c)}</span>
+                      <span className="flex items-center gap-2"><bdi lang={lang(c.name)}>{c.name}</bdi><SampleTag show={c.is_demo} />{stopped(c)}</span>
                     </TableCell>
                     <TableCell className="p-3 text-muted-foreground"><Num value={c.phone ?? "—"} /></TableCell>
                     <TableCell className="p-3 font-bold">{balance(c)}</TableCell>
@@ -455,7 +458,7 @@ export default function CustomersPage() {
               return (
                 <ListRow key={c.id} title={<span lang={lang(c.name)}>{c.name}</span>} openLabel={`${c.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(c)}
                          amount={settled ? <span className="text-[13px] font-normal text-muted-foreground">{t(word)}</span> : balance(c)}
-                         details={[c.phone && <Num value={c.phone} />, !c.is_active && t("موقوف"), tone === "destructive" && <span className="text-destructive-ink">{t(word)}</span>]}
+                         details={[c.is_demo && <SampleTag show />, c.phone && <Num value={c.phone} />, !c.is_active && t("موقوف"), tone === "destructive" && <span className="text-destructive-ink">{t(word)}</span>]}
                          aside={owes(c) && canPay(c) ? (
                            <RowAction aria-label={tf("تحصيل دفعة من {name}", { name: c.name })} onClick={() => openPay(c)}>{t("تحصيل")}</RowAction>
                          ) : tone === "info" && t(word)} />

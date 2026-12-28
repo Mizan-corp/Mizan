@@ -25,6 +25,18 @@ export interface ModuleRoute {
   off?: ComponentType;
 }
 
+/** What a module says about its samples: the other half of its backend's `samples.py` (framework/samples.py). */
+export interface ModuleSamples {
+  /** By table: so many of them, in words. Arabic: one, two, three to ten, more; English: one, more.
+   * `rank`: its place when several are read out, the smallest first. */
+  counts: Record<string, { rank: number; ar: [string, string, string, string]; en: [string, string] }>;
+  /** A line of the removal dialog, from what its backend noted (`Plan.notes`). */
+  note?: (note: Record<string, string | number>, say: {
+    tf: (ar: string, vars: Record<string, string | number>) => string;
+    count: (table: string, n: number) => string;
+  }) => string;
+}
+
 export interface ModuleDefinition {
   id: string;
   activity: string;
@@ -37,4 +49,6 @@ export interface ModuleDefinition {
   /** What it draws itself on the settings pages, by the name its settings.json gives the page's or the
    * section's `view` ("<owner>.<name>"). Settings of the usual types need nothing here. */
   settings?: Record<string, ComponentType<SettingsViewProps>>;
+  /** The samples its seeder writes, for the sample-data bar and its dialog. */
+  samples?: ModuleSamples;
 }

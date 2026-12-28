@@ -1,5 +1,6 @@
 import { lazy } from "react";
 import type { ModuleDefinition } from "@app/framework/types";
+import { samples } from "./samples";
 
 // Inventory & Supply: what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
 // registered in App.tsx; menus come from the manifest's "screens" and widgets render by id
@@ -21,6 +22,7 @@ const definition: ModuleDefinition = {
     { path: "inventory/collections", perm: "inventory", component: lazy(() => import("./screens/CollectionsPage")) },
     { path: "inventory/warehouses", perm: "settings", component: lazy(() => import("./screens/WarehousesPage")) },
   ],
+  samples,
 };
 
 export default definition;

@@ -43,6 +43,7 @@ import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/mod
 import {
   ProductSiteSwitch, RowSiteSwitch, SITE_SWITCHES_KEY, SiteDisplayPanel, SiteSummary, putSiteDisplay, putSiteProducts, useSiteSwitches, useSiteText,
 } from "@activities/general/modules/inventory/components/ProductSite";
+import { SampleTag } from "@app/components/SampleTag";
 
 interface Product extends ProductRow {
   size?: string | null; name_en?: string | null; description?: string | null; description_en?: string | null; extra?: ExtraValues; tax_code?: TaxCode;
@@ -390,6 +391,7 @@ export default function ProductsPage() {
                       <ProductThumb src={imageSrc(p.image_url, apiUrl)} />
                       <div className="min-w-0 flex-1">
                         <span className="line-clamp-2 break-words leading-snug" title={name} lang={lang(name)}>{name}</span>
+                        <SampleTag show={p.is_demo} className="mt-0.5" />
                         <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground lg:hidden">
                           <span className="num sm:hidden">{money(p.retail_price)}</span>
                           {p.current_qty == null && <span>{noQuantity(p)}</span>}

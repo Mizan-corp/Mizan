@@ -17,7 +17,7 @@ import { UncountedList } from "../components/UncountedList";
 import type { CountedLine } from "../api";
 
 const item = (id: string, name: string, name_en: string | null, sold = "0") =>
-  ({ product_id: id, name, name_en, code: id, barcode: null, unit: "عدد", sold });
+  ({ product_id: id, name, name_en, is_demo: false, code: id, barcode: null, unit: "عدد", sold });
 const ITEMS = [item("p1", "كابل", "Cable", "9"), item("p2", "سماعة", null), item("p3", "شنطة", null)];
 const line = (id: string, status: CountedLine["status"], more = {}): CountedLine =>
   ({ product_id: id, status, first: true, counted: "0", before: null, difference: null, ...more });

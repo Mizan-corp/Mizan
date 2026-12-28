@@ -2102,6 +2102,7 @@ async def seed_clinic_data(
     from app.activities.healthcare.modules.healthcare_clinic.seed import seed_clinic_records
 
     seeded = await seed_clinic_records(db, tenant_id)
+    await db.commit()
     if not seeded:
         return {"message": "بيانات المركز الطبي والعناية السريرية مسجلة مسبقاً"}
     return {"message": "تم تهيئة وتوليد بيانات العيادات والملفات الطبية والأسرة بنجاح"}

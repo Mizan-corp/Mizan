@@ -15,9 +15,12 @@ import { useClinic } from "../ClinicContext";
 import QueryState from "../components/QueryState";
 import ListPager from "../components/ListPager";
 import { moneyEGP } from "../format";
+import { SampleTag } from "@app/components/SampleTag";
+import { useIsSample } from "@app/lib/samples";
 
 
 export default function AppointmentsTab() {
+  const isSample = useIsSample("clinic_appointments");
   const c = useClinic();
   const { data, paging, search, actions, openDialog, perms } = c;
   return (
@@ -70,7 +73,7 @@ export default function AppointmentsTab() {
                 </Badge>
               </TableCell>
               <TableCell>
-                <div className="font-bold text-foreground text-xs">{a.patient_name}</div>
+                <div className="flex items-center gap-1.5 font-bold text-foreground text-xs">{a.patient_name}<SampleTag show={isSample(a.id)} /></div>
                 <div className="text-[11px] text-muted-foreground line-clamp-1">{a.chief_complaint}</div>
               </TableCell>
               <TableCell>

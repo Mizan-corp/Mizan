@@ -103,7 +103,7 @@ async def list_workspaces(db: AsyncSession = Depends(get_db), owner: OwnerAccoun
         select(User.tenant_id, func.count(User.id)).where(User.tenant_id.in_(ids), User.is_active.is_(True)).group_by(User.tenant_id)
     )).all())
     last_sale = dict((await db.execute(
-        select(Sale.tenant_id, func.max(Sale.created_at)).where(Sale.tenant_id.in_(ids)).group_by(Sale.tenant_id)
+        select(Sale.tenant_id, func.max(Sale.created_at)).where(Sale.tenant_id.in_(ids), Sale.is_demo.is_(False)).group_by(Sale.tenant_id)
     )).all())
     until = dict((await db.execute(
         select(BillingInvoice.tenant_id, func.max(BillingInvoice.period_end))
@@ -164,7 +164,7 @@ async def workspace_detail(tenant_id: uuid.UUID, db: AsyncSession = Depends(get_
     invoices = (await db.execute(
         select(BillingInvoice).where(BillingInvoice.tenant_id == t.id).order_by(BillingInvoice.created_at.desc()).limit(50)
     )).scalars().all()
-    last_sale = await db.scalar(select(func.max(Sale.created_at)).where(Sale.tenant_id == t.id))
+    last_sale = await db.scalar(select(func.max(Sale.created_at)).where(Sale.tenant_id == t.id, Sale.is_demo.is_(False)))
     lic = await get_licence(db, t.id)
     installs = (await db.execute(
         select(Installation).where(Installation.tenant_id == t.id).order_by(Installation.last_seen_at.desc())

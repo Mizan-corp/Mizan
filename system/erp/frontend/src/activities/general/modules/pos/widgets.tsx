@@ -14,6 +14,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { statusLabel } from "../sales/lib";
 import "../sales/salesStrings";
 import { useCurrentShift, useRecentSales } from "./api";
+import { SampleTag } from "@app/components/SampleTag";
 import "./widgetStrings";
 
 export function ShiftStatus() {
@@ -94,7 +95,11 @@ export function RecentSales() {
               {rows.map((inv) => (
                 <TableRow key={inv.id} className="text-xs transition-colors hover:bg-secondary/30">
                   <TableCell className="num font-mono font-bold text-foreground">{inv.invoice_number}</TableCell>
-                  <TableCell className="text-muted-foreground">{inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    <span className="flex flex-col items-start gap-0.5">
+                      {inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}<SampleTag show={inv.is_demo} />
+                    </span>
+                  </TableCell>
                   <TableCell className="text-end font-mono font-black text-foreground"><Money value={Number(inv.total)} /></TableCell>
                   <TableCell><StatusBadge status={statusLabel(inv)} label={t(statusLabel(inv))} /></TableCell>
                   <TableCell className="num hidden w-[170px] whitespace-nowrap font-mono text-[11px] text-muted-foreground sm:table-cell">{formatDateTime(inv.created_at)}</TableCell>

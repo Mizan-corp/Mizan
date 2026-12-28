@@ -64,6 +64,7 @@ class UncountedProduct(BaseModel):
     product_id: uuid.UUID
     name: str
     name_en: str | None
+    is_demo: bool
     code: str | None
     barcode: str | None
     unit: str
