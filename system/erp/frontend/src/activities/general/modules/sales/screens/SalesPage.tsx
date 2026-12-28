@@ -401,7 +401,7 @@ export default function SalesPage() {
                 <div className="rounded-lg border p-3">
                   <p className="text-xs text-muted-foreground">الإجمالي</p>
                   <p className="num text-sm font-semibold">{moneyEGP(d.net_total ?? d.total)}</p>
-                  {discountTotal(d).gt(0) && <p className="num text-[11px] text-muted-foreground">بعد خصم {moneyEGP(discountTotal(d))}</p>}
+                  {discountTotal(d).gt(0) && <p className="num text-[11px] text-muted-foreground">بعد خصم {moneyEGP(discountTotal(d))}{D(d.rounding_amount).gt(0) && ` (منها تقريب ${moneyEGP(d.rounding_amount ?? 0)})`}</p>}
                   {Number(d.tax_amount ?? 0) > 0 && (
                     <p className="num text-[11px] text-muted-foreground">منها ضريبة {moneyEGP(d.tax_amount ?? 0)}</p>
                   )}

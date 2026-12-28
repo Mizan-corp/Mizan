@@ -186,10 +186,10 @@ async def _customer_owes(env) -> Decimal:
         return (await s.execute(text("SELECT balance FROM customers WHERE id = :id"), {"id": env["customer_id"]})).scalar_one()
 
 
-async def _drawer(env) -> Decimal:
+async def _drawer(env, kind="sale") -> Decimal:
     async with AsyncSessionLocal() as s:
-        return (await s.execute(text("SELECT COALESCE(SUM(amount), 0) FROM drawer_transactions WHERE shift_id = :id"),
-                                {"id": env["shift_id"]})).scalar_one()
+        return (await s.execute(text("SELECT COALESCE(SUM(amount), 0) FROM drawer_transactions WHERE shift_id = :id AND type = :k"),
+                                {"id": env["shift_id"], "k": kind})).scalar_one()
 
 
 async def test_a_down_payment_goes_in_the_drawer_and_the_rest_on_the_customer():
@@ -218,6 +218,51 @@ async def test_a_credit_sale_paid_in_full_is_refused_and_leaves_nothing():
     assert await _drawer(env) == 0 and await _customer_owes(env) == 0
     assert await _count("SELECT count(*) FROM sales") == 0 and await _count("SELECT count(*) FROM acc_entries") == 0
     assert await _count("SELECT count(*) FROM stock_movements WHERE movement_type = 'sale'") == 0
+
+
+async def test_less_than_the_total_is_refused_and_leaves_nothing():
+    """50 typed for a sale of 200 was recorded as 200 in the drawer (28 Dec 2026)."""
+    env = await _env()
+    short = [{"paid_amount": D("50")}, {"paid_amount": D("199")},  # 1 EGP isn't rounding any more
+             {"paid_amount": D("50"), "wallet_id": env["wallet_id"], "payment_method": "wallet"},
+             {"payments": [SplitPaymentItem(method="cash", amount=D("50")),
+                           SplitPaymentItem(method="wallet", amount=D("100"), wallet_id=env["wallet_id"])]}]
+    for how in short:
+        async with AsyncSessionLocal() as s:
+            with pytest.raises(BusinessError, match="أقل من إجمالي الفاتورة"):
+                await sales_service.create_sale(s, _sale(env, **how), env["cashier_id"])
+    assert await _drawer(env) == 0 and await _count("SELECT count(*) FROM sales") == 0
+
+
+async def test_a_gap_under_a_pound_is_a_rounding_discount():
+    """What was received is what is recorded, everywhere; the cashier's own limit doesn't count it."""
+    from app.activities.general.modules.pos.service import compute_summary
+
+    env = await _env()
+    async with AsyncSessionLocal() as s:
+        sale = await sales_service.create_sale(s, _sale(env, paid_amount=D("199.25")), env["cashier_id"])
+        split = await sales_service.create_sale(s, _sale(env, payments=[
+            SplitPaymentItem(method="cash", amount=D("100")),
+            SplitPaymentItem(method="wallet", amount=D("99.50"), wallet_id=env["wallet_id"])]), env["cashier_id"])
+    assert (sale.net_total, sale.paid_amount, sale.discount_amount, sale.rounding_amount) == (
+        D("199.25"), D("199.25"), D("0.75"), D("0.75"))
+    assert (split.net_total, split.paid_amount, split.rounding_amount) == (D("199.50"), D("199.50"), D("0.50"))
+    assert await _drawer(env) == D("299.25")
+    debits = {acc: d for acc, d, c, _ in await _lines("sale", sale.id) if d}
+    assert debits == {"درج كاشير — فرع وسط البلد": D("199.25"), "cogs": D("120.00")}
+    async with AsyncSessionLocal() as s:
+        report = await compute_summary(s, env["shift_id"])
+        assert report["discounts_total"] == report["rounding_total"] == D("1.25")
+        await sales_service.return_sale(s, sale.id, env["cashier_id"])  # gives back what was received
+    assert await _drawer(env, "return_") == D("199.25")
+
+
+async def test_nothing_typed_is_the_exact_total():
+    env = await _env()
+    async with AsyncSessionLocal() as s:
+        for how in ({}, {"paid_amount": D("0")}, {"paid_amount": D("200")}, {"paid_amount": D("500")}):
+            sale = await sales_service.create_sale(s, _sale(env, qty="2", **how), env["cashier_id"])
+            assert (sale.net_total, sale.paid_amount, sale.rounding_amount) == (D("200"), D("200"), D("0"))
 
 
 async def test_split_payment_posts_one_debit_per_way_paid():

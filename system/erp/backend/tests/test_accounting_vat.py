@@ -423,3 +423,26 @@ async def test_vat_settings_are_checked():
         out = await _check_vat_settings(s, {"vat_registered": True, "tax_number": "100-200-300", "prices_include_vat": False})
         assert out == {"vat_registered": "true", "tax_number": "100200300", "prices_include_vat": "false"}
         assert await _check_vat_settings(s, {"store_name": "x"}) == {"store_name": "x"}
+
+
+@pytest.mark.parametrize("inclusive", [True, False])
+@pytest.mark.parametrize("gap", ["0.01", "0.37", "0.99"])
+async def test_a_sale_rounded_down_costs_what_was_received_with_its_vat(inclusive, gap):
+    """The piastres a cashier lets go come off before the VAT, whether prices hold it or not: the lines,
+    the sale, its payment and the ledger all say what was received, and a full return gives that back."""
+    env = await _env(inclusive=inclusive)
+    items = [(env["product_id"], "1.337", "114", "0.65"), (env["exempt_id"], "1", "50", "0")]
+    async with AsyncSessionLocal() as s:
+        full = await sales_service.create_sale(s, _sale(env, items), env["cashier_id"])
+        received = full.net_total - D(gap)
+        sale = await sales_service.create_sale(s, _sale(env, items, paid_amount=received), env["cashier_id"])
+    assert sale.net_total == sale.paid_amount == received
+    assert sum(i.net_amount + i.tax_amount for i in sale.items) == received
+    assert sum(i.tax_amount for i in sale.items) == sale.tax_amount <= full.tax_amount
+    assert D("0") <= sale.rounding_amount == sale.discount_amount <= D(gap)
+    entry = await _set("sale", sale.id)
+    assert sum(d for _, d, _ in entry) == sum(c for _, _, c in entry)
+    async with AsyncSessionLocal() as s:
+        await sales_service.return_sale(s, sale.id, env["cashier_id"])
+        back = (await s.execute(text("SELECT net_total, tax_amount FROM sales WHERE return_of = :id"), {"id": sale.id})).one()
+    assert (back.net_total, back.tax_amount) == (received, sale.tax_amount)

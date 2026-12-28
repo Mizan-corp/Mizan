@@ -26,6 +26,15 @@ addErpStrings({
   // Paying
   "المقدّم (نقدًا، إن وُجد)": "Paid now in cash (if any)",
   "المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة».": "That pays the whole invoice: choose cash or wallet.",
+  "المدفوع أقل من المطلوب بـ {gap} ج.م": "{gap} EGP less than what is due",
+  "المدفوع بغير النقد أكبر من المطلوب بـ {gap} ج.م": "{gap} EGP more than what is due, and none of it in cash",
+  "سجّل الباقي آجل": "Put the rest on credit",
+  "اعمل الفرق خصم": "Make the rest a discount",
+  "الفرق {gap} ج.م خصم تقريب": "{gap} EGP rounded off",
+  "يُسجَّل كله على {wallet}": "All of it goes to {wallet}",
+  "يُسجَّل المطلوب كله نقدًا": "Recorded as paid in full, in cash",
+  "بعد خصم {off} ج.م": "After {off} EGP off",
+  "إلغاء الخصم": "Remove the discount",
   // No connection
   "، ": ", ",
   "لا يوجد اتصال، والبيع مستمر.": "No connection, and you can go on selling.",

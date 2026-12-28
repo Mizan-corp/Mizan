@@ -41,7 +41,7 @@ WORDS = {
         "phone": "هاتف", "tax_number": "رقم التسجيل الضريبي",
         "number": "الرقم", "original": "الفاتورة الأصلية", "date": "التاريخ", "branch": "الفرع", "cashier": "الكاشير",
         "customer": "العميل", "item": "الصنف", "qty": "الكمية", "price": "السعر", "line": "الإجمالي", "less": "خصم",
-        "subtotal": "المجموع", "discount": "خصم الفاتورة", "delivery": "التوصيل", "net": "قبل الضريبة", "vat": "ضريبة القيمة المضافة",
+        "subtotal": "المجموع", "discount": "خصم الفاتورة", "rounding": "خصم تقريب", "delivery": "التوصيل", "net": "قبل الضريبة", "vat": "ضريبة القيمة المضافة",
         "total": "الإجمالي", "refund": "إجمالي المرتجع", "yes": "نعم",
         "paid": {"cash": "نقدي", "wallet": "محفظة", "credit": "آجل", "bank": "تحويل بنكي", "cheque": "شيك",
                  "cod": "عند الاستلام"},
@@ -55,7 +55,7 @@ WORDS = {
         "phone": "Phone", "tax_number": "Tax registration no.",
         "number": "No.", "original": "Original invoice", "date": "Date", "branch": "Branch", "cashier": "Cashier",
         "customer": "Customer", "item": "Item", "qty": "Qty", "price": "Price", "line": "Total", "less": "Discount",
-        "subtotal": "Subtotal", "discount": "Invoice discount", "delivery": "Delivery", "net": "Before VAT", "vat": "VAT",
+        "subtotal": "Subtotal", "discount": "Invoice discount", "rounding": "Rounded off", "delivery": "Delivery", "net": "Before VAT", "vat": "VAT",
         "total": "Total", "refund": "Refund total", "yes": "Yes",
         "paid": {"cash": "Cash", "wallet": "Wallet", "credit": "On account", "bank": "Bank transfer", "cheque": "Cheque",
                  "cod": "On delivery"},
@@ -117,8 +117,11 @@ def receipt_page(doc: dict, *, width: str, lang: str, settings: dict, notes: tup
     delivery = Decimal(str(doc.get("delivery") or 0))
     if discount or delivery or doc["tax"] is not None:
         totals.append(_row(words["subtotal"], _amount(subtotal)))
-    if discount:
-        totals.append(_row(words["discount"], f"-{_amount(discount)}"))
+    rounding = Decimal(str(doc.get("rounding") or 0))  # part of the discount
+    if discount > rounding:
+        totals.append(_row(words["discount"], f"-{_amount(discount - rounding)}"))
+    if rounding:
+        totals.append(_row(words["rounding"], f"-{_amount(rounding)}"))
     if delivery:
         totals.append(_row(words["delivery"], _amount(delivery)))
     if doc["tax"] is not None:
@@ -212,7 +215,7 @@ async def print_receipt(sale_id: uuid.UUID, lang: Lang = "ar",
         "branch": sale["branch"], "cashier": sale["cashier"], "customer": sale["customer"],
         "items": [{**r, "name": (r["name_en"] if lang == "en" else None) or r["name_ar"],
                    "extra_html": _extra_text(r["extra"], fields, yes=WORDS[lang]["yes"])} for r in rows],
-        "discount": sale["discount_amount"], "delivery": sale["delivery_fee"], "net_total": sale["net_total"],
+        "discount": sale["discount_amount"], "rounding": sale["rounding_amount"], "delivery": sale["delivery_fee"], "net_total": sale["net_total"],
         "tax": sale["tax_amount"] if any(r["tax_code"] for r in rows) else None,
         # Sales from before the payment lines were kept say it on the sale itself.
         "payments": [(p.method, p.amount, p.wallet) for p in paid] or (

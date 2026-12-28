@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { D } from "@/lib/format";
 import {
-  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, linePrice, lineTotal,
-  nextDayIssue, openingAmount, overLimit, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, splitScan, stepQty,
+  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
+  nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty,
   typedAmount,
 } from "../lib";
 
@@ -159,5 +159,47 @@ describe("an amount being typed", () => {
       expect(typedAmount(typed)).toBe(read);
       expect(D(typedAmount(typed) || "0").isFinite()).toBe(true);
     }
+  });
+});
+
+describe("what was received", () => {
+  const total = D("200");
+  const wallet = (amount: string) => ({ method: "wallet", amount, wallet_id: "w" });
+  const says = (typed: string, split: { method: string; amount: string }[] = []) =>
+    Object.fromEntries(Object.entries(settle(typed, split, total)).filter(([k, v]) => k === "due" || !v.isZero()).map(([k, v]) => [k, v.toString()]));
+
+  it("nothing typed is the exact total, and more than it is change", () => {
+    expect(says("")).toEqual({ due: "200" });
+    expect(says("200.00")).toEqual({ due: "200" });
+    expect(says("500")).toEqual({ due: "200", change: "300" });
+  });
+
+  it("less than the total can't be confirmed, except piastres", () => {
+    expect(says("50")).toEqual({ due: "200", short: "150" }); // the bug: recorded as 200
+    expect(says("0")).toEqual({ due: "200", short: "200" });
+    expect(says("199")).toEqual({ due: "200", short: "1" });
+    expect(says("199.01")).toEqual({ due: "199.01", rounding: "0.99" });
+    expect(Object.fromEntries(Object.entries(settle("0", [], D("0.5"))).map(([k, v]) => [k, v.toString()]))).toMatchObject({ short: "0.5", rounding: "0" });
+  });
+
+  it("a split payment follows the same rule", () => {
+    expect(says("50", [wallet("100")])).toEqual({ due: "200", short: "50" });
+    expect(says("", [wallet("199.5")])).toEqual({ due: "199.5", rounding: "0.5" });
+    expect(says("150", [wallet("100")])).toEqual({ due: "200", change: "50" });
+    expect(says("50", [wallet("250")])).toEqual({ due: "200", change: "100", extra: "50" });
+  });
+
+  it("the change comes out of the cash, not the wallet", () => {
+    expect(paidParts("150", [wallet("100")], D("50"))).toEqual([{ method: "cash", amount: "100.00" }, { ...wallet("100"), amount: "100.00" }]);
+    expect(paidParts("50", [wallet("200")], D("50"))).toEqual([{ ...wallet("200"), amount: "200.00" }]);
+    expect(paidParts("", [wallet("")], D("0"))).toEqual([]);
+    // Cash in the box and again under it is one line.
+    expect(paidParts("50", [{ method: "cash", amount: "30" }, wallet("120")], D("0"))).toEqual([{ method: "cash", amount: "80.00" }, { ...wallet("120"), amount: "120.00" }]);
+  });
+
+  it("the gap as a discount brings the total to what was received, or a piastre over it", () => {
+    expect(gapDiscount(D("150"), D("10"), D("200"), total)).toEqual({ kind: "amount", value: "160.00" });
+    // 100 before a VAT of 14%: 50 of the 114 are 43.859… before it.
+    expect(gapDiscount(D("50"), D("0"), D("100"), D("114"))).toEqual({ kind: "amount", value: "43.85" });
   });
 });

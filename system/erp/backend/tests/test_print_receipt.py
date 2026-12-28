@@ -114,6 +114,26 @@ async def test_a_sale_and_its_return_in_arabic_and_english():
     assert "QR" not in ar + en and "ضريب" not in ar and "VAT" not in en
 
 
+async def test_piastres_let_go_have_a_line_of_their_own():
+    env = await _till()
+    wh, manager = env["warehouse2_id"], env["users"]["manager"]
+    async with AsyncSessionLocal() as s:
+        sale = await sales_service.create_sale(s, SaleCreate(
+            warehouse_id=wh, discount_amount=D("5"), paid_amount=D("44.25"),
+            items=[SaleItemCreate(product_id=env["product_id"], qty=D("1.25"), unit_price=D("40"))]), manager)
+    async with _client() as c:
+        async def read(path: str, **params) -> str:
+            r = await c.get(f"/print/{path}/{sale.id}", params={"token": env["print"], **params})
+            assert r.status_code == 200, r.text
+            return words(r.text)
+
+        ar, en, page = await read("receipt", lang="ar"), await read("receipt", lang="en"), await read("sale")
+    for said in ("المجموع 50.00", "خصم الفاتورة -5.00", "خصم تقريب -0.75", "الإجمالي 44.25 ج.م", "نقدي 44.25"):
+        assert said in ar, said
+    assert "Invoice discount -5.00 Rounded off -0.75" in en
+    assert "الخصم (10.0%)" in page and "خصم تقريب" in page and "44.25" in page
+
+
 async def test_vat_credit_and_a_cancelled_sale_say_so():
     env = await _till()
     await _sql(env, "UPDATE sale_items SET tax_code = 'standard', tax_rate = 14, tax_amount = 7 WHERE tenant_id = :t AND sale_id = :id",

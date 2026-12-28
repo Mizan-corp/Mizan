@@ -77,6 +77,7 @@ addErpStrings({
   "النقدية المتوقعة في الدرج": "Cash expected in the drawer",
   "خصومات الوردية: {amount}، مخصومة بالفعل من المبيعات ومن المتوقع في الدرج.":
     "Discounts this shift: {amount}, already taken off sales and the expected cash.",
+  "منها خصم تقريب {amount}.": "Of that, {amount} rounded off.",
   "المبيعات حسب طريقة الدفع": "Sales by payment method",
   "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.":
     "Only cash is in the drawer; wallets, bank and credit are not.",

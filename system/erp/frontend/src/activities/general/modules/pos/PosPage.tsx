@@ -49,6 +49,7 @@ import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
+import { usePayment } from "./hooks/usePayment";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
 import { NoBranch } from "./components/NoBranch";
@@ -64,7 +65,7 @@ import { useDiscountLimit, usePosSettings } from "./api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
 import "./posStrings";
 import {
-  canOverridePrice, creditParts, type Discount, discountOf, lineAmount, linePrice, listedPrice, openingAmount, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
+  canOverridePrice, type Discount, discountOf, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
   typedAmount,
 } from "./lib";
 
@@ -85,7 +86,6 @@ interface Wallet { id: string; name: string; type: string }
  * allow_price_override and sales:override_price); the server checks the same. */
 /** `qty`: exact, as text (up to three decimals). */
 interface CartItem { product: Product; qty: string; discount?: Discount | null; price?: string }
-interface SplitPart { method: string; amount: string; wallet_id: string }
 interface SaleResult { id: string; invoice_number: string; status?: string; extra?: Record<string, unknown> }
 /** The cart as it was paid: kept with the sale, to come back if the server refuses it after a reload. */
 interface Bill {
@@ -101,22 +101,9 @@ const LEGACY_HELD_KEY = "vendora.held_bills";
 
 function buildSaleBody(args: {
   warehouseId: string; shiftId: string | null; mode: "retail" | "wholesale";
-  customerId: string; cart: CartItem[]; isCredit: boolean; cashInput: string;
-  split: SplitPart[]; walletId: string; paidSoFar: { toString: () => string }; total: { toString: () => string };
+  customerId: string; cart: CartItem[]; payment: ReturnType<typeof usePayment>["request"];
   extra?: Record<string, string>; localId: string; overridePrice: boolean; wholeDiscount: Decimal;
 }) {
-  const payments = args.split.length
-    ? [
-        ...(D(args.cashInput || "0").gt(0) ? [{ method: "cash", amount: D(args.cashInput).toString() }] : []),
-        ...args.split
-            .filter((p) => D(p.amount || "0").gt(0))
-            .map((p) => ({
-              method: p.method,
-              amount: D(p.amount).toString(),
-              wallet_id: p.method === "wallet" && p.wallet_id ? p.wallet_id : undefined,
-            })),
-      ]
-    : undefined;
   return {
     warehouse_id: args.warehouseId,
     shift_id: args.shiftId,
@@ -129,11 +116,7 @@ function buildSaleBody(args: {
       discount: discountOf(i.discount, lineAmount(i, args.mode, args.overridePrice)).toFixed(2),
     })),
     discount_amount: args.wholeDiscount.toFixed(2),
-    is_credit: args.isCredit,
-    payment_method: args.isCredit ? "credit" : payments ? "cash" : args.walletId ? "wallet" : "cash",
-    wallet_id: !args.isCredit && !payments && args.walletId ? args.walletId : null,
-    paid_amount: args.paidSoFar.toString(),
-    payments,
+    ...args.payment,
     // The sale's own fields (a pharmacy's prescription), only those filled in.
     extra: Object.fromEntries(Object.entries(args.extra ?? {}).filter(([, v]) => v?.trim())),
     // The device's id for this sale, the same on every retry and in the offline queue: the
@@ -152,11 +135,7 @@ export default function PosPage() {
   const maxDiscount = useDiscountLimit();
   const discounts = D(maxDiscount).gt(0);
   const [payOpen, setPayOpen] = useState(false);
-  const [isCredit, setIsCredit] = useState(false);
   const [customerId, setCustomerId] = useState("");
-  const [split, setSplit] = useState<SplitPart[]>([]);
-  const [cashInput, setCashInput] = useState("");
-  const [walletId, setWalletId] = useState("");
   const [saleDone, setSaleDone] = useState<SaleResult | null>(null);
   // The last completed sale, for F7 (reprint) after its dialog is closed (#60).
   const [lastSale, setLastSale] = useState<SaleResult | null>(null);
@@ -366,10 +345,8 @@ export default function PosPage() {
   const subtotalBeforeDiscount = sums.before;
   const totalDiscount = sums.off;
 
-  const splitTotal = split.reduce((s, p) => s.plus(D(p.amount || "0")), D(0));
-  const paidSoFar = D(cashInput || "0").plus(splitTotal);
-  const remaining = total.minus(paidSoFar);
-  const onCredit = creditParts(cashInput, total);
+  const payment = usePayment({ total, sums, discount: saleDiscount, setDiscount: setSaleDiscount, maxDiscount, cashAllowed: gate.cashAllowed, customerId });
+  const { isCredit, setIsCredit, cashInput, setCashInput, split, setSplit, onCredit, settled } = payment;
 
   function persistHeld(bills: HeldBill[]) {
     setHeld(bills);
@@ -397,11 +374,10 @@ export default function PosPage() {
     return false;
   }
 
-  /** Cash or credit: neither keeps what was typed or split for the other. */
-  function payBy(credit: boolean) {
-    setIsCredit(credit);
-    setCashInput(openingAmount(credit, total, gate.cashAllowed));
-    setSplit([]);
+  function restOnCredit() {
+    sound.click();
+    payment.restOnCredit();
+    requestAnimationFrame(() => document.getElementById("pos-credit-customer")?.focus());
   }
 
   function openPaymentModal(asCredit = false) {
@@ -412,7 +388,7 @@ export default function PosPage() {
     }
     if (!withinDiscount()) return;
     sound.click();
-    payBy(asCredit);
+    payment.payBy(asCredit);
     setPayOpen(true);
   }
 
@@ -474,7 +450,7 @@ export default function PosPage() {
       } else if (e.key === "F2") {
         e.preventDefault();
         if (payOpen) {
-          if (!payBlocked) pay();
+          if (!payBlocked) pay(); else sound.error();
         } else {
           openPaymentModal(false);
         }
@@ -543,7 +519,7 @@ export default function PosPage() {
     if (!localIdRef.current) localIdRef.current = newLocalId();
     return buildSaleBody({
       warehouseId, shiftId: shift.data && shift.data.id !== LOCAL_SHIFT ? shift.data.id : null, mode, customerId, cart,
-      isCredit, cashInput, split, walletId, paidSoFar, total, extra: pharmacy ? rx : undefined,
+      payment: payment.request, extra: pharmacy ? rx : undefined,
       localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole,
     });
   };
@@ -551,8 +527,8 @@ export default function PosPage() {
   function clearSale() {
     localIdRef.current = null;
     setSaleDiscount(null);
-    setCart([]); setPayOpen(false); setCashInput(""); setSplit([]);
-    setIsCredit(false); setCustomerId(""); setWalletId(""); setRx({});
+    setCart([]); setPayOpen(false); payment.clear();
+    setCustomerId(""); setRx({});
   }
 
   /** What the server would refuse, by the last sync: said now, as the sale can't be asked about. */
@@ -569,7 +545,6 @@ export default function PosPage() {
   /** The sale as the device keeps it: with the last sync's prices, and the cart. */
   function toKeep(payload: ReturnType<typeof body>, catalogue: Awaited<ReturnType<typeof keptCatalogue>>): NewSale {
     const user = useAuth.getState().user;
-    const cash = isCredit ? onCredit.down : walletId ? D(0) : Decimal.max(0, Decimal.min(total, total.minus(splitTotal)));
     return {
       payload: {
         ...payload,
@@ -580,7 +555,7 @@ export default function PosPage() {
       user_id: user?.id,
       user_name: user?.full_name,
       summary: {
-        total: total.toFixed(2), cash: cash.toFixed(2), customer: customer?.name ?? null,
+        total: payment.due.toFixed(2), cash: payment.cash.toFixed(2), customer: customer?.name ?? null,
         lines: cart.map((i) => ({ name: i.product.name, qty: i.qty, unit: i.product.unit })),
       },
       bill: { cart, mode, discount: saleDiscount, isCredit, customerId, rx } satisfies Bill,
@@ -612,7 +587,7 @@ export default function PosPage() {
       else if (done.why instanceof ApiError && done.why.status === 401) toast("warning", t("انتهت الجلسة. الفاتورة محفوظة على الجهاز، وتُرسل بعد دخولك من جديد."));
       else if (done.why) toast("warning", tf("لم يتأكد تسجيلها، وستُرسل من جديد: {why}", { why: (done.why as Error).message }));
       void navigator.storage?.persist?.().catch(() => undefined);
-      return { id: done.id, saved: { total: total.toFixed(2), change: Decimal.max(0, remaining.neg()).toFixed(2) } };
+      return { id: done.id, saved: { total: payment.due.toFixed(2), change: payment.change.toFixed(2) } };
     },
     onSuccess: (r) => {
       sound.success();
@@ -655,9 +630,7 @@ export default function PosPage() {
     setIsCredit(bill.isCredit); setCustomerId(bill.customerId); setRx(bill.rx);
   }
 
-  // Cash in the payment without the shift it needs (require_active_shift off, no shift open).
-  const cashWithoutShift = !gate.cashAllowed && (D(cashInput || "0").gt(0) || split.some((p) => p.method === "cash" && D(p.amount || "0").gt(0)));
-  const payBlocked = checkout.isPending || (isCredit && (!customerId || onCredit.paidInFull)) || rxMissing || cashWithoutShift;
+  const payBlocked = checkout.isPending || rxMissing || payment.blocked;
 
   /** Completes the sale; with auto_print_receipt on, the receipt opens in a tab made now (inside
    * the click or the key press, so the browser allows it) and filled once the sale is recorded. */
@@ -690,8 +663,8 @@ export default function PosPage() {
       sound.success();
       setSaleDone(r);
       setSaleDiscount(null);
-      setCart([]); setPayOpen(false); setCashInput(""); setSplit([]);
-      setIsCredit(false); setCustomerId(""); setWalletId("");
+      setCart([]); setPayOpen(false); payment.clear();
+      setCustomerId("");
       toast("success", `تم حفظ عرض السعر ${r.invoice_number}`);
       qc.invalidateQueries({ queryKey: ["sales"] });
     },
@@ -749,6 +722,77 @@ export default function PosPage() {
   }
 
   if (noBranch) return <NoBranch title="نقطة البيع" />;
+
+  // Payments by wallet, bank or cheque: with cash, or as a down payment brought along to a credit sale.
+  const splitPanel = (
+    <div className="rounded-xl border border-line bg-card p-3 space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-bold">دفع عبر محفظة أو حساب بنكي</span>
+        <button
+          type="button"
+          onClick={() => {
+            sound.click();
+            setSplit((s) => [...s, { method: "wallet", amount: payment.remaining.gt(0) ? payment.remaining.toFixed(2) : "", wallet_id: wallets.data?.[0]?.id ?? "" }]);
+          }}
+          className="text-xs font-bold text-primary hover:underline"
+        >
+          + إضافة دفعة
+        </button>
+      </div>
+
+      {!split.length && !cashInput && (
+        <div>
+          <Select value={payment.walletId} onChange={(e) => { sound.click(); payment.setWalletId(e.target.value); }}>
+            <option value="">— اختيار محفظة للدفع الكامل —</option>
+            {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type})</option>)}
+          </Select>
+        </div>
+      )}
+
+      {split.map((p, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/40">
+          <Select
+            className="w-auto text-xs"
+            value={p.method}
+            onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}
+          >
+            <option value="wallet">محفظة إلكترونية</option>
+            <option value="bank">تحويل بنكي / فوري</option>
+            <option value="cheque">شيك</option>
+            {gate.cashAllowed && <option value="cash">نقدي إضافي</option>}
+          </Select>
+
+          {p.method === "wallet" && (
+            <Select
+              className="w-auto text-xs"
+              value={p.wallet_id}
+              onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, wallet_id: e.target.value } : x)))}
+            >
+              <option value="">اختر المحفظة</option>
+              {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </Select>
+          )}
+
+          <Input
+            className="num font-mono w-24 text-xs font-bold"
+            inputMode="decimal"
+            placeholder="المبلغ"
+            value={p.amount}
+            onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: typedAmount(e.target.value) } : x)))}
+          />
+
+          <button
+            type="button"
+            onClick={() => { sound.click(); setSplit((s) => s.filter((_, j) => j !== i)); }}
+            className="rounded p-1 text-destructive-ink hover:bg-destructive/10"
+            aria-label="حذف الدفعة"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-3 pb-24 lg:pb-2">
@@ -1218,9 +1262,8 @@ export default function PosPage() {
                       key={val}
                       type="button"
                       onClick={() => {
+                        payment.payBy(false);
                         handleQuickTender(val);
-                        setIsCredit(false);
-                        setSplit([]);
                         setPayOpen(true);
                       }}
                       className="tactile-btn num flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center font-mono text-[11px] font-bold hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition"
@@ -1231,9 +1274,8 @@ export default function PosPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      payment.payBy(false);
                       handleQuickTender(total.toNumber());
-                      setIsCredit(false);
-                      setSplit([]);
                       setPayOpen(true);
                     }}
                     className="tactile-btn flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition"
@@ -1309,6 +1351,12 @@ export default function PosPage() {
               <p className="num font-mono text-3xl font-black text-foreground mt-0.5">
                 {money(total)} <span className="text-sm font-sans text-muted-foreground font-normal">ج.م</span>
               </p>
+              {payment.gapTaken && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {tf("بعد خصم {off} ج.م", { off: money(totalDiscount) })}{" "}
+                  <button type="button" className="font-bold text-primary hover:underline" onClick={() => { sound.click(); payment.undoGap(); }}>{t("إلغاء الخصم")}</button>
+                </p>
+              )}
             </div>
             <div className="text-end font-mono text-xs text-muted-foreground">
               <span>{cart.length} {cart.length === 1 ? "صنف" : "أصناف"}</span>
@@ -1324,7 +1372,7 @@ export default function PosPage() {
                   type="button"
                   role="radio"
                   aria-checked={isCredit === credit}
-                  onClick={() => { sound.click(); if (credit !== isCredit) payBy(credit); }}
+                  onClick={() => { sound.click(); if (credit !== isCredit) payment.payBy(credit); }}
                   className={`tactile-btn flex items-center justify-center gap-2 rounded-xl border p-3 font-bold transition text-xs ${
                     isCredit === credit
                       ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/20"
@@ -1342,8 +1390,8 @@ export default function PosPage() {
           {isCredit ? (
             <div className="space-y-3 rounded-xl border border-line bg-card p-3.5">
               <div>
-                <label className="mb-1 block text-xs font-bold">العميل المستحق عليه الفاتورة</label>
-                <Select value={customerId} onChange={(e) => { sound.click(); setCustomerId(e.target.value); }}>
+                <label htmlFor="pos-credit-customer" className="mb-1 block text-xs font-bold">العميل المستحق عليه الفاتورة</label>
+                <Select id="pos-credit-customer" value={customerId} onChange={(e) => { sound.click(); setCustomerId(e.target.value); }}>
                   <option value="">— اختر العميل —</option>
                   {customers.data?.map((c) => (
                     <option key={c.id} value={c.id}>{c.name} (المديونية: {money(c.balance)} ج.م)</option>
@@ -1390,6 +1438,8 @@ export default function PosPage() {
                   {onCredit.paidInFull && <p role="alert" className="mt-1 text-xs font-medium text-destructive-ink">{t("المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة».")}</p>}
                 </div>
               )}
+
+              {split.length > 0 && splitPanel}
 
               {creditWarning && (
                 <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-2.5 text-xs font-bold text-destructive-ink">
@@ -1492,94 +1542,31 @@ export default function PosPage() {
               <div className="rounded-xl border border-line bg-secondary/30 p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-muted-foreground">حالة السداد:</span>
-                  {remaining.gt(0) ? (
+                  {settled.extra.gt(0) ? (
+                    <span className="font-bold text-destructive-ink">{tf("المدفوع بغير النقد أكبر من المطلوب بـ {gap} ج.م", { gap: money(settled.extra) })}</span>
+                  ) : settled.short.gt(0) || payment.needsShift ? (
                     <span className="inline-flex items-center gap-1 font-bold text-warning-ink font-mono">
                       <span>المتبقي للدفع:</span>
-                      <span className="num font-mono text-sm">{money(remaining)} ج.م</span>
+                      <span className="num font-mono text-sm">{money(settled.short.gt(0) ? settled.short : payment.cash)} ج.م</span>
                     </span>
-                  ) : remaining.lt(0) ? (
+                  ) : settled.change.gt(0) ? (
                     <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
                       <Check className="size-3.5" />
                       <span>الباقي للعميل:</span>
-                      <span className="num font-mono text-sm">{money(remaining.neg())} ج.م</span>
+                      <span className="num font-mono text-sm">{money(settled.change)} ج.م</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
                       <Check className="size-3.5" />
-                      المبلغ مسدد بالتمام
+                      {settled.rounding.gt(0) ? tf("الفرق {gap} ج.م خصم تقريب", { gap: money(settled.rounding) })
+                        : payment.wholeWallet ? tf("يُسجَّل كله على {wallet}", { wallet: wallets.data?.find((w) => w.id === payment.wholeWallet)?.name ?? "" })
+                          : !cashInput && !split.length ? t("يُسجَّل المطلوب كله نقدًا") : "المبلغ مسدد بالتمام"}
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Digital Wallets / Split Payments */}
-              <div className="rounded-xl border border-line bg-card p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold">دفع عبر محفظة أو حساب بنكي</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.click();
-                      setSplit((s) => [...s, { method: "wallet", amount: remaining.gt(0) ? remaining.toFixed(2) : "", wallet_id: wallets.data?.[0]?.id ?? "" }]);
-                    }}
-                    className="text-xs font-bold text-primary hover:underline"
-                  >
-                    + إضافة دفعة
-                  </button>
-                </div>
-
-                {!split.length && !cashInput && (
-                  <div>
-                    <Select value={walletId} onChange={(e) => { sound.click(); setWalletId(e.target.value); }}>
-                      <option value="">— اختيار محفظة للدفع الكامل —</option>
-                      {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.type})</option>)}
-                    </Select>
-                  </div>
-                )}
-
-                {split.map((p, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/40">
-                    <Select
-                      className="w-auto text-xs"
-                      value={p.method}
-                      onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}
-                    >
-                      <option value="wallet">محفظة إلكترونية</option>
-                      <option value="bank">تحويل بنكي / فوري</option>
-                      <option value="cheque">شيك</option>
-                      {gate.cashAllowed && <option value="cash">نقدي إضافي</option>}
-                    </Select>
-
-                    {p.method === "wallet" && (
-                      <Select
-                        className="w-auto text-xs"
-                        value={p.wallet_id}
-                        onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, wallet_id: e.target.value } : x)))}
-                      >
-                        <option value="">اختر المحفظة</option>
-                        {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                      </Select>
-                    )}
-
-                    <Input
-                      className="num font-mono w-24 text-xs font-bold"
-                      inputMode="decimal"
-                      placeholder="المبلغ"
-                      value={p.amount}
-                      onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: typedAmount(e.target.value) } : x)))}
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => { sound.click(); setSplit((s) => s.filter((_, j) => j !== i)); }}
-                      className="rounded p-1 text-destructive-ink hover:bg-destructive/10"
-                      aria-label="حذف الدفعة"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              {splitPanel}
             </div>
           )}
 
@@ -1590,6 +1577,16 @@ export default function PosPage() {
           {/* Action triggers - Sticky pinned at bottom */}
           <div className="sticky bottom-0 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
             {checkout.isError && <div className="w-full"><ErrorBox message={(checkout.error as Error).message} /></div>}
+            {!isCredit && settled.short.gt(0) && (
+              <div className="w-full space-y-2">
+                <p role="status" className="text-xs font-bold text-warning-ink">{tf("المدفوع أقل من المطلوب بـ {gap} ج.م", { gap: money(settled.short) })}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" className="tactile-btn h-11 flex-1 font-bold" onClick={restOnCredit}>{t("سجّل الباقي آجل")}</Button>
+                  {payment.gap && <Button variant="outline" className="tactile-btn h-11 flex-1 font-bold" disabled={payment.gapOver} onClick={() => { sound.click(); payment.takeGapOff(); }}>{t("اعمل الفرق خصم")}</Button>}
+                </div>
+                {payment.gapOver && <p className="text-xs text-muted-foreground">{tf("الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)", { max: maxDiscount })}</p>}
+              </div>
+            )}
             <Button
               className="tactile-btn flex-1 h-11 text-sm font-bold shadow-md"
               disabled={payBlocked}

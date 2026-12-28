@@ -120,7 +120,8 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
     net_total = float(sale.get("net_total") or gross_total)
     has_vat = any(it.get("tax_code") for it in items)
     tax_amount = float(sale.get("tax_amount") or 0) if has_vat else 0.0
-    discount = float(sale.get("discount_amount") or 0) + sum(float(it.get("discount") or 0) for it in items)
+    rounding = float(sale.get("rounding_amount") or 0)  # part of discount_amount
+    discount = round(float(sale.get("discount_amount") or 0) - rounding + sum(float(it.get("discount") or 0) for it in items), 2)
     tax_id = format_tax_number(tax_id) if has_vat else ""
 
     items_html_rows = ""
@@ -218,6 +219,7 @@ async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_i
   <div class="totals-box">
     <div class="total-row"><span>المجموع الفرعي:</span> <span>{gross_total:,.2f} ج.م</span></div>
     {f'<div class="total-row"><span>إجمالي الخصم:</span> <span>{discount:,.2f} ج.م</span></div>' if discount > 0 else ''}
+    {f'<div class="total-row"><span>خصم تقريب:</span> <span>{rounding:,.2f} ج.م</span></div>' if rounding else ''}
     {f'<div class="total-row"><span>التوصيل:</span> <span>{float(sale.get("delivery_fee") or 0):,.2f} ج.م</span></div>' if float(sale.get("delivery_fee") or 0) else ''}
     {f'<div class="total-row"><span>الإجمالي قبل الضريبة:</span> <span>{net_total - tax_amount:,.2f} ج.م</span></div>' if has_vat else ''}
     {f'<div class="total-row"><span>ضريبة القيمة المضافة:</span> <span>{tax_amount:,.2f} ج.م</span></div>' if has_vat else ''}

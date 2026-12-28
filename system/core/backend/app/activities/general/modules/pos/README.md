@@ -73,7 +73,8 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
 `GET /shifts/{id}/summary` counts the shift's sales by their payment lines (`sale_payments`): a split
 payment counts each part under its own method and wallet (it used to count the whole sale under the
 first method); sales recorded before payment lines existed count whole under their payment method.
-`wallet_total` is what came in other than cash or on credit.
+`wallet_total` is what came in other than cash or on credit. `rounding_total` is the piastres let go, a part
+of `discounts_total`.
 
 ## The shifts screen (POS-8)
 `system/erp/frontend/src/activities/general/modules/pos/screens/ShiftsPage.tsx`: the open shift's summary
