@@ -1,0 +1,254 @@
+"""A monthly salary doesn't need attendance.
+
+Old code: base pay was the hours recorded, so in a shop that records no attendance every salary came out
+zero, with no word about it. Now such a shop pays whole salaries because it said so (`records_attendance`),
+never because a month is empty; a shop that hasn't said, and never recorded a day, is asked first. Whoever
+joined inside the month is paid for the days from there. With attendance nothing changed: the payroll
+tests from before this file cover that, untouched.
+"""
+import os
+import uuid
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import text
+
+from app.platform.tenancy.context import current_tenant_id
+from tests.test_hr_ready import MONTH, _attend, _client, _headers, _session, _workspace
+
+pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+
+D = Decimal
+NEXT = "2025-03"
+
+
+@pytest.fixture(autouse=True)
+async def cleanup_db_connections():
+    from app.db.base import engine
+    await engine.dispose()
+    yield
+    await engine.dispose()
+    current_tenant_id.set(None)
+
+
+async def _says(db, records: bool) -> None:
+    await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', :v) "
+                          "ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value"), {"v": str(records)})
+    await db.commit()
+
+
+async def _employee(db, name: str, salary=2800, hired=None):
+    return (await db.execute(text("INSERT INTO hr_employees (name, monthly_salary, hire_date) "
+                                  "VALUES (:n, :s, :h) RETURNING id"), {"n": name, "s": salary, "h": hired})).scalar_one()
+
+
+async def _record(db, emp, kind: str, amount) -> None:
+    await db.execute(text("INSERT INTO hr_advances (employee_id, amount, date, record_type, status) "
+                          "VALUES (:e, :a, '2025-02-10', :k, 'active')"), {"e": emp, "a": amount, "k": kind})
+
+
+async def _entry(db, emp, month=MONTH):
+    return (await db.execute(text("""
+        SELECT pe.* FROM hr_payroll_entries pe JOIN hr_payroll_periods p ON p.id = pe.period_id
+        WHERE pe.employee_id = :e AND p.month = :m
+    """), {"e": emp, "m": month})).mappings().first()
+
+
+async def test_a_shop_that_hasnt_said_is_asked_and_nothing_is_calculated():
+    ws = await _workspace()
+    async with _client() as c:
+        h = _headers(ws, "admin")
+        assert (await c.get("/hr/payroll/period", params={"month": MONTH}, headers=h)).json()["basis"] == "ask"
+        r = await c.post("/hr/payroll/calculate", json={"month": MONTH}, headers=h)
+        assert 400 <= r.status_code < 500 and "بيسجّل حضور" in r.json()["detail"]
+        assert (await c.get("/hr/payroll", params={"month": MONTH}, headers=h)).json() == []
+        assert (await c.get("/hr/payroll/period", params={"month": MONTH}, headers=h)).json()["id"] is None
+
+        saved = await c.put("/hr/settings", json={"settings": {"records_attendance": False}}, headers=h)
+        assert saved.json()["records_attendance"] is False
+        assert (await c.post("/hr/payroll/calculate", json={"month": MONTH}, headers=h)).json()["total"] == 5200.0
+        assert (await c.get("/hr/payroll/period", params={"month": MONTH}, headers=h)).json()["basis"] == "full"
+        log = (await c.get("/hr/audit-log", params={"entity_type": "payroll_settings"}, headers=h)).json()["items"]
+        assert log[0]["details"] == {"records_attendance": {"from": None, "to": False}} and log[0]["performed_by_name"]
+
+
+async def test_the_whole_salary_less_advances_and_what_was_typed():
+    from app.activities.general.modules.hr.services import payroll
+
+    ws = await _workspace()
+    db, user = await _session(ws)
+    a, b = ws["emps"]
+    async with db:
+        await _record(db, a, "سلفة", 500)
+        await _record(db, a, "خصم", 100)
+        await _record(db, a, "مكافأة", 50)
+        await _record(db, b, "سلفة", 3000)  # more than the salary: the rest is carried, as ever
+        await _attend(db, b, 3)  # recorded, but the shop says it doesn't go by attendance
+        await _says(db, False)
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        one, two = await _entry(db, a), await _entry(db, b)
+        assert (one["base_pay"], one["net_salary"]) == (D("2600.00"), D("2050.00"))
+        assert (two["base_pay"], two["net_salary"], two["advances_carried"]) == (D("2600.00"), D("0.00"), D("400.00"))
+        # Nothing was counted, and the entry doesn't pretend it was.
+        assert [one[k] for k in ("working_days", "absent_days", "total_hours", "hourly_rate")] == [None] * 4
+        assert one["lateness_deduction"] == one["overtime_pay"] == 0
+
+        await payroll.update_payroll_entry(db, one["id"], D("200"), D("0"), D("0"), None, user.id)
+        assert (await _entry(db, a))["net_salary"] == D("2300.00")
+
+
+@pytest.mark.parametrize("hired, pay, days, words", [
+    (None, "2800.00", 28, "الشهر كامل"),
+    (date(2025, 2, 1), "2800.00", 28, "الشهر كامل"),
+    (date(2025, 2, 19), "1000.00", 10, "من 19 فبراير لآخر الشهر: 10 أيام من 28"),
+    (date(2025, 2, 27), "200.00", 2, "من 27 فبراير لآخر الشهر: يومين من 28"),
+    (date(2025, 2, 28), "100.00", 1, "من 28 فبراير لآخر الشهر: يوم واحد من 28"),
+])
+async def test_who_joined_in_the_month_is_paid_for_the_days_from_there(hired, pay, days, words):
+    from app.activities.general.modules.hr.services import full_salary, payroll
+
+    ws = await _workspace()
+    db, user = await _session(ws)
+    async with db:
+        emp = await _employee(db, "ياسر", hired=hired)
+        await _says(db, False)
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        entry = await _entry(db, emp)
+        paid = full_salary.worked(entry["daily_breakdown"])
+        assert entry["base_pay"] == entry["net_salary"] == D(pay) and entry["base_salary"] == D("2800.00")
+        assert paid["days"] == days and paid["words"] == words
+
+
+async def test_who_joins_after_the_month_has_no_pay_in_it():
+    from app.activities.general.modules.hr.services import payroll
+
+    ws = await _workspace()
+    db, user = await _session(ws)
+    async with db:
+        later = await _employee(db, "لسه مابدأتش", hired=date(2025, 3, 1))
+        await _says(db, False)
+        out = await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        assert out["employees"] == 2 and not await _entry(db, later)
+
+        # Calculated first, then the day turned out to be later: the draft doesn't keep paying him.
+        await db.execute(text("UPDATE hr_employees SET hire_date = '2025-03-02' WHERE id = :e"), {"e": ws["emps"][0]})
+        await db.commit()
+        assert await _entry(db, ws["emps"][0])
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        assert not await _entry(db, ws["emps"][0]) and await _entry(db, ws["emps"][1])
+
+        with pytest.raises(HTTPException) as e:
+            await payroll.calculate_payroll_month(db, "2099-01", str(user.id))
+        assert e.value.detail == payroll.NOT_STARTED
+
+
+async def test_with_attendance_an_empty_month_is_never_a_full_salary():
+    from app.activities.general.modules.hr.services import payroll
+
+    ws = await _workspace()
+    db, user = await _session(ws)
+    a, b = ws["emps"]
+    async with db:
+        await _attend(db, a, 3)
+        await db.commit()
+        # Never said, but it has attendance: calculated from it as before, and the other gets nothing by guess.
+        assert await payroll.pay_basis(db, await payroll.load_hr_settings(db)) == "attendance"
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        before = dict(await _entry(db, a))
+        assert before["base_pay"] == D("100.00") and before["working_days"] == 1
+        assert (await _entry(db, b))["net_salary"] == 0 and (await _entry(db, b))["working_days"] == 0
+
+        await _says(db, True)
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        assert dict(await _entry(db, a)) == before
+        await payroll.calculate_payroll_month(db, NEXT, str(user.id))
+        assert (await _entry(db, a, NEXT))["net_salary"] == 0
+
+
+async def test_an_approved_month_keeps_what_it_said_when_the_shop_starts_recording():
+    from app.activities.general.modules.hr.services import payroll, payslips
+
+    ws = await _workspace()
+    db, user = await _session(ws)
+    async with db:
+        await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-15' WHERE id = :e"), {"e": ws["emps"][1]})
+        await _says(db, False)
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        await payroll.submit_payroll_period(db, MONTH, str(user.id))
+        assert await payroll.approve_payroll_period(db, MONTH, str(user.id)) == 3900.0
+        slips = [await payslips.employee_report(db, e, MONTH, "ticket") for e in ws["emps"]]
+        assert "محسوب من غير حضور" in slips[0] and "2,600.00" in slips[0] and "حضور <b>" not in slips[0]
+        assert "من 15 فبراير لآخر الشهر: 14 يوم من 28، والشهر كامل 2,600.00" in slips[1] and "1,300.00" in slips[1]
+
+        await _says(db, True)
+        await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-20', monthly_salary = 9000 WHERE tenant_id = :t"),
+                         {"t": ws["tid"]})
+        await db.commit()
+        assert [await payslips.employee_report(db, e, MONTH, "ticket") for e in ws["emps"]] == slips
+        with pytest.raises(HTTPException):
+            await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+
+
+async def test_the_reports_say_how_it_was_calculated_and_show_no_attendance():
+    from app.activities.general.modules.hr.services import payslips
+
+    ws = await _workspace()
+    db, _ = await _session(ws)
+    async with db:
+        await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-15' WHERE id = :e"), {"e": ws["emps"][1]})
+        await db.commit()
+        for report in (payslips.monthly_report(db, MONTH), payslips.employee_report(db, ws["emps"][0], MONTH)):
+            with pytest.raises(HTTPException):  # not said yet: no preview of zeros either
+                await report
+        await _says(db, False)
+        month = await payslips.monthly_report(db, MONTH)
+        assert month.count("من غير حضور") == 1 and "14 يوم من 28" in month and "3,900.00" in month
+        assert "أيام العمل الفعلي" not in month
+        detailed = await payslips.employee_report(db, ws["emps"][1], MONTH)
+        assert "2,600.00 × 14 ÷ 28" in detailed and "1,300.00" in detailed
+        for counted in ("ساعات المناوبة", "أيام العمل الفعلي", "خصم التأخير", "تفاصيل الحضور"):
+            assert counted not in detailed
+
+        # Nothing deducted: no heading over nothing. No code given: the paper doesn't print our own id.
+        emp = await _employee(db, "ياسر")
+        await db.commit()
+        slip, detailed = await payslips.employee_report(db, emp, MONTH, "ticket"), await payslips.employee_report(db, emp, MONTH)
+        assert "الاستقطاعات" not in slip and str(emp) not in slip + detailed + await payslips.monthly_report(db, MONTH)
+
+
+async def test_the_ledger_records_what_was_earned():
+    """A joiner's salary is short of the days before the job: they are not an expense, nor pay withheld."""
+    from app.activities.general.modules.hr.services import payroll
+
+    ws = await _workspace()
+    db, user = await _session(ws)
+    async with db:
+        await db.execute(text("UPDATE hr_employees SET is_active = false WHERE id = :e"), {"e": ws["emps"][0]})
+        await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-15' WHERE id = :e"), {"e": ws["emps"][1]})
+        await _record(db, ws["emps"][1], "خصم", 100)
+        await _says(db, False)
+        await payroll.calculate_payroll_month(db, MONTH, str(user.id))
+        await payroll.submit_payroll_period(db, MONTH, str(user.id))
+        await payroll.approve_payroll_period(db, MONTH, str(user.id))
+        lines = (await db.execute(text("""
+            SELECT l.debit, l.credit FROM acc_lines l JOIN acc_entries j ON j.id = l.entry_id
+            WHERE j.source_type = 'payroll' ORDER BY l.debit DESC, l.credit DESC
+        """))).all()
+        assert [tuple(x) for x in lines] == [(D("1300"), D("0")), (D("0"), D("1200")), (D("0"), D("100"))]
+
+
+async def test_another_shop_s_attendance_doesnt_answer_for_this_one():
+    from app.activities.general.modules.hr.services import payroll
+
+    other = await _workspace()
+    db, _ = await _session(other)
+    async with db:
+        await _attend(db, other["emps"][0], 3)
+        await db.commit()
+    db, _ = await _session(await _workspace())
+    async with db:
+        assert await payroll.pay_basis(db, {}) == "ask"
+        assert await payroll.pay_basis(db, {"records_attendance": "False"}) == "full"
+        assert uuid.UUID(str(current_tenant_id.get())) != other["tid"]

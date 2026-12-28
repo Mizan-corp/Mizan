@@ -6,34 +6,40 @@ import { Save } from "lucide-react";
 import { api } from "@/lib/api";
 import { sound } from "@/lib/sound";
 import { Button, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
-import { type HrSettings, NUMBER_SETTINGS, settingsPayload, WEEKDAYS } from "../lib";
+import { type HrSettings, NUMBER_SETTINGS, type SettingsForm, settingsForm, settingsPayload, WEEKDAYS, WEEKDAYS_EN } from "../lib";
+import { useText } from "../strings";
 import { Rows } from "./common";
 
-type Form = Record<string, string | boolean>;
-const FLAGS: { key: keyof HrSettings; label: string }[] = [
-  { key: "weekend_paid", label: "يوم العطلة الأسبوعية مدفوع (لا يُحسب غياباً)" },
-  { key: "overtime_enabled", label: "احتساب العمل الإضافي" },
-  { key: "apply_missing_checkout_penalty", label: "خصم نسيان بصمة الانصراف" },
+const FLAGS: { key: keyof HrSettings; label: string; en: string }[] = [
+  { key: "weekend_paid", label: "يوم العطلة الأسبوعية مدفوع (لا يُحسب غياباً)", en: "The weekly day off is paid (not counted as absence)" },
+  { key: "overtime_enabled", label: "احتساب العمل الإضافي", en: "Count overtime" },
+  { key: "apply_missing_checkout_penalty", label: "خصم نسيان بصمة الانصراف", en: "Deduct for a missed check-out punch" },
 ];
 
-const toForm = (s: HrSettings): Form =>
-  Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v === "boolean" ? v : String(v)]));
+const HINTS: Record<string, [ar: string, en: string]> = {
+  "": ["لحد ما تختار، المرتبات بتتحسب من الحضور لو فيه حضور متسجل، ولو مفيش هنسألك قبل الحساب.",
+    "Until you choose, pay is worked out from attendance if any is recorded. If there is none, we ask before calculating."],
+  yes: ["الموظف بياخد عن أيامه وساعاته المسجلة، بالقواعد اللي تحت.", "Each employee is paid for the days and hours recorded, by the rules below."],
+  no: ["المرتب الشهري كامل، ناقص السلف والخصومات. واللي بدأ في نص الشهر بياخد بأيامه.",
+    "The whole monthly salary, less advances and deductions. Whoever joined during the month is paid by days."],
+};
 
 export function SettingsTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { en, L } = useText();
   const q = useQuery({ queryKey: ["hr-settings"], queryFn: () => api.get<HrSettings>("/hr/settings") });
-  const [form, setForm] = useState<Form | null>(null);
+  const [form, setForm] = useState<SettingsForm | null>(null);
   useEffect(() => {
-    if (q.data && !form) setForm(toForm(q.data));
+    if (q.data && !form) setForm(settingsForm(q.data));
   }, [q.data, form]);
   const payload = form ? settingsPayload(form) : null;
   const save = useMutation({
     mutationFn: () => api.put<HrSettings>("/hr/settings", { settings: payload }),
     onSuccess: (s) => {
       sound.success();
-      toast("success", "حُفظت إعدادات الرواتب");
-      setForm(toForm(s));
+      toast("success", L("حُفظت إعدادات الرواتب", "Payroll settings saved"));
+      setForm(settingsForm(s));
       qc.setQueryData(["hr-settings"], s);
     },
     onError: () => sound.error(),
@@ -43,35 +49,49 @@ export function SettingsTab() {
   if (q.isError) return <ErrorBox message={(q.error as Error).message} onRetry={() => q.refetch()} />;
   const f = form!;
   return (
-    <form className="flex max-w-3xl flex-col gap-5" onSubmit={(e) => { e.preventDefault(); if (payload && !save.isPending) save.mutate(); }}>
-      <p className="text-xs text-muted">تُطبق من الحساب التالي للرواتب؛ الشهر المعتمد يبقى كما اعتُمد.</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="set-weekend" className="mb-1 block text-xs font-semibold text-muted">يوم العطلة الأسبوعية</label>
-          <Select id="set-weekend" value={String(f.weekend_day)} onChange={(e) => setForm({ ...f, weekend_day: e.target.value })}>
-            {WEEKDAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
-          </Select>
-        </div>
-        {NUMBER_SETTINGS.map((s) => (
-          <div key={s.key}>
-            <label htmlFor={`set-${s.key}`} className="mb-1 block text-xs font-semibold text-muted">{s.label}</label>
-            <Input id={`set-${s.key}`} type="number" className="num" min={s.min} max={s.max} step={s.step ?? 1}
-                   value={String(f[s.key] ?? "")} onChange={(e) => setForm({ ...f, [s.key]: e.target.value })} />
-            <p className="mt-1 text-[11px] text-muted">{s.hint}</p>
+    <form className="flex max-w-3xl flex-col gap-5 max-md:[&_button]:h-11 max-md:[&_input[type=number]]:h-11 max-md:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (payload && !save.isPending) save.mutate(); }}>
+      <p className="text-xs text-muted">{L("تُطبق من الحساب التالي للرواتب؛ الشهر المعتمد يبقى كما اعتُمد.", "They apply from the next payroll calculation. An approved month stays as it was approved.")}</p>
+      <div className="sm:max-w-[calc(50%-0.5rem)]">
+        <label htmlFor="set-attendance" className="mb-1 block text-xs font-semibold text-muted">{L("المحل بيسجّل حضور الموظفين؟", "Do you record attendance?")}</label>
+        <Select id="set-attendance" value={String(f.records_attendance)} aria-describedby="set-attendance-hint"
+                onChange={(e) => setForm({ ...f, records_attendance: e.target.value })}>
+          {q.data?.records_attendance == null && <option value="">{L("اختار", "Choose")}</option>}
+          <option value="yes">{L("أيوه، والمرتب بيتحسب من الحضور", "Yes, and pay is worked out from it")}</option>
+          <option value="no">{L("لأ، وكل موظف بياخد مرتبه كامل", "No, everyone gets the full salary")}</option>
+        </Select>
+        <p id="set-attendance-hint" className="mt-1 text-[11px] text-muted">{L(...HINTS[String(f.records_attendance)])}</p>
+      </div>
+      {f.records_attendance !== "no" && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="set-weekend" className="mb-1 block text-xs font-semibold text-muted">{L("يوم العطلة الأسبوعية", "Weekly day off")}</label>
+              <Select id="set-weekend" value={String(f.weekend_day)} onChange={(e) => setForm({ ...f, weekend_day: e.target.value })}>
+                {(en ? WEEKDAYS_EN : WEEKDAYS).map((d, i) => <option key={i} value={i}>{d}</option>)}
+              </Select>
+            </div>
+            {NUMBER_SETTINGS.map((s) => (
+              <div key={s.key}>
+                <label htmlFor={`set-${s.key}`} className="mb-1 block text-xs font-semibold text-muted">{L(s.label, s.en[0])}</label>
+                <Input id={`set-${s.key}`} type="number" className="num" min={s.min} max={s.max} step={s.step ?? 1}
+                       value={String(f[s.key] ?? "")} onChange={(e) => setForm({ ...f, [s.key]: e.target.value })} />
+                <p className="mt-1 text-[11px] text-muted">{L(s.hint, s.en[1])}</p>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="flex flex-col gap-2">
-        {FLAGS.map((x) => (
-          <label key={x.key} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={Boolean(f[x.key])} onChange={(e) => setForm({ ...f, [x.key]: e.target.checked })} /> {x.label}
-          </label>
-        ))}
-      </div>
-      {!payload && <ErrorBox message="قيمة خارج الحدود المسموحة: راجع الحقول (أرقام صحيحة إلا المضاعف والساعات)" />}
+          <div className="flex flex-col gap-2">
+            {FLAGS.map((x) => (
+              <label key={x.key} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={Boolean(f[x.key])} onChange={(e) => setForm({ ...f, [x.key]: e.target.checked })} /> {L(x.label, x.en)}
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      {!payload && <ErrorBox message={L("قيمة خارج الحدود المسموحة: راجع الحقول (أرقام صحيحة إلا المضاعف والساعات)", "A value is out of range. Check the fields: whole numbers, except the multiplier and the hours.")} />}
       {save.isError && <ErrorBox message={(save.error as Error).message} />}
       <div>
-        <Button type="submit" disabled={!payload || save.isPending}>{save.isPending ? <Spinner /> : <><Save className="size-4" /> حفظ الإعدادات</>}</Button>
+        <Button type="submit" disabled={!payload || save.isPending}>{save.isPending ? <Spinner /> : <><Save className="size-4" /> {L("حفظ الإعدادات", "Save settings")}</>}</Button>
       </div>
     </form>
   );

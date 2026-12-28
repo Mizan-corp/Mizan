@@ -313,7 +313,7 @@ async def r_payroll_inputs(s, w):
     """What a month's calculation reads: settings, shifts, employees, attendance and advances."""
     from app.activities.general.modules.hr.services import payroll
 
-    return [await payroll.load_hr_settings(s), await payroll.load_shifts_map(s), await payroll.load_active_employees(s),
+    return [await payroll.load_hr_settings(s), await payroll.load_shifts_map(s), await payroll.load_month_employees(s, w.month, "full"),
             await payroll.load_attendance_by_employee(s, w.month), await payroll.load_hr_records_by_employee(s, w.month)]
 
 

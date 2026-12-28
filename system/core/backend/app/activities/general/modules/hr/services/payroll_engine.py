@@ -23,6 +23,9 @@ ZERO = Decimal("0")
 # (schemas.HRSettingsValues) refuses anything else; a bad value stored before settings were typed
 # falls back to the default.
 SETTINGS: dict[str, dict] = {
+    # Whether the shop records attendance at all. False: every salary is paid whole (services/full_salary.py).
+    # None: the shop hasn't said, and payroll.pay_basis decides whether to ask.
+    "records_attendance": {"default": None, "type": bool},
     "days_in_month": {"default": 26, "type": int, "min": 1, "max": 31},
     "grace_period_minutes": {"default": 10, "type": int, "min": 0, "max": 240},
     "late_penalty_multiplier": {"default": Decimal("2"), "type": Decimal, "min": 0, "max": 10},
