@@ -85,6 +85,7 @@ UI = {
     "share": {"ar": "مشاركة", "en": "Share"},
     "link_copied": {"ar": "تم نسخ الرابط", "en": "Link copied"},
     "tabs": {"ar": "التنقل السريع", "en": "Quick navigation"},
+    "promises": {"ar": "وعودنا", "en": "Our promises"},
     "home": {"ar": "الرئيسية", "en": "Home"},
     "you_are_here": {"ar": "مكانك في الموقع", "en": "You are here"},
     "crumb_shop": {"ar": "المتجر", "en": "Shop"},
@@ -754,7 +755,7 @@ def _fallback_header(site: dict, page: PageRender, home: str | None) -> str:
             href, lang, lang, direction(lang), LANGUAGE_NAMES.get(lang, lang)))
     nav = (Markup('<nav class="mz-langs" aria-label="{}">{}</nav>').format(page.ui("languages"), Markup("").join(links))
            if links else Markup(""))
-    return str(Markup('<header class="mz-g mz-g--header mz-g--plain"><div class="mz-wrap mz-bar">{}{}</div></header>')
+    return str(Markup('<header class="mz-g mz-g--header"><div class="mz-g mz-g--plain"><div class="mz-wrap mz-bar">{}{}</div></div></header>')
                .format(brand_html, nav))
 
 
@@ -803,8 +804,9 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     drawers = [_prepare(x, types, page) for x in (groups.get("overlays") or {}).get("sections") or []]
     page.drawers = frozenset(s.variant.id for s in drawers if s and s.type.id == "nav-drawer")
     header = _group("header", groups.get("header"), types, page) or _fallback_header(site, page, home)
-    # The phone's app bar sits above the page, its other bars after it.
-    header += _group("phone", groups.get("phone"), types, page, lambda t: t.id == "phone-app-bar")
+    # The phone's app bar is the page's header there, so it sits in the same <header>; its other bars come after the page.
+    app_bar = _group("phone", groups.get("phone"), types, page, lambda t: t.id == "phone-app-bar")
+    header = header.removesuffix("</header>") + app_bar + "</header>"
     parts = {name: _group(name, groups.get(name), types, page) for name in ("footer", "overlays")}
     parts["phone"] = _group("phone", groups.get("phone"), types, page, lambda t: t.id != "phone-app-bar")
 
