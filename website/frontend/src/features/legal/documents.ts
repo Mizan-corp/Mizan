@@ -2,7 +2,7 @@
  * The legal pages' text, in Arabic and English. Keep both languages saying the
  * same thing, and keep them true to how Mizan works (pricing in
  * system/core/backend/app/catalog/plans.json, payments in ADR-004, on-site installs in ADR-005).
- * When a page changes, update BUSINESS.effective.
+ * When a page changes, update its date in BUSINESS.effective.
  */
 import { BUSINESS as B } from "./business";
 
@@ -70,12 +70,12 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "payment",
           title: "الباقات والأسعار والدفع",
           blocks: [
-            "الأسعار بالجنيه المصري كما تظهر في صفحة الأسعار وفي لوحة المالك وقت الدفع، والمبلغ المعروض في صفحة الدفع هو المبلغ الذي يُخصم.",
+            "الأسعار بالجنيه المصري كما تظهر في صفحة الأسعار وفي لوحة المالك وقت الدفع، وهي المبلغ الذي تدفعه. وباقة المؤسسات سعرها بالاتفاق.",
             {
               list: [
-                "يُدفع الاشتراك مقدمًا عن شهر أو سنة، من لوحة المالك، عبر بوابة الدفع Paymob (بطاقات بنكية ومحافظ إلكترونية حسب المتاح).",
-                "لا نستلم بيانات بطاقتك ولا نحتفظ بها؛ تتم معالجتها بالكامل لدى Paymob.",
-                "يتفعّل الاشتراك فور تأكيد Paymob لنجاح الدفع، ويمتد حتى نهاية المدة المدفوعة.",
+                "يُدفع الاشتراك مقدمًا عن شهر أو سنة. الدفع عبر الإنترنت غير متاح بعد، فنتفق معك على طريقة الدفع عبر واتساب أو الهاتف.",
+                "لا نطلب بيانات بطاقتك البنكية، فلا ترسلها إلينا.",
+                "يتفعّل الاشتراك بعد أن نؤكد وصول المبلغ، ويمتد حتى نهاية المدة المدفوعة.",
                 "إذا غيّرنا الأسعار، تسري الأسعار الجديدة على المدد التالية فقط، ونعلن عنها قبل تطبيقها.",
               ],
             },
@@ -85,7 +85,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "renewal",
           title: "لا تجديد تلقائي",
           blocks: [
-            "لا نحفظ وسيلة دفعك ولا نخصم أي مبلغ تلقائيًا. كل دفعة تغطي مدتها فقط، ولتستمر بعدها تدفع المدة التالية بنفسك من لوحة المالك.",
+            "لا نحفظ وسيلة دفعك ولا نخصم أي مبلغ تلقائيًا. كل دفعة تغطي مدتها فقط، ولتستمر بعدها تتفق معنا على دفع المدة التالية.",
             "إذا انتهت المدة المدفوعة دون تجديد، يحق لنا جعل مساحة العمل للعرض فقط حتى التجديد، مع بقاء بياناتك محفوظة.",
           ],
         },
@@ -214,12 +214,12 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "payment",
           title: "Plans, prices and payment",
           blocks: [
-            "Prices are in Egyptian pounds, as shown on the pricing page and in the owner panel at the time of payment. The amount shown on the payment page is the amount charged.",
+            "Prices are in Egyptian pounds, as shown on the pricing page and in the owner panel at the time of payment, and that is the amount you pay. The Enterprise plan is priced by agreement.",
             {
               list: [
-                "Subscriptions are paid in advance for a month or a year, from the owner panel, through the Paymob payment gateway (bank cards and mobile wallets, as available).",
-                "We never receive or store your card details; Paymob processes them.",
-                "A subscription starts as soon as Paymob confirms the payment and lasts until the end of the period paid for.",
+                "Subscriptions are paid in advance for a month or a year. Online payment isn't available yet, so we agree on how to pay with you over WhatsApp or by phone.",
+                "We don't ask for your bank card details, so please don't send them to us.",
+                "A subscription starts once we confirm the payment arrived and lasts until the end of the period paid for.",
                 "If we change prices, new prices apply only to later periods, and we announce them before they apply.",
               ],
             },
@@ -229,7 +229,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "renewal",
           title: "No automatic renewal",
           blocks: [
-            "We don't save your payment method and never charge you automatically. Each payment covers its own period; to continue afterwards, you pay for the next period yourself from the owner panel.",
+            "We don't save your payment method and never charge you automatically. Each payment covers its own period; to continue afterwards, you arrange the next period's payment with us.",
             "If a paid period ends without renewal, we may make the workspace read-only until it's renewed; your data stays.",
           ],
         },
@@ -638,7 +638,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "errors",
           title: "الدفع المكرر أو الخاطئ",
           blocks: [
-            "إذا خُصم منك المبلغ مرتين، أو خُصم ولم يتفعل اشتراكك، نرد المبلغ الزائد أو نفعّل الاشتراك فور التحقق، أيًا كان وقت الطلب.",
+            "إذا دفعت المبلغ مرتين، أو دفعته ولم يتفعل اشتراكك، نرد المبلغ الزائد أو نفعّل الاشتراك فور التحقق، أيًا كان وقت الطلب.",
           ],
         },
         {
@@ -659,7 +659,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "timing",
           title: "متى يصلك المبلغ",
           blocks: [
-            "يُرد المبلغ إلى وسيلة الدفع نفسها عبر Paymob. يصل عادة خلال 7 إلى 14 يوم عمل للبطاقات حسب البنك، وأسرع غالبًا للمحافظ الإلكترونية.",
+            "يُرد المبلغ إلى وسيلة الدفع نفسها، ويتوقف موعد وصوله على البنك أو المحفظة.",
             "عند الاسترداد ينتهي الاشتراك المدفوع وتصبح مساحة العمل للعرض فقط. ويسري الأمر نفسه على مساحات العمل المثبتة على جهاز أو شبكة: ينتهي الترخيص المدفوع.",
           ],
         },
@@ -706,7 +706,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "errors",
           title: "Duplicate or failed charges",
           blocks: [
-            "If you were charged twice, or charged without your subscription being activated, we refund the extra amount or activate the subscription as soon as we've checked, whenever you ask.",
+            "If you paid twice, or paid without your subscription being activated, we refund the extra amount or activate the subscription as soon as we've checked, whenever you ask.",
           ],
         },
         {
@@ -727,7 +727,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "timing",
           title: "When you get the money",
           blocks: [
-            "Refunds go back to the same payment method through Paymob. Card refunds usually arrive within 7–14 business days depending on your bank; mobile wallets are usually faster.",
+            "Refunds go back to the same payment method. When the money arrives depends on the bank or wallet.",
             "A refund ends the paid subscription and the workspace becomes read-only. The same applies to workspaces installed on a computer or network: the paid licence ends.",
           ],
         },
