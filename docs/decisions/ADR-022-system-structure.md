@@ -270,7 +270,7 @@ frame, the site builder, and the website, owner and admin apps.
 app/activities/<activity>/modules/<id>/
   manifest.json      names, dependencies, permissions with the roles that get them, screens, widgets, records
   models.py  schemas.py  router.py  service.py        (or models/ schemas/ routes/ services/)
-  migrations/        20261228_01_cards.sql, or .py (D11)
+  migrations/        20261228_01_cards.sql (D11)
   seed.py            sample data            jobs.py       scheduled jobs
   listeners.py       other modules' events  notices.py    notifications and what waits for an answer
   usage.py           counts for plan limits ext_records.py  its records in /ext/v1
@@ -343,13 +343,17 @@ What the core offers, and the central list each one ends. **Works** means the sc
 Today every migration is in one file. It has 179 entries and 6,474 lines, changed in 46 commits in the last 21 days, and five of the
 eight open PRs add to its end now. The `vNNN` counter doesn't give the order either: entries ran out of number order 12 times.
 
-- **Files:** `migrations/<yyyymmdd>_<nn>_<what>.sql`, or `.py` with `async def run(db)`. Platform parts have the same folder.
+- **Files:** `migrations/<yyyymmdd>_<nn>_<what>.sql`, and only `.sql`. Platform parts have the same folder.
   Recorded in `schema_migrations` as `<owner>/<file name>`, which can't meet an old `vNNN_…` id.
+- **One that needs Python** is a `.sql` file holding a single line, `python:<module>:<function>`, the form the old list uses,
+  with the function in the owner's own folder. The on-site server ships compiled code and no `.py` files, so a `.py` migration
+  would never be found there: on-site 1.0.2 lost every module's routes to such a lookup (#632).
 - **Order:** the frozen `vNNN` list first, then every file by date and number; on a tie, a dependency's before its dependants'.
 - **History stays.** `db/migrations.py` keeps its entries and ids and takes no new one. A database that has them runs nothing again.
   `MIGRATIONS` stays the whole ordered list, so releases, on-site updates, readiness and the tests read it as today.
 - **Refused, by a test and before the runner starts:** two files of one owner with the same date and number; a name that doesn't
-  follow the form; a `.sql` file that creates or alters another owner's table.
+  follow the form; any other kind of file, but for a README; one that creates or alters another owner's table; a `python:` line that names code
+  outside the owner's folder.
 - **Refused in CI, against master:** a migration already on master that was edited, renamed or deleted; a new one dated before its
   owner's newest; one dated in the future, which would force every later file of that owner to carry a false date.
 - **Removing a module's folder** removes its code, never its tables: its ids become "unknown", which the runner already reports.
