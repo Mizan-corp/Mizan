@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BusinessError
+from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
@@ -1040,6 +1041,12 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         raise BusinessError("هذه فاتورة طلب من الموقع: أرجِع الطلب خطوة من «طلبات الموقع» فتُلغى فاتورته معه")
     if sale.returns_total and Decimal(str(sale.returns_total)) > 0:
         raise BusinessError("تم إرجاع أجزاء من هذه الفاتورة مسبقاً — لا يمكن إلغاء الفاتورة")
+    from app.activities.general.modules.finance.services.periods import is_closed
+
+    sold_on = local_date(sale.created_at)
+    if await is_closed(db, bound_tenant_id(), sold_on):  # cancelling would take it out of that month's reports
+        raise BusinessError(f"الفاتورة {sale.invoice_number} من شهر {sold_on:%Y-%m}، وهو مغلق، فمش هتتلغي. "
+                            "اعمل لها مرتجع، وهيتسجل بتاريخ النهارده.")
 
     closed_msg = ("لا يمكن إلغاء فاتورة تابعة لوردية مغلقة. يرجى استخدام مرتجع المبيعات بدلاً من الإلغاء "
                   "للحفاظ على السجل المالي للوردية")

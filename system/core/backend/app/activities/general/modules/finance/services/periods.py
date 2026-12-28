@@ -7,6 +7,7 @@ movement: a sale, an expense, a safe, wallet or drawer movement, a customer rece
 order, never the current one, and reopen from the latest closed one back.
 """
 import uuid
+from datetime import date
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +44,12 @@ def months_between(first: str, last: str) -> list[str]:
         out.append(f"{y:04d}-{m:02d}")
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return out
+
+
+async def is_closed(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> bool:
+    """Whether the month of that day is closed."""
+    return (await db.scalar(text("SELECT status FROM accounting_periods WHERE tenant_id = :t AND month = :m"),
+                            {"t": tenant_id, "m": on.strftime("%Y-%m")})) == "closed"
 
 
 def previous(month: str) -> str:
