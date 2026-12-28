@@ -45,6 +45,21 @@ describe("the receipt printer's settings", () => {
       { ...SAVED, paper_width: "58mm", footer_note: "الاستبدال خلال أسبوع" }));
   });
 
+  it("offers a ready line about returns, and writes it only when it is tapped", async () => {
+    const line = "البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة";
+    const fresh = { ...SAVED, footer_note: null, footer_suggestion: line };
+    calls.get.mockResolvedValue(fresh);
+    render(<ThermalReceiptSettingsModal isOpen onClose={() => undefined} />);
+    const field = await screen.findByLabelText<HTMLInputElement>(/أسفل الإيصال/);
+    expect(field.value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: /^58 مم/ }));
+    fireEvent.click(screen.getByRole("button", { name: /حفظ/ }));
+    await waitFor(() => expect(calls.put).toHaveBeenLastCalledWith("/modules/pos_hardware/config", { ...fresh, paper_width: "58mm" }));
+    fireEvent.click(screen.getByRole("button", { name: /استخدم جملة جاهزة/ }));
+    expect(field.value).toBe(line);
+    expect(screen.queryByRole("button", { name: /استخدم جملة جاهزة/ })).toBeNull();
+  });
+
   it("shows why when the server refuses, and promises nothing a receipt doesn't do", async () => {
     calls.put.mockRejectedValue(new Error("ليس لديك صلاحية"));
     render(<ThermalReceiptSettingsModal isOpen onClose={() => undefined} />);

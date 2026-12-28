@@ -119,6 +119,12 @@ print and `/sales/{id}/document/pdf` as a PDF, both with a print token and kept 
 and `/print/pdf/sale/{id}`; `/invoices/{id}/pdf` downloads the same page. At the foot of an invoice stands the
 shop's own receipt note (the till's printer settings), and on every one its number as a barcode.
 
+## The till's receipt
+`services/receipts.py` builds one page for a sale, its return or a quotation on the workspace's roll (80 or 58 mm,
+the till's printer settings), from the shared parts of a receipt. `/sales/{id}/receipt` opens it (once
+`/print/receipt/{id}`, which still answers); the settings screen previews `sample()`. Both papers of a sale read it
+through `services/papers.py`, so they say the same figures in the same words.
+
 ## Invoices (PDF and WhatsApp)
 `GET /invoices/{id}/pdf` needs `sales` or `pos` and the sale's branch (404 for another workspace's
 sale). `GET /invoices/{id}/messages` (`sales`, the sale's

@@ -11,10 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import require_perm
 from app.db.base import get_db
+from app.activities.general.modules.sales.routes.documents import Lang
+from app.activities.general.modules.sales.services import receipts
 from app.platform.auth.models.user import User
-from app.platform.printing.routes import get_settings
-from app.platform.printing.routes.receipt import DEFAULT_WIDTH, FOOTER_NOTE, HEADER_NOTE, Lang, sample_page
-from app.platform.settings.vat import vat_settings
+from app.platform.printing.roll import DEFAULT_WIDTH, FOOTER_NOTE, HEADER_NOTE, own_note
 from app.integrations.pos_hardware.models import PosHardwareProfile
 
 router = APIRouter(prefix="/modules/pos_hardware", tags=["pos-hardware"])
@@ -35,7 +35,7 @@ class HardwareProfileSchema(BaseModel):
     cash_drawer_pulse: bool = True
     show_tax_qr: bool = True
     header_note: str | None = Field(HEADER_NOTE, max_length=500)
-    footer_note: str | None = Field(FOOTER_NOTE, max_length=500)
+    footer_note: str | None = Field(None, max_length=500)
 
 
 @router.get("/config")
@@ -58,7 +58,6 @@ async def get_hardware_config(
             cash_drawer_pulse=True,
             show_tax_qr=True,
             header_note=HEADER_NOTE,
-            footer_note=FOOTER_NOTE,
             is_default=True,
         )
         db.add(profile)
@@ -76,7 +75,8 @@ async def get_hardware_config(
         "cash_drawer_pulse": profile.cash_drawer_pulse,
         "show_tax_qr": profile.show_tax_qr,
         "header_note": profile.header_note,
-        "footer_note": profile.footer_note,
+        "footer_note": own_note(profile.footer_note, profile.updated_at > profile.created_at),
+        "footer_suggestion": FOOTER_NOTE,  # one tap in the form writes it; it never prints by itself
         "is_default": profile.is_default,
     }
 
@@ -131,7 +131,6 @@ async def generate_test_print(
 ) -> dict[str, str]:
     """The receipt these settings would print (saved or not), with sample lines: the settings screen
     shows it and prints it."""
-    html = sample_page(width=payload.paper_width, lang=payload.lang, settings=await get_settings(db),
-                       notes=(payload.header_note, payload.footer_note), cashier=user.full_name or user.username or "",
-                       vat=await vat_settings(db))
+    html = await receipts.sample(db, width=payload.paper_width, lang=payload.lang, notes=(payload.header_note, payload.footer_note),
+                                 cashier=user.full_name or user.username or "")
     return {"paper_width": payload.paper_width, "html": html}

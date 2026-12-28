@@ -4,6 +4,7 @@ it reaches the invoice, the drawer, the receipt, the shift and the reports.
 On the old code any cashier could take anything off, up to the whole sale, while the setting
 `allow_manual_discount` was on (the default); the till only didn't offer it."""
 import os
+import re
 import uuid
 from decimal import Decimal
 
@@ -176,7 +177,11 @@ async def test_it_reaches_the_drawer_the_shift_the_reports_and_comes_back_with_a
             page = await c.get(f"/print/{path}/{sale['id']}", params={"token": token})
             assert page.status_code == 200, path
             text = page.text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-            assert "20.00" in text and "10.00" in text and "170.00" in text, path
+            said = " ".join(re.sub(r"<[^>]+>", " ", text[text.index("<body"):]).split())
+            # A roll says the line's share beside its price and takes both discounts off in one row; A4 has a row for each.
+            for part in ("خصم 10% 180.00", "قبل الخصم 200.00 الخصم −30.00") if path == "receipt" else ("−20.00 10% 180.00", "خصم على الأصناف −20.00 خصم على الفاتورة −10.00"):
+                assert part in said, (path, said)
+            assert "الإجمالي 170.00" in said, (path, said)
 
 
 async def test_the_migration_gives_the_permission_to_roles_that_sell_and_to_no_other():

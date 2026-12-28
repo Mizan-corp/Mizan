@@ -1,6 +1,6 @@
 """A sale's printed document, opened in a browser tab with a print token (platform/printing/README.md):
-the invoice, quotation or return on A4, and its PDF. The addresses under /print are the ones it had
-before it moved here from the platform."""
+the invoice, quotation or return on A4, its PDF, and the till's receipt. The addresses under /print are the
+ones they had before they moved here from the platform."""
 import re
 import uuid
 from typing import Literal
@@ -11,7 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.sales.models.sale import Sale
-from app.activities.general.modules.sales.services import invoices
+from app.activities.general.modules.sales.services import invoices, receipts
+from app.activities.general.modules.sales.services.papers import Paper
 from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.platform.auth.models.user import User
@@ -46,6 +47,12 @@ async def sale_document_pdf(lang: Lang = "ar", sale_id: uuid.UUID = Depends(prin
     return pdf_response(*await invoices.render_file(db, sale_id, lang))
 
 
-def pdf_response(content: bytes, media: str, ext: str, sale: dict) -> Response:
-    name = re.sub(r"[^A-Za-z0-9._-]", "_", sale["invoice_number"])
+@router.get("/print/receipt/{sale_id}", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/sales/{sale_id}/receipt", response_class=HTMLResponse)
+async def sale_receipt(lang: Lang = "ar", sale_id: uuid.UUID = Depends(printed_sale), db: AsyncSession = Depends(get_db)):
+    return HTMLResponse(await receipts.receipt(db, sale_id, lang))
+
+
+def pdf_response(content: bytes, media: str, ext: str, paper: Paper) -> Response:
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", paper.number)
     return Response(content, media_type=media, headers={"Content-Disposition": f'inline; filename="{name}.{ext}"'})

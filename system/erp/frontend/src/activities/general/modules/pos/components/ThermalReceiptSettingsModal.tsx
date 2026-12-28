@@ -15,18 +15,23 @@ interface PrinterConfig {
   paper_width: PaperWidth;
   header_note: string | null;
   footer_note: string | null;
+  footer_suggestion?: string;
   [other: string]: unknown;
 }
 
 const PAPERS: { width: PaperWidth; label: string; hint: string }[] = [
-  { width: "80mm", label: "80 مم", hint: "طابعات الكاشير المكتبية: كل صنف في سطر بأعمدته." },
-  { width: "58mm", label: "58 مم", hint: "الطابعات الصغيرة والمحمولة: اسم الصنف ثم أرقامه تحته." },
+  { width: "80mm", label: "80 مم", hint: "طابعات الكاشير المكتبية." },
+  { width: "58mm", label: "58 مم", hint: "الطابعات الصغيرة والمحمولة." },
 ];
 
 /** Give the page in `frame` the roll's width and its own length, as a printed receipt does itself. */
 function fit(frame: HTMLIFrameElement, width: PaperWidth): void {
   const doc = frame.contentDocument;
   if (!doc?.body) return;
+  void doc.fonts?.ready.then(() => measure(frame, doc, width)); // its fonts change how long it is
+}
+
+function measure(frame: HTMLIFrameElement, doc: Document, width: PaperWidth): void {
   const px = doc.body.getBoundingClientRect().height;
   frame.style.height = `${Math.ceil(px)}px`;
   const mm = parseInt(width, 10);
@@ -196,8 +201,16 @@ export function ThermalReceiptSettingsModal({ isOpen, onClose }: ThermalReceiptS
                     value={config.footer_note ?? ""}
                     onChange={(e) => change({ footer_note: e.target.value })}
                     className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                    placeholder="مثال: البضاعة المباعة ترد وتستبدل خلال 14 يوماً"
                   />
+                  {!config.footer_note && config.footer_suggestion && (
+                    <button
+                      type="button"
+                      onClick={() => change({ footer_note: config.footer_suggestion })}
+                      className="mt-1.5 min-h-11 w-full rounded-xl border border-dashed border-border px-4 py-2 text-start text-xs text-muted-foreground transition hover:border-primary hover:text-foreground"
+                    >
+                      استخدم جملة جاهزة: «{config.footer_suggestion}»
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

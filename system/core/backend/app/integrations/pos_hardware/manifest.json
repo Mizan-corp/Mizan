@@ -14,7 +14,8 @@
     "grocery"
   ],
   "dependencies": [
-    "pos"
+    "pos",
+    "sales"
   ],
   "is_core": false,
   "settings_schema": [],

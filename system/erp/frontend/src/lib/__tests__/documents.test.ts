@@ -34,7 +34,7 @@ describe("print and export errors reach the user (REP-18)", () => {
 
 describe("the till's receipt", () => {
   it("is asked for in the language of the screen", () => {
-    expect(receiptPath("s1")).toBe("/print/receipt/s1");
+    expect(receiptPath("s1")).toBe("/sales/s1/receipt");
     useI18nStore.setState({ locale: "en" });
     expect(receiptParams()).toEqual({ lang: "en" });
     useI18nStore.setState({ locale: "ar" });
