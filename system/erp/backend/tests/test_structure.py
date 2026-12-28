@@ -1,11 +1,12 @@
 """The system's structure only gets better (ADR-022 D8).
 
-Five rules over the running routes, the manifests and the imports (`structure_rules.py`):
+Six rules over the running routes, the manifests, the imports and the names (`structure_rules.py`):
   1. a method and path is registered once;
   2. a module's addresses start with its id;
   3. a route says which fields it answers (a response model);
   4. platform code doesn't import a module;
-  5. a module imports only the modules its manifest's `dependencies` name.
+  5. a module imports only the modules its manifest's `dependencies` name;
+  6. a core file doesn't name a module.
 
 What broke them before is in `structure_baseline.json`. A new violation fails, a fixed one still on the
 list fails, and the list may not grow.
@@ -29,6 +30,7 @@ HOW = {
     "foreign_segments": "start the path with the module's id (/inventory/products), or /<engine> for the platform's own",
     "no_response_model": "declare a response_model with named fields (dict and Any don't count), or the response_class of a page or file",
     "platform_imports": "platform code can't import a module: let the module register (router.py, listeners.py, seed.py, storefront/provider.py)",
+    "core_names": "a core file can't name a module: ask the loader what each module declares. If the word means something else there, add it to NOT_THE_MODULE",
     "module_imports": "name the module in the manifest's `dependencies`, or announce an event (framework/events.py)",
 }
 

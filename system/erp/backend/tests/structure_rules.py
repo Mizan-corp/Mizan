@@ -180,6 +180,61 @@ def module_imports(root: Path = APP) -> list[str]:
     return sorted(found)
 
 
+# ── Names (D12) ─────────────────────────────────────────────────────────────────────────────────
+
+REPO = APP.parents[3]
+CORE = ("system/core/backend/app", "system/erp/backend", "website/backend", "owner/backend", "admin/backend",
+        "system/core/frontend/src", "system/erp/frontend/src", "website/frontend/src", "owner/frontend/src", "admin/frontend/src")
+# Not the core: the modules themselves, tests, what a build leaves, the frozen migrations, and the website's
+# marketing pages and developer docs, which are content.
+_NOT_CORE = re.compile(r"/(activities|integrations|module_template|tests?|__tests__|node_modules|dist|\.venv)/|\.test\.|/db/migrations\.py$"
+                       r"|^website/frontend/src/(analytics|seo|features/(marketing|developers))/(?!OnboardingWizard)")
+_OTHER_APPS = re.compile(r"^(website|owner|admin)/|^system/core/frontend/")
+_TEXT = re.compile(r"""(["'`])((?:\\.|(?!\1).)*?)\1""")
+# The same word, meaning something else there.
+NOT_THE_MODULE = {
+    "system/core/backend/app/platform/site/render.py -> hr",  # the HTML tag
+    "system/core/backend/app/platform/printing/routes/__init__.py -> contacts",  # the shop's phone numbers on a page
+    *(f"{file} -> {activity}" for activity in ("pharmacy", "restaurant")  # activities, by their name
+      for file in ("owner/frontend/src/lib/format.ts", "system/erp/frontend/src/platform/site/simple/wizardModel.ts")),
+}
+_SCREENS_OF = re.compile(r"activities/\w+/modules/(\w+)")
+
+
+def _named_in(text: str, ids: set[str]) -> set[str]:
+    """The modules a string names: "sales", "sales:read", "inventory.products", "sales|pos"."""
+    words = [] if len(text) > 200 or " " in text.strip() else text.strip().split("|")
+    return {m[1] for word in words if (m := re.match(r"([a-z][a-z0-9_]*)(?:$|[:.][a-z*])", word)) and m[1] in ids}
+
+
+def core_names(repo: Path = REPO) -> list[str]:
+    """A core file that names a business module or a connector: "system/erp/frontend/src/App.tsx -> sales".
+    Python imports are `platform_imports`' for shared code, and counted here for the other apps."""
+    ids = {i for i, m in _manifests(repo / CORE[0]).items() if m.get("status", "active") == "active"}
+    found = set()
+    for root in CORE:
+        for file in (repo / root).rglob("*"):
+            rel = file.relative_to(repo).as_posix()
+            if file.suffix not in (".py", ".ts", ".tsx") or _NOT_CORE.search(rel):
+                continue
+            source = file.read_text(encoding="utf-8")
+            if file.suffix == ".py":
+                tree = ast.parse(source)
+                docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef,
+                        ast.AsyncFunctionDef)) and n.body and isinstance(n.body[0], ast.Expr)}
+                texts = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs]
+                names = set() if root == CORE[0] else _imported_modules(tree, ["app"])
+            else:
+                texts = [m[2] for m in _TEXT.finditer(re.sub(r"(?m)^\s*(//|\*|/\*).*$|appUrl\([\"']website[\"']", "", source))]
+                names = {m[1] for t in texts if (m := _SCREENS_OF.search(t))}
+            for text in texts:
+                names |= _named_in(text, ids)
+            if _OTHER_APPS.search(rel):
+                names.discard("website")  # an app's name there, not the module's
+            found |= {f"{rel} -> {name}" for name in names}
+    return sorted(found - NOT_THE_MODULE)
+
+
 # ── The baseline ────────────────────────────────────────────────────────────────────────────────
 
 def violations(app, root: Path = APP) -> dict[str, list[str]]:
@@ -189,6 +244,7 @@ def violations(app, root: Path = APP) -> dict[str, list[str]]:
         "no_response_model": no_response_model(app),
         "platform_imports": platform_imports(root),
         "module_imports": module_imports(root),
+        "core_names": core_names(),
     }
 
 
@@ -199,15 +255,17 @@ def load(text: str | None = None) -> dict[str, list[str]]:
 def compare(found: dict[str, list[str]], baseline: dict[str, list[str]]) -> tuple[dict, dict]:
     """(new: broken now and not on the list, fixed: on the list and no longer broken), by rule."""
     new = {rule: sorted(set(names) - set(baseline.get(rule, []))) for rule, names in found.items()}
-    fixed = {rule: sorted(set(names) - set(found.get(rule, []))) for rule, names in baseline.items()}
+    fixed = {rule: sorted(set(names) - set(found[rule])) for rule, names in baseline.items() if rule in found}
     return {r: n for r, n in new.items() if n}, {r: n for r, n in fixed.items() if n}
 
 
 def _counted_as(rule: str, name: str) -> str:
-    """An import counts for its folder, so a file renamed inside its module is not a new violation."""
-    if not rule.endswith("_imports"):
+    """An import counts for its folder, so a file renamed inside its module is not a new violation; so does a name."""
+    if not rule.endswith(("_imports", "_names")):
         return name
     file, _, target = name.partition(" -> ")
+    if rule == "core_names":
+        return f"{file.rpartition('/')[0]} -> {target}"
     parts = file.split("/")
     return f"{'/'.join(parts[:4] if parts[0] == 'activities' else parts[:2])} -> {target}"
 
@@ -216,6 +274,8 @@ def grown(baseline: dict[str, list[str]], before: dict[str, list[str]]) -> list[
     """What a change adds to the list, compared with the list it started from."""
     out = []
     for rule, names in baseline.items():
+        if rule not in before:
+            continue  # the change that brings a rule brings its list
         added = (Counter(_counted_as(rule, n) for n in names)
                  - Counter(_counted_as(rule, n) for n in before.get(rule, [])))
         out += [f"{rule}: {name}" for name in sorted(added)]
