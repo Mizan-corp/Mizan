@@ -1,0 +1,71 @@
+"""What the till keeps on its device to go on selling when the connection drops.
+
+The till then sells at the prices of its last sync. A price may change before the sale reaches the
+server, and the goods are already gone; so every price is handed out signed with the time it was
+given (an "offer"), and a sale made at it within OFFER_DAYS is taken at it. Nothing the till says about
+prices is trusted without that signature (SAL-1).
+"""
+import base64
+import hashlib
+import hmac
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import keys
+from app.platform.tenancy.context import bound_tenant_id
+
+OFFER_DAYS = 7
+
+
+def _sign(product_id, retail: Decimal, wholesale: Decimal, at: str) -> str:
+    message = f"{bound_tenant_id()}|{product_id}|{retail:.2f}|{wholesale:.2f}|{at}"
+    return base64.urlsafe_b64encode(hmac.new(keys.derive(keys.TILL_OFFER), message.encode(), hashlib.sha256).digest()[:16]).rstrip(b"=").decode()
+
+
+def offered_price(item, wholesale_mode: bool) -> Decimal | None:
+    """The price this workspace's server gave the till for the line's product, or None: no offer, one
+    it never gave, or one older than OFFER_DAYS."""
+    offer = getattr(item, "offer", None)
+    if offer is None:
+        return None
+    if not hmac.compare_digest(offer.sig, _sign(item.product_id, offer.retail, offer.wholesale, offer.at)):
+        return None
+    if datetime.now(UTC) - datetime.fromisoformat(offer.at) > timedelta(days=OFFER_DAYS):
+        return None
+    return offer.wholesale if wholesale_mode and offer.wholesale > 0 else offer.retail
+
+
+async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
+    """The branch's active products as the till sells them, and the rules it needs to say no in time:
+    `stock_checked` (selling below the stock would be refused) and the weighing-scale label format."""
+    from app.activities.general.modules.sales.services.checks import negative_stock_allowed
+    from app.framework import variants
+    from app.framework.fields import masker
+    from app.framework.hooks import workspace_activity
+
+    at = datetime.now(UTC).isoformat(timespec="seconds")
+    mask = await masker(db, "product", user)
+    rows = (await db.execute(text("""
+        SELECT p.id, p.name, p.barcode, p.code, p.unit, p.image_url, p.tax_code, p.extra,
+               COALESCE(p.retail_price, 0) AS retail_price, COALESCE(p.wholesale_price, 0) AS wholesale_price,
+               p.stock_status <> 'untracked' AS tracked, COALESCE(b.qty, 0) AS current_qty,
+               (SELECT json_agg(c.barcode) FROM product_barcodes c WHERE c.product_id = p.id) AS barcodes
+          FROM products p
+          LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = :w AND b.tenant_id = p.tenant_id
+         WHERE p.tenant_id = :t AND p.is_active
+         ORDER BY NULLIF(p.code, '') NULLS LAST, p.name"""), {"t": bound_tenant_id(), "w": warehouse_id})).mappings()
+    activity = await workspace_activity(db)
+    return {
+        "at": at,
+        "warehouse_id": str(warehouse_id),
+        "stock_checked": not await negative_stock_allowed(db, user),
+        "scale": variants.setting("pos", "scale_barcode", activity, None),
+        "products": [{**r, "id": str(r["id"]), "extra": mask(r["extra"]), "barcodes": r["barcodes"] or [],
+                      "retail_price": str(r["retail_price"]), "wholesale_price": str(r["wholesale_price"]),
+                      "current_qty": str(r["current_qty"]),
+                      "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at)} for r in rows],
+    }

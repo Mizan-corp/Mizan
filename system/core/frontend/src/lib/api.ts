@@ -21,6 +21,13 @@ export class ApiError extends Error {
   }
 }
 
+/** No usable answer came: no connection, a timeout, or a server that is down (a gateway's 502-504,
+ * Cloudflare's 52x). The request may still have been done. Anything else is the server's answer. */
+export function isUnreachable(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return err instanceof TypeError || err instanceof DOMException;
+  return err.status === 0 || err.status === 408 || (err.status >= 502 && err.status <= 504) || (err.status >= 520 && err.status <= 527);
+}
+
 /** An error opening or downloading a document (openPrintDoc, downloadExport): an ApiError the
  * app can tell apart, to show it even when the caller didn't catch it. */
 export class DocumentError extends ApiError {}
@@ -38,7 +45,7 @@ function isSameOrigin(): boolean {
 async function request<T>(
   method: string,
   path: string,
-  opts: { json?: unknown; form?: FormData; query?: Record<string, string | number | undefined>; raw?: boolean } = {},
+  opts: { json?: unknown; form?: FormData; query?: Record<string, string | number | undefined>; raw?: boolean; timeoutMs?: number } = {},
 ): Promise<T> {
   const token = useAuth.getState().token;
   const headers: Record<string, string> = {};
@@ -70,6 +77,8 @@ async function request<T>(
     if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   }
 
+  // Covers the answer's body too: a connection can drop after the headers.
+  const signal = opts.timeoutMs && "timeout" in AbortSignal ? AbortSignal.timeout(opts.timeoutMs) : undefined;
   let res: Response;
   try {
     res = await fetch(url.toString(), {
@@ -77,6 +86,7 @@ async function request<T>(
       headers,
       body,
       credentials: isSameOrigin() ? "same-origin" : "include",
+      signal,
     });
   } catch {
     // network-level failure (offline / CORS / DNS) — fetch throws TypeError with an English message
@@ -109,14 +119,23 @@ async function request<T>(
   // No content (204): the server may still label it JSON, and parsing the empty body would throw.
   if (res.status === 204 || res.headers.get("content-length") === "0") return undefined as T;
   const ct = res.headers.get("content-type") ?? "";
-  if (ct.includes("application/json")) return (await res.json()) as T;
-  return (await res.text()) as unknown as T;
+  try {
+    if (ct.includes("application/json")) return (await res.json()) as T;
+    return (await res.text()) as unknown as T;
+  } catch {
+    throw new ApiError(0, "انقطع الاتصال قبل اكتمال الرد");
+  }
+}
+
+export interface RequestOptions {
+  /** Give up after this long, as if there were no connection (ApiError status 0). */
+  timeoutMs?: number;
 }
 
 export const api = {
-  get: <T>(path: string, query?: Record<string, string | number | undefined>) =>
-    request<T>("GET", path, { query }),
-  post: <T>(path: string, json?: unknown) => request<T>("POST", path, { json }),
+  get: <T>(path: string, query?: Record<string, string | number | undefined>, options?: RequestOptions) =>
+    request<T>("GET", path, { query, ...options }),
+  post: <T>(path: string, json?: unknown, options?: RequestOptions) => request<T>("POST", path, { json, ...options }),
   put: <T>(path: string, json?: unknown) => request<T>("PUT", path, { json }),
   patch: <T>(path: string, json?: unknown) => request<T>("PATCH", path, { json }),
   del: <T>(path: string) => request<T>("DELETE", path),

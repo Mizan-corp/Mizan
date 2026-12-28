@@ -19,7 +19,10 @@ import {
 } from "lucide-react";
 import { api, signOutSession } from "@/lib/api";
 import { iconFor, menuLabel, useRoleScreens } from "@app/lib/nav";
+import { REMEMBERED, remembered } from "@app/lib/connection";
+import { forgetAnswers } from "@app/lib/deviceStore";
 import { useErpText } from "@app/lib/erpStrings";
+import { SaleSync, shiftHere } from "@app/lib/saleSync";
 import "./shellStrings";
 import { HOST_WORKSPACE } from "@app/lib/tenant";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
@@ -73,8 +76,9 @@ export function useBranch() {
   const { t } = useErpText();
   const { data, error, refetch } = useQuery<Warehouse[]>({
     queryKey: ["warehouses"],
-    queryFn: () => api.get<Warehouse[]>("/stock/warehouses"),
+    queryFn: () => remembered<Warehouse[]>("/stock/warehouses"),
     staleTime: 5 * 60_000,
+    ...REMEMBERED,
   });
   const [branchId, setBranchState] = useState<string | null>(() => localStorage.getItem("mizan.branch") ?? localStorage.getItem("vendora.branch"));
 
@@ -433,10 +437,11 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
 
   const shift = useQuery({
     queryKey: ["shift", "topbar", branchId],
-    queryFn: () => api.get<{ id: string; started_at: string } | null>("/shifts/current", { warehouse_id: branchId! }),
+    queryFn: () => shiftHere(branchId!),
     enabled: !!branchId,
     retry: false,
     refetchInterval: 60_000,
+    ...REMEMBERED,
   });
 
   const { tenantTo } = useTenantNav();
@@ -608,6 +613,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
                 onClick={() => {
                   sound.click();
                   signOutSession();
+                  void forgetAnswers().catch(() => undefined);
                   navigate(tenantTo("/login"), { replace: true });
                 }}
               >
@@ -641,9 +647,11 @@ export default function Shell() {
   }, [fetchModules]);
 
   useHotkeySearch(() => setSearchOpen(true));
+  const sells = useAuth((s) => s.can)("pos");
 
   return (
     <div className="flex min-h-svh bg-background text-foreground">
+      {sells && <SaleSync />}
       {/* Navigation placement comes from the shell-variant registry (framework/shellVariants.ts) */}
       {variant.nav.kind === "aside" && (
         <aside className={variant.nav.className}>{mode === "rail" ? <AppRail /> : <AppSidebar />}</aside>

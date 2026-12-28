@@ -1,0 +1,105 @@
+// Selling from the device: the branch's products, prices and stock as of the last sync
+// (GET /pos/offline), searched and scanned here when the server can't be reached.
+import Decimal from "decimal.js";
+import { D } from "@/lib/format";
+import { api } from "@/lib/api";
+import { deviceKey, noteConnection } from "@app/lib/connection";
+import { kvGet, kvSet } from "@app/lib/deviceStore";
+import type { QueuedSale } from "@app/lib/offline";
+import type { TaxCode } from "@app/lib/vat";
+
+export interface KeptProduct {
+  id: string; name: string; barcode: string | null; barcodes: string[]; code: string | null; unit: string;
+  image_url: string | null; tax_code?: TaxCode; extra?: Record<string, unknown>;
+  retail_price: string; wholesale_price: string; current_qty: string; tracked: boolean;
+  /** The server's signature on these prices at `Catalogue.at`: it takes them later if they change. */
+  offer_sig: string;
+}
+export interface Catalogue {
+  at: string; warehouse_id: string; stock_checked: boolean;
+  scale: { prefixes: string[]; item_digits: number; value: "weight" | "price" } | null;
+  products: KeptProduct[];
+}
+
+const PAGE = 40;
+const key = (warehouseId: string) => deviceKey(`till:${warehouseId}`);
+let loaded: { key: string; catalogue: Catalogue } | null = null;
+
+export async function syncCatalogue(warehouseId: string): Promise<Catalogue> {
+  const catalogue = await api.get<Catalogue>("/pos/offline", { warehouse_id: warehouseId }, { timeoutMs: 30_000 });
+  noteConnection(true);
+  loaded = { key: key(warehouseId), catalogue };
+  await kvSet(loaded.key, catalogue);
+  return catalogue;
+}
+
+export async function keptCatalogue(warehouseId: string): Promise<Catalogue | null> {
+  if (loaded?.key === key(warehouseId)) return loaded.catalogue;
+  const catalogue = await kvGet<Catalogue>(key(warehouseId)).catch(() => undefined);
+  if (catalogue) loaded = { key: key(warehouseId), catalogue };
+  return catalogue ?? null;
+}
+
+/** The branch's stock of a product less what was sold since on this device and not sent yet; null
+ * when its stock isn't tracked. */
+export function availableQty(p: KeptProduct, warehouseId: string, queue: QueuedSale[]): Decimal | null {
+  if (!p.tracked) return null;
+  let left = D(p.current_qty);
+  for (const s of queue) {
+    if (s.payload.warehouse_id !== warehouseId || s.status !== "waiting") continue;
+    for (const i of s.payload.items as { product_id: string; qty: string }[]) if (i.product_id === p.id) left = left.minus(i.qty);
+  }
+  return left;
+}
+
+/** As the server searches: name, code, barcode, or any of the activity's fields. */
+export function searchKept(c: Catalogue, search: string): KeptProduct[] {
+  const q = search.trim().toLowerCase();
+  if (!q) return c.products.slice(0, PAGE);
+  const hit = (v: unknown) => typeof v === "string" && v.toLowerCase().includes(q);
+  return c.products.filter((p) => hit(p.name) || hit(p.code) || hit(p.barcode) || (p.extra && hit(JSON.stringify(p.extra)))).slice(0, PAGE);
+}
+
+function ean13(code: string): boolean {
+  if (!/^\d{13}$/.test(code)) return false;
+  const sum = [...code.slice(0, 12)].reduce((s, d, i) => s + Number(d) * (i % 2 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === Number(code[12]);
+}
+
+/** A scanned code: a barcode adds one; a scale label adds its weight (the retail variant's rule,
+ * activities/retail/variants/pos/hooks.py). */
+export function scanKept(c: Catalogue, raw: string): { product: KeptProduct; qty: string } | null {
+  const code = raw.trim();
+  const exact = c.products.find((p) => p.barcode === code) ?? c.products.find((p) => p.barcodes.includes(code));
+  if (exact) return { product: exact, qty: "1" };
+  const s = c.scale;
+  if (!s || !ean13(code) || !s.prefixes.some((x) => code.startsWith(x))) return null;
+  const item = code.slice(2, 2 + s.item_digits);
+  const value = code.slice(2 + s.item_digits, 12);
+  const product = c.products.find((p) => [item, item.replace(/^0+/, "") || "0"].includes(String(p.extra?.scale_code ?? "")));
+  if (!product) return null;
+  const price = D(product.retail_price);
+  const qty = s.value === "price"
+    ? (price.gt(0) ? D(value).div(100).div(price) : D(0)).toDecimalPlaces(3, Decimal.ROUND_HALF_UP)
+    : D(value).div(1000);
+  return qty.gt(0) ? { product, qty: qty.toString() } : null;
+}
+
+/** The signed offer a saved line carries when it was sold at the kept price. */
+export function offerFor(c: Catalogue | null, productId: string) {
+  const p = c?.products.find((x) => x.id === productId);
+  return p && c ? { at: c.at, retail: p.retail_price, wholesale: p.wholesale_price, sig: p.offer_sig } : undefined;
+}
+
+/** What the server would refuse, said while the customer is still there; null when the sale can be
+ * saved. Only for a sale that was never sent: once a request has gone, the server decides. */
+export function refusal(c: Catalogue | null, lines: { product: { id: string; name: string }; qty: Decimal.Value }[], queue: QueuedSale[]):
+  { name: string; available: string } | null {
+  if (!c?.stock_checked) return null;
+  for (const l of lines) {
+    const p = c.products.find((x) => x.id === l.product.id);
+    const left = p ? availableQty(p, c.warehouse_id, queue) : null;
+    if (left && left.lt(l.qty)) return { name: l.product.name, available: Decimal.max(left, 0).toString() };
+  }
+  return null;
+}

@@ -10,13 +10,13 @@
  *   allow_price_override (تعديل سعر السطر لمن يملك sales:override_price)، auto_print_receipt (طباعة بعد البيع)،
  *   enable_quick_numpad (لوحة الأرقام في نافذة الدفع).
  */
+import Decimal from "decimal.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
   CalendarClock,
   Check,
-  CloudUpload,
   Minus,
   Package,
   Pause,
@@ -32,25 +32,31 @@ import {
   Building2,
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { api, ApiError, apiUrl } from "@/lib/api";
+import { api, ApiError, apiUrl, isUnreachable } from "@/lib/api";
 import { printDocument, printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
-import { D, money } from "@/lib/format";
+import { D, dateTime, money } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
 import { Kbd } from "@/components/kit/kbd";
-import { enqueueSale, listQueue, newLocalId, replayQueue, removeSale, type QueuedSale } from "@app/lib/offline";
+import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
+import { useErpText } from "@app/lib/erpStrings";
+import { enqueueSale, newLocalId, type SalePayload } from "@app/lib/offline";
+import { LOCAL_SHIFT, refreshQueue, savePendingShift, sendWaiting, shiftHere, useSaleQueue } from "@app/lib/saleSync";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useBarcodeScanner } from "./hooks/useBarcodeScanner";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { NoBranch } from "./components/NoBranch";
+import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel, prescriptionNeeds } from "@activities/pharmacy/variants/pos";
 import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
 import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { usePosSettings } from "./api";
+import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
+import "./posStrings";
 import { canOverridePrice, linePrice, listedPrice, paymentGate, priceChanged } from "./lib";
 
 interface Warehouse { id: string; name: string }
@@ -73,6 +79,8 @@ interface SplitPart { method: string; amount: string; wallet_id: string }
 interface SaleResult { id: string; invoice_number: string; status?: string; extra?: Record<string, unknown> }
 interface HeldBill { id: string; cart: CartItem[]; mode: "retail" | "wholesale"; at: string }
 
+const SALE_TIMEOUT_MS = 12_000;
+
 const HELD_KEY = "mizan.held_bills";
 
 const LEGACY_HELD_KEY = "vendora.held_bills";
@@ -85,12 +93,12 @@ function buildSaleBody(args: {
 }) {
   const payments = args.split.length
     ? [
-        ...(D(args.cashInput || "0").gt(0) ? [{ method: "cash", amount: D(args.cashInput).toNumber() }] : []),
+        ...(D(args.cashInput || "0").gt(0) ? [{ method: "cash", amount: D(args.cashInput).toString() }] : []),
         ...args.split
             .filter((p) => D(p.amount || "0").gt(0))
             .map((p) => ({
               method: p.method,
-              amount: D(p.amount).toNumber(),
+              amount: D(p.amount).toString(),
               wallet_id: p.method === "wallet" && p.wallet_id ? p.wallet_id : undefined,
             })),
       ]
@@ -102,14 +110,14 @@ function buildSaleBody(args: {
     customer_id: args.customerId || null,
     items: args.cart.map((i) => ({
       product_id: i.product.id,
-      qty: i.qty,
-      unit_price: linePrice(i, args.mode, args.overridePrice).toNumber(),
-      discount: D(i.discount).toNumber(),
+      qty: String(i.qty),
+      unit_price: linePrice(i, args.mode, args.overridePrice).toString(),
+      discount: D(i.discount).toString(),
     })),
     is_credit: args.isCredit,
     payment_method: args.isCredit ? "credit" : payments ? "cash" : args.walletId ? "wallet" : "cash",
     wallet_id: !args.isCredit && !payments && args.walletId ? args.walletId : null,
-    paid_amount: Number(args.paidSoFar.toString()),
+    paid_amount: args.paidSoFar.toString(),
     payments,
     // The sale's own fields (a pharmacy's prescription), only those filled in.
     extra: Object.fromEntries(Object.entries(args.extra ?? {}).filter(([, v]) => v?.trim())),
@@ -144,7 +152,11 @@ export default function PosPage() {
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const { toast } = useToast();
+  const { t, tf } = useErpText();
   const can = useAuth((s) => s.can);
+  const reachable = useConnection((s) => s.reachable);
+  const saved = useSaleQueue();
+  const [savedSale, setSavedSale] = useState<{ total: string; change: string } | null>(null);
   const settings = usePosSettings();
   const override = canOverridePrice(settings, can);
   // The line whose price is being typed (price override).
@@ -158,34 +170,61 @@ export default function PosPage() {
   const { branchId, branchName, noBranch, warehouses, branchError, reloadBranches } = useBranch();
   const warehouseId = branchId ?? "";
 
-  const customers = useQuery({ queryKey: ["pos-customers"], queryFn: () => api.get<Customer[]>("/customers"), enabled: payOpen });
-  const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => api.get<Wallet[]>("/wallets"), enabled: payOpen });
+  const customers = useQuery({ queryKey: ["pos-customers"], queryFn: () => remembered<Customer[]>("/customers"), enabled: payOpen, ...REMEMBERED });
+  const wallets = useQuery({ queryKey: ["pos-wallets"], queryFn: () => remembered<Wallet[]>("/wallets"), enabled: payOpen, ...REMEMBERED });
+
+  // What the till needs to go on without a connection, kept fresh while there is one.
+  const kept = useQuery({
+    queryKey: ["till-kept", warehouseId],
+    queryFn: async () => {
+      const catalogue = isReachable() ? await syncCatalogue(warehouseId) : await keptCatalogue(warehouseId);
+      // The shifts screen's code too: it is a tap away, and can't be fetched later.
+      if (isReachable()) void Promise.allSettled([remembered("/customers"), remembered("/wallets"), import("./screens/ShiftsPage")]);
+      return { at: catalogue?.at };
+    },
+    enabled: !!warehouseId,
+    refetchInterval: 5 * 60_000,
+    retry: false,
+    ...REMEMBERED,
+  });
 
   const shift = useQuery({
     queryKey: ["shift", "current", warehouseId],
-    queryFn: async () => {
-      try {
-        return await api.get<{ id: string; started_at: string }>("/shifts/current", { warehouse_id: warehouseId });
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) return null;
-        throw e;
-      }
-    },
+    queryFn: () => shiftHere(warehouseId),
     enabled: !!warehouseId,
     retry: false,
+    ...REMEMBERED,
   });
 
+  /** Asks the server; when it can't be reached, answers from the products kept on this device. */
+  async function orFromDevice<T>(ask: () => Promise<T>, device: (c: NonNullable<Awaited<ReturnType<typeof keptCatalogue>>>) => T): Promise<T> {
+    if (isReachable()) {
+      try {
+        return await ask();
+      } catch (e) {
+        if (!isUnreachable(e)) throw e;
+        noteConnection(false);
+      }
+    }
+    const catalogue = await keptCatalogue(warehouseId);
+    if (!catalogue) throw new ApiError(0, t("لا يوجد اتصال، ولم تُحفظ أصناف هذا الفرع على الجهاز بعد. تُحفظ أول مرة تفتح فيها نقطة البيع وأنت متصل."));
+    return device(catalogue);
+  }
+
   const products = useQuery({
-    queryKey: ["pos-products", search, warehouseId],
-    queryFn: () =>
-      api.get<{ items: Product[] }>("/products", {
+    queryKey: ["pos-products", search, warehouseId, reachable ? "server" : saved.waiting.length],
+    queryFn: () => orFromDevice(
+      () => api.get<{ items: Product[] }>("/products", {
         search: search || undefined,
         warehouse_id: warehouseId || undefined,
         page: 1,
         page_size: 40,
         is_active: "true",
-      }),
+      }, { timeoutMs: 8000 }),
+      (c) => ({ items: searchKept(c, search).map((p) => ({ ...p, current_qty: availableQty(p, warehouseId, saved.mine)?.toString() ?? null })) }),
+    ),
     enabled: !!warehouseId,
+    ...REMEMBERED,
   });
 
   const customer = customers.data?.find((c) => c.id === customerId) ?? null;
@@ -221,8 +260,12 @@ export default function PosPage() {
     if (!code) return;
     try {
       // A barcode, or (retail) a weighing-scale label with the weight in it.
-      const r = await api.get<{ product: Product; qty: string; available: string | null }>(
-        `/pos/scan/${encodeURIComponent(code)}`, { warehouse_id: warehouseId || undefined });
+      const r = await orFromDevice<{ product: Product; qty: string; available: string | null } | null>(
+        () => api.get(`/pos/scan/${encodeURIComponent(code)}`, { warehouse_id: warehouseId || undefined }, { timeoutMs: 5000 }),
+        (c) => {
+          const hit = scanKept(c, code);
+          return hit && { ...hit, available: availableQty(hit.product, warehouseId, saved.mine)?.toString() ?? null };
+        });
       if (r?.product) {
         addToCart(r.product, Number(r.qty) || 1, r.available != null ? Number(r.available) : null);
       } else {
@@ -236,6 +279,7 @@ export default function PosPage() {
     barcodeRef.current?.focus();
   }
 
+  const [queueOpen, setQueueOpen] = useState(false);
   const [hardwareModalOpen, setHardwareModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
 
@@ -245,7 +289,7 @@ export default function PosPage() {
       scanBarcode(code);
     },
     playSound: true,
-    enabled: !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen,
+    enabled: !payOpen && !resumeOpen && !confirmClear && !hardwareModalOpen && !shortcutsModalOpen && !savedSale && !queueOpen,
   });
 
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
@@ -310,7 +354,7 @@ export default function PosPage() {
       // Cart keys work from the (empty) scan box too, so the cashier never has to leave it;
       // a scan or a typed search is never taken over.
       const scanBoxEmpty = e.target === barcodeRef.current && !barcodeRef.current?.value;
-      const dialogOpen = payOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || !!saleDone;
+      const dialogOpen = payOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!savedSale || !!saleDone;
       const cartKeys = (!typing || scanBoxEmpty) && !dialogOpen && !e.ctrlKey && !e.metaKey && !e.altKey;
       const picked = cart.findIndex((x) => x.product.id === selectedId);
       const sel = picked >= 0 ? picked : cart.length - 1;
@@ -384,6 +428,8 @@ export default function PosPage() {
       } else if (e.key === "Escape") {
         if (hardwareModalOpen) setHardwareModalOpen(false);
         else if (shortcutsModalOpen) setShortcutsModalOpen(false);
+        else if (queueOpen) setQueueOpen(false);
+        else if (savedSale) setSavedSale(null);
         else if (payOpen) setPayOpen(false);
         else if (resumeOpen) setResumeOpen(false);
         else if (confirmClear) setConfirmClear(false);
@@ -404,40 +450,87 @@ export default function PosPage() {
   const body = () => {
     if (!localIdRef.current) localIdRef.current = newLocalId();
     return buildSaleBody({
-      warehouseId, shiftId: shift.data?.id ?? null, mode, customerId, cart,
+      warehouseId, shiftId: shift.data && shift.data.id !== LOCAL_SHIFT ? shift.data.id : null, mode, customerId, cart,
       isCredit, cashInput, split, walletId, paidSoFar, total, extra: pharmacy ? rx : undefined,
       localId: localIdRef.current, overridePrice: override,
     });
   };
 
+  function clearSale() {
+    localIdRef.current = null;
+    setCart([]); setPayOpen(false); setCashInput(""); setSplit([]);
+    setIsCredit(false); setCustomerId(""); setWalletId(""); setRx({});
+  }
+
+  /** Keeps the sale on this device until it can be sent. `sent`: a request went out and may have been
+   * done, so only the server can say no to it; otherwise what it would refuse is said now. */
+  async function saveOnDevice(payload: SalePayload, sent: boolean): Promise<{ total: string; change: string }> {
+    const catalogue = await keptCatalogue(warehouseId);
+    if (!sent) {
+      const short = refusal(catalogue, cart, saved.mine);
+      if (short) throw new ApiError(400, tf("المخزون غير كافي لـ {name} (المتاح {available} حسب آخر مزامنة)", short));
+      const owed = saved.waiting.filter((x) => x.payload.is_credit && x.payload.customer_id === customerId)
+        .reduce((sum, x) => sum.plus(D(x.summary?.total)), D(customer?.balance));
+      if (isCredit && customer?.credit_limit && owed.plus(total).gt(customer.credit_limit)) {
+        throw new ApiError(400, tf("تجاوز حد الائتمان للعميل حسب آخر مزامنة (الحد: {limit})", { limit: money(customer.credit_limit) }));
+      }
+    }
+    const user = useAuth.getState().user;
+    const cash = isCredit || walletId ? D(0) : Decimal.max(0, Decimal.min(total, total.minus(splitTotal)));
+    try {
+      await enqueueSale({
+        payload: {
+          ...payload,
+          notes: `بيع دون اتصال ${dateTime(new Date())}`,
+          items: (payload.items as { product_id: string }[]).map((i) => ({ ...i, offer: offerFor(catalogue, i.product_id) })),
+        },
+        in_shift: !!shift.data,
+        user_id: user?.id,
+        user_name: user?.full_name,
+        summary: {
+          total: total.toFixed(2), cash: cash.toFixed(2), customer: customer?.name ?? null,
+          lines: cart.map((i) => ({ name: i.product.name, qty: String(i.qty), unit: i.product.unit })),
+        },
+      });
+    } catch {
+      throw new ApiError(0, t("تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق."));
+    }
+    void navigator.storage?.persist?.().catch(() => undefined);
+    await refreshQueue();
+    return { total: total.toFixed(2), change: Decimal.max(0, remaining.neg()).toFixed(2) };
+  }
+
   const checkout = useMutation({
-    mutationFn: async (): Promise<SaleResult> => {
+    networkMode: "always",
+    mutationFn: async (): Promise<{ sale: SaleResult } | { saved: { total: string; change: string } }> => {
       const payload = body();
+      if (!isReachable()) return { saved: await saveOnDevice(payload, false) };
       try {
-        return await api.post<SaleResult>("/sales", payload);
+        return { sale: await api.post<SaleResult>("/sales", payload, { timeoutMs: SALE_TIMEOUT_MS }) };
       } catch (err) {
-        if (typeof err === "object" && err !== null && !("status" in err)) {
-          // The same payload (and local_id): if the server did record it, the replay finds it.
-          await enqueueSale(payload);
-          localIdRef.current = null;
-          setCart([]); setPayOpen(false); setCashInput(""); setSplit([]);
-          setIsCredit(false); setCustomerId(""); setWalletId(""); setRx({});
-          refreshQueue();
-          throw new ApiError(0, "لا يوجد اتصال — تم حفظ الفاتورة محلياً وستُزامن تلقائياً");
-        }
-        throw err;
+        const ended = err instanceof ApiError && err.status === 401;
+        if (!ended && !isUnreachable(err)) throw err;
+        if (!ended) noteConnection(false);
+        // The same payload and local_id: if the server did record it, sending it again finds it.
+        const result = await saveOnDevice(payload, true);
+        if (ended) toast("warning", t("انتهت الجلسة. الفاتورة محفوظة على الجهاز، وتُرسل بعد دخولك من جديد."));
+        else void checkConnection();
+        return { saved: result };
       }
     },
     onSuccess: (r) => {
-      localIdRef.current = null;
       sound.success();
-      setSaleDone(r);
-      setLastSale(r);
-      setCart([]); setPayOpen(false); setCashInput(""); setSplit([]);
-      setIsCredit(false); setCustomerId(""); setWalletId(""); setRx({});
-      toast("success", `تم البيع — فاتورة ${r.invoice_number}`);
+      clearSale();
+      if ("saved" in r) {
+        setSavedSale(r.saved);
+        return;
+      }
+      setSaleDone(r.sale);
+      setLastSale(r.sale);
+      toast("success", `تم البيع — فاتورة ${r.sale.invoice_number}`);
       qc.invalidateQueries({ queryKey: ["sales"] });
       qc.invalidateQueries({ queryKey: ["report"] });
+      qc.invalidateQueries({ queryKey: ["till-kept"] });
     },
     onError: () => {
       sound.error();
@@ -454,6 +547,7 @@ export default function PosPage() {
     const win = settings.autoPrintReceipt ? window.open("about:blank", "_blank") : null;
     checkout.mutate(undefined, {
       onSuccess: async (r) => {
+        if ("saved" in r) { win?.close(); return; }
         if (!settings.autoPrintReceipt) return;
         if (!win) {
           toast("warning", "تعذر فتح الطباعة التلقائية — اسمح للمتصفح بفتح النوافذ ثم اطبع من زر الطباعة");
@@ -461,7 +555,7 @@ export default function PosPage() {
         }
         try {
           const { token } = await api.post<{ token: string }>("/auth/print-token", {});
-          win.location.href = `${apiUrl(receiptPath(r.id))}?${new URLSearchParams({ ...receiptParams(), token })}`;
+          win.location.href = `${apiUrl(receiptPath(r.sale.id))}?${new URLSearchParams({ ...receiptParams(), token })}`;
         } catch (e) {
           win.close();
           toast("error", (e as Error).message);
@@ -487,33 +581,28 @@ export default function PosPage() {
   });
 
   const openShift = useMutation({
-    mutationFn: () => api.post("/shifts/open", { warehouse_id: openShiftFor!.id, initial_amount: D(initialAmount).toNumber() }),
+    networkMode: "always",
+    mutationFn: async () => {
+      const start = { warehouse_id: openShiftFor!.id, initial_amount: D(initialAmount || "0").toString() };
+      if (isReachable()) {
+        try {
+          return await api.post("/shifts/open", start, { timeoutMs: SALE_TIMEOUT_MS });
+        } catch (e) {
+          if (!isUnreachable(e)) throw e;
+          noteConnection(false);
+        }
+      }
+      await savePendingShift({ ...start, at: new Date().toISOString() });
+      toast("info", t("فُتحت الوردية على هذا الجهاز، وتُسجَّل عند عودة الاتصال"));
+    },
     onSuccess: () => {
       sound.success();
+      void sendWaiting(); // sales that were waiting for an open shift
       setOpenShiftFor(null);
       setInitialAmount("0");
       qc.invalidateQueries({ queryKey: ["shift"] });
     },
   });
-
-  const [queue, setQueue] = useState<QueuedSale[]>([]);
-  const [queueOpen, setQueueOpen] = useState(false);
-
-  async function refreshQueue() { setQueue(await listQueue()); }
-  async function tryReplay() {
-    const { synced } = await replayQueue((payload) => api.post("/sales", payload));
-    if (synced > 0) {
-      sound.success();
-      qc.invalidateQueries({ queryKey: ["sales"] });
-    }
-    await refreshQueue();
-  }
-  useEffect(() => {
-    refreshQueue();
-    tryReplay();
-    window.addEventListener("online", tryReplay);
-    return () => window.removeEventListener("online", tryReplay);
-  }, []);
 
   const creditWarning =
     isCredit && customer && customer.credit_limit
@@ -596,7 +685,7 @@ export default function PosPage() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {branchName && (
             <span className="flex items-center gap-1.5 rounded-lg border border-border/70 bg-secondary/40 px-2.5 py-1 text-xs font-semibold text-foreground">
               <Building2 className="size-3.5 text-primary shrink-0" />
@@ -618,16 +707,11 @@ export default function PosPage() {
             </button>
           )}
 
-          {queue.length > 0 && (
-            <button
-              onClick={() => { sound.click(); setQueueOpen(true); }}
-              className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary hover:bg-primary/20 transition"
-            >
-              <CloudUpload size={12} /> {queue.length} بانتظار المزامنة
-            </button>
-          )}
+          <SavedSalesChips onOpen={() => setQueueOpen(true)} />
         </div>
       </div>
+
+      <ConnectionNotice syncedAt={kept.data?.at} />
 
       {/* Main split grid: Catalog & Fast Scanner on Left / Mechanical Receipt on Right */}
       <div className="pos-layout-grid">
@@ -717,7 +801,7 @@ export default function PosPage() {
                         </div>
                       )}
                       <div className="relative aspect-[4/3] w-full bg-secondary/40 overflow-hidden">
-                        {p.image_url ? (
+                        {p.image_url && reachable ? (
                           <img
                             src={p.image_url}
                             alt=""
@@ -1433,36 +1517,18 @@ export default function PosPage() {
         )}
       </Modal>
 
-      {/* Offline Queue Modal */}
-      <Modal open={queueOpen} onClose={() => setQueueOpen(false)} title="فواتير بانتظار المزامنة دون اتصال">
-        <div className="flex flex-col gap-3">
-          {!queue.length ? (
-            <p className="p-6 text-center text-xs text-muted-foreground">لا توجد فواتير معلقة — كافة المبيعات متزامنة مع الخادم ✓</p>
-          ) : (
-            <>
-              <ul className="space-y-2 max-h-[50vh] overflow-y-auto">
-                {queue.map((s) => (
-                  <li key={s.id} className="precision-surface flex items-center justify-between rounded-xl p-3 text-xs">
-                    <div>
-                      <p className="font-bold">
-                        {s.status === "conflict" ? "تعارض — تحتاج مراجعة" : "محفوظة محلياً على الجهاز"}
-                      </p>
-                      <p className="num text-[11px] text-muted-foreground font-mono">{new Date(s.savedAt).toLocaleString("ar-EG")}</p>
-                      {s.error && <p className="text-[11px] text-destructive-ink mt-0.5">{s.error}</p>}
-                    </div>
-                    {s.status === "conflict" && (
-                      <Button variant="ghost" className="text-destructive-ink text-xs py-1 px-2" onClick={async () => { await removeSale(s.id); refreshQueue(); }}>
-                        تجاهل
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <Button className="tactile-btn w-full" onClick={() => tryReplay()}>
-                <Play size={14} /> محاولة المزامنة الآن
-              </Button>
-            </>
-          )}
+      <SavedSalesDialog open={queueOpen} onClose={() => setQueueOpen(false)} />
+
+      {/* Saved on the device: the server gives the invoice its number later */}
+      <Modal open={!!savedSale} onClose={() => setSavedSale(null)} title={t("حُفظت الفاتورة على هذا الجهاز")}>
+        <div className="space-y-4 py-2 text-center">
+          <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary"><Check size={24} aria-hidden /></div>
+          <p className="text-sm leading-6">{t("ستُرسل وحدها عند عودة الاتصال، وتأخذ رقمها وقتها. لا تسجّلها مرة أخرى.")}</p>
+          <dl className="mx-auto grid max-w-xs grid-cols-2 gap-2 text-sm">
+            <dt className="text-muted-foreground">{t("الإجمالي")}</dt><dd className="num font-mono font-bold">{money(savedSale?.total)}</dd>
+            {D(savedSale?.change).gt(0) && <><dt className="text-muted-foreground">{t("الباقي للعميل")}</dt><dd className="num font-mono font-bold">{money(savedSale?.change)}</dd></>}
+          </dl>
+          <Button autoFocus className="tactile-btn h-11 px-8 font-bold" onClick={() => { setSavedSale(null); barcodeRef.current?.focus(); }}>{t("فاتورة جديدة")}</Button>
         </div>
       </Modal>
 

@@ -29,6 +29,30 @@ Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /mod
   sale is recorded, in a tab opened during the click or key press so the browser allows it.
 - `enable_quick_numpad` (default on): shows or hides the numpad in the payment dialog.
 
+## Without a connection
+The till goes on selling when the server can't be reached (`lib/connection.ts`, `lib/offline.ts`,
+`lib/saleSync.tsx` and `pos/offlineTill.ts` in `system/erp/frontend/src`).
+- **What counts:** no answer, a timeout (12 s for a sale) or a gateway's 502-504 / 52x
+  (`isUnreachable`). Any other answer is the server's, a refusal included, and nothing is saved.
+- **What is kept on the device** (IndexedDB `mizan`): the branch's products with codes, prices and stock
+  (`GET /pos/offline`, every 5 minutes and after each sale; no costs), and the last answers the screen
+  needs (branches, shift, settings, VAT, customers, wallets, menu). Signing out drops them, and so does
+  another user's sign-in; sales still to be sent are never dropped.
+- **Sending:** the shell sends when the connection is back, when the app opens and after signing in.
+  `local_id` makes a repeat harmless, per cashier; so a sale is only sent by the user who made it, and a
+  colleague on the same device is told whose it is. A refused sale stays with the server's reason until
+  someone sends it again or deletes it.
+- **Prices:** each kept price is signed with its time (`pos/offline.py`). A sale made at it is taken at it
+  for 7 days even if the price has changed; nothing else the till says about prices is trusted.
+- **Stock and credit:** what the last sync says the server would refuse is refused at the counter. If the
+  stock went elsewhere meanwhile, the sale is refused when sent, and says so.
+- **Shifts:** a sale goes into the cashier's open shift; if its own has closed it goes into the one open
+  now, or waits for one. A shift can be opened without a connection; closing or handing over one waits
+  until this device's sales are sent.
+- **Time:** an invoice gets its number and date when it is sent; its notes say when it was sold.
+- **Reopening the app** without a connection needs the service worker: a production build over HTTPS (or
+  localhost).
+
 ## Shifts
 - One open shift per cashier and branch: an advisory lock keyed with `hashtext()` in SQL serialises
   concurrent opens, and the partial unique index `uq_shifts_open_cashier_warehouse` refuses a second

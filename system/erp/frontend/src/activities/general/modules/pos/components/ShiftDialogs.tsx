@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { D, dateTime, money, moneyEGP } from "@/lib/format";
 import { Badge, Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { closeDifference, nextDayIssue } from "../lib";
+import { UnsentNotice, useUnsentSales } from "./SavedSales";
 
 export interface Shift {
   id: string;
@@ -163,12 +164,14 @@ export function CloseShiftModal({ shift, summary, onClose }: { shift: Shift | nu
       onClose();
     },
   });
-  const blocked = close.isPending || counted.trim() === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0 || !!keepIssue
+  const { unsent } = useUnsentSales(shift?.warehouse_id);
+  const blocked = close.isPending || unsent.length > 0 || counted.trim() === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0 || !!keepIssue
     || (withManager && (!managerId || !password));
 
   return (
     <Modal open={!!shift} onClose={onClose} title="إغلاق الوردية" wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!blocked) close.mutate(); }}>
+        <UnsentNotice warehouseId={shift?.warehouse_id} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">جارٍ حساب ملخص الوردية…</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -308,11 +311,13 @@ export function HandoverModal({ shift, expected, onClose }: { shift: Shift | nul
     },
   });
   const receivers = people.data?.receivers ?? [];
-  const blocked = handover.isPending || !toUser || amount.trim() === "" || !(Number(amount) >= 0);
+  const { unsent } = useUnsentSales(shift?.warehouse_id);
+  const blocked = handover.isPending || unsent.length > 0 || !toUser || amount.trim() === "" || !(Number(amount) >= 0);
 
   return (
     <Modal open={!!shift} onClose={onClose} title="تسليم العهدة لزميل">
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!blocked) handover.mutate(); }}>
+        <UnsentNotice warehouseId={shift?.warehouse_id} />
         <p className="text-xs text-muted-foreground">
           تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم والفرق على صاحب الوردية.
         </p>

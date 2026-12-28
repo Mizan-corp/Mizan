@@ -10,7 +10,8 @@
  */
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Banknote, Clock, LockKeyhole, Printer, Undo2, Unlock } from "lucide-react";
+import { ArrowLeftRight, Banknote, Clock, CloudOff, LockKeyhole, Printer, Undo2, Unlock } from "lucide-react";
+import { Button as KitButton } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { D, dateTime, money, moneyEGP } from "@/lib/format";
@@ -18,6 +19,9 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
 import { useBranch } from "@app/components/AppShell";
+import { useConnection } from "@app/lib/connection";
+import { useErpText } from "@app/lib/erpStrings";
+import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
 import {
@@ -39,6 +43,8 @@ export default function ShiftsPage() {
   const can = useAuth((s) => s.can);
   const user = useAuth((s) => s.user);
   const approver = canApprove(!!user?.is_manager, can);
+  const { t } = useErpText();
+  const reachable = useConnection((s) => s.reachable);
   const supervisor = !!user?.is_manager || can("supervise");
   const { warehouses, branchId, setBranchId, noBranch, branchError, reloadBranches } = useBranch();
   const [openAmount, setOpenAmount] = useState("0");
@@ -118,6 +124,21 @@ export default function ShiftsPage() {
   const expected = summary.data?.expected_balance;
 
   if (noBranch) return <NoBranch title="الورديات" />;
+  // The drawer's figures are the server's: opened with no connection, "no open shift" would be wrong. A
+  // page already open keeps what it shows, and what is being typed in its dialogs.
+  if (!reachable && !summary.data) {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-2xl font-semibold tracking-tight">{t("الورديات")}</h1>
+        <Empty
+          icon={<CloudOff className="size-10" strokeWidth={1.25} />}
+          text={t("حركات الدرج وإغلاق الوردية تحتاج إلى اتصال")}
+          hint={t("البيع مستمر من نقطة البيع، والفواتير تُحفظ على هذا الجهاز.")}
+          action={<KitButton nativeButton={false} render={<TenantLink to="/pos" />} className="h-11">{t("نقطة البيع")}</KitButton>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">

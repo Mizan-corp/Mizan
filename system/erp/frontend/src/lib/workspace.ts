@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { REMEMBERED, remembered } from "@app/lib/connection";
 
 /** A field's type (framework/fields.py TYPES; ERP-GAPS G4). */
 export type FieldType = "text" | "long_text" | "number" | "money" | "date" | "bool" | "choice" | "multi_choice"
@@ -46,8 +46,9 @@ export interface WorkspaceProfile {
 export function useWorkspaceProfile() {
   return useQuery({
     queryKey: ["workspace-profile"],
-    queryFn: () => api.get<WorkspaceProfile>("/settings/workspace-profile"),
+    queryFn: () => remembered<WorkspaceProfile>("/settings/workspace-profile"),
     staleTime: 5 * 60_000,
+    ...REMEMBERED,
   });
 }
 

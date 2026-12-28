@@ -24,6 +24,11 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
   // From the app's base, not the page: workspace pages live under /c/<slug>/ (#115).
   const base = import.meta.env.BASE_URL;
   navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => {});
+  // On a first visit the build's files load before the worker takes over, so it has none of them: ask
+  // for them again through it, and the app opens without a connection from then on.
+  const keepBuild = () => performance.getEntriesByType("resource").map((r) => r.name)
+    .filter((u) => u.startsWith(`${window.location.origin}${base}assets/`)).forEach((u) => void fetch(u).catch(() => {}));
+  if (!navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", keepBuild, { once: true });
 }
 
 /** Sign in with a session handed off by the website (onboarding) or admin (impersonation). */

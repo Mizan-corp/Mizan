@@ -3,14 +3,31 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 
 # Bounds of the columns (Numeric(12,3) quantities, Numeric(12,2) money): larger values were a 500.
 MAX_QTY = Decimal("999999999")
 MAX_MONEY = Decimal("9999999999")
+
+
+def _aware(value: str) -> str:
+    if datetime.fromisoformat(value).tzinfo is None:
+        raise ValueError("a time with its offset is required")
+    return value
+
+
+AwareDatetimeText = Annotated[str, Field(max_length=40), AfterValidator(_aware)]
+
+
+class PriceOffer(BaseModel):
+    """The prices the server gave the till at its last sync, signed (pos/offline.py)."""
+    at: AwareDatetimeText
+    retail: Decimal = Field(..., ge=0, le=MAX_MONEY)
+    wholesale: Decimal = Field(..., ge=0, le=MAX_MONEY)
+    sig: str = Field(..., max_length=64)
 
 
 class SaleItemCreate(BaseModel):
@@ -20,6 +37,8 @@ class SaleItemCreate(BaseModel):
     unit_price: Decimal = Field(..., ge=0, le=MAX_MONEY)
     unit_cost: Decimal = Field(Decimal("0"), ge=0, le=MAX_MONEY)  # ignored: the cost is the average (D5)
     discount: Decimal = Field(Decimal("0"), ge=0, le=MAX_MONEY)
+    # A sale made without a connection: the price of the till's last sync, if it has changed since.
+    offer: PriceOffer | None = None
 
     @field_validator('discount')
     def discount_max(cls, v, info):

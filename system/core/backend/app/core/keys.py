@@ -36,6 +36,7 @@ ADMIN_RECOVERY = "mizan/admin-recovery/v1"  # keyed hash of admins' recovery cod
 OWNER_CSRF = "mizan/owner-csrf/v1"          # the owner panel's, the same way
 OWNER_CODE = "mizan/owner-code/v1"          # keyed hash of the codes emailed to owners
 SIGNED_LINK = "mizan/signed-link/v1/"       # + the link's purpose (app/framework/signed.py)
+TILL_OFFER = "mizan/till-offer/v1"          # signs the prices a till may sell at offline (pos/offline.py)
 DEV_LICENCE = "mizan/dev-licence/v1"        # licences of stacks without LICENSE_SIGNING_KEY (never production)
 
 LEGACY_UNTIL = datetime(2027, 2, 1, tzinfo=UTC)
