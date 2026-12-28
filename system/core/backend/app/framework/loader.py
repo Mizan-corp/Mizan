@@ -133,6 +133,27 @@ def manifest_problems(data: dict[str, Any]) -> list[str]:
     return problems
 
 
+# A setting's type in settings.json, as the module's own store checks it (SettingField.type). The types
+# not here hold no value.
+STORED_TYPES = {"boolean": "boolean", "number": "number", "choice": "select", "text": "string", "long_text": "string"}
+
+
+def declared_settings(folder: Path) -> dict[str, Any]:
+    """The folder's settings.json: the settings pages, sections and settings its owner declares
+    (framework/settings.py)."""
+    f = folder / "settings.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+
+def _stored_fields(folder: Path) -> list[SettingField]:
+    return [
+        SettingField(key=s["key"], label=s["label"], type=STORED_TYPES[s["type"]], default=s.get("default"),
+                     description=s.get("help", ""), options=[o["value"] for o in s["options"]] if s.get("options") else None)
+        for section in declared_settings(folder).get("sections", [])
+        for s in section.get("settings", []) if s["type"] in STORED_TYPES
+    ]
+
+
 def manifest_files() -> list[Path]:
     """Every module's manifest.json: activities/<activity>/modules/<module>/, platform/<module>/ and
     integrations/<module>/."""
@@ -262,7 +283,7 @@ class ModuleRegistry:
                     options=f.get("options"),
                 )
                 for f in fields_raw
-            ]
+            ] + _stored_fields(entry)
 
             manifest = ModuleManifest(
                 id=data["id"],
@@ -397,10 +418,16 @@ class ModuleRegistry:
     async def save_settings(
         self, db: AsyncSession, module_id: str, new_values: dict[str, Any]
     ) -> dict[str, Any]:
+        """`write_settings`, committed: the module's settings as they are now."""
+        await self.write_settings(db, module_id, new_values)
+        await db.commit()
+        return await self.get_settings(db, module_id)
+
+    async def write_settings(self, db: AsyncSession, module_id: str, new_values: dict[str, Any]) -> None:
         """Change the settings sent and keep the others (a partial update: saving one key used to
-        drop every other saved value). Each value is checked against the manifest's
-        settings_schema (SettingsError, a 422 at the API); null puts a key back to its default.
-        The saved row is locked while it is merged, so two saves at once both count."""
+        drop every other saved value). Each value is checked against what the module declares
+        (SettingsError, a 422 at the API); null puts a key back to its default. The saved row is
+        locked while it is merged, so two saves at once both count. The caller commits."""
         manifest = self.get_manifest(module_id)
         if not manifest:
             raise KeyError(f"Module '{module_id}' not found")
@@ -432,9 +459,6 @@ class ModuleRegistry:
             else:
                 saved[k] = v
         row.value = json.dumps(saved, ensure_ascii=False)
-
-        await db.commit()
-        return await self.get_settings(db, module_id)
 
 
 # Global registry singleton

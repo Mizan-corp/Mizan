@@ -19,7 +19,7 @@ interface Network {
   ca_certificate: boolean;
 }
 
-export function NetworkDevices() {
+export default function NetworkDevices() {
   const q = useQuery({ queryKey: ["onprem-network"], queryFn: () => api.get<Network>("/onprem/network") });
   const [selected, setSelected] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);

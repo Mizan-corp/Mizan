@@ -1,9 +1,10 @@
+import "@app/framework/settings/leaving"; // before the router: it has to hear Back first
 import { moduleDefinitions } from "@app/framework/registry";
 import { lazy, Suspense } from "react";
 const DashboardPage = lazy(() => import("@app/platform/core/screens/DashboardPage"));
 const ProductsPage = lazy(() => import("@app/activities/general/modules/inventory/screens/ProductsPage"));
 const CustomersPage = lazy(() => import("@app/activities/general/modules/contacts/screens/CustomersPage"));
-const SettingsPage = lazy(() => import("@app/platform/core/screens/SettingsPage"));
+const SettingsFrame = lazy(() => import("@app/framework/settings/SettingsFrame"));
 const CommunityEntityPage = lazy(() => import("@app/platform/community/screens/EntityPage"));
 const SuppliersPage = lazy(() => import("@app/activities/general/modules/purchases/screens/SuppliersPage"));
 const UsersPage = lazy(() => import("@app/platform/core/screens/UsersPage"));
@@ -127,7 +128,8 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       <Route path="archive" element={<Guard perm="archive"><ArchivePage /></Guard>} />
       <Route path="reports" element={<Guard perm="reports"><ReportsPage /></Guard>} />
       <Route path="users" element={<Guard perm="users"><UsersPage /></Guard>} />
-      <Route path="settings" element={<Guard perm="settings"><SettingsPage /></Guard>} />
+      {/* The settings pages, as their owners declare them; each is open by its own permission. */}
+      <Route path="settings/*" element={<Guard perm=""><SettingsFrame /></Guard>} />
       {/* Community modules (ADR-007): their records, drawn from the entity they declare. */}
       <Route path="x/:module/:entity" element={<CommunityEntityPage />} />
       <Route path="modules" element={<Guard perm=""><ModulesPage /></Guard>} />

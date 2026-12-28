@@ -1,0 +1,45 @@
+{
+  "sections": [
+    {
+      "page": "till",
+      "id": "pay",
+      "optional": true,
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "wallets",
+          "type": "link",
+          "to": "/finance",
+          "order": 10,
+          "permission": "finance",
+          "label": "محافظ وتحويلات",
+          "label_en": "Wallets and transfers",
+          "help": "بتضيفها من شاشة الخزن، وبتظهر للكاشير لوحدها.",
+          "help_en": "Add them in the Safes screen; the till shows them by itself.",
+          "words": "طرق الدفع محفظة فودافون كاش انستاباي تحويل فيزا كارت payment methods wallet instapay vodafone transfer visa card"
+        }
+      ]
+    },
+    {
+      "page": "tax",
+      "id": "money",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "strict_safe_balance",
+          "type": "boolean",
+          "order": 20,
+          "default": true,
+          "label": "امنع صرف أكتر من اللي في الخزنة",
+          "label_en": "Don't pay out more than the safe holds",
+          "help": "أي مصروف أكبر من الرصيد بيترفض.",
+          "help_en": "An expense above the balance is refused.",
+          "words": "خزينة خزنة مصروف رصيد safe cash expense balance",
+          "read_by": [
+            "core/backend/app/activities/general/modules/finance/services/safes.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

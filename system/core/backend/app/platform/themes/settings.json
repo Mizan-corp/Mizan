@@ -1,0 +1,14 @@
+{
+  "sections": [
+    {
+      "page": "look",
+      "id": "theme",
+      "order": 10,
+      "permission": "themes.manage",
+      "view": "themes.look",
+      "title": "ألوان النظام وخطه",
+      "title_en": "The system's colours and font",
+      "words": "الوان ثيم قالب مظهر خط لون قائمة theme colour color font appearance menu"
+    }
+  ]
+}

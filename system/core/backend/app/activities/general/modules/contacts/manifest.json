@@ -11,15 +11,6 @@
     "core"
   ],
   "is_core": true,
-  "settings_schema": [
-    {
-      "key": "default_credit_limit",
-      "label": "حد الائتمان الافتراضي للعملاء الجدد",
-      "type": "number",
-      "default": 0,
-      "description": "حد المديونية الذي يأخذه العميل الجديد إذا لم يُحدَّد له حد؛ بعده يُرفض البيع الآجل له. صفر: بلا حد"
-    }
-  ],
   "permissions": [
     {
       "id": "customers",

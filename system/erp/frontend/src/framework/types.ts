@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { SettingsViewProps } from "./settings/types";
 
 /** A module's kind (ADR-006): business modules, the platform's own, and connectors. */
 export type ModuleKind = "business" | "platform" | "integration";
@@ -33,4 +34,7 @@ export interface ModuleDefinition {
   widgets: Record<string, ComponentType>;
   /** Routes this module registers in the ERP; App.tsx builds the route table from every module's list. */
   routes?: ModuleRoute[];
+  /** What it draws itself on the settings pages, by the name its settings.json gives the page's or the
+   * section's `view` ("<owner>.<name>"). Settings of the usual types need nothing here. */
+  settings?: Record<string, ComponentType<SettingsViewProps>>;
 }

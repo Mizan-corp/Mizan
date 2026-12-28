@@ -1,0 +1,42 @@
+// The sign-in page's settings in English: Arabic first (the key), English beside it (lib/erpStrings).
+// The other screens here keep their own S dictionaries.
+import { addErpStrings } from "@app/lib/erpStrings";
+
+addErpStrings({
+  "عنابي ميزان": "Mizan burgundy",
+  "أزرق سماوي": "Sky blue",
+  "كحلي كلاسيكي": "Classic navy",
+  "زمردي غامق": "Deep emerald",
+  "عنبري ملكي": "Royal amber",
+  "رمادي فحمي": "Charcoal",
+  "جارٍ التحميل": "Loading",
+  "تراجع": "Discard",
+  "اسم المحل وشعاره في صفحة الدخول من بيانات المحل.": "The shop's name and logo on the sign-in page come from Shop details.",
+  "افتح بيانات المحل": "Open Shop details",
+  "عنوان الصفحة": "Headline",
+  "مثال: أهلًا بيكم في محل النور": "For example: Welcome to El Nour",
+  "لو سبته فاضي: «مرحبًا بعودتك».": "If you leave it empty: “Welcome back”.",
+  "السطر اللي تحته": "Line under it",
+  "مثال: اكتب اسمك وكلمة السر عشان تبدأ": "For example: Write your name and password to start",
+  "مين يساعد لو حد مش عارف يدخل": "Who helps when someone can't sign in",
+  "مثال: كلّم أحمد على 01001234567": "For example: Call Ahmed on 01001234567",
+  "بيظهر تحت خانات الدخول.": "Shown under the sign-in fields.",
+  "الصورة اللي جنب الدخول": "Picture beside the sign-in",
+  "ارفع صورة": "Upload a picture",
+  "شيل الصورة": "Remove the photo",
+  "الصورة ماترفعتش. جرّب صورة تانية.": "The picture wasn't uploaded. Try another one.",
+  "لون زرار الدخول": "Sign-in button colour",
+  "لون تاني": "Another colour",
+  "اكتب «مشغّل بواسطة ميزان ERP» تحت الصفحة": "Write “Powered by Mizan ERP” at the foot of the page",
+  "احفظ صفحة الدخول": "Save the sign-in page",
+  "افتح صفحة الدخول": "Open the sign-in page",
+  // The picture of the page: LoginPage's own words.
+  "ميزان": "Mizan",
+  "مرحباً بعودتك،": "Welcome back,",
+  "نظام موحد ومرن لإدارة أعمالك.": "One flexible system to run your business.",
+  "إلى مساحة عمل {name}": "To {name}'s workspace",
+  "تسجيل الدخول": "Sign in",
+  "تسجيل الدخول إلى {name}": "Sign in to {name}",
+  "اسم المستخدم": "Username",
+  "مشغّل بواسطة ميزان ERP": "Powered by Mizan ERP",
+});

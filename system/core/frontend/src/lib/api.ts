@@ -15,9 +15,12 @@ const RAW_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ??
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The server's whole answer, when it said more than a message (which field is wrong, and why). */
+  body?: unknown;
+  constructor(status: number, message: string, body?: unknown) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -99,10 +102,12 @@ async function request<T>(
 
   if (!res.ok) {
     let msg = `فشل الطلب (${res.status})`;
+    let body: unknown;
     try {
       const ct = res.headers.get("content-type") ?? "";
       if (ct.includes("application/json")) {
         const d = await res.json();
+        body = d;
         if (typeof d?.detail === "string") msg = d.detail;
         else if (Array.isArray(d?.detail)) {
           const f = d.detail[0];
@@ -112,7 +117,7 @@ async function request<T>(
     } catch {
       /* keep default message */
     }
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, body);
   }
 
   if (opts.raw) return res as unknown as T;

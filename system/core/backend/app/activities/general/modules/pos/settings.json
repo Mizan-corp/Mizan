@@ -1,0 +1,160 @@
+{
+  "pages": [
+    {
+      "id": "till",
+      "group": "selling",
+      "order": 10,
+      "icon": "ShoppingCart",
+      "title": "الكاشير",
+      "title_en": "Till",
+      "intro": "اللي مسموح وقت البيع، على كل أجهزة الكاشير.",
+      "intro_en": "What is allowed during a sale, on every till."
+    }
+  ],
+  "sections": [
+    {
+      "page": "till",
+      "id": "rules",
+      "order": 10,
+      "permission": "settings",
+      "title": "قواعد البيع",
+      "title_en": "Selling rules",
+      "settings": [
+        {
+          "key": "require_active_shift",
+          "type": "boolean",
+          "order": 10,
+          "default": true,
+          "label": "لازم وردية مفتوحة قبل البيع",
+          "label_en": "A shift must be open before selling",
+          "help": "من غير وردية، الكاشير مايقدرش يطلّع فاتورة.",
+          "help_en": "Without one, the till can't issue an invoice.",
+          "words": "وردية شيفت درج فتح اغلاق shift drawer open",
+          "read_by": [
+            "core/backend/app/activities/general/modules/sales/services/checks.py"
+          ]
+        },
+        {
+          "key": "allow_price_override",
+          "type": "boolean",
+          "order": 20,
+          "default": false,
+          "label": "البيع بسعر غير سعر الصنف",
+          "label_en": "Sell at a price other than the item's",
+          "help": "للي معاه الصلاحية دي بس.",
+          "help_en": "Only for people who have that permission.",
+          "words": "تغيير السعر تعديل سعر price override change edit",
+          "read_by": [
+            "core/backend/app/activities/general/modules/sales/services/checks.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "till",
+      "id": "pay",
+      "order": 30,
+      "permission": "settings",
+      "title": "العميل بيدفع إزاي",
+      "title_en": "How customers pay",
+      "settings": [
+        {
+          "key": "cash",
+          "type": "fact",
+          "order": 5,
+          "default": {
+            "ar": "دايمًا",
+            "en": "Always"
+          },
+          "label": "نقدي",
+          "label_en": "Cash",
+          "help": "بيدخل درج الوردية.",
+          "help_en": "It goes into the shift's drawer.",
+          "words": "كاش فلوس نقدي درج cash drawer money",
+          "read_by": [
+            "core/backend/app/activities/general/modules/pos/service.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "till",
+      "id": "screen",
+      "order": 40,
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "enable_quick_numpad",
+          "type": "boolean",
+          "order": 10,
+          "default": true,
+          "label": "لوحة أرقام في شاشة الدفع",
+          "label_en": "Number pad on the payment screen",
+          "help": "مفيدة على شاشات اللمس.",
+          "help_en": "Handy on touch screens.",
+          "words": "كيبورد ارقام لمس numpad keypad touch",
+          "read_by": [
+            "erp/frontend/src/activities/general/modules/pos/lib.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "till",
+      "id": "offline",
+      "order": 50,
+      "permission": "settings",
+      "title": "لو النت قطع",
+      "title_en": "When the internet drops",
+      "note": "الكاشير بيكمّل بيع، والفواتير بتتحفظ على الجهاز وتتبعت لوحدها لما النت يرجع. الإيصال بيتطبع بعد ما تتبعت.\nعشان ده يشتغل، افتح الكاشير على كل جهاز مرة واحدة والنت شغال.",
+      "note_en": "The till keeps selling. Sales are kept on the device and sent by themselves when the connection returns. A receipt prints once its sale is sent.\nFor this to work, open the till once on each device while online.",
+      "words": "نت انترنت فصل قطع اوفلاين offline internet connection down"
+    },
+    {
+      "page": "till",
+      "id": "units",
+      "order": 90,
+      "advanced": true,
+      "permission": "settings",
+      "title": "متقدّم",
+      "title_en": "Advanced",
+      "settings": [
+        {
+          "key": "fractional_units",
+          "type": "long_text",
+          "order": 10,
+          "default": "كيلو، كيلوجرام، كجم، كغ، جرام، جم، طن، متر، م، سم، متر مربع، م2، متر مكعب، م3، لتر، ل، مل، ياردة، قدم، kg، g، ton، m، cm، m2، m3، l، ml، meter، metre، liter، litre",
+          "label": "وحدات بتتباع بالكسر",
+          "label_en": "Units sold in fractions",
+          "help": "الصنف اللي وحدته هنا بيتباع بكميات زي 2.5. الباقي بالعدد الصحيح. افصل بين الوحدات بفاصلة.",
+          "help_en": "Items in one of these units can sell as 2.5. The rest sell whole. Put a comma between units.",
+          "words": "كيلو متر وزن طول كمية كسر unit fraction decimal weight length metre kilo",
+          "read_by": [
+            "erp/frontend/src/activities/general/modules/pos/lib.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "receipts",
+      "id": "printer",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "auto_print_receipt",
+          "type": "boolean",
+          "order": 20,
+          "default": false,
+          "label": "افتح الإيصال للطباعة بعد الدفع",
+          "label_en": "Open the receipt to print after payment",
+          "help": "بيفتح الإيصال ونافذة الطباعة أول ما البيع يتسجل، وانت بتأكد الطباعة منها.",
+          "help_en": "Opens the receipt and the print window as soon as a sale is recorded; you confirm the print there.",
+          "words": "طابعة طباعة تلقائي اوتوماتيك لوحده auto print printer automatic",
+          "read_by": [
+            "erp/frontend/src/activities/general/modules/pos/lib.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

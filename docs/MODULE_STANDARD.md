@@ -45,6 +45,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 | `messages.py` (optional) | `MESSAGES = Messages(record=…, messages=…, ready=…)`: what the shop tells customers about this module's records, in Arabic and English (`app/framework/messages.py`). | The module calls `queue.offer(db, record, row)` after a record changes; the queue, the consent and who sends are `app/platform/messaging`'s. Offered only where the module is active. |
 | `listeners.py` (optional) | `LISTENERS = {"sale.confirmed": fn, …}`: business events from other modules this module reacts to (`app/framework/events.py`). | A module announces facts with `await notify("<event>", db, ...)` without knowing who listens; only modules active in the workspace run, in the caller's transaction (e.g. the accounting module's postings). |
 | `seed.py` | Demo data for a new workspace (`is_demo`, removable). | Called by `app/framework/demo.py` in a fixed order with one shared random generator; activities add a `CATALOG` and/or `seed(db, ctx)` in `app/activities/<id>/seed.py`. |
+| `settings.json`, `settings.py` (optional) | The module's settings, and the code that keeps the ones that aren't in its own store. | See "Settings pages" below. |
 | `migrations/README.md` | The module's own migrations, in order. | Until the per-module runner exists, migrations go in `app/db/migrations.py`. |
 | `templates/README.md` | Print templates, `templates/<category>/<name>.html`. | Rendered by the print engine (`platform/printing/engine.py`); a variant can replace one. |
 | `tests/README.md` | The module's tests. | Until collected here: `system/erp/backend/tests/` and `e2e/`. |
@@ -74,6 +75,8 @@ The general modules (the core ERP, always available) keep their historical URLs 
 | `components/README.md` | Parts used only by this module's screens; shared parts go in `@/components`. |
 | `variants/README.md` | Business modules only. Screens an activity adds to this module live in the activity: `src/activities/<activity>/variants/<module_id>/` (e.g. the pharmacy counter at `src/activities/pharmacy/variants/pos/`, imported as `@activities/pharmacy/variants/pos`). |
 
+Settings a module draws itself are named in its `index.ts` too, under `settings` ("Settings pages" below).
+
 Older modules keep some screens at the module root (`PosPage.tsx`) until they are reworked.
 
 ## Manifest fields
@@ -94,7 +97,58 @@ Older modules keep some screens at the module root (`PosPage.tsx`) until they ar
 | `forms` | | A record's form and its built-in fields, which the screen builder arranges with the workspace's custom fields: `{"product": {"label", "fields": [{"key", "label", "locked"?, "hidden"?}]}}` (`locked`: can't be hidden; `hidden`: off until the builder shows it). |
 | `variants` | business | Includes `standard` (in the module's `variants/standard/`) and each activity that adapts the module (in `app/activities/<activity>/variants/<module_id>/`). |
 | `srs` | | SRS requirement ids the module implements. |
-| `settings_schema` | | Per-workspace settings shown in the module centre: `[{"key", "label", "type": boolean\|number\|string\|select, "default", "options"}]`. A save (`POST /modules/<id>/settings`) changes only the keys sent, each checked against its type (422 otherwise; null resets a key to its default). |
+| `settings_schema` | | The old form of a module's settings, shown on no screen. Mizan's modules declare them in `settings.json` ("Settings pages" below), and the ones left here may only shrink (`test_settings_declarations.py`). `POST /modules/<id>/settings` still saves either form: only the keys sent, each checked against its type (422 otherwise; null resets a key to its default). |
+
+## Settings pages
+
+Everything about a setting is in its owner's folder (ADR-022 D9, D10). The owner is a module, or a part of the platform
+(`platform/printing`). The frame (`framework/settings.py`, and `src/framework/settings/` in the app) draws what it is given and
+names no module, page or setting, so a new one needs no change there. **One home per setting:** another page may show it as a
+link (`also_on`), never as a second control.
+
+`settings.json` in the backend folder:
+
+```json
+{
+  "pages": [{"id": "till", "group": "selling", "order": 10, "icon": "ShoppingCart",
+             "title": "الكاشير", "title_en": "Till", "intro": "…", "intro_en": "…"}],
+  "sections": [{"page": "till", "id": "rules", "order": 10, "permission": "settings",
+                "title": "قواعد البيع", "title_en": "Selling rules",
+                "settings": [{"key": "require_active_shift", "type": "boolean", "default": true, "order": 10,
+                              "label": "…", "label_en": "…", "help": "…", "help_en": "…",
+                              "words": "شيفت درج فتح shift drawer open",
+                              "read_by": ["core/backend/app/activities/general/modules/sales/services/checks.py"]}]}]
+}
+```
+
+| Where | Keys |
+|---|---|
+| page | `id`, `group`, `order`, `icon` (a name in `lib/nav.ts`), `title`, `intro`; for a page its owner draws whole: `view`, `permission`, `words` |
+| section | `page`, `id`, `order`, `permission` (`a\|b` for either; null for anyone signed in), `title` (a panel that is clear without one has none), `note` (a line of text; what follows a line break is drawn smaller), `settings`, `view` (drawn by the owner, below the settings), `words` when it has a view or a note, `advanced` (folded), `optional` |
+| setting | `key`, `type`, `default`, `order`, `label`, `help`, `words`, `read_by`; `permission` when it needs one more than its section's; `options` (`value`, `label`, `help`), `min`, `max`, `unit`, `placeholder`, `ltr`, `also_on` (`["till/rules"]`), `to` |
+| types | `boolean`, `choice`, `text`, `long_text`, `number`, `fact` (shown, not changed; its value may be `{"ar", "en"}`; one that never changes is its `default`), `link` (opens the screen at `to`; the owner's `values()` may say what is there now) |
+| group | `id`, `order`, `title`, `folded`: declared by `platform/settings` only |
+
+- **Every text has its `_en`.** `words` are what people call it, in both languages, for search. A page or section may be
+  `"only": "on_premise"`.
+- **Several owners share a page or a panel by its id**, and none imports another: the one that gives the panel its `order`
+  gives its title too. A page can belong only to an owner that is always on, or to one of the module's `dependencies`; else say
+  `"optional": true`, and the section is there only while that page is.
+- **`read_by`** names the files that obey the setting. A test opens them: a setting nothing reads isn't offered.
+- **Values** of a module are kept for it, and read with `registry.get_settings(db, "<module>")`. Kept elsewhere (a table, a
+  shared key), or by a part of the platform: `settings.py` beside it, with `async values(db) -> {key: value}` and
+  `async save(db, changes, user)`, which doesn't commit and raises `framework.settings.Refused({key: (ar, en)})` for a value it
+  won't take. An activity starts one with another default in its `variant.json`.
+- **A component of its own** (`view`): a name `"<owner>.<what>"` in the `index.ts` of the same owner,
+  `settings: { "printing.roll": lazy(() => import("./settings/Roll")) }`. It is given `{ values, set, problems, path, onDirty }`
+  (`src/framework/settings/types.ts`): the page's unsaved values, and its one save bar.
+- **A module that is off leaves nothing:** no page, search result or address.
+- **No pointless repeats:** a panel with one setting shows no heading (the frame leaves it out), and a `view` doesn't open with
+  the page's title or intro again.
+
+`GET /settings/pages` answers what one may see, with the values. `PUT /settings/values` saves `{"values": {"<owner>.<key>": …}}`, all or none; a
+refused value is a 422 with `problems: {"<owner>.<key>": {"ar", "en"}}`. `system/core/backend/tests/test_settings_declarations.py`
+holds every declaration to the rules above.
 
 ## Commands and checks
 

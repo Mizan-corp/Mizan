@@ -1,0 +1,25 @@
+{
+  "sections": [
+    {
+      "page": "stock",
+      "id": "rules",
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "auto_update_purchase_price",
+          "type": "boolean",
+          "order": 20,
+          "default": true,
+          "label": "حدّث التكلفة مع كل شراء",
+          "label_en": "Update the cost with each purchase",
+          "help": "تكلفة الصنف بتبقى آخر سعر اشتريت بيه.",
+          "help_en": "An item's cost becomes the last price you paid.",
+          "words": "تكلفة سعر الشراء فاتورة شراء cost purchase price supplier",
+          "read_by": [
+            "core/backend/app/activities/general/modules/purchases/service.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

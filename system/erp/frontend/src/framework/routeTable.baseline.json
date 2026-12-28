@@ -258,8 +258,8 @@
     "component": "SalesPage"
   },
   {
-    "path": "settings",
-    "perm": "settings",
+    "path": "settings/*",
+    "perm": "",
     "module": null,
     "component": "SettingsPage"
   },

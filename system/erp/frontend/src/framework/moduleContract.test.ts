@@ -27,7 +27,7 @@ const active = manifests(BACKEND).filter((m) => m.status === "active" && m.id);
 const appSource = readFileSync(join(FRONTEND, "App.tsx"), "utf8");
 // Routes live in App.tsx or, since migration step 2, in a module's index.ts (ModuleDefinition.routes).
 const routes = new Set([
-  ...[...appSource.matchAll(/path="([^"]*)"/g)].map((m) => m[1]),
+  ...[...appSource.matchAll(/path="([^"]*)"/g)].map((m) => m[1].replace(/\/\*$/, "")),
   ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => r.path),
 ]);
 

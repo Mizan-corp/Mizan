@@ -21,43 +21,6 @@
     "finance"
   ],
   "is_core": false,
-  "settings_schema": [
-    {
-      "key": "require_active_shift",
-      "label": "إلزام فتح وردية قبل البيع",
-      "type": "boolean",
-      "default": true,
-      "description": "منع إصدار فواتير البيع إلا في حال وجود وردية كاشير مفتوحة ومعتمدة."
-    },
-    {
-      "key": "allow_price_override",
-      "label": "السماح بتعديل سعر البيع يدوياً",
-      "type": "boolean",
-      "default": false,
-      "description": "السماح ببيع صنف بسعر غير سعره المسجل، لمن يملك صلاحية «البيع بسعر غير سعر الصنف» فقط (المدير افتراضياً)."
-    },
-    {
-      "key": "auto_print_receipt",
-      "label": "طباعة الإيصال تلقائياً فور الدفع",
-      "type": "boolean",
-      "default": false,
-      "description": "يفتح الإيصال ونافذة الطباعة فور تسجيل البيع، وتؤكد أنت الطباعة منها."
-    },
-    {
-      "key": "enable_quick_numpad",
-      "label": "تفعيل لوحة الأرقام اللمسية في نافذة الدفع",
-      "type": "boolean",
-      "default": true,
-      "description": "إظهار لوحة أرقام 44px سريعة لتسجيل المبالغ المستلمة وحساب الباقي."
-    },
-    {
-      "key": "fractional_units",
-      "label": "وحدات تُباع بالكسر",
-      "type": "string",
-      "default": "كيلو، كيلوجرام، كجم، كغ، جرام، جم، طن، متر، م، سم، متر مربع، م2، متر مكعب، م3، لتر، ل، مل، ياردة، قدم، kg، g، ton، m، cm، m2، m3، l، ml، meter، metre، liter، litre",
-      "description": "الأصناف التي وحدتها من هذه القائمة تُباع بكميات مثل 2.5. باقي الأصناف تُباع بالعدد الصحيح. افصل بين الوحدات بفاصلة."
-    }
-  ],
   "permissions": [
     {
       "id": "pos",

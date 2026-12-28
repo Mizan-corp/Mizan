@@ -9,8 +9,8 @@ import {
   Archive, ArrowLeftRight, Bed, Blocks, BookOpen, Boxes, Briefcase, Building, Building2, Calendar, CalendarCheck, ChartColumn,
   ChefHat, Clock, Compass, Contact, Dumbbell, Factory, Flame, FlaskConical, Globe, GraduationCap,
   HardHat, Headset, HeartPulse, Hotel, Landmark, LayoutDashboard, LayoutGrid, Microscope, Package, Palette, Pill,
-  ListTree, Printer, Receipt, Scale, Scissors, Settings, Shield, ShieldCheck, ShoppingCart, Stethoscope, Store,
-  Ticket, Tractor, Truck, UserCog, Users, Utensils, Wallet, Warehouse, Wrench, Zap, Circle,
+  ListChecks, ListPlus, ListTree, Printer, Receipt, Scale, Scissors, Settings, Shield, ShieldCheck, ShoppingCart, Stethoscope, Store,
+  Ticket, Tractor, Truck, UserCog, Users, Utensils, Wallet, Warehouse, Wifi, Wrench, Zap, Circle,
   type LucideIcon,
 } from "lucide-react";
 import { REMEMBERED, remembered } from "@app/lib/connection";
@@ -19,9 +19,9 @@ import { useAuth } from "@/stores/auth";
 export const ICONS: Record<string, LucideIcon> = {
   Archive, ArrowLeftRight, Bed, Blocks, BookOpen, Boxes, Briefcase, Building, Building2, Calendar, CalendarCheck, ChartColumn,
   BarChart3: ChartColumn, ChefHat, Clock, Compass, Contact, Dumbbell, Factory, Flame, FlaskConical, Globe,
-  GraduationCap, HardHat, Headset, HeartPulse, Hotel, Landmark, LayoutDashboard, LayoutGrid, ListTree, Microscope, Package,
+  GraduationCap, HardHat, Headset, HeartPulse, Hotel, Landmark, LayoutDashboard, LayoutGrid, ListChecks, ListPlus, ListTree, Microscope, Package,
   Palette, Pill, Printer, Receipt, Scale, Scissors, Settings, Shield, ShieldCheck, ShoppingCart,
-  Stethoscope, Store, Ticket, Tractor, Truck, UserCog, Users, Utensils, Wallet, Warehouse, Wrench, Zap,
+  Stethoscope, Store, Ticket, Tractor, Truck, UserCog, Users, Utensils, Wallet, Warehouse, Wifi, Wrench, Zap,
 };
 
 export function iconFor(name: string | null | undefined): LucideIcon {

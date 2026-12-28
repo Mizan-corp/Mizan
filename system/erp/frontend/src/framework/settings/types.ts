@@ -1,0 +1,84 @@
+/** What GET /settings/pages answers: the settings pages this person may open, as their owners declare them
+ * in settings.json (docs/MODULE_STANDARD.md, "Settings pages"). The frame draws them and names none. */
+
+/** A `fact` may say itself in each language. */
+export type SettingValue = string | number | boolean | null | { ar: string; en: string };
+
+export interface SettingOption { value: string; label: string; label_en: string; help?: string; help_en?: string }
+
+export interface Setting {
+  /** "<owner>.<key>" */
+  name: string;
+  key: string;
+  /** `fact` is shown and can't be changed; `link` opens the screen at `to`. */
+  type: "boolean" | "choice" | "text" | "long_text" | "number" | "fact" | "link";
+  order: number;
+  label: string;
+  label_en: string;
+  help?: string;
+  help_en?: string;
+  words: string;
+  options?: SettingOption[];
+  min?: number;
+  max?: number;
+  unit?: string;
+  unit_en?: string;
+  placeholder?: string;
+  ltr?: boolean;
+  to?: string;
+  /** The panels of other pages that show it as a link: "<page>/<section>". */
+  also_on?: string[];
+}
+
+export interface SettingsSection {
+  page: string;
+  id: string;
+  order: number;
+  /** None on a panel that is clear without one. */
+  title?: string;
+  title_en?: string;
+  /** The first line is what matters; those after it are drawn smaller. */
+  note?: string;
+  note_en?: string;
+  words?: string;
+  /** Folded until it's opened. */
+  advanced?: boolean;
+  view?: string;
+  settings: Setting[];
+}
+
+export interface SettingsPageInfo {
+  id: string;
+  group: string;
+  order: number;
+  icon: string;
+  title: string;
+  title_en: string;
+  intro: string;
+  intro_en: string;
+  view?: string;
+  words?: string;
+}
+
+export interface SettingsGroup { id: string; order: number; folded?: boolean; title: string; title_en: string }
+
+export interface SettingsAnswer {
+  groups: SettingsGroup[];
+  pages: SettingsPageInfo[];
+  sections: SettingsSection[];
+  values: Record<string, SettingValue>;
+}
+
+/** What a page or section an owner draws itself is given. */
+export interface SettingsViewProps {
+  /** The values as they stand on the page, saved or not, by full name. */
+  values: Record<string, SettingValue>;
+  /** Change one; the page's own bar saves it. */
+  set: (name: string, value: SettingValue) => void;
+  /** Why a value was refused, by full name. */
+  problems: Record<string, string>;
+  /** The rest of the page's address: "mona" at /settings/<page>/mona. */
+  path: string;
+  /** For a view that saves by itself: whether it holds unsaved work, so that leaving asks first. */
+  onDirty: (dirty: boolean) => void;
+}

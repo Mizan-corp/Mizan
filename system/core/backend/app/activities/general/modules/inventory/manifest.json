@@ -17,22 +17,6 @@
     "core"
   ],
   "is_core": false,
-  "settings_schema": [
-    {
-      "key": "prevent_negative_stock",
-      "label": "منع البيع بالسالب (منع استنفاد الرصيد)",
-      "type": "boolean",
-      "default": true,
-      "description": "حظر إتمام عمليات البيع أو الصرف إذا كان الرصيد المتاح في المخزن غير كافٍ."
-    },
-    {
-      "key": "enable_reorder_alerts",
-      "label": "تنبيهات انخفاض المخزون اللحظية",
-      "type": "boolean",
-      "default": true,
-      "description": "إرسال تنبيه (في مركز التنبيهات وبالبريد إن كان مفعّلاً) عند وصول رصيد صنف إلى حد إعادة الطلب بعد البيع أو في الفحص الدوري."
-    }
-  ],
   "permissions": [
     {
       "id": "inventory",

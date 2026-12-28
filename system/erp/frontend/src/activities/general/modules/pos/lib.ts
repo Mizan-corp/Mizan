@@ -7,7 +7,7 @@ import { parseNumber } from "../inventory/lib";
 
 export type Can = (perm: string) => boolean;
 
-// ── Settings (manifest settings_schema; the server enforces the first two) ────────────────────
+// ── Settings (settings.json; the server enforces the first two) ───────────────────────────────
 
 export interface PosSettings {
   requireActiveShift: boolean;
@@ -18,7 +18,7 @@ export interface PosSettings {
   fractionalUnits: string[];
 }
 
-/** Until the settings are read, and the manifest's own default. */
+/** Until the settings are read, and settings.json's own default. */
 const FRACTIONAL_UNITS = "كيلو، كيلوجرام، كجم، كغ، جرام، جم، طن، متر، م، سم، متر مربع، م2، متر مكعب، م3، لتر، ل، مل، ياردة، قدم، "
   + "kg، g، ton، m، cm، m2، m3، l، ml، meter، metre، liter، litre";
 
@@ -32,7 +32,7 @@ const on = (v: unknown, fallback: boolean): boolean => {
   return Boolean(v);
 };
 
-/** The values of GET /modules/pos/settings, with the manifest's defaults. */
+/** The values of GET /pos/settings, with the defaults of settings.json. */
 export function posSettings(values?: Record<string, unknown> | null): PosSettings {
   const v = values ?? {};
   return {

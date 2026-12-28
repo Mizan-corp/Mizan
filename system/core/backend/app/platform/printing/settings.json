@@ -1,0 +1,93 @@
+{
+  "pages": [
+    {
+      "id": "receipts",
+      "group": "selling",
+      "order": 20,
+      "icon": "Printer",
+      "title": "الإيصالات والطباعة",
+      "title_en": "Receipts and printing",
+      "intro": "مقاس الورق، وإمتى الإيصال يتطبع.",
+      "intro_en": "The paper size, and when a receipt prints."
+    }
+  ],
+  "sections": [
+    {
+      "page": "receipts",
+      "id": "printer",
+      "order": 10,
+      "permission": "settings",
+      "title": "الطابعة",
+      "title_en": "Printer",
+      "settings": [
+        {
+          "key": "roll_width",
+          "type": "choice",
+          "order": 10,
+          "default": "80mm",
+          "options": [
+            {
+              "value": "80mm",
+              "label": "80 مم",
+              "label_en": "80 mm",
+              "help": "طابعات الكاشير المكتبية",
+              "help_en": "Desktop till printers"
+            },
+            {
+              "value": "58mm",
+              "label": "58 مم",
+              "label_en": "58 mm",
+              "help": "الطابعات الصغيرة والمحمولة",
+              "help_en": "Small and portable printers"
+            }
+          ],
+          "label": "عرض ورق الطابعة",
+          "label_en": "Printer paper width",
+          "help": "بيمشي على كل إيصالات المحل.",
+          "help_en": "Used for every receipt of the shop.",
+          "words": "طابعة برنتر مقاس الورق رول ورق حراري عرض printer paper size roll thermal width 80 58 xprinter",
+          "read_by": [
+            "core/backend/app/platform/printing/roll.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "receipts",
+      "id": "pdf",
+      "order": 90,
+      "advanced": true,
+      "permission": "settings",
+      "title": "متقدّم",
+      "title_en": "Advanced",
+      "settings": [
+        {
+          "key": "paper_size",
+          "type": "choice",
+          "order": 10,
+          "default": "A4",
+          "options": [
+            {
+              "value": "A4",
+              "label": "ورقة A4",
+              "label_en": "A4 sheet"
+            },
+            {
+              "value": "80mm",
+              "label": "رول 80 مم",
+              "label_en": "80 mm roll"
+            }
+          ],
+          "label": "ورق المستندات PDF",
+          "label_en": "PDF document paper",
+          "help": "للمستندات اللي بتنزّلها أو تبعتها.",
+          "help_en": "For the documents you download or send.",
+          "words": "طابعة فاتورة بي دي اف pdf invoice document a4 paper printer",
+          "read_by": [
+            "core/backend/app/platform/printing/routes/__init__.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

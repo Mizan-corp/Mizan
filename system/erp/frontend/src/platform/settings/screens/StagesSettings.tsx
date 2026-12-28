@@ -24,7 +24,7 @@ interface Draft { name: string; name_en: string; hidden: boolean; customer_sees:
 
 const S = {
   ar: {
-    title: "المراحل", intro: "المراحل اللي بيمشي فيها كل طلب أو تذكرة جاية مع نشاطك. تقدر تغيّر أسماءها، تخفي اللي مش أساسي، وتختار العميل يشوف إيه في الموقع.",
+    title: "المراحل", intro: "المراحل جاية مع نشاطك. تقدر تغيّر أسماءها، تخفي اللي مش أساسي، وتختار العميل يشوف إيه في الموقع.",
     rename: "تغيير الاسم", hide: "إخفاء", show: "إظهار", reset: "رجّعها زي النشاط", required: "أساسية", hidden: "مخفية",
     seen: "العميل يشوفها", notSeen: "مش ظاهرة للعميل", notify: "بنبلّغ العميل", was: "اسمها في النشاط:",
     name: "الاسم", nameEn: "الاسم بالإنجليزي", customerSees: "العميل يشوف المرحلة دي في صفحة طلبه",
@@ -35,7 +35,7 @@ const S = {
     kinds: { open: "بداية", active: "شغّال", waiting: "مستني", done: "خلص", cancelled: "ملغي" },
   },
   en: {
-    title: "Stages", intro: "The stages each record moves through come with your activity. You can rename them, hide the ones that aren't required, and choose what customers see on the site.",
+    title: "Stages", intro: "They come with your activity. You can rename them, hide the ones that aren't required, and choose what customers see on the site.",
     rename: "Rename", hide: "Hide", show: "Show", reset: "Reset to the activity's", required: "Required", hidden: "Hidden",
     seen: "Customers see it", notSeen: "Not shown to customers", notify: "Customer is told", was: "Activity's name:",
     name: "Name", nameEn: "English name", customerSees: "Customers see this stage on their order page",
@@ -100,10 +100,9 @@ export default function StagesSettings() {
   const set = (patch: Partial<Draft>) => editing && setEditing({ ...editing, draft: { ...editing.draft, ...patch } });
 
   return (
-    <section dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="max-w-[47.5rem] space-y-4 rounded-lg border border-border bg-card p-4 sm:p-5">
       <header className="min-w-0">
-        <h2 className="text-xl font-bold">{t.title}</h2>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.intro}</p>
+        <p className="max-w-2xl text-sm text-muted-foreground">{t.intro}</p>
       </header>
       {!current ? <Empty text={t.none} /> : (<>
         {records.length > 1 && (
@@ -116,7 +115,7 @@ export default function StagesSettings() {
             ))}
           </div>
         )}
-        <h3 className="text-base font-semibold">{locale === "en" ? current.label_en : current.label}</h3>
+        {records.length === 1 && <h2 className="text-base font-semibold">{locale === "en" ? current.label_en : current.label}</h2>}
         <ol className="divide-y divide-border rounded-xl border border-border">
           {current.stages.map((st, i) => (
             <li key={st.id} className={"flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between " + (st.hidden ? "opacity-60" : "")}>

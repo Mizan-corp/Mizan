@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { arabicShown } from "@app/testing/arabicShown";
 
 const state = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), postForm: vi.fn(), setTenant: vi.fn() }));
@@ -27,7 +28,7 @@ const onDirty = vi.fn();
 function mount(data = answer(), locale: "ar" | "en" = "ar") {
   useI18nStore.setState({ locale });
   state.get.mockImplementation((path: string) => Promise.resolve(path === "/auth/me" ? { tenant: { id: "t1", logo_url: "/uploads/n.png" } } : data));
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BusinessProfile onDirty={onDirty} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><BusinessProfile onDirty={onDirty} /></MemoryRouter></QueryClientProvider>);
 }
 const save = () => screen.getByRole("button", { name: /^(حفظ|Save)$/ }) as HTMLButtonElement;
 const shows = (name: string) => screen.getByRole("switch", { name });
@@ -36,6 +37,14 @@ beforeEach(() => { state.put.mockImplementation((_: string, body: { values: obje
 afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
 
 describe("the business profile", () => {
+  it("shows the tax number, which is written on the Tax page only", async () => {
+    mount(answer({ tax_number: "123-456-789" }));
+    expect((await screen.findByRole("link", { name: "غيّره من «الضريبة والعملة»" })).getAttribute("href")).toMatch(/\/settings\/tax$/);
+    expect(screen.getByText("123-456-789")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "رقم التسجيل الضريبي" })).toBeNull();
+    expect(shows("اعرض الرقم الضريبي في الموقع").hasAttribute("data-disabled")).toBe(false);
+  });
+
   it("shows each detail's switch off, and one with nothing written can't be turned on", async () => {
     mount();
     await screen.findByLabelText("التليفون");
