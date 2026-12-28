@@ -700,7 +700,8 @@ async def update_product(
                                   payload.get("slug", p.slug), payload.get("name", p.name))
     if previous is not None:
         payload["previous_slugs"] = previous
-    changes = changed({k: getattr(p, k) for k in payload}, {k: v for k, v in payload.items() if k != "previous_slugs"})
+    sent = {k: v for k, v in payload.items() if k != "previous_slugs"}
+    changes = changed({k: getattr(p, k) for k in sent}, sent)
     named = p.name
     await _set_stock_kind(db, p, payload)
     had_cost = p.avg_cost or p.cost_price
