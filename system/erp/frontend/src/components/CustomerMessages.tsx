@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { MessageCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/kit/button";
-import { cn } from "@/lib/utils";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import Choices from "./Choices";
@@ -27,9 +26,6 @@ export type ReadyMessages = {
 
 /** What a screen tells the server when someone opens WhatsApp with a message (POST /customer-messages/opened). */
 export type OpenedMessage = { record: string; record_id: string; message: string; lang: MessageLang };
-
-/** A finger needs 44 px. */
-const TOUCH = "pointer-coarse:h-11";
 
 /** The message that fits and the button that opens WhatsApp with it written. The person sends it: nothing here
  * sends by itself. «تغيير» opens its language and the other messages; `children` are more buttons beside it. */
@@ -64,13 +60,13 @@ export default function CustomerMessages({ messages, lang, onLang, onOpened, lan
       )}
       <div className="flex flex-wrap gap-2">
         {(messages.whatsapp || anyChat) && chosen && text && (
-          <a className={cn(buttonVariants({ variant: quiet ? "outline" : "default" }), TOUCH)} href={`https://wa.me/${messages.whatsapp ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
+          <a className={buttonVariants({ variant: quiet ? "outline" : "default" })} href={`https://wa.me/${messages.whatsapp ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
             onClick={() => void onOpened?.(chosen.id, lang).catch(() => {})}>
             <MessageCircle data-icon="inline-start" />
             {t("افتح واتساب")}
           </a>
         )}
-        <Button type="button" variant="outline" className={TOUCH} aria-expanded={changing} aria-controls={options} onClick={() => setChanging(!changing)}>
+        <Button type="button" variant="outline" aria-expanded={changing} aria-controls={options} onClick={() => setChanging(!changing)}>
           {t("تغيير")}
         </Button>
         {children}
