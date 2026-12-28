@@ -14,8 +14,8 @@ export const HOME_FAQS: Faq[] = [
   {
     qEn: "Does Mizan work with the printers and barcode scanners I already have?",
     qAr: "هل يعمل ميزان مع الطابعات وقارئات الباركود المتوفرة بالمحل؟",
-    aEn: "Barcode scanners, wired or wireless, work as they are, and in retail Mizan reads the barcode labels that weighing scales print. Invoices print from the browser on any printer installed on the computer, laid out for A4 paper; there is no layout for receipt rolls.",
-    aAr: "قارئات الباركود السلكية واللاسلكية تعمل كما هي، ويقرأ ميزان في محلات التجزئة ملصقات الباركود التي تطبعها موازين الوزن. وتُطبع الفواتير من المتصفح على أي طابعة معرّفة على الجهاز بتصميم لورق A4؛ ولا يوجد تصميم لورق الإيصالات الحراري.",
+    aEn: "Barcode scanners, wired or wireless, work as they are, and in retail Mizan reads the barcode labels that weighing scales print. Printing goes through the browser to a printer installed on the computer: the till's receipt and its return are laid out for 80mm or 58mm rolls, and invoices for A4 paper.",
+    aAr: "قارئات الباركود السلكية واللاسلكية تعمل كما هي، ويقرأ ميزان في محلات التجزئة ملصقات الباركود التي تطبعها موازين الوزن. والطباعة من المتصفح على طابعة معرّفة على الجهاز: إيصال الكاشير وإيصال المرتجع بتصميم لورق 80 مم أو 58 مم، والفواتير لورق A4.",
   },
   {
     qEn: "Can I turn on only the modules my business needs?",
