@@ -50,7 +50,7 @@ def _open_till(page: Page, shop: dict) -> None:
     with page.expect_response(lambda r: "/api/pos/offline" in r.url and r.ok) as kept:
         page.goto(workspace_url(shop["slug"], "/pos"))
     kept.value.finished()
-    expect(page.get_by_text("وردية نشطة").first).to_be_visible()
+    expect(page.get_by_text("وردية نشطة").locator("visible=true").first).to_be_visible()  # a phone hides the header's
 
 
 def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):

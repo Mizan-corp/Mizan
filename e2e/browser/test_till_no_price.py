@@ -27,7 +27,7 @@ def _scan(page: Page, code: str) -> None:
     page.keyboard.press("Enter")
 
 
-def _writes_prices(shop: dict, may: bool) -> None:
+def _writes_prices(shop: dict, may: bool) -> None:  # noqa: F811
     shop["api"].post("/modules/pos/settings", json={"settings": {"allow_price_override": may}}).raise_for_status()
 
 
