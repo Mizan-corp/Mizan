@@ -91,6 +91,36 @@ def test_a_sale_made_offline_is_kept_and_sent_once(page: Page, shop):
     assert shop["sold"]() == before + 2
 
 
+def test_an_unpaid_cart_survives_a_reload(page: Page, shop):
+    """A long cart, and the page reloads: it was gone, and everything had to be scanned again."""
+    _open_till(page, shop)
+    quantity = page.get_by_role("textbox", name="كمية")
+    box = page.get_by_label("بحث أو باركود")
+    for _ in range(3):
+        box.fill(shop["barcode"])
+        box.press("Enter")
+    expect(quantity).to_have_value("3")
+    page.reload()
+    expect(quantity).to_have_value("3")
+
+    # A second tab starts empty: the same goods can't be sold twice.
+    other = page.context.new_page()
+    other.goto(workspace_url(shop["slug"], "/pos"))
+    expect(other.get_by_text("المسودة جاهزة للبدء")).to_be_visible()
+    other.wait_for_timeout(1500)
+    expect(other.get_by_role("button", name="حذف الصنف")).to_have_count(0)
+    other.close()
+
+    # Paid, it doesn't come back.
+    page.keyboard.press("F2")
+    page.get_by_role("button", name="تأكيد الفاتورة").click()
+    page.get_by_role("button", name="فاتورة جديدة").click()
+    page.reload()
+    expect(page.get_by_text("المسودة جاهزة للبدء")).to_be_visible()
+    page.wait_for_timeout(1500)
+    expect(page.get_by_role("button", name="حذف الصنف")).to_have_count(0)
+
+
 @pytest.mark.parametrize("arrives", [False, True], ids=["dead-line", "answer-lost"])
 def test_a_page_reloaded_while_paying_loses_nothing(page: Page, shop, arrives: bool):
     """The bug: the sale was kept only once its request had failed. Reloaded before that, it was nowhere,

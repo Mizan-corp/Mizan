@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { Check, CloudUpload, TriangleAlert } from "lucide-react";
 import { Button, Modal, Spinner } from "@/components/ui";
-import { dateTime, money, qty } from "@/lib/format";
+import { dateTime, moneyEGP, qty } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import { type QueuedSale, takeBack } from "@app/lib/offline";
 import { refreshQueue, sendWaiting, told } from "@app/lib/saleSync";
+import { useAuth } from "@/stores/auth";
 import { useBarcodeScanner } from "../hooks/useBarcodeScanner";
+import { forgetCart } from "../openCart";
 import "../posStrings";
 
 /** A line can hang without failing: the cashier doesn't wait for it longer than this. */
@@ -23,6 +25,7 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
   onPrint: (saleId: string) => void;
 }) {
   const { t } = useErpText();
+  const userId = useAuth((s) => s.user?.id);
   const reachable = useConnection((s) => s.reachable);
   const [asked, setAsked] = useState<string | null>(null);
   const waiting = sale?.status === "waiting";
@@ -51,6 +54,7 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
   async function ok() {
     if (!sale || checking) return;
     sound.click();
+    if (userId) forgetCart(userId, sale.id);
     if (sale.status !== "failed") return told(sale.id);
     const back = await takeBack(sale.id);
     if (back) onBack(back);
@@ -58,8 +62,8 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
   }
 
   const s = sale?.summary;
-  const title = checking ? t("نتأكد من آخر بيعة") : sale?.status === "recorded" ? t("البيعة اتسجّلت")
-    : sale?.status === "failed" ? t("البيعة لم تُسجَّل") : t("البيعة محفوظة على هذا الجهاز");
+  const title = checking ? t("بنتأكد من آخر بيعة") : sale?.status === "recorded" ? t("البيعة اتسجّلت")
+    : sale?.status === "failed" ? t("البيعة ما اتسجّلتش") : t("البيعة محفوظة على الجهاز ده");
   return (
     <Modal open={!!sale} onClose={() => void ok()} title={title} mustRead>
       {sale && (
@@ -68,23 +72,23 @@ export function UnfinishedSale({ sale, onBack, onPrint }: {
             {checking ? <Spinner /> : sale.status === "recorded" ? <Check size={24} aria-hidden /> : sale.status === "failed" ? <TriangleAlert size={24} aria-hidden /> : <CloudUpload size={24} aria-hidden />}
           </div>
           <p role="status" className="text-base leading-7">
-            {checking ? t("لا تسجّلها مرة أخرى حتى يظهر رقمها.")
-              : sale.status === "recorded" ? <>{t("رقمها")} <strong className="num whitespace-nowrap font-mono">{sale.recorded?.invoice_number}</strong>{t("، فلا تسجّلها مرة أخرى.")}</>
+            {checking ? t("ما تسجّلهاش تاني لحد ما رقمها يظهر.")
+              : sale.status === "recorded" ? <>{t("رقمها")} <strong className="num whitespace-nowrap">{sale.recorded?.invoice_number}</strong>{t("، ما تسجّلهاش تاني.")}</>
                 : sale.status === "failed" ? sale.error
-                  : sale.needs_renewal ? t("تُرسل بعد تجديد الاشتراك، فلا تسجّلها مرة أخرى.")
-                  : sale.needs_shift ? t("تُرسل عندما تفتح وردية، فلا تسجّلها مرة أخرى.")
-                    : t("لم تُرسل بعد، وستُرسل وحدها، فلا تسجّلها مرة أخرى.")}
+                  : sale.needs_renewal ? t("هتتبعت بعد تجديد الاشتراك، ما تسجّلهاش تاني.")
+                  : sale.needs_shift ? t("هتتبعت لما تفتح وردية، ما تسجّلهاش تاني.")
+                    : t("لسه ما اتبعتتش وهتتبعت لوحدها، ما تسجّلهاش تاني.")}
           </p>
           {s && (
             <div className="space-y-1 text-xs text-muted-foreground">
-              <p><span className="num font-mono font-bold text-foreground">{money(s.total)}</span>{s.customer ? ` · ${s.customer}` : ""} · {dateTime(sale.savedAt)}</p>
+              <p><span className="num font-bold text-foreground">{moneyEGP(s.total)}</span>{s.customer ? ` · ${s.customer}` : ""} · {dateTime(sale.savedAt)}</p>
               <p className="line-clamp-2">{s.lines.map((l) => `${l.name} × ${qty(l.qty)}`).join(t("، "))}</p>
             </div>
           )}
           {!checking && (
             <div className="flex gap-2">
               <Button autoFocus className="tactile-btn h-11 flex-1 font-bold" onClick={() => void ok()}>
-                {sale.status === "failed" ? t("رجوع الأصناف إلى السلة") : t("فهمت")}
+                {sale.status === "failed" ? t("رجّع الأصناف للسلة") : t("فهمت")}
               </Button>
               {sale.recorded && (
                 <Button variant="outline" className="tactile-btn h-11 px-4" onClick={() => onPrint(sale.recorded!.id)}>{t("طباعة الإيصال")}</Button>
