@@ -1394,7 +1394,7 @@ export default function PosPage() {
                     }}
                     className="tactile-btn rounded-md border border-line bg-secondary/50 px-2 py-1 text-xs font-bold text-muted-foreground hover:text-foreground transition"
                   >
-                    لأقرب ٥٠
+                    لأقرب 50
                   </button>
                 </div>
 

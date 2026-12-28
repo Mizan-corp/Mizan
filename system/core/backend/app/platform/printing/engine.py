@@ -85,12 +85,10 @@ class PrintEngine:
 
     @staticmethod
     def ar_num(val: Any, decimals: int = 2) -> str:
+        """Latin digits, as everywhere else in the app."""
         try:
-            v = float(val)
-            formatted = f"{v:,.{decimals}f}"
-            trans = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
-            return formatted.translate(trans)
-        except Exception:
+            return f"{float(val):,.{decimals}f}"
+        except (TypeError, ValueError):
             return str(val) if val is not None else ""
 
     @staticmethod
