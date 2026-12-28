@@ -290,13 +290,15 @@ def check_restore(env: dict, home: Path, install_dir: Path) -> None:
 
 
 def contents_of_database(home: Path, install_dir: Path) -> dict[str, str]:
-    """Every table → a hash of its rows, and the schema's own."""
+    """Every table → a hash of its rows, and the schema's own. A CHECK counts by its name: PostgreSQL writes
+    the same rule in another form once it has been dumped and restored."""
     names = psql(home, install_dir, "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1").splitlines()
     rows = psql(home, install_dir, "\n".join(
         f"SELECT '{n}', md5(coalesce(string_agg(t::text, E'\\n' ORDER BY t::text), '')) FROM public.\"{n}\" t;" for n in names)
         + "\nSELECT 'the schema', md5(string_agg(c, E'\\n' ORDER BY c)) FROM (SELECT table_name || column_name || data_type AS c FROM "
-        "information_schema.columns WHERE table_schema = 'public' UNION ALL SELECT conrelid::regclass || pg_get_constraintdef(oid) "
-        "FROM pg_constraint WHERE connamespace = 'public'::regnamespace) s;")
+        "information_schema.columns WHERE table_schema = 'public' UNION ALL SELECT conrelid::regclass || conname || "
+        "CASE contype WHEN 'c' THEN '' ELSE pg_get_constraintdef(oid) END FROM pg_constraint WHERE connamespace = 'public'::regnamespace "
+        "UNION ALL SELECT tablename || indexname FROM pg_indexes WHERE schemaname = 'public') s;")
     return dict(line.split("|", 1) for line in rows.splitlines())
 
 
