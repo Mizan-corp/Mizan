@@ -58,6 +58,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -90,7 +91,9 @@
   --color-elevated: var(--vk-elevated);
   --color-line: var(--vk-line);
   --color-ink: var(--vk-ink);
-  --color-muted: var(--vk-muted);
+  /* Text only: older screens say text-muted for quiet text. As --color-muted it also painted every
+     bg-muted surface that grey. */
+  --text-color-muted: var(--vk-muted);
   --color-brand: var(--vk-brand);
   --color-brand-ink: var(--vk-brand-ink);
   --color-danger: var(--vk-danger);
