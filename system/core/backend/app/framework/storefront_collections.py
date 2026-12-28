@@ -56,6 +56,9 @@ class CollectionProvider:
     contract: dict
     read: Callable[[SourceContext,int],Awaitable[list[dict]]]
     platform_core: bool = False
+    # The rows of the named records only, whatever their place in `read`'s order. Without it, a request
+    # for named records looks for them among the first `max_items` that `read` returns.
+    pick: Callable[[SourceContext,tuple[str,...]],Awaitable[list[dict]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -81,11 +84,11 @@ class CollectionRuntime:
         self._item_links=item_links
         for provider in providers:
             c=provider.contract
-            if collection_problems(c) or not callable(provider.read) or type(provider.platform_core) is not bool:
+            if collection_problems(c) or not callable(provider.read) or type(provider.platform_core) is not bool or not(provider.pick is None or callable(provider.pick)):
                 raise ValueError('Invalid trusted collection provider.')
             key=(c['module'],c['source'])
             if key in self._providers:raise ValueError('Duplicate collection source.')
-            self._providers[key]=CollectionProvider(deepcopy(c),provider.read,provider.platform_core)
+            self._providers[key]=CollectionProvider(deepcopy(c),provider.read,provider.platform_core,provider.pick)
 
     def discover(self,context:SourceContext) -> list[dict]:
         if not isinstance(context,SourceContext):raise SourceUnavailable('Explicit source context required.')
@@ -99,12 +102,16 @@ class CollectionRuntime:
             raise SourceUnavailable('Collection unavailable.')
         return deepcopy(p.contract)
 
-    async def items(self,context:SourceContext,module:str,source:str,limit:int) -> tuple[ItemContext,...]:
+    async def items(self,context:SourceContext,module:str,source:str,limit:int,keys:tuple[str,...]|None=None) -> tuple[ItemContext,...]:
+        """The source's first `limit` items, or with `keys` those of the named records it offers."""
         c=self.declaration(context,module,source)
         p=self._providers[(module,source)]
         if type(limit) is not int or not 1<=limit<=c['max_items']:
             raise SourceUnavailable('Collection limit exceeds reviewed bound.')
-        rows=await p.read(context,limit)
+        if keys is None:rows=await p.read(context,limit)
+        else:
+            keys=tuple(dict.fromkeys(keys))[:limit]
+            rows=await (p.pick(context,keys) if p.pick else p.read(context,limit))
         if not isinstance(rows,list) or len(rows)>limit:raise ProjectionInvalid('Collection provider exceeded item bound.')
         seen=set();result=[]
         for row in rows:
@@ -114,6 +121,7 @@ class CollectionRuntime:
             if not isinstance(key,str) or not ITEM_KEY.fullmatch(key) or key in seen:
                 raise ProjectionInvalid('Collection requires unique stable item identities.')
             seen.add(key)
+            if keys is not None and key not in keys:continue
             for field,spec in c['fields'].items():
                 v=row[field]
                 if v is None:

@@ -24,6 +24,15 @@ class CollectionTests(unittest.IsolatedAsyncioTestCase):
    async def read(*_,value=value):return value
    reg=m.CollectionRuntime((m.CollectionProvider(C,read,True),))
    with self.assertRaises(r.ProjectionInvalid):await reg.items(r.SourceContext(A,'en',frozenset()),'site','navigation_labels',2)
+ async def test_named_records_come_from_pick_or_from_the_first_ones(self):
+  async def read(ctx,limit):return [{'item_key':k,'label':k} for k in ('a','b','c')][:limit]
+  asked=[]
+  async def pick(ctx,keys):asked.append(keys);return [{'item_key':k,'label':k} for k in reversed(keys) if k!='gone']+[{'item_key':'extra','label':'not asked for'}]
+  ctx=r.SourceContext(A,'en',frozenset())
+  plain=m.CollectionRuntime((m.CollectionProvider(C,read,True),));picking=m.CollectionRuntime((m.CollectionProvider(C,read,True,pick),))
+  self.assertEqual([i.key for i in await plain.items(ctx,'site','navigation_labels',8,('c','zz'))],['c'])
+  self.assertEqual({i.key for i in await picking.items(ctx,'site','navigation_labels',8,('z','gone','z','a'))},{'z','a'});self.assertEqual(asked,[('z','gone','a')])
+  with self.assertRaises(ValueError):m.CollectionRuntime((m.CollectionProvider(C,read,True,'pick'),))
  async def test_no_cross_tenant_cache_or_mutable_provider_output(self):
   row={'item_key':'one','label':'Before'}
   async def read(ctx,limit):return [row] if ctx.tenant_id==A else [{'item_key':'other','label':'Other tenant'}]
