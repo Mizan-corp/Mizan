@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     OPENWA_BASE_URL: str = ""
     OPENWA_SESSION_ID: str = ""
     OPENWA_API_KEY: str = ""
+    # The most sign-in codes sent for one shop in an hour, so nobody can run up the message bill
+    # through its sign-in form. The codes after it wait in the shop's own list, as without a sender.
+    OTP_SENDS_PER_SHOP_HOUR: int = 60
     # ⚠️ CORS_ORIGINS must NOT contain wildcard ("*") when credentials are enabled
 
     @property

@@ -229,4 +229,26 @@ describe("WebsiteCustomers", () => {
       setUILang("ar");
     }
   });
+
+  // One address can ask for many numbers' codes, and each sent one is a paid message.
+  it("says when the hour's ceiling on sent codes was reached and when sending goes on", async () => {
+    const ceiling = { limit: 60, kept: 3, reached_at: "2026-12-28T12:20:00+00:00", resumes_at: "2026-12-28T13:00:00+00:00", active: true };
+    state.listPendingCodes.mockResolvedValue({ items: [code], interim: true, ceiling });
+    state.listCustomers.mockResolvedValue({ items: [], page: 1, page_size: 50 });
+    render(<WebsiteCustomers apiBase="/api" />);
+    const line = await screen.findByText(/الإرسال وصل لحده \(60 كود في الساعة\)/);
+    expect(line.textContent).toContain("و3 كود استنوا هنا");
+    expect(line.textContent).toContain("الإرسال هيرجع");
+    cleanup();
+
+    state.listPendingCodes.mockResolvedValue({ items: [], interim: true, ceiling: { ...ceiling, active: false } });
+    setUILang("en");
+    try {
+      render(<WebsiteCustomers apiBase="/api" />);
+      const past = await screen.findByText(/Sending reached its limit \(60 codes an hour\) on 28 Dec 2026/);
+      expect(past.textContent).toContain("Sending is on again.");
+    } finally {
+      setUILang("ar");
+    }
+  });
 });

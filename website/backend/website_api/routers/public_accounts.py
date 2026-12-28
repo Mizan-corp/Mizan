@@ -37,11 +37,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_ip import client_ip
+from app.core.config import settings
 from app.core.cookies import secure_cookie
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.platform.settings import countries
 from app.platform.settings.countries import phone as country_phone
+from app.platform.site import send_ceiling
 from app.platform.site.code_sender import build_code_sender
 from app.platform.site.customer_orders import claim_orders
 from app.platform.site.visitor_session import read_visitor
@@ -172,6 +174,20 @@ def _verify_ok(key: str) -> bool:
     hits.append(now)
     _verify_hits[key] = hits
     return True
+
+
+_send_hits = BoundedHits()
+
+
+async def _may_send(tenant_id) -> bool:
+    """Whether the shop is under its hour's ceiling of sent codes, counting this one."""
+    key, limit = send_ceiling.counter_key(tenant_id), settings.OTP_SENDS_PER_SHOP_HOUR
+
+    def in_memory() -> bool:
+        now = time.monotonic()
+        _send_hits[key] = [t for t in _send_hits.get(key, []) if now - t < send_ceiling.WINDOW_SECONDS] + [now]
+        return len(_send_hits[key]) <= limit
+    return await ratelimit.allow(key, send_ceiling.WINDOW_SECONDS, limit, in_memory)
 
 
 async def _gate(slug: str, page_path: str, request: Request, action: str | None) -> tuple[str, RedirectResponse]:
@@ -323,12 +339,20 @@ async def account_code(slug: str, page_path: str, request: Request,
         # is readable in the panel whatever happens next. A sender that carries it
         # then takes the plaintext copy away (D3a); a sender that is down leaves it
         # in place and the visitor still gets the same uniform answer.
-        delivery = await build_code_sender().deliver(phone_e164=phone, code=code, site_name=host)
-        if delivery.delivered:
+        sender = build_code_sender()
+        if sender.channel != "merchant_visible" and not await _may_send(row.tid):
+            # The shop's ceiling for this hour (send_ceiling.py): the code waits in its list.
             await db.execute(text(
-                "UPDATE site_customer_codes SET sent_via = :via, code_plain = NULL WHERE id = :id"
-            ), {"via": delivery.channel, "id": code_id})
+                "UPDATE site_customer_codes SET sent_via = :via WHERE tenant_id = :tid AND id = :id"
+            ), {"via": send_ceiling.OVER, "tid": row.tid, "id": code_id})
             await db.commit()
+        else:
+            delivery = await sender.deliver(phone_e164=phone, code=code, site_name=host)
+            if delivery.delivered:
+                await db.execute(text(
+                    "UPDATE site_customer_codes SET sent_via = :via, code_plain = NULL WHERE id = :id"
+                ), {"via": delivery.channel, "id": code_id})
+                await db.commit()
         res = _back(back, "sent")
         # Where the site's pages are, so the code step drawn on them reads it.
         res.set_cookie(code_cookie_name(slug), str(code_id), max_age=_CODE_TTL_SECONDS, path=_pages_path(request, slug),

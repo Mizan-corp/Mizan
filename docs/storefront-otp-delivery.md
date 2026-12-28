@@ -36,6 +36,7 @@ to the repository.
 | `OPENWA_BASE_URL` | the gateway's base URL, no trailing slash needed, e.g. `http://openwa-otp:2785`. |
 | `OPENWA_SESSION_ID` | the linked session's id, e.g. `5ecb7824-5a2c-4e4c-ab92-44205032c6a4`. |
 | `OPENWA_API_KEY` | the gateway API key. It travels in the `X-API-Key` header, never in a URL. |
+| `OTP_SENDS_PER_SHOP_HOUR` | the most codes sent for one shop in a clock hour; 60 when unset. 0 sends none. |
 
 Example for a deployment's own environment file (not this repository):
 
@@ -53,6 +54,16 @@ a reason to fail a visitor's sign-in: the merchant-visible sender is used instea
 The gateway container sits on the Mizan network and is reachable by name
 (`openwa-otp`) from `mizan-api` and `mizan-web`, so the base URL uses the service
 name rather than a host address.
+
+## The ceiling on sent codes
+
+Asking for codes is limited per phone number and per address, but one address may ask for many
+numbers, and every code sent is a message somebody pays for. So a shop sends at most
+`OTP_SENDS_PER_SHOP_HOUR` codes in a clock hour, whichever addresses asked (`site/send_ceiling.py`,
+counted in `site_rate_hits`; a send that fails counts too, since it may have gone out). The codes
+after that are not lost: each stays in the shop's list (`sent_via = 'over_ceiling'`) to be read out,
+the visitor's page says the shop will pass it on, and the panel says when the limit was reached, how
+many codes waited and when sending goes on. The setting is the platform's, not the shop's.
 
 ## The gateway call
 
