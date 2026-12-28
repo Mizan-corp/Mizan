@@ -126,9 +126,9 @@ export function AdvancesTab() {
                       <td className="p-3 text-xs text-muted">{a.note || "—"}{a.cancel_reason ? ` · ${a.cancel_reason}` : ""}</td>
                       <td className="p-3">
                         {a.status === "cancelled" ? <Badge tone="muted">ملغى</Badge> : a.collected_month ? (
-                          <span className="text-[11px] text-muted">اتخصمت في رواتب <span className="num" dir="ltr">{a.collected_month}</span></span>
+                          <span className="text-[11px] text-muted">في رواتب <span className="num" dir="ltr">{a.collected_month}</span></span>
                         ) : a.settled_reason ? (
-                          <span className="text-[11px] text-muted">اتسوّت قبل كده: {a.settled_reason}</span>
+                          <span className="text-[11px] text-muted">اتسوّى قبل كده: {a.settled_reason}</span>
                         ) : a.carried_from_period_id ? (
                           <span className="text-[11px] text-muted">تُلغى بإعادة فتح شهرها</span>
                         ) : (
