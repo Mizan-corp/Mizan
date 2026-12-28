@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-15",
-  "nav_items": [
-    {
-      "label": "الفوترة الطبية وحسابات المرضى",
-      "path": "/clinic/billing",
-      "icon": "Receipt"
-    }
-  ],
   "settings_schema": [
     {
       "key": "billing_auto_notify",

@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-17",
-  "nav_items": [
-    {
-      "label": "المستودعات الطبية والمشتريات",
-      "path": "/clinic/inventory_procurement",
-      "icon": "Package"
-    }
-  ],
   "settings_schema": [
     {
       "key": "inventory_procurement_auto_notify",

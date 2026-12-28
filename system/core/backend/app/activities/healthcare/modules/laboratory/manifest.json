@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-10",
-  "nav_items": [
-    {
-      "label": "إدارة المختبرات والتحاليل (LIS)",
-      "path": "/clinic/laboratory",
-      "icon": "FlaskConical"
-    }
-  ],
   "settings_schema": [
     {
       "key": "laboratory_auto_notify",

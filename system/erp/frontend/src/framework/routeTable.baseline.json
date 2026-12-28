@@ -78,12 +78,6 @@
     "component": "ClinicHealthcarePage"
   },
   {
-    "path": "clinic/:moduleSlug",
-    "perm": "",
-    "module": "healthcare_clinic",
-    "component": "ClinicHealthcarePage"
-  },
-  {
     "path": "customer-messages",
     "perm": "",
     "module": null,

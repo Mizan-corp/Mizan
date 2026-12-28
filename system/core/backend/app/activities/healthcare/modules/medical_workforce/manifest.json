@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-19",
-  "nav_items": [
-    {
-      "label": "الموارد البشرية والامتيازات السريرية",
-      "path": "/clinic/hr_workforce",
-      "icon": "Briefcase"
-    }
-  ],
   "settings_schema": [
     {
       "key": "hr_workforce_auto_notify",

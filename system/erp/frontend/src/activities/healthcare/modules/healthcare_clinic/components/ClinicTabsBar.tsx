@@ -23,7 +23,9 @@ function TabButton({ id, icon, children }: { id: ClinicTab; icon: ReactNode; chi
   );
 }
 
-const Count = ({ n }: { n: number }) => <>(<span className="num">{n}</span>)</>;
+// No count until the list has arrived: a zero would say there is nothing.
+const Count = ({ of, n }: { of: { data?: unknown }[]; n: number }) =>
+  of.every((q) => q.data !== undefined) ? <>(<span className="num">{n}</span>)</> : null;
 
 // The clinic's ledger tabs and the search box (?tab= in the URL).
 export default function ClinicTabsBar({ onSearch }: { onSearch: (value: string) => void }) {
@@ -32,25 +34,25 @@ export default function ClinicTabsBar({ onSearch }: { onSearch: (value: string) 
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-1">
       <div className="flex flex-wrap items-center gap-1">
         <TabButton id="appointments" icon={<Calendar className="size-3.5" />}>
-          الكشوفات والانتظار <Count n={data.appointmentsTotal} />
+          الكشوفات والانتظار <Count of={[data.queries.appointments]} n={data.appointmentsTotal} />
         </TabButton>
         <TabButton id="patients" icon={<Users className="size-3.5" />}>
-          سجلات المرضى (EMR) <Count n={data.patientsTotal} />
+          سجلات المرضى (EMR) <Count of={[data.queries.patients]} n={data.patientsTotal} />
         </TabButton>
         <TabButton id="emr" icon={<HeartPulse className="size-3.5" />}>
-          الكشوفات السريرية <Count n={data.encounters.length} />
+          الكشوفات السريرية <Count of={[data.queries.encounters]} n={data.encounters.length} />
         </TabButton>
         <TabButton id="rx_labs" icon={<Pill className="size-3.5" />}>
-          الروشتات والتحاليل <Count n={data.prescriptions.length + data.labOrders.length} />
+          الروشتات والتحاليل <Count of={[data.queries.prescriptions, data.queries.labOrders]} n={data.prescriptions.length + data.labOrders.length} />
         </TabButton>
         {wards && (
           <TabButton id="beds" icon={<Bed className="size-3.5" />}>
-            أسرّة التنويم <Count n={data.beds.length} />
+            أسرّة التنويم <Count of={[data.queries.beds]} n={data.beds.length} />
           </TabButton>
         )}
         {perms.billing && (
           <TabButton id="billing" icon={<FileText className="size-3.5" />}>
-            الفواتير والتحصيل <Count n={data.invoices.length} />
+            الفواتير والتحصيل <Count of={[data.queries.invoices]} n={data.invoices.length} />
           </TabButton>
         )}
         {(perms.doctor || perms.manage) && (
@@ -70,7 +72,7 @@ export default function ClinicTabsBar({ onSearch }: { onSearch: (value: string) 
         )}
         {perms.billing && (
           <TabButton id="claims" icon={<ShieldCheck className="size-3.5" />}>
-            مطالبات التأمين <Count n={data.claims.length} />
+            مطالبات التأمين <Count of={[data.queries.claims]} n={data.claims.length} />
           </TabButton>
         )}
       </div>
