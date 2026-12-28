@@ -61,7 +61,7 @@ export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
 }
 
 function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean; onDiscard: () => void }) {
-  const { t, tf } = useErpText();
+  const { t, tf, named } = useErpText();
   const s = sale.summary;
   const state = !mine ? tf("تُرسل عندما يدخل {name} بحسابه على هذا الجهاز", { name: sale.user_name ?? "—" })
     : sale.status === "failed" ? t("لم يقبلها الخادم")
@@ -77,7 +77,7 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
         {s && <span className="num shrink-0 font-mono text-sm font-bold">{money(s.total)}</span>}
       </div>
       {s && <p className="line-clamp-2 text-muted-foreground">{s.lines.map((l) => `${l.name} × ${qty(l.qty)}`).join(t("، "))}</p>}
-      {sale.error && <p className="font-medium text-destructive-ink">{tf("السبب: {why}", { why: sale.error })}</p>}
+      {sale.error && <p className="font-medium text-destructive-ink">{tf("السبب: {why}", { why: named(sale.error, sale.error_en) })}</p>}
       {mine && sale.status === "failed" && (
         <div className="flex gap-2">
           <Button variant="outline" className="h-9 pointer-coarse:h-11 text-xs" onClick={async () => { sound.click(); await retrySale(sale); void sendWaiting(); }}>{t("إعادة الإرسال")}</Button>

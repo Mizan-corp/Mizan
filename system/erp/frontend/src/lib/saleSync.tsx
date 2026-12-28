@@ -167,7 +167,7 @@ export function sendWaiting(): Promise<SendResult | null> {
 }
 
 export async function retrySale(sale: QueuedSale): Promise<void> {
-  await changeSale(sale.id, (s) => ({ ...s, status: "waiting", error: undefined, needs_shift: false, needs_renewal: false }));
+  await changeSale(sale.id, (s) => ({ ...s, status: "waiting", error: undefined, error_en: undefined, needs_shift: false, needs_renewal: false }));
   await refreshQueue();
 }
 

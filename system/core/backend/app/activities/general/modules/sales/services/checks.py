@@ -132,11 +132,23 @@ async def fill_listed_prices(db: AsyncSession, items, sale_mode) -> None:
         item.unit_price = _listed_price(product, sale_mode)
 
 
+class PriceChanged(BusinessError):
+    """A saved sale at a price the shop had given the till and has changed since, sent too late to be taken at it.
+    The cashier typed nothing: they are told what changed and what to do, `en` on an English till."""
+
+    def __init__(self, name: str, was: Decimal, now: Decimal):
+        super().__init__(f"سعر «{name}» اتغيّر بعد البيعة: كان {was:.2f} وبقى {now:.2f}. عشان الفاتورة تتبعت بسعرها، اطلب من المدير يفعّل "
+                         "«البيع بسعر غير سعر الصنف» في إعدادات الكاشير ويديك صلاحيته، وبعدها دوس «إعادة الإرسال».")
+        self.en = (f"The price of “{name}” changed after this sale: it was {was:.2f} and is now {now:.2f}. To send the sale at its own price, "
+                   "ask the manager to turn on “Sell at a price other than the item's” in the Till settings and to give you that "
+                   "permission, then press “Send again”.")
+
+
 async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, actor) -> None:
     """Every line is a product of this workspace sold at its price, and discounts are allowed
     (SAL-1). `items` have product_id, unit_price and discount. A till that lost its connection sold at
     the price of its last sync, which its signed offer proves."""
-    from app.activities.general.modules.pos.offline import offered_price
+    from app.activities.general.modules.pos.offline import given_price, offered_price
 
     ids = list({i.product_id for i in items})
     rows = {r.id: r for r in (await db.execute(text(
@@ -150,17 +162,20 @@ async def check_prices(db: AsyncSession, items, sale_mode, invoice_discount, act
             raise NotFoundError("الصنف غير موجود")
         listed = _listed_price(product, sale_mode)
         price = Decimal(str(item.unit_price))
-        if price != listed and price != offered_price(item, str(getattr(sale_mode, "value", sale_mode)) == "wholesale"):
+        wholesale = str(getattr(sale_mode, "value", sale_mode)) == "wholesale"
+        if price != listed and price != offered_price(item, wholesale):
             if override is None:
                 override = (await setting_on(db, "pos", "allow_price_override", False)
                             and can(actor, "sales:override_price"))
             if not override and listed <= 0:
                 unpriced.append(product.name)
                 continue
+            if not override and price == given_price(item, wholesale):
+                raise PriceChanged(product.name, price, listed)
             if not override:
                 raise BusinessError(
                     f"سعر «{product.name}» هو {listed:.2f} — البيع بسعر آخر ({price:.2f}) يحتاج تفعيل "
-                    "«السماح بتعديل سعر البيع يدوياً» في إعدادات نقطة البيع وصلاحية «البيع بسعر غير سعر الصنف»")
+                    "«البيع بسعر غير سعر الصنف» في إعدادات الكاشير، وصلاحيته")
             if _charged_nothing(price):
                 (unpriced if listed <= 0 else zero).append(product.name)
         elif _charged_nothing(price) and listed <= 0:
