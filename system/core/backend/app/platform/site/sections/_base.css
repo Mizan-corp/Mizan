@@ -76,6 +76,25 @@ main:focus{outline:none}
 .mz-brand img{block-size:2.25rem;inline-size:auto}
 [dir=rtl] .mz-flip .mz-i{scale:-1 1}
 .mz-i{inline-size:1.25em;block-size:1.25em;flex:none}
+/* the visitor's shortcuts and the search field, in the header and the phone's bars (_partials/chrome.html) */
+.mz-tool-short{display:none}
+.mz-tool{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-inline-size:44px;block-size:44px;border-radius:var(--mz-radius-button);color:var(--mz-heading);font-size:.95rem;font-weight:600;text-decoration:none;white-space:nowrap;transition:background-color var(--mz-dur-fast) var(--mz-ease)}
+.mz-tool:hover{background:color-mix(in srgb,var(--mz-heading) 10%,transparent)}
+.mz-tool .mz-i{inline-size:1.375rem;block-size:1.375rem}
+.mz-tool--language{padding-inline:.75rem}
+.mz-tool--phone .mz-i{color:var(--mz-accent)}
+.mz-tool-text{display:none;font-variant-numeric:tabular-nums;font-weight:500}
+.mz-count{position:absolute;inset-block-start:2px;inset-inline-end:2px;min-inline-size:1.25rem;block-size:1.25rem;padding-inline:.3rem;border-radius:var(--mz-radius-chip);background:var(--mz-primary);color:var(--mz-primary-fg);font-size:.75rem;font-weight:700;line-height:1.25rem;text-align:center}
+.mz-count[hidden]{display:none}
+.mz-search{position:relative;flex:1 1 auto;max-inline-size:42rem;margin-inline:auto}
+.mz-search-field{inline-size:100%;block-size:3.25rem;padding-inline:3.25rem 1rem;border:1px solid var(--mz-border-strong);border-radius:var(--mz-radius-field);background:var(--mz-surface-2);color:var(--mz-fg);font:inherit}
+.mz-search-field::placeholder{color:var(--mz-muted);opacity:1}
+.mz-search-field::-webkit-search-cancel-button{display:none}
+.mz-search-go{position:absolute;inset-block:0;inset-inline-start:.25rem;display:inline-flex;align-items:center;justify-content:center;inline-size:2.75rem;padding:0;border:0;background:none;color:var(--mz-heading);font-size:1.0625rem;cursor:pointer}
+/* on a dark header the field is the page's white card, as on allwirya.live */
+:is(.mz-surface-ink,.mz-surface-brand) .mz-search-field{border-color:transparent;background:#fff;color:#111827}
+:is(.mz-surface-ink,.mz-surface-brand) .mz-search-field::placeholder{color:#4b5563}
+:is(.mz-surface-ink,.mz-surface-brand) .mz-search-go{color:#111827}
 .mz-langs{display:flex;gap:var(--mz-gap-s)}
 .mz-langs a{display:inline-flex;align-items:center;min-block-size:44px;padding-inline:var(--mz-gap-xs);font-weight:600;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}

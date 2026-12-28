@@ -192,7 +192,11 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
                     ("header", "two-row"), ("category-bar", "pill-row"))]}
             page.data.update({s["id"]: {"nav": _rows("inventory.shop_categories", lang)}
                               for s in groups["header"]["sections"]})
-        drawn = [e for e in entries(types) if e.section is not None and "page" in types[e.type].allowed_in][:4]
+        first = {}
+        for e in entries(types):
+            if e.section is not None and "page" in types[e.type].allowed_in:
+                first.setdefault(e.type, e)
+        drawn = list(first.values())[:4]
         by_id.update({e.section["id"]: e for e in drawn})
     doc = {"schema": 2, "kind": "page", "sections": [e.section for e in drawn]}
     site = {"theme": {"id": theme, "overrides": {}}, "identity": {"name": NAME}, "menus": MENUS, "shell": {"page": shell}}

@@ -129,6 +129,7 @@ class SmallTests(unittest.TestCase):
     def test_a_fact_is_a_link_when_it_leads_somewhere(self):
         html = draw(footer=section('trust-strip'))
         self.assertEqual(html.count('class="mz-trust-icon"'), 4)
+        self.assertIn('mz-trust--strip" tabindex="0" aria-label="وعودنا"', html)  # it scrolls: a keyboard reaches it
         self.assertEqual(re.findall(r'<a class="mz-trust-title" href="([^"]+)"', html), ['https://wa.me/201000000000'])
         self.assertNotIn('<a class="mz-trust-title"', draw(footer=section('trust-strip', 'grid-2'), contacts={}))
 

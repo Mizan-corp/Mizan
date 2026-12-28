@@ -77,6 +77,8 @@ class AppBarTests(unittest.TestCase):
             html = draw(place)
             self.assertIn(f'data-mz-type="phone-app-bar" data-mz-variant="{variant}"', html)  # it stores `home`
             self.assertLess(html.index('mz-s--phone-app-bar'), html.index('<main'))
+            self.assertLess(html.index('mz-s--phone-app-bar'), html.index('</header>'))  # it is the header on phones
+            self.assertEqual(html.count('<header'), 1)
             self.assertGreater(html.index('mz-s--tab-bar'), html.index('</main>'))
 
     def test_back_leads_to_the_page_above(self):
