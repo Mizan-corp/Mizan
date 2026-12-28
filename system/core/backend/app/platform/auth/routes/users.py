@@ -10,9 +10,10 @@ from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.auth.models.user import User, user_warehouses
-from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserAccess, UserCreate, UserOut, UserUpdate
+from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserAccess, UserCreate, UserOut, UserUpdate, WorkIn, WorkOut
 from app.platform.auth.services import auth as auth_service
 from app.platform.auth.services import branches as branches_service
+from app.platform.auth.services import person
 from app.platform.permissions import rights
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -172,8 +173,10 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
 
         raise HTTPException(409, "هذا حساب المالك: تُغيَّر كلمة مروره من لوحة المالك")
     await rights.may_change(db, current_user, user)  # whoever sets a password can sign in with it
+    from app.platform.auth.services.logins import check_password
     from app.platform.auth.sessions import sessions_end_now
 
+    check_password(data.password, user.username)
     user.password_hash = hash_password(data.password)
     user.tokens_valid_after = sessions_end_now()  # their open sessions end (#77)
     # HR's own log keeps its row while it is the only screen that shows one.
@@ -196,6 +199,23 @@ async def set_user_access(user_id: uuid.UUID, data: UserAccess, db: AsyncSession
     """Stop someone's access, or let them back in. Stopped, they are signed out everywhere at once;
     their name, their work and an open shift stay as they are."""
     return await _set_access(db, current_user, await _workspace_user(db, user_id), active=data.active)
+
+
+@router.get("/{user_id}/work", response_model=WorkOut)
+async def get_user_work(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
+    """Where someone works, as what, and what they may do."""
+    return await person.work_of(db, current_user, await _workspace_user(db, user_id))
+
+
+@router.put("/{user_id}/work", response_model=WorkOut)
+async def put_user_work(user_id: uuid.UUID, data: WorkIn, db: AsyncSession = Depends(get_db),
+                        current_user: User = Depends(require_perm("users"))):
+    """Save it whole. It holds from their next request on, on every device they have open."""
+    user = await _workspace_user(db, user_id)
+    await person.save_work(db, current_user, user, data)
+    out = await person.work_of(db, current_user, user)
+    await db.commit()
+    return out
 
 
 async def _set_access(db: AsyncSession, by: User, user: User, *, active: bool) -> User:

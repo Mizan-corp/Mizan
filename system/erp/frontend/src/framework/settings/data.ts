@@ -39,7 +39,8 @@ export function useDeclared() {
 export function useShown() {
   const { en, t } = useErpText();
   const tx = useDeclared();
-  return (setting: Setting, value: SettingValue): string => {
+  return (setting: Setting, value: SettingValue | undefined): string => {
+    if (value === undefined) return ""; // each of several things has its own
     if (setting.type === "image") return t(value ? "موجود" : "مش مرفوع");
     if (!value && (setting.type === "text" || setting.type === "long_text")) return t("مش مكتوب");
     if (typeof value === "boolean") return t(value ? "شغّال" : "مقفول");

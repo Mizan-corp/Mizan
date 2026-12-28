@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// Users › stopping someone's access: what the dialog says before the tap, and closing their shift after it.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+// Someone's page › stopping their access: what the dialog says before the tap, and closing their shift after it.
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arabicShown } from "@app/testing/arabicShown";
 
@@ -14,32 +14,44 @@ vi.mock("@/stores/auth", () => {
   return { useAuth: Object.assign((sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()), { getState: state }) };
 });
 
-import UsersPage from "./UsersPage";
+import Staff from "./Staff";
 import { useI18nStore } from "@/i18n";
 
-const role = (code: string, grants: string[]) => ({ id: `r-${code}`, code, name: code, name_en: code, grants, standard: true });
+configure({ asyncUtilTimeout: 5000 });
+Element.prototype.scrollIntoView = () => {};
+window.scrollTo = () => {};
+const role = (code: string, grants: string[]) => ({ id: `r-${code}`, code, name: code, name_en: code, grants, standard: true, about: code, about_en: code, here: true, made_from: null });
 const ROLES = [role("admin", ["users"]), role("cashier", ["pos"]), role("accountant", ["finance"])];
 const user = (id: string, full_name: string, code: string, more = {}) => ({
   id, username: id, full_name, role: code, is_active: true, is_manager: false, roles: [ROLES.find((r) => r.code === code)], branches: [], ...more });
 const SHIFT = { id: "s1", cashier_id: "u2", cashier_name: "Mona Ali", warehouse_id: "a", status: "open", started_at: "2026-12-28T09:00:00Z" };
+const workOf = (path: string) => {
+  const r = users.find((u) => path.includes(u.id))!.roles[0]!;
+  return { seen: "s", locked: path.includes("u0"), role_id: r.id, role_code: r.code, permissions: r.grants, other_role_ids: [], is_manager: false, position_id: null, warehouse_ids: [] };
+};
 let users: ReturnType<typeof user>[];
 let shifts: () => unknown;
 
 const Where = () => <pre>{JSON.stringify(useLocation())}</pre>;
+const View = () => <Staff path={useParams()["*"] ?? ""} values={{}} problems={{}} set={() => {}} onDirty={() => {}} onWork={() => {}} about={() => null} aboutHelp={() => null} />;
 async function mount(locale: "ar" | "en" = "ar") {
   useI18nStore.getState().setLocale(locale);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={["/c/shop/users"]}>
-        <Routes><Route path="/c/shop/users" element={<UsersPage />} /><Route path="*" element={<Where />} /></Routes>
+      <MemoryRouter initialEntries={["/c/shop/settings/staff"]}>
+        <Routes><Route path="/c/shop/settings/staff/*" element={<View />} /><Route path="*" element={<Where />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>);
-  await screen.findByText("Mona Ali");
-  await waitFor(() => expect(api.get).toHaveBeenCalledWith("/authz/access/roles"));
+  await screen.findByRole("link", { name: /Mona Ali/ });
 }
-const row = (name: string) => within(screen.getByText(name).closest("tr") as HTMLElement);
+/** Their page, beside the list. */
+async function open(name: string) {
+  fireEvent.click(screen.getByRole("link", { name: new RegExp(name) }));
+  await screen.findByRole("heading", { name });
+}
 async function ask(name: string, label = "وقّف دخوله") {
-  fireEvent.click(row(name).getByRole("button", { name: label }));
+  await open(name);
+  fireEvent.click(await screen.findByRole("button", { name: label }));
   return within(await screen.findByRole("dialog"));
 }
 
@@ -50,7 +62,7 @@ describe("stopping access", () => {
       user("u3", "Hany", "accountant"), user("u4", "Karim", "cashier", { is_active: false })];
     shifts = () => [];
     api.get.mockReset();
-    api.get.mockImplementation(async (path: string) => (path === "/users" ? users : path === "/authz/access/roles" ? ROLES : path === "/shifts" ? shifts() : []));
+    api.get.mockImplementation(async (path: string) => (path === "/users" ? users : path === "/authz/access/roles" ? ROLES : path === "/shifts" ? shifts() : path.endsWith("/work") ? workOf(path) : []));
     api.put.mockReset();
     api.put.mockResolvedValue({});
   });
@@ -59,9 +71,16 @@ describe("stopping access", () => {
   it("is offered for anyone but yourself and the owner; one who is stopped is only let back in", async () => {
     await mount();
     expect(api.get).toHaveBeenCalledWith("/users", { include_stopped: "true" });
-    for (const name of ["Ammar", "The owner"]) expect(row(name).queryByRole("button", { name: "وقّف دخوله" })).toBeNull();
-    expect(row("Karim").getAllByRole("button").map((b) => b.textContent)).toEqual(["رجّع دخوله"]);
-    fireEvent.click(row("Karim").getByRole("button"));
+    await open("Ammar");
+    await screen.findByRole("button", { name: "كلمة مرور جديدة" });
+    expect(screen.queryByRole("button", { name: "وقّف دخوله" })).toBeNull();
+    await open("The owner");
+    await screen.findByText(/ده صاحب المحل/);
+    expect(screen.queryByRole("button", { name: "وقّف دخوله" })).toBeNull();
+    await open("Karim");
+    expect(await screen.findByText(/دخوله متوقف/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "وقّف دخوله" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "رجّع دخوله" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/users/u4/access", { active: true }));
   });
 

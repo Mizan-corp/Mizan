@@ -74,6 +74,36 @@
           ]
         }
       ]
+    },
+    {
+      "page": "staff",
+      "id": "discounts",
+      "order": 10,
+      "permission": "users",
+      "each": "role",
+      "settings": [
+        {
+          "key": "discount_limits",
+          "type": "number",
+          "order": 10,
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "unit_en": "%",
+          "label": "أقصى خصم",
+          "label_en": "Highest discount",
+          "help": "نسبة من سعر الصنف ومن الفاتورة كلها. صفر يعني من غير خصم خالص.",
+          "help_en": "A share of an item's price and of the whole sale. Zero means no discounts at all.",
+          "words": "خصم تخفيض تنزيل نسبة حد كاشير دور discount limit maximum percent role cashier",
+          "also_on": [
+            "till/discount"
+          ],
+          "read_by": [
+            "core/backend/app/activities/general/modules/sales/services/discounts.py"
+          ]
+        }
+      ]
     }
   ]
 }

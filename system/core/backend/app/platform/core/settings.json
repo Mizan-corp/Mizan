@@ -6,11 +6,14 @@
       "order": 10,
       "icon": "Users",
       "permission": "users",
-      "to": "/users",
+      "view": "core.staff",
+      "each": {
+        "role": "roles"
+      },
       "title": "الموظفين والصلاحيات",
       "title_en": "Staff and permissions",
-      "intro": "مين بيشتغل عندك، ودور كل واحد ومسموح له بإيه.",
-      "intro_en": "Who works for you, each one's role and what they may do.",
+      "intro": "مين بيدخل النظام، وفي أنهي فرع، ويقدر يعمل إيه.",
+      "intro_en": "Who signs in, in which branch, and what they can do.",
       "words": "موظف موظفين مستخدم مستخدمين كاشير دور صلاحية صلاحيات باسورد كلمة السر staff users employees roles permissions password cashier"
     }
   ]

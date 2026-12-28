@@ -16,8 +16,9 @@
   "permissions": [
     {
       "id": "purchases",
-      "name": "المشتريات والموردون",
-      "name_en": "Purchases and suppliers"
+      "name": "المشتريات والموردين",
+      "name_en": "Purchases and suppliers",
+      "area": "stock"
     }
   ],
   "screens": [],

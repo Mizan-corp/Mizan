@@ -24,9 +24,9 @@ TYPES = {*SHOWN_TYPES, "link"}
 # Every key a declaration may hold: one the frame doesn't know would be ignored without a word.
 KEYS = {
     "group": {"id", "order", "folded", "title", "title_en"},
-    "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "to", "permission", "words", "only", "preview"},
+    "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "to", "permission", "words", "only", "preview", "each"},
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
-                "optional", "only", "preview", "beside", "settings"},
+                "optional", "only", "preview", "beside", "each", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
                 "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "beside", "needs", "missing", "missing_en", "to", "also_on", "now", "now_en"},
     "option": {"value", "label", "label_en", "help", "help_en", "mm"},
@@ -108,6 +108,18 @@ def test_a_switch_beside_a_field_has_its_field_and_its_column():
     assert len({s["beside"] for _, s, _ in paired}) == len(paired)  # one switch a field
 
 
+def test_what_is_asked_about_each_thing_has_a_page_that_lists_it():
+    lists = {p["id"]: p["each"] for _, p in PAGES if "each" in p}
+    asked = [(f"{s['page']}/{s['id']}", s) for _, s in SECTIONS if "each" in s]
+    assert asked and lists
+    wrong = [f"{at}: the page lists no {s['each']}" for at, s in asked if s["each"] not in lists.get(s["page"], {})]
+    # It is drawn beside each thing: a number, its name and its unit. More than that needs its own drawing first.
+    wrong += [f"{at}: {s['key']}" for at, sec in asked for s in sec["settings"] if s["type"] != "number"]
+    wrong += [f"{at}: {sorted(set(sec) & {'title', 'note', 'view', 'beside', 'preview', 'advanced'})}" for at, sec in asked
+              if set(sec) & {"title", "note", "view", "beside", "preview", "advanced"}]
+    assert wrong == []
+
+
 def test_what_a_setting_needs_is_a_switch_on_its_page():
     switches = {_name(o, s): sec["page"] for o, sec, s in SETTINGS if s["type"] == "boolean"}
     paired = [(_name(o, s), s["needs"], sec["page"]) for o, sec, s in SETTINGS if "needs" in s]
@@ -139,7 +151,8 @@ def test_every_text_is_in_both_languages():
                 if what in ("group", "page") and not e.get("title") or what in ("setting", "option") and not e.get("label")]
     # Arabic pasted into the English, or the other way round.
     missing += [f"{where}: {t}_en is Arabic" for _, where, e in _all_entries() for t in TEXTS if ARABIC.search(e.get(f"{t}_en") or "")]
-    missing += [f"{where}: {t} isn't Arabic" for _, where, e in _all_entries() for t in TEXTS if e.get(t) and not ARABIC.search(e[t])]
+    missing += [f"{where}: {t} isn't Arabic" for _, where, e in _all_entries() for t in TEXTS
+                if e.get(t) and not ARABIC.search(e[t]) and e[t] != "%"]
     assert missing == []
 
 

@@ -43,22 +43,65 @@ def _out(r: dict) -> dict:
             "grants": sorted(r["grants"] or []), "standard": bool(r.get("standard", r.get("tenant_id") is None))}
 
 
-@router.get("/permissions")
+class AreaOut(BaseModel):
+    id: str
+    name: str
+    name_en: str
+
+
+class PermissionOut(BaseModel):
+    id: str
+    name: str
+    name_en: str | None = None
+    module: str
+    installed: bool
+    # What it is listed under.
+    area: AreaOut
+
+
+class RoleOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    name: str
+    name_en: str | None
+    grants: list[str]
+    standard: bool
+    # What it does, in a sentence; none for a role the workspace made.
+    about: str | None
+    about_en: str | None
+    # Its work is here: a doctor's isn't in a shop with no clinic.
+    here: bool
+    # Someone's own: the code of the role it was made from (access.own_role).
+    made_from: str | None
+
+
+@router.get("/permissions", response_model=list[PermissionOut])
 async def list_permissions(db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
-    """Every permission that can be granted, each saying whether its module is installed in this
-    workspace (Users › Permissions lists those, and any the role already holds)."""
+    """Every permission that can be granted, area by area, each saying whether its module is installed in
+    this workspace (the staff page lists those, and any the person already holds)."""
     from app.framework.activation import get_active_modules
     from app.framework.screens import installed
     from app.platform.community.service import workspace_permissions
 
     active = await get_active_modules(db)
-    return ([{**p, "installed": installed(p["module"], active)} for p in access.declared_permissions()]
-            + [{**p, "installed": True} for p in await workspace_permissions(db)])
+    found = ([{**p, "installed": installed(p["module"], active)} for p in access.declared_permissions()]
+             + [{**p, "installed": True} for p in await workspace_permissions(db)])
+    return sorted(({**p, "area": access.area_of(p)} for p in found), key=lambda p: access.area_order(p["area"]["id"]))
 
 
-@router.get("/roles")
+@router.get("/roles", response_model=list[RoleOut])
 async def list_roles(db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
-    return [_out(r) for r in await access.available_roles(db)]
+    from app.framework.activation import get_active_modules
+    from app.platform.permissions.roles import ROLE_ABOUT
+
+    # One that someone has stays, whatever is on now.
+    here = access.roles_with_work(await get_active_modules(db)) | await access.roles_in_use(db)
+    out = []
+    for r in await access.available_roles(db):
+        about = ROLE_ABOUT.get(r["code"]) if r["standard"] else None
+        out.append({**_out({**r, "grants": await access.grants_of(db, r)}), "about": about and about[0], "about_en": about and about[1],
+                    "here": not r["standard"] or r["code"] in here, "made_from": access.made_from(r["code"])})
+    return out
 
 
 async def _check_grants(db: AsyncSession, grants: list[str], user) -> list[str]:

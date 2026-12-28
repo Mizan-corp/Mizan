@@ -9,19 +9,44 @@
 """
 from __future__ import annotations
 
+import re
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import Refusal
+from app.platform.tenancy.context import bound_tenant_id
+
 
 CLINICAL_ROLES = ("doctor", "nurse", "lab_tech", "pharmacist")
 
+# What the staff page lists permissions under, in its order. A permission says its own in its module's
+# manifest ("area"); one that doesn't stands under its module's name, after the first.
+AREAS = {
+    "selling": ("البيع", "Selling"),
+    "stock": ("المخزون والمشتريات", "Stock and purchases"),
+    "customers": ("العملاء", "Customers"),
+    "website": ("الموقع", "Website"),
+    "money": ("الفلوس", "Money"),
+    "management": ("الإدارة", "Management"),
+}
+
+# Someone whose permissions differ from their role's has a role of their own, named after both:
+# `<the role's code>-<their id's start>` (own_role).
+_OWN = re.compile(r"^(.+)-[0-9a-f]{8}$")
+
+
+def made_from(code: str) -> str | None:
+    """The code of the role that someone's own role was made from; None for a role anyone may have."""
+    return m.group(1) if (m := _OWN.match(code)) else None
+
 
 def declared_permissions() -> list[dict]:
-    """Every permission modules declare: [{"id", "name", "name_en", "roles"?, "module"}]."""
+    """Every permission modules declare: [{"id", "name", "name_en", "area"?, "roles"?, "module"}]."""
     from app.framework.loader import manifest_index
 
     out, seen = [], set()
@@ -36,6 +61,42 @@ def declared_permissions() -> list[dict]:
 
 def all_permissions() -> list[str]:
     return sorted(p["id"] for p in declared_permissions())
+
+
+def area_of(permission: dict) -> dict:
+    """What a permission is listed under: its area, or its module by the name the menu gives it."""
+    from app.framework.loader import manifest_index
+
+    if (area := permission.get("area")) in AREAS:
+        return {"id": area, "name": AREAS[area][0], "name_en": AREAS[area][1]}
+    module = manifest_index().get(permission["module"]) or permission["of"]
+    menu = next((s["group"] for s in module.get("screens", []) if isinstance(s.get("group"), dict)), {})
+    name = menu.get("label") or module["name"]
+    return {"id": f"module:{permission['module']}", "name": name, "name_en": menu.get("label_en") or module.get("name_en") or name}
+
+
+def area_order(area_id: str) -> int:
+    """The modules' own areas come after the first."""
+    return list(AREAS).index(area_id) * 2 if area_id in AREAS else 1
+
+
+def roles_with_work(active: list[str]) -> set[str]:
+    """The standard roles with something to do in a workspace with these modules on. A role that means
+    nothing without a module is named by it ("brings_roles" in its manifest); the others always do."""
+    from app.framework.loader import manifest_index
+    from app.framework.screens import installed
+    from app.platform.permissions.roles import ROLE_LABELS
+
+    brought = {code for m in manifest_index().values() for code in m.get("brings_roles", [])}
+    here = {code for mid, m in manifest_index().items() if installed(mid, active) for code in m.get("brings_roles", [])}
+    return (set(ROLE_LABELS) - brought) | here
+
+
+async def roles_in_use(db: AsyncSession) -> set[str]:
+    """The codes of the roles someone here has, as they are or as the start of a role of their own."""
+    codes = (await db.execute(text("SELECT DISTINCT r.code FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id "
+                                   "WHERE a.tenant_id = :t AND a.is_active"), {"t": bound_tenant_id()})).scalars()
+    return {made_from(c) or c for c in codes}
 
 
 _standard_roles_synced = False
@@ -100,14 +161,19 @@ async def load_acting(db: AsyncSession, user) -> None:
     acting = next((r for r in roles if r["id"] == getattr(user, "active_role_id", None)), roles[0] if roles else None)
     user.assigned_roles = roles
     user.acting_role = acting
-    granted = set(acting["grants"] or []) if acting else set()
-    if acting and acting.get("code") == "admin" and acting.get("tenant_id") is None:
+    user.effective_permissions = frozenset(await grants_of(db, acting) if acting else ())
+
+
+async def grants_of(db: AsyncSession, role: dict) -> set[str]:
+    """What acting as `role` gives in this workspace."""
+    granted = set(role["grants"] or [])
+    if role["code"] == "admin" and role.get("standard", role.get("tenant_id") is None):
         # The standard admin holds every permission declared in the workspace: the community
         # modules installed in it declare their own (ADR-007).
         from app.platform.community.service import workspace_permissions
 
         granted |= {p["id"] for p in await workspace_permissions(db)}
-    user.effective_permissions = frozenset(granted)
+    return granted
 
 
 def can(user, *perms: str) -> bool:
@@ -142,25 +208,34 @@ async def set_access(db: AsyncSession, user, role_code: str, permissions: list[s
             raise HTTPException(400, f"Invalid role: {role_code}")
         await assign_roles(db, user, [standard["id"]])
         return
-    import json
-
     unknown = set(permissions) - set(all_permissions())
     if unknown:
         raise HTTPException(400, f"صلاحيات غير معروفة: {', '.join(sorted(unknown))}")
+    await assign_roles(db, user, [await own_role(db, user, standard or {"code": role_code, "name": role_code}, permissions)])
+
+
+async def own_role(db: AsyncSession, user, role: dict, permissions, besides: Iterable[uuid.UUID] = ()) -> uuid.UUID:
+    """`user`'s own role, made from `role`, with exactly `permissions`. The roles `besides` stay as they are."""
+    import json
+
     from app.platform.permissions.roles import ROLE_LABELS_EN
 
-    code = f"{role_code}-{str(user.id)[:8]}"
+    held = {r.code: r for r in await db.execute(text("""
+        SELECT r.code, bool_or(a.user_id = :u) AS mine, bool_or(a.user_id <> :u OR r.id = ANY(:besides)) AS taken
+          FROM sys_roles r JOIN user_role_assignments a ON a.role_id = r.id AND a.tenant_id = :t
+         WHERE r.tenant_id = :t GROUP BY r.code"""), {"t": user.tenant_id, "u": user.id, "besides": list(besides)})}
+    code = next((c for c, r in held.items() if r.mine and not r.taken and made_from(c) == role["code"]), f"{role['code']}-{str(user.id)[:8]}")
+    if code in held and held[code].taken:  # given to someone else too, as any role can be: theirs stays as it is
+        code = f"{role['code']}-{uuid.uuid4().hex[:8]}"
     who = f" — {user.full_name or user.username}"
-    label = (standard["name"] if standard else role_code) + who
-    label_en = ROLE_LABELS_EN.get(role_code, role_code) + who
-    rid = (await db.execute(text("""
+    return (await db.execute(text("""
         INSERT INTO sys_roles (id, tenant_id, code, name, name_en, is_system, is_clinical, grants)
         VALUES (gen_random_uuid(), :t, :code, :name, :name_en, false, :clinical, CAST(:g AS jsonb))
         ON CONFLICT (code, tenant_id) DO UPDATE SET grants = EXCLUDED.grants, name = EXCLUDED.name, name_en = EXCLUDED.name_en
         RETURNING id
-    """), {"t": user.tenant_id, "code": code, "name": label, "name_en": label_en, "clinical": role_code in CLINICAL_ROLES,
-           "g": json.dumps(sorted(set(permissions)))})).scalar_one()
-    await assign_roles(db, user, [rid])
+    """), {"t": user.tenant_id, "code": code, "name": role["name"] + who,
+           "name_en": ROLE_LABELS_EN.get(role["code"], role.get("name_en") or role["name"]) + who,
+           "clinical": role["code"] in CLINICAL_ROLES, "g": json.dumps(sorted(set(permissions)))})).scalar_one()
 
 
 async def switch_role(db: AsyncSession, user, role_id: uuid.UUID) -> dict:
@@ -185,7 +260,9 @@ def ensure_within(user, permissions) -> None:
     """No privilege escalation: you can only grant what your acting role holds."""
     beyond = set(permissions) - set(getattr(user, "effective_permissions", frozenset()))
     if beyond:
-        raise HTTPException(403, f"لا يمكنك منح صلاحيات لا يملكها دورك الحالي: {', '.join(sorted(beyond))}")
+        named = [p for p in declared_permissions() if p["id"] in beyond] or [{"name": p, "name_en": p} for p in sorted(beyond)]
+        raise Refusal(403, f"ماينفعش تدّي حاجة دورك نفسه مش معاه: {'، '.join(p['name'] for p in named)}",
+                      f"You can't give what your own role doesn't have: {', '.join(p['name_en'] for p in named)}")
 
 
 async def available_roles(db: AsyncSession) -> list[dict]:
@@ -198,4 +275,5 @@ async def available_roles(db: AsyncSession) -> list[dict]:
         "SELECT id, code, name, name_en, grants, tenant_id IS NULL AS standard FROM sys_roles"
         " WHERE tenant_id IS NOT NULL OR code = ANY(:std) ORDER BY tenant_id NULLS FIRST, name"
     ), {"std": list(ROLE_LABELS)})).mappings().all()
-    return [dict(r) for r in rows]
+    order = list(ROLE_LABELS)
+    return sorted((dict(r) for r in rows), key=lambda r: order.index(r["code"]) if r["standard"] else len(order))

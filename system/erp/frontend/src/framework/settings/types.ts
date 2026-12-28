@@ -59,6 +59,8 @@ export interface SettingsSection {
   /** What its settings make, in the page's preview: its name, and what isn't real in it. */
   preview?: { title: string; title_en: string; note: string; note_en: string };
   beside?: SettingsColumn;
+  /** Its settings are asked about each of these things its page lists: a value for each, "<owner>.<key>@<which>". */
+  each?: string;
   settings: Setting[];
 }
 
@@ -75,6 +77,8 @@ export interface SettingsPageInfo {
   /** The screen that is this page for now, outside Settings. */
   to?: string;
   words?: string;
+  /** The things it lists that others may ask something about, and where under its address each kind is. */
+  each?: Record<string, string>;
   /** The box beside it with what its sections make. `open` shows it on a phone; `source` is the page the rest comes from. */
   preview?: { title: string; title_en: string; open: string; open_en: string; note: string; note_en: string; source: string };
 }
@@ -108,6 +112,17 @@ export interface SettingsAnswer {
   checks: SettingsCheck[];
 }
 
+/** What a view changes that isn't a setting, handed to the page's own bar: it says so, saves it and lets it go. */
+export interface Work {
+  /** How many things changed. */
+  count: number;
+  /** What saving will do, for the person to read first. */
+  says?: React.ReactNode;
+  /** Rejects with why. Once it's done, nothing here is unsaved any more. */
+  save: () => Promise<unknown>;
+  discard: () => void;
+}
+
 /** What a page or section an owner draws itself is given. */
 export interface SettingsViewProps {
   /** The values as they stand on the page, saved or not, by full name. */
@@ -120,4 +135,11 @@ export interface SettingsViewProps {
   path: string;
   /** For a view that saves by itself: whether it holds unsaved work, so that leaving asks first. */
   onDirty: (dirty: boolean) => void;
+  /** For a view that changes more than settings: what the page's bar has to save, or null. */
+  onWork: (work: Work | null) => void;
+  /** What others ask about one of the things this view lists (a page's "each"), drawn beside it: the kind, which
+   * one, and its name. */
+  about: (kind: string, which: string, name: string) => React.ReactNode;
+  /** What those mean, once for the whole list. */
+  aboutHelp: (kind: string) => React.ReactNode;
 }

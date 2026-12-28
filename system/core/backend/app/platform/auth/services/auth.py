@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.security import create_access_token, hash_password, verify_password
 from app.platform.auth.models.user import User
+from app.platform.auth.services import logins
 
 # The same words whichever of the two is wrong.
 WRONG = "اسم المستخدم أو كلمة المرور غير صحيحة"
@@ -106,15 +107,15 @@ def issue_token(user: User, key: str | None = None) -> dict:
 
 
 async def create_user(db: AsyncSession, data, by: User) -> User:
-    from fastapi import HTTPException
     from sqlalchemy.exc import IntegrityError
 
+    from app.core.exceptions import Refusal
     from app.platform.auth.services.branches import assign_only_branch, set_branches
     from app.platform.permissions import rights
     from app.platform.permissions.roles import ROLE_DEFAULT_PERMISSIONS, standard_permissions
     from app.platform.tenancy.context import current_tenant_id, primary_tenant_id
-    if len(data.password) < 8:
-        raise HTTPException(status_code=400, detail="كلمة المرور يجب أن تكون 8 أحرف على الأقل")
+    logins.check_name(data.username)
+    logins.check_password(data.password, data.username)
     rights.may_give(by, standard_permissions(data.role), role_name=data.role)
     tid = current_tenant_id.get() or await primary_tenant_id(db)
     user = User(
@@ -138,7 +139,7 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
         traceback.print_exc()
         err_msg = str(exc).lower()
         if "uq_users_tenant_username" in err_msg or "users_username_key" in err_msg or ("unique constraint" in err_msg and "username" in err_msg):
-            raise HTTPException(400, f"اسم المستخدم '{data.username}' مستخدم بالفعل") from None
+            raise Refusal(400, f"اسم الدخول «{data.username}» مستخدم بالفعل", f"The sign-in name “{data.username}” is already used", field="username") from None
         raise
     await db.refresh(user)
     # Access comes from roles (ADR-006 phase 3): the standard role for their role name.
@@ -153,8 +154,7 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
 async def change_password(db: AsyncSession, user: User, current_password: str, new_password: str):
     if not verify_password(current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password incorrect")
-    if len(new_password) < 8:
-        raise HTTPException(status_code=400, detail="كلمة المرور يجب أن تكون 8 أحرف على الأقل")
+    logins.check_password(new_password, user.username)
     user.password_hash = hash_password(new_password)
     await audit_log(db, "user", "change_password", user.id, user.full_name, user.id)
     await db.commit()

@@ -27,6 +27,23 @@ ROLE_LABELS_EN = {
     "pharmacist":    "Pharmacist",
 }
 
+# What each does, in a sentence for whoever gives it.
+ROLE_ABOUT = {
+    "admin":         ("كل حاجة، ومنها الموظفين والإعدادات.", "Everything, including staff and settings."),
+    "manager":       ("يبيع ويلغي فواتير، ويشوف الأرباح، ويغيّر الإعدادات. الموظفين لأ.",
+                      "Sells, cancels invoices, sees profit, changes settings. Not staff."),
+    "cashier":       ("يبيع ويفتح ورديته ويرجّع منها. الإلغاء وتغيير السعر لأ.",
+                      "Sells, opens a shift, refunds from it. No cancelling or price changes."),
+    "storekeeper":   ("الأصناف والجرد والتحويلات والمشتريات.", "Items, counts, transfers and purchases."),
+    "accountant":    ("الخزن والمشتريات والمرتبات وتقارير الأرباح.", "Safes, purchases, payroll and profit reports."),
+    "doctor":        ("يكشف ويكتب روشتات ويطلب تحاليل.", "Examines, prescribes and orders tests."),
+    "nurse":         ("الدور والمتابعة وبيانات المرضى.", "The queue, the ward and patients' details."),
+    "receptionist":  ("يستقبل الناس ويسجّل اللي جايين فيه ويتابعه معاهم. تحديد السعر لأ.",
+                      "Welcomes people, takes in what they came for and follows it with them. No pricing."),
+    "lab_tech":      ("التحاليل ونتايجها.", "Tests and their results."),
+    "pharmacist":    ("يصرف الأدوية ويبيع، ويشوف المخزون.", "Dispenses medicine, sells and sees the stock."),
+}
+
 
 def role_name_en(role) -> str | None:
     """A role's English name, or None when it has none (screens then show its Arabic name). A

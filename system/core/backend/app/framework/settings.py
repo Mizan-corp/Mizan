@@ -19,7 +19,8 @@ the owner's own folder. This file collects what is declared and names none of it
                             async preview(db, section id, values, lang, user) -> Preview, what these values
                             would make, saved or not; `values` holds all the person may see, by full name
 
-A setting's full name is `<owner>.<key>`. An owner that is a module is there only while the module is
+A setting's full name is `<owner>.<key>`; in a section that is `each` (one value for each of the things its
+page lists, as a role), `<owner>.<key>@<which>`, and its owner's values() and save() say `<key>@<which>`. An owner that is a module is there only while the module is
 on: its pages, sections and settings are then absent from the answer, so the app has nothing to show,
 find or open. Sections of several owners meet on one page by its id, and none imports another.
 """
@@ -196,13 +197,16 @@ async def pages(db: AsyncSession, user) -> dict:
 
     out = layout(await get_active_modules(db), user.effective_permissions)
     shown = {s["name"]: s for panel in out["sections"] for s in panel["settings"]}
+    each = {s["name"] for panel in out["sections"] if panel.get("each") for s in panel["settings"]}
     named = _by_owner(shown)
     values: dict[str, Any] = {}
     for owner in owners():
         if keys := named.get(owner.id):
             kept = await _values(db, owner)
             for key, name in keys.items():
-                if shown[name]["type"] in STORED_TYPES or key in kept:
+                if name in each:
+                    values |= {f"{owner.id}.{k}": v for k, v in kept.items() if k.startswith(f"{key}@")}
+                elif shown[name]["type"] in STORED_TYPES or key in kept:
                     values[name] = kept[key]
                 elif shown[name]["type"] == "fact":
                     values[name] = shown[name]["default"]
@@ -325,7 +329,8 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
     from app.platform.audit.service import changed, log
 
     before = await pages(db, user)
-    open_to_them = {s["name"]: s for panel in before["sections"] for s in panel["settings"] if s["type"] in STORED_TYPES}
+    declared = {s["name"]: s for panel in before["sections"] for s in panel["settings"] if s["type"] in STORED_TYPES}
+    open_to_them = {name: declared[of] for name in before["values"] if (of := name.partition("@")[0]) in declared}
     if not open_to_them:
         raise KeyError
     _refuse_wrong(changes, open_to_them)

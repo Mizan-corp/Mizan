@@ -49,6 +49,7 @@
       "description": "منع صرف الأدوية المراقبة وجدول المخدرات بدون بطاقة الرقم القومي ورقم ترخيص الطبيب"
     }
   ],
+  "brings_roles": ["pharmacist"],
   "permissions": [],
   "screens": [
     {

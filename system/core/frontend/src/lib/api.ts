@@ -117,7 +117,7 @@ async function request<T>(
       if (ct.includes("application/json")) {
         const d = await res.json();
         body = d;
-        if (typeof d?.detail === "string" && d.detail.trim()) msg = d.detail;
+        if (typeof d?.detail === "string" && d.detail.trim()) msg = (english() && d.detail_en) || d.detail;
         else if (Array.isArray(d?.detail)) {
           msg = refusedValue(d.detail);
         }

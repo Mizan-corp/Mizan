@@ -16,23 +16,27 @@
   "permissions": [
     {
       "id": "accounting:view",
-      "name": "عرض الحسابات والقيود والتقارير المحاسبية",
-      "name_en": "View accounts, entries and accounting reports"
+      "name": "يشوف الحسابات والقيود وتقاريرها",
+      "name_en": "See accounts, entries and their reports",
+      "area": "money"
     },
     {
       "id": "accounting:journal",
-      "name": "قيود اليومية اليدوية",
-      "name_en": "Manual journal entries"
+      "name": "يكتب قيود يومية بإيده",
+      "name_en": "Write journal entries by hand",
+      "area": "money"
     },
     {
       "id": "accounting:close",
-      "name": "إقفال الفترات وإعادة فتحها",
-      "name_en": "Close and reopen periods"
+      "name": "يقفل الفترات ويفتحها تاني",
+      "name_en": "Close and reopen periods",
+      "area": "money"
     },
     {
       "id": "accounting:settings",
-      "name": "إعداد دليل الحسابات وربط البنود",
-      "name_en": "Chart of accounts and account mapping"
+      "name": "يغيّر دليل الحسابات وربط البنود",
+      "name_en": "Change the chart of accounts and its links",
+      "area": "money"
     }
   ],
   "screens": [

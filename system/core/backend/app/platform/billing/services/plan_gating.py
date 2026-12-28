@@ -10,6 +10,8 @@ from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog.plans import UNLIMITED_FROM
+from app.core.exceptions import Refusal
+from app.framework.settings import counted
 from app.platform.billing.plans import get_plan, get_plan_limits
 from app.platform.tenancy import clock
 from app.activities.general.modules.inventory.models.product import Product
@@ -84,10 +86,8 @@ async def check_user_creation_limit(db: AsyncSession, tenant_id: uuid.UUID) -> N
     active_users = (await db.execute(stmt)).scalar() or 0
 
     if active_users >= max_users:
-        raise HTTPException(
-            status_code=403,
-            detail=f"وصلت إلى الحد الأقصى للمستخدمين المسموح به في باقتك الحالية ({active_users}/{max_users}). يرجى ترقية باقتك لإضافة مستخدمين جدد.",
-        )
+        raise Refusal(403, f"باقتك فيها {counted(max_users, 'موظف واحد', 'موظفين', 'موظفين', 'موظف')}، وكلهم مستخدمين. عشان تضيف حد، كبّر الباقة أو وقّف دخول حد.",
+                      f"Your plan holds {max_users} {'person' if max_users == 1 else 'people'}, and all are used. To add someone, get a bigger plan or stop someone's access.")
 
 
 def counted_branch():

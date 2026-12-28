@@ -52,7 +52,8 @@ class PreviewTab(BaseModel):
 
 
 class PageOut(BaseModel):
-    """`view`: a screen of its owner's, inside Settings. `to`: one that is elsewhere for now."""
+    """`view`: a screen of its owner's, inside Settings. `to`: one that is elsewhere for now. `each`: the things it
+    lists that others may ask something about, and where under it: {"role": "roles"}."""
     id: str
     group: str
     order: int
@@ -65,6 +66,7 @@ class PageOut(BaseModel):
     view: str | None = None
     to: str | None = None
     preview: PreviewBox | None = None
+    each: dict[str, str] | None = None
 
 
 class OptionOut(BaseModel):
@@ -121,6 +123,7 @@ class BesideOut(BaseModel):
 
 
 class SectionOut(BaseModel):
+    """`each`: which of the things its page lists its settings are asked about, once for each."""
     page: str
     id: str
     order: int
@@ -133,6 +136,7 @@ class SectionOut(BaseModel):
     view: str | None = None
     preview: PreviewTab | None = None
     beside: BesideOut | None = None
+    each: str | None = None
     settings: list[SettingOut]
 
 

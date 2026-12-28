@@ -13,17 +13,17 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 
-from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import Refusal
 from app.platform.auth.sessions import sessions_end_now
 from app.platform.permissions import access
 from app.platform.permissions.roles import FULL_ACCESS_ROLES, standard_permissions
 
 ADMIN = "admin"
 _ADMIN = {ADMIN, "users"}  # what an admin needs to let anyone else in
-_OWNER_IS_ADMIN = "حساب صاحب المحل بيفضل مدير عام"
+_OWNER_IS_ADMIN = "حساب صاحب المحل بيفضل مدير عام", "The owner's own login stays a general manager"
 
 
 def _is_standard_admin(user) -> bool:
@@ -36,9 +36,9 @@ def may_give(by, permissions: Iterable[str], *, role_name: str | None = None, ma
     """`by` may give these permissions, this role name and the manager mark."""
     access.ensure_within(by, permissions)
     if role_name in FULL_ACCESS_ROLES and not access.can(by, ADMIN):
-        raise HTTPException(403, "المدير العام بس هو اللي يقدر يضيف مدير عام")
+        raise Refusal(403, "المدير العام بس هو اللي يقدر يضيف مدير عام", "Only a general manager can add another one")
     if manager and not (by.is_manager or access.can(by, ADMIN)):
-        raise HTTPException(403, "تعيين المدير يحتاج إلى مدير أو مسؤول النظام")
+        raise Refusal(403, "علامة المدير بيديها مدير أو المدير العام", "Only a manager or a general manager gives the manager mark")
 
 
 async def _held(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
@@ -55,11 +55,12 @@ async def may_change(db: AsyncSession, by, target) -> set[str]:
     if target.id == by.id:
         return held
     if target.owner_account_id is not None:
-        raise HTTPException(403, "ده حساب صاحب المحل، ومحدش غيره يقدر يغيّره")
+        raise Refusal(403, "ده حساب صاحب المحل، ومحدش غيره يقدر يغيّره", "This is the owner's own login, and only the owner changes it")
     admin = access.can(by, ADMIN)
     above = held - set(getattr(by, "effective_permissions", ()))
     if (above and not _is_standard_admin(by)) or (not admin and (target.role in FULL_ACCESS_ROLES or (target.is_manager and not by.is_manager))):
-        raise HTTPException(403, f"صلاحيات «{target.full_name}» أكتر من صلاحياتك. اطلب التغيير من المدير العام")
+        raise Refusal(403, f"صلاحيات «{target.full_name}» أكتر من صلاحياتك. اطلب التغيير من المدير العام",
+                      f"{target.full_name} can do more than you can. Ask the general manager to change it")
     return held
 
 
@@ -71,13 +72,13 @@ async def keep_an_admin(db: AsyncSession, tenant_id: uuid.UUID) -> None:
         SELECT 1 FROM users u JOIN user_role_assignments a ON a.user_id = u.id AND a.is_active JOIN sys_roles r ON r.id = a.role_id
          WHERE u.tenant_id = :t AND u.is_active AND jsonb_exists_all(r.grants, :needed) LIMIT 1"""),
                            {"t": tenant_id, "needed": sorted(_ADMIN)}):
-        raise HTTPException(409, "ده آخر مدير عام في المحل. عيّن مدير عام تاني الأول")
+        raise Refusal(409, "ده آخر مدير عام في المحل. عيّن مدير عام تاني الأول", "This is the shop's last general manager. Make someone else one first")
 
 
 async def _changed_access(db: AsyncSession, target, held: set[str]) -> None:
     now = await _held(db, target.id)
     if target.owner_account_id is not None and not _ADMIN <= now:
-        raise HTTPException(409, _OWNER_IS_ADMIN)
+        raise Refusal(409, *_OWNER_IS_ADMIN)
     if _ADMIN <= held and not _ADMIN <= now:
         await keep_an_admin(db, target.tenant_id)
 
@@ -104,6 +105,26 @@ async def give_access(db: AsyncSession, by, target, role_name: str, permissions:
     await _changed_access(db, target, held)
 
 
+async def give_work(db: AsyncSession, by, target, role: dict, permissions: set[str], others: list[dict]) -> None:
+    """`target` works as `role` (a row of access.available_roles) with exactly `permissions`, and may switch to
+    the `others`. What they hold already stays theirs without `by` holding it: a permission of a module that
+    is off, or of one that is gone."""
+    held = await may_change(db, by, target)
+    had = {r["id"]: r for r in await access.roles_of(db, target.id)}
+    working = had.get(target.active_role_id) or next(iter(had.values()), {"grants": []})
+    may_give(by, permissions - set(working["grants"] or []), role_name=None if role["id"] in had else role["code"])
+    for other in others:
+        if other["id"] not in had:
+            may_give(by, other["grants"] or [], role_name=other["code"])
+    beside = [r["id"] for r in others]
+    as_is = permissions == await access.grants_of(db, role)
+    now = role["id"] if as_is else await access.own_role(db, target, role, permissions, besides=beside)
+    await access.assign_roles(db, target, [now, *(r for r in beside if r != now)], now)
+    if role["standard"]:
+        target.role = role["code"]
+    await _changed_access(db, target, held)
+
+
 def set_manager(by, target, manager: bool) -> None:
     if manager != bool(target.is_manager):
         may_give(by, (), manager=True)  # taking it away needs it too
@@ -119,7 +140,7 @@ async def role_changed(db: AsyncSession, role: dict, before: list[str]) -> None:
                                  "WHERE a.role_id = :r AND u.tenant_id = :t AND a.tenant_id = :t AND u.owner_account_id IS NOT NULL"),
                             {"r": role["id"], "t": role["tenant_id"]})
     if owner and not _ADMIN <= await _held(db, owner):
-        raise HTTPException(409, _OWNER_IS_ADMIN)
+        raise Refusal(409, *_OWNER_IS_ADMIN)
 
 
 async def stop(db: AsyncSession, by, target) -> None:
