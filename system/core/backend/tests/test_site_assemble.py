@@ -207,7 +207,7 @@ class SkeletonTests(unittest.TestCase):
     def test_the_runtime_is_a_module_file_and_no_script_is_inline(self):
         """Every <script> is a runtime file from the site's own host (ADR-021 D10); core loads the
         modules the variants name."""
-        self.assertIn('data-mz-runtime="core"', self.html)
+        self.assertIn('data-mz-runtime="core motion"', self.html)
         self.assertEqual(re.findall(r'<script[^>]*>', self.html),
                          [f'<script type="module" src="{module_url("core")}">'])
         self.assertRegex(module_url('core'), r'^/_m/[0-9a-f]{16}/core\.js$')

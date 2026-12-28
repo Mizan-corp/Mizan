@@ -41,6 +41,8 @@ class SafeDepositCreate(BaseModel):
     warehouse_id: uuid.UUID | None = None
     received_by_id: uuid.UUID | None = None
     notes: Note | None = None
+    # Money the shop earned outside its sales; else it is the shop's own (from the owner, or another place).
+    income: bool = False
     client_id: uuid.UUID | None = None
 
 

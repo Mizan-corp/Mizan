@@ -34,6 +34,7 @@ from app.activities.general.modules.accounting.models import Draft, DraftLine, E
 from app.activities.general.modules.accounting.services import posting
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.core.exceptions import BusinessError, NotFoundError
+from app.framework.events import notify
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -304,6 +305,7 @@ async def _sync_operational(db: AsyncSession, tenant_id: uuid.UUID, entry: Entry
         """), {"id": uuid.uuid4(), "t": tenant_id, "c": cid, "amt": delta, "before": before, "after": before + delta,
                "note": note, "uid": user_id})
         await db.execute(text("UPDATE customers SET balance = COALESCE(balance, 0) + :d WHERE id = :id"), {"d": delta, "id": cid})
+        await notify("customer.balance_changed", db, customer_id=cid)
     for sid, delta in suppliers.items():
         if not delta:
             continue

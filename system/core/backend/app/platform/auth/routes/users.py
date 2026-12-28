@@ -12,6 +12,7 @@ from app.platform.auth.models.user import User, user_warehouses
 from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserCreate, UserOut, UserUpdate
 from app.platform.auth.services import auth as auth_service
 from app.platform.auth.services import branches as branches_service
+from app.platform.permissions import rights
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -109,7 +110,7 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), curr
         from app.platform.billing.services.plan_gating import check_user_creation_limit
         await check_user_creation_limit(db, current_user.tenant_id)
     await _workspace_warehouses(db, data.warehouse_ids or [])
-    return await auth_service.create_user(db, data)
+    return await auth_service.create_user(db, data, current_user)
 
 
 @router.get("/{user_id}", response_model=UserOut)
@@ -121,17 +122,21 @@ async def get_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Dep
     return user
 
 
-@router.put("/{user_id}")
-async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
+@router.put("/{user_id}", response_model=UserOut)
+async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = Depends(get_db),
+                      current_user: User = Depends(require_perm("users"))):
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
         raise NotFoundError("User not found")
     from app.platform.permissions.roles import ROLE_LABELS
+    await rights.may_change(db, current_user, user)
     fields = data.model_dump(exclude_unset=True)
     for k, v in fields.items():
         if k == "is_manager":
-            user.is_manager = bool(v) if v is not None else None
+            rights.set_manager(current_user, user, bool(v))
+        elif k == "role":
+            continue  # below
         elif k == "default_warehouse_id":
             if v is not None:
                 await _workspace_warehouses(db, [v])
@@ -144,9 +149,7 @@ async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = D
         raise HTTPException(status_code=400, detail=f"Invalid role: {fields['role']}")
     if "role" in fields:
         # A new role name gives the standard role for it (access follows the role).
-        from app.platform.permissions.access import set_access
-
-        await set_access(db, user, fields["role"])
+        await rights.give_access(db, current_user, user, fields["role"])
     await db.commit()
     await db.refresh(user)
     return user
@@ -166,6 +169,7 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
         from fastapi import HTTPException
 
         raise HTTPException(409, "هذا حساب المالك: تُغيَّر كلمة مروره من لوحة المالك")
+    await rights.may_change(db, current_user, user)  # whoever sets a password can sign in with it
     from app.platform.auth.sessions import sessions_end_now
 
     user.password_hash = hash_password(data.password)
@@ -185,7 +189,7 @@ async def delete_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), cu
     if str(user.id) == str(current_user.id):
         from app.core.exceptions import BusinessError
         raise BusinessError("Cannot delete your own account")
-    user.is_active = False
+    await rights.stop(db, current_user, user)
     await db.commit()
 
 
@@ -213,6 +217,7 @@ async def set_user_warehouses(user_id: uuid.UUID, data: SetUserWarehouses, db: A
     from app.platform.audit.service import log as audit_log
 
     user = await _workspace_user(db, user_id)
+    await rights.may_change(db, current_user, user)
     await _workspace_warehouses(db, data.warehouse_ids)
     await branches_service.set_branches(db, user_id, data.warehouse_ids)
     await audit_log(db, "user", "set_branches", current_user.id, current_user.full_name, user_id,

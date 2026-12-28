@@ -1,0 +1,49 @@
+/* What moves in a section (ADR-021 D9, PLAN M1-15): `data-mz-motion="slot:preset …"`, resolved on the server
+   (assemble.py `_motion`), so `none` and a theme without motion match nothing here. allwirya.live's values.
+   In a layer of its own and `!important`: of important rules a layered one wins, so no section's own CSS can
+   cancel a motion. Nothing is hidden from here: the runtime's `motion` module adds `data-mz-armed` to what is still
+   below the fold on the first scroll, and takes everything off once it has played. */
+@layer mz-motion{
+@media screen and (prefers-reduced-motion:no-preference){
+[data-mz-armed]{transition:none!important}
+[data-mz-armed]:is([data-mz-enter=fade],[data-mz-enter=rise],[data-mz-enter=scale]){opacity:0!important}
+[data-mz-armed][data-mz-enter=rise]{translate:0 32px!important}
+[data-mz-armed][data-mz-enter=scale]{scale:.94!important}
+[data-mz-enter]:not([data-mz-armed]){transition:opacity 800ms var(--mz-ease),translate 1000ms var(--mz-ease),scale 1000ms var(--mz-ease),clip-path 1000ms var(--mz-ease)!important;transition-delay:var(--mz-delay,0ms)!important}
+[data-mz-enter=clip-reveal]{clip-path:inset(0)!important}
+[data-mz-armed][data-mz-enter=clip-reveal]{clip-path:inset(0 0 100%)!important}
+/* a headline, line by line from behind a mask; split by word, so Arabic keeps its joined shapes */
+.mz-rw{display:inline-block;overflow:clip;vertical-align:bottom;padding-block:.12em .18em;margin-block:-.12em -.18em}
+.mz-rw>span{display:inline-block;transition:translate 1000ms var(--mz-ease) var(--mz-delay,0ms)!important}
+[data-mz-armed] .mz-rw>span{translate:0 118%!important;transition:none!important}
+
+/* photos, tied to the scroll. The box clips; `scale` and `translate` leave `transform` to the hover */
+[data-mz-motion~="scroll:parallax-soft"] [data-mz-photo] img{scale:1.1!important}
+@supports (animation-timeline:view()){
+[data-mz-motion~="scroll:photo-settle"] [data-mz-photo] img{animation:mz-photo-settle linear both!important;animation-timeline:view()!important;animation-range:entry 0% cover 45%!important}
+[data-mz-motion~="scroll:parallax-soft"] [data-mz-photo] img{animation:mz-parallax linear both!important;animation-timeline:view()!important}
+}
+@supports not (animation-timeline:view()){
+[data-mz-motion~="scroll:photo-settle"] [data-mz-photo] img{scale:calc(1.12 - .12 * var(--mz-p,1))!important}
+[data-mz-motion~="scroll:parallax-soft"] [data-mz-photo] img{translate:0 calc((var(--mz-p,.5) - .5) * 8%)!important}
+}
+@media (hover:hover){
+[data-mz-motion~="hover:zoom"] [data-mz-photo] img{transition:transform 900ms var(--mz-ease)!important}
+[data-mz-motion~="hover:zoom"] :is(.mz-panel,[data-mz-photo]):hover img{transform:scale(1.05)!important}
+[data-mz-motion~="hover:lift"] [data-mz-items]>:has(a):not([data-mz-enter]){transition:translate var(--mz-dur-base) var(--mz-ease),box-shadow var(--mz-dur-base) var(--mz-ease)!important}
+[data-mz-motion~="hover:lift"] [data-mz-items]>:has(a):hover{translate:0 -4px!important;box-shadow:var(--mz-shadow-raised)!important}
+}
+[data-mz-motion~="hover:none"] .mz-arrow .mz-i{translate:none!important}
+
+/* mouse and trackpad only; the module writes where the pointer is */
+@media (hover:hover) and (pointer:fine){
+[data-mz-motion~="pointer:spotlight"] [data-mz-items]>*{position:relative;isolation:isolate}
+[data-mz-motion~="pointer:spotlight"] [data-mz-items]>*::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:radial-gradient(24rem circle at var(--mz-x,50%) var(--mz-y,-30%),color-mix(in srgb,var(--mz-accent) 14%,transparent),transparent 62%);opacity:0;transition:opacity 350ms ease!important}
+[data-mz-motion~="pointer:spotlight"] [data-mz-items]>:hover::before{opacity:1}
+[data-mz-motion~="pointer:tilt"] :is([data-mz-items]>*,.mz-panel):not([data-mz-enter]){transform:perspective(1000px) rotateX(var(--mz-rx,0deg)) rotateY(var(--mz-ry,0deg))!important;transition:transform 600ms var(--mz-ease)!important}
+[data-mz-motion~="pointer:magnetic"] :is(.mz-link--primary,.mz-link--whatsapp){translate:var(--mz-tx,0px) var(--mz-ty,0px)!important;transition:background-color var(--mz-dur-fast) ease,translate 400ms var(--mz-ease)!important}
+}
+}
+}
+@keyframes mz-photo-settle{from{scale:1.12}to{scale:1}}
+@keyframes mz-parallax{from{translate:0 -4%}to{translate:0 4%}}

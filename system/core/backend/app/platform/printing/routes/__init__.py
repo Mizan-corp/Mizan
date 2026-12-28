@@ -325,8 +325,17 @@ async def html_to_pdf(html: str, zoom: float = 1.0) -> bytes:
     import asyncio
     loop = asyncio.get_running_loop()
     from weasyprint import HTML
-    return await loop.run_in_executor(
-        None, lambda: HTML(string=html, url_fetcher=pdf_url_fetcher()).write_pdf(zoom=zoom))
+
+    from app.platform.printing.sheet import on_one_page
+
+    def draw() -> bytes:
+        document = HTML(string=html, url_fetcher=pdf_url_fetcher()).render()
+        # What the page's own script does in a browser: a sheet that fits one page is laid out for it.
+        if len(document.pages) == 1 and (short := on_one_page(html)):
+            document = HTML(string=short, url_fetcher=pdf_url_fetcher()).render()
+        return document.write_pdf(zoom=zoom)
+
+    return await loop.run_in_executor(None, draw)
 
 
 async def get_paper_size(db, override: str = None) -> str:
@@ -403,8 +412,6 @@ async def _make_pdf(html_response, title: str, filename: str, db, paper_size_ove
 
 
 # Import sub-modules to register endpoints on the shared router
-from . import sale  # noqa: F401
-from . import receipt  # noqa: F401
 from . import dispatch  # noqa: F401
 from . import purchase  # noqa: F401
 from . import archive  # noqa: F401

@@ -2,7 +2,7 @@
 {% from "partials/hero.html" import hero_eyebrow, hero_lead, hero_title with context %}
 {% from "partials/link.html" import link_to with context %}
 <div class="mz-band mz-hero-stage{% if s.settings.height == "screen" %} mz-hero-stage--screen{% endif %}">
-{%- if media_file(c.photo) %}<div class="mz-hero-photo">{{ image(c.photo, eager=True) }}</div>{% endif %}
+{%- if media_file(c.photo) %}<div class="mz-hero-photo" data-mz-photo>{{ image(c.photo, eager=True) }}</div>{% endif %}
 <div class="mz-wrap mz-hero mz-hero--banner">
 {{ hero_eyebrow(c) }}
 {{ hero_title(c, h.title, ids.title) }}

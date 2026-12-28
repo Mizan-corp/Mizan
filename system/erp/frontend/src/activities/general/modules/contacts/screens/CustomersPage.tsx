@@ -22,10 +22,10 @@ import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction,
 import { Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagination, TableShell } from "@/components/app/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { api } from "@/lib/api";
-import { D, dateTime } from "@/lib/format";
+import { D, date, dateTime, money, moneyEGP, pound } from "@/lib/format";
 import { useDebounced } from "@/lib/useDebounced";
 import { useAuth } from "@/stores/auth";
-import { Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
+import { Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
@@ -45,8 +45,8 @@ interface Customer {
   email?: string | null;
   tax_id?: string | null;
   address: string | null;
-  balance: string;
-  credit_limit: string | null;
+  balance: number | string;
+  credit_limit: number | string | null;
   is_active: boolean;
   extra?: ExtraValues;
 }
@@ -73,7 +73,16 @@ interface LedgerLine {
   credit: number;
   balance: number;
   can_reverse: boolean;
+  /** On an invoice: what is still owed on it. */
+  remaining: number | null;
+  /** On a payment: what it settled, oldest first, and what is left of it as the customer's credit. */
+  settled?: Settled[];
+  left?: number;
 }
+
+/** What was settled: an invoice, or an amount put on the account by hand (then `invoice` is null). */
+interface Settled { invoice: string | null; kind: "invoice" | "opening" | "adjustment"; amount: number }
+interface OpenInvoice { id: string; invoice_number: string; created_at: string; total: number | string; due: number | string }
 
 interface LedgerPage {
   items: LedgerLine[];
@@ -87,9 +96,27 @@ const LEDGER_LABEL: Record<LedgerLine["type"], string> = {
   return: "مرتجع",
   payment: "دفعة",
   payment_reversal: "عكس دفعة",
-  opening: "رصيد افتتاحي",
+  opening: "رصيد قديم قبل ميزان",
   adjustment: "تسوية رصيد",
 };
+
+const SETTLED_SHOWN = 3;
+/** «سدّدت INV-1 (100 ج.م)، INV-2 (50 ج.م) · يبقى رصيداً له 20 ج.م» */
+function settledText({ t, tf, en }: ReturnType<typeof useErpText>, settled: Settled[], left: number): string {
+  const shown = settled.slice(0, SETTLED_SHOWN)
+    .map((x) => `${x.invoice ?? t(LEDGER_LABEL[x.kind === "opening" ? "opening" : "adjustment"])} (${moneyEGP(x.amount)})`);
+  if (settled.length > SETTLED_SHOWN) shown.push(tf("وغيرها ({n})", { n: settled.length - SETTLED_SHOWN }));
+  return [shown.length && tf("سدّدت {debts}", { debts: shown.join(en ? ", " : "، ") }),
+          left > 0 && tf("يبقى رصيداً له {left}", { left: moneyEGP(left) })].filter(Boolean).join(" · ");
+}
+/** An invoice number stays on one line. */
+const unbroken = (text: string) => text.split(/([A-Z]+-\d+)/).map((part, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{part}</span> : part));
+/** A name of either language inside a sentence of the other. */
+const isolated = (name: string | undefined) => (name ? `\u2068${name}\u2069` : "");
+/** An amount as it is typed: the server sends it as a number or a string. */
+const written = (v: number | string) => D(v).toFixed(2);
+/** The amount typed, or null while it isn't one. */
+const typed = (v: string) => (/^\d+(\.\d*)?$/.test(v.trim()) ? D(v.trim()) : null);
 
 const LEDGER_PAGE = 50;
 const emptyForm = { name: "", phone: "", email: "", tax_id: "", credit_limit: "", address: "" };
@@ -104,7 +131,8 @@ function accountState(c: Customer): { word: string; tone: "destructive" | "due" 
 }
 
 export default function CustomersPage() {
-  const { t, tf, lang } = useErpText();
+  const words = useErpText();
+  const { t, tf, lang } = words;
   const qc = useQueryClient();
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
@@ -128,6 +156,7 @@ export default function CustomersPage() {
   const [payFor, setPayFor] = useState<Customer | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [paySource, setPaySource] = useState("");
+  const [payInvoice, setPayInvoice] = useState("");  // empty: his oldest debts first
   const [payClientId, setPayClientId] = useState("");
   const [balanceFor, setBalanceFor] = useState<Customer | null>(null);
   const [newBalance, setNewBalance] = useState("");
@@ -165,7 +194,10 @@ export default function CustomersPage() {
     enabled: !!ledgerFor,
   });
 
-  const refreshCustomers = () => qc.invalidateQueries({ queryKey: ["customers"] });
+  const refreshCustomers = () => {
+    // His payments settle his invoices, so the sales screen changes with his account.
+    for (const key of ["customers", "customer-open-invoices", "sales", "sales-summary", "sale"]) qc.invalidateQueries({ queryKey: [key] });
+  };
   const openForm = (target: "new" | Customer) => {
     sound.click();
     setFormFor(target);
@@ -174,7 +206,7 @@ export default function CustomersPage() {
       setExtra({});
     } else {
       setForm({ name: target.name, phone: target.phone ?? "", email: target.email ?? "", tax_id: target.tax_id ?? "",
-                credit_limit: target.credit_limit ?? "", address: target.address ?? "" });
+                credit_limit: target.credit_limit == null ? "" : String(target.credit_limit), address: target.address ?? "" });
       setExtra(target.extra ?? {});
     }
   };
@@ -203,18 +235,23 @@ export default function CustomersPage() {
     onError: () => sound.error(),
   });
 
+  const openInvoices = useQuery({
+    queryKey: ["customer-open-invoices", payFor?.id],
+    queryFn: () => api.get<OpenInvoice[]>(`/customers/${payFor!.id}/open-invoices`),
+    enabled: !!payFor,
+  });
   const pay = useMutation({
     mutationFn: () =>
-      api.post(`/customers/${payFor!.id}/payments`, {
-        amount: D(payAmount).toFixed(2), method: "cash", ...sourceFields(paySource), client_id: payClientId,
+      api.post<{ settled: Settled[]; left: number }>(`/customers/${payFor!.id}/payments`, {
+        amount: D(payAmount).toFixed(2), method: "cash", ...sourceFields(paySource), sale_id: payInvoice || null, client_id: payClientId,
       }),
-    onSuccess: () => {
+    onSuccess: (paid) => {
       sound.success();
       setPayFor(null);
       qc.invalidateQueries({ queryKey: ["safes"] });
       qc.invalidateQueries({ queryKey: ["wallets"] });
       qc.invalidateQueries({ queryKey: ["customer-ledger"] });
-      toast("success", "تم تسجيل دفعة العميل بنجاح");
+      toast("success", tf("سُجّلت الدفعة. {settled}", { settled: settledText(words, paid.settled, paid.left).replaceAll("-", "-\u2060") }));
       refreshCustomers();
     },
     onError: () => sound.error(),
@@ -264,7 +301,7 @@ export default function CustomersPage() {
     mutationFn: () => api.post(`/customers/payments/${reversing!.id}/reverse`, { reason: reverseReason.trim() }),
     onSuccess: () => {
       sound.success();
-      toast("success", "عُكست الدفعة وعاد المبلغ إلى رصيد العميل");
+      toast("success", t("عُكست الدفعة وعاد المبلغ إلى رصيد العميل"));
       setReversing(null);
       qc.invalidateQueries({ queryKey: ["customer-ledger"] });
       qc.invalidateQueries({ queryKey: ["safes"] });
@@ -273,6 +310,32 @@ export default function CustomersPage() {
     },
     onError: () => sound.error(),
   });
+
+  // What the payment being typed will do, said before it is recorded.
+  const amount = typed(payAmount);
+  const owed = D(payFor?.balance ?? 0);
+  const chosen = openInvoices.data?.find((i) => i.id === payInvoice);
+  const tooMuch = !!chosen && !!amount?.gt(D(chosen.due));
+  const payEffect = chosen ? (tooMuch ? tf("المتبقي على هذه الفاتورة {due} فقط. لتحصيل أكثر اختر «الأقدم أولاً».", { due: moneyEGP(chosen.due) })
+                                      : t("المبلغ كله لهذه الفاتورة."))
+    : owed.lte(0) ? t("لا شيء عليه الآن. المبلغ كله يبقى رصيداً له يُخصم من شرائه الآجل القادم.")
+    : amount?.gt(owed) ? tf("يزيد {extra} عن كل ما عليه، ويبقى رصيداً له يُخصم من شرائه الآجل القادم.", { extra: moneyEGP(amount.minus(owed)) })
+    : openInvoices.data?.length === 0 ? t("لا فواتير مفتوحة عليه. المبلغ يسدّد المسجّل على حسابه.")
+    : t("المبلغ يسدّد أقدم ما على العميل أولاً.");
+
+  // One line of the statement, on a phone and on a computer. Invoices go by number, receipts by their
+  // number on this account; an opening balance or adjustment reads by its label and note.
+  const entryName = (l: LedgerLine) => (
+    <>
+      {t(LEDGER_LABEL[l.type] ?? l.type)}
+      {l.type !== "opening" && l.type !== "adjustment" && <> <span className="num whitespace-nowrap text-muted-foreground">#{l.ref}</span></>}
+    </>
+  );
+  const entryEffect = (l: LedgerLine) => (l.type === "payment" ? settledText(words, l.settled ?? [], l.left ?? 0)
+    : l.type !== "invoice" || l.remaining === null ? ""
+    : l.remaining > 0 ? tf("متبقي عليها {due}", { due: moneyEGP(l.remaining) }) : t("لم يبق عليها شيء"));
+  const balanceAfter = (l: LedgerLine) => (l.balance < 0
+    ? <span className="text-success-ink">{tf("له {amount}", { amount: moneyEGP(-l.balance) })}</span> : <Money value={l.balance} />);
 
   const customers = list.data ?? [];
   const s = summary.data;
@@ -286,8 +349,9 @@ export default function CustomersPage() {
   const openPay = (c: Customer) => {
     sound.click();
     setPayFor(c);
-    setPayAmount(D(c.balance || "0").gt(0) ? c.balance : "");
+    setPayAmount(owes(c) ? written(c.balance) : "");
     setPaySource("");
+    setPayInvoice("");
     setPayClientId(newClientId());
   };
   const owes = (c: Customer) => D(c.balance || "0").gt(0);
@@ -312,7 +376,7 @@ export default function CustomersPage() {
         <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => { setLedgerFor(null); setBalanceFor(c); setNewBalance(c.balance); setBalanceNote(""); }}><Scale /> {t("تسوية الرصيد")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => { setLedgerFor(null); setBalanceFor(c); setNewBalance(written(c.balance)); setBalanceNote(""); }}><Scale /> {t("تسوية الرصيد")}</DropdownMenuItem>
             <DropdownMenuItem disabled={setActive.isPending} onClick={() => { setLedgerFor(null); setActive.mutate(c); }}><Power /> {t(c.is_active ? "إيقاف" : "تفعيل")}</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => { setLedgerFor(null); setRemoving(c); }}><Trash2 /> {t("حذف")}</DropdownMenuItem>
           </DropdownMenuGroup>
@@ -321,11 +385,6 @@ export default function CustomersPage() {
     </RowMenu>
   );
 
-  /** Invoices by number, receipts by their number on this account; an opening balance or adjustment
-   *  reads by its label and note. */
-  const entry = (l: LedgerLine) => (
-    <>{LEDGER_LABEL[l.type] ?? l.type}{l.type !== "opening" && l.type !== "adjustment" && <> <span className="num text-muted-foreground">#{l.ref}</span></>}</>
-  );
   const reverseButton = (l: LedgerLine) => (
     <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-destructive-ink max-md:h-11 max-md:text-xs"
             onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>
@@ -514,7 +573,7 @@ export default function CustomersPage() {
           />
           {missing.length > 0 && <p className="text-xs text-muted-foreground">حقول مطلوبة: {missing.join("، ")}</p>}
           {formFor === "new" && manageMoney && (
-            <p className="text-[11px] text-muted-foreground">الرصيد الافتتاحي يُسجَّل بعد الحفظ من زر «تسوية الرصيد».</p>
+            <p className="text-[11px] text-muted-foreground">لو عليه رصيد قديم قبل ميزان، يُسجَّل بعد الحفظ من زر «تسوية الرصيد».</p>
           )}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
           <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || missing.length > 0}>
@@ -528,7 +587,7 @@ export default function CustomersPage() {
         <form className="flex flex-col gap-4"
               onSubmit={(e) => { e.preventDefault(); if (!setBalance.isPending && newBalance !== "") setBalance.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            أدخل الرصيد الصحيح للعميل. يُسجَّل الفرق تسويةً (أو رصيداً افتتاحياً لعميل بلا حركات) ويظهر في كشف الحساب، ولا يُستبدل الرصيد
+            أدخل الرصيد الصحيح للعميل. يُسجَّل الفرق تسويةً (أو «رصيد قديم قبل ميزان» لعميل بلا حركات) ويظهر في كشف الحساب، ولا يُستبدل الرصيد
             دون أثر. تخفيض الرصيد إعدام لدين.
           </p>
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
@@ -550,31 +609,55 @@ export default function CustomersPage() {
       </Modal>
 
       {/* Collect a payment */}
-      <Modal open={!!payFor} onClose={() => setPayFor(null)} title={`تحصيل دفعة — ${payFor?.name ?? ""}`}>
-        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && payAmount) pay.mutate(); }} className="flex flex-col gap-4">
+      <Modal open={!!payFor} onClose={() => setPayFor(null)} title={tf("تحصيل دفعة — {name}", { name: isolated(payFor?.name) })}>
+        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount && !tooMuch) pay.mutate(); }} className="flex flex-col gap-4">
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
-            <span className="text-muted-foreground">الرصيد المستحق القائم: </span>
-            <strong className="text-sm font-bold text-destructive-ink"><Money value={Number(payFor?.balance ?? 0)} /></strong>
+            <span className="text-muted-foreground">{owed.lt(0) ? t("له رصيد عندك:") : t("الرصيد المستحق القائم:")} </span>
+            <strong className={`text-sm font-bold ${owed.lt(0) ? "text-success-ink" : owed.gt(0) ? "text-destructive-ink" : "text-foreground"}`}><Money value={owed.abs().toNumber()} /></strong>
           </div>
           <div>
-            <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-semibold text-foreground">المبلغ المحصّل (ج.م) *</label>
+            <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-semibold text-foreground">{tf("المبلغ المحصّل ({egp}) *", { egp: pound() })}</label>
             <Input id="pay-amount" autoFocus className="num text-lg font-bold max-md:h-11" inputMode="decimal" placeholder="0.00" value={payAmount}
-                   onChange={(e) => setPayAmount(e.target.value)} required />
+                   onChange={(e) => setPayAmount(e.target.value)} aria-describedby="pay-effect" aria-invalid={tooMuch || undefined} required />
           </div>
           <div>
-            <label htmlFor="pay-source" className="mb-1.5 block text-xs font-semibold text-foreground">استُلم المبلغ في</label>
-            <PaySourceSelect id="pay-source" value={paySource} onChange={setPaySource} emptyLabel="درج ورديتي المفتوحة (نقدي)" />
-            <p className="mt-1 text-[11px] text-muted-foreground">بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.</p>
+            {openInvoices.data?.length !== 0 && (
+              <>
+                <label htmlFor="pay-invoice" className="mb-1.5 block text-xs font-semibold text-foreground">{t("تسدّد")}</label>
+                <Select id="pay-invoice" value={payInvoice} disabled={!openInvoices.data} className="text-ellipsis"
+                        onChange={(e) => {
+                          const invoice = openInvoices.data?.find((i) => i.id === e.target.value);
+                          setPayInvoice(e.target.value);
+                          setPayAmount(invoice ? written(invoice.due) : owed.gt(0) ? written(owed.toString()) : "");
+                        }}>
+                  <option value="">{t("الأقدم أولاً")}</option>
+                  {openInvoices.data?.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {tf("{invoice} · متبقي {due} · {date}", { invoice: i.invoice_number, date: date(i.created_at), due: money(i.due) })}
+                    </option>
+                  ))}
+                </Select>
+              </>
+            )}
+            <p id="pay-effect" aria-live="polite" className={`mt-1 text-[11px] ${tooMuch ? "font-medium text-destructive-ink" : amount?.gt(owed) && !chosen ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+              {payEffect}
+            </p>
+            {openInvoices.isError && <div className="mt-3"><ErrorBox message={(openInvoices.error as Error).message} onRetry={() => openInvoices.refetch()} /></div>}
+          </div>
+          <div>
+            <label htmlFor="pay-source" className="mb-1.5 block text-xs font-semibold text-foreground">{t("استُلم المبلغ في")}</label>
+            <PaySourceSelect id="pay-source" value={paySource} onChange={setPaySource} emptyLabel={t("درج ورديتي المفتوحة (نقدي)")} />
+            <p className="mt-1 text-[11px] text-muted-foreground">{t("بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.")}</p>
           </div>
           {pay.isError && <ErrorBox message={(pay.error as Error).message} />}
-          <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !payAmount}>
-            {pay.isPending ? <Spinner /> : "تأكيد تسجيل الدفعة"}
+          <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !amount?.gt(0) || tooMuch}>
+            {pay.isPending ? <Spinner /> : t("تأكيد تسجيل الدفعة")}
           </Button>
         </form>
       </Modal>
 
       {/* Statement */}
-      <Modal open={!!ledgerFor} onClose={() => setLedgerFor(null)} title={`كشف حساب العميل — ${ledgerFor?.name ?? ""}`} wide>
+      <Modal open={!!ledgerFor} onClose={() => setLedgerFor(null)} title={tf("كشف حساب العميل — {name}", { name: isolated(ledgerFor?.name) })} wide>
         {ledgerFor && (
           <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
             <span className="text-lg font-semibold">{balance(ledgerFor)}</span>
@@ -591,7 +674,7 @@ export default function CustomersPage() {
         ) : ledger.isError ? (
           <ErrorBox message={(ledger.error as Error).message} onRetry={() => ledger.refetch()} />
         ) : !ledger.data?.items.length ? (
-          <Empty text="لا توجد حركات مسجلة" hint="لم تتم حركات بيع آجل أو دفعات لهذا العميل بعد" />
+          <Empty text={t("لا توجد حركات مسجلة")} hint={t("لم تتم حركات بيع آجل أو دفعات لهذا العميل بعد")} />
         ) : (
           <div className="flex flex-col gap-3">
             <ResponsiveList table={
@@ -599,11 +682,11 @@ export default function CustomersPage() {
                 <Table>
                   <TableHeader>
                     <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                      <TableHead className="p-3 text-start">التاريخ والوقت</TableHead>
-                      <TableHead className="p-3 text-start">البيان</TableHead>
-                      <TableHead className="p-3 text-start">مدين (+)</TableHead>
-                      <TableHead className="p-3 text-start">دائن (−)</TableHead>
-                      <TableHead className="p-3 text-start">الرصيد</TableHead>
+                      <TableHead className="p-3 text-start">{t("التاريخ والوقت")}</TableHead>
+                      <TableHead className="w-full p-3 text-start">{t("العملية")}</TableHead>
+                      <TableHead className="p-3 text-start">{t("مدين (+)")}</TableHead>
+                      <TableHead className="p-3 text-start">{t("دائن (−)")}</TableHead>
+                      <TableHead className="p-3 text-start">{t("الرصيد بعدها")}</TableHead>
                       {canReverse && <TableHead className="p-3" />}
                     </TableRow>
                   </TableHeader>
@@ -611,13 +694,14 @@ export default function CustomersPage() {
                     {ledger.data.items.map((l) => (
                       <TableRow key={l.id} className="border-b border-border/40 text-xs hover:bg-muted/30 last:border-0">
                         <TableCell className="p-3 text-muted-foreground"><Num value={dateTime(l.date)} /></TableCell>
-                        <TableCell className="p-3 font-medium text-foreground">
-                          {entry(l)}
+                        <TableCell className="p-3 font-medium whitespace-normal text-foreground">
+                          {entryName(l)}
                           {l.note ? <span className="text-muted-foreground"> — {l.note}</span> : null}
+                          {entryEffect(l) && <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">{unbroken(entryEffect(l))}</span>}
                         </TableCell>
-                        <TableCell className="p-3 font-bold text-destructive-ink">{l.debit ? <Money value={l.debit} /> : "—"}</TableCell>
-                        <TableCell className="p-3 font-bold text-success-ink">{l.credit ? <Money value={l.credit} /> : "—"}</TableCell>
-                        <TableCell className="p-3 font-bold"><Money value={l.balance} /></TableCell>
+                        <TableCell className="p-3 font-bold text-destructive-ink">{l.debit ? <Money value={l.debit} currency={false} /> : "—"}</TableCell>
+                        <TableCell className="p-3 font-bold text-success-ink">{l.credit ? <Money value={l.credit} currency={false} /> : "—"}</TableCell>
+                        <TableCell className="p-3 font-bold">{balanceAfter(l)}</TableCell>
                         {canReverse && <TableCell className="p-3 text-end">{l.can_reverse && reverseButton(l)}</TableCell>}
                       </TableRow>
                     ))}
@@ -627,23 +711,39 @@ export default function CustomersPage() {
             }>
               <ListRows label={t("كشف حساب")}>
                 {ledger.data.items.map((l) => (
-                  <ListRow key={l.id} title={entry(l)}
-                           amount={l.credit ? <span className="text-success-ink">− <Money value={l.credit} /></span> : <>+ <Money value={l.debit} /></>}
-                           details={[<Num value={dateTime(l.date)} />, l.note]}
-                           aside={canReverse && l.can_reverse
-                             ? <RowAction onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>{t("عكس")}</RowAction>
-                             : <>{t("الرصيد")} <Money value={l.balance} /></>} />
+                  // Not a ListRow: that keeps its details on one line, and what a payment settled may need two.
+                  <li key={l.id} className="flex flex-col gap-1 border-b border-border/50 px-4 py-4 text-[15px] leading-6 last:border-0">
+                    <div className="flex items-baseline gap-4">
+                      <span className="min-w-0 flex-1 font-medium text-foreground">{entryName(l)}</span>
+                      <span className="shrink-0 font-semibold">
+                        {l.credit ? <span className="text-success-ink">− <Money value={l.credit} /></span> : <>+ <Money value={l.debit} /></>}
+                      </span>
+                    </div>
+                    {l.note && <p className="text-[13px] text-muted-foreground">{l.note}</p>}
+                    {entryEffect(l) && <p className="text-[13px] text-muted-foreground">{unbroken(entryEffect(l))}</p>}
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-[13px] text-muted-foreground">
+                      <Num value={dateTime(l.date)} />
+                      <span>{t("الرصيد بعدها")} <span className="font-semibold">{balanceAfter(l)}</span></span>
+                    </div>
+                    {canReverse && l.can_reverse && (
+                      <div className="text-[13px]">
+                        <RowAction onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>{t("عكس")}</RowAction>
+                      </div>
+                    )}
+                  </li>
                 ))}
               </ListRows>
             </ResponsiveList>
             {ledger.data.pages > 1 && (
               <div className="flex items-center justify-center gap-3 text-xs">
-                <Button variant="outline" size="sm" disabled={ledgerPage <= 1} onClick={() => setLedgerPage(ledgerPage - 1)} aria-label="الأحدث">
-                  <ChevronRight className="size-4" />
+                <Button variant="outline" size="sm" disabled={ledgerPage <= 1} onClick={() => setLedgerPage(ledgerPage - 1)} aria-label={t("الأحدث")}>
+                  <ChevronRight className="size-4 ltr:rotate-180" />
                 </Button>
-                <span className="num text-muted-foreground">صفحة {ledgerPage} من {ledger.data.pages} ({ledger.data.total} حركة)</span>
-                <Button variant="outline" size="sm" disabled={ledgerPage >= ledger.data.pages} onClick={() => setLedgerPage(ledgerPage + 1)} aria-label="الأقدم">
-                  <ChevronLeft className="size-4" />
+                <span className="num text-muted-foreground">
+                  {tf("صفحة {page} من {pages} ({n} حركة)", { page: ledgerPage, pages: ledger.data.pages, n: ledger.data.total })}
+                </span>
+                <Button variant="outline" size="sm" disabled={ledgerPage >= ledger.data.pages} onClick={() => setLedgerPage(ledgerPage + 1)} aria-label={t("الأقدم")}>
+                  <ChevronLeft className="size-4 ltr:rotate-180" />
                 </Button>
               </div>
             )}
@@ -652,20 +752,20 @@ export default function CustomersPage() {
       </Modal>
 
       {/* Reverse a receipt into a safe or wallet */}
-      <Modal open={!!reversing} onClose={() => setReversing(null)} title="عكس دفعة">
+      <Modal open={!!reversing} onClose={() => setReversing(null)} title={t("عكس دفعة")}>
         <form className="flex flex-col gap-4"
               onSubmit={(e) => { e.preventDefault(); if (!reverse.isPending && reverseReason.trim().length >= 3) reverse.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            يخرج مبلغ <strong className="text-foreground"><Money value={Number(reversing?.credit ?? 0)} /></strong> من الخزنة أو المحفظة التي استلمته،
-            ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.
+            {tf("يخرج مبلغ {amount} من الخزنة أو المحفظة التي استلمته، ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.",
+                { amount: moneyEGP(reversing?.credit ?? 0) })}
           </p>
           <div>
-            <label htmlFor="reverse-reason" className="mb-1.5 block text-xs font-semibold">السبب *</label>
+            <label htmlFor="reverse-reason" className="mb-1.5 block text-xs font-semibold">{t("السبب *")}</label>
             <Input id="reverse-reason" autoFocus maxLength={500} value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} />
           </div>
           {reverse.isError && <ErrorBox message={(reverse.error as Error).message} />}
           <Button type="submit" variant="danger" className="w-full h-10 font-bold" disabled={reverse.isPending || reverseReason.trim().length < 3}>
-            {reverse.isPending ? <Spinner /> : "تأكيد العكس"}
+            {reverse.isPending ? <Spinner /> : t("تأكيد العكس")}
           </Button>
         </form>
       </Modal>

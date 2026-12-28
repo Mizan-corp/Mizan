@@ -1,6 +1,7 @@
 """Is this install licensed? Expired or revoked → read-only, never locked out."""
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 from app.platform.licensing import keys as licensing
@@ -38,3 +39,21 @@ def accept_key(new_key: str) -> dict:
     state.save_licence_key(new_key)
     state.update_state(revoked=False)
     return payload
+
+
+async def apply_plan() -> None:
+    """Put the current key's plan on the shop's workspace, where the limits on users and branches are read:
+    a renewed key may carry a bigger one."""
+    from sqlalchemy import text, update
+
+    from app.db.base import AsyncSessionLocal
+    from app.platform.tenancy.models import Tenant
+
+    payload = current().get("payload")
+    if not payload or not payload.get("plan"):
+        return
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        await db.execute(update(Tenant).where(Tenant.id == uuid.UUID(payload["workspace"]["id"]))
+                         .values(plan=payload["plan"], limits=payload.get("limits") or {}))
+        await db.commit()

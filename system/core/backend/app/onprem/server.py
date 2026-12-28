@@ -20,6 +20,7 @@ from app.platform.licensing import keys as licensing
 from app.core.config import settings
 from app.dependencies import get_current_user
 from app.platform.auth.models.user import User
+from app.platform.permissions.access import can
 from app.onprem import checkin, licence, state
 
 READ_ONLY_DETAIL = {
@@ -73,7 +74,7 @@ async def ca_certificate():
 
 
 def _require_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role != "admin":
+    if not can(user, "admin"):
         raise HTTPException(status_code=403, detail="فقط مدير النظام يستطيع تغيير الترخيص")
     return user
 
@@ -88,12 +89,13 @@ async def set_licence(body: LicenceKey, _: User = Depends(_require_admin)):
         payload = licence.accept_key(body.key)
     except licensing.LicenceError as e:
         raise HTTPException(status_code=400, detail=f"مفتاح الترخيص غير مقبول: {e}") from None
+    await licence.apply_plan()
     return {"ok": True, "valid_until": payload["valid_until"], "status": licence.current()["status"]}
 
 
 @router.post("/check-in")
 async def check_in_now(_: User = Depends(_require_admin)):
-    return await checkin.check_in_once()
+    return await checkin.renew()
 
 
 def _finishes(api: FastAPI, scope: dict) -> bool:

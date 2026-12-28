@@ -2,7 +2,7 @@
 
 A line without a discount printed one cell too few, so its total stood under «الخصم» and «الإجمالي»
 was empty; a return showed no discount at all, and every document rounded a weighed quantity to a
-whole number (1.25 kg printed as 1). Documents are printed in Arabic only, whatever the app's language.
+whole number (1.25 kg printed as 1). The English pages are read in test_sale_document.py.
 """
 import os
 import re
@@ -133,10 +133,8 @@ async def test_each_value_stands_under_its_heading_with_and_without_a_discount()
 
     for name in ("sale", "quotation", "return"):
         plain, reduced = line_of(pages[name], PLAIN), line_of(pages[name], REDUCED)
-        assert (plain["سعر الوحدة"], plain["الكمية"], plain["الوحدة"], plain["الخصم"], plain["الإجمالي"]) == (
-            "40.00 ج.م", "1.25", "كجم", "—", "50.00 ج.م"), name
-        assert (reduced["سعر الوحدة"], reduced["الكمية"], reduced["الوحدة"], reduced["الخصم"], reduced["الإجمالي"]) == (
-            "30.00 ج.م", "3", "زجاجة", "(15.00 ج.م)", "75.00 ج.م"), name
+        assert (plain["الكمية"], plain["السعر"], plain["الخصم"], plain["الإجمالي"]) == ("1.25 كجم", "40.00", "", "50.00"), name
+        assert (reduced["الكمية"], reduced["السعر"], reduced["الخصم"], reduced["الإجمالي"]) == ("3 زجاجة", "30.00", "−15.00", "75.00"), name
 
     plain, reduced = line_of(pages["purchase"], PLAIN), line_of(pages["purchase"], REDUCED)  # orders have no line discount
     assert (plain["الكمية"], plain["سعر الوحدة"], plain["الإجمالي"]) == ("1.25 كجم", "40.00 ج.م", "50.00 ج.م")
@@ -145,25 +143,11 @@ async def test_each_value_stands_under_its_heading_with_and_without_a_discount()
     assert {r["الكمية"] for r in lines(pages["shift"]) if r["اسم الصنف / البيان"].startswith(PLAIN)} >= {"1.25", "3"}
 
 
-async def test_the_emailed_invoice_reads_the_same():
-    from app.activities.general.modules.sales.services.invoices import _render_invoice_html
-
-    env, docs = await _documents()
-    current_tenant_id.set(env["tenant_id"])
-    async with AsyncSessionLocal() as s:
-        page, _ = await _render_invoice_html(s, uuid.UUID(docs["sale_id"]), env["tenant_id"])
-    plain, reduced = line_of(page, PLAIN), line_of(page, REDUCED)
-    assert (plain["الكمية"], plain["السعر"], plain["الخصم"], plain["الإجمالي"]) == ("1.25 كجم", "40.00 ج.م", "0.00 ج.م", "50.00 ج.م")
-    assert (reduced["الكمية"], reduced["السعر"], reduced["الخصم"], reduced["الإجمالي"]) == ("3 زجاجة", "30.00 ج.م", "15.00 ج.م", "75.00 ج.م")
-
-
 async def test_a_document_carries_the_shops_own_name():
     """A shop that typed no name in its settings had «Mizan» on its invoices, and every shop without a
-    logo the letters EG; the emailed invoice ignored the name typed in the settings."""
-    from app.activities.general.modules.sales.services.invoices import _render_invoice_html
-
+    logo the letters EG."""
     env, docs = await _documents()
-    sale_id = uuid.UUID(docs.pop("sale_id"))
+    docs.pop("sale_id")
     tok = _token(env["users"]["manager"], env["tenant_id"], scope="print")
     await _sql(env, "UPDATE tenants SET name = 'محل النور' WHERE id = :id", id=env["tenant_id"])
 
@@ -173,11 +157,7 @@ async def test_a_document_carries_the_shops_own_name():
             for name, path in docs.items():
                 page = (await c.get(f"/print{path}", params={"token": tok})).text
                 assert "Mizan" not in page and ">EG<" not in page, name
-                out[name] = page.split('<div class="co-name">')[1].split("</div>")[0]
-        current_tenant_id.set(env["tenant_id"])
-        async with AsyncSessionLocal() as s:
-            page, _ = await _render_invoice_html(s, sale_id, env["tenant_id"])
-        out["emailed"] = re.search(r"font-weight: 900; color: [^>]*>([^<]*)</div>", page).group(1)
+                out[name] = re.search(r'<(?:div class="co-name"|b class="wordmark" dir="auto")>([^<]*)<', page).group(1)
         return out
 
     await _sql(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key = 'store_name'", t=env["tenant_id"])
@@ -191,17 +171,20 @@ def test_a_document_prints_the_shops_time():
     """10:34 PM in Cairo printed as 08:34 PM, and a sale after midnight as the day before."""
     from datetime import UTC, datetime
 
-    from app.activities.general.modules.sales.services.invoices import _format_ar_date
+    from app.platform.printing import sheet
     from app.platform.printing.routes import fmt_date, fmt_dt
 
     assert fmt_dt(datetime(2026, 12, 27, 20, 34, tzinfo=UTC)) == "27/12/2026  10:34 م"
     assert fmt_date(datetime(2026, 12, 27, 22, 30, tzinfo=UTC)) == "28 / 12 / 2026"
     assert fmt_date("2027-07-30") == "30 / 07 / 2027"  # a date (an expiry) isn't a moment
-    assert _format_ar_date(datetime(2026, 12, 27, 20, 34, tzinfo=UTC)) == "2026/12/27 10:34 م"
+    late = datetime(2026, 12, 27, 22, 30, tzinfo=UTC)
+    assert (sheet.moment(late, "ar"), sheet.moment(late, "en")) == ("28 ديسمبر 2026، 12:30 ص", "28 December 2026, 12:30 AM")
+    assert sheet.day("2027-07-30", "ar") == "30 يوليو 2027"
 
 
 @pytest.mark.parametrize("qty, printed", [("2", "2"), ("2.000", "2"), ("1.5", "1.5"), ("1.25", "1.25"), ("0.125", "0.125"), ("1200", "1,200")])
 def test_a_quantity_prints_as_it_was_sold(qty, printed):
     from app.platform.printing.routes import ar_qty
+    from app.platform.printing.sheet import quantity
 
-    assert ar_qty(D(qty)) == printed
+    assert ar_qty(D(qty)) == quantity(D(qty)) == printed

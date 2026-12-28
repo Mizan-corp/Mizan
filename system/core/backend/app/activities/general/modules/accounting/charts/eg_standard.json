@@ -30,6 +30,7 @@
     {"code": "31", "parent": "3", "name": "رأس المال", "name_en": "Capital", "type": "equity", "role": "capital"},
     {"code": "32", "parent": "3", "name": "الأرباح المحتجزة", "name_en": "Retained earnings", "type": "equity", "role": "retained_earnings"},
     {"code": "33", "parent": "3", "name": "أرصدة افتتاحية", "name_en": "Opening balance equity", "type": "equity", "role": "opening_equity"},
+    {"code": "34", "parent": "3", "name": "جاري المالك", "name_en": "Owner's current account", "type": "equity", "role": "owner_current"},
     {"code": "4", "name": "الإيرادات", "name_en": "Revenue", "type": "income", "group": true},
     {"code": "41", "parent": "4", "name": "المبيعات", "name_en": "Sales", "type": "income", "role": "sales"},
     {"code": "42", "parent": "4", "name": "مردودات المبيعات", "name_en": "Sales returns", "type": "income", "role": "sales_returns"},

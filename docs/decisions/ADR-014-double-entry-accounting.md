@@ -113,6 +113,7 @@ to them, in the same transaction, so a document and its entry are saved together
 | Stock adjustment or damage | Inventory difference / damage expense | Inventory (or the reverse) |
 | Shift closed with a difference | Cash shortage (or the drawer) | The drawer (or cash surplus income) |
 | Revenue delivered (drawer → safe), safe ↔ wallet transfers | The receiving account | The giving account |
+| Cash put in a drawer or safe by hand (taken out: the reverse) | The drawer or safe | The owner's current account; other income only when it is entered as income |
 | Clinic invoice paid | Cash / insurance receivables | Clinic revenue |
 
 Each event maps to one category account through `financial_categories` (each category gets an

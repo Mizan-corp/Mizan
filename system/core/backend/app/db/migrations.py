@@ -6877,6 +6877,38 @@ MIGRATIONS.append(("v198_sites_follow_address", """
     DROP TABLE moved_sites;
 """))
 
+# What each customer payment settled (app/activities/general/modules/contacts/settlements.py). Money taken without
+# naming an invoice lowered the customer's balance and left every invoice unpaid.
+MIGRATIONS.append(("v195_customer_settlements", """
+    CREATE TABLE IF NOT EXISTS customer_settlements (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        customer_id uuid NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+        payment_id uuid REFERENCES customer_payments(id) ON DELETE CASCADE,
+        from_adjustment_id uuid REFERENCES customer_adjustments(id) ON DELETE CASCADE,
+        sale_id uuid REFERENCES sales(id) ON DELETE CASCADE,
+        to_adjustment_id uuid REFERENCES customer_adjustments(id) ON DELETE CASCADE,
+        amount numeric(14, 2) NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT ck_customer_settlements_from CHECK (num_nonnulls(payment_id, from_adjustment_id) = 1),
+        CONSTRAINT ck_customer_settlements_to CHECK (num_nonnulls(sale_id, to_adjustment_id) = 1)
+    );
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_tenant_id ON customer_settlements (tenant_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_customer_id ON customer_settlements (customer_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_payment_id ON customer_settlements (payment_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_from_adjustment_id ON customer_settlements (from_adjustment_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_sale_id ON customer_settlements (sale_id);
+    CREATE INDEX IF NOT EXISTS ix_customer_settlements_to_adjustment_id ON customer_settlements (to_adjustment_id);
+    ALTER TABLE customer_settlements ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    ALTER TABLE customer_settlements ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE customer_settlements FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON customer_settlements;
+    CREATE POLICY tenant_isolation ON customer_settlements
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+"""))
+MIGRATIONS.append(("v196_settle_what_was_paid", "python:app.activities.general.modules.contacts.migrate:settle_what_was_paid"))
+
 # The history ends here. A new migration is a file in its owner's folder (see the top of this file); CI refuses
 # a new entry above.
 MIGRATIONS.extend(module_migrations())

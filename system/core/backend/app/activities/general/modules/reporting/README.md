@@ -63,10 +63,11 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
   start (the opening entry's date, else the first entry's); `source: "ledger"`. Otherwise from the
   documents (`source: "operations"`), by the ledger's rules: sales less returns without VAT, the
   lines' cost, approved expenses dated in the period (the payroll's approved salaries expense
-  included) without their VAT, and the drawer's expenses and withdrawals entered by hand; deposits
-  entered by hand are other income. Expenses (paid from a safe or wallet) and drawer rows are
-  separate records, so nothing is counted twice. Not in the operational figure: shift shortages and
-  surpluses, safe withdrawals and wallet resets entered by hand.
+  included) without their VAT, and the drawer's expense rows. Deposits and withdrawals entered by hand
+  are the shop's own money moving: only one with a category counts, as other income or an expense.
+  Expenses (paid from a safe or wallet) and drawer rows are separate records, so nothing is counted
+  twice. Not in the operational figure: shift shortages and surpluses, other income put in a safe and
+  wallet resets entered by hand.
 - **Cash flow** (REP-8), as `lines` keyed like the ledger's sources (`sale`, `sale_return`,
   `customer_payment`, `expense`, `supplier_tx`, `payroll`, `hr_advance`, `drawer_tx`,
   `safe_movement`…), each with what came in, went out and the net, and the totals:
@@ -82,7 +83,7 @@ ledger dates its entries in; there is no workspace time zone setting yet). `to` 
     (`hr_payroll_periods.paid_at`), advances paid (less the cancelled) and drawer expenses and
     withdrawals out. The former `incoming` / `outgoing` figures are kept in this mode.
 - **Aging** (REP-10): open credit invoices issued by `as_of` with what was open on them that day:
-  receipts against an invoice and returns made after `as_of` are added back, so a past date shows
+  what payments settled and returns took off after `as_of` is added back, so a past date shows
   the past. Supplier invoices and payments up to `as_of`, payments settling the oldest invoices
   first. Aggregated in the database (REP-14): the totals cover every party, the 500 largest are
   listed, each customer with up to 50 open invoices.
@@ -124,7 +125,7 @@ staying as they are; a change to one of them must update `service.py`, `routes/`
 | inventory | `products` (avg_cost, cost_price, retail_price), `categories`, `subcategories`, `stock_movements` (movement_type, `IN_TYPES`), `stock_balances`, `warehouses` |
 | purchases | `purchase_orders`, `purchase_order_items`, `purchase_returns`, `suppliers`, `supplier_transactions` |
 | finance | `expenses` (status, date, payment_method, tax_amount, warehouse_id), `expense_vendors`, `financial_categories`, `safes` |
-| contacts | `customers`, `customer_payments` |
+| contacts | `customers`, `customer_payments`, `customer_adjustments`, `customer_settlements` |
 | hr | `hr_payroll_periods` (paid_at), `hr_advances` (cash advances paid and cancelled) |
 | accounting | `acc_entries`, `acc_lines`, `acc_money_accounts`, `acc_accounts` (the ledger's start, cash flow), and `accounting/services/reports.income_statement` for profit |
 | platform | `users`, `user_warehouses`, `store_settings` |
@@ -132,6 +133,4 @@ staying as they are; a change to one of them must update `service.py`, `routes/`
 ## Known limits
 - Cash flow from the documents doesn't see safe deposits and withdrawals or wallet resets entered by
   hand (the ledger has them).
-- A drawer receipt cancelled from the shift screen doesn't lower its invoice's paid amount (pos), so
-  aging may show such an invoice as paid.
 - The periodic ledger covers the last 52 periods; the inventory sheet still sums the movements.

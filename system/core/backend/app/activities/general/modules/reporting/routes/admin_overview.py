@@ -89,17 +89,12 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
         ORDER BY total_qty ASC, p.name LIMIT :top
     """), {"tid": tid, "top": TOP})).mappings().all()
 
-    # 4. Customers' open credit invoices: the total over every customer, the ten largest listed.
-    debts = """
-        SELECT c.id, c.name, c.phone,
-               SUM(COALESCE(s.net_total, 0) - COALESCE(s.paid_amount, 0) - COALESCE(s.returns_total, 0)) AS balance_due
-        FROM customers c JOIN sales s ON s.customer_id = c.id AND s.is_credit AND s.status = 'confirmed'
-        WHERE c.tenant_id = :tid
-        GROUP BY c.id, c.name, c.phone
-        HAVING SUM(COALESCE(s.net_total, 0) - COALESCE(s.paid_amount, 0) - COALESCE(s.returns_total, 0)) > 0.005
-    """
-    customer_debts = (await db.execute(text(f"{debts} ORDER BY balance_due DESC LIMIT :top"), {"tid": tid, "top": TOP})).mappings().all()
-    total_customer_debt = D((await db.execute(text(f"SELECT COALESCE(SUM(balance_due), 0) FROM ({debts}) x"), {"tid": tid})).scalar_one())
+    # 4. What customers owe us, as the Customers screen says it (an opening balance is on no invoice).
+    customer_debts = (await db.execute(text(
+        "SELECT id, name, phone, balance AS balance_due FROM customers WHERE tenant_id = :tid AND balance > 0 ORDER BY balance DESC LIMIT :top"),
+        {"tid": tid, "top": TOP})).mappings().all()
+    total_customer_debt = D((await db.execute(text(
+        "SELECT COALESCE(SUM(balance), 0) FROM customers WHERE tenant_id = :tid AND balance > 0"), {"tid": tid})).scalar_one())
 
     # 5. What we owe suppliers.
     supplier_debts = (await db.execute(text(

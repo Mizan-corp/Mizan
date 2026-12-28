@@ -210,7 +210,7 @@
           "help_en": "It comes from the shop's country. If it's wrong, contact us.",
           "words": "عملة جنيه دولار currency egp pound money",
           "read_by": [
-            "core/backend/app/platform/printing/routes/receipt.py"
+            "core/backend/app/platform/printing/sheet.py"
           ]
         }
       ]

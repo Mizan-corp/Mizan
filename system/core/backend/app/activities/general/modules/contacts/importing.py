@@ -12,7 +12,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.contacts import service as contacts_service
+from app.activities.general.modules.contacts import service as contacts_service, settlements
 from app.activities.general.modules.contacts.models.party import Customer
 from app.platform.imports.engine import Row
 from app.platform.imports.parties import PartyCtx, PartyImporter, balance_column, opening_note
@@ -105,3 +105,9 @@ class CustomerImporter(PartyImporter):
     async def set_balance(self, db: AsyncSession, ctx: PartyCtx, row: Row) -> dict:
         out = await contacts_service.adjust_balance(db, row.target, row.data["balance"], opening_note(ctx.file_name), ctx.user)
         return {"id": out["adjustment_id"], "amount": str(out["amount"])} if out["adjustment_id"] else None
+
+    async def before_balance_goes(self, db: AsyncSession, party_id: uuid.UUID, balance_id: uuid.UUID) -> None:
+        await settlements.settle(db, party_id, adjustment_id=balance_id)
+
+    async def after_balance_went(self, db: AsyncSession, party_id: uuid.UUID) -> None:
+        await settlements.settle(db, party_id)

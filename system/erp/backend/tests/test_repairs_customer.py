@@ -187,7 +187,7 @@ async def test_the_receipt_prints_on_the_shop_s_one_roll(shops):  # noqa: F811
         ticket = await _book(c, h["owner"])
         assert (await c.put(own, headers=h["owner"], json={"terms": "x", "paper": "58mm"})).json()["paper"] == "58mm"
         assert await widths(c) == ("58mm", "58mm"), "saved before the till had any settings"
-        assert (await c.get(till, headers=h["owner"])).json()["footer_note"], "the till's other settings start as usual"
+        assert (await c.get(till, headers=h["owner"])).json()["header_note"], "the till's other settings start as usual"
         page = (await _receipt(c, ticket, h["owner"])).text
         assert "@page{size:58mm 297mm;margin:0}" in page and "body{width:48mm" in page and "getBoundingClientRect" in page
 

@@ -22,10 +22,15 @@ export function printDocument(path: string, params?: Params): Promise<void> {
 
 /** The till's receipt of a sale or a return, in the screen's language: the server lays it out for the
  * roll in the printer settings and the tab opens the print dialog. */
-export const receiptPath = (saleId: string) => `/print/receipt/${saleId}`;
+export const receiptPath = (saleId: string) => `/sales/${saleId}/receipt`;
 export const receiptParams = () => ({ lang: useI18nStore.getState().locale === "en" ? "en" : "ar" });
 export function printReceipt(saleId: string): Promise<void> {
   return printDocument(receiptPath(saleId), receiptParams());
+}
+
+/** A sale's A4 document (an invoice, a quotation or a return), in the screen's language. */
+export function printSale(saleId: string): Promise<void> {
+  return printDocument(`/sales/${saleId}/document`, receiptParams());
 }
 
 /** Download a file (an export, a PDF); a failure is a toast. */

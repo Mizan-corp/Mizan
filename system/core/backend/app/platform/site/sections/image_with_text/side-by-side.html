@@ -7,7 +7,7 @@
 {%- if c.body is shown %}<div class="mz-prose">{{ c.body | rich }}</div>{% endif %}
 {%- if c.actions %}<p class="mz-actions">{% for a in c.actions %}{{ link_to(a.link, i=a.icon) }}{% endfor %}</p>{% endif %}</div>
 {%- if photo %}
-<figure class="mz-iwt-figure"><div class="mz-iwt-photo mz-iwt-photo--{{ s.settings.ratio }}">{{ image(c.photo, sizes="(min-width:1024px) 42vw,100vw") }}</div>
+<figure class="mz-iwt-figure"><div class="mz-iwt-photo mz-iwt-photo--{{ s.settings.ratio }}" data-mz-photo>{{ image(c.photo, sizes="(min-width:1024px) 42vw,100vw") }}</div>
 {%- if c.caption is shown %}<figcaption>{{ c.caption | tx }}</figcaption>{% endif %}</figure>
 {%- endif %}
 </div>

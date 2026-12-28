@@ -44,7 +44,7 @@ async def test_invoice_pdf_and_the_printable_fallback(monkeypatch):
 
     env, sale_id = await _sale()
     async with AsyncSessionLocal() as db:
-        content, media, ext, sale = await invoices.render_file(db, sale_id, env["tenant_id"])
+        content, media, ext, sale = await invoices.render_file(db, sale_id)
     assert content[:5] == b"%PDF-" and media == "application/pdf" and ext == "pdf"
 
     # A server without WeasyPrint's libraries: the invoice as a page that opens the print dialog.
@@ -53,7 +53,7 @@ async def test_invoice_pdf_and_the_printable_fallback(monkeypatch):
 
     monkeypatch.setattr(printing, "html_to_pdf", no_pdf)
     async with AsyncSessionLocal() as db:
-        content, media, ext, _ = await invoices.render_file(db, sale_id, env["tenant_id"])
+        content, media, ext, _ = await invoices.render_file(db, sale_id)
     page = content.decode()
     assert ext == "html" and media.startswith("text/html") and "window.print()" in page and "حفظ بصيغة PDF" in page
 
@@ -103,9 +103,9 @@ async def test_the_invoice_escapes_what_users_typed():
         await db.execute(text("UPDATE products SET name = :n, unit = :u WHERE id = :p"), {"n": evil, "u": "<b>x</b>", "p": env["product_id"]})
         await db.commit()
     async with AsyncSessionLocal() as db:
-        html, _ = await invoices._render_invoice_html(db, sale_id, env["tenant_id"])
-    assert "<link rel=" not in html and "<script>" not in html
+        html, _ = await invoices.document(db, sale_id)
+    assert "<link rel=" not in html and "<script>alert" not in html
     assert "&lt;link rel=&quot;attachment&quot;" in html and "&lt;script&gt;" in html
     async with AsyncSessionLocal() as db:
-        content, media, _, _ = await invoices.render_file(db, sale_id, env["tenant_id"])
+        content, media, _, _ = await invoices.render_file(db, sale_id)
     assert media == "application/pdf" and b"root:" not in content and b"EmbeddedFile" not in content
