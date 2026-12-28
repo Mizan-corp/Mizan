@@ -123,7 +123,21 @@ understands: a sales/POS redesign, not a fix. The screen therefore offers no sel
 API still accepts `retail_price` / `wholesale_price` (kept for older clients and data), and a `PUT`
 that doesn't send them keeps the stored ones (it used to zero them).
 
+## Barcode labels
+`services/labels.py`, `routes/labels.py`; for `inventory` or `purchases`. The screen's dialog is `LabelsDialog.tsx`.
+
+- `GET /inventory/labels/print` (print token): a page that prints itself, on a label roll (38×25, 40×30,
+  50×25, 50×30, 60×40 mm, one label a page) or an A4 label sheet (65, 24 or 21), from any place of a used one.
+  A label holds the name, the bars and their digits, and, when asked, the price a customer pays (VAT in it)
+  and the shop's name.
+- The bars (`platform/printing/barcodes.py`) are EAN-13 or EAN-8 for a factory number and Code 128 for the
+  rest, never finer than 0.25 mm. A code too long for a size is refused for it. The tests print to a PDF and
+  read it with a scanner's library.
+- `POST /inventory/labels/barcodes` gives a product that has no barcode one of the shop's own: ten random
+  digits. No factory number has ten and scale labels have 13, so it is neither.
+
 ## Known limits
+- Labels print the price of one unit, without naming the unit.
 - The availability of a collection whose items are all untracked is answered as 999 (the screen
   shows «not tracked»).
 - Workspaces whose balances were clamped at zero before this rule keep those rows: history is not

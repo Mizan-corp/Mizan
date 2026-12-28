@@ -5,3 +5,5 @@ openpyxl>=3.1  # reading exports (test_designer)
 playwright>=1.50  # browser flows (e2e/browser)
 bcrypt>=4.0  # the browser suite's temporary platform admin
 cryptography>=41  # the developer portal flow signs a key (e2e/browser)
+zxing-cpp>=2.3  # reads the printed barcode labels back (e2e/browser)
+pypdfium2>=4.30  # draws a printed PDF, for the same
