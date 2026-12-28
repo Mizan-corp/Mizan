@@ -128,8 +128,10 @@ describe("the shifts screen", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.change(screen.getByLabelText("النقدية المعدودة في الدرج *"), { target: { value: "200" } });
     const close = () => screen.getByRole("button", { name: "إغلاق الوردية" }) as HTMLButtonElement;
-    expect(close().disabled).toBe(true);
     await waitFor(() => expect((document.getElementById("close-mgr") as HTMLSelectElement | null)?.value).toBe("u1"));
+    fireEvent.click(close());
+    expect(await screen.findByText("المدير يكتب كلمة مروره")).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
     fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "secret" } });
     fireEvent.click(close());
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/s2/close-with-manager",

@@ -8,6 +8,9 @@ import { D, dateTime, money, moneyEGP } from "@/lib/format";
 import { Badge, Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { closeDifference, nextDayIssue } from "../lib";
+import { type Issue, moneyIssue, readAs } from "../money";
+import { useIssues } from "../hooks/useIssues";
+import { RED_WHEN_WRONG, Under, wrong } from "./Under";
 import "../shiftStrings";
 import { UnsentNotice, useUnsentSales } from "./SavedSales";
 
@@ -119,9 +122,13 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
   );
 }
 
-function ManagerFields({ people, managerId, setManagerId, password, setPassword, idPrefix }: {
+const managerIssues = (managerId: string, password: string): { manager: Issue | null; password: Issue | null } => ({
+  manager: managerId ? null : { text: "اختار المدير" }, password: password ? null : { text: "المدير يكتب كلمة مروره" },
+});
+
+function ManagerFields({ people, managerId, setManagerId, password, setPassword, idPrefix, said }: {
   people: ReturnType<typeof usePeople>; managerId: string; setManagerId: (v: string) => void;
-  password: string; setPassword: (v: string) => void; idPrefix: string;
+  password: string; setPassword: (v: string) => void; idPrefix: string; said: (k: "manager" | "password") => string | null;
 }) {
   const { t } = useErpText();
   if (people.isError) return <ErrorBox message={(people.error as Error).message} onRetry={() => people.refetch()} />;
@@ -130,14 +137,16 @@ function ManagerFields({ people, managerId, setManagerId, password, setPassword,
     <div className="grid gap-3 sm:grid-cols-2">
       <div>
         <label htmlFor={`${idPrefix}-mgr`} className="mb-1 block text-xs font-semibold text-muted-foreground">{t("المدير المعتمِد *")}</label>
-        <Select id={`${idPrefix}-mgr`} value={managerId} onChange={(e) => setManagerId(e.target.value)} disabled={people.isLoading || none}>
+        <Select {...wrong(`${idPrefix}-mgr`, said("manager"))} value={managerId} onChange={(e) => setManagerId(e.target.value)} disabled={people.isLoading || none}>
           <option value="">{people.isLoading ? t("جارٍ التحميل…") : none ? t("لا يوجد من يعتمد") : t("— اختر المدير —")}</option>
           {people.data?.approvers.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
         </Select>
+        <Under of={`${idPrefix}-mgr`} text={said("manager")} />
       </div>
       <div>
         <label htmlFor={`${idPrefix}-pw`} className="mb-1 block text-xs font-semibold text-muted-foreground">{t("كلمة مرور المدير *")}</label>
-        <Input id={`${idPrefix}-pw`} type="password" autoComplete="off" maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Input {...wrong(`${idPrefix}-pw`, said("password"))} type="password" autoComplete="off" maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Under of={`${idPrefix}-pw`} text={said("password")} />
       </div>
     </div>
   );
@@ -166,9 +175,14 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
 
   const diff = summary ? closeDifference(counted, summary.expected_balance) : null;
   const keepIssue = nextDayIssue(counted, keep);
+  const form = useIssues({
+    counted: moneyIssue(counted, "عِدّ اللي في الدرج واكتبه. لو فاضي اكتب 0."),
+    keep: keepIssue ? { text: keepIssue, now: true } : null,
+    ...(withManager ? managerIssues(managerId, password) : { manager: null, password: null }),
+  }, shift?.id);
   const close = useMutation({
     mutationFn: () => {
-      const body = { closing_balance: counted, next_day_drawer: keep.trim() === "" ? null : keep, notes: notes.trim() || null };
+      const body = { closing_balance: readAs(counted), next_day_drawer: readAs(keep) || null, notes: notes.trim() || null };
       return withManager
         ? api.post<{ variance: number }>(`/shifts/${shift!.id}/close-with-manager`, { ...body, manager_id: managerId, manager_password: password })
         : api.post<{ variance: number }>(`/shifts/${shift!.id}/close`, body);
@@ -181,18 +195,18 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
     },
   });
   const { unsent } = useUnsentSales(shift?.warehouse_id);
-  const blocked = close.isPending || unsent.length > 0 || counted.trim() === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0 || !!keepIssue
-    || (withManager && (!managerId || !password));
+  const blocked = close.isPending || unsent.length > 0;
 
   return (
     <Modal open={!!shift} onClose={onClose} title={closer ? tf("إغلاق وردية {name}", { name: shift?.cashier_name ?? "—" }) : t("إغلاق الوردية")} wide>
-      <form className="flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (!blocked) close.mutate(); }}>
+      <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) close.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} />
         {summary ? <SummaryView s={summary} /> : <p className="text-xs text-muted-foreground">{t("جارٍ حساب ملخص الوردية…")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="close-counted" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("النقدية المعدودة في الدرج *")}</label>
-            <Input id="close-counted" autoFocus className="num text-lg font-bold" inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} />
+            <Input {...wrong("close-counted", form.said("counted"))} autoFocus className="num text-lg font-bold" inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} />
+            <Under of="close-counted" text={form.said("counted")} />
             {diff && (
               <p className={`mt-1 text-xs font-semibold ${diff.value.isZero() ? "text-success-ink" : diff.value.lt(0) ? "text-destructive-ink" : "text-warning-ink"}`}>
                 {t(diff.label)}{diff.value.isZero() ? "" : ` ${moneyEGP(diff.value.abs())}`}
@@ -201,8 +215,8 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
           </div>
           <div>
             <label htmlFor="close-keep" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("يُترك في الدرج للوردية التالية")}</label>
-            <Input id="close-keep" className="num" inputMode="decimal" placeholder={t("كل المعدود")} value={keep} onChange={(e) => setKeep(e.target.value)} />
-            {keepIssue && <p className="mt-1 text-xs text-destructive-ink">{t(keepIssue)}</p>}
+            <Input {...wrong("close-keep", form.said("keep"))} className="num" inputMode="decimal" placeholder={t("كل المعدود")} value={keep} onChange={(e) => setKeep(e.target.value)} />
+            <Under of="close-keep" text={form.said("keep")} />
           </div>
         </div>
         <div>
@@ -217,7 +231,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
         )}
         {withManager && (
           <>
-            <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="close" />
+            <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="close" said={form.said} />
             <p className="text-[11px] text-muted-foreground">
               {t("يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة، ويُسجَّل الفرق على الموظف (خصم أو مكافأة).")}
             </p>
@@ -254,10 +268,15 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
     setSafeId(""); setAmount(""); setNotes(""); setManagerId(""); setPassword("");
   }, [shift?.id]);
 
-  const over = expected !== undefined && amount.trim() !== "" && D(Number(amount) || 0).gt(D(expected));
+  const over = expected !== undefined && D(readAs(amount) || "0").gt(D(expected));
+  const form = useIssues({
+    safe: safeId ? null : { text: "اختار الخزنة" },
+    amount: over ? { text: "المبلغ أكبر من النقدية المتوقعة في الدرج", now: true } : moneyIssue(amount, "اكتب مبلغ أكبر من صفر", true),
+    ...managerIssues(managerId, password),
+  }, shift?.id);
   const deliver = useMutation({
     mutationFn: () => api.post<{ doc_number: string; safe: string; received_by: string }>(`/shifts/${shift!.id}/revenue-delivery`, {
-      amount, safe_id: safeId, manager_id: managerId, manager_password: password, notes: notes.trim() || null,
+      amount: readAs(amount), safe_id: safeId, manager_id: managerId, manager_password: password, notes: notes.trim() || null,
     }),
     onSuccess: (r) => {
       toast("success", tf("وصل المبلغ إلى {safe}. مستند {doc}، استلمه {who}", { safe: r.safe, doc: r.doc_number, who: r.received_by }));
@@ -265,11 +284,10 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
       onClose();
     },
   });
-  const blocked = deliver.isPending || !safeId || !(Number(amount) > 0) || over || !managerId || !password;
 
   return (
     <Modal open={!!shift} onClose={onClose} title={t("توريد إيرادات من الدرج إلى خزنة")}>
-      <form className="flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (!blocked) deliver.mutate(); }}>
+      <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!deliver.isPending && form.ready()) deliver.mutate(); }} ref={form.form} noValidate>
         {expected !== undefined && (
           <p className="rounded-lg border border-line bg-secondary/30 p-2.5 text-sm">
             {t("النقدية المتوقعة في الدرج الآن:")} <strong className="num">{moneyEGP(expected)}</strong>
@@ -280,24 +298,25 @@ export function RevenueDeliveryModal({ shift, expected, onClose }: { shift: Shif
           {safes.isError ? (
             <ErrorBox message={(safes.error as Error).message} onRetry={() => safes.refetch()} />
           ) : (
-            <Select id="rd-safe" value={safeId} onChange={(e) => setSafeId(e.target.value)} disabled={safes.isLoading}>
+            <Select {...wrong("rd-safe", form.said("safe"))} value={safeId} onChange={(e) => setSafeId(e.target.value)} disabled={safes.isLoading}>
               <option value="">{safes.isSuccess && !active.length ? t("لا توجد خزائن — أضفها من شاشة المالية") : t("— اختر الخزنة —")}</option>
               {active.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           )}
+          <Under of="rd-safe" text={form.said("safe")} />
         </div>
         <div>
           <label htmlFor="rd-amount" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("المبلغ (ج.م) *")}</label>
-          <Input id="rd-amount" className="num text-lg font-bold" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          {over && <p className="mt-1 text-xs text-destructive-ink">{t("المبلغ أكبر من النقدية المتوقعة في الدرج")}</p>}
+          <Input {...wrong("rd-amount", form.said("amount"))} className="num text-lg font-bold" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Under of="rd-amount" text={form.said("amount")} />
         </div>
-        <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="rd" />
+        <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="rd" said={form.said} />
         <div>
           <label htmlFor="rd-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("ملاحظات")}</label>
           <Input id="rd-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
         {deliver.isError && <ErrorBox message={(deliver.error as Error).message} />}
-        <Button type="submit" className="h-11 w-full font-bold" disabled={blocked}>
+        <Button type="submit" className="h-11 w-full font-bold" disabled={deliver.isPending}>
           {deliver.isPending ? <Spinner /> : t("توريد المبلغ")}
         </Button>
       </form>
@@ -322,8 +341,9 @@ export function HandoverModal({ shift, expected, onClose }: { shift: Shift | nul
   }, [shift?.id, expected]);
 
   const diff = expected !== undefined ? closeDifference(amount, expected) : null;
+  const form = useIssues({ to: toUser ? null : { text: "اختار اللي هيستلم" }, amount: moneyIssue(amount, "اكتب المبلغ اللي هيستلمه. لو مفيش اكتب 0.") }, shift?.id);
   const handover = useMutation({
-    mutationFn: () => api.post<Shift>(`/shifts/${shift!.id}/transfer`, { to_user_id: toUser, amount, notes: notes.trim() || null }),
+    mutationFn: () => api.post<Shift>(`/shifts/${shift!.id}/transfer`, { to_user_id: toUser, amount: readAs(amount), notes: notes.trim() || null }),
     onSuccess: (r) => {
       toast("success", r.cashier_name ? tf("سُلِّمت العهدة إلى {name}، وأُغلقت ورديتك", { name: r.cashier_name }) : t("سُلِّمت العهدة، وأُغلقت ورديتك"));
       refreshShift(qc);
@@ -332,11 +352,11 @@ export function HandoverModal({ shift, expected, onClose }: { shift: Shift | nul
   });
   const receivers = people.data?.receivers ?? [];
   const { unsent } = useUnsentSales(shift?.warehouse_id);
-  const blocked = handover.isPending || unsent.length > 0 || !toUser || amount.trim() === "" || !(Number(amount) >= 0);
+  const blocked = handover.isPending || unsent.length > 0;
 
   return (
     <Modal open={!!shift} onClose={onClose} title={t("تسليم العهدة لزميل")}>
-      <form className="flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (!blocked) handover.mutate(); }}>
+      <form className={`flex flex-col gap-4 max-sm:[&_input:not([type=checkbox])]:h-11 max-sm:[&_select]:h-11 ${RED_WHEN_WRONG}`} onSubmit={(e) => { e.preventDefault(); if (!blocked && form.ready()) handover.mutate(); }} ref={form.form} noValidate>
         <UnsentNotice warehouseId={shift?.warehouse_id} />
         <p className="text-xs text-muted-foreground">
           {t("تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم والفرق على صاحب الوردية.")}
@@ -346,15 +366,17 @@ export function HandoverModal({ shift, expected, onClose }: { shift: Shift | nul
           {people.isError ? (
             <ErrorBox message={(people.error as Error).message} onRetry={() => people.refetch()} />
           ) : (
-            <Select id="ho-user" value={toUser} onChange={(e) => setToUser(e.target.value)} disabled={people.isLoading}>
+            <Select {...wrong("ho-user", form.said("to"))} value={toUser} onChange={(e) => setToUser(e.target.value)} disabled={people.isLoading}>
               <option value="">{people.isLoading ? t("جارٍ التحميل…") : receivers.length ? t("— اختر الزميل —") : t("لا يوجد زميل متاح في هذا الفرع")}</option>
               {receivers.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
             </Select>
           )}
+          <Under of="ho-user" text={form.said("to")} />
         </div>
         <div>
           <label htmlFor="ho-amount" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("المبلغ المسلَّم فعلاً (ج.م) *")}</label>
-          <Input id="ho-amount" className="num text-lg font-bold" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Input {...wrong("ho-amount", form.said("amount"))} className="num text-lg font-bold" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Under of="ho-amount" text={form.said("amount")} />
           {diff && !diff.value.isZero() && (
             <p className="mt-1 text-xs text-warning-ink">{tf(diff.value.lt(0) ? "عجز {amount} عن المتوقع" : "زيادة {amount} عن المتوقع", { amount: moneyEGP(diff.value.abs()) })}</p>
           )}

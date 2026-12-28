@@ -2,6 +2,14 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "عِدّ اللي في الدرج واكتبه. لو فاضي اكتب 0.": "Count the drawer and write it here. If it’s empty, write 0.",
+  "اكتب مبلغ أكبر من صفر": "Write an amount above zero",
+  "اكتب المبلغ اللي هيستلمه. لو مفيش اكتب 0.": "Write the amount being handed over. If there’s none, write 0.",
+  "اختار المحفظة": "Choose the wallet",
+  "اختار الخزنة": "Choose the safe",
+  "اختار المدير": "Choose the manager",
+  "المدير يكتب كلمة مروره": "The manager types their password",
+  "اختار اللي هيستلم": "Choose who takes it over",
   "إلغاء الحركة": "Cancel the movement",
   "فُتحت الوردية": "Shift opened",
   "سُجِّلت الحركة": "Movement recorded",
@@ -108,7 +116,6 @@ addErpStrings({
   "النقدية المعدودة في الدرج *": "Cash counted in the drawer *",
   "يُترك في الدرج للوردية التالية": "Left in the drawer for the next shift",
   "كل المعدود": "All of it",
-  "المبلغ المتروك في الدرج غير صحيح": "The amount left in the drawer isn’t valid",
   "المبلغ المتروك أكبر من الرصيد المعدود": "The amount left is more than the cash counted",
   "ملاحظات": "Notes",
   "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة مروره":

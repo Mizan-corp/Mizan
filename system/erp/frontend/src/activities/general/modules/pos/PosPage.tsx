@@ -59,8 +59,10 @@ import { MissedCodes, type MissedCode } from "./components/MissedCodes";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { NoProducts } from "./components/NoProducts";
+import { PRICE_FIELD, PriceField } from "./components/PriceField";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
+import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { useOpenCart } from "./openCart";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
@@ -73,8 +75,8 @@ import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, s
 import "./posStrings";
 import {
   canOverridePrice, type Discount, discountOf, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
-  typedAmount,
 } from "./lib";
+import { readMoney, UNREAD } from "./money";
 
 interface Warehouse { id: string; name: string }
 interface Product {
@@ -378,6 +380,8 @@ export default function PosPage() {
   // «آجل» is kept for this cart while its payment window is closed, and never for the next one.
   useEffect(() => { if (!cart.length) setIsCredit(false); }, [cart.length, setIsCredit]);
 
+  const cashIssue = readMoney(cashInput).unread ? UNREAD : null;
+
   function persistHeld(bills: HeldBill[]) {
     setHeld(bills);
     localStorage.setItem(HELD_KEY, JSON.stringify(bills));
@@ -419,6 +423,14 @@ export default function PosPage() {
       setPayOpen(true);
     }
   });
+
+  /** Pays or holds. What is being typed in the cart is kept first, and a price that can't be read stops it. */
+  function start(next: Parameters<typeof scans.after>[0]) {
+    const field = document.activeElement as HTMLElement | null;
+    if (field?.dataset.cartNumber) flushSync(() => field.blur());
+    const unreadPrice = document.getElementById(PRICE_FIELD);
+    if (unreadPrice) { sound.error(); unreadPrice.focus(); } else scans.after(next);
+  }
 
   function openPaymentModal(asCredit: boolean) {
     if (!cart.length || !gate.canPay) {
@@ -495,17 +507,17 @@ export default function PosPage() {
         if (payOpen) {
           if (!payBlocked) pay(); else sound.error();
         } else {
-          scans.after({ credit: false });
+          start({ credit: false });
         }
       } else if (e.key === "F3") {
         e.preventDefault();
         if (!payOpen) {
-          scans.after({ credit: true });
+          start({ credit: true });
         }
       } else if (e.key === "F4") {
         e.preventDefault();
         if (cart.length) {
-          scans.after("hold");
+          start("hold");
         } else if (held.length) {
           sound.click();
           setResumeOpen(true);
@@ -729,7 +741,7 @@ export default function PosPage() {
   const openShift = useMutation({
     networkMode: "always",
     mutationFn: async () => {
-      const start = { warehouse_id: openShiftFor!.id, initial_amount: D(initialAmount || "0").toString() };
+      const start = { warehouse_id: openShiftFor!.id, initial_amount: (readMoney(initialAmount).amount ?? D(0)).toString() };
       if (isReachable()) {
         try {
           return await api.post("/shifts/open", start, { timeoutMs: SALE_TIMEOUT_MS });
@@ -830,8 +842,10 @@ export default function PosPage() {
             className="num font-mono w-24 text-xs font-bold"
             inputMode="decimal"
             placeholder="المبلغ"
+            aria-label={t("المبلغ")}
+            {...wrong(`pos-split-${i}`, readMoney(p.amount).unread ? UNREAD : null)}
             value={p.amount}
-            onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: typedAmount(e.target.value) } : x)))}
+            onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
           />
 
           <button
@@ -842,6 +856,7 @@ export default function PosPage() {
           >
             <X size={14} />
           </button>
+          <Under of={`pos-split-${i}`} text={readMoney(p.amount).unread ? UNREAD : null} className="basis-full" />
         </div>
       ))}
     </div>
@@ -861,13 +876,13 @@ export default function PosPage() {
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => barcodeRef.current?.focus()}>
             <Kbd>F1</Kbd> بحث
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => scans.after({ credit: false })}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => start({ credit: false })}>
             <Kbd>F2</Kbd> كاش
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => scans.after({ credit: true })}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => start({ credit: true })}>
             <Kbd>F3</Kbd> آجل
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => (cart.length ? scans.after("hold") : setResumeOpen(true))}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => (cart.length ? start("hold") : setResumeOpen(true))}>
             <Kbd>F4</Kbd> {cart.length ? "تعليق" : "استئناف"}
             {held.length > 0 && <span className="num size-4 rounded-full bg-warning/20 text-warning-ink text-[10px] font-black grid place-items-center">{held.length}</span>}
           </span>
@@ -1157,26 +1172,9 @@ export default function PosPage() {
                           {pharmacy && <DrugInfo product={i.product} compact />}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 font-mono text-[11px] text-muted-foreground">
                             {override && pricing === i.product.id ? (
-                              <input
-                                autoFocus
-                                data-cart-number="true"
-                                className="num w-20 rounded border border-primary/50 bg-background px-1 py-0.5 text-[11px] font-bold text-foreground"
-                                inputMode="decimal"
-                                aria-label={`سعر ${i.product.name}`}
-                                defaultValue={price.toString()}
-                                onClick={(e) => e.stopPropagation()}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                                  // Its text goes too: leaving the field keeps what is in it.
-                                  if (e.key === "Escape") { e.stopPropagation(); e.currentTarget.value = i.price ?? ""; setPricing(null); }
-                                }}
-                                onBlur={(e) => {
-                                  const v = e.target.value.trim();
-                                  const ok = v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0;
-                                  if (!ok && v !== "") toast("warning", "سعر غير صحيح — بقي سعر الصنف");
-                                  setCart((c) => c.map((x, j) => (j === idx ? { ...x, price: ok ? v : undefined } : x)));
-                                  setPricing(null);
-                                }}
+                              <PriceField
+                                name={i.product.name} value={price.toString()} onClose={() => setPricing(null)}
+                                onPrice={(p) => setCart((c) => c.map((x, j) => (j === idx ? { ...x, price: p } : x)))}
                               />
                             ) : override ? (
                               <button
@@ -1314,7 +1312,7 @@ export default function PosPage() {
                     <button
                       key={val}
                       type="button"
-                      onClick={() => scans.after({ cash: val })}
+                      onClick={() => start({ cash: val })}
                       className="tactile-btn num flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center font-mono text-[11px] font-bold hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition"
                     >
                       {val}
@@ -1322,7 +1320,7 @@ export default function PosPage() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => scans.after({ cash: "all" })}
+                    onClick={() => start({ cash: "all" })}
                     className="tactile-btn flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition"
                   >
                     بالضبط
@@ -1336,7 +1334,7 @@ export default function PosPage() {
                   variant="outline"
                   className="tactile-btn text-xs px-3 pointer-coarse:h-12"
                   disabled={!cart.length}
-                  onClick={() => scans.after("hold")}
+                  onClick={() => start("hold")}
                   title="تعليق الفاتورة [F4]"
                 >
                   <Pause size={14} />
@@ -1347,7 +1345,7 @@ export default function PosPage() {
                 <Button
                   className="tactile-btn flex-1 font-bold py-2.5 text-sm shadow-md pointer-coarse:h-12"
                   disabled={!cart.length || !gate.canPay}
-                  onClick={() => scans.after({ credit: isCredit })}
+                  onClick={() => start({ credit: isCredit })}
                 >
                   {scans.waiting && <Spinner />}
                   <span>إتمام الدفع</span>
@@ -1370,7 +1368,7 @@ export default function PosPage() {
             <Button
               variant="outline"
               className="tactile-btn h-10 pointer-coarse:h-12 px-3 text-xs"
-              onClick={() => scans.after("hold")}
+              onClick={() => start("hold")}
               title="تعليق الفاتورة"
             >
               <Pause size={14} />
@@ -1380,7 +1378,7 @@ export default function PosPage() {
           <Button
             className="tactile-btn h-10 pointer-coarse:h-12 px-4 font-bold text-sm shadow-md"
             disabled={!cart.length || !gate.canPay}
-            onClick={() => scans.after({ credit: isCredit })}
+            onClick={() => start({ credit: isCredit })}
           >
             {scans.waiting && <Spinner />}
             <span>إتمام الدفع</span>
@@ -1470,19 +1468,18 @@ export default function PosPage() {
                   <label htmlFor="pos-down-payment" className="mb-1 block text-xs font-bold">{t("المقدّم (نقدًا، إن وُجد)")}</label>
                   <InputGroup className="h-10 pointer-coarse:h-12">
                     <InputGroupInput
-                      id="pos-down-payment"
                       inputMode="decimal"
                       placeholder="0.00"
                       value={cashInput}
-                      onChange={(e) => setCashInput(typedAmount(e.target.value))}
-                      aria-invalid={onCredit.paidInFull}
+                      onChange={(e) => setCashInput(e.target.value)}
+                      {...wrong("pos-down-payment", cashIssue ?? (onCredit.paidInFull ? "المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة»." : null))}
                       className="num font-mono font-bold"
                     />
                     <InputGroupAddon>
                       <span className="text-xs text-muted-foreground">ج.م</span>
                     </InputGroupAddon>
                   </InputGroup>
-                  {onCredit.paidInFull && <p role="alert" className="mt-1 text-xs font-medium text-destructive-ink">{t("المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة».")}</p>}
+                  <Under of="pos-down-payment" text={cashIssue ?? (onCredit.paidInFull ? "المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة»." : null)} />
                 </div>
               )}
 
@@ -1532,8 +1529,9 @@ export default function PosPage() {
                   <InputGroupInput
                     type="text"
                     inputMode="decimal"
+                    {...wrong("pos-received", cashIssue)}
                     value={cashInput}
-                    onChange={(e) => setCashInput(typedAmount(e.target.value))}
+                    onChange={(e) => setCashInput(e.target.value)}
                     placeholder="0.00"
                     className="num font-mono text-lg font-bold"
                   />
@@ -1541,6 +1539,7 @@ export default function PosPage() {
                     <span className="text-xs text-muted-foreground font-mono">ج.م</span>
                   </InputGroupAddon>
                 </InputGroup>
+                <Under of="pos-received" text={cashIssue} />
 
                 {/* Quick denomination chips */}
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1557,7 +1556,7 @@ export default function PosPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      const cur = D(cashInput || "0");
+                      const cur = readMoney(cashInput).amount ?? D(0);
                       const nextRound = Math.ceil(cur.toNumber() / 50) * 50 || 50;
                       handleQuickTender(nextRound);
                     }}
@@ -1589,7 +1588,9 @@ export default function PosPage() {
               <div className="rounded-xl border border-line bg-secondary/30 p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-muted-foreground">حالة السداد:</span>
-                  {settled.extra.gt(0) ? (
+                  {payment.unread ? (
+                    <span className="font-bold text-destructive-ink">{t("في مبلغ مش مفهوم")}</span>
+                  ) : settled.extra.gt(0) ? (
                     <span className="font-bold text-destructive-ink">{tf("المدفوع بغير النقد أكبر من المطلوب بـ {gap} ج.م", { gap: money(settled.extra) })}</span>
                   ) : settled.short.gt(0) || payment.needsShift ? (
                     <span className="inline-flex items-center gap-1 font-bold text-warning-ink font-mono">
@@ -1624,7 +1625,7 @@ export default function PosPage() {
           {/* Action triggers - Sticky pinned at bottom */}
           <div className="sticky bottom-0 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
             {checkout.isError && <div className="w-full"><ErrorBox message={(checkout.error as Error).message} /></div>}
-            {!isCredit && settled.short.gt(0) && (
+            {!isCredit && !payment.unread && settled.short.gt(0) && (
               <div className="w-full space-y-2">
                 <p role="status" className="text-xs font-bold text-warning-ink">{tf("المدفوع أقل من المطلوب بـ {gap} ج.م", { gap: money(settled.short) })}</p>
                 <div className="flex flex-wrap gap-2">
@@ -1751,11 +1752,12 @@ export default function PosPage() {
         <div className="flex flex-col gap-4">
           <p className="text-xs text-muted-foreground">الفرع / المخزن: <strong className="text-foreground">{openShiftFor?.name}</strong></p>
           <div>
-            <label className="mb-1 block text-xs font-bold">العهدة النقدية الافتتاحية (ج.م)</label>
+            <label htmlFor="pos-opening" className="mb-1 block text-xs font-bold">العهدة النقدية الافتتاحية (ج.م)</label>
             <InputGroup className="h-10 bg-card border-line">
               <InputGroupInput
                 type="text"
                 inputMode="decimal"
+                {...wrong("pos-opening", readMoney(initialAmount).unread ? UNREAD : null)}
                 value={initialAmount}
                 onChange={(e) => setInitialAmount(e.target.value)}
                 className="num font-mono text-sm font-bold"
@@ -1764,9 +1766,11 @@ export default function PosPage() {
                 <span className="text-xs text-muted-foreground font-mono">ج.م</span>
               </InputGroupAddon>
             </InputGroup>
+            <Under of="pos-opening" text={readMoney(initialAmount).unread ? UNREAD : null} />
           </div>
           {openShift.isError && <ErrorBox message={(openShift.error as Error).message} />}
-          <Button className="tactile-btn w-full font-bold" disabled={openShift.isPending} onClick={() => openShift.mutate()}>
+          <Button className="tactile-btn w-full font-bold" disabled={openShift.isPending}
+            onClick={() => { if (readMoney(initialAmount).unread) document.getElementById("pos-opening")?.focus(); else openShift.mutate(); }}>
             {openShift.isPending ? <Spinner /> : "تأكيد فتح الوردية والبدء"}
           </Button>
         </div>

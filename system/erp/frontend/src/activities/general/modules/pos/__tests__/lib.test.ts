@@ -5,7 +5,6 @@ import "../posStrings";
 import {
   CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
   itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty,
-  typedAmount,
 } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
@@ -157,16 +156,6 @@ describe("cash or credit", () => {
     expect(parts("200")).toEqual(["200", "0", true]);
     expect(parts("250")).toEqual(["250", "0", true]);
     expect(creditParts("", D("0")).paidInFull).toBe(false); // nothing to pay
-  });
-});
-
-describe("an amount being typed", () => {
-  it("can be read as a number at every key", () => {
-    expect(() => D("٥")).toThrow(); // the bug: an Arabic digit in the cash box took the till down
-    for (const [typed, read] of [["٥٠", "50"], ["۵۰", "50"], [".", "0."], ["٫5", "0.5"], ["12.345", "12.34"], ["1,000.5", "1000.5"], ["1.2.3", "1.23"], ["5ج", "5"], ["-5", "5"], ["", ""]]) {
-      expect(typedAmount(typed)).toBe(read);
-      expect(D(typedAmount(typed) || "0").isFinite()).toBe(true);
-    }
   });
 });
 

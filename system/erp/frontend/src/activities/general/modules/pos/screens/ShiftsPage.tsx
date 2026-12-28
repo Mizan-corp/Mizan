@@ -26,7 +26,10 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useSaleQueue } from "@app/lib/saleSync";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
+import { RED_WHEN_WRONG, Under, wrong } from "../components/Under";
+import { useIssues } from "../hooks/useIssues";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
+import { moneyIssue, readAs } from "../money";
 import "../shiftStrings";
 import {
   CloseShiftModal, HandoverModal, RevenueDeliveryModal, type Shift, ShiftSummaryModal, type ShiftSummary, SummaryView,
@@ -115,14 +118,14 @@ export default function ShiftsPage() {
     for (const key of ["shift", "shifts", "shift-txs", "shift-summary", "financial-categories"]) qc.invalidateQueries({ queryKey: [key] });
   };
   const openShift = useMutation({
-    mutationFn: () => api.post("/shifts/open", { warehouse_id: wid, initial_amount: openAmount || "0" }),
+    mutationFn: () => api.post("/shifts/open", { warehouse_id: wid, initial_amount: readAs(openAmount) || "0" }),
     onSuccess: () => { toast("success", t("فُتحت الوردية")); refresh(); },
   });
   const addTx = useMutation({
     mutationFn: () =>
       api.post(`/shifts/${shift!.id}/transactions`, {
         type: tx.type,
-        amount: tx.amount,
+        amount: readAs(tx.amount),
         note: tx.note.trim() || null,
         payment_method: tx.method,
         wallet_id: tx.method === "wallet" ? tx.wallet_id || null : null,
@@ -131,10 +134,16 @@ export default function ShiftsPage() {
       }),
     onSuccess: () => {
       toast("success", t("سُجِّلت الحركة"));
+      movement.reset();
       setTx((v) => ({ ...v, amount: "", note: "", category_id: v.type === "deposit" ? "" : v.category_id }));
       refresh();
     },
   });
+  const opening = useIssues({ amount: moneyIssue(openAmount) });
+  const movement = useIssues({
+    amount: moneyIssue(tx.amount, "اكتب مبلغ أكبر من صفر", true),
+    wallet: tx.method === "wallet" && !tx.wallet_id ? { text: "اختار المحفظة" } : null,
+  }, shift?.id);
   const cancelTx = useMutation({
     mutationFn: (id: string) => api.del(`/shifts/transactions/${id}`),
     onSuccess: () => { toast("success", t("أُلغيت الحركة")); setCancelling(null); refresh(); },
@@ -147,7 +156,6 @@ export default function ShiftsPage() {
     const name = id ? categories.data?.find((c) => c.id === id)?.name : undefined;
     return name && t(name);
   };
-  const txReady = Number(tx.amount) > 0 && (tx.method !== "wallet" || !!tx.wallet_id);
   const expected = summary.data?.expected_balance;
 
   if (noBranch) return <NoBranch title="الورديات" />;
@@ -188,16 +196,18 @@ export default function ShiftsPage() {
         <Card className="space-y-4 p-4 sm:p-5">
           <p className="flex items-center gap-2 font-bold"><Unlock size={18} /> {t("لا توجد وردية مفتوحة لك في هذا الفرع")}</p>
           {canOpen && <form
-            onSubmit={(e) => { e.preventDefault(); if (!openShift.isPending && wid) openShift.mutate(); }}
-            className="flex flex-col gap-3 sm:max-w-sm"
+            ref={opening.form} noValidate
+            onSubmit={(e) => { e.preventDefault(); if (!openShift.isPending && wid && opening.ready()) openShift.mutate(); }}
+            className={`flex flex-col gap-3 sm:max-w-sm ${RED_WHEN_WRONG}`}
           >
             <div>
               <label htmlFor="open-amount" className="mb-1 block text-sm font-medium">{t("العهدة الافتتاحية (ج.م)")}</label>
-              <Input id="open-amount" autoFocus onFocus={(e) => e.currentTarget.select()} className="num h-11 font-bold" inputMode="decimal" value={openAmount}
-                     aria-describedby="open-amount-hint" onChange={(e) => setOpenAmount(e.target.value)} />
+              <Input {...wrong("open-amount", opening.said("amount"))} autoFocus onFocus={(e) => e.currentTarget.select()} className="num h-11 font-bold" inputMode="decimal" value={openAmount}
+                     aria-describedby={opening.said("amount") ? "open-amount-wrong" : "open-amount-hint"} onChange={(e) => setOpenAmount(e.target.value)} />
+              <Under of="open-amount" text={opening.said("amount")} />
               <p id="open-amount-hint" className="mt-1 text-xs text-muted-foreground">{t("النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.")}</p>
             </div>
-            <Button type="submit" className="h-11 font-bold" disabled={openShift.isPending || !wid || !(Number(openAmount || 0) >= 0)}>
+            <Button type="submit" className="h-11 font-bold" disabled={openShift.isPending || !wid}>
               {openShift.isPending ? <Spinner /> : t("فتح الوردية")}
             </Button>
           </form>}
@@ -240,8 +250,9 @@ export default function ShiftsPage() {
           {!ended && <div className="rounded-xl border border-line p-3">
             <p className="mb-2 text-sm font-bold">{t("حركة درج جديدة")}</p>
             <form
-              onSubmit={(e) => { e.preventDefault(); if (!addTx.isPending && txReady) addTx.mutate(); }}
-              className="grid grid-cols-2 items-end gap-3 max-sm:[&_input]:h-11 max-sm:[&_select]:h-11 lg:flex"
+              ref={movement.form} noValidate
+              onSubmit={(e) => { e.preventDefault(); if (!addTx.isPending && movement.ready()) addTx.mutate(); }}
+              className={`grid grid-cols-2 items-start gap-3 max-sm:[&_input]:h-11 max-sm:[&_select]:h-11 lg:flex ${RED_WHEN_WRONG}`}
             >
               <div>
                 <label htmlFor="tx-type" className="mb-1 block text-xs text-muted-foreground">{t("النوع")}</label>
@@ -251,8 +262,9 @@ export default function ShiftsPage() {
               </div>
               <div>
                 <label htmlFor="tx-amount" className="mb-1 block text-xs text-muted-foreground">{t("المبلغ")}</label>
-                <Input id="tx-amount" className="num font-bold lg:w-32" inputMode="decimal" value={tx.amount}
+                <Input {...wrong("tx-amount", movement.said("amount"))} className="num font-bold lg:w-32" inputMode="decimal" value={tx.amount}
                        onChange={(e) => setTx({ ...tx, amount: e.target.value })} />
+                <Under of="tx-amount" text={movement.said("amount")} className="lg:max-w-52" />
               </div>
               <div>
                 <label htmlFor="tx-method" className="mb-1 block text-xs text-muted-foreground">{t(tx.type === "deposit" ? "إلى" : "من")}</label>
@@ -264,10 +276,11 @@ export default function ShiftsPage() {
               {tx.method === "wallet" && (
                 <div>
                   <label htmlFor="tx-wallet" className="mb-1 block text-xs text-muted-foreground">{t("المحفظة")}</label>
-                  <Select id="tx-wallet" value={tx.wallet_id} onChange={(e) => setTx({ ...tx, wallet_id: e.target.value })}>
+                  <Select {...wrong("tx-wallet", movement.said("wallet"))} value={tx.wallet_id} onChange={(e) => setTx({ ...tx, wallet_id: e.target.value })}>
                     <option value="">{t("— اختر —")}</option>
                     {wallets.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </Select>
+                  <Under of="tx-wallet" text={movement.said("wallet")} />
                 </div>
               )}
               {tx.type === "expense" && !categories.isError && (
@@ -294,7 +307,7 @@ export default function ShiftsPage() {
                 <label htmlFor="tx-note" className="mb-1 block text-xs text-muted-foreground">{t("البيان")}</label>
                 <Input id="tx-note" maxLength={1000} value={tx.note} onChange={(e) => setTx({ ...tx, note: e.target.value })} />
               </div>
-              <Button type="submit" variant="outline" className="col-span-2 max-sm:h-11" disabled={addTx.isPending || !txReady}>
+              <Button type="submit" variant="outline" className="col-span-2 max-sm:h-11 lg:mt-5" disabled={addTx.isPending}>
                 {addTx.isPending ? <Spinner /> : t("إضافة")}
               </Button>
             </form>
