@@ -50,9 +50,8 @@ describe("a cashier with no branch", () => {
 
     branches = [{ id: "a", name: "Main shop", mine: false }, { id: "b", name: "Maadi", mine: true }];
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    // Only the branch they work in is offered and asked about.
-    const picker = await screen.findByRole("combobox", { name: "الفرع" }) as HTMLSelectElement;
-    expect([...picker.options].map((o) => o.textContent)).toEqual(["Maadi"]);
+    // Only the branch they work in is asked about.
+    await screen.findByRole("button", { name: "Open the shift" });
     expect(api.get).toHaveBeenCalledWith("/shifts/current", { warehouse_id: "b" });
   });
 

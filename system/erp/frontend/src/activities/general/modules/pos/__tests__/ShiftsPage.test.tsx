@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+// The shifts screen of a new shop: opening the drawer leads to the till, in the reader's language.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api, ApiError: class extends Error {}, isUnreachable: () => false, openPrintDoc: vi.fn(), signOutSession: vi.fn() }));
+const auth = vi.hoisted(() => ({ user: { id: "u1", full_name: "Hana Aly", is_manager: false }, tenant: null, perms: ["pos", "shifts"] }));
+vi.mock("@/stores/auth", () => {
+  const state = () => ({ ...auth, can: (p: string) => auth.perms.includes(p) });
+  return { useAuth: Object.assign((sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()), { getState: state }) };
+});
+
+import ShiftsPage from "../screens/ShiftsPage";
+import { ToastProvider } from "@/components/ui";
+import { useI18nStore } from "@/i18n";
+
+const SHIFT = {
+  id: "s1", cashier_id: "u1", cashier_name: "Hana Aly", warehouse_id: "a", status: "open", initial_amount: "200", closing_balance: null,
+  expected_balance: null, difference: null, next_day_drawer: null, deposit_amount: null, notes: null, started_at: "2026-12-28T09:00:00Z", closed_at: null,
+};
+const SUMMARY = {
+  shift_id: "s1", initial_amount: "200", sales_total: "0", returns_total: "0", expenses_total: "0", deposits_total: "0", withdrawals_total: "0",
+  revenue_delivery_total: "0", expected_balance: "200", wallet_total: null, closing_balance: null, variance: null, transaction_count: 0, payment_breakdown: [],
+};
+let branches: { id: string; name: string; mine: boolean }[];
+let shift: typeof SHIFT | null;
+
+async function mount(locale: "ar" | "en") {
+  await useI18nStore.getState().setLocale(locale);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={["/c/shop/shifts"]}><ToastProvider><ShiftsPage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+}
+
+describe("the shifts screen", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    auth.perms = ["pos", "shifts"];
+    branches = [{ id: "a", name: "Main shop", mine: true }];
+    shift = null;
+    api.get.mockReset();
+    api.get.mockImplementation(async (path: string) => {
+      if (path === "/stock/warehouses") return branches;
+      if (path === "/shifts/current") return shift;
+      if (path.endsWith("/summary")) return SUMMARY;
+      return [];
+    });
+    api.post.mockReset();
+    api.post.mockImplementation(async () => { shift = SHIFT; return SHIFT; });
+  });
+  afterEach(cleanup);
+
+  it("goes on to the till once the shift is open", async () => {
+    await mount("ar");
+    const amount = await screen.findByLabelText("العهدة الافتتاحية (ج.م)");
+    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+    fireEvent.change(amount, { target: { value: "200" } });
+    fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "200" }));
+    expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+  });
+
+  it("offers the till only to who may sell", async () => {
+    shift = SHIFT;
+    auth.perms = ["shifts"];
+    await mount("ar");
+    await screen.findByText("وردية مفتوحة");
+    expect(screen.queryByRole("button", { name: "ابدأ البيع" })).toBeNull();
+  });
+
+  it("leaves choosing the branch to the top bar", async () => {
+    branches = [...branches, { id: "b", name: "Maadi", mine: true }];
+    await mount("ar");
+    await screen.findByRole("button", { name: "فتح الوردية" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("is all in English for an English reader, its closing dialog too", async () => {
+    shift = SHIFT;
+    await mount("en");
+    await screen.findByText("Cash expected in the drawer");
+    fireEvent.click(screen.getByRole("button", { name: "Close the shift" }));
+    await screen.findByLabelText("Cash counted in the drawer *");
+    expect(document.body.textContent).not.toMatch(/[\u0600-\u06ff]/);
+  });
+});
