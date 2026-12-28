@@ -17,6 +17,7 @@ from app.db.base import get_db
 from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.owner import OwnerAccount
 from app.activities.general.modules.sales.models.sale import Sale
+from app.platform.tenancy import clock
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.platform.auth.services import auth as auth_service
@@ -29,7 +30,7 @@ from app.platform.updates.releases import latest_for, published_installers
 from app.platform.licensing.models import Installation, Licence
 from app.platform.licensing.services.licences import get_licence, is_on_premise, issue_key
 from app.platform.licensing.services.licences import status as licence_status
-from owner_api.common import days_until, invoice_out, iso
+from owner_api.common import invoice_out, iso
 
 router = APIRouter(prefix="/account/workspaces", tags=["workspaces"])
 
@@ -66,6 +67,7 @@ def summary(
     lic: Licence | None = None,
     installs: list[Installation] | None = None,
 ) -> dict:
+    paid = t.paid_until or until
     return {
         "id": str(t.id),
         "name": t.name,
@@ -79,8 +81,9 @@ def summary(
         "plan": t.plan,
         "monthly_price_egp": get_plan(t.plan)["price_monthly_egp"],
         "trial_ends_at": iso(t.trial_ends_at),
-        "trial_days_left": days_until(t.trial_ends_at) if t.plan == "trial" and t.trial_ends_at else None,
-        "paid_until": iso(t.paid_until or until),  # the column the read-only rule uses (#66)
+        "trial_days_left": clock.days_left(t.trial_ends_at) if t.plan == "trial" and t.trial_ends_at else None,
+        "paid_until": iso(paid),  # the column the read-only rule uses (#66)
+        "paid_days_left": clock.days_left(paid) if paid else None,
         "users_count": users,
         "last_sale_at": iso(last_sale),
         "created_at": iso(t.created_at),

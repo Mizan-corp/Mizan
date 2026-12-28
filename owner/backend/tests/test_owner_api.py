@@ -198,6 +198,24 @@ async def test_owners_only_see_their_own_workspaces():
         assert (await c.post(f"/account/workspaces/{tb.id}/checkout", headers=ha, json={"plan": "pro"})).status_code == 404
 
 
+async def test_a_workspace_says_its_last_day_until_the_end_and_that_it_ended_from_then_on():
+    """The day after its end it read "the trial ends today"."""
+    from sqlalchemy import text
+
+    owner, tenant, _ = await make_owner()
+    async with client() as c:
+        h = await login(c, owner)
+        for plan, column, field in (("trial", "trial_ends_at", "trial_days_left"), ("pro", "paid_until", "paid_days_left")):
+            for minutes, left in ((40, 1), (24 * 60 + 5, 2), (-1, 0), (-23 * 60, 0), (-25 * 60, -1)):
+                async with AsyncSessionLocal() as db:
+                    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+                    await db.execute(text(f"UPDATE tenants SET plan = :p, {column} = now() + make_interval(mins => :m) WHERE id = :t"),
+                                     {"p": plan, "m": minutes, "t": tenant.id})
+                    await db.commit()
+                [w] = (await c.get("/account/workspaces", headers=h)).json()["items"]
+                assert w[field] == left, (plan, minutes)
+
+
 async def test_open_hands_over_an_erp_session_for_the_owners_user():
     owner, tenant, user = await make_owner()
     async with client() as c:

@@ -120,8 +120,8 @@ export type Tone = "ok" | "warn" | "bad" | "info" | "mute" | "ox";
 
 export function trialText(daysLeft: number | null | undefined): { text: string; tone: Tone } {
   if (daysLeft == null) return { text: "Trial", tone: "info" };
-  if (daysLeft < 0) return { text: `Trial ended ${plural(-daysLeft, "day")} ago`, tone: "bad" };
-  if (daysLeft === 0) return { text: "Trial ends today", tone: "warn" };
+  if (daysLeft <= 0) return { text: daysLeft ? `Trial ended ${plural(-daysLeft, "day")} ago` : "Trial ended", tone: "bad" };
+  if (daysLeft === 1) return { text: "Last day of the trial", tone: "warn" };
   return { text: `Trial · ${plural(daysLeft, "day")} left`, tone: daysLeft <= 3 ? "warn" : "info" };
 }
 

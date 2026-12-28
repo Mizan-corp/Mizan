@@ -1,7 +1,9 @@
 import { ArrowLeft } from "lucide-react";
+import { dayMonth } from "@/lib/format";
 import { appUrl } from "@/lib/urls";
 import { useAuth } from "@/stores/auth";
-import { daysUntil, noticeDue, useAccess } from "@app/lib/access";
+import { noticeDue, useAccess } from "@app/lib/access";
+import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import "./planEndStrings";
 
@@ -21,6 +23,7 @@ function HowToPay() {
  * (#66). An on-site install has its licence's own banner. */
 export function PlanEndBanner() {
   const access = useAccess();
+  const reachable = useConnection((s) => s.reachable);
   const { t, tf } = useErpText();
   if (!access || !noticeDue(access)) return null;
   const bar = "no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-4 text-center text-sm";
@@ -40,11 +43,15 @@ export function PlanEndBanner() {
     );
   }
 
-  const n = daysUntil(access.ends_at!);
-  const when = n <= 0 ? t("اليوم") : n === 1 ? t("غدًا") : n === 2 ? t("بعد يومين") : tf("بعد {n} أيام", { n });
+  // Without a connection the count is as old as the last answer: the date is said instead.
+  const n = reachable ? access.days_left! : null;
+  const when = n === null ? tf("في {date}", { date: dayMonth(access.ends_at) }) : n === 2 ? t("خلال يومين") : tf("خلال {n} أيام", { n });
   return (
     <div role="status" className={`${bar} border-warning/30 bg-warning/10 py-2`}>
-      <strong>{tf(access.trial ? "تنتهي التجربة المجانية {when}" : "ينتهي الاشتراك {when}", { when })}</strong>
+      <strong>
+        {n !== null && n <= 1 ? t(access.trial ? "آخر يوم في التجربة" : "آخر يوم في الاشتراك")
+          : tf(access.trial ? "تنتهي التجربة المجانية {when}" : "ينتهي الاشتراك {when}", { when })}
+      </strong>
       <span className="text-balance">{t("بعدها يصبح النظام للعرض فقط. ادفع قبلها ليستمر البيع بدون توقف.")}</span>
       <HowToPay />
     </div>

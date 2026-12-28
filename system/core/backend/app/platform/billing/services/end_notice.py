@@ -14,26 +14,19 @@ from app.platform.tenancy.models import Tenant
 WARN_DAYS = (7, 3, 1)
 
 
-def days_left(end: datetime, now: datetime | None = None) -> int:
-    """Days on the calendar until `end`: 0 is today, 1 tomorrow."""
-    return (clock.local_date(end) - clock.local_date(now or datetime.now(UTC))).days
-
-
 def warn_step(end: datetime | None, now: datetime | None = None) -> int | None:
-    """Which of WARN_DAYS is due; None while the end is further, or past. A missed day is caught by the next."""
+    """Which of WARN_DAYS is due; None while the end is further, or past. A missed day is caught by the next.
+    Counted by the date, not by clock.days_left: the emails go out once a day, and the last one would come an hour
+    before an end at 10:00."""
     now = now or datetime.now(UTC)
     if end is None or end <= now:
         return None
-    left = days_left(end, now)
+    left = (clock.local_date(end) - clock.local_date(now)).days
     return min((d for d in WARN_DAYS if left <= d), default=None)
 
 
-def when_ar(days: int) -> str:
-    return {0: "اليوم", 1: "غدًا", 2: "بعد يومين"}.get(days, f"بعد {days} {'أيام' if days <= 10 else 'يومًا'}")
-
-
-def _when_en(days: int) -> str:
-    return {0: "today", 1: "tomorrow"}.get(days, f"in {days} days")
+def within_ar(days: int) -> str:
+    return "خلال يومين" if days == 2 else f"خلال {days} {'أيام' if days <= 10 else 'يومًا'}"
 
 
 async def who_pays(db: AsyncSession, tenant_id: uuid.UUID) -> list[uuid.UUID]:
@@ -65,11 +58,13 @@ async def warn_before_the_end(db: AsyncSession, tenant: Tenant) -> list[uuid.UUI
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"plan-end:{tenant.id}"})
     if await db.scalar(already):
         return []
-    left, trial = days_left(end), tenant.plan == "trial"
+    left, trial = clock.days_left(end), tenant.plan == "trial"
     told = await notify_people(
         db, RUNS, tenant_id=tenant.id, type="billing_alert", severity="warning",
-        title=(f"{'تنتهي التجربة المجانية' if trial else 'ينتهي الاشتراك'} {when_ar(left)}",
-               f"Your {'free trial' if trial else 'subscription'} ends {_when_en(left)}"),
+        title=((f"آخر يوم في {'التجربة' if trial else 'الاشتراك'}" if left <= 1 else
+                f"{'تنتهي التجربة المجانية' if trial else 'ينتهي الاشتراك'} {within_ar(left)}"),
+               (f"Last day of the {'trial' if trial else 'subscription'}" if left <= 1 else
+                f"Your {'free trial' if trial else 'subscription'} ends within {left} days")),
         body=("بعدها يصبح النظام للعرض فقط: لا بيع ولا إضافة ولا تعديل، والبيانات محفوظة. الدفع قبلها من لوحة المالك يُبقي البيع مستمرًا.",
               "After that the system is view only: no sales, no additions and no changes, and the data is kept. "
               "Paying before then from the owner portal keeps sales going."),
