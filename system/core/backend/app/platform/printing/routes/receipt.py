@@ -1,9 +1,6 @@
 """The till's receipt on a roll printer: a sale, its return or a quotation, 80 or 58 mm wide as the
-printer settings say, in Arabic or English (`lang`, the language of the cashier's screen).
-
-A roll is cut after the page, so the page must be as long as the receipt. CSS has no word for that
-("80mm auto" is not a size, and browsers then print on A4), so the page measures itself once it is
-laid out, sets its own size and opens the print dialog.
+printer settings say, in Arabic or English (`lang`, the language of the cashier's screen). The roll and
+the page that fits it are printing/roll.py's.
 """
 import uuid
 from datetime import UTC, datetime
@@ -17,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_print_user
+from app.platform.printing.roll import DEFAULT_WIDTH, WIDTHS, roll_page, roll_width
 from app.platform.printing.engine import Html, print_engine
 from app.platform.settings.countries import money
 from app.platform.settings.vat import format_tax_number, line_tax
@@ -27,8 +25,6 @@ from . import get_settings, guard, h, not_found, router
 from .sale import SALE_PERMS, _extra_text, _field_labels
 
 Lang = Literal["ar", "en"]
-WIDTHS = {"80mm": 80, "58mm": 58}
-DEFAULT_WIDTH = "80mm"
 PIECE = "عدد"  # a product's unit when none was chosen: "3" says as much as "3 عدد"
 
 # The notes a workspace starts with (integrations/pos_hardware). An owner's own words print as
@@ -66,19 +62,6 @@ WORDS = {
         "am": "AM", "pm": "PM",
     },
 }
-
-# The page sizes itself, then prints; the tab it was opened in closes once the dialog does. (A phone's
-# browser reports the end of printing at once, so its tab stays.) Rolls are never wider than long: some
-# printer drivers turn such a page on its side.
-_PRINT = """<script>
-addEventListener("load", function () {
-  var mm = Math.ceil(document.body.getBoundingClientRect().height * 25.4 / 96) + 1;
-  document.getElementById("page").textContent = "@page{size:%(mm)dmm " + Math.max(mm, %(mm)d + 1) + "mm;margin:0}";
-  if (!/Android|iPhone|iPad/.test(navigator.userAgent)) addEventListener("afterprint", function () { window.close(); });
-  setTimeout(function () { window.print(); }, 100);
-});
-</script>"""
-
 
 def _amount(v) -> str:
     return f"{Decimal(str(v or 0)):,.2f}"
@@ -118,7 +101,7 @@ def receipt_page(doc: dict, *, width: str, lang: str, settings: dict, notes: tup
     payments [(method, amount, wallet)], state (a word)."""
     lang = "en" if lang == "en" else "ar"
     width = width if width in WIDTHS else DEFAULT_WIDTH
-    words, mm = WORDS[lang], WIDTHS[width]
+    words = WORDS[lang]
     name = settings.get(f"company_name_{lang}") or settings.get("store_name") or ""
     under = [settings.get("store_address"),
              f"{words['phone']}: {settings['store_phone']}" if settings.get("store_phone") else None,
@@ -146,8 +129,7 @@ def receipt_page(doc: dict, *, width: str, lang: str, settings: dict, notes: tup
     note = [(OUR_NOTES.get(n, n) if lang == "en" else n) for n in notes]
     return print_engine.render("pos", "receipts", f"thermal_receipt_{width}", {
         "lang": lang, "dir": "rtl" if lang == "ar" else "ltr",
-        # Without scripts the page still has the roll's width, and a long page's length.
-        "page": Html(f'<style id="page">@page{{size:{mm}mm 297mm;margin:0}}</style>' + (_PRINT % {"mm": mm} if autoprint else "")),
+        "page": Html(roll_page(width, autoprint=autoprint)),
         "title": words["tax_sale" if doc["title"] == "sale" and doc["tax"] is not None else doc["title"]],
         "state": Html(f'<div class="state">{h(words[doc["state"]])}</div>' if doc.get("state") else ""),
         "store": name,
@@ -180,9 +162,9 @@ def sample_page(*, width: str, lang: str, settings: dict, notes, cashier: str, v
 async def _printer(db: AsyncSession) -> tuple[str, tuple[str | None, str | None]]:
     """The roll's width and the receipt's notes, from the till's printer settings."""
     row = (await db.execute(text(
-        "SELECT paper_width, header_note, footer_note FROM pos_hardware_profiles WHERE tenant_id = :tid "
+        "SELECT header_note, footer_note FROM pos_hardware_profiles WHERE tenant_id = :tid "
         "ORDER BY is_default DESC LIMIT 1"), {"tid": bound_tenant_id()})).first()
-    return (row.paper_width, (row.header_note, row.footer_note)) if row else (DEFAULT_WIDTH, (HEADER_NOTE, FOOTER_NOTE))
+    return await roll_width(db), (row.header_note, row.footer_note) if row else (HEADER_NOTE, FOOTER_NOTE)
 
 
 @router.get("/receipt/{sale_id}", response_class=HTMLResponse)

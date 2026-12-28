@@ -19,6 +19,7 @@ from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.schemas import ReceiptSettings
 from app.activities.general.modules.repairs.service import fields_of, shop_of
 from app.framework import tracking
+from app.platform.printing.roll import PRINTED, roll_page, roll_width, set_roll_width, sheet_page
 from app.platform.printing.routes import h
 from app.platform.settings import countries
 from app.platform.settings.branding import upsert_setting
@@ -40,17 +41,17 @@ WORDS = {
     "shop_sign": ("توقيع المحل", "Shop’s signature"),
     "cancelled": ("التذكرة دي اتلغت", "This ticket was cancelled"),
     "yes": ("أيوه", "Yes"),
-    "print": ("اطبع", "Print"),
 }
-# On a roll the printer sets the length; a sheet has its own size.
+# The printed width and text size on each paper; a roll's page and its length are printing/roll.py's.
 PAPERS = {
-    "80mm": "@page{margin:3mm}body{width:72mm}",
-    "58mm": "@page{margin:2mm}body{width:52mm;font-size:11px}.code{font-size:18px}",
-    "A5": "@page{size:A5;margin:10mm}body{max-width:128mm}",
-    "A4": "@page{size:A4;margin:15mm}body{max-width:180mm;font-size:14px}",
+    "80mm": f"body{{width:{PRINTED['80mm']}mm}}",
+    "58mm": f"body{{width:{PRINTED['58mm']}mm;font-size:11px}}.code{{font-size:17px}}",
+    "A5": "body{max-width:128mm}",
+    "A4": "body{max-width:180mm;font-size:14px}",
 }
+SHEETS = {"A5": 10, "A4": 15}  # their margins, in millimetres
 CSS = """*{box-sizing:border-box;margin:0;padding:0}
-body{margin:0 auto;padding:4mm 0;background:#fff;color:#000;font:13px/1.6 'Cairo','Segoe UI',Tahoma,sans-serif}
+body{margin:0 auto;padding:2mm 0 5mm;background:#fff;color:#000;font:13px/1.6 'Cairo','Segoe UI',Tahoma,sans-serif}
 header{text-align:center;border-bottom:2px solid #000;padding-bottom:8px}
 header img{max-width:44px;max-height:44px}
 .shop{font-size:1.25em;font-weight:800}
@@ -66,19 +67,27 @@ h2{font-size:1em}
 .signs{display:flex;gap:16px;margin-top:34px}
 .signs div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px}
 .void{border:2px solid #000;text-align:center;font-weight:800;margin-top:8px;padding:4px}
-button{display:block;margin:14px auto;padding:8px 24px;font:inherit}
-@media print{body{padding:0}button{display:none}}"""
+"""
 
 
 async def settings_of(db: AsyncSession) -> ReceiptSettings:
+    """The receipt's settings. A sheet of paper is the receipt's own choice; a roll is the one every
+    receipt of the shop prints on, and its width is the till's (stored here as "roll", and before that
+    as a width of its own, which no longer counts)."""
     stored = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == bound_tenant_id(), StoreSetting.key == SETTING_KEY))
-    return ReceiptSettings(**json.loads(stored)) if stored else ReceiptSettings()
+    own = json.loads(stored) if stored else {}
+    if own.get("paper") not in SHEETS:
+        own["paper"] = await roll_width(db)
+    return ReceiptSettings(**own)
 
 
 async def save_settings(db: AsyncSession, data: ReceiptSettings) -> ReceiptSettings:
     clean = ReceiptSettings(terms=data.terms.strip(), terms_en=data.terms_en.strip(), paper=data.paper)
-    await upsert_setting(db, SETTING_KEY, clean.model_dump_json())
+    if clean.paper not in SHEETS:
+        await set_roll_width(db, clean.paper)
+    await upsert_setting(db, SETTING_KEY, json.dumps(
+        {**clean.model_dump(), "paper": clean.paper if clean.paper in SHEETS else "roll"}, ensure_ascii=False))
     await db.commit()
     return clean
 
@@ -115,7 +124,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     def w(key: str) -> str:
         return h(WORDS[key][en])
 
-    store = await shop_of(db)
+    store = await shop_of(db, lang)
     own = await settings_of(db)
     zone = ZoneInfo(await countries.workspace_time_zone(db))
     taken: datetime = ticket.created_at.astimezone(zone)
@@ -128,6 +137,7 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
     contact = " · ".join(dict.fromkeys(str(x) for x in (store["address"], *phones) if x))
     return f"""<!DOCTYPE html><html lang="{lang}" dir="{'ltr' if en else 'rtl'}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{w('title')} {h(ticket.tracking_code)}</title>
+{sheet_page(own.paper, SHEETS[own.paper]) if own.paper in SHEETS else roll_page(own.paper)}
 <style>{CSS}{PAPERS[own.paper]}</style></head><body>
 <header>{logo}<div class="shop" dir="auto">{h(store['name'])}</div>{f'<div dir="auto">{h(contact)}</div>' if contact else ''}<h1>{w('title')}</h1></header>
 {f'<p class="void">{w("cancelled")}</p>' if ticket.cancelled_at else ''}
@@ -138,6 +148,4 @@ async def receipt_html(db: AsyncSession, ticket: RepairTicket, lang: str | None 
 {f'<section><h2>{w("terms")}</h2><p class="text" dir="auto">{h(terms)}</p></section>' if terms else ''}
 {f'<section><h2>{w("track")}</h2><p class="link"><bdi dir="ltr">{h(link.removeprefix("https://"))}</bdi></p></section>' if link else ''}
 <div class="signs"><div>{w('customer_sign')}</div><div>{w('shop_sign')}</div></div>
-<button type="button" onclick="window.print()">{w('print')}</button>
-<script>addEventListener("load",()=>setTimeout(()=>print(),300))</script>
 </body></html>"""

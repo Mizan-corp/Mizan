@@ -72,6 +72,7 @@ export default function ReceiptSettingsDialog({ open, api, onClose }: { open: bo
                     </label>
                   ))}
                 </div>
+                <p className="m-0 text-xs text-muted-foreground">{t("مقاس الرول واحد لكل إيصالات المحل، ومنها إيصال الكاشير.")}</p>
               </fieldset>
             </>
           )}

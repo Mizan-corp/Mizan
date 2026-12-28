@@ -20,8 +20,9 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 - **Intake receipt** (`receipt.py`): `/repairs/tickets/{id}/receipt?lang=`, opened with a print token
   (platform/printing/README.md). It prints the ticket, every visible field that isn't sensitive (never
   the device's password, whoever prints), the shop's own conditions, and the tracking page's address
-  when a visitor can open one. The conditions and the paper (80 or 58 mm roll, A5, A4) are the
-  setting `repairs.receipt`: `/repairs/settings/receipt`, on `settings`.
+  when a visitor can open one. The conditions, and a sheet of paper (A5, A4) when the shop chose one, are
+  the setting `repairs.receipt`: `/repairs/settings/receipt`, on `settings`. On a roll it prints on the
+  shop's one roll, the till's printer setting, through platform/printing/roll.py.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. A person sends it: the screen opens WhatsApp. The
   list offers it after a booking and after a move to a stage marked `notify`.

@@ -83,16 +83,16 @@ async def ticket_messages(db: AsyncSession, ticket: RepairTicket) -> dict:
     kind, stage = suggested(stages, ticket.stage)
     price = (await P.current(db, ticket.tenant_id, [ticket.id])).get(ticket.id)
     asked = price is not None and P.state(price) == P.ASKED and not closed(ticket, stages)
-    shop = (await shop_of(db))["name"]
+    shop = {lang: (await shop_of(db, lang))["name"] for lang in ("ar", "en")}
     links = {lang: await tracking.page_url(db, lang) for lang in ("ar", "en")}
     # A message about a stage the ticket hasn't reached is never offered.
     kinds = dict.fromkeys((kind, *([] if kind == "general" else ["received"]), "general"))
-    items = [{"id": k, "text": write(k, ticket, shop, stage, links["ar"], "ar"),
-              "text_en": write(k, ticket, shop, stage, links["en"], "en")} for k in kinds]
+    items = [{"id": k, "text": write(k, ticket, shop["ar"], stage, links["ar"], "ar"),
+              "text_en": write(k, ticket, shop["en"], stage, links["en"], "en")} for k in kinds]
     if asked:
         kind = "price"
-        items.insert(0, {"id": kind, "text": ask(ticket, shop, price, links["ar"], "ar"),
-                         "text_en": ask(ticket, shop, price, links["en"], "en")})
+        items.insert(0, {"id": kind, "text": ask(ticket, shop["ar"], price, links["ar"], "ar"),
+                         "text_en": ask(ticket, shop["en"], price, links["en"], "en")})
     number = wa_digits(ticket.customer_phone, await countries.workspace_country(db))
     return {
         "whatsapp": number if number and 8 <= len(number) <= 15 else None, "lang": lang_of(ticket), "suggested": kind,

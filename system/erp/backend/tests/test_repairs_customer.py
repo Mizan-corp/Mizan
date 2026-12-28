@@ -45,7 +45,7 @@ async def _receipt(c, ticket: dict, headers: dict, **params):
 
 
 def _words(page: str) -> str:
-    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page.split("</style>")[1])))
+    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page[page.index("<body"):])))
 
 
 async def test_the_receipt_says_what_was_taken_in_and_never_the_password(shops):  # noqa: F811
@@ -171,3 +171,45 @@ def test_a_message_reads_well_with_little_to_go_on():
     ticket = RepairTicket(customer_name="منى ", customer_phone="", device_label=" راوتر", tracking_code="MNT-1", public_note="إمتى يناسبك؟")
     stage = {"name": "جارٍ الإصلاح", "name_en": None}
     assert messages.write("update", ticket, "", stage, None, "ar") == "أهلاً منى. جهازك راوتر (كود MNT-1) دلوقتي: جارٍ الإصلاح. إمتى يناسبك؟"
+
+
+async def test_the_receipt_prints_on_the_shop_s_one_roll(shops):  # noqa: F811
+    """The width is the till's printer setting: changed there or in the receipt's own settings, both
+    receipts follow; a sheet of paper is the intake receipt's own choice and leaves the roll alone."""
+    t, h = await shops(["core", "repairs", "pos"], owner=[*DESK, "settings", "pos"])
+    own, till = "/repairs/settings/receipt", "/modules/pos_hardware/config"
+
+    async def widths(c) -> tuple[str, str]:
+        return (await c.get(own, headers=h["owner"])).json()["paper"], (await c.get(till, headers=h["owner"])).json()["paper_width"]
+
+    async with _client() as c:
+        ticket = await _book(c, h["owner"])
+        assert (await c.put(own, headers=h["owner"], json={"terms": "x", "paper": "58mm"})).json()["paper"] == "58mm"
+        assert await widths(c) == ("58mm", "58mm"), "saved before the till had any settings"
+        assert (await c.get(till, headers=h["owner"])).json()["footer_note"], "the till's other settings start as usual"
+        page = (await _receipt(c, ticket, h["owner"])).text
+        assert "@page{size:58mm 297mm;margin:0}" in page and "body{width:48mm" in page and "getBoundingClientRect" in page
+
+        config = (await c.get(till, headers=h["owner"])).json()
+        await c.put(till, headers=h["owner"], json={**{k: v for k, v in config.items() if k not in ("id", "is_default")}, "paper_width": "80mm"})
+        assert await widths(c) == ("80mm", "80mm")
+        assert "@page{size:80mm 297mm;margin:0}" in (await _receipt(c, ticket, h["owner"])).text
+
+        assert (await c.put(own, headers=h["owner"], json={"terms": "x", "paper": "A5"})).json()["paper"] == "A5"
+        assert await widths(c) == ("A5", "80mm")
+        page = (await _receipt(c, ticket, h["owner"])).text
+        assert "@page{size:A5;margin:10mm}" in page and "getBoundingClientRect" not in page
+        # A width stored by the first release of this receipt no longer counts: the roll's does.
+        await _sql(t, "UPDATE store_settings SET value = :v WHERE tenant_id = :t AND key = 'repairs.receipt'", v='{"terms": "x", "terms_en": "", "paper": "58mm"}')
+        assert await widths(c) == ("80mm", "80mm")
+
+
+async def test_papers_and_messages_name_the_shop_in_their_language(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=DESK)
+    await _shop_named(t, store_name="وريا", company_name_en="Wirya Lab")
+    async with _client() as c:
+        ticket = await _book(c, h["desk"])
+        assert "Wirya Lab" in (await _receipt(c, ticket, h["desk"], lang="en")).text
+        assert "وريا" in (await _receipt(c, ticket, h["desk"], lang="ar")).text
+        first = (await c.get(f"/repairs/tickets/{ticket['id']}/messages", headers=h["desk"])).json()["items"][0]
+        assert "معاك وريا." in first["text"] and "this is Wirya Lab." in first["text_en"]

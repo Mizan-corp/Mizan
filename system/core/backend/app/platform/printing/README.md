@@ -28,11 +28,17 @@ Each document needs its permission and a branch the user works in (a manager, `s
 A dispatch prints from its archived document and the stock movements it made; a hand-over from the
 archived `shift_handover` document (the tables these routes read before never existed).
 
+## Receipt rolls (`roll.py`)
+A workspace has one roll width, 80 or 58 mm: the till's printer setting (F10). Every receipt prints on it, a
+module's own included: `roll_width(db)` reads it, `set_roll_width(db, …)` changes it for all of them, and
+`roll_page(width)` is the head of a page that measures itself, sets `@page` to the roll's width and its own
+length, and opens the print dialog. `sheet_page(size, margin)` does the same for a sheet. Don't keep another
+width, or another way to size a page.
+
 ## The till's receipt (`routes/receipt.py`)
 `/print/receipt/{id}?lang=ar|en` prints a sale, its return or a quotation on a roll: 80 or 58 mm wide, as the
 till's printer settings say (F10, `integrations/pos_hardware`: one setting per workspace). It fills the POS
-module's `templates/receipts/`. The page measures itself, sets `@page` to the roll's width and its own length, and
-opens the print dialog; the settings screen previews the same page (`sample_page`). The cash a customer handed
+module's `templates/receipts/`; the settings screen previews the same page (`sample_page`). The cash a customer handed
 over and the change aren't printed: a sale doesn't store them.
 
 ## Escaping (PLAT-5)
