@@ -46,6 +46,28 @@ def test_an_unreachable_destination_keeps_the_backup(tmp_path, monkeypatch):
     assert state(cfg)["backup_copy_error"].startswith(str(blocker / "sub"))
 
 
+def test_restoring_a_backup_never_loses_it_to_the_one_made_first(tmp_path, monkeypatch):
+    """A restore backs up the current data first: not over the chosen file, and not by dropping it as the oldest."""
+    fake_pg(monkeypatch)
+    now = backup.datetime(2026, 12, 28, 12, 0, 0, tzinfo=backup.UTC)
+    monkeypatch.setattr(backup, "datetime", type("Clock", (), {"now": staticmethod(lambda tz: now)}))
+    restored = []
+    monkeypatch.setattr(postgres, "restore", lambda cfg, source: restored.append(source.read_bytes()))
+    usb = tmp_path / "usb"
+    usb.mkdir()
+    cfg = cfg_at(tmp_path, backup_copy_to=str(usb))
+    chosen = [cfg.data / "backups" / "mizan-20261228-120000.dump",  # made in this very second
+              cfg.data / "backups" / "mizan-20200101-000000.dump", usb / "mizan-20200101-000000.dump"]  # the oldest of many
+    for folder in (cfg.data / "backups", usb):
+        for i in range(16):
+            (folder / f"mizan-20200101-0000{i:02d}.dump").write_bytes(b"old")
+    for source in chosen:
+        source.write_bytes(b"the chosen one")
+        backup.restore_backup(cfg, source)
+        assert source.read_bytes() == b"the chosen one"
+    assert restored == [b"the chosen one"] * 3
+
+
 def test_config_from_a_newer_version_still_loads(tmp_path):
     cfg = cfg_at(tmp_path)
     cfg.save()
