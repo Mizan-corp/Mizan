@@ -113,3 +113,11 @@ export function suggestionLine(s: Suggestion): OrderLine {
   const wanted = D(s.reorder_qty).gt(0) ? D(s.reorder_qty) : Decimal.max(point.times(2).minus(stock), D(1));
   return { product_id: s.id, name: s.name, qty: wanted.toDecimalPlaces(3).toString(), unit_cost: String(D(s.cost_price ?? 0)) };
 }
+
+/** A label for each piece received: the products of a receipt (or of an older order received before
+ * receipts were kept), each once with all it brought. A part of a unit (2.5 kg) counts as one more. */
+export function receivedLabels(lines: { product_id: string; qty: string }[]): { id: string; copies: number }[] {
+  const sums = new Map<string, ReturnType<typeof D>>();
+  for (const l of lines) sums.set(l.product_id, (sums.get(l.product_id) ?? D(0)).plus(D(l.qty)));
+  return [...sums].filter(([, qty]) => qty.gt(0)).map(([id, qty]) => ({ id, copies: Math.ceil(qty.toNumber()) }));
+}

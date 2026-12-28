@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PurchaseLine, Suggestion } from "../api";
-import { actionsFor, orderIssues, orderTotal, receiveIssues, receivePayload, receiveRows, receiveTotal, suggestionLine } from "../lib";
+import { actionsFor, orderIssues, orderTotal, receiveIssues, receivePayload, receiveRows, receiveTotal, receivedLabels, suggestionLine } from "../lib";
 
 function line(id: string, ordered: string, received: string, cost = "10"): PurchaseLine {
   const left = Math.max(0, Number(ordered) - Number(received));
@@ -56,5 +56,13 @@ describe("orders", () => {
     expect(suggestionLine(s)).toEqual({ product_id: "p", name: "صنف", qty: "17", unit_cost: "8" });
     expect(suggestionLine({ ...s, reorder_qty: "24" }).qty).toBe("24");
     expect(suggestionLine({ ...s, total_stock: "-5", cost_price: null })).toMatchObject({ qty: "25", unit_cost: "0" });
+  });
+});
+
+describe("labels of what was received", () => {
+  it("has one for each piece, a product's lines together, and none for what didn't come", () => {
+    expect(receivedLabels([{ product_id: "a", qty: "12.000" }, { product_id: "b", qty: "0" }, { product_id: "a", qty: "3" }, { product_id: "c", qty: "2.5" }]))
+      .toEqual([{ id: "a", copies: 15 }, { id: "c", copies: 3 }]);
+    expect(receivedLabels([])).toEqual([]);
   });
 });
