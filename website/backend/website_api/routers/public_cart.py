@@ -40,6 +40,7 @@ from app.framework.activation import get_active_modules
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
 from app.platform.settings import countries
 from app.platform.settings.countries import phone as country_phone
+from app.platform.site import arrivals
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
@@ -726,6 +727,7 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
             "UPDATE site_carts SET order_number = :n, items = CAST('[]' AS jsonb),"
             " updated_at = now() WHERE id = :id"
         ), {"id": cart.id, "n": order_number})
+        await arrivals.tell(db, row.tid, "order", order)
         await db.commit()
         return back_to(f"ordered={order_number}&t={access_token}")
     finally:

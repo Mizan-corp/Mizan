@@ -40,6 +40,7 @@ from app.db.base import get_db
 from app.platform.settings import countries
 from app.platform.settings.countries import phone as country_phone
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
+from app.platform.site import arrivals
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
 from .. import ratelimit
@@ -262,6 +263,8 @@ async def submit_request(slug: str, page_path: str, node_id: str, request: Reque
                 block_id=node_id, source="website")
         except ValueError:
             return error_redirect
+        if not _replayed:
+            await arrivals.tell(db, row.tid, "request", enquiry)
         await db.commit()
         # The reference goes only to the submit that created the row. A dedupe replay
         # gets the plain thank-you, so knowing a phone and a service never reads back

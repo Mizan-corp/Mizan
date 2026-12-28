@@ -17,13 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.repairs.messages import lang_of
 from app.activities.general.modules.repairs.models import RepairTicket
 from app.activities.general.modules.repairs.schemas import ReceiptSettings
-from app.activities.general.modules.repairs.service import fields_of, shop_of
+from app.activities.general.modules.repairs.service import fields_of
 from app.framework import tracking
 from app.platform.printing.roll import PRINTED, roll_page, roll_width, set_roll_width, sheet_page
 from app.platform.printing.routes import h
 from app.platform.settings import countries
 from app.platform.settings.branding import upsert_setting
 from app.platform.settings.models import StoreSetting
+from app.platform.settings.shop_name import shop_of
 from app.platform.tenancy.context import bound_tenant_id
 
 SETTING_KEY = "repairs.receipt"

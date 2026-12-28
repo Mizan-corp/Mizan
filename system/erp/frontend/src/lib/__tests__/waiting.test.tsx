@@ -1,0 +1,37 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+
+const get = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", () => ({ api: { get } }));
+
+import { WAITING, useWaiting } from "@app/lib/waiting";
+
+const menu = (...paths: string[]) => [{ id: "g", label: "g", items: paths.map((path) => ({ id: path, path, label: path, icon: "" })) }] as never;
+function Counts({ paths }: { paths: string[] }) {
+  const waiting = useWaiting(menu(...paths));
+  return <p>{["/website", "/helpdesk", "/pos"].map(waiting).join(" ")}</p>;
+}
+const client = new QueryClient();
+const show = (paths: string[]) => render(<QueryClientProvider client={client}><Counts paths={paths} /></QueryClientProvider>);
+
+afterEach(() => {
+  cleanup();
+  get.mockReset();
+  client.clear();
+});
+
+it("counts the site's orders and messages on the Website entry, its requests on Help Desk's, and again when one is dealt with", async () => {
+  get.mockResolvedValueOnce({ orders: 3, messages: 1, requests: 2 }).mockResolvedValue({ orders: 2, messages: 1, requests: 2 });
+  show(["/website", "/helpdesk", "/pos"]);
+  await screen.findByText("4 2 0");
+  await act(() => client.invalidateQueries({ queryKey: WAITING }));
+  await screen.findByText("3 2 0");
+});
+
+it("asks for nothing when the role's menu has neither", async () => {
+  show(["/pos"]);
+  await waitFor(() => screen.getByText("0 0 0"));
+  expect(get).not.toHaveBeenCalled();
+});

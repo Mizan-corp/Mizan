@@ -9,6 +9,8 @@ import { useI18nStore } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
+import { useWaitingCounts } from "@app/lib/waiting";
+import { WaitingCount } from "@app/components/WaitingCount";
 import { syncUILang, t, useUILang } from "@app/platform/site/studio/uiStrings";
 import { openStudio } from "./studioLink";
 import { WEBSITE_SCREENS, type WebsiteScreen } from "./websiteScreens";
@@ -21,6 +23,8 @@ function WebsiteMenu({ current }: { current: WebsiteScreen["id"] }) {
   const { tenantTo } = useTenantNav();
   const [open, setOpen] = useState(false);
   const listId = useId();
+  const counts = useWaitingCounts(can("site.orders|site.messages"));
+  const waiting = (id: WebsiteScreen["id"]) => (id === "orders" ? counts?.orders : id === "messages" ? counts?.messages : 0) ?? 0;
   const screens = WEBSITE_SCREENS.filter((s) => can(s.perm));
   const here = screens.find((s) => s.id === current);
   if (screens.length < 2 || !here) return null;
@@ -35,9 +39,10 @@ function WebsiteMenu({ current }: { current: WebsiteScreen["id"] }) {
         {screens.map((s) => (
           <li key={s.id}>
             <Link to={tenantTo(s.path)} aria-current={s.id === current ? "page" : undefined}
-              className={cn("block rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+              className={cn("flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
                 s.id === current ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-accent")}>
               {inLang(s.label, s.label_en)}
+              <WaitingCount n={waiting(s.id)} className={s.id === current ? "bg-primary-foreground text-primary" : undefined} />
             </Link>
           </li>
         ))}

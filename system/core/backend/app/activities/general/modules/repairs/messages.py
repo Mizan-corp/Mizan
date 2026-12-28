@@ -9,13 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
-from app.activities.general.modules.repairs.service import closed, shop_of, stages_of
+from app.activities.general.modules.repairs.service import closed, stages_of
 from app.core.language import customer_lang
 from app.framework import stages as S
 from app.framework import tracking
 from app.platform.settings import countries
 from app.platform.settings.countries import money
 from app.platform.settings.countries.phone import wa_digits
+from app.platform.settings.shop_name import shop_of
 
 
 def lang_of(ticket: RepairTicket) -> str:

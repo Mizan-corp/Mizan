@@ -38,3 +38,16 @@ def _no_delivery_zones(request):
     from unittest.mock import AsyncMock, patch
     with patch("app.platform.site.delivery.checkout_options", new=AsyncMock(return_value=None)):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _no_arrival_notices(request):
+    """An order, message or request tells the shop (platform/site/arrivals.py), which reads and writes
+    more. The unit tests that script their database calls leave that out; a class that drives it says so
+    (`drives_arrivals = True`, test_site_arrivals_pg.py)."""
+    if getattr(request.cls, "drives_arrivals", False):
+        yield
+        return
+    from unittest.mock import AsyncMock, patch
+    with patch("app.platform.site.arrivals.tell", new=AsyncMock()):
+        yield

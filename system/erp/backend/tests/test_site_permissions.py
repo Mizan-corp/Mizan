@@ -102,11 +102,13 @@ def test_every_site_route_is_guarded_by_its_own_area():
         return "site.design"
 
     # /site/maintenance is the repairs module's (its paths before v169), on its own permissions.
-    wrong = {f"{m} {p}": sorted(v) for (m, p), v in routes.items() if p != "/site/simple/today" and
-             p != "/site/simple/today/seen" and not p.startswith("/site/maintenance") and v != {area(p)}}
+    by_kind = ("/site/simple/today", "/site/simple/today/seen", "/site/waiting")
+    wrong = {f"{m} {p}": sorted(v) for (m, p), v in routes.items() if p not in by_kind and not p.startswith("/site/maintenance") and v != {area(p)}}
     assert not wrong, wrong
     # «النهارده في موقعك» shows each kind to whoever may see it (Help Desk requests on helpdesk:view).
     assert routes[("GET", "/site/simple/today")] == {"site.orders", "site.messages"}
+    # So does the menu's count.
+    assert routes[("GET", "/site/waiting")] == {"site.orders", "site.messages"}
     # The Website tab's main entry points are all covered.
     for key in [("GET", "/site/orders"), ("POST", "/site/orders/{order_id}/status"), ("GET", "/site/pages"),
                 ("POST", "/site/pages/{page_id}/publish"), ("POST", "/site/simple/publish"),

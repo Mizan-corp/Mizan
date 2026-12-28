@@ -94,10 +94,10 @@ describe('«اللي وصلك من موقعك»',()=>{
   // WhatsApp: a ready reply first, in the customer's language, then the chat.
   fireEvent.click(within(o).getByRole('button',{name:'كلّم العميل على واتساب'}));
   const sheet=await screen.findByRole('dialog',{name:'ابعت للعميل على واتساب'});
-  expect(within(sheet).getByRole('radio',{name:'تواصل عادي'}).getAttribute('aria-checked')).toBe('true');
+  expect(within(sheet).getByRole('radio',{name:'وصلنا الطلب'}).getAttribute('aria-checked')).toBe('true');
   let wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
   expect(wa.target).toBe('_blank');
-  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=أهلاً منى علي، معاك وريا. بخصوص طلبك رقم ORD-202612-4919 من موقعنا.');
+  expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=أهلاً منى علي، معاك وريا. طلبك وصلنا، ورقمه ORD-202612-4919، والمطلوب عند الاستلام 1,855 ج.م. هنراجعه ونأكّده معاك قريب.');
   fireEvent.click(within(sheet).getByRole('radio',{name:'خرج للتوصيل'}));
   wa=within(sheet).getByRole('link',{name:'افتح واتساب'}) as HTMLAnchorElement;
   expect(decodeURIComponent(wa.href)).toContain('طلبك رقم ORD-202612-4919 خرج للتوصيل وهيوصلك قريب. المطلوب عند الاستلام 1,855 ج.م.');
@@ -300,7 +300,7 @@ describe('«اللي وصلك من موقعك»',()=>{
   fireEvent.click(within(rows[0]).getByRole('button',{name:'WhatsApp the customer'}));
   const sheet=await screen.findByRole('dialog',{name:'Send the customer a WhatsApp message'});
   expect(within(sheet).getByText('The customer wrote in English')).toBeTruthy();
-  expect(within(sheet).getByRole('radio',{name:'Request received'}).getAttribute('aria-checked')).toBe('true');
+  expect(within(sheet).getByRole('radio',{name:'We got it'}).getAttribute('aria-checked')).toBe('true');
   expect(decodeURIComponent((within(sheet).getByRole('link',{name:'Open WhatsApp'}) as HTMLAnchorElement).href))
    .toBe('https://wa.me/201112223333?text=Hello Karim, this is Wirya. We received your request ENQ-0A1B2C3D4E (Laptop repair) from our website. We will look at it and get back to you.');
   expect(screen.getByText('The last 7 days, and what still waits on you',{selector:'.sm-ttl small'})).toBeTruthy();

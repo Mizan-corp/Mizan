@@ -70,7 +70,7 @@ export const TODAY_STRINGS:Record<string,string>={
  'ابعت للعميل على واتساب':'Send the customer a WhatsApp message','اقفل':'Close','لغة الرسالة':'Message language',
  'العميل كتب بالإنجليزي':'The customer wrote in English','العميل كتب بالعربي':'The customer wrote in Arabic',
  'رد جاهز':'Ready reply','الرسالة':'The message','تقدر تعدّلها في واتساب قبل ما تبعت.':'You can change it in WhatsApp before you send it.','افتح واتساب':'Open WhatsApp',
- 'تواصل عادي':'Just get in touch','وصلنا الطلب':'Request received','هنكلمك':'We will call you','شكراً على رسالتك':'Thanks for your message','الجهاز جاهز':'Device is ready',
+ 'تواصل عادي':'Just get in touch','وصلنا الطلب':'We got it','هنكلمك':'We will call you','شكراً على رسالتك':'Thanks for your message','الجهاز جاهز':'Device is ready',
  'مستني':'waiting',
  'طلب خدمة مستني مكالمتك':'one service request waits for your call','طلبين خدمة مستنيين مكالمتك':'two service requests wait for your call',
  '{n} طلبات خدمة مستنية مكالمتك':'{n} service requests wait for your call','{n} طلب خدمة مستني مكالمتك':'{n} service requests wait for your call',

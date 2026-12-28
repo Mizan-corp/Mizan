@@ -81,6 +81,11 @@ def db_returning(value, mode="all"):
 
 
 class ListOrdersTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        shop = patch.object(orders, "shop_of", new=AsyncMock(return_value={"name": "وريا"}))
+        shop.start()
+        self.addCleanup(shop.stop)
+
     async def test_list_filters_by_caller_workspace(self):
         db = db_returning([make_order()])
         user = SimpleNamespace(tenant_id=TID)
@@ -89,6 +94,7 @@ class ListOrdersTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(out["items"][0]["order_number"], "WEB-1001")
         self.assertEqual(out["items"][0]["items"][0]["product_name"], "عصير")
         self.assertEqual(out["statuses"], list(ORDER_STATUSES))
+        self.assertEqual(out["shop"], {"ar": "وريا", "en": "وريا"})
         self.assertEqual([m["id"] for m in out["items"][0]["moves"]],
                          ["confirmed", "preparing", "out_for_delivery", "completed", "cancelled"])
         # The workspace filter is on the statement, not applied in Python.
