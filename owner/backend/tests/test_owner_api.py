@@ -596,6 +596,28 @@ async def test_owners_rename_and_readdress_their_workspaces():
         assert (await c.patch(f"/account/workspaces/{other_ws.id}", headers=h, json={"name": "x" * 3})).status_code == 404
 
 
+async def test_the_site_moves_with_the_workspaces_address(monkeypatch):
+    """What is published keeps being served: visitors are looked up by the address it was published on."""
+    from sqlalchemy import text
+
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}-c.allmizan.live")
+    owner, tenant, _ = await make_owner()
+    new = f"moved-{uuid.uuid4().hex[:6]}"
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        await db.execute(text("INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled)"
+                              " VALUES (:t, :h, :s, 'home', true)"),
+                         {"t": tenant.id, "h": f"{tenant.slug}-c.allmizan.live", "s": tenant.slug})
+        await db.commit()
+    async with client() as c:
+        r = await c.patch(f"/account/workspaces/{tenant.id}", headers=await login(c, owner), json={"slug": new})
+        assert r.status_code == 200, r.text
+    async with AsyncSessionLocal() as db:
+        await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        rows = (await db.execute(text("SELECT host, slug FROM site_activation WHERE tenant_id = :t"), {"t": tenant.id})).all()
+    assert [tuple(r) for r in rows] == [(f"{new}-c.allmizan.live", new)]
+
+
 async def test_a_workspace_can_not_take_a_shop_sites_host_as_its_url_name(monkeypatch):
     """With shop sites at {slug}-c.allmizan.live, the address shop-c.allmizan.live is the shop
     site of the workspace `shop`: no workspace may be renamed to it (the message in Arabic)."""

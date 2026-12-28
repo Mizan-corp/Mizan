@@ -339,13 +339,13 @@ async def update_workspace(
         changes["name"] = [t.name, data.name.strip()]
         t.name = data.name.strip()
     if data.slug and data.slug != t.slug:
-        from app.platform.tenancy.service import check_new_slug
+        from app.platform.tenancy.service import change_slug, check_new_slug
 
         await check_new_slug(db, data.slug, exclude=t.id)
         if await db.scalar(select(Tenant.id).where(Tenant.slug == data.slug, Tenant.id != t.id)):
             raise HTTPException(status_code=409, detail="Another workspace already uses this URL name")
         changes["slug"] = [t.slug, data.slug]
-        t.slug = data.slug
+        await change_slug(db, t, data.slug)
     await db.commit()
     if changes:
         await record(db, admin, "tenant_updated", tenant_id=t.id, request=request, changes=changes)

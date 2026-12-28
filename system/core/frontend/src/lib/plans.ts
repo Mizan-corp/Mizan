@@ -93,8 +93,8 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, Text> = {
 export type ComparisonValue = boolean | Text;
 export const COMPARISON: { label: Text; values: Record<string, ComparisonValue> }[] = data.comparison;
 
-/** An activity at sign-up. The ones on offer (activity.json "offered") carry `label_en` and one plain
- * line per language saying what the owner gets, only what exists (plans.test.ts checks them). */
+/** An activity at sign-up: only the ones on offer (activity.json "offered") have a card, with `label_en`
+ * and one plain line per language saying what the owner gets, only what exists (plans.test.ts checks). */
 export interface SectorOption {
   value: string;
   label: string;
@@ -107,14 +107,8 @@ export interface SectorOption {
 export const SECTOR_OPTIONS: SectorOption[] = [
   { value: "retail", label: "تجارة، تجزئة، وسوبرماركت (Retail)", label_en: "Retail", desc: "سوبرماركت ومحلات ومعارض: بيع بالباركود والميزان، ومخزون وحسابات",
     tagline: "بيع بالباركود والميزان، ومخزون وحسابات لمحلك", tagline_en: "Barcode and scale-label sales, stock and accounts for your shop" },
-  { value: "electronics", label: "محل صيانة وإلكترونيات (Repair & electronics shop)", desc: "لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل" },
-  { value: "fashion", label: "محل ملابس (Fashion retail)", desc: "ملابس رجالي وحريمي وأطفال: كاشير ومخزون القطع، وموقع بيستقبل الطلبات" },
-  { value: "restaurant", label: "مطاعم، كافيهات، وضيافة (Restaurant)", desc: "إدارة صالة، طاولات، وشاشات مطبخ KDS تفاعلية وRestaurant-POS" },
   { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", label_en: "Pharmacy", desc: "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي",
     tagline: "بيع الأدوية من الأقرب انتهاءً، ومتابعة التشغيلات والمخزون", tagline_en: "Medicines sold nearest expiry first, with batches and stock tracked" },
-  { value: "healthcare", label: "عيادات ومراكز طبية ومستشفيات (Healthcare)", label_en: "Healthcare", desc: "ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي",
-    tagline: "مواعيد وملفات مرضى وروشتات وفواتير ومطالبات تأمين", tagline_en: "Appointments, patient files, prescriptions, billing and insurance claims" },
-  { value: "dental", label: "عيادة أسنان (Dental clinic)", desc: "ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة" },
   // Building trades: a till, stock, purchases and accounts, each on its own card.
   { value: "plumbing", label: "سباكة ومواد بناء", label_en: "Plumbing and building supplies", desc: "أدوات صحية ومواسير ومواد بناء: كاشير ومخزون ومشتريات وحسابات",
     tagline: "كاشير ومخزون ومشتريات وحسابات لمحلات السباكة ومواد البناء", tagline_en: "Till, stock, purchases and accounts for plumbing and building supply shops" },
@@ -131,7 +125,7 @@ export const PALETTE_OPTIONS = [
   { value: "slate", hue: 240, label: "سليت متوازن (Neutral SaaS)", desc: "مظهر حيادي راقٍ يعتمد على الحدود الدقيقة والتباين الصريح", swatch: "oklch(0.42 0.02 250)" },
   { value: "cobalt", hue: 250, label: "أزرق مؤسسي (Enterprise Cobalt)", desc: "نمط أنظمة تخطيط الموارد الكبرى (SAP / Oracle) ذو طابع رسمي", swatch: "oklch(0.45 0.16 250)" },
   { value: "emerald", hue: 155, label: "زمردي مالي (Emerald Ledger)", desc: "مثالي للدفاتر المالية، التدقيق المحاسبي، وإدارة الخزائن", swatch: "oklch(0.48 0.14 155)" },
-  { value: "amber", hue: 75, label: "عنبري دافئ (Warm POS & Food)", desc: "مخصص للمطاعم والكافيهات ونقاط البيع السريعة لراحة العين", swatch: "oklch(0.58 0.16 75)" },
+  { value: "amber", hue: 75, label: "عنبري دافئ (Warm Amber)", desc: "درجات دافئة هادئة لشاشات البيع", swatch: "oklch(0.58 0.16 75)" },
   { value: "monokai", hue: 255, label: "تباين داكن فائق (Terminal Contrast)", desc: "تباين بصري حاد وسواد عميق لشاشات الكاشير والمستودعات", swatch: "oklch(0.2 0.01 255)" },
 ];
 
@@ -176,22 +170,6 @@ const INVOICES: SectorModuleItem = { id: "sales", label: "الفواتير وع�
 const BUILDING_TRADE_MODULES: SectorModuleItem[] = [TILL, STOCK, PURCHASES, CASH];
 
 export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
-  healthcare: [
-    { id: "healthcare_clinic", label: "العيادة", desc: "المواعيد وملفات المرضى والروشتات والتحاليل والفواتير ومطالبات التأمين",
-      label_en: "Clinic", desc_en: "Appointments, patient files, prescriptions, lab requests, billing and insurance claims" },
-    { id: "pharmacy", label: "صيدلية العيادة", desc: "الأدوية وبدائلها بالاسم العلمي، وسجل الأدوية المراقبة",
-      label_en: "Clinic pharmacy", desc_en: "Medicines, alternatives with the same scientific name, and the controlled-drugs log" },
-    { ...STOCK, label: "المستلزمات والمخزون", label_en: "Supplies and stock" },
-    CASH, STAFF,
-  ],
-  restaurant: [
-    { id: "restaurant", label: "إدارة الصالة والطاولات التفاعلية", desc: "خريطة الطاولات اللحظية، نقل وحجز الطاولات، وتقسيم الفواتير", badge: "صالة", defaultChecked: true },
-    { id: "kitchen_kds", label: "شاشات المطبخ الذكية (KDS)", desc: "وصول الطلبات اللحظي لرؤساء الأقسام، مؤقتات الطهي، وتنبيه الجاهزية", badge: "مطبخ", defaultChecked: true },
-    { id: "pos", label: "كاشير ونقطة بيع المطاعم السريعة", desc: "فواتير لمسية سريعة، تعديلات الوجبات (Modifiers)، وخدمة التوصيل", badge: "كاشير", defaultChecked: true },
-    { id: "recipe_bom", label: "شجرة الوصفات وحسم المكونات (BOM)", desc: "استهلاك المواد الخام من المستودع مع كل وجبة لمراقبة الهالك بدقة", badge: "تكاليف", defaultChecked: true },
-    { id: "inventory", label: "مخزن الأغذية والمشروبات (F&B)", desc: "تتبع صلاحيات اللحوم والخضار، التوريد الدوري، وتنبيهات النواقص", badge: "مخزون", defaultChecked: true },
-    { id: "finance", label: "تقفيل الوردية اليومية (Z-Report)", desc: "مطابقة درج النقدية، محافظ الدفع وتطبيقات التوصيل (طلبات/هنقرستيشن)", badge: "مالية", defaultChecked: true },
-  ],
   pharmacy: [
     { id: "pharmacy", label: "الصيدلية", desc: "الأدوية وبدائلها بالاسم العلمي، وسجل الأدوية المراقبة",
       label_en: "Pharmacy", desc_en: "Medicines, alternatives with the same scientific name, and the controlled-drugs log" },
@@ -203,31 +181,9 @@ export const SECTOR_MODULES_MAP: Record<string, SectorModuleItem[]> = {
   electrical: BUILDING_TRADE_MODULES,
   tiles: BUILDING_TRADE_MODULES,
   paint: BUILDING_TRADE_MODULES,
-  electronics: [
-    { id: "pos", label: "كاشير وفواتير البيع", desc: "بيع الأجهزة والإكسسوارات بالباركود، والفواتير والمرتجعات", badge: "كاشير", defaultChecked: true },
-    { id: "inventory", label: "المنتجات والمخزون", desc: "حالة المنتج (جديد، مستعمل، مجدد)، الضمان بالشهور، ومحتويات العلبة", badge: "مخزون", defaultChecked: true },
-    { id: "website", label: "الموقع وتتبع الصيانة", desc: "تذاكر الصيانة بمراحلها وكود متابعة للعميل، وطلبات الموقع", badge: "صيانة", defaultChecked: true },
-    { id: "helpdesk", label: "خدمات الصيانة وطلبات الخدمة", desc: "الخدمات اللي بتعرضها على الموقع وطلبات العملاء ليها", badge: "خدمات", defaultChecked: true },
-    { id: "purchases", label: "المشتريات وقطع الغيار", desc: "توريدات الموردين وقطع الغيار وفواتير الشراء", badge: "مشتريات", defaultChecked: true },
-    { id: "finance", label: "الخزينة والمالية", desc: "الخزينة والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
-  ],
-  dental: [
-    { id: "healthcare_clinic", label: "ملفات المرضى والمواعيد", desc: "ملف لكل مريض بالحساسيات والأمراض المزمنة والتأمين، ومواعيد الكشف بجدول كل طبيب", badge: "أساسي", defaultChecked: true },
-    { id: "helpdesk", label: "العلاجات وأسعارها", desc: "العلاجات اللي بتعرضها على موقع العيادة بسعر يبدأ من، واستفسارات المرضى عنها", badge: "علاجات", defaultChecked: true },
-    { id: "website", label: "موقع العيادة", desc: "صفحات العيادة وعلاجاتها، وزرار واتساب واتصال للمرضى", badge: "موقع", defaultChecked: true },
-    { id: "finance", label: "الخزينة والإيرادات", desc: "تحصيل الكشوفات والعلاجات، والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
-    { id: "hr", label: "الأطباء والمساعدين", desc: "ملفات الفريق والحضور والمرتبات", badge: "فريق", defaultChecked: true },
-  ],
   retail: [
     { ...TILL, desc: "بيع بالباركود وملصقات الميزان، نقدي أو آجل، وطباعة الفاتورة", desc_en: "Barcode and scale-label sales, cash or on credit, with a printed receipt" },
     STOCK, INVOICES, PURCHASES, CASH, STAFF,
-  ],
-  fashion: [
-    { id: "pos", label: "كاشير وفواتير البيع", desc: "بيع القطع بالباركود، والفواتير والمرتجعات والاستبدال من الكاشير", badge: "كاشير", defaultChecked: true },
-    { id: "inventory", label: "القطع والمخزون", desc: "لمين القطعة، خامتها وطريقة العناية بيها، والموديل في الصور، وأرصدة الفروع", badge: "مخزون", defaultChecked: true },
-    { id: "website", label: "الموقع وطلباته", desc: "موقع بيعرض القطع ويستقبل الطلبات بمراحلها: جديد، مؤكد، اتشحن، اتسلّم", badge: "أونلاين", defaultChecked: true },
-    { id: "purchases", label: "المشتريات والموردين", desc: "توريدات المصانع والموردين وفواتير الشراء", badge: "مشتريات", defaultChecked: true },
-    { id: "finance", label: "الخزينة والمالية", desc: "الخزينة والمصروفات وتقفيل اليومية", badge: "مالية", defaultChecked: true },
   ],
 };
 

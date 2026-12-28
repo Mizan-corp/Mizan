@@ -6846,6 +6846,37 @@ MIGRATIONS.append(("v185_sample_records", """
     ON CONFLICT (tenant_id, table_name, record_id) DO NOTHING;
 """))
 
+# A clinic visit whose vital signs were left empty was saved with normal ones (120/80, 75, 37, 99). A vital
+# nobody measured stays empty from now on. The visits already saved are not touched: a made-up reading
+# can't be told from a real one, so which to correct is the clinic's to say.
+MIGRATIONS.append(("v197_clinic_vitals_can_be_empty", """
+    ALTER TABLE clinic_encounters
+        ALTER COLUMN bp_systolic DROP NOT NULL, ALTER COLUMN bp_diastolic DROP NOT NULL,
+        ALTER COLUMN heart_rate DROP NOT NULL, ALTER COLUMN temperature DROP NOT NULL,
+        ALTER COLUMN spo2 DROP NOT NULL;
+"""))
+
+# A shop whose URL name was changed before its site followed it (site/service.py's move_site): the pages
+# it had published move from its last address to the one it has now. Only shops with nothing published on
+# their current address, and only hosts made from the name (`shop-c.allmizan.live`; a literal host's
+# slug is `studio`).
+MIGRATIONS.append(("v198_sites_follow_address", """
+    DROP TABLE IF EXISTS moved_sites;
+    CREATE TEMP TABLE moved_sites AS
+    SELECT DISTINCT ON (t.id) t.id AS tenant_id, a.host AS old_host, a.slug AS old_slug, t.slug AS new_slug,
+           t.slug || substr(a.host, length(a.slug) + 1) AS new_host
+      FROM site_activation a JOIN tenants t ON t.id = a.tenant_id
+     WHERE t.slug IS NOT NULL AND a.slug <> t.slug AND a.slug <> 'studio' AND a.enabled
+       AND (starts_with(a.host, a.slug || '-') OR starts_with(a.host, a.slug || '.'))
+       AND NOT EXISTS (SELECT 1 FROM site_activation b WHERE b.tenant_id = t.id AND b.slug = t.slug)
+     ORDER BY t.id, COALESCE(a.updated_at, a.created_at) DESC NULLS LAST;
+    DELETE FROM site_activation a USING moved_sites m
+     WHERE a.host = m.new_host AND a.slug = m.new_slug AND a.tenant_id <> m.tenant_id;
+    UPDATE site_activation a SET host = m.new_host, slug = m.new_slug
+      FROM moved_sites m WHERE a.tenant_id = m.tenant_id AND a.host = m.old_host AND a.slug = m.old_slug;
+    DROP TABLE moved_sites;
+"""))
+
 # The history ends here. A new migration is a file in its owner's folder (see the top of this file); CI refuses
 # a new entry above.
 MIGRATIONS.extend(module_migrations())

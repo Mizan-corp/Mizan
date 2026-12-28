@@ -1,16 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import {
-  ShoppingCart,
-  Boxes,
-  Calculator,
-  BarChart3,
-  CheckCircle2,
-  Receipt,
-  Sparkles,
-} from "lucide-react";
+import { Globe, ShoppingCart, Store, Wallet, Wrench } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { EASINGS, DURATIONS } from "@/lib/motion";
+import { ProductScreen, SCREENS, type ScreenName } from "./ProductScreen";
 
 interface StoryStep {
   id: string;
@@ -20,12 +13,64 @@ interface StoryStep {
   titleEn: string;
   descAr: string;
   descEn: string;
-  metricLabelAr: string;
-  metricLabelEn: string;
-  metricVal: string;
   icon: typeof ShoppingCart;
-  renderVisual: (isAr: boolean) => React.ReactNode;
+  screen: ScreenName;
 }
+
+const STEPS: StoryStep[] = [
+  {
+    id: "till",
+    badgeAr: "الصباح: البيع",
+    badgeEn: "Morning: a sale",
+    titleAr: "تبيع بالباركود، والمخزون يُخصم مع الفاتورة",
+    titleEn: "Scan, sell, and the stock goes down with the invoice",
+    descAr:
+      "تقرأ الباركود أو تضغط على صورة الصنف. يدفع الزبون كاش أو من المحفظة أو جزءًا من كل واحدة، وميزان يسجّل كل مبلغ في مكانه. ولو انقطع الإنترنت، يكمل الكاشير ويرسل الفواتير عندما يرجع.",
+    descEn:
+      "Scan the barcode or click the product's photo. The customer pays in cash, from a mobile wallet, or part of each, and Mizan records every amount where it belongs. If the internet drops, the till keeps going and sends the invoices when it's back.",
+    icon: ShoppingCart,
+    screen: "till-phone",
+  },
+  {
+    id: "repair",
+    badgeAr: "الظهر: الصيانة",
+    badgeEn: "Midday: a repair",
+    titleAr: "كل جهاز له تذكرة وكود من وقت استلامه",
+    titleEn: "Every device gets a ticket and a code when you take it in",
+    descAr:
+      "تكتب اسم العميل والجهاز والعطل، وتطبع إيصال استلام بشروط محلك. وعندما يجهز الجهاز، تفتح واتساب والرسالة مكتوبة، وأنت ترسلها من رقم محلك. وعلى موقعك، يكتب العميل الكود ورقمه فيعرف إلى أي مرحلة وصل جهازه، ويوافق على سعر التصليح.",
+    descEn:
+      "Write down the customer, the device and the fault, and print an intake receipt with your shop's own terms. When it's ready, one tap opens WhatsApp with the message written, and you send it from your shop's number. On your website, customers enter the code and their phone number to see which stage their device has reached and approve the repair price.",
+    icon: Wrench,
+    screen: "ticket",
+  },
+  {
+    id: "order",
+    badgeAr: "العصر: طلب من الموقع",
+    badgeEn: "Afternoon: a website order",
+    titleAr: "الطلب عندك باسم الزبون وعنوانه وسعر توصيله",
+    titleEn: "The order arrives with the name, the address and the delivery price",
+    descAr:
+      "تراجعه وتؤكده، فتُخصم البضاعة من المخزن. وتغيّر المرحلة عندما يخرج للتوصيل وعندما يُسلَّم.",
+    descEn:
+      "Check it and confirm it, and the goods come out of your stock. Move it along when it leaves for delivery and when it's handed over.",
+    icon: Globe,
+    screen: "orders",
+  },
+  {
+    id: "drawer",
+    badgeAr: "آخر اليوم: الدرج",
+    badgeEn: "Closing time: the drawer",
+    titleAr: "تغلق الوردية وتعرف الفرق",
+    titleEn: "Close the shift and see the difference",
+    descAr:
+      "تبدأ الوردية بالعهدة. وفي آخرها تعدّ الفلوس وتكتب المبلغ، فيقارنه ميزان بما يجب أن يكون في الدرج ويظهر الفرق. وتطبع ورقة التسليم.",
+    descEn:
+      "The shift starts with a float. At the end you count the cash and type the total; Mizan compares it with what the drawer should hold and shows the gap. Then you print the handover sheet.",
+    icon: Wallet,
+    screen: "shift",
+  },
+];
 
 export function MizanScrollStory() {
   const { locale } = useTranslation();
@@ -36,229 +81,7 @@ export function MizanScrollStory() {
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
 
-  const steps: StoryStep[] = [
-    {
-      id: "pos",
-      badgeAr: "المرحلة الأولى: نقطة البيع",
-      badgeEn: "Stage 1: Fast Checkout",
-      titleAr: "بيع سريع بالباركود وفاتورة فورية",
-      titleEn: "Fast barcode checkout and an instant invoice",
-      descAr:
-        "يمرر الكاشير الباركود، فتصدر الفاتورة، وتنتقل العملية فوراً لكافة أقسام المنظومة.",
-      descEn:
-        "The cashier scans the barcode, the invoice is issued, and the sale flows straight into every other module.",
-      metricLabelAr: "الدفع بأكثر من طريقة",
-      metricLabelEn: "Split payments",
-      metricVal: "✓",
-      icon: ShoppingCart,
-      renderVisual: (ar) => (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E6DCD2] pb-3">
-            <div className="flex items-center gap-2">
-              <Receipt className="size-4 text-[#651E2C]" />
-              <span className="text-xs font-bold text-[#262321]">
-                {ar ? "فاتورة مبيعات #INV-8492" : "Tax Invoice #INV-8492"}
-              </span>
-            </div>
-            <span className="text-[10px] font-mono font-bold bg-[#27835C]/15 text-[#27835C] px-2 py-0.5 rounded-full">
-              {ar ? "مدفوعة نقدياً" : "PAID (CASH)"}
-            </span>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between py-1 border-b border-dashed border-[#E6DCD2]">
-              <span className="text-[#262321]">سيراميك رويال فرز أول (12 م²)</span>
-              <span className="font-mono font-bold text-[#262321]">1,800 ج.م</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-dashed border-[#E6DCD2]">
-              <span className="text-[#262321]">أسمنت لافارج بورتلاند (5 شكائر)</span>
-              <span className="font-mono font-bold text-[#262321]">1,150 ج.م</span>
-            </div>
-            <div className="flex justify-between py-1.5 font-bold text-sm text-[#651E2C]">
-              <span>{ar ? "الإجمالي مع الضريبة (14%):" : "Total with VAT (14%):"}</span>
-              <span className="font-mono">3,363 ج.م</span>
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-[#FAF0E4] p-3 text-[11px] text-[#8A293B] flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0 text-[#27835C]" />
-            <span>
-              {ar
-                ? "تم الخصم التلقائي من المخزن وتوليد قيد اليومية"
-                : "Stock auto-deducted & general ledger entry posted."}
-            </span>
-          </div>
-        </div>
-      ),
-    },
-    {
-      id: "wms",
-      badgeAr: "المرحلة الثانية: الخصم المخزني",
-      badgeEn: "Stage 2: WMS Stock Sync",
-      titleAr: "رصيد المخزن يتحدث مع كل بيعة",
-      titleEn: "Stock updates with every sale",
-      descAr:
-        "بمجرد اعتماد الفاتورة، يُحدث ميزان رصيد المخزن الفعلي في الفرع، ويطلق تنبيهاً ذكياً إذا وصل الصنف لحد إعادة الطلب.",
-      descEn:
-        "The branch's stock goes down as soon as the invoice is confirmed, and Mizan alerts you when an item reaches its reorder level.",
-      metricLabelAr: "تنبيه عند حد الطلب",
-      metricLabelEn: "Reorder alert",
-      metricVal: "✓",
-      icon: Boxes,
-      renderVisual: (ar) => (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E6DCD2] pb-3">
-            <div className="flex items-center gap-2">
-              <Boxes className="size-4 text-[#8A293B]" />
-              <span className="text-xs font-bold text-[#262321]">
-                {ar ? "حالة الأرصدة الحية (مستودع مدينة نصر)" : "Live Inventory Status"}
-              </span>
-            </div>
-            <span className="text-[10px] font-mono text-[#77716E]">
-              {ar ? "محدث الآن" : "Live Sync"}
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-[#262321] font-medium">سيراميك رويال فرز أول</span>
-                <span className="font-mono text-[#77716E]">148 / 500 م²</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-[#E6DCD2] overflow-hidden">
-                <div className="h-full bg-[#27835C] rounded-full w-[65%]" />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-[#262321] font-medium">أسمنت لافارج (شكائر)</span>
-                <span className="font-mono text-[#C58A35] font-bold">12 شيكارة (حد الطلب)</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-[#E6DCD2] overflow-hidden">
-                <div className="h-full bg-[#C58A35] rounded-full w-[20%]" />
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[#C58A35]/30 bg-[#FFF9F0] p-2.5 text-[11px] text-[#C58A35] flex items-center justify-between">
-            <span>{ar ? "إشعار: إصدار أمر شراء استباقي" : "Alert: Automated Reorder Created"}</span>
-            <span className="font-bold font-mono">PO-104</span>
-          </div>
-        </div>
-      ),
-    },
-    {
-      id: "ledger",
-      badgeAr: "المرحلة الثالثة: القيد المحاسبي",
-      badgeEn: "Stage 3: Automated Ledger",
-      titleAr: "قيود اليومية تُنشأ تلقائيًا مع كل بيعة",
-      titleEn: "Journal entries posted automatically with every sale",
-      descAr:
-        "مع تفعيل المحاسبة تتحول حركة البيع تلقائياً إلى قيد مزدوج متزن (من حـ/ الخزينة إلى حـ/ المبيعات والضريبة) مع تحديث ميزان المراجعة.",
-      descEn:
-        "With accounting on, the sale becomes a balanced double entry: cash debited, sales and VAT credited, and the trial balance updates.",
-      metricLabelAr: "كل قيد متوازن",
-      metricLabelEn: "Every entry balances",
-      metricVal: "Dr = Cr",
-      icon: Calculator,
-      renderVisual: (ar) => (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E6DCD2] pb-3">
-            <div className="flex items-center gap-2">
-              <Calculator className="size-4 text-[#651E2C]" />
-              <span className="text-xs font-bold text-[#262321]">
-                {ar ? "قيد يومية آلي #JV-2026-91" : "Journal Entry #JV-2026-91"}
-              </span>
-            </div>
-            <span className="text-[10px] font-mono font-bold bg-[#27835C]/10 text-[#27835C] px-2 py-0.5 rounded-full">
-              {ar ? "متزن" : "BALANCED"}
-            </span>
-          </div>
-
-          <div className="space-y-1.5 text-xs font-mono">
-            <div className="grid grid-cols-12 py-1 bg-[#FAF6F0] px-2 rounded font-bold text-[#77716E]">
-              <span className="col-span-6">{ar ? "الحساب" : "Account"}</span>
-              <span className="col-span-3 text-end">{ar ? "مدين" : "Debit"}</span>
-              <span className="col-span-3 text-end">{ar ? "دائن" : "Credit"}</span>
-            </div>
-            <div className="grid grid-cols-12 py-1 px-2 text-[#262321]">
-              <span className="col-span-6">1010 - الخزينة الرئيسية</span>
-              <span className="col-span-3 text-end font-bold text-[#27835C]">3,363</span>
-              <span className="col-span-3 text-end text-[#77716E]">-</span>
-            </div>
-            <div className="grid grid-cols-12 py-1 px-2 text-[#262321]">
-              <span className="col-span-6">4010 - إيرادات المبيعات</span>
-              <span className="col-span-3 text-end text-[#77716E]">-</span>
-              <span className="col-span-3 text-end font-bold text-[#651E2C]">2,950</span>
-            </div>
-            <div className="grid grid-cols-12 py-1 px-2 text-[#262321]">
-              <span className="col-span-6">2020 - ضريبة القيمة المضافة</span>
-              <span className="col-span-3 text-end text-[#77716E]">-</span>
-              <span className="col-span-3 text-end font-bold text-[#651E2C]">413</span>
-            </div>
-          </div>
-        </div>
-      ),
-    },
-    {
-      id: "analytics",
-      badgeAr: "المرحلة الرابعة: القرار التنفيذي",
-      badgeEn: "Stage 4: Executive Insights",
-      titleAr: "تقارير تكشف أرباحك الحقيقية",
-      titleEn: "Reports that show your real profit",
-      descAr:
-        "يتابع صاحب العمل المبيعات والأرباح والتدفق النقدي لكل فرع من أي متصفح، حتى على الموبايل.",
-      descEn:
-        "Owners follow sales, profit and cash flow per branch from any browser, phone included.",
-      metricLabelAr: "قائمة دخل لكل فرع",
-      metricLabelEn: "Income statement per branch",
-      metricVal: "P&L",
-      icon: BarChart3,
-      renderVisual: (ar) => (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E6DCD2] pb-3">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="size-4 text-[#B86B76]" />
-              <span className="text-xs font-bold text-[#262321]">
-                {ar ? "مؤشرات الأداء اللحظية (Q4)" : "Real-time KPI Engine"}
-              </span>
-            </div>
-            <span className="text-[10px] font-mono text-[#27835C] font-bold">
-              +24.8% YoY
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-[#FAF0E4] p-3">
-              <div className="text-[11px] text-[#77716E]">{ar ? "صافي الربح" : "Net Profit"}</div>
-              <div className="text-lg font-bold font-mono text-[#651E2C]">482,100 ج.م</div>
-            </div>
-            <div className="rounded-xl bg-[#FAF0E4] p-3">
-              <div className="text-[11px] text-[#77716E]">{ar ? "متوسط السلة" : "Avg Basket"}</div>
-              <div className="text-lg font-bold font-mono text-[#262321]">1,640 ج.م</div>
-            </div>
-          </div>
-
-          <div className="h-16 w-full pt-1">
-            <svg viewBox="0 0 100 35" className="h-full w-full overflow-visible" preserveAspectRatio="none">
-              <path
-                d="M0,30 Q25,24 50,16 T100,4 L100,35 L0,35 Z"
-                fill="rgba(184, 107, 118, 0.2)"
-              />
-              <path
-                d="M0,30 Q25,24 50,16 T100,4"
-                fill="none"
-                stroke="#651E2C"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-        </div>
-      ),
-    },
-  ];
+  const steps = STEPS;
 
   // GSAP ScrollTrigger setup for pinned desktop narrative
   useEffect(() => {
@@ -302,22 +125,22 @@ export function MizanScrollStory() {
       {/* Section Masthead */}
       <div className="max-w-3xl mx-auto text-center space-y-3 mb-12 sm:mb-16">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#DECFC0] bg-[#FAF0E4] text-xs font-semibold text-[#651E2C]">
-          <Sparkles className="size-3.5" />
+          <Store className="size-3.5" />
           <span>
             {isAr
-              ? "انسيابية العمليات المتصلة (Workflow Continuity)"
-              : "End-to-End Workflow Continuity"}
+              ? "يوم في المحل"
+              : "A day in the shop"}
           </span>
         </div>
         <h2 className="text-3xl sm:text-4xl font-bold text-[#262321] font-display">
           {isAr
-            ? "رحلة الفاتورة: من الكاشير إلى الميزانية تلقائيًا"
-            : "The invoice's journey: from the till to the ledger, by itself"}
+            ? "من أول بيعة إلى إغلاق الدرج"
+            : "From the first sale to closing the drawer"}
         </h2>
         <p className="text-sm sm:text-base text-[#77716E] leading-relaxed">
           {isAr
-            ? "شاهد كيف تتدفق البيانات تلقائياً بين موديولات ميزان بدون تدخل يدوي. الأرقام هنا توضيحية."
-            : "See how a sale flows through Mizan's modules without anyone typing it twice. The numbers here are examples."}
+            ? "أربعة مواقف من يوم محل كمبيوتر وصيانة. الشاشات من ميزان، والبيانات لمحل تجريبي."
+            : "Four moments in the day of a computer and repair shop. The screens are Mizan's, and the data is a sample shop's."}
         </p>
       </div>
 
@@ -329,19 +152,6 @@ export function MizanScrollStory() {
         {/* Sticky Visual Stage Frame (5 Columns) */}
         <div className="lg:col-span-5 lg:sticky lg:top-28">
           <div className="relative rounded-3xl border border-[#E7D6C1] bg-[#FFFFFF] p-6 sm:p-8 shadow-2xl overflow-hidden min-h-[380px] flex flex-col justify-between">
-            {/* Top Stat Badge */}
-            <div className="flex items-center justify-between pb-4 border-b border-[#E6DCD2]">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#27835C] animate-pulse" />
-                <span className="text-xs font-mono font-bold text-[#77716E]">
-                  {steps[activeStep].metricLabelAr}
-                </span>
-              </div>
-              <span className="text-base font-mono font-bold text-[#651E2C]">
-                {steps[activeStep].metricVal}
-              </span>
-            </div>
-
             {/* Visual Content with Smooth AnimatePresence */}
             <div className="my-auto py-4">
               <AnimatePresence mode="wait">
@@ -352,22 +162,25 @@ export function MizanScrollStory() {
                   exit={{ opacity: 0, scale: 1.04 }}
                   transition={{ duration: DURATIONS.normal, ease: EASINGS.editorial }}
                 >
-                  {steps[activeStep].renderVisual(isAr)}
+                  <ProductScreen name={steps[activeStep].screen} className="block w-full h-auto rounded-xl border border-[#E6DCD2]" />
+                  {!isAr && "arabicOnly" in SCREENS[steps[activeStep].screen] && (
+                    <p className="pt-2 text-[11px] text-[#77716E]">This screen is still in Arabic.</p>
+                  )}
                 </motion.div>
               </AnimatePresence>
             </div>
 
             {/* Stage Stepper Dots */}
             <div className="flex items-center justify-between pt-4 border-t border-[#E6DCD2] text-xs">
-              <span className="font-mono text-[#77716E]">
+              <span dir="ltr" className="text-[#77716E]">
                 {activeStep + 1} / {steps.length}
               </span>
               <div className="flex gap-1.5">
-                {steps.map((_, idx) => (
+                {steps.map((step, idx) => (
                   <button
                     key={idx}
                     onClick={() => setActiveStep(idx)}
-                    aria-label={isAr ? `المرحلة ${idx + 1}` : `Stage ${idx + 1}`}
+                    aria-label={isAr ? step.titleAr : step.titleEn}
                     aria-current={activeStep === idx ? "step" : undefined}
                     className={`h-2 rounded-full transition-all ${
                       idx === activeStep

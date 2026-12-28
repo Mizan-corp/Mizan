@@ -116,11 +116,12 @@ class ClinicEncounter(TenantScoped, Base):
     doctor_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     department: Mapped[str] = mapped_column(String(64))
     encounter_date: Mapped[str] = mapped_column(String(32))
-    bp_systolic: Mapped[int] = mapped_column(Integer, default=120)
-    bp_diastolic: Mapped[int] = mapped_column(Integer, default=80)
-    heart_rate: Mapped[int] = mapped_column(Integer, default=72)
-    temperature: Mapped[float] = mapped_column(Float, default=37.0)
-    spo2: Mapped[int] = mapped_column(Integer, default=98)
+    # A vital nobody measured is empty, never a normal-looking number.
+    bp_systolic: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bp_diastolic: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    heart_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    temperature: Mapped[float | None] = mapped_column(Float, nullable=True)
+    spo2: Mapped[int | None] = mapped_column(Integer, nullable=True)
     blood_glucose: Mapped[float | None] = mapped_column(Float, nullable=True)  # mg/dL (#42)
     chief_complaint: Mapped[str] = mapped_column(Text)
     icd10_code: Mapped[str] = mapped_column(String(32), index=True)  # e.g. E11.9, I10, J06.9

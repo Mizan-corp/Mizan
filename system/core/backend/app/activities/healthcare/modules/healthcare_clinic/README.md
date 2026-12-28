@@ -117,6 +117,11 @@ chart dialog (`components/PatientChartDialog.tsx` → `VitalsPanel.tsx`: latest 
 sparklines, Recharts trend lines through the kit's `ChartContainer`), opened from «الملف» on a
 patient row and «مؤشرات المريض» on an encounter card. Tests `system/erp/backend/tests/test_clinic_vitals.py`.
 
+A vital nobody measured is empty (null) everywhere: the form starts empty, the API gives it no value,
+the file shows «—» (`vitals.ts`, migration `v197_clinic_vitals_can_be_empty`). Before v197 the form saved
+an empty vital as 120/80, 75, 37 and 99, and the API as 120/80, 72, 37 and 98, so an older visit
+with exactly those numbers may never have been measured.
+
 ## Consent forms (#43)
 
 - `GET/POST /clinic/patients/{id}/consents`, `POST /clinic/consents/{id}/revoke`,

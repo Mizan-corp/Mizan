@@ -23,7 +23,7 @@ describe("the plans file (app/catalog/plans.json)", () => {
   });
 
   it("gives the website and the on-device install to every plan", () => {
-    for (const label of ["A website for your business", "Installed on your computer"]) {
+    for (const label of ["A website for your shop", "Installed on your computer"]) {
       const row = COMPARISON.find((r) => r.label.en.startsWith(label))!;
       expect(Object.values(row.values), label).toEqual([true, true, true, true]);
     }

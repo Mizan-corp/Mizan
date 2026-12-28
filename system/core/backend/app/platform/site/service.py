@@ -1033,6 +1033,25 @@ def _public_host_for(slug: str | None) -> str:
     return f"{before}{slug}{after}"
 
 
+async def move_site(db: AsyncSession, tenant_id: uuid.UUID, old: str | None, new: str) -> None:
+    """A workspace's URL name goes from `old` to `new`: what it has published answers on the new
+    address, as it was. Visitors are looked up by the address each page was published on, so without
+    this the site is on neither address until it is published again. The caller has checked that `new`
+    is free. On a literal host the address doesn't carry the workspace's name: nothing moves."""
+    if not old or old == new or _public_host_pattern() is None:
+        return
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    was, now = ({"h": _public_host_for(s), "s": s} for s in (old, new))
+    here = "tenant_id = :t AND host = :h AND slug = :s"
+    moving = await db.scalar(text(f"SELECT 1 FROM site_activation WHERE {here} LIMIT 1"), {**was, "t": tenant_id})
+    # Rows left on the new address by whoever had it before: nobody is served from them, and each page's
+    # address is unique. The workspace's own are kept when it comes back to them with nothing to bring.
+    await db.execute(text("DELETE FROM site_activation WHERE host = :h AND slug = :s"
+                          + ("" if moving else " AND tenant_id <> :t")), now if moving else {**now, "t": tenant_id})
+    await db.execute(text(f"UPDATE site_activation SET host = :nh, slug = :ns WHERE {here}"),
+                     {**was, "t": tenant_id, "nh": now["h"], "ns": now["s"]})
+
+
 def public_address(host: str, slug: str, path: str = "/") -> str:
     """A page of this site as its visitors see it: a clean address on a shop's own host
     (site/addresses.py), under /site/<slug> on the literal host."""

@@ -31,8 +31,6 @@ import { signOutEverywhere } from "@app/features/session/SessionRoutes";
 interface NavSubItem {
   href: string;
   label: string;
-  /** Not open for sign-up yet: shown with a «قريبًا» / "Coming soon" badge. */
-  soon?: boolean;
 }
 
 interface NavEntry {
@@ -85,32 +83,33 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
       label: "Product",
       hasDropdown: true,
       items: [
-        { href: "/product", label: "Overview & Architecture" },
-        { href: "/features", label: "Core Modules & Features" },
-        { href: "/demo", label: "Live System Demo (Light & Dark)" },
-        { href: "/docs", label: "Developer Documentation" },
+        { href: "/product", label: "How Mizan works" },
+        { href: "/features", label: "All features" },
+        { href: "/demo", label: "Screens" },
+        { href: "/docs", label: "User guide" },
       ],
     },
     {
       href: "/industries",
-      label: "Solutions",
+      label: "Your trade",
       hasDropdown: true,
       items: [
-        { href: "/industries", label: "Retail & Supermarkets" },
-        { href: "/industries", label: "Building Materials & Finishing" },
-        { href: "/industries", label: "Restaurants & Cafes", soon: true },
+        { href: "/industries", label: "Computer, electronics and repair shops" },
+        { href: "/industries", label: "Any retail shop" },
+        { href: "/industries", label: "Electrical, plumbing, paint and tiles" },
+        { href: "/industries", label: "Pharmacies" },
       ],
     },
-    { href: "/demo", label: "Live Demo", hasDropdown: false },
+    { href: "/demo", label: "Screens", hasDropdown: false },
     { href: "/pricing", label: "Pricing", hasDropdown: false },
     {
       href: "/blog",
       label: "Resources",
       hasDropdown: true,
       items: [
-        { href: "/blog", label: "Editorial Blog & Insights" },
-        { href: "/docs", label: "Documentation Portal" },
-        { href: "/contact", label: "Help & Technical Support" },
+        { href: "/blog", label: "Blog" },
+        { href: "/docs", label: "User guide" },
+        { href: "/contact", label: "Help and support" },
       ],
     },
     { href: "/about", label: "About", hasDropdown: false },
@@ -122,25 +121,26 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
       label: "المنتج",
       hasDropdown: true,
       items: [
-        { href: "/product", label: "نظرة عامة والبنية التحتية" },
-        { href: "/features", label: "الوحدات والمميزات الأساسية" },
-        { href: "/demo", label: "معاينة النظام الحي (فاتح وداكن)" },
-        { href: "/docs", label: "دليل المطور والتوثيق" },
+        { href: "/product", label: "كيف يعمل ميزان" },
+        { href: "/features", label: "كل المميزات" },
+        { href: "/demo", label: "شاشات ميزان" },
+        { href: "/docs", label: "دليل الاستخدام" },
       ],
     },
     {
       href: "/demo",
-      label: "عرض حي",
+      label: "شاشات ميزان",
       hasDropdown: false,
     },
     {
       href: "/industries",
-      label: "القطاعات",
+      label: "نشاطك",
       hasDropdown: true,
       items: [
-        { href: "/industries", label: "التجزئة والسوبرماركت" },
-        { href: "/industries", label: "مواد البناء والتشطيبات" },
-        { href: "/industries", label: "المطاعم والكافيهات", soon: true },
+        { href: "/industries", label: "الكمبيوتر والإلكترونيات والصيانة" },
+        { href: "/industries", label: "أي محل تجزئة" },
+        { href: "/industries", label: "الكهرباء والسباكة والدهانات والسيراميك" },
+        { href: "/industries", label: "الصيدليات" },
       ],
     },
     { href: "/pricing", label: "الأسعار", hasDropdown: false },
@@ -149,12 +149,6 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
   ];
 
   const currentNav = isAr ? navLinksAr : navLinksEn;
-
-  const footerSoon = (
-    <span className="ms-1.5 inline-flex rounded-full border border-white/10 bg-[#48151F] px-1.5 py-0.5 text-[10px] text-[#E7D6C1]/90">
-      {isAr ? "قريبًا" : "Coming soon"}
-    </span>
-  );
 
   return (
     <SmoothScroll>
@@ -230,11 +224,6 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-[#B86B76]/50" />
                               <span>{subItem.label}</span>
-                              {subItem.soon && (
-                                <span className="ms-auto shrink-0 whitespace-nowrap rounded-full border border-[#DECFC0] bg-[#FAF0E4] px-2 py-0.5 text-[10px] font-semibold text-[#77716E]">
-                                  {isAr ? "قريبًا" : "Coming soon"}
-                                </span>
-                              )}
                             </Link>
                           ))}
                         </motion.div>
@@ -261,7 +250,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
           </nav>
 
           {/* Right Action Utilities (Language Switcher + Sign In + Get Started) */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {/* Search Icon button (Matching Arabic mockup) */}
             <Link
               to="/docs"
@@ -299,7 +288,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                   <button
                     type="button"
                     onClick={toPanel}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
                   >
                     <span>{isAr ? "العودة إلى لوحتك" : "Back to your panel"}</span>
                     {isAr ? <ArrowLeft className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
@@ -318,9 +307,9 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                 <MizanMagnetic>
                   <Link
                     to="/signup"
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
                   >
-                    <span>{isAr ? "ابدأ الآن" : "Get Started"}</span>
+                    <span className="whitespace-nowrap">{isAr ? "جرّب مجانًا" : "Try free"}</span>
                     {isAr ? <ArrowLeft className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
                   </Link>
                 </MizanMagnetic>
@@ -331,7 +320,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#DECFC0] text-[#55504D] hover:bg-[#EFE4D6] lg:hidden"
-              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-label={isAr ? (mobileMenuOpen ? "أغلق القائمة" : "افتح القائمة") : mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -405,13 +394,13 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                         href={appUrl("owner", "/login")}
                         className="flex min-h-[44px] items-center justify-center rounded-full border border-[#DECFC0] bg-white text-xs font-semibold text-[#262321] hover:bg-[#EFE4D6]"
                       >
-                        {isAr ? "تسجيل الدخول للمنظومة" : "Sign In to Mizan"}
+                        {isAr ? "تسجيل الدخول" : "Sign In to Mizan"}
                       </a>
                       <Link
                         to="/signup"
                         className="flex min-h-[44px] items-center justify-center rounded-full bg-[#651E2C] text-xs font-semibold text-[#FAF6F0] hover:bg-[#521723]"
                       >
-                        {isAr ? `ابدأ تجربة مجانية (${TRIAL_DAYS} يومًا)` : `Start Free Trial (${TRIAL_DAYS} Days)`}
+                        {isAr ? `جرّب ${TRIAL_DAYS} يومًا مجانًا` : `Try it free for ${TRIAL_DAYS} days`}
                       </Link>
                     </>
                   )}
@@ -445,8 +434,8 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
               </Link>
               <p className="text-xs sm:text-sm leading-relaxed text-[#E7D6C1]/80 max-w-sm">
                 {isAr
-                  ? "ميزان يجمع حساباتك ومخازنك ومبيعاتك وموظفيك في نظام واحد، على السحابة أو على أجهزتك."
-                  : "Mizan brings your accounts, stock, sales and staff into one system, in the cloud or on your own computers."}
+                  ? "المحل والورشة والموقع في نظام واحد: كاشير ومخزون وتذاكر صيانة وموقع بأصنافك."
+                  : "The shop, the workshop and the website in one system: a till, stock, repair tickets and a site with your products."}
               </p>
 
               {/* Security & Reliability Badges */}
@@ -461,37 +450,37 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
             {/* Col 3: Core Platform Modules */}
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#FAF6F0] mb-4">
-                {isAr ? "منظومة البرامج" : "Platform Modules"}
+                {isAr ? "المميزات" : "Features"}
               </h3>
               <ul className="space-y-2.5 text-xs text-[#E7D6C1]/80">
                 <li>
                   <Link to="/features" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "المحاسبة والمالية المتقدمة" : "Accounting & Finance"}
+                    {isAr ? "موقع لمحلك" : "A website for your shop"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/features" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "إدارة المبيعات وفواتير POS" : "Sales & POS Terminal"}
+                    {isAr ? "الكاشير والوردية" : "The till and shifts"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/features" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "المخازن والمستودعات" : "Inventory & Warehouses"}
+                    {isAr ? "الأصناف والمخزون" : "Products and stock"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/features" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "المشتريات وإدارة الموردين" : "Purchases & Procurement"}
+                    {isAr ? "تذاكر الصيانة" : "Repair tickets"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/features" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "الموارد البشرية والرواتب HR" : "HR & Payroll Management"}
+                    {isAr ? "العملاء والموردون" : "Customers and suppliers"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/features" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "التقارير ولوحة المتابعة" : "Reports & Dashboard"}
+                    {isAr ? "المصروفات والمرتبات والمحاسبة" : "Expenses, payroll and accounting"}
                   </Link>
                 </li>
               </ul>
@@ -500,23 +489,27 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
             {/* Col 4: Industry Solutions */}
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#FAF6F0] mb-4">
-                {isAr ? "قطاعات الأعمال" : "Industry Solutions"}
+                {isAr ? "نشاطك" : "Your trade"}
               </h3>
               <ul className="space-y-2.5 text-xs text-[#E7D6C1]/80">
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "تجارة التجزئة والمعارض" : "Retail & Showrooms"}
+                    {isAr ? "الكمبيوتر والإلكترونيات والصيانة" : "Computers, electronics and repairs"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "مواد البناء والتشطيبات" : "Building Materials & Finishing"}
+                    {isAr ? "محلات التجزئة" : "Retail shops"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "المطاعم والكافيهات" : "Restaurants & Cafes"}
-                    {footerSoon}
+                    {isAr ? "الكهرباء والسباكة والدهانات والسيراميك" : "Electrical, plumbing, paint and tiles"}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/industries" className="hover:text-[#FAF6F0] transition-colors">
+                    {isAr ? "الصيدليات" : "Pharmacies"}
                   </Link>
                 </li>
               </ul>
@@ -525,37 +518,32 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
             {/* Col 5: Documentation & Help */}
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#FAF6F0] mb-4">
-                {isAr ? "التوثيق والمساعدة" : "Documentation & Help"}
+                {isAr ? "المساعدة" : "Help"}
               </h3>
               <ul className="space-y-2.5 text-xs text-[#E7D6C1]/80">
                 <li>
                   <Link to="/docs" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "دليل البدء السريع" : "Quickstart Guide"}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/docs/deploy/modes" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "التشغيل على جهاز أو شبكة" : "Run it on your own computers"}
+                    {isAr ? "دليل البداية" : "Getting started"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/pricing" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "باقات واشتراكات ميزان" : "Plans & Pricing"}
+                    {isAr ? "الأسعار" : "Prices"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/contact" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "طلب عرض توضيحي (Demo)" : "Request a Live Demo"}
+                    {isAr ? "اطلب من يشرح لك" : "Ask for a walkthrough"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/about" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "عن الشركة وفلسفة العمل" : "About Mizan"}
+                    {isAr ? "عن ميزان" : "About Mizan"}
                   </Link>
                 </li>
                 <li>
                   <Link to="/blog" className="hover:text-[#FAF6F0] transition-colors">
-                    {isAr ? "مدونة رؤى الأعمال" : "Editorial Blog"}
+                    {isAr ? "المدونة" : "Blog"}
                   </Link>
                 </li>
               </ul>
