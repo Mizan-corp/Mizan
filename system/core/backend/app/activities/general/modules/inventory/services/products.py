@@ -38,7 +38,7 @@ from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
 from app.platform.audit.service import log as audit_log
 from app.platform.permissions.access import can
-from app.platform.permissions.branches import Branches
+from app.platform.permissions.branches import Branches, readable
 from app.platform.tenancy.context import bound_tenant_id
 
 # Who reads the catalogue (INV-8): whoever sells, buys, moves stock or reports on it, so a cashier
@@ -304,9 +304,8 @@ async def list_products(
     user may see them."""
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
     from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
-    from app.dependencies import verify_warehouse_access
-    if current_user:
-        await verify_warehouse_access(db, current_user, warehouse_id)
+    if current_user and warehouse_id:
+        await readable(db, current_user, warehouse_id)
     where = product_filters(search, subcategory_id, category_id, status, ids)
     base_q = select(Product).where(*where)
     count_q = select(func.count(Product.id)).where(*where)

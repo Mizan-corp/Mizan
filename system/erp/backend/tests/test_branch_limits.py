@@ -200,6 +200,10 @@ async def test_the_accountant_reads_every_branch_and_works_in_their_own():
     async with _client() as c:
         env, boss, people, here, there = await _shop(c)
         who = people["accountant"]
+        for user, may in (("accountant", 200), ("storekeeper", 403)):
+            for path in ("/products", "/inventory/stock/export"):
+                r = await c.get(path, params={"warehouse_id": there["branch"]}, headers=people[user])
+                assert r.status_code == may, (user, path, r.text[:200])
         for path, own in (("/purchases", "bought"), ("/archive", "paper"), ("/stock/movements", "movement"), ("/accounting/drafts", "entry"),
                           (f"/suppliers/{env['supplier']}/ledger", "order")):
             answer = (await _ok(c.get(path, headers=who)), (await c.get(path, headers=who)).text)[1]
