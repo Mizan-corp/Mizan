@@ -5,13 +5,14 @@
  * source of truth and the consent/policy edits stay in the settings section
  * below (no duplicated catalog).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { ListState } from "@/components/app/shared";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import { LIVE, listStatus } from "./api";
 import { named } from "./WebsiteOrders";
 import { inLang } from "./websiteStrings";
 
@@ -33,31 +34,25 @@ async function getJson<T>(apiBase: string, path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export default function WebsitePublishedProducts({ apiBase }: { apiBase: string }) {
-  const [policy, setPolicy] = useState<CardsPolicy | null>(null);
-  const lang = useUILang();
-  const [names, setNames] = useState<Map<string, { name: string; name_en?: string | null }>>(new Map());
-  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
+/** Its query, for the site-data form under it to refresh after a save. */
+export const PUBLISHED_PRODUCTS = ["website", "published-products"];
 
-  const load = useCallback(async () => {
-    setStatus("loading");
-    try {
+export default function WebsitePublishedProducts({ apiBase }: { apiBase: string }) {
+  const lang = useUILang();
+  const query = useQuery({
+    queryKey: PUBLISHED_PRODUCTS,
+    queryFn: async () => {
       const [cards, choices] = await Promise.all([
         getJson<{ value: CardsPolicy }>(apiBase, "/site/module-settings/inventory/cards"),
         getJson<Choices>(apiBase, "/site/module-settings/inventory/choices"),
       ]);
-      setPolicy(cards.value);
-      setNames(new Map(choices.products.items.map((p) => [p.id, p])));
-      setStatus("ready");
-    } catch {
-      setPolicy(null);
-      setStatus("error");
-    }
-  }, [apiBase]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+      return { policy: cards.value, products: choices.products.items };
+    },
+    ...LIVE,
+  });
+  const policy = query.data?.policy;
+  const names = new Map((query.data?.products ?? []).map((p) => [p.id, p]));
+  const status = listStatus(query);
 
   const published = policy?.products ?? [];
 
@@ -69,8 +64,8 @@ export default function WebsitePublishedProducts({ apiBase }: { apiBase: string 
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => void load()}
-          disabled={status === "loading"}
+          onClick={() => void query.refetch()}
+          disabled={query.isFetching}
         >
           <RefreshCw data-icon="inline-start" />
           {t("تحديث")}
@@ -79,7 +74,7 @@ export default function WebsitePublishedProducts({ apiBase }: { apiBase: string 
       <ListState
         status={status}
         isEmpty={status === "ready" && published.length === 0}
-        onRetry={() => void load()}
+        onRetry={() => void query.refetch()}
         emptyTitle={t("لسه مفيش منتجات منشورة")}
         emptyDescription={t("اختار المنتجات اللي تظهر على الموقع من إعدادات بيانات الموقع تحت.")}
       >

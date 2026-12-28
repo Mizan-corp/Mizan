@@ -2,7 +2,8 @@
 // Website tab published-products summary: read-only view over the existing consent
 // endpoints - which products are on the site and under which website attributes.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { renderWithQuery } from "@app/testing/renderWithQuery";
 
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
 
@@ -41,7 +42,7 @@ afterEach(() => {
 describe("WebsitePublishedProducts", () => {
   it("lists published product names with the website attribute policy", async () => {
     stubFetch();
-    render(<WebsitePublishedProducts apiBase="/api" />);
+    renderWithQuery(<WebsitePublishedProducts apiBase="/api" />);
     expect(await screen.findByText("عصير ليمون")).toBeTruthy();
     expect(screen.getByText("تشيز كيك")).toBeTruthy();
     expect(screen.getByText("2 منتج")).toBeTruthy();
@@ -53,13 +54,13 @@ describe("WebsitePublishedProducts", () => {
 
   it("shows the empty state when nothing is published", async () => {
     stubFetch({ value: { products: [], show_price: false, show_image: false, show_description: false, currency: null } });
-    render(<WebsitePublishedProducts apiBase="/api" />);
+    renderWithQuery(<WebsitePublishedProducts apiBase="/api" />);
     expect(await screen.findByText("لسه مفيش منتجات منشورة")).toBeTruthy();
   });
 
   it("shows the retry state on failure and reloads", async () => {
     stubFetch(undefined, undefined, true);
-    render(<WebsitePublishedProducts apiBase="/api" />);
+    renderWithQuery(<WebsitePublishedProducts apiBase="/api" />);
     const retry = await screen.findByRole("button", { name: /إعادة المحاولة/ });
     stubFetch();
     fireEvent.click(retry);

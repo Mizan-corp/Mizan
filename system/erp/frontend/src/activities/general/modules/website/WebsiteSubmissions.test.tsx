@@ -2,7 +2,8 @@
 // Website tab form-submissions inbox: lists visitor messages, filters unread,
 // and marks a message read through /site/forms, with explicit empty/error states.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithQuery } from "@app/testing/renderWithQuery";
 
 const state = vi.hoisted(() => ({
   listSubmissions: vi.fn(),
@@ -43,10 +44,12 @@ afterEach(() => {
 describe("WebsiteSubmissions", () => {
   it("lists messages with sender, text, page and read state", async () => {
     state.listSubmissions.mockResolvedValue({ submissions: [unread, read] });
-    render(<WebsiteSubmissions apiBase="/api" />);
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
     expect(await screen.findByText("Ammar")).toBeTruthy();
-    expect(screen.getByText("عايز أسأل عن منتج")).toBeTruthy();
-    expect(screen.getAllByText("/contact").length).toBe(2);
+    // Whole, in its column; under the sender on a phone, where the column would push the button off screen.
+    const shown = screen.getAllByText("عايز أسأل عن منتج");
+    expect(shown.map((el) => el.parentElement!.className.split(" ").filter((c) => c.startsWith("sm:") || c === "hidden" || c.startsWith("line-clamp")))).toEqual([["sm:hidden"], ["hidden", "sm:table-cell"]]);
+    expect(screen.getAllByText("/contact").length).toBe(4); // two messages, each in both places
     expect(screen.getByText("مقروءة")).toBeTruthy();
     expect(screen.getByRole("button", { name: "تحديد رسالة Ammar كمقروءة" })).toBeTruthy();
   });
@@ -54,7 +57,7 @@ describe("WebsiteSubmissions", () => {
   it("marks an unread message read through the API", async () => {
     state.listSubmissions.mockResolvedValue({ submissions: [unread] });
     state.markRead.mockResolvedValue({ ...unread, read_at: "2026-11-26T02:00:00+00:00" });
-    render(<WebsiteSubmissions apiBase="/api" />);
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
     const button = await screen.findByRole("button", { name: "تحديد رسالة Ammar كمقروءة" });
     fireEvent.click(button);
     await waitFor(() => expect(state.markRead).toHaveBeenCalledWith("s1"));
@@ -64,7 +67,7 @@ describe("WebsiteSubmissions", () => {
   it("shows the phone a visitor left with a WhatsApp link to write back", async () => {
     const withPhone = { ...unread, payload: { ...unread.payload, phone: "0100 123 4567" } };
     state.listSubmissions.mockResolvedValue({ submissions: [withPhone, read] });
-    render(<WebsiteSubmissions apiBase="/api" />);
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
     expect(await screen.findByText("0100 123 4567")).toBeTruthy();
     const links = screen.getAllByRole("link", { name: "واتساب" });
     expect(links.length).toBe(1);
@@ -85,13 +88,13 @@ describe("WebsiteSubmissions", () => {
 
   it("falls back to the email when no name was asked", async () => {
     state.listSubmissions.mockResolvedValue({ submissions: [read] });
-    render(<WebsiteSubmissions apiBase="/api" />);
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
     expect(await screen.findByText("reader@example.com")).toBeTruthy();
   });
 
   it("toggles the unread-only filter and reloads", async () => {
     state.listSubmissions.mockResolvedValue({ submissions: [] });
-    render(<WebsiteSubmissions apiBase="/api" />);
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
     await screen.findByText("لسه مفيش رسائل");
     fireEvent.click(screen.getByRole("button", { name: "غير المقروءة بس" }));
     await waitFor(() => expect(state.listSubmissions).toHaveBeenLastCalledWith(true));
@@ -99,11 +102,11 @@ describe("WebsiteSubmissions", () => {
 
   it("shows the empty and error states", async () => {
     state.listSubmissions.mockResolvedValue({ submissions: [] });
-    render(<WebsiteSubmissions apiBase="/api" />);
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
     expect(await screen.findByText("لسه مفيش رسائل")).toBeTruthy();
     cleanup();
     state.listSubmissions.mockRejectedValue(new Error("down"));
-    render(<WebsiteSubmissions apiBase="/api" />);
+    renderWithQuery(<WebsiteSubmissions apiBase="/api" />);
     await waitFor(() => expect(screen.getByRole("button", { name: /حاول|retry|تحديث/i })).toBeTruthy());
   });
 });

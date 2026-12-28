@@ -2,7 +2,8 @@
 // Website tab customers section: the pending one-time codes the merchant reads out,
 // the site's customers with their order counts, and one customer's orders on demand.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithQuery } from "@app/testing/renderWithQuery";
 
 const state = vi.hoisted(() => ({
   listPendingCodes: vi.fn(),
@@ -82,7 +83,7 @@ describe("WebsiteCustomers", () => {
   it("shows a pending code with its phone and the interim label", async () => {
     state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
     state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     expect(await screen.findByText("123456")).toBeTruthy();
     expect(screen.getByText("مؤقت")).toBeTruthy();
     expect(screen.getByText("أكواد الدخول المستنية")).toBeTruthy();
@@ -94,7 +95,7 @@ describe("WebsiteCustomers", () => {
     state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
     state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
     state.customerOrders.mockResolvedValue({ items: [order] });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     expect(await screen.findByText("العملاء")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "طلبات +201012345678" }));
     await waitFor(() => expect(state.customerOrders).toHaveBeenCalledWith("cu1"));
@@ -115,7 +116,7 @@ describe("WebsiteCustomers", () => {
     state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
     state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
     state.customerOrders.mockResolvedValue({ items: [order], stages });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     fireEvent.click(await screen.findByRole("button", { name: "طلبات +201012345678" }));
     expect(await screen.findByText("اتأكد")).toBeTruthy();
     expect(screen.queryByText("مؤكد")).toBeNull();
@@ -123,7 +124,7 @@ describe("WebsiteCustomers", () => {
 
     setUILang("en");
     try {
-      render(<WebsiteCustomers apiBase="/api" />);
+      renderWithQuery(<WebsiteCustomers apiBase="/api" />);
       fireEvent.click(await screen.findByRole("button", { name: "Orders of +201012345678" }));
       expect(await screen.findByText("Accepted")).toBeTruthy();
     } finally {
@@ -135,7 +136,7 @@ describe("WebsiteCustomers", () => {
     state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
     state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
     state.senderStatus.mockResolvedValue({ channel: "whatsapp", state: "disconnected", ready: false });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     expect(await screen.findByText("واتساب مش متصل - الأكواد هنا بس")).toBeTruthy();
     expect(screen.getByText("disconnected")).toBeTruthy();
   });
@@ -143,7 +144,7 @@ describe("WebsiteCustomers", () => {
   it("says the panel is the interim path when WhatsApp is not configured", async () => {
     state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
     state.listCustomers.mockResolvedValue({ items: [], page: 1, page_size: 50 });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     expect(await screen.findByText("المسار المؤقت: الأكواد بتظهر هنا")).toBeTruthy();
   });
 
@@ -151,7 +152,7 @@ describe("WebsiteCustomers", () => {
     state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
     state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
     state.senderStatus.mockRejectedValue(new Error("gateway down"));
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     expect(await screen.findByText("123456")).toBeTruthy();
     expect(screen.queryByText("واتساب مش متصل - الأكواد هنا بس")).toBeNull();
   });
@@ -159,14 +160,14 @@ describe("WebsiteCustomers", () => {
   it("shows the empty state when there are no codes and no customers", async () => {
     state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
     state.listCustomers.mockResolvedValue({ items: [], page: 1, page_size: 50 });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     expect(await screen.findByText("لسه مفيش حسابات عملاء")).toBeTruthy();
   });
 
   it("shows the retry state on failure and reloads", async () => {
     state.listPendingCodes.mockRejectedValueOnce(new Error("boom"));
     state.listCustomers.mockResolvedValueOnce({ items: [], page: 1, page_size: 50 });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     const retry = await screen.findByRole("button", { name: /إعادة المحاولة/ });
     state.listPendingCodes.mockResolvedValueOnce({ items: [code], interim: true });
     state.listCustomers.mockResolvedValueOnce({ items: [customer], page: 1, page_size: 50 });
@@ -181,7 +182,7 @@ describe("WebsiteCustomers", () => {
     state.listPendingCodes.mockResolvedValue({ items: [code], interim: true });
     state.listCustomers.mockResolvedValue({ items: [customer, other], page: 1, page_size: 50 });
     state.deleteCustomer.mockResolvedValue({ deleted: true });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     fireEvent.click(await screen.findByRole("button", { name: "احذف حساب +201012345678" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("تحذف حساب العميل ده؟");
@@ -200,7 +201,7 @@ describe("WebsiteCustomers", () => {
     state.listPendingCodes.mockResolvedValue({ items: [], interim: true });
     state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
     state.deleteCustomer.mockRejectedValue(new Error("boom"));
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     fireEvent.click(await screen.findByRole("button", { name: "احذف حساب +201012345678" }));
     fireEvent.click(await screen.findByRole("button", { name: "إلغاء" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -219,7 +220,7 @@ describe("WebsiteCustomers", () => {
     state.listCustomers.mockResolvedValue({ items: [customer], page: 1, page_size: 50 });
     setUILang("en");
     try {
-      render(<WebsiteCustomers apiBase="/api" />);
+      renderWithQuery(<WebsiteCustomers apiBase="/api" />);
       expect(await screen.findByText("Customer accounts")).toBeTruthy();
       fireEvent.click(await screen.findByRole("button", { name: "Delete the account of +201012345678" }));
       expect((await screen.findByRole("alertdialog")).textContent).toContain("Delete this customer account?");
@@ -235,7 +236,7 @@ describe("WebsiteCustomers", () => {
     const ceiling = { limit: 60, kept: 3, reached_at: "2026-12-28T12:20:00+00:00", resumes_at: "2026-12-28T13:00:00+00:00", active: true };
     state.listPendingCodes.mockResolvedValue({ items: [code], interim: true, ceiling });
     state.listCustomers.mockResolvedValue({ items: [], page: 1, page_size: 50 });
-    render(<WebsiteCustomers apiBase="/api" />);
+    renderWithQuery(<WebsiteCustomers apiBase="/api" />);
     const line = await screen.findByText(/الإرسال وصل لحده \(60 كود في الساعة\)/);
     expect(line.textContent).toContain("و3 كود استنوا هنا");
     expect(line.textContent).toContain("الإرسال هيرجع");
@@ -244,7 +245,7 @@ describe("WebsiteCustomers", () => {
     state.listPendingCodes.mockResolvedValue({ items: [], interim: true, ceiling: { ...ceiling, active: false } });
     setUILang("en");
     try {
-      render(<WebsiteCustomers apiBase="/api" />);
+      renderWithQuery(<WebsiteCustomers apiBase="/api" />);
       const past = await screen.findByText(/Sending reached its limit \(60 codes an hour\) on 28 Dec 2026/);
       expect(past.textContent).toContain("Sending is on again.");
     } finally {

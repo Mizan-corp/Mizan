@@ -432,6 +432,30 @@
     "component": "WebsitePage"
   },
   {
+    "path": "website/orders",
+    "perm": "site.orders",
+    "module": "website",
+    "component": "OrdersScreen"
+  },
+  {
+    "path": "website/messages",
+    "perm": "site.messages",
+    "module": "website",
+    "component": "MessagesScreen"
+  },
+  {
+    "path": "website/customers",
+    "perm": "site.customers",
+    "module": "website",
+    "component": "CustomersScreen"
+  },
+  {
+    "path": "website/delivery",
+    "perm": "site.settings",
+    "module": "website",
+    "component": "DeliveryScreen"
+  },
+  {
     "path": "wholesale",
     "perm": "",
     "module": "wholesale",

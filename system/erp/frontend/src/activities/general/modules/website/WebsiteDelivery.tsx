@@ -3,38 +3,41 @@
  * and pickup at the shop. The checkout prices every order on the server from these rows; a site
  * with no active zone and pickup off keeps taking orders with no delivery fee.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { Badge } from "@/components/kit/badge";
+import { ListState } from "@/components/app/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import { LIVE, listStatus } from "./api";
 import { inLang } from "./websiteStrings";
 import {
   EMPTY_ZONE, createDeliveryClient, daysText, feeText, summaryText, zoneDraft, zoneProblem,
   type CountryProfile, type DeliveryView, type Pickup, type ZoneDraft,
 } from "@app/platform/site/simple/deliveryModel";
 
+const DELIVERY = ["website", "delivery"];
+
 export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
   const lang = useUILang();
   const en = lang === "en";
   const client = useMemo(() => createDeliveryClient({ baseUrl: apiBase }), [apiBase]);
-  const [view, setView] = useState<DeliveryView | null>(null);
-  const [failed, setFailed] = useState(false);
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: DELIVERY, queryFn: () => client.get(), ...LIVE });
+  const view = query.data;
   const [editing, setEditing] = useState<{ id: string | null; draft: ZoneDraft } | null>(null);
-  const [pickup, setPickup] = useState<Pickup | null>(null);
+  // The owner's unsaved changes to pickup, over what is saved.
+  const [pickupDraft, setPickup] = useState<Pickup | null>(null);
+  const pickup = pickupDraft ?? view?.pickup;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // The workspace's country profile (E1-03): a zone can be one of its governorates.
-  const [country, setCountry] = useState<CountryProfile | null>(null);
-
-  useEffect(() => {
-    client.get().then((v) => { setView(v); setPickup(v.pickup); }).catch(() => setFailed(true));
-    client.country().then(setCountry).catch(() => setCountry(null));
-  }, [client]);
+  const country: CountryProfile | undefined = useQuery({ queryKey: ["settings", "country"], queryFn: () => client.country() }).data;
   const regionName = (id: string | null | undefined) => country?.regions.find((r) => r.id === id)?.[lang];
   const pickRegion = (draft: ZoneDraft, id: string): ZoneDraft => {
     const r = country?.regions.find((x) => x.id === id);
@@ -49,11 +52,17 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
 
   async function run(task: () => Promise<DeliveryView>) {
     setBusy(true); setError("");
-    try { const v = await task(); setView(v); setPickup(v.pickup); return true; }
+    try { const v = await task(); qc.setQueryData(DELIVERY, v); setPickup(null); return true; }
     catch (e) { setError(e instanceof SiteApiError && e.detail ? e.detail : t("ما اتحفظش. جرّب تاني.")); return false; }
     finally { setBusy(false); }
   }
-  if (failed) return null;
+  if (query.isError && !view) {
+    return (
+      <section aria-label={t("التوصيل")}>
+        <ListState status={listStatus(query)} isEmpty={false} onRetry={() => void query.refetch()} emptyTitle="" emptyDescription="">{null}</ListState>
+      </section>
+    );
+  }
   if (!view || !pickup) return <section aria-label={t("التوصيل")}><p role="status" className="text-sm text-muted-foreground">{t("بنحمّل التوصيل…")}</p></section>;
   const problem = editing ? zoneProblem(editing.draft) : null;
   const move = (i: number, by: -1 | 1) => {
@@ -79,7 +88,7 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
           <TableHeader>
             <TableRow>
               <TableHead>{t("المنطقة")}</TableHead>
-              <TableHead>{t("المصاريف")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("المصاريف")}</TableHead>
               <TableHead className="hidden sm:table-cell">{t("الحالة")}</TableHead>
               <TableHead className="text-end">{t("تعديل")}</TableHead>
             </TableRow>
@@ -90,15 +99,18 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
               const shown = (en && z.name_en) || z.name;
               return (
               <TableRow key={z.id}>
-                <TableCell>
+                <TableCell className="whitespace-normal">
                   {en && z.name_en
                     ? <><span className="font-medium me-2">{z.name_en}</span><span className="text-xs text-muted-foreground" lang="ar" dir="rtl">{z.name}</span></>
                     : <><span className="font-medium me-2" lang={en ? "ar" : undefined}>{z.name}</span>{z.name_en && <span className="text-xs text-muted-foreground" dir="ltr">{z.name_en}</span>}</>}
-                  {regionName(z.region) && <span className="block text-xs text-muted-foreground">{tf("محافظة {region}", { region: regionName(z.region) ?? "" })}</span>}</TableCell>
-                <TableCell>{feeText(z)}{daysText(z.days_min, z.days_max, lang) && <span className="block text-xs text-muted-foreground">{daysText(z.days_min, z.days_max, lang)}</span>}</TableCell>
+                  {regionName(z.region) && <span className="block text-xs text-muted-foreground">{tf("محافظة {region}", { region: regionName(z.region) ?? "" })}</span>}
+                  {/* On a phone the fee and the state are read here: the area's buttons stay in view. */}
+                  <span className="mt-1 block sm:hidden">{feeText(z)}{!z.active && <Badge variant="secondary" className="ms-2">{inLang("مقفولة", "Off")}</Badge>}</span>
+                  <span className="block text-xs text-muted-foreground sm:hidden">{daysText(z.days_min, z.days_max, lang)}</span></TableCell>
+                <TableCell className="hidden sm:table-cell">{feeText(z)}{daysText(z.days_min, z.days_max, lang) && <span className="block text-xs text-muted-foreground">{daysText(z.days_min, z.days_max, lang)}</span>}</TableCell>
                 <TableCell className="hidden sm:table-cell"><Badge variant={z.active ? "default" : "secondary"}>{z.active ? t("شغّالة") : inLang("مقفولة", "Off")}</Badge></TableCell>
                 <TableCell className="text-end">
-                  <div className="inline-flex items-center gap-1">
+                  <div className="inline-grid grid-cols-2 items-center gap-1 sm:inline-flex">
                     <Button type="button" size="sm" variant="ghost" aria-label={tf("«{zone}» لفوق", { zone: shown })} disabled={busy || i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
                     <Button type="button" size="sm" variant="ghost" aria-label={tf("«{zone}» لتحت", { zone: shown })} disabled={busy || i === view.zones.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
                     <Button type="button" size="sm" variant="ghost" aria-label={tf("عدّل «{zone}»", { zone: shown })} onClick={() => setEditing({ id: z.id, draft: zoneDraft(z) })}><Pencil /></Button>

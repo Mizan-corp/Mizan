@@ -10,7 +10,8 @@
  * addresses and wishlist go; its orders stay with the name and phone they recorded
  * (app/platform/site/customer_delete.py).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { ListState } from "@/components/app/shared";
 import {
@@ -36,13 +37,8 @@ import { money, orderDate, statusLabel } from "./WebsiteOrders";
 import { getUILang, useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { inLang } from "./websiteStrings";
-import {
-  createSiteCustomersClient,
-  type PendingCode,
-  type SendCeiling,
-  type SenderStatus,
-  type SiteCustomerRow,
-} from "./siteCustomers";
+import { LIVE, listStatus } from "./api";
+import { createSiteCustomersClient, type PendingCode, type SiteCustomerRow } from "./siteCustomers";
 import type { OrderStage, SiteOrder } from "./siteOrders";
 
 function remainingLabel(code: PendingCode, elapsedSeconds: number): string {
@@ -51,55 +47,41 @@ function remainingLabel(code: PendingCode, elapsedSeconds: number): string {
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 
+const LIST = ["website", "customers", "list"];
+
 export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
   useUILang();
-  const [codes, setCodes] = useState<PendingCode[]>([]);
-  const [customers, setCustomers] = useState<SiteCustomerRow[]>([]);
-  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
-  const [loadedAt, setLoadedAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [openId, setOpenId] = useState<string | null>(null);
-  const [orders, setOrders] = useState<SiteOrder[] | null>(null);
-  // The workspace's stages, so each order reads as the orders list names it (ERP-GAPS G3).
-  const [stages, setStages] = useState<OrderStage[]>([]);
-  const [ordersStatus, setOrdersStatus] = useState<"loading" | "error" | "ready">("ready");
-  const [sender, setSender] = useState<SenderStatus | null>(null);
-  const [ceiling, setCeiling] = useState<SendCeiling | null>(null);
   // The account the merchant asked to delete, while the dialog asks first.
   const [deleting, setDeleting] = useState<SiteCustomerRow | null>(null);
   const [deleteState, setDeleteState] = useState<"idle" | "busy" | "error">("idle");
   const [deletedPhone, setDeletedPhone] = useState<string | null>(null);
   const api = useMemo(() => createSiteCustomersClient({ baseUrl: apiBase }), [apiBase]);
+  const qc = useQueryClient();
 
-  const load = useCallback(async () => {
-    setStatus("loading");
-    setOpenId(null);
-    setOrders(null);
-    try {
-      const [pending, list, senderInfo] = await Promise.all([
-        api.listPendingCodes(),
-        api.listCustomers(),
-        // The sender line is informative: a gateway that is down must not take
-        // the panel down with it.
-        api.senderStatus().catch(() => null),
-      ]);
-      setCodes(pending.items);
-      setCeiling(pending.ceiling ?? null);
-      setCustomers(list.items);
-      setSender(senderInfo);
-      setLoadedAt(Date.now());
-      setNow(Date.now());
-      setStatus("ready");
-    } catch {
-      setCodes([]);
-      setCustomers([]);
-      setStatus("error");
-    }
-  }, [api]);
+  const load = async () => {
+    const [pending, list, sender] = await Promise.all([
+      api.listPendingCodes(),
+      api.listCustomers(),
+      // The sender line is informative: a gateway that is down must not take
+      // the panel down with it.
+      api.senderStatus().catch(() => null),
+    ]);
+    // `loadedAt` is when the server said how long each code has left. It's part of the answer: the
+    // query's own time also moves when a deleted account is taken out of it below.
+    return { codes: pending.items, ceiling: pending.ceiling ?? null, customers: list.items, sender, loadedAt: Date.now() };
+  };
+  const query = useQuery({ queryKey: LIST, queryFn: load, ...LIVE });
+  const { codes, ceiling, customers, sender, loadedAt } = query.data ?? { codes: [], ceiling: null, customers: [], sender: null, loadedAt: 0 };
+  const status = listStatus(query);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const ordersQuery = useQuery({
+    queryKey: ["website", "customers", "orders", openId],
+    queryFn: () => api.customerOrders(openId!),
+    enabled: openId !== null,
+    ...LIVE,
+  });
 
   // A code lives five minutes. A slow tick keeps the countdown honest without
   // re-fetching; the server decides what is still valid, the panel only shows it.
@@ -111,47 +93,25 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
 
   const elapsed = loadedAt ? Math.max(0, Math.floor((now - loadedAt) / 1000)) : 0;
 
-  const toggleOrders = useCallback(
-    async (customer: SiteCustomerRow) => {
-      if (openId === customer.id) {
-        setOpenId(null);
-        setOrders(null);
-        setOrdersStatus("ready");
-        return;
-      }
-      setOpenId(customer.id);
-      setOrders(null);
-      setOrdersStatus("loading");
-      try {
-        const res = await api.customerOrders(customer.id);
-        setOrders(res.items);
-        setStages(res.stages ?? []);
-        setOrdersStatus("ready");
-      } catch {
-        setOrdersStatus("error");
-      }
-    },
-    [api, openId],
-  );
-
-  const confirmDelete = useCallback(async () => {
+  const confirmDelete = async () => {
     if (!deleting) return;
     setDeleteState("busy");
     try {
       await api.deleteCustomer(deleting.id);
-      setCustomers((list) => list.filter((c) => c.id !== deleting.id));
-      setCodes((list) => list.filter((c) => c.phone_e164 !== deleting.phone_e164));
-      if (openId === deleting.id) {
-        setOpenId(null);
-        setOrders(null);
-      }
+      qc.setQueryData<Awaited<ReturnType<typeof load>>>(LIST, (old) => old && {
+        ...old,
+        customers: old.customers.filter((c) => c.id !== deleting.id),
+        codes: old.codes.filter((c) => c.phone_e164 !== deleting.phone_e164),
+      });
+      if (openId === deleting.id) setOpenId(null);
+      qc.removeQueries({ queryKey: ["website", "customers", "orders", deleting.id] });
       setDeletedPhone(deleting.phone_e164);
       setDeleting(null);
       setDeleteState("idle");
     } catch {
       setDeleteState("error");
     }
-  }, [api, deleting, openId]);
+  };
 
   const isEmpty = status === "ready" && codes.length === 0 && customers.length === 0;
 
@@ -168,8 +128,8 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => void load()}
-          disabled={status === "loading"}
+          onClick={() => void qc.invalidateQueries({ queryKey: ["website", "customers"] })}
+          disabled={query.isFetching}
         >
           <RefreshCw data-icon="inline-start" />
           {t("تحديث")}
@@ -219,7 +179,7 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
       <ListState
         status={status}
         isEmpty={isEmpty}
-        onRetry={() => void load()}
+        onRetry={() => void query.refetch()}
         emptyTitle={t("لسه مفيش حسابات عملاء")}
         emptyDescription={t("لما عميل يطلب كود دخول، الكود هيظهر هنا تقراه له، وبعد ما يدخل هيظهر في قايمة العملاء.")}
       >
@@ -282,10 +242,10 @@ export default function WebsiteCustomers({ apiBase }: { apiBase: string }) {
                     key={customer.id}
                     customer={customer}
                     open={openId === customer.id}
-                    orders={openId === customer.id ? orders : null}
-                    stages={stages}
-                    ordersStatus={ordersStatus}
-                    onToggle={() => void toggleOrders(customer)}
+                    orders={openId === customer.id ? ordersQuery.data?.items : undefined}
+                    stages={ordersQuery.data?.stages ?? []}
+                    ordersStatus={listStatus(ordersQuery)}
+                    onToggle={() => setOpenId(openId === customer.id ? null : customer.id)}
                     onDelete={() => {
                       setDeleteState("idle");
                       setDeleting(customer);
@@ -350,7 +310,7 @@ function CustomerRows({
 }: {
   customer: SiteCustomerRow;
   open: boolean;
-  orders: SiteOrder[] | null;
+  orders: SiteOrder[] | undefined;
   stages: OrderStage[];
   ordersStatus: "loading" | "error" | "ready";
   onToggle: () => void;
