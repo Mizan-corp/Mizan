@@ -27,7 +27,8 @@
     "hlt_pharmacy": "hospital_pharmacy",
     "hlt_radiology": "radiology",
     "hlt_surgery": "surgery",
-    "hlt_telemedicine": "telemedicine"
+    "hlt_telemedicine": "telemedicine",
+    "field_service": "repairs"
   },
   "legacy_activities": {
     "agency": "general",
@@ -81,7 +82,6 @@
     "eng",
     "ent",
     "events",
-    "field_service",
     "fod",
     "food_manufacturing",
     "gov",

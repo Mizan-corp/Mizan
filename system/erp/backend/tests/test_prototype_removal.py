@@ -62,7 +62,9 @@ def test_a_list_that_names_a_removed_module_is_read_without_it():
 
 
 def test_the_migration_and_the_catalogue_name_the_same_ids():
-    assert _array_after("]::text[] AS modules") == removed_modules()
+    # field_service is the one with a successor: a list that names it is read as `repairs`.
+    assert _array_after("]::text[] AS modules") == removed_modules() | {"field_service"}
+    assert canonical_modules(["core", "field_service"]) == ["core", "repairs"]
     assert _array_after("]::text[] AS activities") == set(legacy_activities())
     gone = _array_after("]::text[] AS ids")
     assert len(gone) == 30 and set(GONE_PERMISSIONS) <= gone
@@ -210,7 +212,8 @@ async def test_kept_data_of_a_removed_module_is_never_recorded_as_purged():
 
 
 @needs_db
-@pytest.mark.parametrize("sector, own, sector_after", [("travel", "travel", "general"), ("wholesale", "wholesale", "general")])
+@pytest.mark.parametrize("sector, own, sector_after", [("travel", "travel", "general"), ("wholesale", "wholesale", "general"),
+                                                       ("maintenance", "field_service", "electronics")])
 async def test_an_on_site_update_with_an_older_licence_opens(sector, own, sector_after):
     """Every on-site update runs app.onprem.setup again, which gives the workspace the activity and
     modules of its licence: one issued before the removal still names the prototype."""
@@ -226,4 +229,5 @@ async def test_an_on_site_update_with_an_older_licence_opens(sector, own, sector
         admin_username="unused", admin_password="unused-pass", admin_name="unused", demo=False)
     after = await _one("SELECT sector, active_modules FROM tenants WHERE id = :t", t=tid)
     assert after["sector"] == sector_after and not removed_modules() & set(after["active_modules"])
+    assert ("repairs" in after["active_modules"]) == (own == "field_service")
     assert "/customers" in _paths((await _open(headers))["/settings/screens"])
