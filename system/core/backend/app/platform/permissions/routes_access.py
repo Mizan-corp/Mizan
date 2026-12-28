@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.auth.models.user import User
-from app.platform.permissions import access
+from app.platform.permissions import access, rights
 from app.platform.permissions.roles import role_name_en
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -67,7 +67,7 @@ async def _check_grants(db: AsyncSession, grants: list[str], user) -> list[str]:
     unknown = set(grants) - known
     if unknown:
         raise HTTPException(400, f"صلاحيات غير معروفة: {', '.join(sorted(unknown))}")
-    access.ensure_within(user, grants)
+    rights.may_give(user, grants)
     return sorted(set(grants))
 
 
@@ -98,7 +98,8 @@ async def _workspace_role(db: AsyncSession, role_id: uuid.UUID) -> dict:
 async def update_role(role_id: uuid.UUID, data: RoleUpdate, db: AsyncSession = Depends(get_db),
                       user: User = Depends(require_perm("users"))):
     role = await _workspace_role(db, role_id)
-    access.ensure_within(user, role["grants"] or [])  # can't take over a role above your own
+    before = role["grants"] or []
+    rights.may_give(user, before)  # can't take over a role above your own
     if data.grants is not None:
         role["grants"] = await _check_grants(db, data.grants, user)
     if data.name is not None:
@@ -108,6 +109,7 @@ async def update_role(role_id: uuid.UUID, data: RoleUpdate, db: AsyncSession = D
     await db.execute(text("UPDATE sys_roles SET name = :n, name_en = :en, grants = CAST(:g AS jsonb), updated_at = now()"
                           " WHERE id = :id"), {"n": role["name"], "en": role["name_en"], "g": json.dumps(role["grants"]),
                                                "id": role_id})
+    await rights.role_changed(db, role, before)
     await db.commit()
     return _out(role)
 
@@ -115,7 +117,7 @@ async def update_role(role_id: uuid.UUID, data: RoleUpdate, db: AsyncSession = D
 @router.delete("/roles/{role_id}", status_code=204)
 async def delete_role(role_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("users"))):
     role = await _workspace_role(db, role_id)
-    access.ensure_within(user, role["grants"] or [])
+    rights.may_give(user, role["grants"] or [])
     holders = await db.scalar(text("SELECT count(*) FROM user_role_assignments WHERE tenant_id = :tid AND role_id = :id"),
                               {"tid": bound_tenant_id(), "id": role_id})
     if holders:
@@ -144,9 +146,7 @@ async def set_user_roles(user_id: uuid.UUID, data: UserRolesIn, db: AsyncSession
     roles = {r["id"]: r for r in await access.available_roles(db)}
     if any(rid not in roles for rid in data.role_ids):
         raise HTTPException(404, "دور غير موجود")
-    for rid in data.role_ids:
-        access.ensure_within(user, roles[rid]["grants"] or [])
-    await access.assign_roles(db, target, list(data.role_ids), data.active_role_id)
+    await rights.give_roles(db, user, target, [roles[rid] for rid in data.role_ids], data.active_role_id)
     from app.platform.audit.service import log as audit_log
 
     await audit_log(db, "user", "assign_roles", user.id, user.full_name, user_id,
@@ -177,6 +177,7 @@ async def set_user_position(user_id: uuid.UUID, data: UserPositionIn, db: AsyncS
     target = await db.get(User, user_id)
     if not target:
         raise HTTPException(404, "المستخدم غير موجود")
+    await rights.may_change(db, user, target)
     if data.position_id is not None:
         found = await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND is_active"), {"p": data.position_id})
         if not found:

@@ -575,7 +575,6 @@
   "PUT /suppliers/{}",
   "PUT /themes/current",
   "PUT /users/me/settings",
-  "PUT /users/{}",
   "PUT /users/{}/warehouses",
   "PUT /wallets/{}"
  ],
