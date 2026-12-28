@@ -40,7 +40,10 @@ function SitePages() {
             </Button>
           </p>
         ) : !pages?.length ? (
-          <p className="text-sm text-muted-foreground">{t("لسه مفيش صفحات. اعمل أول صفحة من Studio.")}</p>
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-4">
+            <p className="grow text-sm text-muted-foreground">{t("لسه مفيش صفحات. ابني موقعك، وبعدها انشره.")}</p>
+            <Button type="button" onClick={() => openStudio()}>{t("ابني موقعك")}</Button>
+          </div>
         ) : (
           <ul aria-label={t("الصفحات")} className="flex flex-col gap-2">
             {pages.map((page) => (

@@ -38,15 +38,27 @@ class WebsiteScreenTests(unittest.TestCase):
         out = screens.resolve({}, "general", "owner", ALL, _modules())
         self.assertEqual(_paths(out).count("/website"), 1)
         group = next(g for g in out["menu"] if any(i["path"] == "/website" for i in g["items"]))
-        self.assertEqual(group["label"], "الموقع الإلكتروني")
+        self.assertEqual(group["label"], "الموقع")
         item = next(i for g in out["menu"] for i in g["items"] if i["path"] == "/website")
-        self.assertEqual(item["label"], "الموقع الإلكتروني")
+        self.assertEqual(item["label"], "الموقع")
 
     def test_not_offered_when_the_module_is_not_installed(self):
         # The tenant that does not have the site module must see no new menu item.
         modules = [m for m in _modules() if m != "website"]
         out = screens.resolve({}, "general", "owner", ALL, modules)
         self.assertNotIn("/website", _paths(out))
+
+    def test_a_shop_without_it_is_offered_it_by_whoever_manages_the_settings(self):
+        """Every shop finds «الموقع» in its menu; the page then has the one switch (28 Dec 2026)."""
+        from app.catalog.sectors import OFFERED
+
+        off = [m for m in _modules() if m != "website"]
+        for activity in ["general", *OFFERED]:
+            groups = screens.offers(activity, ALL | {"settings"}, off)
+            self.assertEqual([(g["id"], g["label"], [i["path"] for i in g["items"]]) for g in groups],
+                             [("website", "الموقع", ["/website"])], activity)
+        self.assertEqual(screens.offers("retail", ALL | {"settings"}, _modules()), [])  # already on
+        self.assertEqual(screens.offers("retail", ALL - {"settings"}, off), [])  # a cashier can't switch it on
 
     def test_not_offered_when_the_role_may_not_manage_the_site(self):
         perms = frozenset(p for p in ALL if not p.startswith("site."))

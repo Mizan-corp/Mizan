@@ -19,14 +19,14 @@ const SCREENS = {
       { id: "pos.sales", path: "/sales", label: "فواتير المبيعات والمرتجعات", label_en: "Sales invoices and returns", icon: "Receipt" },
       { id: "pos.shifts", path: "/shifts", label: "الورديات وتسليم الدرج", label_en: "Shifts and drawer handover", icon: "Clock" },
     ] },
-    { id: "website", label: "الموقع الإلكتروني", label_en: "Website", items: [
-      { id: "website.pages", path: "/website", label: "الموقع الإلكتروني", label_en: "Website", icon: "Blocks" },
+    { id: "website", label: "الموقع", label_en: "Website", items: [
+      { id: "website.pages", path: "/website", label: "الموقع", label_en: "Website", icon: "Blocks" },
     ] },
   ],
   screens: [
     { id: "pos.pos", path: "/pos", label: "الكاشير (نقطة البيع)", label_en: "Cashier (POS)", icon: "ShoppingCart", module: "pos" },
     { id: "pos.sales", path: "/sales", label: "فواتير المبيعات والمرتجعات", label_en: "Sales invoices and returns", icon: "Receipt", module: "pos" },
-    { id: "website.pages", path: "/website", label: "الموقع الإلكتروني", label_en: "Website", icon: "Blocks", module: "website" },
+    { id: "website.pages", path: "/website", label: "الموقع", label_en: "Website", icon: "Blocks", module: "website" },
   ],
 };
 

@@ -19,6 +19,9 @@ export interface ModuleRoute {
   /** The module that must be active in the workspace (omit when the guard only checks `perm`). */
   module?: string;
   component: ComponentType;
+  /** Shown instead while `module` is off: the page that switches it on (its screen has `"offer": true`
+   * in the manifest). Without it the shell says the module is off. */
+  off?: ComponentType;
 }
 
 export interface ModuleDefinition {

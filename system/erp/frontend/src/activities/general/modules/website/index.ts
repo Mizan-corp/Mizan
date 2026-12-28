@@ -13,10 +13,10 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   // One address per screen (PLAN E1-15). Gated twice on purpose: the role needs the screen's area (ERP-GAPS
-  // G6), and the workspace needs the website module active. Without the module the shell shows the "not
-  // enabled" panel instead of a page whose every request would 404.
+  // G6), and the workspace needs the website module active. Without the module /website offers to switch
+  // it on, and the others say it is off instead of a page whose every request would 404.
   routes: [
-    { path: "website", perm: WEBSITE_PERM, module: "website", component: lazy(() => import("./WebsitePage")) },
+    { path: "website", perm: WEBSITE_PERM, module: "website", component: lazy(() => import("./WebsitePage")), off: lazy(() => import("./WebsiteOff")) },
     { path: "website/orders", perm: "site.orders", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.OrdersScreen }))) },
     { path: "website/messages", perm: "site.messages", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.MessagesScreen }))) },
     { path: "website/customers", perm: "site.customers", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.CustomersScreen }))) },

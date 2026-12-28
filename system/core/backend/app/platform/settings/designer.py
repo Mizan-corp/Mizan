@@ -20,7 +20,7 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
     from app.framework import layouts
     from app.framework.activation import get_active_modules
     from app.framework.hooks import workspace_activity
-    from app.framework.screens import resolve
+    from app.framework.screens import offers, resolve
 
     from app.platform.community.service import menu_items
 
@@ -34,9 +34,9 @@ async def my_screens(db: AsyncSession = Depends(get_db), user: User = Depends(ge
     activity = await workspace_activity(db)
     from app.platform.layout_studio import service as layout_studio
     override = await layout_studio.published_override(db, activity, acting["code"] if acting else None)
-    out = resolve(layout, activity, acting["code"] if acting else None,
-                  getattr(user, "effective_permissions", frozenset()), await get_active_modules(db), own,
-                  activity_override=override)
+    granted, active = getattr(user, "effective_permissions", frozenset()), await get_active_modules(db)
+    out = resolve(layout, activity, acting["code"] if acting else None, granted, active, own, activity_override=override)
+    out["menu"] += offers(activity, granted, active)
     # Community modules' screens (ADR-007) the menu doesn't place, in a group of their own.
     placed = {i["path"] for g in out["menu"] for i in g["items"]}
     rest = [c for c in community if c["path"] not in placed]

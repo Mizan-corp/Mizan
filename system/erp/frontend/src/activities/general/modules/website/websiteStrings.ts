@@ -17,7 +17,8 @@ addStrings({
   "اللي وصلك من موقعك، على قد صلاحيات دورك.": "What came in from your website, as far as your role allows.",
   "فتح Studio": "Open Studio",
   "مقدرناش نحمّل الصفحات. مفيش حاجة اتغيرت.": "We could not load the pages. Nothing has changed.",
-  "لسه مفيش صفحات. اعمل أول صفحة من Studio.": "No pages yet. Make your first page in Studio.",
+  "لسه مفيش صفحات. ابني موقعك، وبعدها انشره.": "No pages yet. Build your site, then publish it.",
+  "ابني موقعك": "Build your site",
   "بيانات الموقع": "Website data",
   "تحديث": "Refresh",
 
