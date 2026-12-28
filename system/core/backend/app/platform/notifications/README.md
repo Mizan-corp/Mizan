@@ -9,3 +9,21 @@ for anyone else; the list and its counts answer `is_read` for the user asking. T
 `is_read` only means "read by everyone" from before per-user reads (v161). Removing a shared
 notification for everyone, `DELETE /notifications/{id}/everyone`, needs `settings`, like sending one
 by hand.
+
+What Mizan tells a shop by itself is never shared: a cashier would read it. `write.notify_people` gives
+each person who holds the permission their own, and the workspace's owner:
+
+| Notification | Type | Who gets it |
+|---|---|---|
+| Nightly digest (the day's sales) | `system` | `reports` |
+| Low stock (after a sale, and when the ERP opens) | `low_stock` | `inventory` |
+| New website order, orders waiting | `storefront_order` | `site.orders`; the old shop's: `sales` |
+| Website message, service request | `site_message`, `site_request` | `site.messages`, `helpdesk:view` |
+| The plan: trial, subscription, invoice limit | `billing_alert` | `settings` |
+| Storage | `storage_alert` | `settings` |
+| A customer's answer to a repair price | `repair_price` | `repairs:view`, `repairs:manage` |
+| Books and balances differ | `accounting_reconciliation` | `accounting:view` |
+| An invoice emailed | `invoice_sent` | whoever sent it |
+| Clinic referral, emergency access | `clinic_referral`, `clinic_break_glass` | the doctor, `clinic:privacy` |
+
+Shared: a change of the business activity, and what a person sends by hand to everyone.

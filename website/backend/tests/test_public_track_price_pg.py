@@ -63,6 +63,14 @@ class TrackPriceTests(unittest.IsolatedAsyncioTestCase):
                        " 'track', '{\"ar\": \"تتبع\", \"en\": \"Track\"}', 'published', CAST(:d AS jsonb))", d=json.dumps(TREE))
         await self.sql("INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled, allow_connected_data, theme)"
                        " VALUES (:t, :h, :s, 'track', true, true, '{}')", h=self.host, s=self.slug)
+        for person, grant in (('desk', 'repairs:manage'), ('till', 'pos')):
+            who = dict(u=uuid.uuid4(), r=uuid.uuid4(), n=f'{person}-{self.slug}')
+            await self.sql("INSERT INTO sys_roles (id, tenant_id, code, name, name_en, is_system, grants)"
+                           " VALUES (:r, :t, :n, :n, :n, false, CAST(:g AS jsonb))", g=json.dumps([grant]), **{k: who[k] for k in 'rn'})
+            await self.sql("INSERT INTO users (id, tenant_id, username, full_name, password_hash, role, is_active)"
+                           " VALUES (:u, :t, :n, :n, 'x', 'cashier', true)", **{k: who[k] for k in 'un'})
+            await self.sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_id, is_active)"
+                           " VALUES (gen_random_uuid(), :t, :u, :r, true)", **{k: who[k] for k in 'ur'})
         self.price = await self.give('1850')
 
     async def allow(self, key, *_):
@@ -70,7 +78,8 @@ class TrackPriceTests(unittest.IsolatedAsyncioTestCase):
         return key.split(':')[0] not in getattr(self, 'spent', ())
 
     async def asyncTearDown(self):
-        await self.sql("DELETE FROM record_stage_events WHERE tenant_id = :t")
+        for table in ('record_stage_events', 'notifications', 'user_role_assignments', 'users', 'sys_roles'):
+            await self.sql(f"DELETE FROM {table} WHERE tenant_id = :t")
         await self.sql("DELETE FROM tenants WHERE id = :t")
         await self.engine.dispose()
 
@@ -125,8 +134,9 @@ class TrackPriceTests(unittest.IsolatedAsyncioTestCase):
             again = await self.answer(c, token, 'declined')
             self.assertIn('ran out of time', again.text)
             self.assertEqual((await self.state())[0], [('1850.00', 'approved', 'site')])
-        notes = await self.sql("SELECT title, title_en, body, link FROM notifications WHERE tenant_id = :t")
-        self.assertEqual(len(notes), 1)
+        notes = await self.sql("SELECT n.title, n.title_en, n.body, n.link, u.full_name FROM notifications n"
+                               " LEFT JOIN users u ON u.id = n.user_id WHERE n.tenant_id = :t")
+        self.assertEqual([n['full_name'] for n in notes], [f'desk-{self.slug}'])  # not the till's
         self.assertEqual(notes[0]['title_en'], 'The customer approved the repair price (MNT-7K3Q9X2M)')
         self.assertIn('1,850 ج.م', notes[0]['body'])
         self.assertEqual(notes[0]['link'], f'/repairs/tickets/{self.ticket}')
