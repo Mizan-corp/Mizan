@@ -250,7 +250,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
           </nav>
 
           {/* Right Action Utilities (Language Switcher + Sign In + Get Started) */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {/* Search Icon button (Matching Arabic mockup) */}
             <Link
               to="/docs"
@@ -288,7 +288,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                   <button
                     type="button"
                     onClick={toPanel}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
                   >
                     <span>{isAr ? "العودة إلى لوحتك" : "Back to your panel"}</span>
                     {isAr ? <ArrowLeft className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
@@ -307,7 +307,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
                 <MizanMagnetic>
                   <Link
                     to="/signup"
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-full bg-[#651E2C] text-[#FAF6F0] text-xs sm:text-sm font-semibold hover:bg-[#521723] shadow-sm transition-all hover:scale-[1.02]"
                   >
                     <span className="whitespace-nowrap">{isAr ? "جرّب مجانًا" : "Try free"}</span>
                     {isAr ? <ArrowLeft className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
