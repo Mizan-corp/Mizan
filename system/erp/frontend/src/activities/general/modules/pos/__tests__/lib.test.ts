@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { D } from "@/lib/format";
+import { erpFormat } from "@app/lib/erpStrings";
+import "../posStrings";
 import {
   CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
-  nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty,
+  itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty,
   typedAmount,
 } from "../lib";
 
@@ -15,6 +17,12 @@ describe("posSettings", () => {
     expect(posSettings({ require_active_shift: "false", auto_print_receipt: true, enable_quick_numpad: "0", allow_price_override: "true" }))
       .toMatchObject({ requireActiveShift: false, allowPriceOverride: true, autoPrintReceipt: true, enableQuickNumpad: false });
   });
+});
+
+it("itemCount counts as people do", () => {
+  const say = (locale: "ar" | "en") => [1, 2, 3, 11].map((n) => itemCount(n, (ar, vars) => erpFormat(locale, ar, vars)));
+  expect(say("ar")).toEqual(["صنف واحد", "صنفين", "3 أصناف", "11 صنف"]);
+  expect(say("en")).toEqual(["1 product", "2 products", "3 products", "11 products"]);
 });
 
 describe("quantities", () => {
