@@ -13,8 +13,9 @@ export function useSettingsKey() {
 }
 
 /** The settings pages this person may open in this workspace, with the present values. */
-export function useSettings() {
-  return useQuery({ queryKey: useSettingsKey(), queryFn: () => api.get<SettingsAnswer>("/settings/pages") });
+export function useSettings(enabled = true) {
+  // Many screens change what the first page says (staff, branches): it is asked again when one comes back.
+  return useQuery({ queryKey: useSettingsKey(), queryFn: () => api.get<SettingsAnswer>("/settings/pages"), staleTime: 5_000, enabled });
 }
 
 type Entry = { [k: string]: unknown };
@@ -32,6 +33,7 @@ export function useShown() {
   const { en, t } = useErpText();
   const tx = useDeclared();
   return (setting: Setting, value: SettingValue): string => {
+    if (!value && (setting.type === "text" || setting.type === "long_text")) return t("مش مكتوب");
     if (typeof value === "boolean") return t(value ? "شغّال" : "مقفول");
     if (value && typeof value === "object") return en ? value.en : value.ar;
     const option = setting.options?.find((o) => o.value === value);

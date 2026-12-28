@@ -15,7 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   api: {
     get: vi.fn(async (path: string) => {
       if (path === "/settings/screens") return { home: "/", custom: false, shell: null, dashboard: [], screens: [], menu: [{ id: "m", label: "الشغل", items: [{ id: "a", path: "/sales", label: "الفواتير", icon: null }] }] };
-      if (path === "/settings/pages") return { groups: [{ id: "g", order: 1, title: "محلي", title_en: "My shop" }], pages: [{ id: "one", group: "g", order: 1, icon: "Store", title: "أول صفحة", title_en: "Page one", intro: "", intro_en: "" }], sections: [], values: {} };
+      if (path === "/settings/pages") return { groups: [{ id: "g", order: 1, title: "محلي", title_en: "My shop" }], pages: [{ id: "one", group: "g", order: 1, icon: "Store", title: "أول صفحة", title_en: "Page one", intro: "", intro_en: "" }], sections: [], values: {}, now: {}, checks: [] };
       if (path === "/modules") return { active_modules: [], catalog: [], presets: [], families: [] };
       return [];
     }),
@@ -53,5 +53,13 @@ describe.each(["sidebar", "rail", "topnav"] as const)("Settings in the %s layout
     expect(await within(list).findByRole("link", { name: "أول صفحة", current: "page" })).toBeTruthy();
     expect(screen.queryByText("الفواتير")).toBeNull();
     expect(screen.getByRole("link", { name: "ارجع للشغل" }).getAttribute("href")).toBe("/sales?day=today");
+    // One search on the screen: the settings' own. The palette still opens with Ctrl+K.
+    expect(screen.getAllByRole("textbox", { name: "دوّر في الإعدادات" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /بحث شامل/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const palette = await screen.findByRole("dialog");
+    fireEvent.change(within(palette).getByRole("textbox"), { target: { value: "أول" } });
+    expect(await within(palette).findByRole("button", { name: /أول صفحة/ })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
   });
 });

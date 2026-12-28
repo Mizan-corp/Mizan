@@ -1,6 +1,19 @@
 {
   "pages": [
     {
+      "id": "branches",
+      "group": "shop",
+      "order": 20,
+      "icon": "Building2",
+      "permission": "settings",
+      "to": "/inventory/warehouses",
+      "title": "الفروع والمخازن",
+      "title_en": "Branches and stores",
+      "intro": "الأماكن اللي بتبيع منها أو بتخزّن فيها.",
+      "intro_en": "The places you sell from or keep stock in.",
+      "words": "فرع فروع مخزن مخازن مكان محل تاني branch branches store stores warehouse location"
+    },
+    {
       "id": "stock",
       "group": "selling",
       "order": 30,
@@ -33,6 +46,14 @@
           "words": "بالسالب نفاد رصيد خلص مخزون negative stock oversell out of stock",
           "read_by": [
             "core/backend/app/activities/general/modules/inventory/services/stock.py"
+          ],
+          "now": [
+            "بيع صنف خلص ممنوع",
+            "بيع صنف خلص مسموح"
+          ],
+          "now_en": [
+            "Sold-out items can't be sold",
+            "Sold-out items can be sold"
           ]
         }
       ]

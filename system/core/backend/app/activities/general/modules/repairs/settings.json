@@ -1,0 +1,26 @@
+{
+  "sections": [
+    {
+      "page": "receipts",
+      "id": "repairs",
+      "order": 30,
+      "permission": "settings",
+      "title": "إيصال استلام الصيانة",
+      "title_en": "Repair receipt",
+      "settings": [
+        {
+          "key": "receipt_terms",
+          "type": "link",
+          "to": "/repairs",
+          "order": 10,
+          "permission": "repairs:view",
+          "label": "شروط استلام الصيانة وورقها",
+          "label_en": "Repair terms and paper",
+          "help": "من شاشة الصيانة: زرار «إيصال الاستلام».",
+          "help_en": "In Repairs: the “Intake receipt” button.",
+          "words": "شروط صيانة استلام جهاز ايصال ورق ضمان مسؤولية repair terms conditions receipt paper intake warranty"
+        }
+      ]
+    }
+  ]
+}

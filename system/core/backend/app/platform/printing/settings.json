@@ -48,7 +48,9 @@
           "words": "طابعة برنتر مقاس الورق رول ورق حراري عرض printer paper size roll thermal width 80 58 xprinter",
           "read_by": [
             "core/backend/app/platform/printing/roll.py"
-          ]
+          ],
+          "now": "{value}",
+          "now_en": "{value}"
         }
       ]
     },

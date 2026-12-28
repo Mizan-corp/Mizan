@@ -1,0 +1,182 @@
+import { Check, ChevronLeft, ChevronRight, CircleAlert, ExternalLink } from "lucide-react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/kit/button";
+import { iconFor } from "@app/lib/nav";
+import { useErpText } from "@app/lib/erpStrings";
+import { useTenantNav } from "@app/lib/tenant";
+import { useDeclared, useShown } from "./data";
+import { FindBox } from "./FindBox";
+import { addressOf, entriesOf, type Entry, find, marked, openAt } from "./search";
+import type { SettingsAnswer } from "./types";
+
+const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
+const LEAD = "text-base font-semibold";
+
+/** The settings' first page: search, what the shop still has to finish, and every page with how it is set
+ * now. What is typed is in the address (?q=), so Back returns to what was found. */
+export function SettingsHome({ answer }: { answer: SettingsAnswer }) {
+  const { t } = useErpText();
+  const { tenantTo } = useTenantNav();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("q");
+  const [text, setText] = useState(asked ?? "");
+  const box = useRef<HTMLInputElement>(null), list = useRef<HTMLUListElement>(null);
+
+  // Whoever came to search types right away. Back is to read what was found, not to type.
+  const how = useNavigationType(), { key } = useLocation();
+  useLayoutEffect(() => {
+    if (asked === null || how === "POP") return;
+    const input = box.current!;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // The address follows the box as one types; Back, Forward and links are the other way round.
+  useEffect(() => {
+    if (how !== "REPLACE") setText(asked ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const ask = (next: string) => {
+    setText(next);
+    setParams(next.trim() ? { q: next } : {}, { replace: true });
+  };
+
+  const entries = useMemo(() => entriesOf(answer), [answer]);
+  const found = useMemo(() => find(entries, text), [entries, text]);
+
+  const press = (e: KeyboardEvent) => {
+    const links = [...(list.current?.querySelectorAll("a") ?? [])], at = links.indexOf(document.activeElement as HTMLAnchorElement);
+    if (e.key === "Enter" && at < 0 && found[0]) { e.preventDefault(); navigate(tenantTo(openAt(found[0]))); }
+    else if (e.key === "Escape" && text) { e.preventDefault(); ask(""); box.current?.focus(); }
+    else if (e.key === "ArrowDown" && links.length) { e.preventDefault(); links[Math.min(at + 1, links.length - 1)].focus(); }
+    else if (e.key === "ArrowUp" && at >= 0) { e.preventDefault(); (links[at - 1] ?? box.current)?.focus(); }
+  };
+
+  return (
+    <div className="max-w-[60rem]">
+      <h1 className="mb-5 text-2xl font-semibold">{t("إعدادات المحل")}</h1>
+      <div onKeyDown={press}>
+        <FindBox ref={box} large value={text} onChange={ask} />
+        {text.trim() && <Found ref={list} answer={answer} found={found} text={text} onAll={() => { ask(""); box.current?.focus(); }} />}
+      </div>
+      {!text.trim() && <><ToFinish answer={answer} /><Now answer={answer} /></>}
+    </div>
+  );
+}
+
+/** What was found, each with where it is and how it is set. */
+function Found({ answer, found, text, onAll, ref }: { answer: SettingsAnswer; found: Entry[]; text: string; onAll: () => void; ref: React.Ref<HTMLUListElement> }) {
+  const { t, tf } = useErpText();
+  const tx = useDeclared(), shown = useShown();
+  const { tenantTo } = useTenantNav();
+  const n = found.length;
+  return (
+    <>
+      <p role="status" className={cn("mx-0.5 mt-4 mb-2 text-[13px] text-muted-foreground", !n && "sr-only")}>
+        {n === 0 ? t("مفيش نتايج") : n === 1 ? t("نتيجة واحدة") : n === 2 ? t("نتيجتين") : tf(n <= 10 ? "{n} نتايج" : "{n} نتيجة", { n })}
+      </p>
+      {!n ? (
+        <div className={cn(PANEL, "mt-4 px-4 py-4 text-sm sm:px-5")}>
+          <p className="font-semibold break-words">{tf("مفيش إعداد لـ «{q}»", { q: text.trim() })}</p>
+          <p className="mt-0.5 text-muted-foreground">{t("جرّب كلمة تانية، أو شوف")} <button type="button" onClick={onAll} className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">{t("كل الإعدادات")}</button></p>
+        </div>
+      ) : (
+        <ul ref={ref} className={PANEL}>
+          {found.map((entry) => {
+            const { page, setting } = entry, group = answer.groups.find((g) => g.id === page.group);
+            const value = setting && shown(setting, answer.values[setting.name]);
+            return (
+              <li key={entry.id} className="border-t border-border first:border-t-0">
+                <Link to={tenantTo(openAt(entry))} className="flex gap-x-6 gap-y-1 px-4 py-3.5 text-sm transition-colors hover:bg-secondary/40 focus-visible:bg-secondary/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-sm:flex-col sm:items-start sm:justify-between sm:px-5">
+                  <span className="min-w-0">
+                    <span className="block font-medium">
+                      {marked(tx(entry, "title"), text).map((p, i) => (p.hit ? <mark key={i} className="rounded-[3px] bg-warning/25 px-px text-inherit">{p.text}</mark> : p.text))}
+                    </span>
+                    <span className="block text-[13px] text-muted-foreground">{[group && tx(group, "title"), tx(page, "title")].filter(Boolean).join(" › ")}</span>
+                  </span>
+                  {page.to ? <ExternalLink className="size-4 shrink-0 text-muted-foreground max-sm:hidden" aria-hidden />
+                    : value && <span className="min-w-0 truncate sm:max-w-[45%]"><bdi>{value}</bdi></span>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** What the shop has to finish before it works well, while there is any. */
+function ToFinish({ answer }: { answer: SettingsAnswer }) {
+  const { t, en } = useErpText();
+  const tx = useDeclared();
+  const { tenantTo } = useTenantNav();
+  const todo = answer.checks.filter((c) => !c.done), done = answer.checks.filter((c) => c.done);
+  if (!todo.length) return null;
+  return (
+    <section aria-labelledby="to-finish" className="mt-8">
+      <h2 id="to-finish" className={cn(LEAD, "mb-2.5")}>{t("كمّل دول الأول")}</h2>
+      <div className={PANEL}>
+        <ul>
+          {todo.map((c) => (
+            <li key={c.page} className="flex items-center gap-3.5 border-t border-border px-4 py-3.5 text-sm first:border-t-0 sm:px-5">
+              <CircleAlert className="size-5 shrink-0 text-warning-ink" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{tx(c, "title")}</p>
+                <p className="text-[13px] leading-relaxed text-muted-foreground">{tx(c, "help")}</p>
+              </div>
+              <Button variant="outline" className="h-11 shrink-0 bg-card px-4 md:h-10" nativeButton={false}
+                render={<Link to={tenantTo(addressOf(answer.pages.find((p) => p.id === c.page)!))} aria-label={`${t("كمّلها")}: ${tx(c, "title")}`} />}>{t("كمّلها")}</Button>
+            </li>
+          ))}
+        </ul>
+        {done.length > 0 && (
+          <p className="flex items-center gap-2 border-t border-border px-4 py-3 text-[13px] text-muted-foreground sm:px-5">
+            <Check className="size-4 shrink-0 text-success-ink" aria-hidden />{t("خلصت:")} {done.map((c) => tx(c, "name")).join(en ? ", " : "، ")}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Every page, and how it is set in one line: two columns of lines, and on a phone the list itself. */
+function Now({ answer }: { answer: SettingsAnswer }) {
+  const { t, en } = useErpText();
+  const tx = useDeclared();
+  const { tenantTo } = useTenantNav();
+  const Go = en ? ChevronRight : ChevronLeft;
+  return (
+    <section aria-labelledby="set-now" className="mt-8">
+      <h2 id="set-now" className={cn(LEAD, "mb-2.5")}>{t("متظبطة إزاي دلوقتي")}</h2>
+      <div className="max-lg:space-y-3.5 lg:columns-2 lg:gap-x-10">
+        {answer.groups.map((group) => (
+          <section key={group.id} aria-labelledby={`group-${group.id}`} className="break-inside-avoid max-lg:overflow-hidden max-lg:rounded-lg max-lg:border max-lg:border-border max-lg:bg-card lg:pb-4.5">
+            <h3 id={`group-${group.id}`} className="text-[13px] font-medium text-muted-foreground max-lg:px-4 max-lg:py-2.5 lg:py-1">{tx(group, "title")}</h3>
+            <ul>
+              {answer.pages.filter((p) => p.group === group.id).map((page) => {
+                const Icon = iconFor(page.icon), Leads = page.to ? ExternalLink : Go;
+                const now = answer.now[page.id], amiss = answer.checks.some((c) => c.page === page.id && !c.done);
+                return (
+                  <li key={page.id} className="border-t border-border">
+                    <Link to={tenantTo(addressOf(page))} className="group flex items-center gap-3 text-sm focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-15 max-lg:px-4 max-lg:py-2.5 max-lg:-outline-offset-2 max-lg:hover:bg-secondary/40 lg:py-2">
+                      <Icon className="size-5 shrink-0 text-muted-foreground lg:hidden" aria-hidden />
+                      <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:justify-between lg:gap-3">
+                        <span className="block font-medium lg:shrink-0 lg:underline-offset-4 lg:group-hover:text-primary lg:group-hover:underline">{tx(page, "title")}</span>
+                        {now && <span className={cn("block min-w-0 truncate text-[13px]", amiss ? "text-warning-ink" : "text-muted-foreground")}>{en ? now.en : now.ar}</span>}
+                      </span>
+                      <Leads className={cn("size-4 shrink-0 text-muted-foreground", !page.to && "lg:hidden", page.to && "lg:size-3.5 lg:opacity-60")} aria-hidden />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}

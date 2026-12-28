@@ -156,6 +156,84 @@ async def test_the_till_obeys_its_settings_for_a_cashier_too():
     assert stores.status_code == 403
 
 
+async def test_the_till_answers_every_setting_of_its_own():
+    # The route names its fields: a setting declared without one there would never reach the till.
+    from app.activities.general.modules.pos.routes.settings import TillValues
+    from app.framework.loader import registry
+
+    assert set(TillValues.model_fields) == {f.key for f in registry.get_manifest("pos").settings_schema}
+
+
+async def test_todays_screens_are_in_the_list_until_their_pages_are():
+    env = await _env()
+    async with _client() as c:
+        await _modules(env, "inventory", "pos", "repairs")
+        got = await _pages(c, env)
+        await _modules(env, "inventory")
+        fewer = await _pages(c, env)
+    # Staff is there too, for whoever holds `users`; this manager doesn't.
+    assert {p["id"]: p["to"] for p in got["pages"] if "to" in p} == {"branches": "/inventory/warehouses", "modules": "/modules"}
+
+    def links(answer):
+        return {s["name"]: s["to"] for panel in answer["sections"] if panel["page"] == "receipts" for s in panel["settings"] if s["type"] == "link"}
+    assert links(got) == {"pos.receipt_words": "/pos", "repairs.receipt_terms": "/repairs"}
+    assert links(fewer) == {}
+
+
+async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish():
+    env = await _env()
+    async with _client() as c:
+        await _modules(env, "inventory", "pos", "sales")
+        await _exec(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key IN ('store_phone', 'store_address')", t=env["tenant_id"])
+        first = await _pages(c, env)
+        await _exec(env, "UPDATE sys_roles SET grants = grants || '[\"users\"]' WHERE tenant_id = :t AND code LIKE 'manager%'", t=env["tenant_id"])
+        with_people = await _pages(c, env)
+        for key, value in (("store_phone", "062 333 4444"), ("store_address", "شارع الجيش")):
+            await _exec(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (gen_random_uuid(), :t, :k, :v)", t=env["tenant_id"], k=key, v=value)
+        await _put(c, env, pos__require_active_shift=False)
+        then = await _pages(c, env)
+        await _modules(env, "inventory")
+        fewer = await _pages(c, env)
+        nothing = await _pages(c, env, "cashier")
+    assert set(first["now"]) <= {p["id"] for p in first["pages"]}
+    assert first["now"]["till"] == {"ar": "لازم وردية · الخصم مسموح", "en": "Shift needed · Discounts allowed"}
+    assert first["now"]["receipts"]["ar"].startswith("80 مم · ")
+    assert "ناقص تليفون المحل وعنوانه" in first["now"]["shop"]["ar"]
+    todo = {check["page"]: check for check in first["checks"]}
+    assert (todo["shop"]["done"], todo["shop"]["title_en"]) == (False, "Write the shop's phone and address")
+    # Two have no branch, and are named only to whoever manages people.
+    assert "staff" not in todo and "accountant" not in json.dumps(first)
+    staff = next(check for check in with_people["checks"] if check["page"] == "staff")
+    assert (staff["done"], staff["title"]) == (False, "accountant وواحد كمان من غير فرع")
+    assert with_people["now"]["staff"] == {"ar": "4 شغالين · accountant وواحد كمان من غير فرع", "en": "4 active · accountant and 1 more have no branch"}
+    assert then["now"]["till"]["en"] == "No shift needed · Discounts allowed"
+    assert {check["page"]: check["done"] for check in then["checks"]}["shop"] is True and "ناقص" not in then["now"]["shop"]["ar"]
+    assert "till" not in fewer["now"]
+    assert nothing["now"] == {} and nothing["checks"] == []
+
+
+async def test_every_line_and_check_is_of_a_page_that_is_declared():
+    # One for a page nobody declares would be left out without a word.
+    from app.db.base import AsyncSessionLocal
+    from app.framework.settings import owners
+    from app.platform.tenancy.context import bind_tenant
+
+    env = await _env()
+    declared = {p["id"] for o in owners() for p in o.declared.get("pages", [])}
+    said = 0
+    async with AsyncSessionLocal() as db:
+        await bind_tenant(db, env["tenant_id"])
+        for owner in owners():
+            code = owner.code()
+            lines = await code.now(db) if hasattr(code, "now") else {}
+            checks = await code.checks(db) if hasattr(code, "checks") else []
+            assert {*lines, *(c.page for c in checks)} <= declared, owner.id
+            assert all(ar.strip() and en.strip() for ar, en in lines.values()), owner.id
+            assert all(c.name and c.name_en and (c.done or c.title and c.title_en and c.help and c.help_en) for c in checks), owner.id
+            said += len(lines) + len(checks)
+    assert said > 5
+
+
 async def test_a_workspace_sees_only_its_own():
     a, b = await _env(), await _env()
     async with _client() as c:

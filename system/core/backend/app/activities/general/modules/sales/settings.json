@@ -20,6 +20,14 @@
           "words": "خصم تخفيض تنزيل discount offer reduction",
           "read_by": [
             "core/backend/app/activities/general/modules/sales/services/discounts.py"
+          ],
+          "now": [
+            "الخصم مسموح",
+            "الخصم ممنوع"
+          ],
+          "now_en": [
+            "Discounts allowed",
+            "No discounts"
           ]
         }
       ]

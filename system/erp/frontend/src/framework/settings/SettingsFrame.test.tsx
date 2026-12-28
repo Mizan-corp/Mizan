@@ -5,7 +5,7 @@ import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } f
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { useState } from "react";
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arabicShown } from "@app/testing/arabicShown";
 import type { SettingsAnswer, SettingsViewProps } from "./types";
@@ -42,8 +42,16 @@ const ANSWER = {
     { page: "tides", id: "sea", order: 1, ...say("البحر", "The sea", "title"), ...say("البحر بيعلى.", "The sea rises.", "note"), settings: [setting("high", "boolean", { also_on: ["light/all"] })] },
   ],
   values: { "moon.shines": true, "moon.size": 5, "moon.poem": "", "moon.phase": "full", "moon.age": { ar: "قديم", en: "Old" }, "moon.codes": "", "moon.high": true },
+  now: { light: { ar: "بيلمع · بدر", en: "Shining · Full" } },
+  checks: [
+    { page: "tides", done: false, ...say("المد", "Tides", "name"), ...say("اكتب ارتفاع البحر", "Write the sea's height", "title"), ...say("من غيره المركب بتغرز.", "Without it boats get stuck.", "help") },
+    { page: "light", done: true, ...say("النور", "Light", "name"), title: "", title_en: "", help: "", help_en: "" },
+  ],
 } as unknown as SettingsAnswer;
 
+function List() {
+  return <SettingsNav find={useLocation().pathname !== "/settings"} back="/pos" shop="Nour" />;
+}
 function mount(at = "/settings/light", answer = ANSWER, locale: "ar" | "en" = "ar") {
   useI18nStore.setState({ locale });
   window.history.pushState({ idx: 0 }, "", "/pos");
@@ -52,7 +60,7 @@ function mount(at = "/settings/light", answer = ANSWER, locale: "ar" | "en" = "a
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}><BrowserRouter>
-      <SettingsNav back="/pos" shop="Nour" />
+      <List />
       <Routes><Route path="settings/*" element={<SettingsFrame />} /><Route path="*" element={<p>the work</p>} /></Routes>
       <Link to="/pos">away</Link>
     </BrowserRouter></QueryClientProvider>,
@@ -64,7 +72,11 @@ const save = () => screen.getByRole("button", { name: "احفظ" });
 configure({ asyncUtilTimeout: 5000 }); // several steps each wait for the last: a busy machine needs longer than 1 s
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  state.put.mockImplementation((_: string, { values }: { values: object }) => Promise.resolve({ values: { ...ANSWER.values, ...values } }));
+  state.put.mockImplementation((_: string, { values }: { values: object }) => {
+    const now = { ...ANSWER.values, ...values };
+    state.get.mockResolvedValue({ ...ANSWER, values: now });
+    return Promise.resolve({ values: now });
+  });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
 
@@ -77,7 +89,71 @@ describe("the settings pages", () => {
     fireEvent.click(within(list).getByRole("button", { name: "بعيد" }));
     expect(within(list).getByRole("link", { name: "صفحة dust" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "ارجع للشغل" }).getAttribute("href")).toBe("/pos");
-    expect(screen.getByRole("link", { name: /صفحة tides.*عن tides/ })).toBeTruthy();
+    expect(within(list).getByRole("link", { name: /صفحة tides.*ناقص حاجة/ })).toBeTruthy();
+  });
+
+  it("say on the first page how each is set, and what is still to finish", async () => {
+    mount("/settings");
+    expect((await screen.findByRole("link", { name: /صفحة light.*بيلمع · بدر/ })).getAttribute("href")).toBe("/settings/light");
+    const todo = screen.getByRole("region", { name: "كمّل دول الأول" });
+    expect(within(todo).getByRole("button", { name: "كمّلها: اكتب ارتفاع البحر" }).getAttribute("href")).toBe("/settings/tides");
+    expect(todo.textContent).toContain("خلصت: النور");
+    cleanup();
+    mount("/settings", { ...ANSWER, checks: ANSWER.checks.filter((c) => c.done) });
+    await screen.findByRole("region", { name: "متظبطة إزاي دلوقتي" });
+    expect(screen.queryByText("كمّل دول الأول")).toBeNull(); // nothing to finish, nothing said
+  });
+
+  it("find a setting as one types, open it with the keyboard, and come back to what was found", async () => {
+    mount("/settings");
+    const box = await screen.findByRole("textbox", { name: "دوّر في الإعدادات" });
+    fireEvent.change(box, { target: { value: "المقاس" } });
+    fireEvent.change(box, { target: { value: "size" } });
+    expect(screen.queryByText("متظبطة إزاي دلوقتي")).toBeNull();
+    const hit = screen.getByRole("link", { name: /size.*صفحة light/ });
+    expect(hit.textContent).toContain("5 كيلو");
+    await waitFor(() => expect(window.location.search).toBe("?q=size"));
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(hit);
+    fireEvent.keyDown(hit, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/settings/light?at=moon.size"));
+    window.history.back();
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "دوّر في الإعدادات" }) as HTMLInputElement).value).toBe("size"));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "دوّر في الإعدادات" }), { key: "Escape" });
+    expect(await screen.findByText("متظبطة إزاي دلوقتي")).toBeTruthy();
+  });
+
+  it("say so when nothing is found, with a way to all of them", async () => {
+    mount("/settings?q=zzzz");
+    expect(await screen.findByText("مفيش إعداد لـ «zzzz»")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "كل الإعدادات" }));
+    expect(screen.getByText("متظبطة إزاي دلوقتي")).toBeTruthy();
+  });
+
+  it("go on with the word started in the list's box: one step back, and no letter lost", async () => {
+    mount("/settings/light");
+    await screen.findByRole("heading", { level: 1, name: "صفحة light" });
+    const steps = window.history.length;
+    const box = () => screen.getByRole("textbox", { name: "دوّر في الإعدادات" }) as HTMLInputElement;
+    const small = box();
+    fireEvent.change(small, { target: { value: "s" } });
+    await waitFor(() => expect(box()).not.toBe(small)); // never two of them
+    expect([box().value, box().selectionStart, document.activeElement === box()]).toEqual(["s", 1, true]);
+    fireEvent.change(box(), { target: { value: "si" } });
+    expect(screen.getByRole("link", { name: /size.*صفحة light/ })).toBeTruthy();
+    expect(window.history.length).toBe(steps + 1);
+  });
+
+  it("may be a screen elsewhere for now: both lists lead to it, and so does the page's own address", async () => {
+    const answer = { ...ANSWER, pages: [...ANSWER.pages, page("crew", "near", { to: "/crew" })] } as unknown as SettingsAnswer;
+    mount("/settings", answer);
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "صفحة crew" }).map((a) => a.getAttribute("href"))).toEqual(["/crew", "/crew"]));
+    cleanup();
+    mount("/settings/crew", answer);
+    expect(await screen.findByText("the work")).toBeTruthy();
+    expect(window.location.pathname).toBe("/crew");
   });
 
   it("save what changed in every kind of control with one button, and nothing else", async () => {

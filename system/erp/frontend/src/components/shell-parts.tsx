@@ -7,6 +7,7 @@ import {
   Plus,
   Receipt,
   Search,
+  Settings,
   ShoppingCart,
   Users,
   UtensilsCrossed,
@@ -18,6 +19,9 @@ import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { iconFor, menuLabel, useRoleScreens } from "@app/lib/nav";
 import { useErpText } from "@app/lib/erpStrings";
+import { useTenantNav } from "@app/lib/tenant";
+import { useDeclared, useSettings } from "@app/framework/settings/data";
+import { entriesOf, find, openAt } from "@app/framework/settings/search";
 import { moneyEGP } from "@/lib/format";
 import "./shellStrings";
 import { Dialog, DialogContent, DialogTitle } from "@/components/kit/dialog";
@@ -58,7 +62,7 @@ interface PaletteAction {
   label: string;
   hint?: string;
   kbd?: string;
-  group: "action" | "nav" | "product" | "customer" | "table";
+  group: "action" | "nav" | "product" | "customer" | "table" | "setting";
   icon: React.ReactNode;
   run: () => void;
 }
@@ -69,6 +73,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { hasModule, activeModules } = useModulesStore();
   const nav = useNavigate();
   const { locale, t, tf } = useErpText();
+  const { tenantTo } = useTenantNav();
+  const tx = useDeclared();
   const [q, setQ] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,6 +82,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   // Live queries when user searches 2+ chars
   const trimmed = q.trim();
   const shouldSearchLive = trimmed.length >= 2;
+  const settings = useSettings(open && shouldSearchLive).data;
 
   const { data: searchProducts } = useQuery({
     queryKey: ["cmd-products", trimmed],
@@ -268,9 +275,20 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       }
     }
 
-    return [...dynamicItems, ...items].slice(0, 14);
+    // The settings, by the words people use for them; a page that is one of the screens above isn't said twice.
+    const screens = new Set((roleScreens ?? []).filter((n) => items.some((i) => i.id === `nav-${n.id}`)).map((n) => n.path));
+    const found = trimmed && settings ? find(entriesOf(settings), trimmed).filter((e) => !screens.has(openAt(e))).slice(0, 5) : [];
+    const settingItems = found.map((e): PaletteAction => ({
+      id: `set-${e.id}`,
+      label: tx(e, "title"),
+      hint: e.id === e.page.id ? t("الإعدادات") : tx(e.page, "title"),
+      group: "setting",
+      icon: <Settings className="size-4 text-muted-foreground" />,
+      run: () => nav(tenantTo(openAt(e))),
+    }));
+    return [...[...dynamicItems, ...items].slice(0, 14 - settingItems.length), ...settingItems];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staticItems, trimmed, searchProducts, searchCustomers, searchTables, nav, locale]);
+  }, [staticItems, trimmed, searchProducts, searchCustomers, searchTables, settings, nav, locale]);
 
   useEffect(() => {
     if (open) {

@@ -150,6 +150,14 @@
           "words": "ضريبة قيمة مضافة ضرايب فاتورة ضريبية vat tax 14",
           "read_by": [
             "core/backend/app/platform/settings/vat.py"
+          ],
+          "now": [
+            "مسجل في الضريبة",
+            "مش مسجل في الضريبة"
+          ],
+          "now_en": [
+            "Registered for VAT",
+            "Not registered for VAT"
           ]
         },
         {
@@ -198,8 +206,8 @@
           "order": 10,
           "label": "العملة",
           "label_en": "Currency",
-          "help": "جاية من بلد المحل.",
-          "help_en": "Set by the shop's country.",
+          "help": "جاية من بلد المحل. لو مش مظبوطة، كلّمنا.",
+          "help_en": "It comes from the shop's country. If it's wrong, contact us.",
           "words": "عملة جنيه دولار currency egp pound money",
           "read_by": [
             "core/backend/app/platform/printing/routes/receipt.py"
