@@ -151,12 +151,12 @@ class TypefaceTests(unittest.TestCase):
         stacks = {t: re.search(r'--mz-font:([^;]+);', themes.stylesheet(SHIPPED[t])).group(1) for t in SHIPPED}
         self.assertEqual(stacks, {'classic': "'IBM Plex Sans Arabic',system-ui,sans-serif",
                                   'tech': "'Exo 2','Cairo',system-ui,sans-serif", 'sign': "'Alexandria',system-ui,sans-serif"})
-        self.assertEqual(re.findall(r'url\(([^)]+)\)', themes.faces('tech')),
+        self.assertEqual(re.findall(r'url\(([^)]+)\)', themes.faces(SHIPPED['tech'])),
                          ['/site/assets/fonts/Exo2-var-latin.woff2', '/site/assets/fonts/Cairo-var-arabic.woff2'])
 
     def test_the_first_views_font_is_preloaded_in_the_pages_language(self):
         def files(theme_id, lang):
-            return [u.rsplit('/', 1)[1] for u in themes.preloads(theme_id, lang)]
+            return [u.rsplit('/', 1)[1] for u in themes.preloads(SHIPPED[theme_id], lang)]
 
         self.assertEqual((files('tech', 'ar'), files('tech', 'en')), (['Cairo-var-arabic.woff2'], ['Exo2-var-latin.woff2']))
         self.assertEqual(files('sign', 'ar'), ['Alexandria-var-arabic.woff2'])

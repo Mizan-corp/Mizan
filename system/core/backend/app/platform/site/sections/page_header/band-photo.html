@@ -1,4 +1,6 @@
 {% from "partials/page_header.html" import breadcrumbs, chips, words with context %}
-<div class="mz-band">
-{%- if media_file(c.photo) %}<div class="mz-ph-photo">{{ image(c.photo, eager=True, sizes="(min-width:1024px) 58vw,1px") }}</div>{% endif %}
+{% set photo = media_file(c.photo) %}
+{% set beside = photo and s.settings.surface in P.light_surfaces %}
+<div class="mz-band{% if beside %} mz-ph-beside{% elif photo %} mz-over-photo{% endif %}">
+{%- if photo %}<div class="mz-ph-photo">{{ image(c.photo, eager=True, sizes="(min-width:1024px) 58vw,1px") }}</div>{% endif %}
 <div class="mz-wrap mz-ph mz-ph--compact">{{ breadcrumbs() }}{{ words() }}{{ chips() }}</div></div>

@@ -398,6 +398,10 @@ and motion; it never changes a section's variant, content or order (owner, 25 De
   accent) from which `tokens.derive()` computes every role with its contrast guarantee (ADR-020 D2,
   kept and extended to the new roles); faces from the curated list; motion personality; smooth
   scroll. A theme update applies under the overrides. Owners never type hex for a section.
+  They are `theme.overrides` in the site document, each absent until chosen; `workspace_colors` takes
+  the first three from the workspace's own theme, under any the owner picked for the site. A theme as
+  it ships is one hashed file every shop shares; with overrides the page carries that site's own
+  stylesheet inline (about 4 KB before compression).
 - **Breakpoints are the platform's** (640, 768, 1024, 1280, 1536), not themable, so every variant
   is tested at the same widths.
 - **Format and place.** `theme.json` with `"kind": "site_theme"` (the ADR-010 package format and
@@ -475,7 +479,13 @@ entrances become a 150 ms fade or nothing; scroll-linked effects show their end 
 marquees and autoplay stop; pointer effects are off; page transitions become a plain swap; overlays
 fade instead of sliding; smooth scrolling is never constructed. Anything that moves on its own for
 more than five seconds has a visible pause control regardless (WCAG 2.2.2). The site document
-also has «قلّل الحركة لكل الزوار» (reduce motion for every visitor).
+also has «قلّل الحركة لكل الزوار» (reduce motion for every visitor): `theme.reduce_motion`, beside the
+overrides so it outlives a change of theme, and stronger than a section's own choice.
+
+Words over a photo (`hero/banner`, `page-header/band-photo`) read whatever the photo is. On a dark surface at
+least 78% of its colour lies behind the words, fading out past them, and the contrast rule picks every colour
+against a white and a black photo (`tokens.over_photo`). A light layer over a photo looks like a mist, so on a
+light surface the photo goes beside the words, or above them on a phone (`tokens.beside_photo`).
 
 **Smooth scrolling** is a theme switch, off by default, on in the `tech` theme. A pinned,
 vendored Lenis-class module (served first-party) is loaded only for fine-pointer visitors without

@@ -184,6 +184,30 @@ def _label(fill: str, ink: str) -> str:
     return next((c for c in (WHITE, ink) if contrast(c, fill) >= TEXT), on_text(fill))
 
 
+# What a theme says of a colour an owner replaced; the rest is worked out again from the new one.
+_OF_SEED = {"primary": ("link", "soft", "on_ink_link"), "accent": (),
+            "ink": ("ink_card", "on_ink", "on_ink_muted", "on_ink_link"),
+            "background": ("soft", "border", "muted", "foreground")}
+SEEDS = tuple(_OF_SEED)
+
+
+def reseeded(colors: dict, seeds: dict) -> dict:
+    """A theme's colours with the owner's own (ADR-021 D8): `primary`, `ink`, `background`, `accent`. `site_surfaces`
+    keeps every role readable whatever they are."""
+    out = dict(colors)
+    new = {k: v.upper() for k, v in seeds.items() if k in _OF_SEED and v and v.upper() != str(colors.get(k, "")).upper()}
+    for seed in new:
+        for role in _OF_SEED[seed]:
+            out.pop(role, None)
+    out.update(new)
+    if "ink" in new:
+        out["heading"] = new["ink"]
+    if "background" in new:
+        light = luminance(new["background"]) > 0.4
+        out["card"] = out["paper"] = WHITE if light else mix(new["background"], WHITE, 0.08)
+    return out
+
+
 def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
     """surface -> {role: colour} for a shop site's theme. A role the theme names is kept where it
     reads on that surface and moved until it does where it does not, so a section on any surface is
@@ -220,12 +244,12 @@ def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
 
     on_primary = _label(primary, ink)
     out = {name: surface(bg, c["card"], c.get("foreground"), c.get("heading"), c.get("muted"), c.get("link", primary),
-                         c.get("border"), primary, on_primary)
+                         c.get("border"), primary, on_primary, accent=c.get("accent"))
            for name, bg in (("default", c["background"]), ("paper", c.get("paper", c["background"])),
                             ("soft", c.get("soft", mix(c["background"], primary, 0.1))))}
     on_ink = _toward_contrast(primary, (ink,), UI)
     out["ink"] = surface(ink, c.get("ink_card", mix(ink, WHITE, 0.08)), c.get("on_ink", WHITE), WHITE,
-                         c.get("on_ink_muted"), c.get("on_ink_link", primary), None, on_ink, _label(on_ink, ink), accent=on_ink)
+                         c.get("on_ink_muted"), c.get("on_ink_link", primary), None, on_ink, _label(on_ink, ink), accent=c.get("accent") or on_ink)
     # On the brand colour itself the button turns round: the text colour filled, the brand on it.
     turned = on_primary
     out["brand"] = surface(primary, mix(primary, BLACK if luminance(on_primary) > 0.5 else WHITE, 0.1), on_primary, None,
@@ -234,6 +258,41 @@ def site_surfaces(colors: dict) -> dict[str, dict[str, str]]:
     b["primary-hover"] = mix(turned, primary, 0.1)
     b["primary-fg"] = _toward_contrast(primary, (turned, b["primary-hover"]), TEXT)
     return out
+
+
+# How much of the surface's colour lies between a photo and the words over it, at the least.
+PHOTO_COVER = 0.78
+
+
+def behind_words(bg: str) -> tuple[str, str, str]:
+    """What may lie behind words over a photo: the colour alone, and over a black and a white photo."""
+    return bg, mix(BLACK, bg, PHOTO_COVER), mix(WHITE, bg, PHOTO_COVER)
+
+
+def beside_photo(bg: str) -> bool:
+    """Whether a surface is so light that its words go beside a photo and not over it: a light layer looks like a mist."""
+    return luminance(bg) > 0.4
+
+
+def over_photo(roles: dict[str, str]) -> dict[str, str]:
+    """The roles of a surface that change where its words lie over a photo, whatever the photo is; none for a light one
+    (`beside_photo`). Its colour gives way first, darker until white reads over it."""
+    if beside_photo(roles["bg"]):
+        return {}
+    bg = next(c for c in (mix(roles["bg"], BLACK, step * 0.05) for step in range(21))
+              # a tenth of the words' own colour: the tint of a chip
+              if all(contrast(WHITE, mix(b, WHITE, 0.1)) >= TEXT for b in behind_words(c)))
+    on = behind_words(bg)
+    fg = roles["fg"] if _reads(roles["fg"], on) else WHITE
+    out = {"bg": bg, "fg": fg, "heading": roles["heading"] if _reads(roles["heading"], on) else fg,
+           "muted": roles["muted"] if _reads(roles["muted"], on) else fg,
+           **{k: _toward_contrast(roles[k], on, TEXT) for k in ("link", "accent")},
+           **{k: _toward_contrast(roles[k], on, UI) for k in ("accent-large", "ring")}}
+    if bg != roles["bg"]:  # and the button still stands out on it
+        fill = _toward_contrast(roles["primary"], (bg,), UI)
+        label = _label(fill, NEAR_BLACK)
+        out |= {"primary": fill, "primary-fg": label, "primary-hover": mix(fill, BLACK if label == WHITE else WHITE, 0.12)}
+    return {k: v for k, v in out.items() if v != roles[k]}
 
 
 def surface_contrasts(roles: dict[str, str]) -> list[tuple[str, str, float, float]]:
