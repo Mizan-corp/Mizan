@@ -38,6 +38,7 @@ from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.settings.countries import money
+from app.platform.site.arrivals import waiting_messages, waiting_orders, waiting_requests
 from app.platform.site.order_names import english_today, line_arabic, line_english, zone_english
 
 from .kit import whatsapp_digits
@@ -266,7 +267,7 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
         base = select(O.id).where(O.tenant_id == tid)
         sections["orders"] = {"allowed": True, "can_act": True,
                               "new": await _count(db, base.where(O.created_at > since)),
-                              "waiting": await _count(db, base.where(O.status == stages[0]["id"]))}
+                              "waiting": await waiting_orders(db, tid, stages)}
         if with_items:
             rows = (await db.execute(select(O).where(O.tenant_id == tid, or_(O.created_at >= start, O.status.in_(open_ids)))
                                      .order_by(O.created_at.desc()).limit(PER_KIND))).scalars().all()
@@ -283,7 +284,7 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
         base = select(E.id).where(E.tenant_id == tid)
         sections["requests"] = {"allowed": True, "can_act": can_act,
                                 "new": await _count(db, base.where(E.created_at > since)),
-                                "waiting": await _count(db, base.where(E.status == "new"))}
+                                "waiting": await waiting_requests(db, tid)}
         if with_items:
             rows = (await db.execute(select(E).where(E.tenant_id == tid, or_(E.created_at >= start, E.status == "new"))
                                      .order_by(E.created_at.desc(), E.id).limit(PER_KIND))).scalars().all()
@@ -297,7 +298,7 @@ async def today(db: AsyncSession, user: User, *, with_items: bool = True, now: d
         base = select(F.id).where(F.tenant_id == tid)
         sections["messages"] = {"allowed": True, "can_act": True,
                                 "new": await _count(db, base.where(F.created_at > since)),
-                                "waiting": await _count(db, base.where(F.read_at.is_(None)))}
+                                "waiting": await waiting_messages(db, tid)}
         if with_items:
             rows = (await db.execute(select(F, SitePage.slug).join(SitePage, SitePage.id == F.page_id)
                                      .where(F.tenant_id == tid, or_(F.created_at >= start, F.read_at.is_(None)))

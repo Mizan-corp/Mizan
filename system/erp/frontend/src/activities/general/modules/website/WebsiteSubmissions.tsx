@@ -19,6 +19,7 @@ import {
 } from "@/components/kit/table";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
+import { WAITING } from "@app/lib/waiting";
 import { LIVE, listStatus } from "./api";
 import { createSiteFormsClient, type SiteFormSubmission, type SiteFormSubmissionsList } from "./siteForms";
 import { orderDate } from "./WebsiteOrders";
@@ -64,6 +65,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
       qc.setQueriesData<SiteFormSubmissionsList>({ queryKey: ["website", "messages"] }, (old) => old && {
         submissions: old.submissions.map((x) => (x.id === s.id ? { ...x, read_at: out.read_at } : x)),
       });
+      void qc.invalidateQueries({ queryKey: WAITING });
     } catch {
       // Keep the visible state; the next refresh reconciles.
     } finally {

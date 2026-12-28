@@ -36,6 +36,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
     get: vi.fn(async (path: string) => {
       if (path === "/settings/screens") return SCREENS;
       if (path === "/stock/warehouses") return [{ id: "w1", name: "Main shop" }];
+      if (path === "/site/waiting") return { orders: 2, messages: 1, requests: 0 };
       if (path.startsWith("/notifications")) return { unread_count: 0, total_count: 0, items: [] };
       return null;
     }),
@@ -104,6 +105,9 @@ describe("the shell in English", () => {
     for (const text of ["Cashier and sales", "Sales invoices and returns", "Shifts and drawer handover", "Website", "Cashier (POS)"]) {
       expect(within(nav).getAllByText(text).length).toBeGreaterThan(0);
     }
+    // Two orders and a message wait on the shop: counted on the Website entry, and only there.
+    expect(await within(nav).findByText("3 waiting for you")).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /Website/ }).textContent).toContain("3");
     expect(screen.getByText(/Free trial/)).toBeTruthy();
     expect(screen.getAllByText("Retail").length).toBeGreaterThan(0);
     expect(arabicShown()).toEqual([]);

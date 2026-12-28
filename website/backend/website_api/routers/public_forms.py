@@ -30,6 +30,7 @@ from app.core.client_ip import client_ip
 from app.core.ratelimit import BoundedHits
 from app.db.base import get_db
 from app.framework.manifest import PAGE_LANGUAGE, PAGE_NODE_ID
+from app.platform.site import arrivals
 from app.platform.site.models import SiteFormSubmission
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
@@ -188,7 +189,9 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
         if either and not payload["email"] and not any(ch.isdigit() for ch in payload["phone"]):
             return error_redirect
 
-        db.add(SiteFormSubmission(page_id=page.id, block_id=node_id, payload=payload))
+        submission = SiteFormSubmission(page_id=page.id, block_id=node_id, payload=payload)
+        db.add(submission)
+        await arrivals.tell(db, row.tid, "message", submission)
         await db.commit()
         return sent_redirect
     finally:

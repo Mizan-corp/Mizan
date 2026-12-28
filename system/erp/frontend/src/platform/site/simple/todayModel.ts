@@ -214,13 +214,14 @@ export type ReplyId='about'|'confirmed'|'out'|'pickup'|'received'|'call'|'thanks
 export const REPLY_LABEL:Record<ReplyId,string>={about:'تواصل عادي',confirmed:'اتأكد الطلب',out:'خرج للتوصيل',pickup:'جاهز للاستلام',
  received:'وصلنا الطلب',call:'هنكلمك',thanks:'شكراً على رسالتك',ready:'الجهاز جاهز'};
 export function replyIds(i:TodayItem):ReplyId[]{
- if(i.kind==='order')return ['about','confirmed','out','pickup'];
+ if(i.kind==='order')return ['received','confirmed','out','pickup','about'];
  if(i.kind==='request')return ['about','received','call'];
  if(i.kind==='message')return ['about','thanks'];
  return ['about','ready'];
 }
 /** The reply that fits where the item stands. */
 export function defaultReply(i:TodayItem):ReplyId{
+ if(i.kind==='order'&&i.status==='pending')return 'received';
  if(i.kind==='order')return i.status==='confirmed'||i.status==='preparing'?'confirmed':i.status==='out_for_delivery'?(i.delivery&&i.delivery!=='delivery'?'pickup':'out'):'about';
  if(i.kind==='request')return i.status==='new'?'received':i.status==='contacted'?'call':'about';
  if(i.kind==='tracking')return i.status==='ready'?'ready':'about';
@@ -243,6 +244,7 @@ export function replyText(i:TodayItem,reply:ReplyId,lang:Lang,shop:ShopName):str
  if(lang==='ar'){
   const hi=`${name?`أهلاً ${name}`:'أهلاً'}${who?`، معاك ${who}`:''}.`;
   if(i.kind==='order'){
+   if(reply==='received')return `${hi} طلبك وصلنا، ورقمه ${ref}${due?`، والمطلوب عند الاستلام ${due}`:''}. هنراجعه ونأكّده معاك قريب.`;
    if(reply==='confirmed')return `${hi} طلبك رقم ${ref} اتأكد وبنجهّزه، وهنبلّغك أول ما يخرج.`;
    if(reply==='out')return `${hi} طلبك رقم ${ref} خرج للتوصيل وهيوصلك قريب.${due?` المطلوب عند الاستلام ${due}.`:''}`;
    if(reply==='pickup')return `${hi} طلبك رقم ${ref} جاهز، تقدر تيجي تستلمه في الوقت اللي يناسبك.${due?` المطلوب عند الاستلام ${due}.`:''}`;
@@ -262,6 +264,7 @@ export function replyText(i:TodayItem,reply:ReplyId,lang:Lang,shop:ShopName):str
  }
  const hi=`${name?`Hello ${name}`:'Hello'}${who?`, this is ${who}`:''}.`;
  if(i.kind==='order'){
+  if(reply==='received')return `${hi} We got your order ${ref}.${due?` Amount due when you receive it: ${due}.`:''} We will review it and confirm it with you soon.`;
   if(reply==='confirmed')return `${hi} Your order ${ref} is confirmed and we are preparing it. We will let you know as soon as it leaves.`;
   if(reply==='out')return `${hi} Your order ${ref} is out for delivery and will reach you soon.${due?` Amount due on delivery: ${due}.`:''}`;
   if(reply==='pickup')return `${hi} Your order ${ref} is ready. You can pick it up whenever suits you.${due?` Amount due on pickup: ${due}.`:''}`;

@@ -28,11 +28,12 @@ describe('the WhatsApp chat with the customer',()=>{
   expect(replyText(order,'about','en',{ar:'وريا'})).toBe('Hello منى علي, this is وريا. About your order ORD-202612-4919 from our website.');
  });
  it('offers ready replies per kind, the one that fits first',()=>{
-  expect(replyIds(order)).toEqual(['about','confirmed','out','pickup']);
+  expect(replyIds(order)).toEqual(['received','confirmed','out','pickup','about']);
   expect(replyIds(request)).toEqual(['about','received','call']);
   expect(replyIds(message)).toEqual(['about','thanks']);
   expect(replyIds(tracking)).toEqual(['about','ready']);
-  expect(defaultReply(order)).toBe('about');
+  expect(defaultReply(order)).toBe('received');
+  expect(defaultReply({...order,status:'completed'})).toBe('about');
   expect(defaultReply({...order,status:'confirmed'})).toBe('confirmed');
   expect(defaultReply({...order,status:'out_for_delivery'})).toBe('out');
   expect(defaultReply({...order,status:'out_for_delivery',delivery:'pickup'})).toBe('pickup');
@@ -42,6 +43,8 @@ describe('the WhatsApp chat with the customer',()=>{
   for(const id of ['about','confirmed','out','pickup','received','call','thanks','ready'] as const)expect(REPLY_LABEL[id] in SIMPLE_STRINGS,id).toBe(true);
  });
  it('says each reply in Arabic and English, with what is due on delivery',()=>{
+  expect(replyText(order,'received','ar',shop)).toBe('أهلاً منى علي، معاك وريا. طلبك وصلنا، ورقمه ORD-202612-4919، والمطلوب عند الاستلام 1,855 ج.م. هنراجعه ونأكّده معاك قريب.');
+  expect(replyText({...order,paid:true},'received','en',shop)).toBe('Hello منى علي, this is Wirya. We got your order ORD-202612-4919. We will review it and confirm it with you soon.');
   expect(replyText(order,'confirmed','ar',shop)).toBe('أهلاً منى علي، معاك وريا. طلبك رقم ORD-202612-4919 اتأكد وبنجهّزه، وهنبلّغك أول ما يخرج.');
   expect(replyText(order,'out','ar',shop)).toBe('أهلاً منى علي، معاك وريا. طلبك رقم ORD-202612-4919 خرج للتوصيل وهيوصلك قريب. المطلوب عند الاستلام 1,855 ج.م.');
   expect(replyText({...order,paid:true},'out','en',shop)).toBe('Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon.');

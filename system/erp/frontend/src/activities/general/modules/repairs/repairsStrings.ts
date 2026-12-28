@@ -70,7 +70,6 @@ addStrings({
   "اتسجلت التذكرة": "The ticket is booked",
   "بلّغ العميل": "Tell the customer",
   "لغة الرسالة والإيصال": "Message and receipt language",
-  "رسالة جاهزة": "Ready message",
   "استلمنا الجهاز": "We received it",
   "وصل لفين": "Where it is now",
   "شكراً بعد التسليم": "Thanks, after handover",

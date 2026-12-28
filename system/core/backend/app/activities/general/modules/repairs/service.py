@@ -17,7 +17,6 @@ from app.framework import stages as S
 from app.framework import variants
 from app.framework.hooks import workspace_activity
 from app.platform.notifications.write import add_notification
-from app.platform.printing.routes import get_settings, store_of
 from app.platform.settings import countries
 from app.platform.settings.countries import money
 from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
@@ -46,14 +45,6 @@ def _tenant(user) -> uuid.UUID:
     if not tid:
         raise HTTPException(status_code=400, detail="لا توجد مساحة عمل مرتبطة")
     return tid
-
-
-async def shop_of(db: AsyncSession, lang: str) -> dict:
-    """The shop as its papers and messages in `lang` name it, as the till's receipt does: its name in
-    that language, else the store's (get_settings: else the workspace's own)."""
-    settings = await get_settings(db)
-    store = store_of(settings)
-    return {**store, "name": str(settings.get(f"company_name_{lang}") or store["name"] or "").strip()}
 
 
 async def stages_of(db: AsyncSession) -> list[dict]:

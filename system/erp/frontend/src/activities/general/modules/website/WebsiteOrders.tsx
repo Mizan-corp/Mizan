@@ -4,7 +4,7 @@
  * records stay in the storefront tables; this is a read/lifecycle surface over
  * /site/orders. No public commerce route is revived by this panel.
  */
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { historyStart, writeWhen } from "@app/framework/stages";
 import { ChevronDown, RefreshCw } from "lucide-react";
@@ -32,7 +32,10 @@ import {
   type StockWarehouseChoice,
   type WarehouseFix,
 } from "@app/platform/site/simple/orderWarehouse";
+import { WAITING } from "@app/lib/waiting";
 import { LIVE, listStatus } from "./api";
+import type { ShopName } from "@app/platform/site/simple/todayModel";
+import OrderMessages from "./OrderMessages";
 import { createSiteOrdersClient, type OrderStage, type SiteOrder, type SiteOrdersList, type StageHistory } from "./siteOrders";
 import { ORDER_STATUS_LABELS, stageLabel } from "./stageNames";
 
@@ -89,8 +92,9 @@ export function money(amount: string | number, lang: MoneyLang = getUILang()): s
 
 /** An order's details: what was ordered, where it goes, the customer's note and every stage move
  * with who made it and the team's note (Wirya trial of #488, sf5). */
-function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: {
+function OrderDetails({ order, shop, history, stageName, lang, firstStage, onRetry }: {
   order: SiteOrder;
+  shop: ShopName;
   history: StageHistory | "loading" | "error";
   stageName: (id: string) => string;
   lang: "ar" | "en";
@@ -132,6 +136,7 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
             <p className="website-order-note m-0 whitespace-pre-line" dir="auto">{order.notes}</p>
           </div>
         )}
+        <OrderMessages order={order} shop={shop} />
       </div>
       <div>
         <h3 className="m-0 mb-1 text-xs font-semibold text-muted-foreground">{t("سجل المراحل")}</h3>
@@ -173,7 +178,8 @@ function OrderDetails({ order, history, stageName, lang, firstStage, onRetry }: 
 
 const LIST = ["website", "orders", "list"];
 
-export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
+/** `asked`: the order a notification opens the screen on; its details open once it is listed. */
+export default function WebsiteOrders({ apiBase, asked }: { apiBase: string; asked?: string | null }) {
   const api = createSiteOrdersClient({ baseUrl: apiBase });
   const qc = useQueryClient();
   const list = useQuery({ queryKey: LIST, queryFn: api.listOrders, ...LIVE });
@@ -203,6 +209,22 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
     enabled: openId !== null,
     ...LIVE,
   });
+  // One look for each order asked for: a list loaded before it arrived is loaded once more.
+  const sought = useRef<{ id: string; reloaded: boolean; done: boolean } | null>(null);
+  useEffect(() => {
+    if (!asked || !orders || list.isFetching) return;
+    if (sought.current?.id !== asked) sought.current = { id: asked, reloaded: false, done: false };
+    const look = sought.current;
+    if (look.done) return;
+    if (orders.some((o) => o.id === asked)) {
+      look.done = true;
+      setOpenId(asked);
+      requestAnimationFrame(() => document.getElementById(`order-${asked}`)?.scrollIntoView?.({ block: "start" }));
+    } else if (!look.reloaded) {
+      look.reloaded = true;
+      void list.refetch();
+    }
+  }, [asked, orders, list]);
   const historyStatus = listStatus(historyQuery);
   const history = historyStatus === "ready" ? historyQuery.data! : historyStatus;
   // In the screen's language: a stage renamed in Settings › Stages has its English name too.
@@ -227,6 +249,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
     setBack(null);
     setCancel(null);
     void qc.invalidateQueries({ queryKey: ["website", "orders", "history", order.id] });
+    void qc.invalidateQueries({ queryKey: WAITING });
   };
 
   const isCancel = (order: SiteOrder, next: string) => {
@@ -400,7 +423,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
           <TableBody>
             {(orders ?? []).map((o) => (
               <Fragment key={o.id}>
-              <TableRow>
+              <TableRow id={`order-${o.id}`} className="scroll-mt-20">
                 {/* On a phone the order is one cell (number, customer, total, date) beside its
                     status, never a sideways scroll that hides who ordered; the columns are for
                     wider screens (like the products list, #425). */}
@@ -475,7 +498,7 @@ export default function WebsiteOrders({ apiBase }: { apiBase: string }) {
               {openId === o.id && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={6} className="whitespace-normal bg-card">
-                    <OrderDetails order={o} history={history} stageName={stageName} lang={lang} firstStage={stages[0]?.id}
+                    <OrderDetails order={o} shop={list.data?.shop ?? ""} history={history} stageName={stageName} lang={lang} firstStage={stages[0]?.id}
                       onRetry={() => void historyQuery.refetch()} />
                   </TableCell>
                 </TableRow>

@@ -21,6 +21,8 @@ import { api, signOutSession } from "@/lib/api";
 import { iconFor, menuLabel, useRoleScreens } from "@app/lib/nav";
 import { REMEMBERED, remembered } from "@app/lib/connection";
 import { forgetAnswers } from "@app/lib/deviceStore";
+import { useWaiting } from "@app/lib/waiting";
+import { WaitingCount } from "@app/components/WaitingCount";
 import { useErpText } from "@app/lib/erpStrings";
 import { SaleSync, shiftHere } from "@app/lib/saleSync";
 import "./shellStrings";
@@ -136,6 +138,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   // The role's menu and home (ADR-006 phase 5): built by the backend from what modules declare.
   const screens = useRoleScreens();
   const groups = screens.data?.menu ?? [];
+  const waiting = useWaiting(groups);
   const home = screens.data?.home;
   const inMenu = (path: string) => groups.some((g) => g.items.some((i) => i.path === path));
   const featured = home && home !== "/" && !inMenu(home) ? screens.data?.screens.find((x) => x.path === home) ?? null : null;
@@ -219,6 +222,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                   >
                     <Icon className={cn("size-4 shrink-0", active && "text-sidebar-primary")} aria-hidden />
                     <span className="truncate">{menuLabel(item, locale)}</span>
+                    <WaitingCount n={waiting(item.path)} className="ms-auto" />
                   </Link>
                 );
               })}
@@ -303,6 +307,7 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const setAppearanceModalOpen = useUiStore((s) => s.setAppearanceModalOpen);
 
   const groups = useRoleScreens().data?.menu ?? [];
+  const waiting = useWaiting(groups);
   const visible = groups.flatMap((g) => g.items);
 
   return (
@@ -333,6 +338,7 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
               )}
             >
               <Icon className={cn("size-5", active && "text-sidebar-primary")} />
+              <WaitingCount n={waiting(item.path)} className="absolute -top-0.5 -end-0.5 h-4 min-w-4 px-1 text-[10px]" />
               {/* Subtle active pill indicator on edge */}
               {active && <span className="absolute -inline-end-2 h-5 w-1 rounded-full bg-sidebar-primary" />}
             </Link>
@@ -360,6 +366,7 @@ function AppTopNav() {
   const { locale, t } = useErpText();
 
   const groups = useRoleScreens().data?.menu ?? [];
+  const waiting = useWaiting(groups);
 
   return (
     <div className="no-print hidden lg:flex items-center gap-1 border-b border-border/80 bg-card px-6 py-1.5 text-xs">
@@ -388,6 +395,7 @@ function AppTopNav() {
               }
             >
               <span>{menuLabel(group, locale)}</span>
+              <WaitingCount n={group.items.reduce((sum, item) => sum + waiting(item.path), 0)} className="h-4 min-w-4 px-1 text-[10px]" />
               <ChevronDown className="size-3 opacity-60" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-48">
@@ -400,6 +408,7 @@ function AppTopNav() {
                     <DropdownMenuItem key={item.id} render={<Link to={tenantTo(item.path)} />}>
                       <Icon className={cn("size-4 me-2", active && "text-primary")} />
                       <span className={cn(active && "font-semibold text-primary")}>{menuLabel(item, locale)}</span>
+                      <WaitingCount n={waiting(item.path)} className="ms-auto" />
                     </DropdownMenuItem>
                   );
                 })}

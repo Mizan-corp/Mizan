@@ -110,4 +110,5 @@ addErpStrings({
   "تطبيقات ميزان (Mizan Apps)": "Mizan apps",
   "ابحث عن تطبيق أو قسم…": "Search for an app or a section…",
   "سوق التطبيقات والوحدات (App Store)": "Apps and modules marketplace",
+  "في انتظارك: {n}": "{n} waiting for you",
 });

@@ -317,6 +317,7 @@ async def generate_system_alerts(
     # 2. Storefront pending orders
     try:
         from app.activities.general.modules.storefront.models import StorefrontOrder
+        from app.framework.activation import get_active_modules
         pending_stmt = select(func.count(StorefrontOrder.id)).where(
             StorefrontOrder.tenant_id == current_user.tenant_id,
             StorefrontOrder.status == "pending",
@@ -333,7 +334,7 @@ async def generate_system_alerts(
                     body=(f"لديك {pending_orders_count} طلبات واردة من المتجر الإلكتروني بانتظار موافقة التجهيز والشحن.",
                           f"You have {count(pending_orders_count, 'online shop order')} waiting to be approved for "
                           "preparing and shipping."),
-                    link="/storefront",
+                    link="/website/orders" if "website" in await get_active_modules(db) else "/storefront",
                     data={"pending_count": pending_orders_count},
                 )
                 generated_count += 1

@@ -109,4 +109,8 @@ addStrings({
   "الصورة مخفية": "Image hidden",
   "الوصف ظاهر": "Description shown",
   "الوصف مخفي": "Description hidden",
+
+  // The ready WhatsApp message on an order
+  "رقم العميل في الطلب مش رقم واتساب كامل، فمش هينفع نفتح المحادثة.":
+    "The number on the order isn’t a complete WhatsApp number, so the chat can’t be opened.",
 });

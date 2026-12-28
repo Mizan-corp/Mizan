@@ -507,6 +507,46 @@ describe("WebsiteOrders", () => {
     expect(await screen.findByText("WEB-1001")).toBeTruthy();
     expect(state.listOrders).toHaveBeenCalledTimes(2);
   });
+  it("writes the customer's WhatsApp message on the order: «طلبك وصلنا» for a new one, in their language or the other", async () => {
+    const asked = { ...order, customer_name: "منى", wa: "201000000000", lang: "ar" };
+    state.listOrders.mockResolvedValue({ items: [asked], page: 1, page_size: 50, statuses: STATUSES, shop: { ar: "وريا", en: "Wirya" } });
+    state.history.mockResolvedValue({ items: [], since: null, older: false, time_zone: "Africa/Cairo" });
+    renderWithQuery(<WebsiteOrders apiBase="/api" />);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
+    const href = async () => decodeURIComponent((await screen.findByRole("link", { name: "افتح واتساب" })).getAttribute("href") ?? "");
+    expect(await href()).toBe("https://wa.me/201000000000?text=أهلاً منى، معاك وريا. طلبك وصلنا، ورقمه WEB-1001، والمطلوب عند الاستلام 130 ج.م. هنراجعه ونأكّده معاك قريب.");
+    // Only what is true of the order now: it isn't confirmed or on its way.
+    const kinds = within(screen.getByRole("group", { name: "رد جاهز" })).getAllByRole("button").map((b) => b.textContent);
+    expect(kinds).toEqual(["وصلنا الطلب", "تواصل عادي"]);
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(await href()).toContain("this is Wirya. We got your order WEB-1001. Amount due when you receive it: 130 EGP.");
+  });
+
+  it("opens no chat for a number that isn't whole", async () => {
+    state.listOrders.mockResolvedValue({ items: [{ ...order, wa: null }], page: 1, page_size: 50, statuses: STATUSES });
+    state.history.mockResolvedValue({ items: [], since: null, older: false, time_zone: null });
+    renderWithQuery(<WebsiteOrders apiBase="/api" />);
+    fireEvent.click(await screen.findByRole("button", { name: "تفاصيل الطلب WEB-1001" }));
+    await screen.findByText(/مش رقم واتساب كامل/);
+    expect(screen.queryByRole("link", { name: "افتح واتساب" })).toBeNull();
+  });
+
+  it("opens the order a notification points to, loading the list again once when it came after it", async () => {
+    const later = { ...order, id: "o2", order_number: "WEB-1002" };
+    state.listOrders.mockResolvedValueOnce({ items: [order], page: 1, page_size: 50, statuses: STATUSES })
+      .mockResolvedValue({ items: [later, order], page: 1, page_size: 50, statuses: STATUSES });
+    state.history.mockResolvedValue({ items: [], since: null, older: false, time_zone: null });
+    const { rerender } = renderWithQuery(<WebsiteOrders apiBase="/api" />);
+    await screen.findByText("WEB-1001");
+    rerender(<WebsiteOrders apiBase="/api" asked="o2" />);
+    expect(await screen.findByRole("region", { name: "تفاصيل الطلب WEB-1002" })).toBeTruthy();
+    expect(state.listOrders).toHaveBeenCalledTimes(2);
+    // One it can't find (long gone from the list) is looked for once, not for ever.
+    rerender(<WebsiteOrders apiBase="/api" asked="gone" />);
+    await waitFor(() => expect(state.listOrders).toHaveBeenCalledTimes(3));
+    await screen.findByText("WEB-1002");
+    expect(state.listOrders).toHaveBeenCalledTimes(3);
+  });
 });
 
 function within_options(select: HTMLSelectElement): string[] {

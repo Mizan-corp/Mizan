@@ -2,7 +2,7 @@
 
 A notification's title and body were written once, in Arabic, when it was created, so the ERP's
 English screen showed them in Arabic. `notifications` now has `title_en` and `body_en` (nullable:
-the rows written before keep their Arabic only), and the 21 places that write a notification (the
+the rows written before keep their Arabic only), and the 23 places that write a notification (the
 ERP's modules, the nightly jobs, the system scan and the admin app) all go through one helper,
 `app/platform/notifications/write.add_notification`, giving each text as an (Arabic, English) pair.
 The English holds no Arabic words of its own; the shop's data in it (a customer's name, a product
@@ -26,6 +26,7 @@ CALLS = {"add_notification", "notify_users", "notify_privacy_officers"}
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 APP = "system/core/backend/app/"
 CLINIC = APP + "activities/healthcare/modules/healthcare_clinic/"
+ARRIVALS = APP + "platform/site/arrivals.py"
 # Where Mizan writes notifications, and how many calls each place makes.
 WRITERS = {
     APP + "activities/general/modules/accounting/services/nightly.py": 1,   # the books and balances differ
@@ -40,6 +41,7 @@ WRITERS = {
     APP + "platform/automation_worker/runner.py": 3,                        # trial and paid period ended, digest
     APP + "platform/billing/services/invoice_notice.py": 1,                 # the month nears the plan's invoices
     APP + "platform/notifications/router.py": 5,                            # sent by hand, the system scan's 4
+    ARRIVALS: 1,                                   # an order, message or request from the site
     "admin/backend/admin_api/routers/activity_changes.py": 1,              # the business activity changed
 }
 
@@ -94,10 +96,10 @@ def test_a_notification_is_only_made_by_the_helper():
     assert made == []
 
 
-def test_the_scan_finds_the_22_places_that_notify():
+def test_the_scan_finds_the_23_places_that_notify():
     found = Counter(where.rsplit(":", 1)[0] for where, *_ in _calls())
     assert dict(found) == WRITERS
-    assert sum(WRITERS.values()) == 22
+    assert sum(WRITERS.values()) == 23
 
 
 def test_each_notification_gives_its_arabic_and_its_english():
@@ -108,6 +110,8 @@ def test_each_notification_gives_its_arabic_and_its_english():
             value = args.get(name)
             if isinstance(value, ast.Name) and value.id in params:
                 continue  # a sender passing on the pair it was given
+            if where.startswith(ARRIVALS) and isinstance(value, ast.Name):
+                continue  # words() writes both; test_site_arrivals.py reads them
             if not (isinstance(value, ast.Tuple) and len(value.elts) == 2):
                 wrong.append(f"{where} {fn}(): {name} is not an (Arabic, English) pair")
                 continue

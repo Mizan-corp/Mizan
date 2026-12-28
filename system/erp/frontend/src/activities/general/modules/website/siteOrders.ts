@@ -23,6 +23,9 @@ export type SiteOrder = {
   customer_name: string;
   customer_phone: string;
   customer_email: string | null;
+  /** For the ready WhatsApp message: the number wa.me takes, and the language the customer wrote in. */
+  wa?: string | null;
+  lang?: "ar" | "en" | null;
   delivery_type: string;
   delivery_address: string | null;
   /** The delivery zone chosen at checkout, as it was named then (ADR-020 P2-D4). */
@@ -55,6 +58,8 @@ export type SiteOrdersList = {
   page_size: number;
   statuses: string[];
   stages?: OrderStage[];
+  /** The shop's name, as its messages to customers give it in each language. */
+  shop?: { ar: string; en: string };
 };
 
 export type StatusResult = { ok: boolean; status: string; payment_status: string; moves?: OrderMove[] };
