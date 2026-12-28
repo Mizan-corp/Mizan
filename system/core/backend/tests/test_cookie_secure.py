@@ -38,8 +38,9 @@ DOCKERFILE_API = REPO / "deploy/server/Dockerfile.api"
 ALWAYS_SECURE: dict[str, str] = {
     "admin/backend/admin_api/routers/session.py":
         "__Host-mizan_admin_step: the __Host- prefix requires Secure; the admin API runs only on the cloud, behind TLS",
-    "system/core/backend/app/platform/auth/admin_session.py":
-        "__Host-mizan_admin: the __Host- prefix requires Secure; the admin API runs only on the cloud, behind TLS",
+    "system/core/backend/app/platform/auth/cookie_session.py":
+        "__Host-mizan_admin and __Host-mizan_owner: the __Host- prefix requires Secure; the admin and owner "
+        "APIs run only on the cloud, behind TLS (on-site installs have neither)",
 }
 
 EDGE = ("172.18.0.5", 40000)        # the edge on the compose network: a trusted proxy

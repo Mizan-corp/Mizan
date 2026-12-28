@@ -21,7 +21,8 @@ from app.platform.auth.security import hash_password
 from app.db.base import get_db
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.auth.models.user import User
-from app.platform.auth.services.owners import issue_owner_token, normalize_login
+from app.platform.auth.owner_session import exchange_code
+from app.platform.auth.services.owners import normalize_login
 from app.platform.tenancy.service import create_workspace
 
 logger = logging.getLogger("mizan.website.signup")
@@ -200,9 +201,9 @@ async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depen
         full_name=token["full_name"], role=token["role"],
     ).model_dump()
     from fastapi.responses import JSONResponse
-    # The owner token opens the owner panel (the welcome tour); the ERP token
-    # stays in the response for clients that go straight to the workspace.
-    resp = JSONResponse(content={**body, "owner_token": issue_owner_token(account), "primary_route": primary_route, "tenant": {
+    # The one-time code opens the owner's session on the owner API (its httpOnly cookie, E1-12) and
+    # so the owner panel (the welcome tour); the ERP token uploads the logo right after signup.
+    resp = JSONResponse(content={**body, "owner_exchange": exchange_code(account), "primary_route": primary_route, "tenant": {
         "id": str(tenant.id),
         "name": tenant.name,
         "slug": tenant.slug,

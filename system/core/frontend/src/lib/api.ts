@@ -4,8 +4,8 @@
  * Cross-origin deployments (e.g. GitHub Pages) use Bearer auth — exempt from
  * CSRF. Same-origin deployments use the cookie session and echo the readable
  * csrf_token cookie in the X-CSRF-Token header on mutating requests.
- * The admin panel (COOKIE_SESSION) has no token: its session is an httpOnly
- * cookie on its API, and its writes carry the session's CSRF token from memory.
+ * The admin and owner panels (COOKIE_SESSION) have no token: their session is an
+ * httpOnly cookie on their API, and writes carry its CSRF token from memory.
  */
 import { COOKIE_SESSION, useAuth } from "@/stores/auth";
 
@@ -43,7 +43,7 @@ async function request<T>(
   const token = useAuth.getState().token;
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  // The admin panel's cookie session: its writes carry the session's own CSRF token (E1-12).
+  // A panel's cookie session: its writes carry the session's own CSRF token (E1-12).
   const csrf = useAuth.getState().csrf;
   if (COOKIE_SESSION && csrf && method !== "GET") headers["X-CSRF-Token"] = csrf;
 
@@ -83,7 +83,7 @@ async function request<T>(
     throw new ApiError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
   }
 
-  if (res.status === 401 && (useAuth.getState().token || (COOKIE_SESSION && useAuth.getState().user))) {
+  if (res.status === 401 && (useAuth.getState().token || (COOKIE_SESSION && useAuth.getState().csrf))) {
     useAuth.getState().logout();
   }
 
@@ -203,7 +203,7 @@ export async function downloadExport(path: string, params?: Record<string, strin
   }
   let res: Response;
   try {
-    // "same-origin" is fetch's default; the admin panel's session is a cookie on its API's host.
+    // "same-origin" is fetch's default; a panel's session is a cookie on its API's host.
     res = await fetch(url.toString(), { headers: authHeaders(), credentials: COOKIE_SESSION ? "include" : "same-origin" });
   } catch {
     throw new DocumentError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");

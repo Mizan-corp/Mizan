@@ -129,7 +129,7 @@ async def test_forgot_password_resets_owner_and_workspace_logins(inbox):
             assert (await pub.post("/account/password/reset", json=bad)).status_code == 400
         assert (await pub.post("/account/password/reset", json={**bad, "new_password": "short"})).status_code == 422
         r = await pub.post("/account/password/reset", json={**bad, "code": second})
-        assert r.status_code == 200 and r.json()["access_token"]
+        assert r.status_code == 200 and set(r.json()) == {"exchange"}
         assert (await pub.post("/account/password/reset", json={**bad, "code": second})).status_code == 400  # used
 
         # The owner and the workspace login both take the new password; the old one is gone.

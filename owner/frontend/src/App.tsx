@@ -31,10 +31,12 @@ export default function App() {
 }
 
 function SignedIn() {
-  const token = useAuth((s) => s.token);
-  const me = useMe(!!token);
-  const expired = !!token && me.isError && me.error instanceof ApiError && me.error.status === 401;
-  const signedOut = !token || expired;
+  // The session is a cookie this page can't see (E1-12): the profile says whether there is one. An
+  // answer of 401 to any later request clears the CSRF token (lib/api).
+  const csrf = useAuth((s) => s.csrf);
+  const me = useMe();
+  const refused = me.isError && me.error instanceof ApiError && me.error.status === 401;
+  const signedOut = refused || (me.isSuccess && !csrf);
 
   useEffect(() => {
     if (!signedOut) return;

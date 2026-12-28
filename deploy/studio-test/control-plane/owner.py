@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.factory import create_app
+from app.platform.auth import owner_session
 from owner_api.routers import account, activity, billing, installations, workspaces
 
 _service = create_app(
@@ -11,6 +12,7 @@ _service = create_app(
              billing.router, installations.router],
     create_tables=False,
 )
+_service.state.cookie_session = owner_session.SESSION  # as owner/backend/main.py
 
 async def app(scope, receive, send):
     if scope["type"] in ("http", "websocket"):

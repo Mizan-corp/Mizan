@@ -32,8 +32,7 @@ import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
 import { ALL_ACTIVITIES, ANNUAL_MONTHS, PLANS, TRIAL_DAYS, TRIAL_SUMMARY } from "@/lib/plans";
 import { useTranslation } from "@/i18n";
 import { assetUrl } from "@/lib/utils";
-import { useOwner } from "@app/lib/ownerSession";
-import { openWithSession } from "@/lib/handoff";
+import { toOwnerPanel, useOwner } from "@app/lib/ownerSession";
 import { useEntrance } from "@app/lib/entrance";
 import { HOME_FAQS } from "./faqs";
 
@@ -43,7 +42,7 @@ export default function LandingPage() {
   const owner = useOwner();
   const signedIn = !!owner;
   /** For a signed-in owner the calls to action open their panel (#79). */
-  const toPanel = (path = "/") => owner && openWithSession("owner", path, owner.token);
+  const toPanel = toOwnerPanel;
   const isAr = locale === "ar";
   const shouldReduceMotion = useReducedMotion();
   const heroCopyFrom = useEntrance(shouldReduceMotion ? false : { opacity: 0, y: 20 });

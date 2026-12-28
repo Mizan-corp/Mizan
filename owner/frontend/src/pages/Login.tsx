@@ -1,20 +1,20 @@
 /**
- * Owners' sign-in (ADR-008; it was the ERP's /login in ADR-004). The system API signs owners in
- * (`/account/login`); the owner session then passes through the website, which keeps its own
- * copy, on its way back here. Platform staff are sent to the admin panel and employees to their
+ * Owners' sign-in (ADR-008; it was the ERP's /login in ADR-004). The system API checks the password
+ * (`/account/login`) and answers with a one-time code, which this page trades at the owner API for
+ * the session's cookie (E1-12). Platform staff are sent to the admin panel and employees to their
  * workspace's own sign-in page.
  */
 import { useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { MizanLogo } from "@/components/MizanLogo";
-import { openWithSession } from "@/lib/handoff";
 import { appUrl, safeInternalPath, workspaceUrl } from "@/lib/urls";
+import { startSession } from "@app/lib/session";
 import { Button, ErrorNote, Field, Input } from "@app/ui";
 
 const SYSTEM_API = ((import.meta.env.VITE_SYSTEM_API_URL as string | undefined) ?? "/system-api").replace(/\/+$/, "");
 
-interface LoginResult { access_token?: string; employee_workspace?: string; admin_panel?: boolean }
+interface LoginResult { exchange?: string; employee_workspace?: string; admin_panel?: boolean }
 
 /** Only paths inside the owner panel may be returned to. */
 const safeNext = (raw: string | null) => safeInternalPath(raw);
@@ -55,7 +55,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 /** Forgot password (#71): a code to the account's verified email, then a new password. */
-function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => void; onDone: (token: string) => void }) {
+function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => void; onDone: (code: string) => Promise<void> }) {
   const [step, setStep] = useState<"ask" | "reset">("ask");
   const [login, setLogin] = useState(initial);
   const [code, setCode] = useState("");
@@ -89,8 +89,8 @@ function Forgot({ initial, onBack, onDone }: { initial: string; onBack: () => vo
     setBusy(true);
     setError(null);
     try {
-      const r = await post<{ access_token: string }>("/account/password/reset", { login: login.trim(), code: code.trim(), new_password: password });
-      onDone(r.access_token);
+      const r = await post<{ exchange: string }>("/account/password/reset", { login: login.trim(), code: code.trim(), new_password: password });
+      await onDone(r.exchange);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -143,9 +143,11 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ slug: string } | null>(null);
   const [forgot, setForgot] = useState(params.get("forgot") === "1");
-  const enter = (token: string) =>
-    // Through the website, so it knows the owner is signed in, then back here.
-    openWithSession("website", `/session?next=${encodeURIComponent(safeNext(params.get("next")))}`, token);
+  const navigate = useNavigate();
+  const enter = async (code: string) => {
+    await startSession(code);
+    navigate(safeNext(params.get("next")), { replace: true });
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -162,7 +164,7 @@ export default function Login() {
         setBusy(false);
         return;
       }
-      enter(r.access_token!);
+      await enter(r.exchange!);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

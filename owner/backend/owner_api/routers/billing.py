@@ -17,7 +17,7 @@ from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.owner import OwnerAccount
 from app.platform.tenancy.models import Tenant
 from app.integrations.paymob import service as paymob
-from app.platform.auth.services.owners import _bearer, bypass_rls, get_current_owner, owned_workspace
+from app.platform.auth.services.owners import bypass_rls, get_current_owner, owned_workspace
 from app.platform.billing.services.subscriptions import PAID_PLANS, checkout_quote, new_invoice
 from owner_api.common import invoice_out
 
@@ -26,11 +26,9 @@ logger = logging.getLogger("mizan.owner.billing")
 router = APIRouter(prefix="/account", tags=["billing"])
 
 
-async def optional_owner(token: str | None = Depends(_bearer), db: AsyncSession = Depends(get_db)) -> OwnerAccount | None:
-    if not token:
-        return None
+async def optional_owner(request: Request, db: AsyncSession = Depends(get_db)) -> OwnerAccount | None:
     try:
-        return await get_current_owner(token, db)
+        return await get_current_owner(request, db)
     except HTTPException:
         return None
 

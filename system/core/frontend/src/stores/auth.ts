@@ -73,10 +73,12 @@ interface AuthState {
   token: string | null;
   user: User | null;
   tenant: TenantInfo | null;
-  /** The admin panel's CSRF token for its cookie session (COOKIE_SESSION), held in memory only. */
+  /** The CSRF token of a panel's cookie session (COOKIE_SESSION), held in memory only. */
   csrf: string | null;
   /** A cookie session's user and CSRF token, from the sign-in answer or GET /auth/me. */
   setSession: (user: User, csrf: string) => void;
+  /** The same for the owner panel, whose profile is not an ERP user. */
+  setCsrf: (csrf: string) => void;
   setTenant: (t: TenantInfo | null) => void;
   login: (token: string, user: User) => void;
   setToken: (token: string) => void;
@@ -90,9 +92,9 @@ interface AuthState {
 const APP = (import.meta.env.VITE_APP_KIND as string | undefined) ?? "system";
 const KEY = APP === "system" ? "mizan.session" : `mizan.session.${APP}`;
 const LEGACY_KEY = APP === "system" ? "vendora.session" : KEY;
-// The admin panel's session is an httpOnly cookie on its API (E1-12): the page keeps no token at
-// all, so nothing of it is in localStorage for a script on this shared origin to read.
-export const COOKIE_SESSION = APP === "admin";
+// The admin and owner panels' sessions are httpOnly cookies on their APIs (E1-12): the page keeps
+// no token at all, so nothing of it is in localStorage for a script on this shared origin to read.
+export const COOKIE_SESSION = APP === "admin" || APP === "owner";
 const TENANT_KEY = "mizan.tenant";
 const LEGACY_TENANT_KEY = "vendora.tenant";
 // Kept after sign-out, so a signed-out employee is sent back to their workspace's sign-in page
@@ -156,6 +158,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   tenant: null,
   csrf: null,
   setSession: (user, csrf) => set({ user, csrf }),
+  setCsrf: (csrf) => set({ csrf }),
   setTenant: (tenant) => {
     set({ tenant });
     applyBrandHue(tenant?.palette?.hue);

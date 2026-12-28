@@ -8,9 +8,10 @@ header/cookie pair can't be forged.
 Requests authenticated by an Authorization header (Bearer) are exempt: they do
 not rely on ambient cookie auth and are not CSRF-forgeable.
 
-The admin panel's session cookie (app/platform/auth/admin_session.py) is the
-exception: its writes carry a token bound to that session instead, whatever
-other headers they have.
+The admin and owner panels' session cookies (app/platform/auth/cookie_session.py)
+are the exception: on the API that declares one (`app.state.cookie_session`), its
+writes carry a token bound to that session instead, whatever other headers they
+have.
 
 The token is stateless — no server-side session store — so it works unchanged
 behind multi-worker/multi-instance deployments.
@@ -25,7 +26,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.status import HTTP_403_FORBIDDEN
 
 from app.core.cookies import secure_cookie
-from app.platform.auth import admin_session
 
 CSRF_COOKIE = "csrf_token"
 CSRF_HEADER = "X-CSRF-Token"
@@ -47,6 +47,9 @@ CSRF_EXEMPT_SUFFIXES = (
     "/auth/print-token",
     "/platform/signup",
     "/account/login",
+    # An owner's sign-in, second half (owner API): the one-time code from the first is the authority,
+    # and the route takes only the panels' own origins.
+    "/account/session",
     # Forgot password (#71): signed-out, like login; they hold no session to forge.
     "/account/password/forgot",
     "/account/password/reset",
@@ -136,17 +139,20 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             or _ANON_PUBLIC_TRACK_RE.fullmatch(rel_path)
             or _ANON_PUBLIC_REQUEST_RE.fullmatch(rel_path))
 
-        admin = admin_session.payload_of(request.cookies.get(admin_session.COOKIE))
+        # The API's own cookie session (the admin's or the owner's), if it has one and this is it.
+        # Never another API's: on localhost all four receive each other's cookies.
+        panel = getattr(getattr(request.scope.get("app"), "state", None), "cookie_session", None)
+        session = panel.read(request) if panel is not None else None
         needs_check = (
             request.method in MUTATING_METHODS
             and not _is_exempt(path)
             and not anon_public_form
-            # header-auth is not CSRF-forgeable; the admin session is checked whatever comes with it
-            and (admin is not None or not request.headers.get("Authorization"))
+            # header-auth is not CSRF-forgeable; a cookie session is checked whatever comes with it
+            and (session is not None or not request.headers.get("Authorization"))
         )
 
-        if needs_check and admin is not None:
-            if not admin_session.csrf_ok(admin, request.headers.get(CSRF_HEADER)):
+        if needs_check and session is not None:
+            if not panel.csrf_ok(session, request.headers.get(CSRF_HEADER)):
                 return JSONResponse(status_code=HTTP_403_FORBIDDEN, content={"detail": "CSRF token missing or invalid"})
         elif needs_check:
             header_token = request.headers.get(CSRF_HEADER, "")

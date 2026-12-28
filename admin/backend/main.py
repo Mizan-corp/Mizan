@@ -3,6 +3,7 @@ from admin_api.routers import (activity, activity_changes, billing, marketplace,
                                team, website, workspaces)
 from app.core import keys
 from app.factory import create_app
+from app.platform.auth import admin_session
 
 app = create_app(
     title="Mizan Admin API",
@@ -25,3 +26,4 @@ app = create_app(
 # signed with keys.ADMIN_SESSION): they open neither the ERP nor anything else, and an ERP session
 # (even a platform staff member's) does not open the control plane.
 app.state.session_key = keys.ADMIN_SESSION
+app.state.cookie_session = admin_session.SESSION  # its CSRF token is checked on every write (app/middleware.py)

@@ -17,12 +17,14 @@ exception is a fixed, shrinking list of today's activity prototypes.
     keeps out what `SECRET_KEY` itself signed before (§3, until `LEGACY_UNTIL`).
   - The admin API takes nothing else: no bearer token and no `access_token` cookie, so a
     superadmin's ERP session does not open it.
-  - Code: `app/platform/auth/admin_session.py` and `admin/backend/admin_api/routers/session.py`.
+  - Code: `app/platform/auth/admin_session.py`, on `cookie_session.py` (shared with the owner panel, §4),
+    and `admin/backend/admin_api/routers/session.py`.
 - **CSRF.** Every write carries `X-CSRF-Token`, an HMAC of the session's id under its own key
   (`mizan/admin-csrf/v1`). The panel gets it in the sign-in answer and from `GET /auth/me`, and
-  keeps it in memory only. `app/middleware.py` checks it on every write that carries the admin
-  cookie, whatever other headers the request has. A double-submit cookie would not do here: a
-  sibling host could plant one.
+  keeps it in memory only. `app/middleware.py` checks it on every write to the admin API that
+  carries the admin cookie, whatever other headers the request has. An API checks only the session it
+  declares (`app.state.cookie_session` in its `main.py`): on localhost the four APIs receive each
+  other's cookies. A double-submit cookie would not do here: a sibling host could plant one.
 - **Origins.** The admin session is taken only from a request with no `Origin` header, or from an
   origin listed in `CORS_ORIGINS` (in production, the apex and `dev.`). An origin that only
   `CORS_ORIGIN_REGEX` admits, such as a workspace's host, is refused.
@@ -201,8 +203,23 @@ visitor's API session cookie. Two rules keep an ERP session out of a site's reac
   without the suffix (nginx serves it as one).
 
 ## 4. Owner Accounts & Payments (ADR-004)
-- Owner tokens carry `scope: owner` and are signed with the owner key: the ERP refuses them, and
-  the owner API refuses ERP tokens.
+- **The owner's session is a cookie no page can read** (E1-12). It is `__Host-mizan_owner` on
+  `owner-api.allmizan.live`, with the same attributes, CSRF token (`mizan/owner-csrf/v1`) and origin rule
+  as the admin's (§1a). The origin rule covers reads too: workspace and shop hosts are same-site with
+  the owner API, so the browser sends the cookie from their pages.
+  - The token inside has scope `owner` and is signed with `mizan/jwt/owner/v2`. The owner API takes
+    nothing else: no bearer token and no ERP session. The ERP refuses it.
+  - **Signing in.** Passwords are checked on the system API and signup is on the website API, but a
+    `__Host-` cookie can only be set by its own host. So `/account/login`, `/account/password/reset`
+    and signup answer with a one-time code, and the page trades it at the owner API's
+    `POST /account/session`. The code lasts 60 seconds, works once (`revoked_tokens`), is taken only
+    from the panels' own origins, dies when the owner's sessions are ended, and never goes in a URL.
+  - **The website** learns who is signed in from `GET /account/me`, and asks only when a sign-in left
+    the mark `mizan_owner_here` in this browser. The mark opens nothing. Visitors' pages send no request
+    with cookies (ADR-016).
+  - Opening a workspace still hands an ERP token over in the URL fragment (ADR-003).
+  - Code: `app/platform/auth/owner_session.py`, `owner_api/routers/account.py`,
+    `system/core/frontend/src/lib/ownerMark.ts`.
 - Paymob callbacks are verified with HMAC-SHA512 over Paymob's field list before anything is
   activated, and recorded once per Paymob transaction id (idempotent). Plans change only through
   `activate_invoice`, never from inside a workspace.

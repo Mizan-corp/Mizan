@@ -21,7 +21,10 @@ their workspace a paid plan for free, and the payment webhook accepted unsigned 
   which has no sign-in page of its own. A workspace's login page (`/c/<workspace>/login`)
   authenticates an ERP user; employees who try `/login` are sent there. The website keeps
   its own copy of the owner session (signup, and `/login` passing through its `/session`)
-  so it can offer "back to your panel" and "sign out"; signing out anywhere clears both. The ERP refuses owner tokens; the owner API
+  so it can offer "back to your panel" and "sign out"; signing out anywhere clears both.
+  *(Changed by E1-12, 2026-12-27: the owner's session is an httpOnly cookie on the owner API, sign-in and
+  signup give the page a one-time code for it, and the website keeps no copy; `SECURITY_STANDARDS.md` §4.)*
+  The ERP refuses owner tokens; the owner API
   refuses ERP tokens. "Open workspace" issues an ERP token for the owner's user in that
   workspace and hands it over in the URL fragment, like ADR-003's handoffs.
 - **A fourth product, `owner/`.** Arabic RTL frontend and `owner-api`, on their own domains

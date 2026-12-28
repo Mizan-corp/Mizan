@@ -91,7 +91,7 @@ def _bearer(token: str) -> dict:
 # --- SECRET_KEY signs nothing -------------------------------------------------------------------
 
 def test_sessions_and_print_tokens_are_not_signed_with_secret_key():
-    from app.platform.auth.services.owners import issue_owner_token
+    from app.platform.auth import owner_session
 
     owner = type("Owner", (), {"id": uuid.uuid4()})()
     user = type("U", (), {"id": uuid.uuid4(), "role": "admin", "username": "u", "tenant_id": uuid.uuid4(),
@@ -100,7 +100,7 @@ def test_sessions_and_print_tokens_are_not_signed_with_secret_key():
 
     for kind, token in {
         "ERP session": auth_service.issue_token(user)["access_token"],
-        "owner session": issue_owner_token(owner),
+        "owner session": owner_session.issue(owner),
         "developer session": create_access_token({"sub": str(uuid.uuid4()), "scope": "developer"}),
         "print token": create_access_token({"sub": str(user.id), "scope": "print"}),
     }.items():
@@ -134,7 +134,7 @@ def test_each_purpose_has_its_own_hkdf_key():
     from app.core import keys
 
     labels = [keys.ERP_SESSION, keys.ADMIN_SESSION, keys.OWNER_SESSION, keys.DEVELOPER_SESSION, keys.PRINT_TOKEN,
-              keys.OWNER_CODE, keys.SIGNED_LINK + "clinic-media", keys.DEV_LICENCE]
+              keys.OWNER_CODE, keys.SIGNED_LINK + "clinic-media", keys.DEV_LICENCE, keys.ADMIN_CSRF, keys.OWNER_CSRF]
     derived = [keys.derive(label) for label in labels]
     assert len(set(labels)) == len(labels) and len(set(derived)) == len(derived)
     assert all(len(k) == 32 and k != settings.SECRET_KEY.encode() for k in derived)

@@ -25,8 +25,7 @@ import { MizanMagnetic } from "@/components/motion/MizanMagnetic";
 import { pageTransitionVariant } from "@/lib/motion";
 import { appUrl } from "@/lib/urls";
 import { TRIAL_DAYS } from "@/lib/plans";
-import { openWithSession } from "@/lib/handoff";
-import { useOwner } from "@app/lib/ownerSession";
+import { toOwnerPanel, useOwner } from "@app/lib/ownerSession";
 import { signOutEverywhere } from "@app/features/session/SessionRoutes";
 
 interface NavSubItem {
@@ -77,7 +76,7 @@ export function MarketingLayout({ children, notFound = false }: MarketingLayoutP
   }, [location.pathname]);
 
   const isAr = locale === "ar";
-  const toPanel = () => owner && openWithSession("owner", "/", owner.token);
+  const toPanel = () => toOwnerPanel();
 
   // Navigation Links matching Image 1 (EN) and Image 2 (AR)
   const navLinksEn: NavEntry[] = [
