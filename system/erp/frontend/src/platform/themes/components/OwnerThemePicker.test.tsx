@@ -14,19 +14,21 @@ vi.mock("@/components/ui", () => ({
   Badge: () => null, ConfirmDialog: () => null, Modal: () => null,
 }));
 
+import { useI18nStore } from "@/i18n";
+import { arabicShown } from "@app/testing/arabicShown";
 import { CLASSIC_DRAFT, CLASSIC_THEME_ID, OwnerThemePicker, STUDIO_URL, savePayload } from "./OwnerThemePicker";
 
 const sw = ["#651e2c", "#faf6f0", "#2f1419", "#c9a", "#fff"];
 function routes(path: string) {
   if (path === "/themes") return Promise.resolve({ current: "mizan", items: [
-    { id: "mizan", name: "ميزان", swatches: sw, current: true }, { id: "cobalt", name: "كوبالت", swatches: sw, current: false }] });
-  if (path === "/themes/palettes") return Promise.resolve({ items: [{ id: "ocean", swatches: sw }], families: ["Manrope", "Tajawal"] });
+    { id: "mizan", name: "ميزان", name_en: "Mizan", swatches: sw, current: true }, { id: "cobalt", name: "كوبالت", name_en: "Cobalt", swatches: sw, current: false }] });
+  if (path === "/themes/palettes") return Promise.resolve({ items: [{ id: "ocean", swatches: sw }, { id: "cobalt", swatches: sw }], families: ["Manrope", "Tajawal"] });
   return Promise.resolve({ id: "mizan", palette: "", fonts: {} });
 }
 function mount() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><OwnerThemePicker /></QueryClientProvider>);
 }
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.getState().setLocale("ar"); });
 
 describe("savePayload", () => {
   it("sends only chosen fonts and an empty palette for the theme's own colours", () => {
@@ -42,7 +44,7 @@ describe("OwnerThemePicker", () => {
     mount();
     await screen.findByTestId("owner-theme-picker");
     expect(screen.getByRole("button", { name: "تم الحفظ" })).toHaveProperty("disabled", true);
-    fireEvent.click(screen.getByRole("button", { name: /كوبالت/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^كوبالت/ }));
     expect(h.put).not.toHaveBeenCalled();
     h.put.mockResolvedValue({ id: "cobalt" });
     fireEvent.click(screen.getByRole("button", { name: "حفظ المظهر" }));
@@ -53,7 +55,7 @@ describe("OwnerThemePicker", () => {
     h.put.mockResolvedValue({ id: "mizan" });
     mount();
     await screen.findByTestId("owner-theme-picker");
-    fireEvent.click(screen.getByRole("button", { name: /كوبالت/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^كوبالت/ }));
     fireEvent.click(screen.getByRole("button", { name: /رجوع إلى الكلاسيكي/ }));
     await waitFor(() => expect(h.put).toHaveBeenCalledWith("/themes/current", savePayload(CLASSIC_DRAFT)));
   });
@@ -62,14 +64,14 @@ describe("OwnerThemePicker", () => {
     // the shell stayed red under a teal theme. One choice now decides both.
     h.get.mockImplementation((path: string) => {
       if (path === "/themes") return Promise.resolve({ current: "mizan", items: [
-        { id: "mizan", name: "ميزان", swatches: sw, current: true }, { id: "cobalt", name: "كوبالت", swatches: sw, current: false }] });
+        { id: "mizan", name: "ميزان", name_en: "Mizan", swatches: sw, current: true }, { id: "cobalt", name: "كوبالت", name_en: "Cobalt", swatches: sw, current: false }] });
       if (path === "/themes/palettes") return Promise.resolve({ items: [{ id: "ruby", swatches: sw }, { id: "ocean", swatches: sw }], families: [] });
       return Promise.resolve({ id: "mizan", palette: "ruby", fonts: {} });
     });
     h.put.mockResolvedValue({ id: "cobalt" });
     mount();
     await screen.findByTestId("owner-theme-picker");
-    fireEvent.click(screen.getByRole("button", { name: /كوبالت/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^كوبالت/ }));
     fireEvent.click(screen.getByRole("button", { name: "حفظ المظهر" }));
     await waitFor(() => expect(h.put).toHaveBeenCalledWith("/themes/current", { id: "cobalt", palette: "", fonts: {} }));
   });
@@ -80,5 +82,22 @@ describe("OwnerThemePicker", () => {
     await screen.findByTestId("owner-theme-picker");
     fireEvent.click(screen.getByRole("button", { name: /تعديل أكثر في الاستوديو/ }));
     expect(open).toHaveBeenCalledWith(STUDIO_URL, "_blank", "noopener,noreferrer");
+  });
+  it("is in English on an English screen, the preview too, and names each look and palette", async () => {
+    useI18nStore.getState().setLocale("en");
+    h.get.mockImplementation(routes);
+    mount();
+    await screen.findByTestId("owner-theme-picker");
+    expect(screen.getByRole("button", { name: /^Cobalt/, pressed: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Palette Cobalt" }));
+    expect(screen.getByText("Mizan · Cobalt")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save the look" })).toBeTruthy();
+    expect(arabicShown()).toEqual([]);
+  });
+  it("names a palette like its look in Arabic, not by its code", async () => {
+    h.get.mockImplementation(routes);
+    mount();
+    await screen.findByTestId("owner-theme-picker");
+    expect(screen.getByRole("button", { name: "لوحة كوبالت" })).toBeTruthy();
   });
 });

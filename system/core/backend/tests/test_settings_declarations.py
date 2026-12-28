@@ -1,0 +1,270 @@
+"""What every settings.json must hold to (ADR-022, docs/MODULE_STANDARD.md "Settings pages"): the settings
+belong to their owners, and the frame that draws them names none.
+
+A failure here says which owner and which setting. The routes are tested in
+system/erp/backend/tests/test_settings_pages.py.
+"""
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from app.framework import settings as frame
+from app.framework.loader import STORED_TYPES, manifest_index, registry
+from app.framework.settings import SHOWN_TYPES, Owner, layout, owners
+
+ROOT = Path(__file__).resolve().parents[4]
+SYSTEM = ROOT / "system"
+FRONT = SYSTEM / "erp/frontend/src"
+
+ARABIC, LATIN = re.compile(r"[\u0600-\u06FF]"), re.compile(r"[A-Za-z]")
+KEY = re.compile(r"^[a-z][a-z0-9_]*$")
+TYPES = {*SHOWN_TYPES, "link"}
+# Every key a declaration may hold: one the frame doesn't know would be ignored without a word.
+KEYS = {
+    "group": {"id", "order", "folded", "title", "title_en"},
+    "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "permission", "words", "only"},
+    "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
+                "optional", "only", "settings"},
+    "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
+                "options", "min", "max", "unit", "unit_en", "placeholder", "ltr", "to", "also_on"},
+    "option": {"value", "label", "label_en", "help", "help_en"},
+}
+TEXTS = ("title", "intro", "note", "label", "help", "unit")
+
+OWNERS = {o.id: o for o in owners()}
+GROUPS = [(o, g) for o in owners() for g in o.declared.get("groups", [])]
+PAGES = [(o, p) for o in owners() for p in o.declared.get("pages", [])]
+SECTIONS = [(o, s) for o in owners() for s in o.declared.get("sections", [])]
+SETTINGS = [(o, sec, s) for o, sec in SECTIONS for s in sec.get("settings", [])]
+PAGE_OWNER = {p["id"]: o for o, p in PAGES}
+
+
+def _name(owner: Owner, setting: dict) -> str:
+    return f"{owner.id}.{setting['key']}"
+
+
+def _all_entries():
+    """(what, where, entry) for everything declared."""
+    yield from (("group", f"{o.id}: group {g['id']}", g) for o, g in GROUPS)
+    yield from (("page", f"{o.id}: page {p['id']}", p) for o, p in PAGES)
+    yield from (("section", f"{o.id}: section {s['page']}/{s['id']}", s) for o, s in SECTIONS)
+    for o, _, s in SETTINGS:
+        yield "setting", _name(o, s), s
+        yield from (("option", f"{_name(o, s)}: {opt.get('value')}", opt) for opt in s.get("options", []))
+
+
+def test_something_is_declared():
+    assert len(PAGES) > 5 and len(SETTINGS) > 10
+
+
+def test_only_known_keys_and_types():
+    wrong = [f"{where}: {sorted(set(entry) - KEYS[what])}" for what, where, entry in _all_entries() if set(entry) - KEYS[what]]
+    wrong += [f"{o.id}: {sorted(set(o.declared) - {'groups', 'pages', 'sections'})}" for o in owners()
+              if set(o.declared) - {"groups", "pages", "sections"}]
+    wrong += [f"{_name(o, s)}: type {s.get('type')}" for o, _, s in SETTINGS if s.get("type") not in TYPES]
+    wrong += [f"{_name(o, s)}: key" for o, _, s in SETTINGS if not KEY.match(s["key"])]
+    wrong += [f"{_name(o, s)}: a choice needs its options" for o, _, s in SETTINGS if (s["type"] == "choice") != bool(s.get("options"))]
+    wrong += [f"{_name(o, s)}: a link needs where it goes" for o, _, s in SETTINGS if (s["type"] == "link") != bool(s.get("to"))]
+    assert wrong == []
+
+
+def test_names_are_unique():
+    for names in ([p["id"] for _, p in PAGES], [g["id"] for _, g in GROUPS], [_name(o, s) for o, _, s in SETTINGS]):
+        assert sorted(names) == sorted(set(names))
+    # A key can't be declared in the manifest and in settings.json too: one default would win unseen.
+    twice = [f"{mid}.{f['key']}" for mid, m in manifest_index().items() for f in m.get("settings_schema", [])
+             if any(o.id == mid and s["key"] == f["key"] for o, _, s in SETTINGS)]
+    assert twice == []
+
+
+def test_every_default_fits_its_setting():
+    wrong = [f"{_name(o, s)}: {frame.problem(s, s['default'])}" for o, _, s in SETTINGS
+             if s["type"] in STORED_TYPES and ("default" not in s or frame.problem(s, s["default"]))]
+    assert wrong == []
+
+
+# ── 1. Both languages, and words to find it by ────────────────────────────────────────────────
+
+
+def test_every_text_is_in_both_languages():
+    missing = [f"{where}: {t}" for _, where, e in _all_entries() for t in TEXTS if e.get(t) and not (e.get(f"{t}_en") or "").strip()]
+    missing += [f"{where}: {t}_en without {t}" for _, where, e in _all_entries() for t in TEXTS if e.get(f"{t}_en") and not e.get(t)]
+    missing += [f"{where}: no name" for what, where, e in _all_entries()
+                if what in ("group", "page") and not e.get("title") or what in ("setting", "option") and not e.get("label")]
+    # Arabic pasted into the English, or the other way round.
+    missing += [f"{where}: {t}_en is Arabic" for _, where, e in _all_entries() for t in TEXTS if ARABIC.search(e.get(f"{t}_en") or "")]
+    missing += [f"{where}: {t} isn't Arabic" for _, where, e in _all_entries() for t in TEXTS if e.get(t) and not ARABIC.search(e[t])]
+    assert missing == []
+
+
+def test_everything_can_be_searched_for_in_both_languages():
+    # What a view or a note holds is not declared, so its page or section carries the words.
+    find = [(_name(o, s), s) for o, _, s in SETTINGS]
+    find += [(f"page {p['id']}", p) for _, p in PAGES if p.get("view")]
+    find += [(f"section {s['page']}/{s['id']}", s) for _, s in SECTIONS if s.get("view") or s.get("note")]
+    wrong = [name for name, e in find if not ARABIC.search(e.get("words", "")) or not LATIN.search(e.get("words", ""))]
+    assert wrong == []
+
+
+# ── 2. A setting that nothing reads isn't offered ─────────────────────────────────────────────
+
+
+def _not_a_reader(path: Path) -> bool:
+    """Files that name a setting without obeying it: tests, declarations, the frame, settings screens."""
+    return ("test" in path.name.lower() or "tests" in path.parts or "__tests__" in path.parts or path.suffix not in (".py", ".ts", ".tsx")
+            or path.name == "settings.py" or "settings" in path.parts and FRONT in path.parents)
+
+
+def test_every_setting_has_a_reader():
+    wrong = []
+    for o, _, s in SETTINGS:
+        if s["type"] not in SHOWN_TYPES:
+            continue
+        if not s.get("read_by"):
+            wrong.append(f"{_name(o, s)}: say who reads it (read_by)")
+        for path in s.get("read_by", []):
+            f = SYSTEM / path
+            if not f.is_file():
+                wrong.append(f"{_name(o, s)}: no file {path}")
+            elif _not_a_reader(f):
+                wrong.append(f"{_name(o, s)}: {path} doesn't obey it, it only shows or tests it")
+            elif not re.search(rf"\b{re.escape(s['key'])}\b", f.read_text(encoding="utf-8")):
+                wrong.append(f"{_name(o, s)}: {path} doesn't name it")
+    assert wrong == []
+
+
+# ── 3. The frame names nobody ─────────────────────────────────────────────────────────────────
+
+FRAME = [SYSTEM / "core/backend/app/framework/settings.py", SYSTEM / "core/backend/app/platform/settings/pages_router.py",
+         *(f for f in sorted((FRONT / "framework/settings").rglob("*.ts*")) if "test" not in f.name)]
+
+
+def test_the_frame_names_no_module_page_or_setting():
+    names = {*manifest_index(), *OWNERS, *(p["id"] for _, p in PAGES), *(g["id"] for _, g in GROUPS), *(s["key"] for _, _, s in SETTINGS)}
+    quoted = re.compile(r"""["'`]/?(?:settings/)?([a-z][a-z0-9_]*)(?:[./][a-z0-9_./-]*)?["'`]""")
+    found = []
+    for f in FRAME:
+        code = re.sub(r'"""[\s\S]*?"""', "", f.read_text(encoding="utf-8"))
+        # "/settings…" is the frame's own address, in its routes and its links.
+        found += [f"{f.name}: {m.group(0)}" for m in quoted.finditer(code) if m.group(1) in names - {"settings"}]
+    assert found == []
+
+
+def test_the_frame_imports_no_module():
+    found = []
+    for f in FRAME:
+        text = f.read_text(encoding="utf-8")
+        found += [f"{f.name}: {m}" for m in re.findall(r"app\.(?:activities|integrations)\.[\w.]+", text)]
+        found += [f"{f.name}: {m}" for m in re.findall(r"""["'](?:@app|\.\.?)/[^"']*(?:activities|platform|integrations)/[^"']*["']""", text)]
+    assert found == []
+
+
+# ── 4. A module that is off leaves nothing ────────────────────────────────────────────────────
+
+EVERYTHING = frozenset(p["id"] for m in manifest_index().values() for p in m.get("permissions", []))
+
+
+@pytest.mark.parametrize("off", [o.id for o in owners() if not o.always])
+def test_a_module_that_is_off_leaves_nothing(off):
+    seen = json.dumps(layout([m for m in manifest_index() if m != off], EVERYTHING), ensure_ascii=False)
+    assert f'"name": "{off}.' not in seen
+    for page in OWNERS[off].declared.get("pages", []):
+        assert f'"id": "{page["id"]}", "group"' not in seen and f'"page": "{page["id"]}"' not in seen
+    for text in (s["label"] for _, s in [(o, s) for o, _, s in SETTINGS if o.id == off]):
+        assert text not in seen
+
+
+def test_permissions_decide_what_is_there():
+    everyone = layout(list(manifest_index()), EVERYTHING)
+    assert {p["id"] for p in everyone["pages"]} == {p["id"] for _, p in PAGES if p.get("only") != "on_premise"}
+    nobody = layout(list(manifest_index()), frozenset())
+    open_to_all = [p["id"] for _, p in PAGES if p.get("view") and p["permission"] is None]
+    assert [p["id"] for p in nobody["pages"]] == open_to_all and nobody["sections"] == []
+
+
+def test_two_owners_share_one_panel():
+    answer = layout(list(manifest_index()), EVERYTHING)
+    keys = [(s["page"], s["id"]) for s in answer["sections"]]
+    assert len(keys) == len(set(keys))
+    shared = [s for s in answer["sections"] if len({r["name"].split(".")[0] for r in s["settings"]}) > 1]
+    assert shared, "no panel is shared any more: this test needs another example"
+    for panel in shared:
+        assert panel["order"] != frame.ORDER and [r["order"] for r in panel["settings"]] == sorted(r["order"] for r in panel["settings"])
+
+
+# ── 5. A section has a page to sit on ─────────────────────────────────────────────────────────
+
+
+def test_every_section_has_a_page_when_its_owner_is_on():
+    from app.framework.activation import with_dependencies
+
+    wrong = []
+    for o, s in SECTIONS:
+        host = PAGE_OWNER.get(s["page"])
+        if host is None:
+            wrong.append(f"{o.id}: no page {s['page']}")
+        # `"optional": true` says the settings mean nothing without that page's module.
+        elif not (host.always or host.id == o.id or host.id in with_dependencies([o.id]) or s.get("optional")):
+            wrong.append(f"{o.id}: {s['page']} is {host.id}'s, which can be off while {o.id} is on")
+    placed = [(s["page"], s["id"]) for _, s in SECTIONS if "order" in s]
+    wrong += [f"{o.id}: one owner places panel {s['page']}/{s['id']}, with its order" for o, s in SECTIONS if placed.count((s["page"], s["id"])) != 1]
+    wrong += [f"{o.id}: the title of {s['page']}/{s['id']} goes with its order" for o, s in SECTIONS if s.get("title") and "order" not in s]
+    wrong += [f"{o.id}: {s['page']}/{s['id']} needs a title" for o, s in SECTIONS if (s.get("advanced") or s.get("view")) and not s.get("title")]
+    assert wrong == []
+
+
+# ── 6. Every name used exists ─────────────────────────────────────────────────────────────────
+
+
+def test_every_name_used_exists():
+    groups, panels = {g["id"] for _, g in GROUPS}, {f"{s['page']}/{s['id']}" for _, s in SECTIONS}
+    wrong = [f"page {p['id']}: group {p.get('group')}" for _, p in PAGES if p.get("group") not in groups]
+    wrong += [f"{_name(o, s)}: also_on {at}" for o, _, s in SETTINGS for at in s.get("also_on", []) if at not in panels]
+    gated = [(f"section {s['page']}/{s['id']}", s, True) for _, s in SECTIONS]
+    gated += [(f"page {p['id']}", p, bool(p.get("view"))) for _, p in PAGES]
+    gated += [(_name(o, s), s, False) for o, _, s in SETTINGS]
+    for where, entry, required in gated:
+        # null opens it to everyone who is signed in, on purpose; a missing permission is a slip.
+        if required and "permission" not in entry:
+            wrong.append(f"{where}: says no permission")
+        wrong += [f"{where}: permission {p}" for p in (entry.get("permission") or "").split("|") if p and p not in EVERYTHING]
+    icons = (FRONT / "lib/nav.ts").read_text(encoding="utf-8")
+    wrong += [f"page {p['id']}: icon {p.get('icon')} isn't in lib/nav.ts" for _, p in PAGES if not re.search(rf"\b{p.get('icon')}\b", icons)]
+    assert wrong == []
+
+
+def test_every_view_exists_and_is_used():
+    # An owner's views are named in its own index.ts, under `settings`.
+    offered = {}
+    for f in [*FRONT.glob("activities/*/modules/*/index.ts"), *FRONT.glob("platform/*/index.ts"), *FRONT.glob("integrations/*/index.ts")]:
+        block = re.search(r"\n  settings: \{\n([\s\S]*?)\n  \}", f.read_text(encoding="utf-8"))
+        for view in re.findall(r'"([\w.-]+)": lazy\(', block.group(1)) if block else []:
+            offered[view] = f.parent.name
+    used = {e["view"]: o.id for o, e in [*PAGES, *SECTIONS] if e.get("view")}
+    assert offered == used  # each declared by the owner whose folder holds it
+
+
+# ── 7. The old form only shrinks ──────────────────────────────────────────────────────────────
+
+# Settings still in a manifest's settings_schema. Nothing reads them, except helpdesk's three, which are
+# only for the property and field-work prototypes. They have no page: a module's settings get one, in its
+# settings.json, once something obeys them.
+STILL_IN_MANIFESTS = {
+    "pharmacy": 3, "kitchen_display": 4, "restaurant": 4, "whatsapp_gateway": 5, "automation_worker": 3, "core": 2,
+}
+
+
+def test_manifests_declare_no_new_settings():
+    now = {mid: len(m["settings_schema"]) for mid, m in manifest_index().items() if m.get("settings_schema")}
+    assert {m: n for m, n in now.items() if n > STILL_IN_MANIFESTS.get(m, 0)} == {}, "declare them in settings.json"
+
+
+def test_a_modules_own_store_knows_its_settings():
+    # `registry.get_settings` is how a module reads them, wherever they are declared.
+    for o, _, s in SETTINGS:
+        if o.module and s["type"] in STORED_TYPES:
+            assert any(f.key == s["key"] and f.default == s["default"] for f in registry.get_manifest(o.id).settings_schema), _name(o, s)
+        if not o.module and s["type"] in SHOWN_TYPES:
+            assert o.code(), f"{o.id} has no manifest, so it keeps its values in a settings.py"

@@ -1,0 +1,211 @@
+{
+  "groups": [
+    {
+      "id": "shop",
+      "order": 10,
+      "title": "محلي",
+      "title_en": "My shop"
+    },
+    {
+      "id": "selling",
+      "order": 20,
+      "title": "البيع",
+      "title_en": "Selling"
+    },
+    {
+      "id": "services",
+      "order": 30,
+      "title": "الموقع والخدمات",
+      "title_en": "Website and services"
+    },
+    {
+      "id": "team",
+      "order": 40,
+      "title": "الفريق",
+      "title_en": "Team"
+    },
+    {
+      "id": "money",
+      "order": 50,
+      "title": "الفلوس",
+      "title_en": "Money"
+    },
+    {
+      "id": "messages",
+      "order": 60,
+      "title": "الرسايل",
+      "title_en": "Messages"
+    },
+    {
+      "id": "advanced",
+      "order": 70,
+      "folded": true,
+      "title": "متقدّم",
+      "title_en": "Advanced"
+    }
+  ],
+  "pages": [
+    {
+      "id": "shop",
+      "group": "shop",
+      "order": 10,
+      "icon": "Store",
+      "permission": "settings",
+      "view": "settings.shop",
+      "title": "بيانات المحل",
+      "title_en": "Shop details",
+      "intro": "اكتبها هنا مرة واحدة. الإيصالات والفواتير وصفحة الدخول والموقع بياخدوا منها.",
+      "intro_en": "Write them once here. Receipts, invoices, the sign-in page and the website read them.",
+      "words": "اسم المحل لوجو شعار تليفون موبايل واتساب عنوان ايميل سجل تجاري فيسبوك انستجرام name logo phone whatsapp address email facebook instagram register"
+    },
+    {
+      "id": "look",
+      "group": "shop",
+      "order": 30,
+      "icon": "Palette",
+      "title": "الشكل وصفحة الدخول",
+      "title_en": "Look and sign-in page",
+      "intro": "شكل ميزان عند كل اللي في المحل، والصفحة اللي الموظفين بيدخلوا منها.",
+      "intro_en": "How Mizan looks to everyone in the shop, and the page staff sign in from."
+    },
+    {
+      "id": "tax",
+      "group": "money",
+      "order": 10,
+      "icon": "Receipt",
+      "title": "الضريبة والعملة",
+      "title_en": "Tax and currency",
+      "intro": "بتتطبق على المستندات الجديدة. اللي اتطبع قبل كده مابيتغيرش.",
+      "intro_en": "They apply to new documents. What is already issued doesn't change."
+    },
+    {
+      "id": "fields",
+      "group": "advanced",
+      "order": 10,
+      "icon": "ListPlus",
+      "permission": "settings",
+      "view": "settings.fields",
+      "title": "خانات زيادة",
+      "title_en": "Extra fields",
+      "intro": "خانات تضيفها على الأصناف والعملاء والموردين وتذاكر الصيانة.",
+      "intro_en": "Fields you add to items, customers, suppliers and repair tickets.",
+      "words": "حقل حقول خانة اضافية نموذج سيريال custom field form serial"
+    },
+    {
+      "id": "stages",
+      "group": "advanced",
+      "order": 20,
+      "icon": "ListChecks",
+      "permission": "settings",
+      "view": "settings.stages",
+      "title": "المراحل",
+      "title_en": "Stages",
+      "intro": "المراحل اللي بيمشي فيها الطلب وتذكرة الصيانة.",
+      "intro_en": "The stages an order and a repair ticket move through.",
+      "words": "مرحلة حالة طلب اوردر صيانة جاهز stage status order repair"
+    },
+    {
+      "id": "devices",
+      "group": "advanced",
+      "order": 60,
+      "icon": "Wifi",
+      "permission": "settings",
+      "view": "settings.devices",
+      "only": "on_premise",
+      "title": "الأجهزة على الشبكة",
+      "title_en": "Devices on the network",
+      "intro": "افتح ميزان من موبايل أو كمبيوتر تاني في المحل.",
+      "intro_en": "Open Mizan from a phone or another computer in the shop.",
+      "words": "شبكة واي فاي موبايل كمبيوتر جهاز شهادة network wifi phone computer device certificate"
+    }
+  ],
+  "sections": [
+    {
+      "page": "look",
+      "id": "sign_in",
+      "order": 30,
+      "permission": "settings",
+      "view": "settings.sign-in",
+      "title": "صفحة الدخول",
+      "title_en": "Sign-in page",
+      "words": "تسجيل دخول لوجين ترحيب غلاف مساعدة login sign in welcome cover help"
+    },
+    {
+      "page": "tax",
+      "id": "vat",
+      "order": 10,
+      "permission": "settings",
+      "title": "ضريبة القيمة المضافة",
+      "title_en": "Value added tax",
+      "settings": [
+        {
+          "key": "vat_registered",
+          "type": "boolean",
+          "order": 10,
+          "default": false,
+          "label": "المحل مسجل في ضريبة القيمة المضافة",
+          "label_en": "The shop is registered for VAT",
+          "help": "لو مقفول، مفيش ضريبة بتتحسب ولا بتتطبع.",
+          "help_en": "When off, no tax is worked out or printed.",
+          "words": "ضريبة قيمة مضافة ضرايب فاتورة ضريبية vat tax 14",
+          "read_by": [
+            "core/backend/app/platform/settings/vat.py"
+          ]
+        },
+        {
+          "key": "tax_number",
+          "type": "text",
+          "order": 20,
+          "default": "",
+          "ltr": true,
+          "placeholder": "123-456-789",
+          "label": "رقم التسجيل الضريبي",
+          "label_en": "Tax registration number",
+          "help": "9 أرقام، من شهادة التسجيل.",
+          "help_en": "9 digits, from your registration certificate.",
+          "words": "بطاقة ضريبية رقم ضريبي tax number card",
+          "read_by": [
+            "core/backend/app/platform/settings/vat.py"
+          ]
+        },
+        {
+          "key": "prices_include_vat",
+          "type": "boolean",
+          "order": 30,
+          "default": true,
+          "label": "أسعارك شاملة الضريبة",
+          "label_en": "Your prices include VAT",
+          "help": "لو مفتوح، صنف بـ 114 ج.م يبقى 100 قبل الضريبة و14 ضريبة. لو مقفول، الضريبة بتتزود عليه.",
+          "help_en": "When on, an item at EGP 114 is 100 before tax plus 14 tax. When off, tax is added on top.",
+          "words": "شامل غير شامل سعر inclusive exclusive price",
+          "read_by": [
+            "core/backend/app/platform/settings/vat.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "tax",
+      "id": "money",
+      "order": 20,
+      "permission": "settings",
+      "title": "العملة والخزنة",
+      "title_en": "Currency and safe",
+      "settings": [
+        {
+          "key": "currency",
+          "type": "fact",
+          "order": 10,
+          "label": "العملة",
+          "label_en": "Currency",
+          "help": "جاية من بلد المحل.",
+          "help_en": "Set by the shop's country.",
+          "words": "عملة جنيه دولار currency egp pound money",
+          "read_by": [
+            "core/backend/app/platform/printing/routes/receipt.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

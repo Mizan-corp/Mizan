@@ -11,15 +11,6 @@
     "core"
   ],
   "is_core": true,
-  "settings_schema": [
-    {
-      "key": "strict_safe_balance",
-      "label": "حظر المصروفات التي تتجاوز رصيد الخزينة",
-      "type": "boolean",
-      "default": true,
-      "description": "منع تسجيل أي حركة صرف إذا كان رصيد الخزينة المحددة غير كافٍ"
-    }
-  ],
   "permissions": [
     {
       "id": "finance",

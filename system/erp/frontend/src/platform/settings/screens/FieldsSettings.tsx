@@ -19,7 +19,7 @@ interface Draft { label: string; label_en: string; type: FieldType; options: str
 
 const S = {
   ar: {
-    title: "الحقول", intro: "حقول تضيفها لنماذج السجلات فوق الحقول الأساسية. حقول نشاطك تظهر هنا كمان: تقدر تغيّر اسمها أو تخفيها.",
+    title: "الحقول", intro: "حقول نشاطك تظهر هنا كمان: تقدر تغيّر اسمها أو تخفيها.",
     builtin: "الحقول الأساسية", none: "لا توجد حقول إضافية بعد", noneHint: "أضف حقلًا ليظهر في نموذج", add: "أضف حقلًا",
     edit: "تعديل", hide: "إخفاء", show: "إظهار", remove: "حذف", reset: "رجّعه زي النشاط", fromActivity: "من نشاطك", own: "من مساحة العمل",
     required: "مطلوب", sensitive: "حساس", public: "يظهر في الموقع", searchable: "للبحث", hidden: "مخفي",
@@ -32,7 +32,7 @@ const S = {
              multi_choice: "اختيارات متعددة", reference: "ربط بسجل", structured: "بيانات منظمة" },
   },
   en: {
-    title: "Fields", intro: "Fields you add to record forms on top of the built-in ones. Your activity's fields show here too: you can rename or hide them.",
+    title: "Fields", intro: "Your activity's fields show here too: you can rename or hide them.",
     builtin: "Built-in fields", none: "No extra fields yet", noneHint: "Add a field to show it in the form of", add: "Add a field",
     edit: "Edit", hide: "Hide", show: "Show", remove: "Remove", reset: "Reset to the activity's", fromActivity: "From your activity", own: "Workspace",
     required: "Required", sensitive: "Sensitive", public: "On the site", searchable: "Searchable", hidden: "Hidden",
@@ -101,11 +101,10 @@ export default function FieldsSettings() {
   const set = (patch: Partial<Draft>) => editing && setEditing({ ...editing, draft: { ...editing.draft, ...patch } });
 
   return (
-    <section dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} className="max-w-[47.5rem] space-y-4 rounded-lg border border-border bg-card p-4 sm:p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-xl font-bold">{t.title}</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t.intro}</p>
+          <p className="max-w-2xl text-sm text-muted-foreground">{t.intro}</p>
         </div>
         <Button onClick={() => { setError(""); setEditing({ field: null, draft: blank }); }}>{t.add}</Button>
       </header>

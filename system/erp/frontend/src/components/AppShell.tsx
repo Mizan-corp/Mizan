@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -57,6 +57,7 @@ import { CommandPalette, TrialBanner, useHotkeySearch } from "@app/components/sh
 import { OnPremLicenceBanner } from "@app/components/OnPremLicenceBanner";
 import { useUiStore } from "@/stores/ui";
 import { CLASSIC_SHELL, SHELL_VARIANTS } from "@app/framework/shellVariants";
+import { SettingsBar, SettingsNav } from "@app/framework/settings/SettingsNav";
 import { sound } from "@/lib/sound";
 import { Kbd } from "@/components/kit/kbd";
 import { AppearanceSettingsModal } from "@app/components/AppearanceSettingsModal";
@@ -640,7 +641,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
 export default function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const pathname = useLocation().pathname;
+  const { pathname, search } = useLocation();
   const fetchModules = useModulesStore((s) => s.fetchModules);
   const { layoutMode, appearanceModalOpen, setAppearanceModalOpen } = useUiStore();
   const { locale, t } = useErpText();
@@ -650,6 +651,16 @@ export default function Shell() {
   const hasOwnChoice = typeof localStorage !== "undefined" && !!localStorage.getItem("mizan.layout");
   const mode = !hasOwnChoice && activityShell && SHELL_VARIANTS[activityShell] ? activityShell : layoutMode;
   const variant = SHELL_VARIANTS[mode] ?? SHELL_VARIANTS[CLASSIC_SHELL];
+
+  // In Settings their list takes the menu's place, in every layout; its arrow goes back to the screen
+  // one came from.
+  const { isPathActive, tenantTo } = useTenantNav();
+  const inSettings = isPathActive("/settings");
+  const work = useRef<string | null>(null);
+  if (!inSettings) work.current = pathname + search;
+  const tenant = useAuth((s) => s.tenant);
+  const settingsPage = inSettings && !pathname.replace(/\/$/, "").endsWith("/settings");
+  const settingsList = inSettings && SHELL_VARIANTS[CLASSIC_SHELL].nav;
 
   useEffect(() => {
     fetchModules();
@@ -662,7 +673,11 @@ export default function Shell() {
     <div className="flex min-h-svh bg-background text-foreground">
       {sells && <SaleSync />}
       {/* Navigation placement comes from the shell-variant registry (framework/shellVariants.ts) */}
-      {variant.nav.kind === "aside" && (
+      {settingsList && settingsList.kind === "aside" ? (
+        <aside className={settingsList.className}>
+          <SettingsNav back={work.current ?? tenantTo("/")} shop={businessName(tenant?.login_config, tenant?.name, locale === "ar") || t("مساحة العمل")} />
+        </aside>
+      ) : variant.nav.kind === "aside" && (
         <aside className={variant.nav.className}>{mode === "rail" ? <AppRail /> : <AppSidebar />}</aside>
       )}
 
@@ -676,14 +691,18 @@ export default function Shell() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppTopbar onOpenMenu={() => setMenuOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
-        {variant.nav.kind === "topbar" && <AppTopNav />}
+        {settingsPage && <SettingsBar onSearch={() => setSearchOpen(true)} />}
+        <div className={settingsPage ? "contents max-lg:hidden" : "contents"}>
+          <AppTopbar onOpenMenu={() => setMenuOpen(true)} onOpenSearch={() => setSearchOpen(true)} />
+        </div>
+        {variant.nav.kind === "topbar" && !inSettings && <AppTopNav />}
         <TrialBanner />
         <OnPremLicenceBanner />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
         <AppearanceSettingsModal open={appearanceModalOpen} onOpenChange={setAppearanceModalOpen} />
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
-          <PageTransition routeKey={pathname}>
+          {/* The settings' frame stays as its pages change: a new key would mount each page twice. */}
+          <PageTransition routeKey={inSettings ? "settings" : pathname}>
             <Outlet />
           </PageTransition>
         </main>

@@ -12,4 +12,5 @@ The module runtime (ADR-006) and the package format (ADR-007, ADR-010).
 | `scaffold.py`, `module_template/` | The module standard and its tool: `manage.py module new|scaffold|check|catalog`. |
 | `manifest.py` | The checks for what developers ship: community modules and entities, theme packs, activity packages. Copied byte for byte into the SDK. |
 | `package.py` | `.mzm` packages: build, sign, verify (developer certificate, file hashes, revoked keys checked by the caller), and Mizan's catalogue for activity packages. |
-| `isolation.py`, `licences.py`, `migrations.py`, `scopes.py`, `settings.py` | Reserved, one line each saying what they'll hold and when. |
+| `settings.py` | The settings pages: collects every owner's `settings.json`, and gives each person the pages, sections and values open to them; saves what changed, each by its owner (docs/MODULE_STANDARD.md, "Settings pages"). |
+| `isolation.py`, `licences.py`, `migrations.py`, `scopes.py` | Reserved, one line each saying what they'll hold and when. |

@@ -15,15 +15,6 @@
     "pos"
   ],
   "is_core": true,
-  "settings_schema": [
-    {
-      "key": "allow_manual_discount",
-      "label": "السماح بالخصم اليدوي عند البيع",
-      "type": "boolean",
-      "default": true,
-      "description": "إيقافه يمنع الخصم على كل من لا يملك البيع بسعر آخر. أقصى خصم لكل دور في «المستخدمون والصلاحيات»."
-    }
-  ],
   "permissions": [
     {
       "id": "sales",

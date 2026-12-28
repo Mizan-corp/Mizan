@@ -1,0 +1,122 @@
+{
+  "pages": [
+    {
+      "id": "stock",
+      "group": "selling",
+      "order": 30,
+      "icon": "Boxes",
+      "title": "المخزون",
+      "title_en": "Stock",
+      "intro": "إيه اللي يحصل لما الصنف يخلص أو يقرّب.",
+      "intro_en": "What happens when an item runs out or runs low."
+    }
+  ],
+  "sections": [
+    {
+      "page": "stock",
+      "id": "rules",
+      "order": 10,
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "prevent_negative_stock",
+          "type": "boolean",
+          "order": 10,
+          "default": true,
+          "also_on": [
+            "till/rules"
+          ],
+          "label": "امنع بيع صنف خلص",
+          "label_en": "Don't sell an item that ran out",
+          "help": "لو مقفول، الرصيد ممكن ينزل تحت الصفر.",
+          "help_en": "When off, stock can go below zero.",
+          "words": "بالسالب نفاد رصيد خلص مخزون negative stock oversell out of stock",
+          "read_by": [
+            "core/backend/app/activities/general/modules/inventory/services/stock.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "stock",
+      "id": "low",
+      "order": 20,
+      "permission": "settings",
+      "title": "إمتى الصنف يبقى ناقص؟",
+      "title_en": "When does an item count as low?",
+      "note": "لما رصيده في كل الفروع يوصل لحد إعادة الطلب اللي كتبته عليه. الصنف اللي من غير حد بيبقى ناقص لما يخلص خالص.",
+      "note_en": "When its stock in all branches reaches the reorder level you wrote on it. With no level, it counts as low only once it has run out.",
+      "words": "حد اعادة الطلب نواقص reorder level",
+      "settings": [
+        {
+          "key": "reorder_levels",
+          "type": "link",
+          "to": "/inventory",
+          "order": 10,
+          "permission": "inventory",
+          "label": "اكتب الحد لأصناف كتير مرة واحدة",
+          "label_en": "Write the level for many items at once",
+          "help": "من شاشة المخزون.",
+          "help_en": "In the Stock screen.",
+          "words": "حد اعادة الطلب reorder level bulk"
+        },
+        {
+          "key": "enable_reorder_alerts",
+          "type": "boolean",
+          "order": 20,
+          "default": true,
+          "label": "نبّهني لما صنف يقرّب يخلص",
+          "label_en": "Tell me when an item runs low",
+          "help": "في مركز التنبيهات.",
+          "help_en": "In the notification centre.",
+          "words": "نواقص تنبيه حد اعادة الطلب ناقص low stock alert reorder shortage",
+          "read_by": [
+            "core/backend/app/activities/general/modules/inventory/services/stock.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "stock",
+      "id": "products",
+      "order": 30,
+      "permission": "settings",
+      "title": "في شاشة الأصناف",
+      "title_en": "In the Items screen",
+      "settings": [
+        {
+          "key": "import",
+          "type": "link",
+          "to": "/products",
+          "order": 10,
+          "permission": "inventory",
+          "label": "ضيف أصنافك من ملف إكسل",
+          "label_en": "Bring your items from an Excel file",
+          "words": "اكسل ملف رفع اصناف استيراد excel import upload items products csv"
+        },
+        {
+          "key": "labels",
+          "type": "link",
+          "to": "/products",
+          "order": 20,
+          "permission": "inventory",
+          "label": "ملصقات الباركود",
+          "label_en": "Barcode labels",
+          "help": "المقاس بتختاره وانت بتطبع.",
+          "help_en": "You choose the size when you print.",
+          "words": "باركود ستيكر ملصق طابعة barcode label sticker printer"
+        },
+        {
+          "key": "categories",
+          "type": "link",
+          "to": "/inventory/categories",
+          "order": 30,
+          "permission": "inventory",
+          "label": "تصنيفات الأصناف",
+          "label_en": "Item categories",
+          "words": "تصنيف قسم فئة تبويب اصناف category categories group items"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "pages": [
+    {
+      "id": "services",
+      "group": "services",
+      "order": 20,
+      "icon": "Headset",
+      "title": "الخدمات",
+      "title_en": "Services",
+      "intro": "خدماتك وأسعار البداية، عندك وفي موقعك.",
+      "intro_en": "Your services and starting prices, here and on your website."
+    }
+  ],
+  "sections": [
+    {
+      "page": "services",
+      "id": "catalogue",
+      "order": 10,
+      "permission": "settings",
+      "title": "كتالوج الخدمات",
+      "title_en": "Service catalogue",
+      "settings": [
+        {
+          "key": "service_catalog",
+          "type": "boolean",
+          "order": 10,
+          "default": false,
+          "label": "اعرض خدماتك وأسعار البداية",
+          "label_en": "Show your services and starting prices",
+          "help": "في مكتب الخدمات وفي موقعك. لو قفلتها، الخدمات وطلباتها بتفضل محفوظة.",
+          "help_en": "In Help Desk and on your website. Turned off, the services and their requests are kept.",
+          "words": "خدمات كتالوج صيانة اسعار services catalogue catalog price list",
+          "read_by": [
+            "core/backend/app/activities/general/modules/helpdesk/router.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -17,7 +17,7 @@ and the rates from `GET /settings/vat`): "منها ضريبة" when prices inclu
 total to collect when they don't. The receipt (`/print/sale/{id}`) prints the stored amounts.
 
 ## Settings (POS-9)
-Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /modules/pos/settings`,
+Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /pos/settings`, for whoever sells,
 `usePosSettings` in the frontend's `pos/api.ts`, rules in `pos/lib.ts`):
 - `require_active_shift` (default on): no POS sale without the user's open shift in the branch. The
   screen says so and offers to open one; with it off and no shift, only non-cash payments are

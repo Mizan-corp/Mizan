@@ -44,12 +44,11 @@ export function useDiscountLimit(): string {
   return q.data?.percent ?? "0";
 }
 
-/** The workspace's POS settings (module centre), with the manifest's defaults until loaded or
- * when they can't be read. */
+/** The till's settings (Settings › Till), with their defaults until loaded or when they can't be read. */
 export function usePosSettings(): PosSettings & { loaded: boolean } {
   const q = useQuery({
     queryKey: ["module-settings", "pos"],
-    queryFn: () => remembered<{ values: Record<string, unknown> }>("/modules/pos/settings"),
+    queryFn: () => remembered<{ values: Record<string, unknown> }>("/pos/settings"),
     staleTime: 60_000,
     retry: false,
     ...REMEMBERED,

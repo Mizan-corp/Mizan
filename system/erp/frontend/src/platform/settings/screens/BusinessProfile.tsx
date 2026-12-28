@@ -2,12 +2,13 @@
  * Settings › Business profile (PLAN E1-07, ERP-GAPS G33): what the shop says of itself, in one place:
  * its name and logo, how to reach it, its pages, and its register and tax numbers. The name, phone,
  * address and tax number here are the ones documents print. Each detail has its own switch for the
- * site, off until the owner turns it on (docs/core-site-reflection-scope.md).
- * /settings/business-profile.
+ * site, off until the owner turns it on (docs/core-site-reflection-scope.md). The tax number is written
+ * on the Tax page, and shown here.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, Upload } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button, Card, ErrorBox, Input } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Switch } from "@/components/kit/switch";
@@ -15,6 +16,7 @@ import { Textarea } from "@/components/kit/textarea";
 import { useTranslation } from "@/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { useTenantNav } from "@app/lib/tenant";
 
 type Detail = "name" | "logo" | "phone" | "phone2" | "whatsapp" | "email" | "address" | "map" | "facebook" | "instagram" | "review" | "register" | "tax_number";
 type Field = "name" | "name_ar" | "name_en" | "logo_url" | "phone" | "phone2" | "whatsapp" | "greeting_ar" | "greeting_en" | "email" | "address" | "address_en"
@@ -30,8 +32,6 @@ const HOLDS: Record<Detail, Field[]> = {
 
 const S = {
   ar: {
-    title: "بيانات المحل",
-    intro: "اكتب بيانات محلك مرة واحدة هنا. الاسم والتليفون والعنوان والرقم الضريبي بتتطبع على الفواتير والإيصالات، ومفيش حاجة بتظهر في الموقع غير اللي تفتحه بنفسك.",
     onSite: "اللي تفتحه بيظهر في آخر صفحات موقعك وفي روابط الواتساب والتليفون. اللي كاتبه في الموقع نفسه بيفضل زي ما هو.",
     show: (what: string) => `اعرض ${what} في الموقع`, shown: "ظاهر في الموقع", hidden: "مش ظاهر في الموقع", empty: "اكتبه الأول عشان تقدر تعرضه", noLogo: "ارفعه الأول عشان تقدر تعرضه",
     brand: "الاسم والشعار", reach: "التليفون والواتساب", place: "العنوان", pages: "صفحاتك والتقييم", legal: "السجل والضرائب",
@@ -44,15 +44,13 @@ const S = {
       tax_number: "رقم التسجيل الضريبي" },
     nameHint: "الاسم الأول بيتطبع على المستندات. التانيين لصفحة الدخول والموقع، كل لغة باسمها.",
     greetingHint: "بتتكتب للعميل جاهزة لما يفتح الواتساب من موقعك.", mapHint: "من خرائط جوجل: افتح محلك، «مشاركة»، انسخ الرابط.",
-    reviewHint: "من حساب محلك على جوجل: «اطلب مراجعات»، انسخ الرابط.", taxHint: "9 أرقام، زي 123-456-789.",
+    reviewHint: "من حساب محلك على جوجل: «اطلب مراجعات»، انسخ الرابط.", taxWrite: "اكتبه في «الضريبة والعملة»", taxChange: "غيّره من «الضريبة والعملة»",
     upload: "ارفع الشعار", uploading: "بيترفع…", removeLogo: "شيل الشعار", logoHint: "PNG أو JPG أو WebP، لحد 5 ميجا.",
     logoElsewhere: "الشعار ده رابط من بره ميزان. ارفعه من جهازك عشان تقدر تعرضه في الموقع.",
     wearsLogo: "موقعك ماشي على مظهر مساحة العمل، فالشعار ظاهر فيه. تقدر تغيّر ده من Studio.",
     save: "حفظ", saving: "بيتحفظ…", undo: "تراجع", saved: "اتحفظت.", error: "تعذر تحميل بيانات المحل.", uploadError: "تعذر رفع الشعار. جرّب صورة تانية.",
   },
   en: {
-    title: "Business profile",
-    intro: "Write your shop's details once, here. The name, phone, address and tax number are printed on invoices and receipts, and nothing shows on your site until you turn it on.",
     onSite: "What you turn on shows at the bottom of your site's pages and in its WhatsApp and phone links. What you wrote on the site itself stays as it is.",
     show: (what: string) => `Show ${what} on the site`, shown: "On the site", hidden: "Not on the site", empty: "Write it first to be able to show it", noLogo: "Upload it first to be able to show it",
     brand: "Name and logo", reach: "Phone and WhatsApp", place: "Address", pages: "Your pages and reviews", legal: "Register and tax",
@@ -65,7 +63,7 @@ const S = {
       tax_number: "Tax registration number" },
     nameHint: "The first name is printed on documents. The other two are for the sign-in page and the site, each language with its own.",
     greetingHint: "It's written for the customer when they open WhatsApp from your site.", mapHint: "In Google Maps: open your shop, Share, copy the link.",
-    reviewHint: "In your shop's Google profile: Ask for reviews, copy the link.", taxHint: "9 digits, like 123-456-789.",
+    reviewHint: "In your shop's Google profile: Ask for reviews, copy the link.", taxWrite: "Write it in “Tax and currency”", taxChange: "Change it in “Tax and currency”",
     upload: "Upload the logo", uploading: "Uploading…", removeLogo: "Remove the logo", logoHint: "PNG, JPG or WebP, up to 5 MB.",
     logoElsewhere: "This logo is a link outside Mizan. Upload it from your device to be able to show it on the site.",
     wearsLogo: "Your site follows the workspace's look, so it already shows the logo. You can change that in Studio.",
@@ -73,13 +71,14 @@ const S = {
   },
 };
 
-const LTR = new Set<Field>(["name_en", "phone", "phone2", "whatsapp", "greeting_en", "email", "address_en", "map_url", "facebook", "instagram", "review_url", "commercial_register", "tax_number"]);
+const LTR = new Set<Field>(["name_en", "phone", "phone2", "whatsapp", "greeting_en", "email", "address_en", "map_url", "facebook", "instagram", "review_url", "commercial_register"]);
 
 export default function BusinessProfile({ onDirty }: { onDirty?: (dirty: boolean) => void }) {
   const { locale } = useTranslation();
   const lang = locale === "en" ? "en" : "ar";
   const s = S[lang];
   const base = useId();
+  const { tenantTo } = useTenantNav();
   const qc = useQueryClient();
   const setTenant = useAuth((st) => st.setTenant);
   const q = useQuery({ queryKey: ["business-profile"], queryFn: () => api.get<Profile>("/settings/business-profile") });
@@ -157,7 +156,7 @@ export default function BusinessProfile({ onDirty }: { onDirty?: (dirty: boolean
   const group = (title: string, children: ReactNode, note?: string) => (
     <Card className="p-5 sm:p-6">
       <section aria-label={title}>
-        <h3 className="m-0 mb-4 text-base font-semibold text-foreground">{title}</h3>
+        <h2 className="m-0 mb-4 text-base font-semibold text-foreground">{title}</h2>
         {note && <p className="m-0 mb-4 rounded-lg bg-accent p-3 text-xs text-foreground">{note}</p>}
         {children}
       </section>
@@ -166,11 +165,9 @@ export default function BusinessProfile({ onDirty }: { onDirty?: (dirty: boolean
   const logo = valueOf("logo_url");
 
   return (
-    <form className="mx-auto max-w-4xl space-y-5" onSubmit={(e) => { e.preventDefault(); if (dirty) save.mutate(); }}>
+    <form className="max-w-[47.5rem] space-y-5" onSubmit={(e) => { e.preventDefault(); if (dirty) save.mutate(); }}>
       <header>
-        <h2 className="m-0 text-2xl font-bold text-foreground">{s.title}</h2>
-        <p className="m-0 mt-1 text-sm text-muted-foreground">{s.intro}</p>
-        <p className="m-0 mt-1 text-sm text-muted-foreground">{s.onSite}</p>
+        <p className="m-0 text-sm text-muted-foreground">{s.onSite}</p>
       </header>
 
       {group(s.brand, <>
@@ -212,10 +209,14 @@ export default function BusinessProfile({ onDirty }: { onDirty?: (dirty: boolean
 
       {group(s.legal, <>
         {detail("register", field("commercial_register"))}
-        {detail("tax_number", field("tax_number", s.taxHint))}
+        {detail("tax_number", <p className="m-0 text-sm">
+          <span className="mb-1 block text-xs font-semibold">{s.f.tax_number}</span>
+          {valueOf("tax_number") && <><bdi>{valueOf("tax_number")}</bdi> · </>}
+          <Link to={tenantTo("/settings/tax")} className="font-medium text-primary underline underline-offset-4">{valueOf("tax_number") ? s.taxChange : s.taxWrite}</Link>
+        </p>)}
       </>, s.legalNote)}
 
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 py-3">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-border bg-background py-3">
         <Button type="submit" disabled={!dirty || save.isPending}>{save.isPending ? s.saving : s.save}</Button>
         {dirty && <Button type="button" variant="ghost" onClick={() => { setValues({}); setShow({}); save.reset(); }}>{s.undo}</Button>}
         {saved && !dirty && <p role="status" className="m-0 text-sm text-muted-foreground">{s.saved}</p>}

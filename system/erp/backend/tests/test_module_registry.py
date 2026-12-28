@@ -284,7 +284,9 @@ def test_frontend_mirrors_the_backend_layout():
     kinds = {folder.name: m.get("kind") for folder, m in scaffold.manifests()}
     for root, kind in (("platform", "platform"), ("integrations", "integration")):
         for module_dir in (frontend / root).iterdir():
-            assert kinds.get(module_dir.name) == kind, module_dir
+            # A part of the platform with no manifest has a folder there for the settings screens it draws.
+            draws_settings = kind == "platform" and (APP / "platform" / module_dir.name / "settings.json").is_file()
+            assert kinds.get(module_dir.name) == kind or draws_settings, module_dir
 
 def test_every_module_has_the_adr_layout():
     # python manage.py module scaffold creates what's missing; new modules: module new.

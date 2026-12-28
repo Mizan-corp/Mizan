@@ -1,10 +1,13 @@
 # settings
 
-Workspace settings (/settings): `router.py`.
+Workspace settings (/settings): `router.py`. The settings pages (`GET /settings/pages`, `PUT /settings/values`):
+`pages_router.py`, over `framework/settings.py`. This part's own pages (Shop details, Tax, Extra fields, Stages, Devices on the
+network) and the groups all pages sit in are declared in `settings.json`; `settings.py` keeps the tax page's values. The screens are
+in the frontend's `platform/settings/`.
 
 ## Business profile (PLAN E1-07): `business_profile.py`
 
-What a shop says of itself, written on one screen (Settings › Business profile, `GET`/`PUT
+What a shop says of itself, written on one screen (Settings › Shop details, `GET`/`PUT
 /settings/business-profile`, `settings`): names, logo, phones, WhatsApp and its greeting, email, address and map,
 Facebook, Instagram, the Google review link, the commercial register and the tax number.
 
@@ -59,7 +62,7 @@ applies to every document whether or not the accounting module is on.
 registration on with no tax number, is refused with 422 and an Arabic message; the switches are
 stored as `"true"` / `"false"`. `GET /settings/vat` (any signed-in user) returns the three, the
 display form of the number and the tax codes with their rates, for the screens. The settings
-screen has them under "المتجر والفوترة". A change applies to new documents only.
+page is Settings › Tax and currency. A change applies to new documents only.
 
 `vat.py` is the one place for the rates (`TAX_RATES`: `standard` 14 %, `zero` 0 % and still
 reported, `exempt` outside VAT) and the rule, used by sales, purchases and the VAT report (the

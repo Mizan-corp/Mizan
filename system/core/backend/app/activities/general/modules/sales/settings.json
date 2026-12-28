@@ -1,0 +1,28 @@
+{
+  "sections": [
+    {
+      "page": "till",
+      "id": "discount",
+      "order": 20,
+      "permission": "settings",
+      "title": "الخصم",
+      "title_en": "Discounts",
+      "settings": [
+        {
+          "key": "allow_manual_discount",
+          "type": "boolean",
+          "order": 10,
+          "default": true,
+          "label": "الخصم وقت البيع",
+          "label_en": "Discount during a sale",
+          "help": "على صنف أو على الفاتورة كلها، لحد أقصى خصم لدور البايع. لو مقفول، بيفضل بس للي يقدر يبيع بسعر تاني.",
+          "help_en": "On an item or the whole sale, up to the most the seller's role may take off. When off, only people who may sell at another price can discount.",
+          "words": "خصم تخفيض تنزيل discount offer reduction",
+          "read_by": [
+            "core/backend/app/activities/general/modules/sales/services/discounts.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

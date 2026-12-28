@@ -1,0 +1,29 @@
+{
+  "sections": [
+    {
+      "page": "till",
+      "id": "pay",
+      "optional": true,
+      "permission": "settings",
+      "settings": [
+        {
+          "key": "default_credit_limit",
+          "type": "number",
+          "order": 20,
+          "default": 0,
+          "min": 0,
+          "unit": "ج.م",
+          "unit_en": "EGP",
+          "label": "آجل: أقصى حد لعميل جديد",
+          "label_en": "On credit: a new customer's limit",
+          "help": "بعده البيع الآجل ليه بيقف. صفر يعني من غير حد.",
+          "help_en": "Past it, credit sales to them stop. Zero means no limit.",
+          "words": "اجل دين مديونية ائتمان حد credit limit debt owe",
+          "read_by": [
+            "core/backend/app/activities/general/modules/contacts/service.py"
+          ]
+        }
+      ]
+    }
+  ]
+}
