@@ -154,6 +154,14 @@ async def test_employees_are_sent_to_their_workspace_login():
         assert r.json() == {"employee_workspace": tenant.slug}
         # A wrong password reveals nothing.
         assert (await erp.post("/account/login", json={"login": name, "password": "nope"})).status_code == 401
+        # Stopped, he is told so once his password matches; a wrong one still says nothing.
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            await db.execute(text("UPDATE users SET is_active = false WHERE username = :n"), {"n": name})
+            await db.commit()
+        r = await erp.post("/account/login", json={"login": name, "password": "cashier123"})
+        assert (r.status_code, r.json()["detail"]) == (403, "دخولك متوقّف. كلّم صاحب المحل.")
+        assert (await erp.post("/account/login", json={"login": name, "password": "nope"})).status_code == 401
 
 
 async def test_an_old_platform_admin_login_is_an_employees_like_any_other():
