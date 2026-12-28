@@ -1405,7 +1405,7 @@ export default function PosPage() {
                 </p>
               )}
             </div>
-            <div className="text-end font-mono text-xs text-muted-foreground">
+            <div className="text-end text-xs text-muted-foreground">
               <span>{itemCount(cart.length, tf)}</span>
             </div>
           </div>

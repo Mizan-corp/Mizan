@@ -124,7 +124,7 @@ def test_nothing_lands_in_a_cart_that_was_cleared(page: Page, goods, asked):
     expect(_quantity(page, goods[first])).to_have_value("1")
     _scan(page, second)
     page.keyboard.press("F9")
-    page.get_by_role("button", name="تفريغ السلة").click()
+    page.get_by_role("dialog", name="تفريغ الفاتورة").get_by_role("button", name="تفريغ السلة").click()
     in_cart = page.get_by_role("button", name="حذف الصنف")
     expect(in_cart).to_have_count(0)
     with page.expect_response(lambda r: f"/pos/scan/{second}" in r.url):
@@ -183,3 +183,10 @@ def test_a_code_scanned_in_a_quantity_is_a_product(page: Page, goods, asked):
     _scan(page, "12")
     expect(quantity).to_have_value("12")
     assert asked == [first, second]
+
+    # With the cursor behind the number that is there, too.
+    quantity.focus()
+    page.keyboard.press("End")
+    _scan(page, second)
+    expect(_quantity(page, goods[second])).to_have_value("2")
+    expect(quantity).to_have_value("12")
