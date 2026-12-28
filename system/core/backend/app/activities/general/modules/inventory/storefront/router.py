@@ -93,7 +93,18 @@ async def choices(db=Depends(get_db),_=Depends(require_perm('site.design')),__=D
     # unavailable selections come back with the choices, named, instead of silently
     # riding along in every save and failing it.
     out['products']['unavailable']=await unavailable_products(db,tid,raw,out['products']['items'])
+    out['products']['shown']=await visitor_products(db,tid)
     return out
+
+async def visitor_products(db,tid):
+    """What the shop's own page shows. Never counted from the stored lists here: the cards' list may
+    still hold a product that was taken off the site."""
+    from app.framework.storefront_runtime import SourceContext
+    from .catalog import shown_products
+    context=SourceContext(tid,'ar',frozenset(await get_active_modules(db)),audience='public')
+    try:rows=await shown_products(db,context)
+    except SourceUnavailable:return []
+    return [{'id':str(r.id),'name':r.name,'name_en':r.name_en or None} for r in rows]
 
 async def category_choices(db,tid,categories):
     """Categories with their subcategories right under them: a subcategory can be
