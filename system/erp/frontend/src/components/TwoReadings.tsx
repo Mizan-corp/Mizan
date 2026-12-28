@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { QtyUnit } from "@app/components/QtyUnit";
 import { useErpText } from "@app/lib/erpStrings";
 import { twoReadings } from "@app/lib/quantity";
 import "@app/lib/quantityStrings";
@@ -17,7 +18,7 @@ export function TwoReadings({ typed, unit, onPick, className }: {
         // Pressing it doesn't leave the box first: the box is what it answers.
         <button key={qty} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(qty)}
           className="h-8 grow whitespace-nowrap rounded-md border border-primary/50 bg-background px-2.5 text-xs font-bold text-foreground hover:bg-primary/10 pointer-coarse:h-11 pointer-coarse:text-sm">
-          <bdi className="num">{qty}</bdi> <bdi>{unit}</bdi>
+          <QtyUnit qty={qty} unit={unit} />
         </button>
       ))}
     </div>

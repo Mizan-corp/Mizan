@@ -9,6 +9,7 @@ import { moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
+import { QtyUnit } from "@app/components/QtyUnit";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { readsTwoWays } from "@app/lib/quantity";
 import { useVat } from "@app/lib/vat";
@@ -80,7 +81,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
               {rows.map((r, i) => (
                 <tr key={r.item_id} className="border-b border-line/60 last:border-0">
                   <td className="p-2 font-semibold">{r.product_name}</td>
-                  <td className="num p-2 text-xs text-muted">{r.remaining} {r.unit}</td>
+                  <td className="num p-2 text-xs text-muted"><QtyUnit qty={r.remaining} unit={r.unit} /></td>
                   <td className="p-2"><Input className="num w-24" inputMode="decimal" aria-label={`الكمية المستلمة من ${r.product_name}`} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })}
                                                 aria-invalid={readsTwoWays(r.qty, r.unit) || undefined} />
                     {readsTwoWays(r.qty, r.unit) && <TwoReadings typed={r.qty} unit={r.unit} className="mt-1.5 w-24 flex-col items-stretch" onPick={(qty) => set(i, { qty })} />}

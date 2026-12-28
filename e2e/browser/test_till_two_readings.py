@@ -72,3 +72,36 @@ def test_receiving_asks_the_same(page: Page, shop, cheese):  # noqa: F811
         save.click()
     assert sent.value.ok
     assert Decimal(sent.value.request.post_data_json["items"][0]["qty_received"]) == Decimal("1.5")
+
+
+# Is the number drawn left of its unit? In a cell or a button holding one of each.
+NUMBER_ON_THE_LEFT = """(el) => {
+  const at = {}, texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) for (const m of texts.currentNode.data.matchAll(/[0-9.,]+|كجم/g)) {
+    const r = document.createRange();
+    r.setStart(texts.currentNode, m.index);
+    r.setEnd(texts.currentNode, m.index + m[0].length);
+    at[m[0] === "كجم" ? "unit" : "number"] = r.getBoundingClientRect().left;
+  }
+  return at.number < at.unit;
+}"""
+
+
+@pytest.mark.parametrize("lang", ["ar", "en"])
+def test_a_number_comes_before_its_unit(page: Page, shop, cheese, lang):  # noqa: F811
+    """Read from the right in Arabic and from the left in English."""
+    order = shop["api"].post("/purchases", json={"warehouse_id": cheese["branch"], "items": [{"product_id": cheese["id"], "qty": "2000", "unit_cost": "80"}]})
+    order.raise_for_status()
+    page.add_init_script(f"localStorage.setItem('mizan.locale', '{lang}')")
+    assert erp_sign_in(page, shop).ok
+    page.goto(workspace_url(shop["slug"], f"/purchases/{order.json()['id']}"))
+    ordered, window = page.get_by_role("cell", name="كجم"), page.get_by_role("dialog")
+    expect(ordered).to_have_count(1)
+    assert page.evaluate("document.documentElement.dir") == ("ltr" if lang == "en" else "rtl")
+    seen = {"ordered": ordered.evaluate(NUMBER_ON_THE_LEFT)}
+    page.get_by_role("button", name="استلام", exact=True).click()
+    window.get_by_label(f"الكمية المستلمة من {NAME}").fill("1,500")
+    seen["left to receive"] = window.get_by_role("cell", name="2000 كجم").evaluate(NUMBER_ON_THE_LEFT)
+    for choice in ("1.5 كجم", "1500 كجم"):
+        seen[choice] = window.get_by_role("button", name=choice).evaluate(NUMBER_ON_THE_LEFT)
+    assert set(seen.values()) == {lang == "en"}, seen
