@@ -85,6 +85,7 @@ addStrings({
   "شروطك (بتتطبع زي ما تكتبها)": "Your conditions (printed as you write them)",
   "الشروط بالإنجليزي (اختياري)": "Conditions in English (optional)",
   "مقاس الورق": "Paper size",
+  "مقاس الرول واحد لكل إيصالات المحل، ومنها إيصال الكاشير.": "The shop has one roll width for all its receipts, the till’s included.",
   "رول 80 مم": "80 mm roll",
   "رول 58 مم": "58 mm roll",
   "ورقة A5": "A5 sheet",

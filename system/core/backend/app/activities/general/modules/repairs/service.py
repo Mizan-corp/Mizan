@@ -21,7 +21,6 @@ from app.platform.printing.routes import get_settings, store_of
 from app.platform.settings import countries
 from app.platform.settings.countries import money
 from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
-from app.platform.tenancy.models import Tenant
 
 RECORD = "repair_ticket"
 NOT_FOUND = "التذكرة غير موجودة"
@@ -49,12 +48,12 @@ def _tenant(user) -> uuid.UUID:
     return tid
 
 
-async def shop_of(db: AsyncSession) -> dict:
-    """The shop as its papers and messages name it: Settings' details, or the workspace's own name."""
-    store = store_of(await get_settings(db))
-    if not str(store["name"] or "").strip():
-        store["name"] = await db.scalar(select(Tenant.name).where(Tenant.id == current_tenant_id.get()))
-    return {**store, "name": str(store["name"] or "").strip()}
+async def shop_of(db: AsyncSession, lang: str) -> dict:
+    """The shop as its papers and messages in `lang` name it, as the till's receipt does: its name in
+    that language, else the store's (get_settings: else the workspace's own)."""
+    settings = await get_settings(db)
+    store = store_of(settings)
+    return {**store, "name": str(settings.get(f"company_name_{lang}") or store["name"] or "").strip()}
 
 
 async def stages_of(db: AsyncSession) -> list[dict]:
