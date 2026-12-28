@@ -6,7 +6,7 @@ from playwright.sync_api import Browser
 
 from conftest import API, erp_login, erp_sign_in, workspace_url
 
-NAME = "شركة النصر للمقاولات العمومية والتوريدات الكهربائية"
+NAME = "شركة النصر للمقاولات العمومية والتوريدات الكهربائية وأعمال الصيانة والتركيبات الصناعية بالقاهرة الكبرى"
 PRODUCT = "مولد كهرباء ديزل صامت 20 كيلو فولت أمبير بلوحة تحويل أوتوماتيك"
 
 # For each text in the row of `name`: "" when it can be read there, else why not. Both ends of it are looked at, so a
@@ -75,6 +75,21 @@ def test_an_opened_invoice_shows_its_lines_whole(browser: Browser, shop, lang, w
           const r = document.createRange(); r.selectNodeContents(n); const { left, right } = r.getBoundingClientRect(); return [left, right]; })""")
         assert (word[0] >= number[1] - 1) if lang == "ar" else (word[1] <= number[0] + 1), (word, number)
         assert close["x"] + close["width"] <= number[0] if lang == "ar" else close["x"] >= number[1], (close, number)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [390, 1024, 1280])
+def test_a_long_name_never_pushes_collecting_out(browser: Browser, shop, width):
+    context = browser.new_context(viewport={"width": width, "height": 844}, reduced_motion="reduce")
+    try:
+        page = context.new_page()
+        assert erp_sign_in(page, shop).ok
+        page.goto(workspace_url(shop["slug"], "/customers"))
+        button = page.locator("main").locator("tr, li").filter(has_text=NAME).get_by_role("button", name="تحصيل").first
+        button.wait_for()
+        assert button.evaluate("""(e) => { const { left, right, top, height } = e.getBoundingClientRect();
+          return [left + 2, right - 2].every((x) => e.contains(document.elementFromPoint(x, top + height / 2))); }"""), (width, button.bounding_box())
     finally:
         context.close()
 

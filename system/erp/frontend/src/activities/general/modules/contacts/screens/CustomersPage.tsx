@@ -465,7 +465,7 @@ export default function CustomersPage() {
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                  <TableHead className="p-3 text-start">{t("العميل")}</TableHead>
+                  <TableHead className="p-3 text-start"><span className="block min-w-36">{t("العميل")}</span></TableHead>
                   <TableHead className="p-3 text-start">{t("الهاتف")}</TableHead>
                   <TableHead className="p-3 text-start">{t("الرصيد القائم")}</TableHead>
                   <TableHead className="p-3 text-start">{t("الحد الائتماني")}</TableHead>
@@ -476,8 +476,8 @@ export default function CustomersPage() {
               <TableBody>
                 {customers.map((c) => (
                   <TableRow key={c.id} className="border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0">
-                    <TableCell className="p-3 font-semibold text-foreground">
-                      <span className="flex items-center gap-2"><bdi lang={lang(c.name)}>{c.name}</bdi><SampleTag show={c.is_demo} />{stopped(c)}</span>
+                    <TableCell className="w-full max-w-0 p-3 font-semibold text-foreground">
+                      <span className="flex items-center gap-2"><bdi lang={lang(c.name)} title={c.name} className="min-w-0 truncate">{c.name}</bdi><SampleTag show={c.is_demo} />{stopped(c)}</span>
                     </TableCell>
                     <TableCell className="p-3 text-muted-foreground"><Num value={c.phone ?? "—"} /></TableCell>
                     <TableCell className="p-3 font-bold">{balance(c)}</TableCell>
