@@ -10,6 +10,13 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   `framework/fields.py`.
 - **API**: `/repairs/tickets`, `/repairs/tickets/{id}` and its `/stage`, `/cancel` and `/history`.
   The paths before the module (`/site/maintenance…`) answer for one release (`router.legacy`).
+- **Price** (`prices.py`, table `repair_prices`): one total price per ticket, given on `repairs:price`
+  (managers by default). Each price is a row whose amount never changes and the last one counts, so an
+  answer is to one exact amount: another amount, or other words for what it covers, is a new row the
+  customer hasn't answered. `/repairs/tickets/{id}/price` gives it; `/price-answer` writes down what the
+  customer said at the counter or on the phone, with who, when and how; on the tracking page they answer
+  themselves, with a one-time token that names the price the page showed. An activity whose stages speak
+  of the price (`price_stages`, electronics) moves the ticket with it until the work starts.
 - **Intake receipt** (`receipt.py`): `/repairs/tickets/{id}/receipt?lang=`, opened with a print token
   (platform/printing/README.md). It prints the ticket, every visible field that isn't sensitive (never
   the device's password, whoever prints), the shop's own conditions, and the tracking page's address

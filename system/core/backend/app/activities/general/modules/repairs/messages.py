@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
-from app.activities.general.modules.repairs.service import shop_of, stages_of
+from app.activities.general.modules.repairs.service import closed, shop_of, stages_of
 from app.core.language import customer_lang
 from app.framework import stages as S
 from app.framework import tracking
 from app.platform.settings import countries
+from app.platform.settings.countries import money
 from app.platform.settings.countries.phone import wa_digits
 
 
@@ -33,6 +35,19 @@ def suggested(stages: list[dict], stage: str) -> tuple[str, dict | None]:
     if shown["id"] == stages[0]["id"]:
         return "received", shown
     return (shown["id"] if shown["id"] in ("ready", "delivered") else "update"), shown
+
+
+def ask(ticket: RepairTicket, shop: str, price, link: str | None, lang: str) -> str:
+    """The price the customer is asked to approve: the exact amount, and what it covers."""
+    name, device, code = ticket.customer_name.strip(), ticket.device_label.strip(), ticket.tracking_code
+    amount, note = money.format(price.amount, lang, price.currency), (price.note or "").strip()
+    if lang == "ar":
+        return (f"أهلاً {name}{f'، معاك {shop}' if shop else ''}. تكلفة إصلاح جهازك {device} (كود {code}): {_sentence(amount)}"
+                f"{' ' + _sentence(note) if note else ''} موافق نبدأ؟ رد علينا هنا"
+                + (f"، أو وافق من الموقع بالكود ورقم تليفونك: {link}" if link else "."))
+    return (f"Hello {name}{f', this is {shop}' if shop else ''}. The repair of your device {device} (code {code}) costs "
+            f"{_sentence(amount)}{' ' + _sentence(note) if note else ''} Shall we start? Reply here"
+            + (f", or approve it on our site with the code and your phone number: {link}" if link else "."))
 
 
 def write(kind: str, ticket: RepairTicket, shop: str, stage: dict | None, link: str | None, lang: str) -> str:
@@ -64,14 +79,22 @@ def write(kind: str, ticket: RepairTicket, shop: str, stage: dict | None, link: 
 
 
 async def ticket_messages(db: AsyncSession, ticket: RepairTicket) -> dict:
-    kind, stage = suggested(await stages_of(db), ticket.stage)
+    stages = await stages_of(db)
+    kind, stage = suggested(stages, ticket.stage)
+    price = (await P.current(db, ticket.tenant_id, [ticket.id])).get(ticket.id)
+    asked = price is not None and P.state(price) == P.ASKED and not closed(ticket, stages)
     shop = (await shop_of(db))["name"]
     links = {lang: await tracking.page_url(db, lang) for lang in ("ar", "en")}
     # A message about a stage the ticket hasn't reached is never offered.
     kinds = dict.fromkeys((kind, *([] if kind == "general" else ["received"]), "general"))
+    items = [{"id": k, "text": write(k, ticket, shop, stage, links["ar"], "ar"),
+              "text_en": write(k, ticket, shop, stage, links["en"], "en")} for k in kinds]
+    if asked:
+        kind = "price"
+        items.insert(0, {"id": kind, "text": ask(ticket, shop, price, links["ar"], "ar"),
+                         "text_en": ask(ticket, shop, price, links["en"], "en")})
     number = wa_digits(ticket.customer_phone, await countries.workspace_country(db))
     return {
         "whatsapp": number if number and 8 <= len(number) <= 15 else None, "lang": lang_of(ticket), "suggested": kind,
-        "items": [{"id": k, "text": write(k, ticket, shop, stage, links["ar"], "ar"),
-                   "text_en": write(k, ticket, shop, stage, links["en"], "en")} for k in kinds],
+        "items": items,
     }

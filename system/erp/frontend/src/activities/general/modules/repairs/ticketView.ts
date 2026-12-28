@@ -3,7 +3,8 @@ import { stageName, type Stage } from "@app/framework/stages";
 import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { getUILang } from "@app/platform/site/studio/uiStrings";
-import type { Ticket } from "./api";
+import { moneyText } from "@app/platform/site/money";
+import type { Ticket, TicketPrice } from "./api";
 
 // The standard ladder's words (app/platform/site/render.py TRACK_STEP_LABELS, ar), which are the
 // site's standard repair ticket stages' names.
@@ -118,3 +119,25 @@ export const canCancel = (ticket: Ticket): boolean =>
 /** It can move or have its notes changed: it isn't closed for good. */
 export const canChange = (ticket: Ticket): boolean =>
   !ticket.cancelled && (ticket.moves === undefined || ticket.moves.length > 0);
+
+/** It is over: delivered, returned or cancelled. Its price and the answer to it stay as they are. */
+export const isClosed = (ticket: Ticket, stages: Stage[]): boolean =>
+  ticket.cancelled || ["done", "cancelled"].includes(stages.find((s) => s.id === currentKey(ticket))?.kind ?? "");
+
+export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: BadgeTone }> = {
+  asked: { label: "مستني رد العميل", tone: "warning" },
+  approved: { label: "العميل وافق", tone: "success" },
+  declined: { label: "العميل رفض", tone: "destructive" },
+};
+
+export const priceText = (price: Pick<TicketPrice, "amount" | "currency">, lang: "ar" | "en"): string =>
+  moneyText(price.amount, lang, price.currency);
+
+/** An amount as typed («١٬٨٥٠٫٥», "1,850.5") as decimal text, or null when it isn't one the shop can ask for. */
+export function typedAmount(typed: string): string | null {
+  const text = typed.trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, ".").replace(/[,\u066c\s]/g, "");
+  return /^\d{1,10}(\.\d{1,2})?$/.test(text) && Number(text) > 0 ? text : null;
+}

@@ -40,7 +40,7 @@ import CancelDialog from "../components/CancelDialog";
 import { ForCustomerDialog } from "../components/ForCustomer";
 import ReceiptSettingsDialog from "../components/ReceiptSettingsDialog";
 import StageDialog from "../components/StageDialog";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, PRICE_STATE, priceText, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, updatedLabel } from "../ticketView";
 import "../repairs.css";
 import "../repairsStrings";
 
@@ -312,6 +312,11 @@ export default function RepairsPage() {
                   </TableCell>
                   <TableCell>
                     <Badge variant={badgeVariant(stages, key)}>{name(key)}</Badge>
+                    {row.price && (
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        <bdi>{priceText(row.price, lang)}</bdi> · {t(PRICE_STATE[row.price.state].label)}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>{updatedLabel(row.updated_at ?? row.created_at)}</TableCell>
                   <TableCell className="text-end">

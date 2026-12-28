@@ -123,6 +123,7 @@ class AnonymousWriteCsrfExemptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 200, res.text)
 
     async def test_track_path_with_an_extra_segment_stays_protected(self):
+        self.assertEqual((await self._call("POST", "/track/site/home/answer")).status_code, 200)
         res = await self._call("POST", "/track/site/home/extra")
         self.assertEqual(res.status_code, 403)
 

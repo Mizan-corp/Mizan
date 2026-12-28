@@ -21,6 +21,11 @@
       "id": "repairs:manage",
       "name": "استلام الأجهزة وتغيير مراحل التذاكر وإلغاؤها",
       "name_en": "Book devices, move and cancel repair tickets"
+    },
+    {
+      "id": "repairs:price",
+      "name": "تحديد سعر الصيانة",
+      "name_en": "Set the price of a repair"
     }
   ],
   "screens": [

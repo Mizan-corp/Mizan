@@ -88,13 +88,13 @@ _ANON_PUBLIC_CART_RE = re.compile(r"/cart/[^/]+/[^/]+/(?:add|set|checkout)")
 _ANON_PUBLIC_ACCOUNT_RE = re.compile(
     r"/account/[^/]+/[^/]+/(?:code|verify|signout|delete|address/(?:save|delete|default)"
     r"|wishlist/(?:add|remove))")
-# The repair-tracking lookup (public_track.py) and the service-request form
+# The repair-tracking lookup and the answer to a repair's price (public_track.py), and the service-request form
 # (public_requests.py): the same zero-JavaScript runtime, the same native-form
 # problem, and the same cross-site boundary already on the route - activation
 # host match, Origin allowlist, body cap, rate limit, uniform 303. Both were
 # answering 403 "CSRF token missing or invalid" to real visitors on a published
 # site while their router-level tests stayed green.
-_ANON_PUBLIC_TRACK_RE = re.compile(r"/track/[^/]+/[^/]+")
+_ANON_PUBLIC_TRACK_RE = re.compile(r"/track/[^/]+/[^/]+(?:/answer)?")
 _ANON_PUBLIC_REQUEST_RE = re.compile(r"/requests/[^/]+/[^/]+/[^/]+")
 
 

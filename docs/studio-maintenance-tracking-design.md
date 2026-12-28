@@ -6,6 +6,12 @@
 > `/repairs/tickets` on `repairs:view` and `repairs:manage`, and the merchant's screen is `/repairs`.
 > D2 (the code is the capability) and D4 (the public lookup) still do; the site reads the tickets
 > through the neutral registry in `app/framework/tracking.py`.
+>
+> **The result may ask a question (v178).** When the repair has a price nobody answered, the result shows
+> the exact amount with two buttons. They post a one-time token (30 minutes, `POST
+> /track/{slug}/{page}/answer`) that names that price and nothing else: no code or phone travels again,
+> a price that changed since isn't answered, and the page then shows the new one. Answers have a rate
+> limit of their own.
 
 Status: DESIGN, first slice of the owner-approved build list item 2
 ("maintenance tracking", Wirya's تتبع جهازك; continue-the-plan message of

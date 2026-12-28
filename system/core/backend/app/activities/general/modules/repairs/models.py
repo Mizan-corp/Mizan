@@ -1,8 +1,9 @@
 """Repairs: database models."""
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, Index, SmallInteger, String, Text, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -48,3 +49,40 @@ class RepairTicket(TenantScoped, Base):
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class RepairPrice(TenantScoped, Base):
+    """One total price given for a ticket, and the customer's answer to it.
+
+    A row never changes once answered, and its amount never changes at all: the answer is to this exact
+    amount. Another price (or another answer) is another row, and the last one (`number`) counts."""
+
+    __tablename__ = "repair_prices"
+    __table_args__ = (
+        Index("ux_repair_prices_ticket_number", "tenant_id", "ticket_id", "number", unique=True),
+        CheckConstraint("amount > 0", name="ck_repair_prices_amount"),
+        CheckConstraint("decision IN ('approved', 'declined')", name="ck_repair_prices_decision"),
+        CheckConstraint("decided_via IN ('counter', 'phone', 'site')", name="ck_repair_prices_via"),
+        CheckConstraint("(decision IS NULL) = (decided_at IS NULL) AND (decision IS NULL) = (decided_via IS NULL)",
+                        name="ck_repair_prices_answer"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    ticket_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("repair_tickets.id", ondelete="CASCADE"),
+                                                 nullable=False)
+    number: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    # What the price covers, in the customer's sight: "تغيير الشاشة".
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    user_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    # NULL: the customer hasn't answered. `decided_by`: who of the team wrote the answer down; nobody
+    # when the customer answered on the site.
+    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_via: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    decided_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)

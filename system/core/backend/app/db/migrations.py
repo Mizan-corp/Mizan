@@ -6298,7 +6298,9 @@ MIGRATIONS.append(("v169_repairs_module", """
             IF EXISTS (SELECT 1 FROM repair_tickets) THEN
                 RAISE EXCEPTION 'repair_tickets already holds rows beside site_maintenance_requests';
             END IF;
-            DROP TABLE repair_tickets;
+            -- CASCADE: also the keys into it of newer models' tables, just made empty beside it; the
+            -- migrations of those tables put them back (v178).
+            DROP TABLE repair_tickets CASCADE;
         END IF;
     END $$;
     ALTER TABLE site_maintenance_requests RENAME TO repair_tickets;
@@ -6401,4 +6403,49 @@ MIGRATIONS.append(("v174_platform_staff", """
     ALTER TABLE admin_two_step DROP CONSTRAINT IF EXISTS admin_two_step_user_id_fkey;
     ALTER TABLE admin_two_step ADD CONSTRAINT admin_two_step_user_id_fkey
         FOREIGN KEY (user_id) REFERENCES platform_staff(id) ON DELETE CASCADE;
+"""))
+
+# The price of a repair and the customer's answer (`repairs`, step 3). A row per price given: its amount
+# never changes, so an answer is to that exact amount, and a new price asks the customer again.
+MIGRATIONS.append(("v178_repair_prices", """
+    SET LOCAL lock_timeout = '3s';
+    CREATE TABLE IF NOT EXISTS repair_prices (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        ticket_id uuid NOT NULL REFERENCES repair_tickets(id) ON DELETE CASCADE,
+        number smallint NOT NULL,
+        amount numeric(12, 2) NOT NULL,
+        currency varchar(3) NOT NULL,
+        note text,
+        user_id uuid,
+        user_name varchar(128),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        decision varchar(16),
+        decided_at timestamptz,
+        decided_via varchar(16),
+        decided_by uuid,
+        decided_by_name varchar(128),
+        CONSTRAINT ck_repair_prices_amount CHECK (amount > 0),
+        CONSTRAINT ck_repair_prices_decision CHECK (decision IN ('approved', 'declined')),
+        CONSTRAINT ck_repair_prices_via CHECK (decided_via IN ('counter', 'phone', 'site')),
+        CONSTRAINT ck_repair_prices_answer CHECK ((decision IS NULL) = (decided_at IS NULL) AND (decision IS NULL) = (decided_via IS NULL))
+    );
+    -- A new install made the model's table first, and lost this key when v169 replaced repair_tickets.
+    DO $$
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'repair_prices'::regclass
+                       AND contype = 'f' AND confrelid = 'repair_tickets'::regclass) THEN
+            ALTER TABLE repair_prices ADD CONSTRAINT repair_prices_ticket_id_fkey
+                FOREIGN KEY (ticket_id) REFERENCES repair_tickets(id) ON DELETE CASCADE;
+        END IF;
+    END $$;
+    ALTER TABLE repair_prices ALTER COLUMN tenant_id SET DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid;
+    CREATE INDEX IF NOT EXISTS ix_repair_prices_tenant_id ON repair_prices (tenant_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_repair_prices_ticket_number ON repair_prices (tenant_id, ticket_id, number);
+    ALTER TABLE repair_prices ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE repair_prices FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS tenant_isolation ON repair_prices;
+    CREATE POLICY tenant_isolation ON repair_prices
+        USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
 """))

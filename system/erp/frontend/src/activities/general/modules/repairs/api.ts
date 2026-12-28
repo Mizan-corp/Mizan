@@ -17,6 +17,8 @@ export type Ticket = {
   step_key: string;
   /** The values of the repair ticket's fields; a sensitive one is masked for a role without privacy. */
   extra?: Record<string, unknown>;
+  /** The price that counts: the last given. */
+  price?: TicketPrice | null;
   /** Where it may move from here, and how (forward, back with a note, cancel). */
   moves?: StageMove[];
   public_note: string | null;
@@ -37,7 +39,11 @@ export type TicketList = {
 };
 
 /** One ticket, with what its page needs to show it. */
-export type TicketDetail = Omit<TicketList, "items"> & { item: Ticket };
+export type TicketDetail = Omit<TicketList, "items"> & {
+  item: Ticket;
+  /** Every price given, the last first. */
+  prices?: TicketPrice[];
+};
 
 export type TicketFilter = {
   /** "all" or a stage id. */
@@ -53,6 +59,25 @@ export type TicketDraft = {
   extra?: Record<string, unknown>;
 };
 
+export type PriceAnswer = "approved" | "declined";
+
+/** A price given for the repair, and the customer's answer to that exact amount. */
+export type TicketPrice = {
+  id: string;
+  /** Decimal text: "1850.00". */
+  amount: string;
+  currency: string;
+  /** What it covers; the customer reads it. */
+  note: string | null;
+  state: "asked" | PriceAnswer;
+  set_by: string | null;
+  set_at: string;
+  answered_via: "counter" | "phone" | "site" | null;
+  /** Who of the team wrote the answer down; null when the customer answered on the site. */
+  answered_by: string | null;
+  answered_at: string | null;
+};
+
 export type StageChange = {
   stage: string;
   /** Omitted stays as it is; null or blank clears the note (backend rule). */
@@ -60,7 +85,7 @@ export type StageChange = {
   internal_note: string | null;
 };
 
-export type MessageId = "received" | "update" | "ready" | "delivered" | "general";
+export type MessageId = "price" | "received" | "update" | "ready" | "delivered" | "general";
 
 /** The messages ready to send about a ticket (messages.py writes them, in both languages). */
 export type TicketMessages = {
@@ -125,6 +150,10 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
         internalNote ? { internal_note: internalNote } : {}),
     history: (ticketId: string) =>
       request<StageHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
+    setPrice: (ticketId: string, price: { amount: string; note: string | null; clear_public_note: boolean }) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price`, price),
+    answerPrice: (ticketId: string, answer: { price_id: string; answer: PriceAnswer; via: "counter" | "phone" }) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price-answer`, answer),
     messages: (ticketId: string) =>
       request<TicketMessages>(baseUrl, "GET", `/repairs/tickets/${ticketId}/messages`),
     receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),

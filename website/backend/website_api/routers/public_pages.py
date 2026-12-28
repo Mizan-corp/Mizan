@@ -1673,7 +1673,10 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # because the commit that persists the spend clears the transaction-local
         # binding. A spent, expired or unknown token renders the plain form.
         track = {"post_base": f"/track/{slug}/{page_path}",
-                 "not_found": request.query_params.get("trn") == "1", "result": None}
+                 "not_found": request.query_params.get("trn") == "1", "result": None,
+                 # After an answer to a price: its token was spent or out of time, or the price had changed.
+                 "expired": request.query_params.get("tre") == "1",
+                 "price_changed": request.query_params.get("trc") == "1"}
         tr_token = request.query_params.get("tr")
         if tr_token and request.method == "GET":
             from .public_track import _has_block, consume_lookup

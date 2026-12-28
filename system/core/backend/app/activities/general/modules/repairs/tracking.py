@@ -8,8 +8,9 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairTicket
-from app.activities.general.modules.repairs.service import LADDER, RECORD, stages_of
+from app.activities.general.modules.repairs.service import LADDER, RECORD, answer_from_site, closed, stages_of
 from app.framework import stages as S
 from app.framework.tracking import Tracker, digits
 from app.platform.tenancy.context import bound_tenant_id
@@ -41,7 +42,7 @@ def public_view(stages: list[dict], stage: str, cancelled: bool, device_label: s
         "step_key": "cancelled" if cancelled else (shown["id"] if shown else stage),
         "step_name": shown["name"] if shown else None, "step_name_en": shown["name_en"] if shown else None,
         "step_position": None if cancelled else position, "step_total": len(rail["steps"]),
-        "public_note": public_note or None,
+        "public_note": public_note or None, "price": None,
         "updated_on": updated_at.date().isoformat() if updated_at else None,
     }
 
@@ -54,8 +55,15 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
     ).where(RepairTicket.tenant_id == bound_tenant_id(), RepairTicket.id == ticket_id))).first()
     if t is None:
         return None
-    return public_view(await stages_of(db), t.stage, t.cancelled_at is not None, t.device_label, t.public_note,
+    stages = await stages_of(db)
+    view = public_view(stages, t.stage, t.cancelled_at is not None, t.device_label, t.public_note,
                        t.updated_at or t.created_at, t.tracking_code)
+    price = (await P.current(db, bound_tenant_id(), [ticket_id])).get(ticket_id)
+    # A price nobody answered before the ticket closed asks nothing any more.
+    if price is not None and not (P.state(price) == P.ASKED and closed(t, stages)):
+        view["price"] = {"id": price.id, "amount": price.amount, "currency": price.currency, "note": price.note,
+                         "state": P.state(price), "on": (price.decided_at or price.created_at).date().isoformat()}
+    return view
 
 
 async def team_view(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
@@ -69,4 +77,5 @@ async def team_view(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, d
                    "phone": t.customer_phone or "", "device": t.device_label or "", "names": names} for t in rows}
 
 
-TRACKERS = [Tracker(record=RECORD, permission="repairs:view", code=CODE, find=find, visitor_view=visitor_view, team_view=team_view)]
+TRACKERS = [Tracker(record=RECORD, permission="repairs:view", code=CODE, find=find, visitor_view=visitor_view, team_view=team_view,
+                    answer_price=answer_from_site)]

@@ -762,6 +762,50 @@ def _added_notice(cart, product, lang: str, link_base: str | None, link_lang: st
     return f'<p class="mz-form-success mz-addcart-added" role="status">{message}{link}</p>'
 
 
+# A repair's price in a tracking result, with the page that shows one (every other page stays as it was).
+_TRACK_PRICE_CSS = (".mz-track-price{margin-top:14px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--foreground,#262321) 18%,transparent);"
+                    "border-radius:var(--radius,8px)}.mz-track-price p{margin:0 0 8px}.mz-track-price p:last-child{margin-bottom:0}"
+                    ".mz-track-amount{font-weight:700;font-size:1.15em}.mz-track-answer{display:flex;flex-wrap:wrap;gap:10px;margin:0}"
+                    ".mz-track-answer .mz-button{min-height:44px;margin:0;font:inherit;font-weight:600;border:0;cursor:pointer}")
+
+
+def _track_price(result: dict, track, lang: str) -> str:
+    """The price in a tracking result: what the repair costs and, while the shop waits for the answer,
+    the two buttons that give it (a one-time token names this exact price: public_track.answer_price)."""
+    from app.platform.settings.countries import money
+
+    price = result.get("price")
+    if not isinstance(price, dict):
+        return ""
+    ar = lang == "ar"
+    try:
+        amount = money.format(price.get("amount"), lang, price.get("currency"))
+    except ValueError:
+        return ""
+    parts = []
+    if isinstance(track, dict) and track.get("price_changed") is True:
+        parts.append(f'<p role="alert">{"تغيّر السعر قبل تسجيل ردك. هذا هو السعر الحالي." if ar else "The price changed before your answer was saved. This is the current one."}</p>')
+    parts.append(f'<p class="mz-track-amount">{"تكلفة الإصلاح" if ar else "Repair cost"}: <bdi>{_esc(amount)}</bdi></p>')
+    note = price.get("note")
+    if isinstance(note, str) and note:
+        parts.append(f'<p class="mz-track-covers">{_esc(note)}</p>')
+    on = price.get("on") if isinstance(price.get("on"), str) and _TRACK_DATE.fullmatch(price["on"]) else ""
+    state, token = price.get("state"), result.get("answer_token")
+    base = track.get("post_base") if isinstance(track, dict) else None
+    if state == "approved":
+        parts.append(f'<p>{"موافقتك على هذا السعر مسجّلة بتاريخ" if ar else "You approved this price on"} <bdi>{_esc(on)}</bdi></p>')
+    elif state == "declined":
+        parts.append(f'<p>{"رفضك لهذا السعر مسجّل بتاريخ" if ar else "You declined this price on"} <bdi>{_esc(on)}</bdi>. '
+                     f'{"إن غيّرت رأيك فتواصل معنا." if ar else "If you change your mind, contact us."}</p>')
+    elif state == "asked" and base and isinstance(token, str):
+        approve = f"موافق على {amount}" if ar else f"I approve {amount}"
+        parts.append(f'<form class="mz-track-answer" method="post" action="{_esc(str(base).rstrip("/"))}/answer?lang={_esc(lang)}">'
+                     f'<input type="hidden" name="token" value="{_esc(token)}">'
+                     f'<button class="mz-button mz-button-primary" type="submit" name="answer" value="approved">{_esc(approve)}</button>'
+                     f'<button class="mz-button mz-button-ghost" type="submit" name="answer" value="declined">{"غير موافق" if ar else "I decline"}</button></form>')
+    return f'<div class="mz-track-price">{"".join(parts)}</div>'
+
+
 def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None = None,
                        form_action_base: str | None = None, form_sent: str | None = None,
                        cart: dict | None = None, cart_add_base: str | None = None,
@@ -1699,11 +1743,17 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             updated = result.get("updated_on")
             if isinstance(updated, str) and _TRACK_DATE.fullmatch(updated):
                 parts.append(f'<p class="mz-track-updated">{"آخر تحديث" if ar else "Last update"}: {_esc(updated)}</p>')
+            parts.append(_track_price(result, track, lang))
             return '<div class="mz-form mz-track mz-track-result">' + "".join(parts) + '</div>'
         if isinstance(track, dict) and track.get("not_found") is True:
             msg = c.get("not_found_text") or (
                 "لم نجد طلبًا بهذا الكود ورقم الهاتف. راجع البيانات وحاول مرة أخرى." if ar
                 else "We could not find a repair for that code and phone number. Check both and try again.")
+            parts.append(f'<p class="mz-form-error" role="alert">{_esc(msg)}</p>')
+        elif isinstance(track, dict) and track.get("expired") is True:
+            msg = ("انتهت صلاحية الصفحة قبل تسجيل ردك. اكتب الكود ورقم الهاتف مرة أخرى لترى آخر حالة." if ar
+                   else "This page ran out of time before your answer was saved. Enter the code and phone number again "
+                        "to see where things stand.")
             parts.append(f'<p class="mz-form-error" role="alert">{_esc(msg)}</p>')
         fields = [("code", c.get("code_label") or ("كود التتبع" if ar else "Tracking code"), "text", 12),
                   ("phone", c.get("phone_label") or ("رقم الهاتف" if ar else "Phone"), "tel", 32)]
@@ -3315,6 +3365,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (f"<style>{PICTURE_CSS}</style>" if photos else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
+                                 + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout else "")
                                  + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
