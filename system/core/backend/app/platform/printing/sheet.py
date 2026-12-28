@@ -41,9 +41,9 @@ logger = logging.getLogger(__name__)
 AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
 EN_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 WORDS = {"ar": {"page": "صفحة", "of": "من", "tax_number": "رقم التسجيل الضريبي", "item": "الصنف", "qty": "الكمية", "price": "السعر",
-                "less": "الخصم", "line": "الإجمالي", "notes": "ملاحظات", "am": "ص", "pm": "م"},
+                "less": "الخصم", "line": "الإجمالي", "code": "الكود", "notes": "ملاحظات", "am": "ص", "pm": "م"},
          "en": {"page": "Page", "of": "of", "tax_number": "Tax registration no.", "item": "Item", "qty": "Qty", "price": "Price",
-                "less": "Discount", "line": "Total", "notes": "Notes", "am": "AM", "pm": "PM"}}
+                "less": "Discount", "line": "Total", "code": "Code", "notes": "Notes", "am": "AM", "pm": "PM"}}
 PIECE = "عدد"  # a product's unit when none was chosen: "3" says as much as "3 عدد"
 INK = "#111111"
 HEIGHT_MM = 296  # of A4's 297: a sheet as tall as the page can push out an empty one
@@ -61,7 +61,7 @@ small{font-size:8.5pt;color:#4d4d4d}
 .brand p{font-size:9.5pt;color:#4d4d4d;line-height:1.7}.brand p b{color:#111;font-weight:600}
 .doc{text-align:END;white-space:nowrap}.doc h1{font-size:28pt;font-weight:700;line-height:1.3}
 .doc p{color:#4d4d4d}.doc .no{font-size:14pt;color:#111;font-weight:700}
-.void{display:inline-block;border:.6mm solid #111;padding:0 4mm;margin-top:2mm;font-size:13pt;font-weight:700;color:#111}
+.void{display:inline-block;border:.6mm solid #111;padding:0 3mm;margin-START:2mm;font-size:12pt;line-height:1.5;color:#111}
 .party{display:flex;justify-content:space-between;padding:6mm 0 8mm}.party>div:first-child{max-width:110mm}
 .party span{display:block;font-size:9pt;color:#4d4d4d}.party b{font-size:13.5pt;font-weight:700;line-height:1.5}.party p{color:#4d4d4d}
 .state{text-align:END}
@@ -71,6 +71,7 @@ small{font-size:8.5pt;color:#4d4d4d}
 .lines td{padding:2.6mm 0;border-bottom:.2mm solid #c9c9c9;vertical-align:baseline}
 .lines .ix{width:8mm;color:#4d4d4d;font-size:9pt}.lines .nm{overflow-wrap:anywhere}.lines .nm b{font-weight:600}.lines .nm small{display:block;line-height:1.5}
 .lines .n{text-align:right;width:1%;white-space:nowrap;padding-START:8mm}.lines td.n small{display:block;line-height:1.3}
+.lines .cd{width:1%;white-space:nowrap;padding-START:8mm;color:#4d4d4d;font-size:9pt}
 .lines .q{text-align:center}.lines td.q small{display:inline}
 .lines .t{font-weight:700;width:32mm}.lines th.t{font-weight:600}
 .dense .lines td{padding:1.75mm 0}.dense .lines td.n{padding-START:8mm}.dense .party{padding:4.5mm 0 5mm}
@@ -260,8 +261,8 @@ def heading(shop: Shop, title: str, number: str, under=(), *, tax_number: bool =
             " · ".join(f"{h(who)} <b>{code(phone)}</b>".strip() for who, phone in shop.contacts if phone != shop.phone),
             f"{h(WORDS[shop.lang]['tax_number'])} <b>{code(shop.tax_number)}</b>" if tax_number and shop.tax_number else ""]
     return Html(f'<header class="top"><div class="brand">{name}<p>{"<br>".join(x for x in rest if x)}</p></div>'
-                f'<div class="doc"><h1>{h(title)}</h1><p class="no">{code(number)}</p>'
-                + "".join(f"<p>{text(x)}</p>" for x in under if x) + (f'<b class="void">{h(void)}</b>' if void else "") + "</div></header>")
+                f'<div class="doc"><h1>{h(title)}</h1><p class="no">{code(number)}{f' <b class="void">{h(void)}</b>' if void else ""}</p>'
+                + "".join(f"<p>{text(x)}</p>" for x in under if x) + "</div></header>")
 
 
 def party(label: str, name: str, details=(), state: tuple[str, str, str] | None = None) -> Html:
@@ -281,12 +282,13 @@ class Line:
     unit: str = ""
     less: object = 0
     note: str = ""  # Html
+    code: str = ""  # the product's
 
 
 def lines(items: list[Line], lang: str, *, price: str = "") -> Html:
-    """The lines, with a column for discounts only when a line has one."""
-    w, less = WORDS[lang], any(dec(i.less) for i in items)
-    head = (f'<th class="ix">#</th><th>{h(w["item"])}</th><th class="n q">{h(w["qty"])}</th><th class="n">{h(price or w["price"])}</th>'
+    """The lines, with a column for codes and one for discounts only when a line has one."""
+    w, less, codes = WORDS[lang], any(dec(i.less) for i in items), any(i.code for i in items)
+    head = (f'<th class="ix">#</th><th>{h(w["item"])}</th>' + (f'<th class="cd">{h(w["code"])}</th>' if codes else "") + f'<th class="n q">{h(w["qty"])}</th><th class="n">{h(price or w["price"])}</th>'
             + (f'<th class="n">{h(w["less"])}</th>' if less else "") + f'<th class="n t">{h(w["line"])}</th>')
     rows = []
     for at, i in enumerate(items, 1):
@@ -295,7 +297,8 @@ def lines(items: list[Line], lang: str, *, price: str = "") -> Html:
         share = percent(off, gross)
         off_cell = f'{amount(-off)}{f"<small>{share}</small>" if share else ""}' if off else ""
         rows.append(f'<tr><td class="ix">{at}</td><td class="nm"><b dir="auto">{h(i.name)}</b>{f"<small>{i.note}</small>" if i.note else ""}</td>'
-                    f'<td class="n q"><bdi class="m">{quantity(i.qty)}</bdi>{unit}</td><td class="n">{amount(i.price)}</td>'
+                    + (f'<td class="cd">{code(i.code) if i.code else ""}</td>' if codes else "")
+                    + f'<td class="n q"><bdi class="m">{quantity(i.qty)}</bdi>{unit}</td><td class="n">{amount(i.price)}</td>'
                     + (f'<td class="n">{off_cell}</td>' if less else "") + f'<td class="n t">{amount(gross - off)}</td></tr>')
     return Html(f'<table class="lines"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>')
 
@@ -317,10 +320,12 @@ def sums(shop: Shop, rows, label: str, total, after=(), notes: str = "") -> Html
 
 
 def foot(title: str = "", words: str = "", sign: str = "", number: str = "") -> Html:
-    """What the shop says, a place to sign, and the document's number as bars a scanner reads."""
+    """What the shop says, a place to sign, and the document's number as bars a scanner reads. Without the
+    bars, the signature stands in their place."""
     bars = encode(number) if number else None
-    said = (f"<h2>{h(title)}</h2>" if title else "") + (f'<p dir="auto">{text(words)}</p>' if words else "") + (f'<p class="sign">{h(sign)}</p>' if sign else "")
-    drawn = f'<div class="code">{bars.svg(Decimal("0.33"), Decimal("11"))}<span>{code(number)}</span></div>' if bars else ""
+    signed = f'<p class="sign">{h(sign)}</p>' if sign else ""
+    said = (f"<h2>{h(title)}</h2>" if title else "") + (f'<p dir="auto">{text(words)}</p>' if words else "") + (signed if bars else "")
+    drawn = f'<div class="code">{bars.svg(Decimal("0.33"), Decimal("11"))}<span>{code(number)}</span></div>' if bars else signed
     return Html(f'<footer class="foot"><div class="policy">{said}</div>{drawn}</footer>')
 
 

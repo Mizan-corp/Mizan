@@ -133,7 +133,7 @@ def _routes(env: dict) -> dict[str, tuple[str, tuple[str, ...]]]:
                                           "product", "unit", "notes", "number", "cashier")),
         "return": (f"/sale/{env['ret']}", ("store", "retnum", "orig", "customer", "product", "unit", "cashier")),
         "purchase": (f"/purchase/{env['po']}", ("store", "supplier", "sphone", "saddr", "branch", "manager", "pnotes", "po",
-                                                "product", "unit", "receiver")),
+                                                "product", "unit")),
         "shift": (f"/shift/{env['shift_id']}", ("store", "branch", "cashier", "product", "unit", "drawer", "retnum")),
         "dispatch": (f"/dispatch/{quote(M('dsp'), safe='')}", ("store", "dsp", "branch", "branch2", "product", "unit", "dnotes",
                                                               "manager")),
@@ -219,7 +219,7 @@ async def test_each_document_needs_its_permission_and_branch():
         # A session token is not a print token.
         r = await c.get("/print" + routes["sale"][0], headers={"Authorization": "Bearer " + _token(u["manager"], t)})
         assert r.status_code in (401, 403)
-        assert (await c.get("/print/pdf" + routes["purchase"][0], params={"token": tok["manager"], "paper_size": "A4<x>"})).status_code == 422
+        assert (await c.get("/print/pdf" + routes["archive"][0], params={"token": tok["manager"], "paper_size": "A4<x>"})).status_code == 422
 
 
 async def test_another_workspaces_documents_are_not_found():
