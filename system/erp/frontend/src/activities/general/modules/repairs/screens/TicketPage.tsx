@@ -14,11 +14,14 @@ import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { createRepairsClient, type Ticket, type TicketDetail } from "../api";
 import CancelDialog from "../components/CancelDialog";
+import CustomerDialog from "../components/CustomerDialog";
 import ForCustomer from "../components/ForCustomer";
 import StageDialog from "../components/StageDialog";
 import TicketHistory from "../components/TicketHistory";
 import TicketPriceCard from "../components/TicketPriceCard";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, nextStep, ticketStageName, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, nextStep, ticketStageName, TOUCH, updatedLabel } from "../ticketView";
+import { callableNumber } from "@app/lib/phone";
+import { useStudioWords } from "@app/lib/studioWords";
 import "../repairs.css";
 import "../repairsStrings";
 
@@ -38,11 +41,12 @@ export default function TicketPage() {
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
   const { tenantTo } = useTenantNav();
+  useStudioWords();
   const lang = useUILang();
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "missing" | "ready">("loading");
-  const [dialog, setDialog] = useState<"stage" | "cancel" | null>(null);
+  const [dialog, setDialog] = useState<"stage" | "cancel" | "customer" | null>(null);
 
   // `quiet`: the ticket is on the screen already (its price changed); keep it there while it is read again.
   const load = useCallback(async (quiet = false) => {
@@ -63,10 +67,11 @@ export default function TicketPage() {
   };
   const ticket = detail?.item;
   const stages = detail?.stages ?? [];
+  const callable = !!ticket && (!detail?.phone || !!callableNumber(ticket.customer_phone, detail.phone));
   const next = ticket ? nextStep(ticket, stages, !!detail?.message_waiting, can) : null;
   return (
-    <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 p-4 sm:p-6">
-      <Link to={tenantTo("/repairs")} className="inline-flex items-center gap-1 self-start text-sm text-primary hover:underline">
+    <section dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("بيانات التذكرة")} className="flex flex-col gap-4 sm:p-6">
+      <Link to={tenantTo("/repairs")} className="inline-flex items-center gap-1 self-start text-sm text-primary hover:underline pointer-coarse:min-h-11">
         <ArrowRight className="size-4 ltr:rotate-180" />{t("كل التذاكر")}
       </Link>
       <ListState
@@ -88,9 +93,9 @@ export default function TicketPage() {
               </div>
               {manage && canChange(ticket) && (
                 <div className="flex items-center gap-2">
-                  <Button type="button" size="sm" variant={next === "stage" ? "default" : "outline"} onClick={() => setDialog("stage")}>{t("تغيير المرحلة")}</Button>
+                  <Button type="button" className={TOUCH} variant={next === "stage" ? "default" : "outline"} onClick={() => setDialog("stage")}>{t("تغيير المرحلة")}</Button>
                   {canCancel(ticket) && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => setDialog("cancel")}>{t("إلغاء التذكرة")}</Button>
+                    <Button type="button" className={TOUCH} variant="outline" onClick={() => setDialog("cancel")}>{t("إلغاء التذكرة")}</Button>
                   )}
                 </div>
               )}
@@ -104,10 +109,17 @@ export default function TicketPage() {
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("للعميل")}</h2>
                 <ForCustomer ticket={ticket} api={api} quiet={next !== "message"} onSent={() => setDetail((d) => d && { ...d, message_waiting: false })} />
               </Card>
-              <Card className="p-4 lg:col-start-2 lg:row-start-1 lg:row-span-3">
+              <Card className="gap-3 p-4 lg:col-start-2 lg:row-start-1 lg:row-span-3">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("العميل والجهاز")}</h2>
+                  {manage && <Button type="button" className={TOUCH} variant="outline" onClick={() => setDialog("customer")}>{t("صحّح الاسم أو الرقم")}</Button>}
+                </div>
                 <dl className="m-0 grid gap-3 sm:grid-cols-2">
                   <Line label={t("العميل")}>{ticket.customer_name}</Line>
-                  <Line label={t("رقم التليفون")}><a href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a></Line>
+                  <Line label={t("رقم التليفون")}>
+                    {callable ? <a href={`tel:${ticket.customer_phone}`} dir="ltr">{ticket.customer_phone}</a>
+                      : <>{ticket.customer_phone} <span className="text-destructive-ink">{t("(مش رقم كامل)")}</span></>}
+                  </Line>
                   <Line label={t("تاريخ الاستلام")}>{updatedLabel(ticket.created_at)}</Line>
                   <Line label={t("العطل")}>{ticket.fault || t("العطل مش مكتوب")}</Line>
                   {(detail?.fields ?? []).map((f) => {
@@ -121,6 +133,7 @@ export default function TicketPage() {
               <Card className="p-4"><TicketHistory ticket={ticket} stages={stages} api={api} /></Card>
             </div>
             <StageDialog ticket={dialog === "stage" ? ticket : null} stages={stages} api={api} onSaved={saved} onClose={() => setDialog(null)} />
+            <CustomerDialog ticket={dialog === "customer" ? ticket : null} rule={detail?.phone ?? null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
             <CancelDialog ticket={dialog === "cancel" ? ticket : null} api={api} onSaved={saved} onClose={() => setDialog(null)} />
           </>
         )}

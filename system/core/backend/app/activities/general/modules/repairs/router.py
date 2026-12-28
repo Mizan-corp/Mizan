@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.repairs import messages, receipt, service
 from app.activities.general.modules.repairs.schemas import (
     CancelIn,
+    CustomerIn,
     HistoryOut,
     PriceAnswerIn,
     PriceIn,
@@ -64,6 +65,12 @@ async def move_ticket(ticket_id: uuid.UUID, data: StageMoveIn, db: AsyncSession 
 async def cancel_ticket(ticket_id: uuid.UUID, data: CancelIn | None = None, db: AsyncSession = Depends(get_db),
                         user: User = Depends(require_perm(MANAGE))):
     return await service.cancel_ticket(db, ticket_id, data, user)
+
+
+@tickets.post("/{ticket_id}/customer", response_model=TicketWriteOut)
+async def correct_customer(ticket_id: uuid.UUID, data: CustomerIn, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_perm(MANAGE))):
+    return await service.correct_customer(db, ticket_id, data, user)
 
 
 @tickets.post("/{ticket_id}/price", response_model=TicketWriteOut)

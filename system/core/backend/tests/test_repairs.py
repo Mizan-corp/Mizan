@@ -169,7 +169,7 @@ class ListTests(Workspace):
 class CreateTests(Workspace):
     async def test_create_generates_code_and_starts_at_the_first_stage(self):
         db = db_returning(None, mode="one")
-        payload = TicketIn(customer_name=" عميل ", customer_phone="0100",
+        payload = TicketIn(customer_name=" عميل ", customer_phone="01001234567",
                                 device_label="لابتوب", fault="شاشة")
         with patch.object(service.F, "clean_extra", AsyncMock(return_value={})):
             out = await api.create_ticket(payload, db=db, user=USER)
@@ -184,7 +184,7 @@ class CreateTests(Workspace):
     async def test_the_fields_values_are_checked_and_stored(self):
         db = db_returning(None, mode="one")
         cleaned = {"serial": "SN1", "device_password": "1234"}
-        payload = TicketIn(customer_name="عميل", customer_phone="0100", device_label="لابتوب",
+        payload = TicketIn(customer_name="عميل", customer_phone="01001234567", device_label="لابتوب",
                                 extra={"serial": " SN1 ", "device_password": "1234"})
         with patch.object(service.F, "clean_extra", AsyncMock(return_value=cleaned)) as clean:
             out = await api.create_ticket(payload, db=db, user=USER)
@@ -194,7 +194,7 @@ class CreateTests(Workspace):
 
     async def test_a_blank_device_line_needs_something_to_build_it_from(self):
         db = db_returning(None, mode="one")
-        payload = TicketIn(customer_name="عميل", customer_phone="0100", device_label="  ")
+        payload = TicketIn(customer_name="عميل", customer_phone="01001234567", device_label="  ")
         with patch.object(service.F, "clean_extra", AsyncMock(return_value={})):
             with self.assertRaises(HTTPException) as ctx:
                 await api.create_ticket(payload, db=db, user=USER)
@@ -203,7 +203,7 @@ class CreateTests(Workspace):
 
     async def test_a_bad_value_is_refused_before_anything_is_saved(self):
         db = db_returning(None, mode="one")
-        payload = TicketIn(customer_name="عميل", customer_phone="0100", device_label="لابتوب", extra={"x": 1})
+        payload = TicketIn(customer_name="عميل", customer_phone="01001234567", device_label="لابتوب", extra={"x": 1})
         with patch.object(service.F, "clean_extra", AsyncMock(side_effect=HTTPException(422, "حقل غير معروف: x"))):
             with self.assertRaises(HTTPException) as ctx:
                 await api.create_ticket(payload, db=db, user=USER)
@@ -371,7 +371,7 @@ class DeviceLineTests(Workspace):
 
     async def test_a_blank_device_line_is_the_brand_and_model(self):
         db = db_returning(None, mode="one")
-        payload = TicketIn(customer_name="عميل", customer_phone="0100", extra={"brand": "Lenovo", "model": "IdeaPad 3"})
+        payload = TicketIn(customer_name="عميل", customer_phone="01001234567", extra={"brand": "Lenovo", "model": "IdeaPad 3"})
         with patch.object(service.F, "clean_extra", AsyncMock(return_value={"brand": " Lenovo ", "model": "IdeaPad 3"})):
             out = await api.create_ticket(payload, db=db, user=USER)
         self.assertEqual(out["item"]["device_label"], "Lenovo IdeaPad 3")
@@ -381,7 +381,7 @@ class DeviceLineTests(Workspace):
         self.assertEqual(out["item"]["device_label"], "HP")
 
     async def test_a_typed_device_line_is_kept(self):
-        payload = TicketIn(customer_name="عميل", customer_phone="0100", device_label=" لابتوب الشغل ",
+        payload = TicketIn(customer_name="عميل", customer_phone="01001234567", device_label=" لابتوب الشغل ",
                                 extra={"brand": "Lenovo"})
         with patch.object(service.F, "clean_extra", AsyncMock(return_value={"brand": "Lenovo"})):
             out = await api.create_ticket(payload, db=db_returning(None, mode="one"), user=USER)
