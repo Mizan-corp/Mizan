@@ -413,10 +413,3 @@ async def check_low_stock_and_notify(
     )
     await db.commit()
 
-    # Optional email notification (behind feature flag)
-    try:
-        from app.platform.notifications.service import send_low_stock_email_alert
-        await send_low_stock_email_alert(db, tenant_id, [(p, _qty_text(p.qty), _qty_text(p.reorder_point)) for p in low_stock_items])
-    except Exception:
-        pass
-

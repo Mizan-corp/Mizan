@@ -3,7 +3,7 @@ SAL-12, POS-4, POS-5, POS-10, OPS-5, OPS-6, PLAT-6 for operations).
 
 Each test failed on the code before this change:
 - SAL-10: sales didn't declare pos, finance and contacts; installing it pulled only inventory.
-- SAL-12: English answers; the invoice email could be sent without limit; the invoice PDF needed a
+- SAL-12: English answers; the invoice email (gone since: Mizan's mail isn't for shops' customers); the invoice PDF needed a
   sign-in only, from any branch.
 - POS-4: a manager's password could be guessed without limit; only users.is_manager approved.
 - POS-5: the drawer left for the next day could be negative or more than counted (a negative
@@ -107,33 +107,41 @@ async def test_sales_answers_in_arabic():
     assert notes == []
 
 
-async def test_the_invoice_email_is_rate_limited_and_the_pdf_needs_a_sales_permission(monkeypatch):
+async def test_an_invoice_goes_on_whatsapp_never_by_mizans_mail_and_its_pdf_needs_a_sales_permission(monkeypatch):
     from app.activities.general.modules.sales.services import invoices
 
     async def fake_render(db, invoice_id, tenant_id):
         return b"%PDF-", "application/pdf", "pdf", {"invoice_number": "INV-1", "created_at": None, "net_total": 0}
 
-    async def fake_send(**_):
-        return {"ok": True}
-
     monkeypatch.setattr(invoices, "render_file", fake_render)
-    monkeypatch.setattr(invoices, "send_email", fake_send)
     env = await _env()
     store = await _user(env, "storekeeper")
     async with _client() as c:
         sale = (await c.post("/sales", json=_body(env), headers=env["h"]["cashier"])).json()
-        url = f"/invoices/{sale['id']}/send"
-        codes = [(await c.post(url, json={"email": "buyer@mizan.test"}, headers=env["h"]["cashier"])).status_code
-                 for _ in range(11)]
-        assert codes[:10] == [200] * 10 and codes[10] == 429, codes
-        # Another user of the workspace isn't held up by the first one's limit.
-        assert (await c.post(url, json={"email": "buyer@mizan.test"}, headers=env["h"]["manager"])).status_code == 200
-        assert (await c.post(url, json={"email": "x" * 300 + "@a.co"}, headers=env["h"]["manager"])).status_code == 422
+        # Mizan's mail isn't for shops' customers: refused, and why, for a client that still asks.
+        r = await c.post(f"/invoices/{sale['id']}/send", json={"email": "buyer@mizan.test"}, headers=env["h"]["cashier"])
+        assert r.status_code == 409 and "واتساب" in r.json()["detail"]
+
+        url = f"/invoices/{sale['id']}/messages"
+        m = (await c.get(url, headers=env["h"]["cashier"])).json()
+        number = sale["invoice_number"]
+        assert (m["whatsapp"], m["lang"], m["suggested"], [i["id"] for i in m["items"]]) == (None, "ar", "invoice", ["invoice", "general"])
+        assert f"فاتورتك رقم {number}، بإجمالي " in m["items"][0]["text"] and "ج.م" in m["items"][0]["text"]
+        assert f"your invoice {number}, " in m["items"][0]["text_en"] and " EGP in total" in m["items"][0]["text_en"]
+        customer = await _sql(env, "INSERT INTO customers (id, tenant_id, name, phone, is_cash) VALUES (gen_random_uuid(), :t, 'Mona Ali', '01012345678', false) RETURNING id", t=env["tid"])
+        await _sql(env, "UPDATE sales SET customer_id = :c, status = 'quotation' WHERE id = :i AND tenant_id = :t", c=customer[0][0], i=sale["id"], t=env["tid"])
+        m = (await c.get(url, headers=env["h"]["cashier"])).json()
+        assert (m["whatsapp"], m["lang"], m["suggested"]) == ("201012345678", "en", "quotation")
+        assert m["items"][0]["text_en"].startswith("Hello Mona Ali, this is ") and f"our quotation {number}" in m["items"][0]["text_en"]
+        assert (await c.get(url, headers=store["h"])).status_code == 403
+        assert (await c.get(f"/invoices/{uuid.uuid4()}/messages", headers=env["h"]["cashier"])).status_code == 404
+
         # The PDF: a sales or POS permission, and the sale's branch.
         assert (await c.get(f"/invoices/{sale['id']}/pdf", headers=store["h"])).status_code == 403
         await c.post("/shifts/open", json={"warehouse_id": str(env["wh3"]), "initial_amount": "0"}, headers=env["h"]["manager"])
         far = (await c.post("/sales", json={**_body(env), "warehouse_id": str(env["wh3"])}, headers=env["h"]["manager"])).json()
         assert (await c.get(f"/invoices/{far['id']}/pdf", headers=env["h"]["cashier"])).status_code == 403
+        assert (await c.get(f"/invoices/{far['id']}/messages", headers=env["h"]["cashier"])).status_code == 403
         assert (await c.get(f"/invoices/{uuid.uuid4()}/pdf", headers=env["h"]["cashier"])).status_code == 404
         assert (await c.get(f"/invoices/{sale['id']}/pdf", headers=env["h"]["cashier"])).status_code == 200
 

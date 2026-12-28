@@ -1,31 +1,19 @@
-"""
-Invoices API Router:
-Branded PDF generation (GET /invoices/{id}/pdf) and Email Delivery (POST /invoices/{id}/send).
-"""
+"""Invoices: the branded PDF (GET /invoices/{id}/pdf) and the ready WhatsApp message (GET /invoices/{id}/messages)."""
 import uuid
 
-from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ratelimit import RateLimiter
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.activities.general.modules.sales.routes.sales import _sale_in_reach
 from app.activities.general.modules.sales.services import invoices as invoices_service
+from app.activities.general.modules.sales.services.messages import sale_messages
 from app.platform.auth.models.user import User
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
-# Sending an invoice by email goes through the platform's mail provider (SAL-12): a few a minute
-# per user, and a ceiling per workspace, so a script can't send mail in the workspace's name.
-email_user_limiter = RateLimiter(max_requests=10, window_seconds=600)
-email_workspace_limiter = RateLimiter(max_requests=100, window_seconds=3600)
-
-
-class SendInvoiceEmailIn(BaseModel):
-    email: str | None = Field(None, max_length=254)
-    subject: str | None = Field(None, max_length=200)
+NO_MAIL = "إرسال الفواتير بالبريد غير متاح: بريد ميزان لخدمة ميزان نفسها. ابعت الفاتورة على واتساب وأرفق ملف PDF."
 
 
 @router.get("/{invoice_id}/pdf")
@@ -43,17 +31,19 @@ async def get_invoice_pdf(
                     headers={"Content-Disposition": f'inline; filename="invoice-{inv_num}.{ext}"'})
 
 
-@router.post("/{invoice_id}/send")
-async def send_invoice_email(
+@router.get("/{invoice_id}/messages")
+async def invoice_messages(
     invoice_id: uuid.UUID,
-    data: SendInvoiceEmailIn = SendInvoiceEmailIn(),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm("sales")),
 ):
-    """Send branded invoice PDF to customer via email."""
-    await email_user_limiter.hit(f"invoice-email:user:{current_user.id}")
-    await email_workspace_limiter.hit(f"invoice-email:ws:{current_user.tenant_id}")
+    """The ready WhatsApp message about a sale or a quotation, in a branch the user reaches."""
     await _sale_in_reach(db, invoice_id, current_user)
-    result = await invoices_service.email_invoice(db, invoice_id, data.email, data.subject, current_user)
-    await db.commit()
-    return result
+    return await sale_messages(db, invoice_id)
+
+
+@router.post("/{invoice_id}/send")
+async def send_invoice_email(invoice_id: uuid.UUID, _: User = Depends(require_perm("sales"))):
+    """Refused: Mizan's mail is for Mizan's own service, not for shops' customers. It stays for older
+    clients, until a shop can use a mail server of its own."""
+    raise HTTPException(409, NO_MAIL)

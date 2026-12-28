@@ -244,14 +244,12 @@ def test_quotation_partial_edit_keeps_items_and_customer(admin_api, reg, product
     assert float(admin_api.ok(admin_api.get(f"/sales/{q['id']}"))["net_total"]) == 90
 
 
-def test_invoice_email_needs_a_real_address(admin_api, reg, product, wh):
+def test_an_invoice_is_not_emailed_and_has_a_whatsapp_message(admin_api, reg, product, wh):
     s = _sell(admin_api, reg, product, wh)
-    # No address used to fall back to the user's username or customer@example.com.
-    for body in ({}, {"email": "not-an-email"}):
-        r = admin_api.post(f"/invoices/{s['id']}/send", json=body)
-        assert r.status_code == 400, r.text[:200]
-    sent = admin_api.ok(admin_api.post(f"/invoices/{s['id']}/send", json={"email": "buyer@mizan.test"}))
-    assert "buyer@mizan.test" in sent["message"]
+    # Mizan's mail is for its own service, not for shops' customers.
+    assert admin_api.post(f"/invoices/{s['id']}/send", json={"email": "buyer@mizan.test"}).status_code == 409
+    items = admin_api.ok(admin_api.get(f"/invoices/{s['id']}/messages"))["items"]
+    assert s["invoice_number"] in items[0]["text"] and s["invoice_number"] in items[0]["text_en"]
 
 
 def _printed(api, sale_id) -> str:

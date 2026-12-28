@@ -1,4 +1,4 @@
-"""Invoices: the branded invoice document (HTML, PDF) and sending it by email.
+"""Invoices: the branded invoice document (HTML, PDF).
 
 Every text that goes into the document (customer, product, store, branch, user) is HTML-escaped
 where it is read: it is rendered by the server's PDF engine, and on servers without one served
@@ -12,11 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.notifications.service import send_email
 from app.platform.tenancy import clock
-
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
 
 COLOR = re.compile(r"^#[0-9a-fA-F]{3,8}$")
 
@@ -244,36 +240,3 @@ async def render_file(db: AsyncSession, invoice_id: uuid.UUID, tenant_id) -> tup
     html, sale = await _render_invoice_html(db, invoice_id, tenant_id)
     content, media, ext = await pdf_or_page(html)
     return content, media, ext, sale
-
-
-async def email_invoice(db: AsyncSession, invoice_id: uuid.UUID, to_email: str | None, subject: str | None, user) -> dict:
-    """Email the invoice PDF to the address given. Customers have no email on file, so the address
-    must be given; there is no fallback (it used to send to the user or to customer@example.com)."""
-    recipient = (to_email or "").strip()
-    if not EMAIL.match(recipient):
-        raise HTTPException(400, "أدخل بريدًا إلكترونيًا صحيحًا للعميل")
-    content, media, ext, sale = await render_file(db, invoice_id, user.tenant_id)
-    inv_num = sale.get("invoice_number", str(invoice_id))
-    body = f"""
-    <div dir="rtl" style="font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b;">
-      <h2 style="color: #0f766e;">مرحباً بكم،</h2>
-      <p>مرفق طيه فاتورة الشراء الإلكترونية رقم <b>{inv_num}</b> الصادرة بتاريخ {_format_ar_date(sale.get('created_at'))}.</p>
-      <p><b>إجمالي المبلغ:</b> {float(sale.get('net_total') or 0):,.2f} ج.م</p>
-      <p>شكراً لثقتكم بنا، ونتطلع لخدمتكم دائماً.</p>
-    </div>
-    """
-    res = await send_email(to_email=recipient, subject=subject or f"فاتورة إلكترونية رقم {inv_num} من منصة ميزان",
-                           html_content=body,
-                           attachments=[{"filename": f"invoice-{inv_num}.{ext}", "content": content, "type": media.split(";")[0]}])
-    if not res.get("ok", True):
-        raise HTTPException(502, "تعذر إرسال البريد الإلكتروني، حاول مرة أخرى")
-
-    from app.platform.notifications.write import add_notification
-
-    tenant_id = user.tenant_id or sale.get("tenant_id")
-    if tenant_id:
-        add_notification(db, tenant_id=tenant_id, type="invoice_sent", severity="info", link="/sales",
-                         title=(f"تم إرسال الفاتورة {inv_num}", f"Invoice {inv_num} sent"),
-                         body=(f"تم إرسال الفاتورة عبر البريد الإلكتروني إلى {recipient}.",
-                               f"The invoice was emailed to {recipient}."))
-    return {"ok": True, "message": f"تم إرسال الفاتورة {inv_num} بنجاح إلى {recipient}", "provider": res.get("provider")}

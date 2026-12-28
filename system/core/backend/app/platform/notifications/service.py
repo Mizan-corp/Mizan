@@ -1,21 +1,19 @@
 """
 Email Service: SMTP (production: Brevo's relay), Resend or SendGrid, and a logged fallback.
-Handles invoice PDFs, low-stock alerts and the emails Mizan sends owners (#71, #72).
+Only the emails Mizan sends for its own service: owners' codes, receipts and reminders (#71, #72). Never
+a shop's own traffic (its customers, its stock): the owner's decision, 28 Dec 2026.
 """
 import asyncio
 import os
 import logging
 import base64
-from typing import Optional, List, Tuple
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from typing import Optional, List
 
 logger = logging.getLogger("mizan.email")
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY", "")
 SENDER_EMAIL = os.getenv("SENDER_EMAIL", "invoices@mizan.app")
-ENABLE_EMAIL_NOTIFICATIONS = os.getenv("ENABLE_EMAIL_NOTIFICATIONS", "false").lower() in ("true", "1", "yes")
 
 
 def email_enabled() -> bool:
@@ -192,36 +190,3 @@ async def send_email(
         "provider": "simulated",
         "detail": f"تمت محاكاة إرسال البريد الإلكتروني بنجاح إلى {to_email}",
     }
-
-
-async def send_low_stock_email_alert(db: AsyncSession, tenant_id, low_stock_items: List[Tuple]):
-    """Send low-stock email summary to managers if enabled."""
-    if not ENABLE_EMAIL_NOTIFICATIONS and not RESEND_API_KEY and not SENDGRID_API_KEY:
-        return
-
-    from app.platform.auth.models.user import User
-
-    manager_stmt = select(User.username).where(
-        User.tenant_id == tenant_id if tenant_id else True,
-        User.role.in_(["manager", "admin"]),
-        User.is_active.is_(True),
-    )
-    emails = (await db.execute(manager_stmt)).scalars().all()
-    recipients = [e for e in emails if "@" in e]
-    if not recipients:
-        return
-
-    items_html = "".join(
-        f"<li><b>{p.name}</b>: الرصيد الحالي {q} (الحد الأدنى: {th})</li>"
-        for p, q, th in low_stock_items
-    )
-    body = f"""
-    <div dir="rtl" style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-      <h2 style="color: #b45309;">تنبيه نواقص المخزون — منصة ميزان</h2>
-      <p>نحيطكم علماً بأن المنتجات التالية وصلت إلى أو قلت عن حد إعادة الطلب:</p>
-      <ul>{items_html}</ul>
-      <p>يُرجى اتخاذ الإجراء اللازم وإصدار أوامر التوريد.</p>
-    </div>
-    """
-    for recipient in recipients:
-        await send_email(recipient, "تنبيه انخفاض المخزون — ميزان ERP", body)

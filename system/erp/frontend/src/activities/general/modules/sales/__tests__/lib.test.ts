@@ -8,7 +8,7 @@ const doc = (status: string, extra: Record<string, unknown> = {}) =>
 describe("saleActions", () => {
   it("shows cancel and return only to their holders, on confirmed invoices", () => {
     const sale = doc("confirmed");
-    expect(saleActions(sale, holder("sales"))).toMatchObject({ cancel: false, returnSale: false, email: true, edit: false });
+    expect(saleActions(sale, holder("sales"))).toMatchObject({ cancel: false, returnSale: false, message: true, edit: false });
     expect(saleActions(sale, holder("sales", "sales:cancel", "sales:return"))).toMatchObject({ cancel: true, returnSale: true });
     // A returned invoice can't be cancelled; a fully returned one can't be returned again.
     expect(saleActions(doc("confirmed", { returns_total: "40" }), holder("sales:cancel", "sales:return")))
@@ -25,7 +25,7 @@ describe("saleActions", () => {
   it("lets drafts be changed by sales or POS users and quotations by quotation makers", () => {
     expect(saleActions(doc("draft"), holder("pos"))).toMatchObject({ confirm: true, edit: true, remove: true });
     expect(saleActions(doc("draft"), holder("quotations"))).toMatchObject({ confirm: false, edit: false, remove: false });
-    expect(saleActions(doc("quotation"), holder("quotations"))).toMatchObject({ confirm: true, edit: true, remove: true, email: false });
+    expect(saleActions(doc("quotation"), holder("quotations"))).toMatchObject({ confirm: true, edit: true, remove: true, message: false });
     expect(saleActions(doc("quotation"), holder("pos"))).toMatchObject({ confirm: false, edit: false });
   });
 });

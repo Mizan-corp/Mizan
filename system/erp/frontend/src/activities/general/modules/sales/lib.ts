@@ -14,8 +14,8 @@ export const PERM = {
   quotation: "quotations|sales",
   cancel: "sales:cancel",
   return: "sales:return",
-  /** Sending the invoice by email. */
-  email: "sales",
+  /** Sending the customer a WhatsApp message about it. */
+  message: "sales",
   /** The Excel export of the sales (the reports module's). */
   export: "reports",
   overridePrice: "sales:override_price",
@@ -58,7 +58,7 @@ export interface SaleActions {
   remove: boolean;
   cancel: boolean;
   returnSale: boolean;
-  email: boolean;
+  message: boolean;
 }
 
 /** What the user may do with a document: shown only when the server would allow it. */
@@ -72,7 +72,7 @@ export function saleActions(s: Pick<SaleRow, "status" | "returns_total" | "net_t
     // A website order's invoice is cancelled by taking the order back, on the website's orders.
     cancel: confirmed && !s.order_id && D(s.returns_total ?? 0).isZero() && can(PERM.cancel),
     returnSale: confirmed && !fullyReturned(s) && can(PERM.return),
-    email: (confirmed || s.status === "quotation") && can(PERM.email),
+    message: (confirmed || s.status === "quotation") && can(PERM.message),
   };
 }
 
