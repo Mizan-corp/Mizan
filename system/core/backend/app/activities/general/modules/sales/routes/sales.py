@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy import and_, column, func, or_, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -25,6 +26,7 @@ from app.activities.general.modules.sales.schemas import (
     UpdateSale,
 )
 from app.activities.general.modules.sales.services import sales as sale_service
+from app.activities.general.modules.sales.services.checks import PriceChanged
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/sales", tags=["sales"])
@@ -75,7 +77,10 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     await _writable(db, current_user, data)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
-    sale = await sale_service.create_sale(db, data, current_user.id, actor=current_user)
+    try:
+        sale = await sale_service.create_sale(db, data, current_user.id, actor=current_user)
+    except PriceChanged as e:
+        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
     await _tell_invoice_limit(db, current_user)
 
     # Check stock after sale and notify manager if stock <= reorder_level

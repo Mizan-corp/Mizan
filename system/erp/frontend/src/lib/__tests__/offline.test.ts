@@ -114,6 +114,17 @@ describe("sending the saved sales", () => {
     expect(queue.get("1")).toMatchObject({ status: "failed", error: "المخزون غير كافي" });
   });
 
+  it("keeps the reason in English too when the server gives it, and only as long as it is the reason", async () => {
+    const { io, queue } = world([sale("1")]);
+    io.post.mockRejectedValueOnce(new ApiError(400, "تغيّر السعر", { detail: "تغيّر السعر", detail_en: "The price changed" }));
+    await sendSales([sale("1")], io);
+    expect(queue.get("1")).toMatchObject({ status: "failed", error: "تغيّر السعر", error_en: "The price changed" });
+    queue.set("1", { ...queue.get("1")!, status: "waiting" });
+    io.post.mockRejectedValueOnce(new ApiError(400, "المخزون غير كافي", { detail: "المخزون غير كافي" }));
+    await sendSales([queue.get("1")!], io);
+    expect(queue.get("1")).toMatchObject({ status: "failed", error: "المخزون غير كافي", error_en: undefined });
+  });
+
   it("a server error isn't a refusal: it is tried again", async () => {
     const sales = [sale("1")];
     const { io, queue } = world(sales);

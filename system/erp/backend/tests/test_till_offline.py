@@ -93,7 +93,37 @@ async def test_an_offer_proves_only_the_price_the_server_gave():
         current_tenant_id.set(env["tid"])
         stale = {**offer, "at": old, "sig": offline._sign(env["product"], Decimal("100"), Decimal("85"), old)}
         current_tenant_id.set(None)
+        # The shop did give that price: the cashier is told that it changed since and what to do, in both languages.
+        late = await c.post("/sales", json=_offline_sale(env, stale), headers=h)
+        assert late.status_code == 400 and "بعد البيعة: كان 100.00 وبقى 120.00" in late.json()["detail"], late.text
+        assert "it was 100.00 and is now 120.00" in late.json()["detail_en"]
+        # A price someone typed isn't one that changed.
+        for typed in (_offline_sale(env, stale, price="50"), _offline_sale(env, None, price="100")):
+            r = await c.post("/sales", json=typed, headers=h)
+            assert r.status_code == 400 and "البيع بسعر آخر" in r.json()["detail"] and "detail_en" not in r.json(), r.text
+        # What it tells them to ask for does send the invoice, at its own price: the setting, and the permission.
+        await _setting(env, "pos", allow_price_override=True)
         assert (await c.post("/sales", json=_offline_sale(env, stale), headers=h)).status_code == 400
+        await _sql(env, """UPDATE sys_roles SET grants = grants || '["sales:override_price"]'::jsonb
+                           WHERE id = (SELECT active_role_id FROM users WHERE id = :u)""", u=env["cashier"])
+        sent = await c.post("/sales", json=_offline_sale(env, stale), headers=h)
+        assert sent.status_code == 200 and Decimal(sent.json()["net_total"]) == Decimal("100"), sent.text
+
+
+def test_the_refusals_name_the_setting_as_the_settings_do():
+    """They sent people to «السماح بتعديل سعر البيع يدوياً», which no screen has."""
+    import inspect
+    import json
+    from pathlib import Path
+
+    from app.activities.general.modules import pos
+    from app.activities.general.modules.sales.services import checks
+
+    pages = json.loads((Path(pos.__path__[0]) / "settings.json").read_text())
+    (it,) = [s for section in pages["sections"] for s in section.get("settings", []) if s["key"] == "allow_price_override"]
+    told = checks.PriceChanged("شاي", Decimal("100"), Decimal("120"))
+    assert f"«{it['label']}»" in told.detail and f"“{it['label_en']}”" in told.en
+    assert f"«{it['label']}» في إعدادات {pages['pages'][0]['title']}" in inspect.getsource(checks.check_prices)
 
 
 async def test_a_lost_answer_never_sells_twice_even_after_the_shift_closed():

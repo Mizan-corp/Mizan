@@ -33,6 +33,8 @@ export interface QueuedSale {
   status: QueueStatus;
   /** Why the server refused it, or why it is still waiting. */
   error?: string;
+  /** The same in English, when the server said it in both. */
+  error_en?: string;
   /** It was sold in a shift, and the cashier has none open to put it in. */
   needs_shift?: boolean;
   /** The plan ended before it could be taken: it is sent once the plan is renewed. */
@@ -234,16 +236,17 @@ export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<Sendin
         await io.change(id, (s) => (s.unfinished ? { ...s, status: "recorded", recorded: { id: saleId, invoice_number }, error: undefined } : undefined));
       } catch (e) {
         const error = e instanceof Error ? e.message : String(e);
+        const error_en = (e instanceof ApiError && (e.body as { detail_en?: string } | undefined)?.detail_en) || undefined;
         const again = (over: Partial<QueuedSale>) => io.change(id, (s) => ({ ...s, status: "waiting", ...over }));
         if (!isRefusal(e)) {
           // The server's own fault: again next time.
-          if (e instanceof ApiError && e.status >= 500 && !isUnreachable(e)) await again({ error, needs_shift: false });
+          if (e instanceof ApiError && e.status >= 500 && !isUnreachable(e)) await again({ error, error_en, needs_shift: false });
           else done.stopped = e;
-        } else if ((e as ApiError).status === 403 && (await io.planEnded())) await again({ error, needs_shift: false, needs_renewal: true });
-        else if (sale.in_shift && shifts.get(wh) === null) await again({ error: undefined, needs_shift: true, needs_renewal: false });
+        } else if ((e as ApiError).status === 403 && (await io.planEnded())) await again({ error, error_en, needs_shift: false, needs_renewal: true });
+        else if (sale.in_shift && shifts.get(wh) === null) await again({ error: undefined, error_en: undefined, needs_shift: true, needs_renewal: false });
         else {
           count(sale, "failed");
-          await io.change(id, (s) => ({ ...s, status: "failed", error, needs_shift: false, needs_renewal: false }));
+          await io.change(id, (s) => ({ ...s, status: "failed", error, error_en, needs_shift: false, needs_renewal: false }));
         }
       }
       return true;
