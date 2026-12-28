@@ -23,7 +23,7 @@ Measured on master `ae68b907c`:
 | Branch | A request carries no branch of its own. A user may have several; a record has one |
 | Device | The server knows none. Each browser keeps its own density and layout |
 | Plans | Limit users, branches and storage. None limits a module |
-| A shop's own computer | Each update runs setup again, which **puts the shop's modules back to those in its licence key**. A module the shop added goes off, one it removed comes back (tested) |
+| A shop's own computer | Each update runs setup again, which **puts the shop's modules back to those in its licence key**. A module the shop added goes off, one it removed comes back (tested). Fixed since, in #717 |
 | Jobs | One central list; each runs over every workspace at once |
 
 ## Decision
@@ -206,8 +206,8 @@ In `activity.json`:
 ### D9. On a shop's own computer
 - Everything above comes from the installed version and the shop's own database. Nothing needs the internet.
 - **The licence key carries `workspace.size` beside `modules`, and both are read once, when the shop is first set up.** Later keys change the dates and the
-  plan, never what is on. Today every update applies the key's modules again; that is a fault to fix before step 1, or an update would undo every
-  choice made by hand. `scale` stays in the key: installed versions read it.
+  plan, and not what is on, unless support changed the shop's activity: the new activity then brings its modules (#717). `scale` stays in the key:
+  installed versions read it.
 - **A size the installed version doesn't know** is skipped: the shop gets its modules with each feature's default. It never stops a setup.
 - **An update** needs no step of its own (D3).
 - **Plans:** none limits a feature today. When the first one does, the list comes from the installed version's `plans.json` and the plan from the key. What
@@ -237,7 +237,7 @@ over a mix it didn't cause.
 
 | Step | What | Who | After |
 |---|---|---|---|
-| 0 | An update on a shop's computer keeps the shop's own modules (D9) | M0 | |
+| 0 | An update on a shop's computer keeps the shop's own modules (D9). **Done: #717** | M0 | |
 | 1 | `framework/features.py`, the table, routes, listeners, screens, the app's hook, the guard. Tested with the scratch module of ADR-022 D12; no real module declares anything | M0 | 0, #637, #641 |
 | 2 | Payroll pays a salary without attendance | settings | |
 | 3 | HR cut into features, as the proof | settings | 1, 2 |
