@@ -75,23 +75,64 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the WhatsApp link beside it', () => {
+  const open = (href: string, way = 'click') => {
+    let link = document.querySelector<HTMLAnchorElement>('a');
+    if (!link) {
+      document.body.insertAdjacentHTML('beforeend', `<a data-mz-carry="f-name" href="${href}"><b>Ask</b></a>`);
+      link = document.querySelector('a')!;
+      link.addEventListener('click', (event) => event.preventDefault());
+    }
+    link.firstElementChild!.dispatchEvent(new MouseEvent(way, { bubbles: true, cancelable: true }));
+    return link.href;
+  };
+  it('opens with what was typed, once, however often it is opened', () => {
+    expect(open('https://wa.me/2010?text=I%20want%3A')).toBe('https://wa.me/2010?text=I%20want%3A');
+    type('name', ' رام 8 & more ');
+    const full = `https://wa.me/2010?text=I%20want%3A%20${encodeURIComponent('رام 8 & more')}`;
+    expect(open('', 'auxclick')).toBe(full);
+    expect(open('')).toBe(full);
+    type('name', '');
+    expect(open('')).toBe('https://wa.me/2010?text=I%20want%3A');
+  });
+  it('starts a message where the shop has none', () => {
+    type('name', 'SSD');
+    expect(open('https://wa.me/2010')).toBe('https://wa.me/2010?text=SSD');
+  });
+});
+
 describe('while it is filled in', () => {
   it('shows the page’s own words instead of the browser’s bubbles', () => {
     expect(form().noValidate).toBe(true);
   });
-  it('checks a field once it is left with something in it, and ties the problem to it', () => {
+  it('checks a field once it is left with something in it, and ties the problem to it', async () => {
     leave('phone');
+    await settle();
     expect(error('phone').hidden).toBe(true);
     type('phone', '0123');
     expect(error('phone').hidden).toBe(true);
     leave('phone');
+    await settle();
     expect(error('phone').textContent).toBe('Not a mobile');
     expect(control('phone').getAttribute('aria-invalid')).toBe('true');
     expect(control('phone').getAttribute('aria-describedby')).toBe('reach f-phone-error');
   });
-  it('clears the problem as soon as it is put right', () => {
+  it('leaves the page still while a button is being pressed, so the press lands', async () => {
+    const pointer = (name: string) => document.dispatchEvent(new Event(name));
+    type('phone', '0123');
+    pointer('pointerdown');
+    leave('phone');
+    await settle();
+    expect(error('phone').hidden).toBe(true);
+    pointer('pointerup');
+    expect(error('phone').hidden).toBe(true); // the click comes after this, in the same turn
+    await settle();
+    expect(error('phone').hidden).toBe(false);
+  });
+  it('clears the problem as soon as it is put right', async () => {
     type('email', 'someone');
     leave('email');
+    await settle();
     expect(error('email').hidden).toBe(false);
     type('email', 'someone@example.com');
     expect(error('email').hidden).toBe(true);

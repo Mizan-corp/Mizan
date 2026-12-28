@@ -21,6 +21,8 @@ select.mz-input{appearance:none;padding-inline-end:2.75rem;background-image:url(
 .mz-form-hint{margin-block-start:-.75rem;color:var(--mz-muted);font-size:.875rem}
 .mz-form-small{color:var(--mz-muted);font-size:.875rem}
 .mz-form-alert{padding:.75rem 1rem;border:1px solid color-mix(in srgb,var(--mz-danger) 30%,transparent);border-radius:var(--mz-radius-field);background:color-mix(in srgb,var(--mz-danger) 8%,var(--mz-surface-2));color:var(--mz-danger);font-size:.9375rem;font-weight:600}
+/* the colour is made to read on the surface itself: on a dark one a tint below it is already too much */
+:is(.mz-surface-ink,.mz-surface-brand) .mz-form-alert{background:var(--mz-surface-2)}
 .mz-form-trap{position:absolute;inset-inline-start:-9999px;inline-size:1px;block-size:1px;overflow:hidden}
 .mz-form-end .mz-link{min-block-size:3.5rem;padding-inline:1.75rem;border:0;font:inherit;font-weight:600;cursor:pointer}
 .mz-form[aria-busy=true] .mz-form-end .mz-link{opacity:.65;cursor:progress}

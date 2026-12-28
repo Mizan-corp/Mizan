@@ -1,0 +1,68 @@
+{
+  "name": {
+    "ar": "اطلب أي حاجة",
+    "en": "Ask for anything"
+  },
+  "variant": "chat-prefill",
+  "content": {
+    "eyebrow": {
+      "ar": "مش لاقي اللي بتدور عليه؟",
+      "en": "Can't find it?"
+    },
+    "title": {
+      "ar": "اطلب أي جهاز أو قطعة",
+      "en": "Ask for any device or part"
+    },
+    "lead": {
+      "ar": "<p>اكتب الموديل أو اسم القطعة وسيب رقمك.</p>",
+      "en": "<p>Type the model or the part, and leave your number.</p>"
+    },
+    "fields": [
+      {
+        "id": "i_what",
+        "kind": "text",
+        "label": {
+          "ar": "الجهاز أو القطعة",
+          "en": "Device or part"
+        },
+        "example": {
+          "ar": "مثال: رام 8 جيجا للابتوب",
+          "en": "e.g. 8 GB laptop RAM"
+        },
+        "required": true
+      },
+      {
+        "id": "i_phone",
+        "kind": "phone",
+        "label": {
+          "ar": "الموبايل",
+          "en": "Mobile"
+        },
+        "required": true
+      }
+    ],
+    "submit": {
+      "ar": "ابعت الطلب",
+      "en": "Send the request"
+    },
+    "success": {
+      "ar": "وصلنا طلبك.",
+      "en": "We got your request."
+    },
+    "chat": {
+      "label": {
+        "ar": "اسأل على واتساب",
+        "en": "Ask on WhatsApp"
+      },
+      "to": {
+        "kind": "whatsapp",
+        "text": {
+          "ar": "أبحث عن:",
+          "en": "I'm looking for:"
+        }
+      },
+      "style": "whatsapp"
+    }
+  },
+  "settings": {}
+}

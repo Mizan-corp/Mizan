@@ -209,11 +209,12 @@ def view(page, uid: str, sid: str, content, *, country: str | None = None) -> di
     first_wrong = next((f["id"] for f in fields if f["id"] in state.errors), None)
     for n, f in enumerate(fields):
         kind, code = f["kind"], state.errors.get(f["id"])
+        example = copy(f.get("example")) or (country_phone.example(country) if kind == "phone" else "")
         beside = {"phone": "email", "email": "phone"}.get(kind)
         drawn.append({
             "id": f"{uid}-{f['id']}", "name": f["id"], "kind": kind, "label": copy(f.get("label")),
             "required": f["required"], "optional": not f["required"] and f["id"] not in either and kind != "consent",
-            "input": {**_INPUTS.get(kind, {}), **({"placeholder": country_phone.example(country)} if kind == "phone" else {})}, "max": CAPS[kind],
+            "input": {**_INPUTS.get(kind, {}), **({"placeholder": example} if example else {})}, "max": CAPS[kind],
             "half": beside is not None and any(fields[m]["kind"] == beside for m in (n - 1, n + 1) if 0 <= m < len(fields)),
             "options": [(o["id"], copy(o["text"])) for o in f["options"]],
             "value": state.values.get(f["id"], ""),

@@ -1,0 +1,22 @@
+.mz-rq{padding:1.5rem}
+.mz-rq .mz-head{gap:1rem;margin-block-end:2rem}
+.mz-rq .mz-head .mz-title{max-inline-size:14.3em;font-size:var(--mz-text-h2);line-height:1.15}
+:lang(ar) .mz-rq .mz-head .mz-title{line-height:1.35}
+.mz-rq .mz-lead{max-inline-size:36rem;font-size:1.0625rem;line-height:1.65}
+.mz-rq .mz-form{gap:1rem .75rem}
+.mz-rq .mz-field-label{font-size:.9375rem}
+.mz-rq .mz-input{min-block-size:3.5rem;font-size:1.0625rem}
+.mz-rq-end{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;margin-block-start:.75rem}
+.mz-rq-end .mz-link:not(.mz-link--link){min-block-size:3.5rem;padding-inline:1.75rem}
+.mz-rq-note{margin:0;color:var(--mz-muted);font-size:.875rem;line-height:1.6}
+@media (max-width:639.98px){.mz-rq-end .mz-link:not(.mz-link--link){inline-size:100%}.mz-rq-note{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media (min-width:640px){.mz-rq{padding:2.25rem}}
+@media (min-width:768px){
+/* one line; the button stands beside the inputs, a label's height below the labels */
+.mz-rq .mz-form{display:flex;flex-wrap:wrap;align-items:flex-start}
+.mz-rq .mz-form>*{flex:1 1 100%}
+.mz-rq .mz-form>.mz-field:not(.mz-field--long-text,.mz-field--text){flex:1 1 13rem}
+.mz-rq .mz-form>.mz-field.mz-field--text{flex:3 1 18rem}
+.mz-rq .mz-form>.mz-form-end{flex:0 0 auto;padding-block-start:1.9375rem}
+.mz-rq .mz-form>.mz-form-small{order:1}
+}
