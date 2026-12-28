@@ -106,7 +106,7 @@ describe('«اللي وصلك من موقعك»',()=>{
   expect(decodeURIComponent(wa.href)).toBe('https://wa.me/201012345678?text=Hello منى علي, this is Wirya. Your order ORD-202612-4919 is out for delivery and will reach you soon. Amount due on delivery: 1,855 EGP.');
   fireEvent.click(within(sheet).getByRole('button',{name:'اقفل'}));
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect((within(o).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/website');
+  expect((within(o).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/website/orders');
   expect((within(rows[2]).getByRole('link',{name:'افتح في ميزان'}) as HTMLAnchorElement).getAttribute('href')).toBe('/helpdesk');
 
   // The counts at the top follow the list: what is new, then what still waits on the owner.

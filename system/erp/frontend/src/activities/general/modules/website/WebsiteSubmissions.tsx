@@ -3,7 +3,8 @@
  * contact-form blocks. Read surface over /site/forms; the only action is
  * marking a message read. Unread messages show a badge until marked.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { ListState } from "@/components/app/shared";
 import { Badge } from "@/components/kit/badge";
@@ -18,7 +19,8 @@ import {
 } from "@/components/kit/table";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
-import { createSiteFormsClient, type SiteFormSubmission } from "./siteForms";
+import { LIVE, listStatus } from "./api";
+import { createSiteFormsClient, type SiteFormSubmission, type SiteFormSubmissionsList } from "./siteForms";
 import { orderDate } from "./WebsiteOrders";
 import { inLang } from "./websiteStrings";
 
@@ -45,35 +47,23 @@ function senderLabel(s: SiteFormSubmission): string {
 
 export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
   useUILang();
-  const [submissions, setSubmissions] = useState<SiteFormSubmission[] | null>(null);
-  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const api = createSiteFormsClient({ baseUrl: apiBase });
-
-  const load = useCallback(async () => {
-    setStatus("loading");
-    try {
-      const out = await api.listSubmissions(unreadOnly);
-      setSubmissions(out.submissions);
-      setStatus("ready");
-    } catch {
-      setSubmissions(null);
-      setStatus("error");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiBase, unreadOnly]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["website", "messages", { unreadOnly }], queryFn: () => api.listSubmissions(unreadOnly), ...LIVE });
+  const submissions = list.data?.submissions;
+  const status = listStatus(list);
 
   const markRead = async (s: SiteFormSubmission) => {
     if (s.read_at) return;
     setSavingId(s.id);
     try {
       const out = await api.markRead(s.id);
-      setSubmissions((prev) => (prev ?? []).map((x) => (x.id === s.id ? { ...x, read_at: out.read_at } : x)));
+      // In both lists; the unread one drops it at its next refresh, not under the reader's hand.
+      qc.setQueriesData<SiteFormSubmissionsList>({ queryKey: ["website", "messages"] }, (old) => old && {
+        submissions: old.submissions.map((x) => (x.id === s.id ? { ...x, read_at: out.read_at } : x)),
+      });
     } catch {
       // Keep the visible state; the next refresh reconciles.
     } finally {
@@ -98,8 +88,8 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => void load()}
-            disabled={status === "loading"}
+            onClick={() => void list.refetch()}
+            disabled={list.isFetching}
           >
             <RefreshCw data-icon="inline-start" />
             {t("تحديث")}
@@ -109,7 +99,7 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
       <ListState
         status={status}
         isEmpty={status === "ready" && !submissions?.length}
-        onRetry={() => void load()}
+        onRetry={() => void list.refetch()}
         emptyTitle={t("لسه مفيش رسائل")}
         emptyDescription={t("أول ما زائر يبعت من فورم التواصل في صفحة منشورة، رسالته هتظهر هنا.")}
       >
@@ -117,21 +107,21 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
           <TableHeader>
             <TableRow>
               <TableHead>{t("المرسل")}</TableHead>
-              <TableHead>{inLang("الرسالة", "Message")}</TableHead>
-              <TableHead>{t("الصفحة")}</TableHead>
-              <TableHead>{t("التاريخ")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{inLang("الرسالة", "Message")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("الصفحة")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("التاريخ")}</TableHead>
               <TableHead className="text-end">{t("الحالة")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {(submissions ?? []).map((s) => (
               <TableRow key={s.id}>
-                <TableCell>
+                <TableCell className="whitespace-normal">
                   <div className="flex flex-col">
                     <span>{senderLabel(s)}</span>
                     {s.payload.name && s.payload.email && (
-                      <span className="text-muted-foreground text-sm" dir="ltr">
-                        {s.payload.email}
+                      <span className="text-muted-foreground text-sm">
+                        <bdi dir="ltr">{s.payload.email}</bdi>
                       </span>
                     )}
                     {s.payload.phone && (
@@ -152,13 +142,16 @@ export default function WebsiteSubmissions({ apiBase }: { apiBase: string }) {
                         )}
                       </span>
                     )}
+                    {/* On a phone the message, its page and its date are read here: the button stays in view. */}
+                    <span className="mt-1 whitespace-pre-wrap sm:hidden"><bdi>{s.payload.message ?? ""}</bdi></span>
+                    <span className="text-muted-foreground mt-1 text-xs sm:hidden">
+                      {orderDate(s.created_at)}{s.page_slug && <> · <bdi dir="ltr">/{s.page_slug}</bdi></>}
+                    </span>
                   </div>
                 </TableCell>
-                <TableCell className="max-w-md">
-                  <span className="line-clamp-2 whitespace-pre-wrap">{s.payload.message ?? ""}</span>
-                </TableCell>
-                <TableCell dir="ltr">{s.page_slug ? `/${s.page_slug}` : "—"}</TableCell>
-                <TableCell>{orderDate(s.created_at)}</TableCell>
+                <TableCell className="hidden max-w-md whitespace-pre-wrap sm:table-cell"><bdi>{s.payload.message ?? ""}</bdi></TableCell>
+                <TableCell dir="ltr" className="hidden sm:table-cell">{s.page_slug ? `/${s.page_slug}` : "—"}</TableCell>
+                <TableCell className="hidden sm:table-cell">{orderDate(s.created_at)}</TableCell>
                 <TableCell className="text-end">
                   {s.read_at ? (
                     <Badge variant="secondary">{t("مقروءة")}</Badge>

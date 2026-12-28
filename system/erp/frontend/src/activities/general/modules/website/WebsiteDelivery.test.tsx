@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Website tab «التوصيل» (ADR-020 P2-D4): the zones table, adding and editing a zone, and pickup.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithQuery } from "@app/testing/renderWithQuery";
 
 const state = vi.hoisted(() => ({ get: vi.fn(), addZone: vi.fn(), updateZone: vi.fn(), deleteZone: vi.fn(), orderZones: vi.fn(), putPickup: vi.fn(), country: vi.fn() }));
 vi.mock("@app/platform/site/simple/deliveryModel", async (importOriginal) => ({
@@ -20,21 +21,24 @@ const EGYPT = { code: "eg", regions_label: { ar: "المحافظة", en: "Govern
   regions: [{ id: "EG-C", ar: "القاهرة", en: "Cairo" }, { id: "EG-SUZ", ar: "السويس", en: "Suez" }] };
 afterEach(() => { cleanup(); vi.clearAllMocks(); setUILang("en"); });
 
+/** The screen once its areas have loaded. */
+const loaded = async () => (await screen.findByRole("group", { name: "الاستلام من المحل" })).closest("section")!;
+
 describe("Website tab delivery", () => {
   it("adds a zone and shows it with its fee", async () => {
     setUILang("ar");
     state.get.mockResolvedValue(NONE);
     state.country.mockResolvedValue(EGYPT);
     state.addZone.mockResolvedValue({ ...NONE, zones: [SUEZ] });
-    render(<WebsiteDelivery apiBase="/api" />);
-    const section = await screen.findByRole("region", { name: "التوصيل" });
+    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
+    const section = await loaded();
     expect(within(section).getByText("التوصيل مش متظبط: الطلبات بتتسجل من غير مصاريف توصيل.")).toBeTruthy();
     fireEvent.click(within(section).getByRole("button", { name: /منطقة توصيل/ }));
     fireEvent.change(within(section).getByLabelText("اسم المنطقة"), { target: { value: "السويس" } });
     fireEvent.change(within(section).getByLabelText("مصاريف التوصيل (ج.م)"), { target: { value: "50" } });
     fireEvent.click(within(section).getByRole("button", { name: "حفظ المنطقة" }));
     await waitFor(() => expect(state.addZone).toHaveBeenCalledWith({ name: "السويس", name_en: "", fee: "50", free_above: "", active: true, days_min: "", days_max: "", region: "" }));
-    expect(await within(section).findByText("50 ج.م")).toBeTruthy();
+    expect((await within(section).findAllByText("50 ج.م")).length).toBe(2); // in its column, and under the name on a phone
   });
 
   it("offers the country's governorates and a picked one names the zone", async () => {
@@ -42,8 +46,8 @@ describe("Website tab delivery", () => {
     state.get.mockResolvedValue(NONE);
     state.country.mockResolvedValue(EGYPT);
     state.addZone.mockResolvedValue({ ...NONE, zones: [{ ...SUEZ, region: "EG-SUZ" }] });
-    render(<WebsiteDelivery apiBase="/api" />);
-    const section = await screen.findByRole("region", { name: "التوصيل" });
+    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
+    const section = await loaded();
     fireEvent.click(within(section).getByRole("button", { name: /منطقة توصيل/ }));
     const pick = await within(section).findByLabelText("المحافظة") as HTMLSelectElement;
     expect([...pick.options].map((o) => o.textContent)).toEqual(["منطقة من عندك", "القاهرة", "السويس"]);
@@ -63,8 +67,8 @@ describe("Website tab delivery", () => {
     state.get.mockResolvedValue({ ...NONE, zones: [INSIDE] });
     state.country.mockResolvedValue(EGYPT);
     state.updateZone.mockResolvedValue({ ...NONE, zones: [{ ...INSIDE, region: "EG-SUZ" }] });
-    render(<WebsiteDelivery apiBase="/api" />);
-    const section = await screen.findByRole("region", { name: "التوصيل" });
+    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
+    const section = await loaded();
     fireEvent.click(await within(section).findByRole("button", { name: /عدّل|تعديل/ }));
     const name = () => (within(section).getByLabelText("اسم المنطقة") as HTMLInputElement).value;
     const nameEn = () => (within(section).getByLabelText("الاسم بالإنجليزي (اختياري)") as HTMLInputElement).value;
@@ -79,8 +83,8 @@ describe("Website tab delivery", () => {
     setUILang("ar");
     state.get.mockResolvedValue(NONE);
     state.country.mockResolvedValue(EGYPT);
-    render(<WebsiteDelivery apiBase="/api" />);
-    const section = await screen.findByRole("region", { name: "التوصيل" });
+    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
+    const section = await loaded();
     fireEvent.click(within(section).getByRole("button", { name: /منطقة توصيل/ }));
     const pick = await within(section).findByLabelText("المحافظة");
     const name = within(section).getByLabelText("اسم المنطقة") as HTMLInputElement;
@@ -101,8 +105,8 @@ describe("Website tab delivery", () => {
     setUILang("ar");
     state.get.mockResolvedValue(NONE);
     state.country.mockRejectedValue(new Error("offline"));
-    render(<WebsiteDelivery apiBase="/api" />);
-    const section = await screen.findByRole("region", { name: "التوصيل" });
+    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
+    const section = await loaded();
     fireEvent.click(within(section).getByRole("button", { name: /منطقة توصيل/ }));
     expect(within(section).queryByLabelText("المحافظة")).toBeNull();
     expect(within(section).getByLabelText("اسم المنطقة")).toBeTruthy();
@@ -113,8 +117,8 @@ describe("Website tab delivery", () => {
     state.get.mockResolvedValue({ ...NONE, zones: [SUEZ] });
     state.country.mockResolvedValue(EGYPT);
     state.putPickup.mockImplementation(async (p) => ({ zones: [SUEZ], pickup: p }));
-    render(<WebsiteDelivery apiBase="/api" />);
-    const section = await screen.findByRole("region", { name: "التوصيل" });
+    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
+    const section = await loaded();
     fireEvent.click(within(section).getByLabelText(/العميل يقدر يستلم من المحل/));
     const save = within(section).getByRole("button", { name: "حفظ الاستلام" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// The Website tab in English (E1-06b, sf4): with the ERP in English, nothing the tab writes itself
+// The Website screens in English (E1-06b, sf4): with the ERP in English, nothing they write themselves
 // is Arabic: headings, buttons, empty and error states, statuses, payment, delivery, dates and
 // money. Every part renders for real against one shop's data; the owner's names that have an
 // English one show in English. Arabic data with no English counterpart may show only where the
 // screen marks it lang="ar" (arabicShown).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { arabicShown } from "@app/testing/arabicShown";
 
 const SITE_AREAS = ["site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
@@ -14,7 +14,12 @@ vi.mock("@/stores/auth", () => ({
     sel({ can: (p: string) => p.split("|").some((x) => SITE_AREAS.includes(x)) }),
 }));
 
+vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => p }) }));
+
+import { MemoryRouter } from "react-router-dom";
+import { renderWithQuery } from "@app/testing/renderWithQuery";
 import WebsitePage from "./WebsitePage";
+import { CustomersScreen, DeliveryScreen, MessagesScreen, OrdersScreen } from "./screens";
 import { useI18nStore } from "@/i18n";
 import { setUILang } from "@app/platform/site/studio/uiStrings";
 
@@ -93,15 +98,16 @@ afterEach(() => {
 
 async function renderTab(locale: "ar" | "en") {
   useI18nStore.getState().setLocale(locale);
-  render(<WebsitePage />);
+  // Every screen (each has its own address), one after the other in one document.
+  renderWithQuery(<MemoryRouter><WebsitePage /><OrdersScreen /><MessagesScreen /><CustomersScreen /><DeliveryScreen /></MemoryRouter>);
   // Every part has loaded its data.
   await screen.findAllByText("ORD-202612-4383");
   await screen.findByText("482913");
-  await screen.findByText(/Do you deliver to Suez\?/);
+  await screen.findAllByText(/Do you deliver to Suez\?/); // on a phone under the sender, else in its column
   await waitFor(() => expect(document.querySelectorAll('[aria-busy="true"]').length).toBe(0));
 }
 
-describe("the Website tab in English", () => {
+describe("the Website screens in English", () => {
   it("writes nothing of its own in Arabic", async () => {
     await renderTab("en");
     expect(arabicShown()).toEqual([]);
@@ -139,7 +145,7 @@ describe("the Website tab in English", () => {
   });
 });
 
-describe("the Website tab in Arabic", () => {
+describe("the Website screens in Arabic", () => {
   it("keeps its Arabic, and writes dates with Latin digits like its money", async () => {
     await renderTab("ar");
     const orders = screen.getByRole("region", { name: "طلبات الموقع" });

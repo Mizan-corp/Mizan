@@ -1,0 +1,12 @@
+// The Website module's other screens, one per address (websiteScreens.ts).
+import { API_BASE } from "./api";
+import { WebsiteLayout } from "./WebsiteLayout";
+import WebsiteCustomers from "./WebsiteCustomers";
+import WebsiteDelivery from "./WebsiteDelivery";
+import WebsiteOrders from "./WebsiteOrders";
+import WebsiteSubmissions from "./WebsiteSubmissions";
+
+export const OrdersScreen = () => <WebsiteLayout screen="orders"><WebsiteOrders apiBase={API_BASE} /></WebsiteLayout>;
+export const MessagesScreen = () => <WebsiteLayout screen="messages"><WebsiteSubmissions apiBase={API_BASE} /></WebsiteLayout>;
+export const CustomersScreen = () => <WebsiteLayout screen="customers"><WebsiteCustomers apiBase={API_BASE} /></WebsiteLayout>;
+export const DeliveryScreen = () => <WebsiteLayout screen="delivery"><WebsiteDelivery apiBase={API_BASE} /></WebsiteLayout>;

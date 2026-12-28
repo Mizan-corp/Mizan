@@ -1,5 +1,6 @@
 import { lazy } from "react";
 import type { ModuleDefinition } from "@app/framework/types";
+import { WEBSITE_PERM } from "./websiteScreens";
 
 // Website: what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
 // declared here and built into the route table by App.tsx; menus come from the manifest's "screens" and widgets render by id
@@ -11,10 +12,16 @@ const definition: ModuleDefinition = {
   status: "active",
   screens: {},
   widgets: {},
-  // Gated twice on purpose: the role needs one of the site's areas (ERP-GAPS G6), and the workspace needs the
-  // website module active. Without the module the shell shows the "not enabled" panel
-  // instead of a page whose every request would 404.
-  routes: [{ path: "website", perm: "site.design|site.orders|site.customers|site.messages|site.settings", module: "website", component: lazy(() => import("./WebsitePage")) }],
+  // One address per screen (PLAN E1-15). Gated twice on purpose: the role needs the screen's area (ERP-GAPS
+  // G6), and the workspace needs the website module active. Without the module the shell shows the "not
+  // enabled" panel instead of a page whose every request would 404.
+  routes: [
+    { path: "website", perm: WEBSITE_PERM, module: "website", component: lazy(() => import("./WebsitePage")) },
+    { path: "website/orders", perm: "site.orders", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.OrdersScreen }))) },
+    { path: "website/messages", perm: "site.messages", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.MessagesScreen }))) },
+    { path: "website/customers", perm: "site.customers", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.CustomersScreen }))) },
+    { path: "website/delivery", perm: "site.settings", module: "website", component: lazy(() => import("./screens").then((m) => ({ default: m.DeliveryScreen }))) },
+  ],
 };
 
 export default definition;
