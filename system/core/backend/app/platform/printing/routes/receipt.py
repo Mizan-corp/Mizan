@@ -14,25 +14,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_print_user
-from app.platform.printing.roll import DEFAULT_WIDTH, WIDTHS, roll_page, roll_width
+from app.platform.printing.roll import DEFAULT_WIDTH, FOOTER_NOTE, HEADER_NOTE, WIDTHS, receipt_words, roll_page, roll_width, said_in  # noqa: F401
 from app.platform.printing.engine import Html, print_engine
 from app.platform.settings.countries import money
 from app.platform.settings.vat import format_tax_number, line_tax
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import get_settings, guard, h, not_found, router
-from .sale import SALE_PERMS, _extra_text, _field_labels
+from . import fmt_date, get_settings, guard, h, not_found, router
 
 Lang = Literal["ar", "en"]
 PIECE = "عدد"  # a product's unit when none was chosen: "3" says as much as "3 عدد"
 
-# The notes a workspace starts with (integrations/pos_hardware). An owner's own words print as
-# written in both languages; these are ours, so an English receipt says them in English.
-HEADER_NOTE = "أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً"
-FOOTER_NOTE = "البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة"
-OUR_NOTES = {HEADER_NOTE: "Welcome. We're glad to serve you",
-             FOOTER_NOTE: "Goods can be returned or exchanged within 14 days with this receipt"}
+SALE_PERMS = ("sales", "pos", "accounting:view")  # who prints a sale
 
 WORDS = {
     "ar": {
@@ -64,6 +58,32 @@ WORDS = {
         "am": "AM", "pm": "PM",
     },
 }
+
+async def _field_labels(db: AsyncSession) -> tuple[dict, dict]:
+    """Labels of the workspace's sale-line and sale fields (ADR-006 phase 4): what to print."""
+    from app.framework.fields import fields_for
+    from app.framework.hooks import workspace_activity
+
+    activity = await workspace_activity(db)
+    return ({f["key"]: f for f in await fields_for(db, "sale_line", activity)},
+            {f["key"]: f for f in await fields_for(db, "sale", activity)})
+
+
+def _extra_text(extra, fields: dict, yes: str = "نعم") -> str:
+    """'Batch: B1 · Expiry: 2027-07-30' from a record's extra values, in field order."""
+    if isinstance(extra, str):
+        import json
+
+        extra = json.loads(extra or "{}")
+    parts = []
+    for key, field in fields.items():
+        value = (extra or {}).get(key)
+        if value in (None, "", False):
+            continue
+        shown = yes if value is True else (fmt_date(value) if field.get("type") == "date" else value)
+        parts.append(f"{h(field.get('label') or key)}: {h(str(shown))}")
+    return " · ".join(parts)
+
 
 def _amount(v) -> str:
     return f"{Decimal(str(v or 0)):,.2f}"
@@ -134,7 +154,7 @@ def receipt_page(doc: dict, *, width: str, lang: str, settings: dict, notes: tup
         meta.append(_row(words["original"], doc["original"]))
     meta.append(_row(words["date"], _when(doc["at"], words), "words"))
     meta += [_row(words[k], doc[k], "text") for k in ("branch", "cashier", "customer") if doc.get(k)]
-    note = [(OUR_NOTES.get(n, n) if lang == "en" else n) for n in notes]
+    note = [said_in(lang, n) for n in notes]
     return print_engine.render("pos", "receipts", f"thermal_receipt_{width}", {
         "lang": lang, "dir": "rtl" if lang == "ar" else "ltr",
         "page": Html(roll_page(width, autoprint=autoprint)),
@@ -165,14 +185,6 @@ def sample_page(*, width: str, lang: str, settings: dict, notes, cashier: str, v
         "title": "sale", "state": "sample", "number": "INV-000000", "at": clock.now(), "cashier": cashier, "items": items,
         "discount": 0, "net_total": tax.gross, "tax": tax.tax if vat.registered else None, "payments": [("cash", tax.gross, None)],
     }, width=width, lang=lang, settings=settings, notes=notes, autoprint=False)
-
-
-async def _printer(db: AsyncSession) -> tuple[str, tuple[str | None, str | None]]:
-    """The roll's width and the receipt's notes, from the till's printer settings."""
-    row = (await db.execute(text(
-        "SELECT header_note, footer_note FROM pos_hardware_profiles WHERE tenant_id = :tid "
-        "ORDER BY is_default DESC LIMIT 1"), {"tid": bound_tenant_id()})).first()
-    return await roll_width(db), (row.header_note, row.footer_note) if row else (HEADER_NOTE, FOOTER_NOTE)
 
 
 @router.get("/receipt/{sale_id}", response_class=HTMLResponse)
@@ -207,7 +219,7 @@ async def print_receipt(sale_id: uuid.UUID, lang: Lang = "ar",
     if lang == "en":
         fields = {k: {**f, "label": f.get("label_en") or f.get("label")} for k, f in fields.items()}
     status = sale["status"]
-    width, notes = await _printer(db)
+    width, notes = await roll_width(db), await receipt_words(db)
     return HTMLResponse(receipt_page({
         "title": {"returned": "return", "quotation": "quotation"}.get(status, "sale"),
         "state": status if status in ("cancelled", "draft") else None,

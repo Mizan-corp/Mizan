@@ -14,7 +14,7 @@ core, inventory, contacts (customer payments at the drawer), finance (safes and 
 ## VAT (ADR-014 D6, step 6)
 The point of sale shows the VAT the server will store (`system/erp/frontend/src/lib/vat.ts`, same rule
 and the rates from `GET /settings/vat`): "منها ضريبة" when prices include VAT, the tax added to the
-total to collect when they don't. The receipt (`/print/sale/{id}`) prints the stored amounts.
+total to collect when they don't. The receipt (`/print/receipt/{id}`) prints the stored amounts.
 
 ## Settings (POS-9)
 Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /pos/settings`, for whoever sells,
@@ -25,7 +25,7 @@ Read by the server (`sales/services/checks.py`) and by the POS screen (`GET /pos
 - `allow_price_override` (default off): with it on, `sales:override_price` holders may sell at another
   price than the product's; the screen then shows a price edit on each cart line (marked «سعر
   معدّل»), and no edit to anyone else.
-- `auto_print_receipt` (default off): the screen opens the receipt (`/print/sale/{id}`) as soon as a
+- `auto_print_receipt` (default off): the screen opens the receipt (`/print/receipt/{id}`) as soon as a
   sale is recorded, in a tab opened during the click or key press so the browser allows it.
 - `fractional_units`: the units sold in fractions («متر، كجم…»). A product in one of them, or with a
   scale code, takes quantities like 2.335; any other is sold whole. Quantities are kept to three

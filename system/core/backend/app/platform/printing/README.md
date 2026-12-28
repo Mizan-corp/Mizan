@@ -1,7 +1,8 @@
 # printing
 
-Documents to print (/print/…) and their PDFs (/print/pdf/…): `router.py` re-exports `routes/` (sales,
-purchases, shifts, inventory, dispatch, archive). The template engine and paper profiles: `engine.py`,
+What every printed document shares, and the ones that haven't moved to their module yet (/print/… and
+/print/pdf/…: `router.py` re-exports `routes/`: receipts, purchases, shifts, inventory, dispatch, archive).
+A module builds and serves its own documents (sales: `services/invoices.py`). The template engine and paper profiles: `engine.py`,
 `config.json`.
 
 ## Opening a document
@@ -15,8 +16,8 @@ Each document needs its permission and a branch the user works in (a manager, `s
 
 | Route | Permission | Branch |
 |---|---|---|
-| `/print/sale/{id}` | `sales`, `pos` or `accounting:view` | the sale's |
-| `/print/receipt/{id}` | as `/print/sale` | the sale's |
+| `/sales/{id}/document` (sales; also `/print/sale/{id}`) | `sales`, `pos` or `accounting:view` | the sale's |
+| `/print/receipt/{id}` | as the sale's document | the sale's |
 | `/print/purchase/{id}` | `purchases` | the order's |
 | `/print/shift/{id}` | the shift's own cashier, or a manager / `supervise` | the shift's |
 | `/print/dispatch/{doc_number}` | `operations` or `inventory` | a branch the goods left or reached |
@@ -28,6 +29,18 @@ Each document needs its permission and a branch the user works in (a manager, `s
 
 A dispatch prints from its archived document and the stock movements it made; a hand-over from the
 archived `shift_handover` document (the tables these routes read before never existed).
+
+## A4 documents (`sheet.py`)
+One family: `heading`, `party`, `lines`, `sums` and `foot` are its parts, `page` puts them together. They take
+plain text and escape it (`Html` marks a piece that is ready), in the shop's own colour (`shop_on_paper`),
+with its fonts inside the page (`typefaces.py`) and the total in words (`amount_words.py`, Egyptian pounds).
+- A document that fits one page has its foot at the bottom; a longer one repeats its headings, numbers its
+  pages and keeps its last line, the total and the foot together. The page's script tells which it is; for a
+  PDF, `html_to_pdf` does.
+- The logo the shop uploaded goes inside the page, at the size it prints: a PDF can't read `/uploads/…`.
+- WeasyPrint draws the PDFs: no logical properties (the CSS writes START and END, replaced by each language's
+  sides), no `margin-top: auto`, and a number that must keep its order goes through `code()`.
+- The shift, dispatch, hand-over, archive and stock sheets still use `wrap()` and `top_band()`.
 
 ## Receipt rolls (`roll.py`)
 A workspace has one roll width, 80 or 58 mm: the till's printer setting (F10). Every receipt prints on it, a
@@ -54,4 +67,4 @@ Routes use `PrintRoute`: a browser tab (`Accept: text/html`) gets a refusal, an 
 missing document or a bad link as an Arabic page with the same status; API clients keep the JSON.
 `paper_size` is `A4` (default: the workspace's setting) or a receipt roll (`80mm`).
 
-Tests: `system/erp/backend/tests/test_print_documents.py`, `test_invoice_pdf.py`; `e2e/api/test_print.py`.
+Tests: `system/erp/backend/tests/test_print_documents.py`, `test_invoice_pdf.py`, `test_sale_document.py`; `e2e/api/test_print.py`.

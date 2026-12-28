@@ -110,7 +110,7 @@ async def test_sales_answers_in_arabic():
 async def test_an_invoice_goes_on_whatsapp_never_by_mizans_mail_and_its_pdf_needs_a_sales_permission(monkeypatch):
     from app.activities.general.modules.sales.services import invoices
 
-    async def fake_render(db, invoice_id, tenant_id):
+    async def fake_render(db, invoice_id, lang):
         return b"%PDF-", "application/pdf", "pdf", {"invoice_number": "INV-1", "created_at": None, "net_total": 0}
 
     monkeypatch.setattr(invoices, "render_file", fake_render)

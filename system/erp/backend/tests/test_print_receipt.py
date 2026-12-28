@@ -98,11 +98,11 @@ async def test_a_sale_and_its_return_in_arabic_and_english():
         ret_ar, ret_en = await read("return", "ar"), await read("return", "en")
     for said in ("محل النور", "هاتف: 01000000000", "إيصال بيع", "الرقم INV-7", "التاريخ 28/12/2026 12:34 ص", "الكاشير منى",
                  "أرز 1.25 كجم 40.00 50.00", "3 30.00 75.00 خصم -15.00", "المجموع 125.00", "خصم الفاتورة -5.00",
-                 "الإجمالي 120 ج.م", "نقدي 100.00", "محفظة (محفظة الدرج) 20.00", "البضاعة المباعة ترد"):
+                 "الإجمالي 120 ج.م", "نقدي 100.00", "محفظة (محفظة الدرج) 20.00"):
         assert said in ar, said
     for said in ("Al Nour", "Phone: 01000000000", "Sales receipt", "No. INV-7", "Date 28/12/2026 12:34 AM", "Cashier منى",
                  "Rice 1.25 كجم 40.00 50.00", "3 30.00 75.00 Discount -15.00", "Subtotal 125.00", "Invoice discount -5.00",
-                 "Total 120 EGP", "Cash 100.00", "Wallet (محفظة الدرج) 20.00", "Goods can be returned"):
+                 "Total 120 EGP", "Cash 100.00", "Wallet (محفظة الدرج) 20.00"):
         assert said in en, said
     for said in ("إيصال مرتجع", "الرقم RET-7", "الفاتورة الأصلية INV-7", "28/12/2026 10:05 ص", "أرز 1.25 كجم 40.00 50.00",
                  "إجمالي المرتجع 120 ج.م", "رُدّ نقدًا 100.00", "رُدّ إلى المحفظة (محفظة الدرج) 20.00"):
@@ -110,6 +110,7 @@ async def test_a_sale_and_its_return_in_arabic_and_english():
     for said in ("Return receipt", "Original invoice INV-7", "Refund total 120 EGP", "Refunded in cash 100.00",
                  "Refunded to the wallet (محفظة الدرج) 20.00"):
         assert said in ret_en, said
+    assert "ترد وتستبدل" not in ar and "Goods can be returned" not in en, "words the shop never saved"
     # Mizan's receipt isn't registered with the tax authority: no code that looks as if it were.
     assert "QR" not in ar + en and "ضريب" not in ar and "VAT" not in en
 
@@ -131,7 +132,7 @@ async def test_piastres_let_go_have_a_line_of_their_own():
     for said in ("المجموع 50.00", "خصم الفاتورة -5.00", "خصم تقريب -0.75", "الإجمالي 44.25 ج.م", "نقدي 44.25"):
         assert said in ar, said
     assert "Invoice discount -5.00 Rounded off -0.75" in en
-    assert "الخصم (10.0%)" in page and "خصم تقريب" in page and "44.25" in page
+    assert "خصم على الفاتورة −5.00 خصم تقريب −0.75" in page and "44.25" in page
 
 
 async def test_vat_credit_and_a_cancelled_sale_say_so():

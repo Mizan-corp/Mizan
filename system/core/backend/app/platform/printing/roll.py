@@ -18,6 +18,13 @@ WIDTHS = {"80mm": 80, "58mm": 58}
 PRINTED = {"80mm": 72, "58mm": 48}  # the millimetres of the roll the print head reaches
 DEFAULT_WIDTH = "80mm"
 
+# The notes a workspace starts with (integrations/pos_hardware). An owner's own words print as
+# written in both languages; these are ours, so an English receipt says them in English.
+HEADER_NOTE = "أهلاً وسهلاً بكم — نسعد بخدمتكم دائماً"
+FOOTER_NOTE = "البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة"
+OUR_NOTES = {HEADER_NOTE: "Welcome. We're glad to serve you",
+             FOOTER_NOTE: "Goods can be returned or exchanged within 14 days with this receipt"}
+
 # The tab a receipt was opened in closes once the print dialog does. (A phone's browser reports the end
 # of printing at once, so its tab stays.)
 _DIALOG = """
@@ -58,6 +65,20 @@ async def roll_width(db: AsyncSession) -> str:
     found = await db.scalar(select(t.c.paper_width).where(t.c.tenant_id == bound_tenant_id())
                             .order_by(t.c.is_default.desc()).limit(1))
     return found if found in WIDTHS else DEFAULT_WIDTH
+
+
+def said_in(lang: str, note: str | None) -> str | None:
+    return OUR_NOTES.get(note, note) if lang == "en" else note
+
+
+async def receipt_words(db: AsyncSession, lang: str = "ar") -> tuple[str | None, str | None]:
+    """What the shop's receipts say above and below, from the till's printer settings. Our own words on
+    returns are a promise: they print only once the shop has saved those settings with them."""
+    t = _profiles()
+    row = (await db.execute(select(t.c.header_note, t.c.footer_note, (t.c.updated_at > t.c.created_at).label("saved"))
+                            .where(t.c.tenant_id == bound_tenant_id()).order_by(t.c.is_default.desc()).limit(1))).first()
+    above, below, saved = row or (HEADER_NOTE, None, False)
+    return said_in(lang, above), said_in(lang, below if saved or below != FOOTER_NOTE else None)
 
 
 async def set_roll_width(db: AsyncSession, width: str) -> None:

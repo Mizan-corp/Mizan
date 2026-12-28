@@ -1,244 +1,220 @@
-"""Invoices: the branded invoice document (HTML, PDF).
+"""The A4 document of a sale: an invoice, a quotation or a return, from the shared parts of a sheet
+(platform/printing/sheet.py), in Arabic or English. The page a browser prints and the PDF are the same one.
 
-Every text that goes into the document (customer, product, store, branch, user) is HTML-escaped
-where it is read: it is rendered by the server's PDF engine, and on servers without one served
-as a page from the API's origin."""
-import html as _html
+Everything on it is what was stored with the sale: VAT and what is owed are never worked out again."""
+from __future__ import annotations
+
+import json
 import re
 import uuid
-from datetime import datetime
+from decimal import Decimal
 
-from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.tenancy import clock
+from app.core.exceptions import NotFoundError
+from app.platform.printing import sheet
+from app.platform.printing.roll import receipt_words
+from app.platform.printing.sheet import Html, Line, amount, code, dec, h
+from app.platform.tenancy.context import bound_tenant_id
 
-COLOR = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+WORDS = {
+    "ar": {
+        "invoice": "فاتورة", "tax_invoice": "فاتورة ضريبية", "quotation": "عرض سعر", "return": "مرتجع",
+        "cancelled": "ملغاة", "draft": "مسودة", "to": "إلى", "for": "مقدم إلى", "from": "من", "walk_in": "عميل نقدي",
+        "payment": "الدفع", "paid_in_full": "مدفوعة بالكامل", "still": "باقي", "original": "من فاتورة",
+        "subtotal": "المجموع", "line_discounts": "خصم على الأصناف", "discount": "خصم على الفاتورة", "rounding": "خصم تقريب",
+        "delivery": "التوصيل", "net": "الإجمالي قبل الضريبة", "vat": "ضريبة القيمة المضافة", "total": "الإجمالي",
+        "paid_later": "اتدفع بعد كده", "returned": "مرتجع", "owed": "الباقي", "refund": "إجمالي المرتجع",
+        "confirm": "عشان تأكد الطلب", "call": "كلمنا على {phone} وقول رقم العرض.",
+        "money_back": "استلمت المبلغ", "sign": "توقيع العميل", "yes": "نعم", "exempt": "معفى من الضريبة", "rate": "ضريبة {rate}",
+        "paid": {"cash": "مدفوع كاش", "wallet": "مدفوع على محفظة", "into": "مدفوع على {wallet}", "bank": "مدفوع بتحويل بنكي", "cheque": "مدفوع بشيك",
+                 "cod": "الدفع عند الاستلام"},
+        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "cheque": "شيك", "cod": "عند الاستلام"},
+        "refunded": {"cash": "اترد كاش", "wallet": "اترد على المحفظة", "into": "اترد على {wallet}", "credit": "اتخصم من حساب العميل", "bank": "اترد بتحويل بنكي",
+                     "cheque": "اترد بشيك", "cod": "اتخصم من المطلوب عند الاستلام"},
+    },
+    "en": {
+        "invoice": "Invoice", "tax_invoice": "Tax invoice", "quotation": "Quotation", "return": "Return",
+        "cancelled": "CANCELLED", "draft": "DRAFT", "to": "To", "for": "For", "from": "From", "walk_in": "Walk-in customer",
+        "payment": "Payment", "paid_in_full": "Paid in full", "still": "Still owed", "original": "From invoice",
+        "subtotal": "Subtotal", "line_discounts": "Line discounts", "discount": "Invoice discount", "rounding": "Rounded off",
+        "delivery": "Delivery", "net": "Before VAT", "vat": "VAT", "total": "Total",
+        "paid_later": "Paid later", "returned": "Returned", "owed": "Still owed", "refund": "Refund total",
+        "confirm": "To confirm", "call": "Call {phone} with the quotation number.",
+        "money_back": "Refund received", "sign": "Customer’s signature", "yes": "Yes", "exempt": "VAT exempt", "rate": "VAT {rate}",
+        "paid": {"cash": "Paid in cash", "wallet": "Paid to a wallet", "into": "Paid to {wallet}", "bank": "Paid by bank transfer", "cheque": "Paid by cheque",
+                 "cod": "Payment on delivery"},
+        "how": {"cash": "in cash", "wallet": "to a wallet", "into": "to {wallet}", "bank": "by bank transfer", "cheque": "by cheque", "cod": "on delivery"},
+        "refunded": {"cash": "Refunded in cash", "wallet": "Refunded to the wallet", "into": "Refunded to {wallet}", "credit": "Taken off the account",
+                     "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery"},
+    },
+}
+MANY = 12  # lines from which they are set closer
 
 
-def _esc(v):
-    return _html.escape(v) if isinstance(v, str) else v
-
-
-def _safe_logo(url: str) -> str:
-    """Only an https address or one of the app's own paths, escaped (no file:, data: or javascript:)."""
-    url = (url or "").strip()
-    return _html.escape(url) if url.startswith(("https://", "/")) and not url.startswith("//") else ""
-
-
-def _format_ar_date(dt_val) -> str:
-    try:
-        if isinstance(dt_val, str):
-            dt_val = datetime.fromisoformat(dt_val)
-        if dt_val.tzinfo:
-            dt_val = dt_val.astimezone(clock.TZ)  # the shop's clock; the database keeps UTC
-        return dt_val.strftime("%Y/%m/%d %I:%M %p").replace("AM", "ص").replace("PM", "م")
-    except Exception:
-        return str(dt_val or "")
-
-
-async def _render_invoice_html(db: AsyncSession, invoice_id: uuid.UUID, tenant_id: uuid.UUID | None) -> tuple[str, dict]:
-    """Fetch invoice data and render branded Arabic RTL invoice HTML."""
-    row = await db.execute(text("""
-        SELECT sa.*, COALESCE(c.name, o.customer_name) as customer_name, COALESCE(c.phone, o.customer_phone) as customer_phone,
-               COALESCE(c.address, o.delivery_address) as customer_address,
-               w.name as warehouse_name, u.full_name as created_by_name,
-               cashier.full_name as cashier_name
+async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict], list[tuple], list[tuple]]:
+    """The sale, its lines, its payments [(method, amount, wallet)], and what its returns gave back of them."""
+    ids = {"tid": bound_tenant_id(), "id": sale_id}
+    sale = (await db.execute(text("""
+        SELECT sa.*, COALESCE(c.name, so.customer_name) AS customer_name, COALESCE(c.phone, so.customer_phone) AS customer_phone,
+               COALESCE(c.address, so.delivery_address) AS customer_address, w.name AS branch,
+               COALESCE(cashier.full_name, u.full_name) AS seller, o.invoice_number AS original
         FROM sales sa
+        LEFT JOIN sales o ON o.id = sa.return_of
         LEFT JOIN customers c ON c.id = sa.customer_id
-        LEFT JOIN storefront_orders o ON o.id = sa.order_id
+        LEFT JOIN storefront_orders so ON so.id = COALESCE(sa.order_id, o.order_id)
         LEFT JOIN warehouses w ON w.id = sa.warehouse_id
         LEFT JOIN users u ON u.id = sa.created_by
         LEFT JOIN users cashier ON cashier.id = sa.cashier_id
-        WHERE sa.id = :id
-    """), {"id": invoice_id})
-    sale_row = row.fetchone()
-    if not sale_row:
-        raise HTTPException(404, "الفاتورة غير موجودة")
-    sale = {k: _esc(v) for k, v in sale_row._mapping.items()}
-
-    items_res = await db.execute(text("""
-        SELECT si.*, p.name as product_name, p.unit, p.code as product_code
-        FROM sale_items si
-        JOIN products p ON p.id = si.product_id
-        WHERE si.tenant_id = :tid AND si.sale_id = :id
-        ORDER BY si.id
-    """), {"tid": sale_row.tenant_id, "id": invoice_id})
-    items = [{k: _esc(v) for k, v in r._mapping.items()} for r in items_res.fetchall()]
-
-    # Fetch store / tenant settings
-    store_name = ""
-    store_phone = ""
-    store_address = ""
-    logo_url = ""
-    primary_color = "#0f766e"  # Teal default, when nothing else applies
-    explicit_color = False
-    tax_id = ""
-
-    # Check store settings
-    s_rows = await db.execute(text("SELECT key, value FROM store_settings WHERE tenant_id = :tid"), {"tid": sale_row.tenant_id})
-    for r in s_rows.fetchall():
-        if r.key == "store_name" and r.value:
-            store_name = r.value
-        elif r.key == "store_phone" and r.value:
-            store_phone = r.value
-        elif r.key == "store_address" and r.value:
-            store_address = r.value
-        elif r.key == "logo_url" and r.value:
-            logo_url = r.value
-        elif r.key == "tax_number" and r.value:
-            tax_id = r.value
-        elif r.key == "primary_color" and r.value:
-            primary_color = r.value
-            explicit_color = True
-
-    # Check tenant palette if available
-    if tenant_id:
-        # The logo is a workspace setting (read above); tenants has no logo column.
-        t_row = (await db.execute(text("SELECT name, palette FROM tenants WHERE id = :tid"), {"tid": tenant_id})).fetchone()
-        if t_row:
-            store_name = store_name or t_row.name
-        # The workspace theme's brand colour, unless the workspace set a print colour (ADR-010 D3).
-        if not explicit_color:
-            from app.platform.tenancy.models import Tenant
-            from app.platform.themes.service import print_color
-
-            tenant = await db.get(Tenant, tenant_id)
-            primary_color = (await print_color(db, tenant) if tenant else None) or primary_color
-
-    store_name, store_phone, store_address, tax_id = map(_esc, (store_name, store_phone, store_address, tax_id))
-    logo_url = _safe_logo(logo_url)
-    if not COLOR.match(str(primary_color or "")):
-        primary_color = "#0f766e"
-
-    # The document's stored amounts (ADR-014 D6): VAT is shown only when the sale carries VAT data,
-    # and never estimated from the total.
-    from app.platform.settings.vat import format_tax_number
-
-    gross_total = float(sale.get("total") or 0)
-    net_total = float(sale.get("net_total") or gross_total)
-    has_vat = any(it.get("tax_code") for it in items)
-    tax_amount = float(sale.get("tax_amount") or 0) if has_vat else 0.0
-    rounding = float(sale.get("rounding_amount") or 0)  # part of discount_amount
-    discount = round(float(sale.get("discount_amount") or 0) - rounding + sum(float(it.get("discount") or 0) for it in items), 2)
-    tax_id = format_tax_number(tax_id) if has_vat else ""
-
-    items_html_rows = ""
-    for idx, it in enumerate(items, 1):
-        it_qty = float(it.get("qty") or 0)
-        it_price = float(it.get("unit_price") or 0)
-        it_disc = float(it.get("discount") or 0)
-        it_total = (it_qty * it_price) - it_disc
-        items_html_rows += f"""
-        <tr>
-          <td style="text-align: center;">{idx}</td>
-          <td><b>{it.get('product_name', '')}</b> {f"<span style='color:#666;'>({it.get('product_code')})</span>" if it.get('product_code') else ""}</td>
-          <td style="text-align: center;">{it_qty:g} {it.get('unit', '')}</td>
-          <td style="text-align: end;">{it_price:,.2f} ج.م</td>
-          <td style="text-align: end;">{it_disc:,.2f} ج.م</td>
-          <td style="text-align: end; font-weight: bold;">{it_total:,.2f} ج.م</td>
-        </tr>
-        """
-
-    logo_img = f'<img src="{logo_url}" alt="Logo" style="max-height: 56px; max-width: 140px; object-fit: contain;" />' if logo_url else f'<div style="font-size: 20px; font-weight: 900; color: {primary_color};">{store_name}</div>'
-
-    html = f"""<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <title>{'فاتورة ضريبية' if has_vat else 'فاتورة'} - {sale.get('invoice_number')}</title>
-  <style>
-    @page {{ size: A4 portrait; margin: 12mm; }}
-    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-    body {{ font-family: 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 13px; color: #111; line-height: 1.5; direction: rtl; }}
-    .header {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid {primary_color}; padding-bottom: 12px; margin-bottom: 16px; }}
-    .company-title {{ font-size: 20px; font-weight: 800; color: {primary_color}; }}
-    .company-sub {{ font-size: 11px; color: #64748b; margin-top: 2px; }}
-    .invoice-badge {{ text-align: left; direction: ltr; }}
-    .invoice-title {{ font-size: 18px; font-weight: 800; color: #0f172a; }}
-    .invoice-meta {{ font-size: 12px; color: #475569; margin-top: 3px; }}
-    .grid-2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }}
-    .card {{ border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; background: #f8fafc; }}
-    .card-title {{ font-weight: 700; font-size: 12px; color: #334155; margin-bottom: 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; }}
-    .card-row {{ display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 12px; }}
-    .items-table {{ width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 12px; }}
-    .items-table th {{ background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; padding: 8px 10px; font-weight: 700; text-align: right; }}
-    .items-table td {{ border: 1px solid #e2e8f0; padding: 7px 10px; text-align: right; }}
-    .items-table tr:nth-child(even) {{ background: #fafafa; }}
-    .totals-box {{ width: 340px; margin-right: auto; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; margin-top: 10px; }}
-    .total-row {{ display: flex; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid #e2e8f0; font-size: 12px; }}
-    .total-grand {{ background: #f0fdf4; font-weight: 800; font-size: 15px; color: {primary_color}; border-bottom: none; }}
-    .footer {{ margin-top: 32px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px dashed #cbd5e1; padding-top: 10px; }}
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      {logo_img}
-      <div class="company-sub">{store_address} {f"| هاتف: {store_phone}" if store_phone else ""} {f"| رقم التسجيل الضريبي: {tax_id}" if tax_id else ""}</div>
-    </div>
-    <div class="invoice-badge">
-      <div class="invoice-title">{'فاتورة ضريبية' if has_vat else 'فاتورة بيع'}</div>
-      <div class="invoice-meta">رقم الفاتورة: <b>{sale.get('invoice_number')}</b></div>
-      <div class="invoice-meta">التاريخ: {_format_ar_date(sale.get('created_at'))}</div>
-    </div>
-  </div>
-
-  <div class="grid-2">
-    <div class="card">
-      <div class="card-title">بيانات العميل</div>
-      <div class="card-row"><span>الاسم:</span> <strong>{sale.get('customer_name') or 'عميل نقدي'}</strong></div>
-      <div class="card-row"><span>رقم الهاتف:</span> <span>{sale.get('customer_phone') or '—'}</span></div>
-      <div class="card-row"><span>العنوان:</span> <span>{sale.get('customer_address') or '—'}</span></div>
-    </div>
-    <div class="card">
-      <div class="card-title">تفاصيل العملية والوردية</div>
-      <div class="card-row"><span>الفرع / المستودع:</span> <strong>{sale.get('warehouse_name') or 'المركز الرئيسي'}</strong></div>
-      <div class="card-row"><span>الكاشير:</span> <span>{sale.get('cashier_name') or sale.get('created_by_name') or '—'}</span></div>
-      <div class="card-row"><span>طريقة الدفع:</span> <strong>{'نقدي' if sale.get('payment_method') == 'cash' else 'عند الاستلام' if sale.get('payment_method') == 'cod' else 'آجل' if sale.get('is_credit') else sale.get('payment_method') or 'نقدي'}</strong></div>
-    </div>
-  </div>
-
-  <table class="items-table">
-    <thead>
-      <tr>
-        <th style="width: 35px; text-align: center;">#</th>
-        <th>الصنف / البيان</th>
-        <th style="width: 85px; text-align: center;">الكمية</th>
-        <th style="width: 100px; text-align: end;">السعر</th>
-        <th style="width: 85px; text-align: end;">الخصم</th>
-        <th style="width: 110px; text-align: end;">الإجمالي</th>
-      </tr>
-    </thead>
-    <tbody>
-      {items_html_rows}
-    </tbody>
-  </table>
-
-  <div class="totals-box">
-    <div class="total-row"><span>المجموع الفرعي:</span> <span>{gross_total:,.2f} ج.م</span></div>
-    {f'<div class="total-row"><span>إجمالي الخصم:</span> <span>{discount:,.2f} ج.م</span></div>' if discount > 0 else ''}
-    {f'<div class="total-row"><span>خصم تقريب:</span> <span>{rounding:,.2f} ج.م</span></div>' if rounding else ''}
-    {f'<div class="total-row"><span>التوصيل:</span> <span>{float(sale.get("delivery_fee") or 0):,.2f} ج.م</span></div>' if float(sale.get("delivery_fee") or 0) else ''}
-    {f'<div class="total-row"><span>الإجمالي قبل الضريبة:</span> <span>{net_total - tax_amount:,.2f} ج.م</span></div>' if has_vat else ''}
-    {f'<div class="total-row"><span>ضريبة القيمة المضافة:</span> <span>{tax_amount:,.2f} ج.م</span></div>' if has_vat else ''}
-    <div class="total-row total-grand"><span>الصافي النهائي:</span> <span>{net_total:,.2f} ج.م</span></div>
-  </div>
-
-  <div class="footer">
-    شكراً لتعاملكم معنا • تُعتبر هذه الفاتورة سند استلام نظامي للبضاعة المبينة أعلاه • صادر عبر منصة Mizan ERP
-  </div>
-</body>
-</html>"""
-    return html, sale
+        WHERE sa.tenant_id = :tid AND sa.id = :id"""), ids)).mappings().first()
+    if not sale:
+        raise NotFoundError("الفاتورة غير موجودة")
+    items = (await db.execute(text("""
+        SELECT si.*, p.name, p.name_en, p.unit FROM sale_items si JOIN products p ON p.id = si.product_id
+        WHERE si.tenant_id = :tid AND si.sale_id = :id ORDER BY si.id"""), ids)).mappings().all()
+    moved = (await db.execute(text("""
+        SELECT p.sale_id = :id AS own, p.method, SUM(p.amount) AS amount, w.name AS wallet
+        FROM sales s JOIN sale_payments p ON p.sale_id = s.id LEFT JOIN payment_wallets w ON w.id = p.wallet_id
+        WHERE s.tenant_id = :tid AND (s.id = :id OR s.return_of = :id AND s.status = 'returned') AND p.amount > 0
+        GROUP BY 1, p.method, w.name ORDER BY p.method"""), ids)).all()
+    return (dict(sale), [dict(i) for i in items], [(p.method, dec(p.amount), p.wallet) for p in moved if p.own],
+            [(p.method, dec(p.amount), p.wallet) for p in moved if not p.own and p.method != "credit"])
 
 
-async def render_file(db: AsyncSession, invoice_id: uuid.UUID, tenant_id) -> tuple[bytes, str, str, dict]:
-    """(content, media type, extension, sale): the invoice PDF, or a printable page where the
+async def _fields(db: AsyncSession, lang: str) -> tuple[list[dict], list[dict]]:
+    """The workspace's fields of a sale's line and of a sale (ADR-006 phase 4), named in `lang`."""
+    from app.framework.fields import fields_for
+    from app.framework.hooks import workspace_activity
+
+    activity = await workspace_activity(db)
+
+    def named(fields) -> list[dict]:
+        return [{**f, "label": (lang == "en" and f.get("label_en")) or f.get("label") or f["key"]} for f in fields]
+
+    return named(await fields_for(db, "sale_line", activity)), named(await fields_for(db, "sale", activity))
+
+
+def _extra(values, fields: list[dict], lang: str) -> Html:
+    """«تشغيلة: B1 · صلاحية: 30 يوليو 2027»: a record's own fields that were filled in."""
+    values = json.loads(values or "{}") if isinstance(values, str) else values or {}
+    said = []
+    for f in fields:
+        value = values.get(f["key"])
+        if value not in (None, "", False):
+            shown = WORDS[lang]["yes"] if value is True else sheet.day(value, lang) if f.get("type") == "date" else value
+            said.append(f"{h(f['label'])}: <bdi>{h(shown)}</bdi>")
+    return Html(" · ".join(said))
+
+
+def _rate(item: dict, w: dict) -> str:
+    if item["tax_code"] == "exempt":
+        return w["exempt"]
+    return w["rate"].format(rate=f"{dec(item['tax_rate']).normalize():f}%")
+
+
+def _original(sale: dict) -> str:
+    """The number of the invoice a return is of. Before returns were documents of their own (ADR-014 D4)
+    it was in the notes, or the invoice itself was marked returned."""
+    said = str(sale.get("notes") or "").partition("مرتجع جزئي من")[2].split(",")[0].strip()
+    return sale["original"] or said or sale["invoice_number"]
+
+
+def _way(words: dict, method: str, wallet: str | None) -> str:
+    """How money moved: by the wallet's own name, when it has one."""
+    return words["into"].format(wallet=wallet) if wallet else words.get(method, method)
+
+
+def _notes(sale: dict) -> str:
+    """What someone wrote on it. The line every return is given names its invoice, which stands at the top."""
+    return re.sub(r"^مرتجع (كامل|جزئي) من \S+[\s,،]*", "", sale["notes"] or "") if sale["status"] == "returned" else sale["notes"] or ""
+
+
+async def document(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar", *, dialog: bool = False) -> tuple[str, dict]:
+    """(the page, the sale). `dialog`: it opens the print dialog once it is laid out."""
+    lang = "en" if lang == "en" else "ar"
+    w = WORDS[lang]
+    sale, items, payments, refunds = await _read(db, sale_id)
+    shop = await sheet.shop_on_paper(db, lang)
+    line_fields, sale_fields = await _fields(db, lang)
+    quotation, returned = sale["status"] == "quotation", sale["status"] == "returned"
+    taxed = any(i["tax_code"] for i in items)
+    rates = {_rate(i, w) for i in items if i["tax_code"]}
+    each = len(rates) > 1 or not dec(sale["tax_amount"])  # one rate stands beside the VAT itself; others, on their lines
+    kind = "quotation" if quotation else "return" if returned else "tax_invoice" if taxed else "invoice"
+
+    rows = [Line(name=(lang == "en" and i["name_en"]) or i["name"], qty=i["qty"], price=i["unit_price"], unit=i["unit"], less=i["discount"],
+                 note=" · ".join(x for x in (_extra(i["extra"], line_fields, lang), h(_rate(i, w)) if each and i["tax_code"] else "") if x))
+            for i in items]
+    total, net = dec(sale["net_total"]), dec(sale["net_total"])
+    before = sum((dec(i["qty"]) * dec(i["unit_price"]) for i in items), Decimal("0"))
+    off = sum((dec(i["discount"]) for i in items), Decimal("0"))
+    if returned and not sale["return_of"]:
+        total = net = before - off  # an invoice marked returned: its net total is what was left of it
+    rounding = dec(sale.get("rounding_amount"))
+    above = [(w["line_discounts"], -off), (w["discount"], rounding - dec(sale["discount_amount"])), (w["rounding"], -rounding),
+             (w["delivery"], dec(sale["delivery_fee"]))]
+    above = [(name, value) for name, value in above if value]
+    if taxed:
+        tax = dec(sale["tax_amount"])
+        only = "" if each else next(iter(rates))
+        above += [(w["net"], net - tax), (f"{w['vat']} {only.rpartition(' ')[2]}".strip(), tax)]
+    if above:
+        above.insert(0, (w["subtotal"], before))
+
+    label, after, state = w["total"], [], None
+    if returned:
+        state = (w["original"], code(_original(sale)), "")
+        ways = [(_way(w["refunded"], m, wallet), value) for m, value, wallet in payments]
+        label, after = (ways[0][0], []) if len(ways) == 1 else (w["refund"], ways)
+    elif sale["status"] == "confirmed":
+        handed = [(m, value, wallet) for m, value, wallet in payments if m != "credit"]
+        paid, back = dec(sale["paid_amount"]), dec(sale["returns_total"])
+        owed = max(Decimal("0"), net - back - paid) if sale["is_credit"] or any(m == "credit" for m, _, _ in payments) else Decimal("0")
+        # A return takes what it gave back off what a credit invoice was paid: it has a line too, or the sums don't add up.
+        refunds = refunds if sale["is_credit"] else []
+        later = paid - sum((value for _, value, _ in handed), Decimal("0")) + sum((value for _, value, _ in refunds), Decimal("0"))
+        later = later if payments and later > 0 else Decimal("0")
+        currency = sheet.money.format(0, lang, shop.currency).partition(" ")[2]
+        if owed:
+            state = (w["payment"], Html(f'{h(w["still"])} {amount(owed)} {h(currency)}'), "")
+        elif sale["is_credit"] and back and back >= net:  # all of it came back, paid or not
+            state = (w["payment"], w["returned"], "")
+        elif [m for m, _, _ in handed] == ["cod"]:
+            state = (w["payment"], w["how"]["cod"], "")
+        else:
+            one = handed[0] if len(handed) == 1 else (sale["payment_method"], None, None) if not payments else None
+            state = (w["payment"], w["paid_in_full"], _way(w["how"], one[0], one[2]) if one and not later else "")
+        if owed or back or later or len(handed) > 1:
+            after = [(_way(w["paid"], m, wallet), value) for m, value, wallet in handed]
+            after += [(w["paid_later"], later)] if later else []
+            after += [(w["returned"], -back)] if back else []
+            after += [(_way(w["refunded"], m, wallet), value) for m, value, wallet in refunds]
+            after += [(w["owed"], owed, True)] if owed else []
+
+    if quotation:
+        how = (w["confirm"], Html(h(w["call"]).format(phone=code(shop.phone)))) if shop.phone else ()
+        end = sheet.foot(*how, number=sale["invoice_number"])
+    elif returned:
+        end = sheet.foot(w["money_back"] if [m for m, _, _ in payments] != ["credit"] else "", sign=w["sign"], number=sale["invoice_number"])
+    else:
+        end = sheet.foot(words=(await receipt_words(db, lang))[1] or "", number=sale["invoice_number"])
+    return sheet.page(
+        shop, w[kind], sale["invoice_number"],
+        sheet.heading(shop, w[kind], sale["invoice_number"], (sheet.moment(sale["created_at"], lang), " · ".join(x for x in (sale["branch"], sale["seller"]) if x)),
+                      tax_number=taxed, void=w.get(sale["status"], "") if sale["status"] in ("cancelled", "draft") else ""),
+        sheet.party(w["for"] if quotation else w["from"] if returned else w["to"], sale["customer_name"] or w["walk_in"],
+                    (Html(" · ".join(x for x in (code(sale["customer_phone"]) if sale["customer_phone"] else "", h(sale["customer_address"])) if x)),
+                     _extra(sale["extra"], sale_fields, lang)), state),
+        sheet.lines(rows, lang), sheet.sums(shop, above, label, total, after, _notes(sale)), end,
+        many=len(rows) > MANY, dialog=dialog), sale
+
+
+async def render_file(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> tuple[bytes, str, str, dict]:
+    """(content, media type, extension, sale): the document as a PDF, or as a printable page where the
     server can't render PDFs (#118)."""
     from app.platform.printing.fallback import pdf_or_page
 
-    html, sale = await _render_invoice_html(db, invoice_id, tenant_id)
-    content, media, ext = await pdf_or_page(html)
+    page, sale = await document(db, sale_id, lang)
+    content, media, ext = await pdf_or_page(page)
     return content, media, ext, sale

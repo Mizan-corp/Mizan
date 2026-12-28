@@ -300,9 +300,9 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "empty_message": ("لا توجد خدمات متاحة حاليًا.", "No services are listed yet."),  # service_request empty_message: «لا توجد خدمات متاحة للطلب حاليًا.»
     },
     "cart": {
-        "total_label": ("الإجمالي", "Total"),  # printing/routes/sale.py: الإجمالي
+        "total_label": ("الإجمالي", "Total"),  # as on the invoice
         "empty_message": ("السلة فارغة.", "Your cart is empty."),  # translations.ts pos.empty_cart: «السلة فارغة — ...»
-        "qty_label": ("الكمية", "Quantity"),  # printing/routes/sale.py: الكمية
+        "qty_label": ("الكمية", "Quantity"),  # as on the invoice
         "update_label": ("تحديث", "Update"),  # ErrorBoundary.tsx: «تحديث الصفحة»
         "remove_label": ("إزالة", "Remove"),  # PublicStorefrontPage.tsx: إزالة
         "checkout_link": ("متابعة إتمام الطلب", "Proceed to checkout"),  # PublicStorefrontPage.tsx: «متابعة إتمام الطلب (Checkout)»
@@ -320,7 +320,7 @@ _DEFAULT_LABELS: dict[str, dict[str, tuple[str, str]]] = {
         "name_label": ("الاسم", "Name"),  # service_request name_label
         "phone_label": ("رقم الهاتف", "Phone"),  # maintenance_track phone_label
         "address_label": ("العنوان", "Address"),  # contacts manifest: العنوان
-        "notes_label": ("ملاحظات", "Notes"),  # printing/routes/sale.py: ملاحظات
+        "notes_label": ("ملاحظات", "Notes"),  # as on the invoice
         "submit_label": ("تأكيد الطلب", "Place order"),  # PublicStorefrontPage.tsx: «تأكيد الطلب الآن»
     },
 }
