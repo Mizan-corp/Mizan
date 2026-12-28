@@ -131,16 +131,17 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
 export function useUnsentSales(warehouseId: string | null | undefined) {
   const { waiting, failed } = useSaleQueue();
   const here = (s: QueuedSale) => s.payload.warehouse_id === warehouseId;
-  return { unsent: waiting.filter(here), refused: failed.filter(here) };
+  // One that waits for the renewal can't be sent first: like a refused one, it doesn't keep the shift open.
+  return { unsent: waiting.filter((s) => here(s) && !s.needs_renewal), later: waiting.filter((s) => here(s) && s.needs_renewal), refused: failed.filter(here) };
 }
 
 /** In the dialogs that close a shift: what to do about them first. */
 export function UnsentNotice({ warehouseId }: { warehouseId: string | null | undefined }) {
   const { t, tf } = useErpText();
-  const { unsent, refused } = useUnsentSales(warehouseId);
+  const { unsent, later, refused } = useUnsentSales(warehouseId);
   const { sending } = useSaleQueue();
-  if (!unsent.length && !refused.length) return null;
-  const cash = refused.reduce((s, x) => s.plus(D(x.summary?.cash)), D(0));
+  if (!unsent.length && !later.length && !refused.length) return null;
+  const cash = (sales: QueuedSale[]) => money(sales.reduce((s, x) => s.plus(D(x.summary?.cash)), D(0)));
   return (
     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs leading-5 text-warning-ink">
       {unsent.length > 0 && (
@@ -151,8 +152,11 @@ export function UnsentNotice({ warehouseId }: { warehouseId: string | null | und
           </Button>
         </div>
       )}
+      {later.length > 0 && (
+        <p>{tf("على هذا الجهاز فواتير تُرسل بعد تجديد الاشتراك ({n})، ونقديتها {cash} غير محسوبة في المتوقع.", { n: later.length, cash: cash(later) })}</p>
+      )}
       {refused.length > 0 && (
-        <p>{tf("على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.", { n: refused.length, cash: money(cash) })}</p>
+        <p>{tf("على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.", { n: refused.length, cash: cash(refused) })}</p>
       )}
     </div>
   );

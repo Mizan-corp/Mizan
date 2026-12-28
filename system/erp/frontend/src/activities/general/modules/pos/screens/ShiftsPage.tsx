@@ -19,8 +19,10 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
 import { useBranch } from "@app/components/AppShell";
+import { useAccess } from "@app/lib/access";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
+import { useSaleQueue } from "@app/lib/saleSync";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
@@ -46,6 +48,9 @@ export default function ShiftsPage() {
   const approver = canApprove(!!user?.is_manager, can);
   const { t, tf } = useErpText();
   const reachable = useConnection((s) => s.reachable);
+  // The trial or the plan ended: an open shift is still closed. One opens only for sales this device has to send.
+  const ended = !!useAccess()?.ended;
+  const canOpen = useSaleQueue().mine.length > 0 || !ended;
   const supervisor = !!user?.is_manager || can("supervise");
   const { branchId, noBranch, branchError, reloadBranches } = useBranch();
   const [openAmount, setOpenAmount] = useState("0");
@@ -163,7 +168,7 @@ export default function ShiftsPage() {
       ) : !shift ? (
         <Card className="space-y-4 p-4 sm:p-5">
           <p className="flex items-center gap-2 font-bold"><Unlock size={18} /> {t("لا توجد وردية مفتوحة لك في هذا الفرع")}</p>
-          <form
+          {canOpen && <form
             onSubmit={(e) => { e.preventDefault(); if (!openShift.isPending && wid) openShift.mutate(); }}
             className="flex flex-col gap-3 sm:max-w-sm"
           >
@@ -176,7 +181,7 @@ export default function ShiftsPage() {
             <Button type="submit" className="h-11 font-bold" disabled={openShift.isPending || !wid || !(Number(openAmount || 0) >= 0)}>
               {openShift.isPending ? <Spinner /> : t("فتح الوردية")}
             </Button>
-          </form>
+          </form>}
           {openShift.isError && <ErrorBox message={(openShift.error as Error).message} />}
         </Card>
       ) : (
@@ -186,7 +191,7 @@ export default function ShiftsPage() {
               <p className="flex items-center gap-2 font-bold text-success-ink"><Clock size={18} /> {t("وردية مفتوحة")}</p>
               <p className="text-xs text-muted-foreground">{tf("منذ {when}", { when: dateTime(shift.started_at) })}{shift.cashier_name ? ` · ${shift.cashier_name}` : ""}</p>
             </div>
-            {can("pos") && (
+            {can("pos") && !ended && (
               <KitButton nativeButton={false} render={<TenantLink to="/pos" />} className="h-11 font-bold max-sm:w-full">
                 <ShoppingCart className="size-4" /> {t("ابدأ البيع")}
               </KitButton>
@@ -196,12 +201,12 @@ export default function ShiftsPage() {
             <Button variant="outline" className="max-sm:h-11" onClick={() => printDocument(`/print/shift/${shift.id}`)}>
               <Printer size={16} /> {t("تقرير الوردية")}
             </Button>
-            <Button variant="outline" className="max-sm:h-11" onClick={() => setDelivering(true)} disabled={!summary.data || D(expected ?? 0).lte(0)}>
+            {!ended && <Button variant="outline" className="max-sm:h-11" onClick={() => setDelivering(true)} disabled={!summary.data || D(expected ?? 0).lte(0)}>
               <Banknote size={16} /> {t("توريد إلى خزنة")}
-            </Button>
-            <Button variant="outline" className="max-sm:h-11" onClick={() => setHanding(true)} disabled={!summary.data}>
+            </Button>}
+            {!ended && <Button variant="outline" className="max-sm:h-11" onClick={() => setHanding(true)} disabled={!summary.data}>
               <ArrowLeftRight size={16} /> {t("تسليم العهدة")}
-            </Button>
+            </Button>}
             <Button variant="outline" className="border-destructive/40 text-destructive-ink max-sm:h-11" onClick={() => setClosing(true)}>
               <LockKeyhole size={16} /> {t("إغلاق الوردية")}
             </Button>
@@ -213,7 +218,7 @@ export default function ShiftsPage() {
             <ErrorBox message={(summary.error as Error).message} onRetry={() => summary.refetch()} />
           ) : summary.data && <SummaryView s={summary.data} />}
 
-          <div className="rounded-xl border border-line p-3">
+          {!ended && <div className="rounded-xl border border-line p-3">
             <p className="mb-2 text-sm font-bold">{t("حركة درج جديدة")}</p>
             <form
               onSubmit={(e) => { e.preventDefault(); if (!addTx.isPending && txReady) addTx.mutate(); }}
@@ -265,7 +270,7 @@ export default function ShiftsPage() {
               </Button>
             </form>
             {addTx.isError && <p className="mt-2 text-sm text-destructive-ink">{(addTx.error as Error).message}</p>}
-          </div>
+          </div>}
 
           <div>
             <p className="mb-2 text-sm font-bold">{t("حركات الدرج")}</p>
@@ -311,7 +316,7 @@ export default function ShiftsPage() {
                             {txIn(row.type) ? "+" : "−"} {money(row.amount)}
                           </td>
                           <td className="p-2 text-end">
-                            {canCancelTx(row, shift.status === "open", approver) && (
+                            {!ended && canCancelTx(row, shift.status === "open", approver) && (
                               <Button variant="ghost" size="sm" className="max-sm:size-11" aria-label={`${t("إلغاء الحركة")} ${money(row.amount)}`} onClick={() => setCancelling(row)}>
                                 <Undo2 className="size-4 text-destructive" />
                               </Button>

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.platform.permissions.access import can
-from app.dependencies import decides_after_end, require_perm, verify_warehouse_access
+from app.dependencies import allowed_after_end, decides_after_end, require_perm, verify_warehouse_access
 from app.activities.general.modules.pos.models import DrawerTransaction, Shift, ShiftStatus
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos.schemas import (
@@ -90,8 +90,11 @@ async def get_current_shift(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
 
 
 # ── Close ──────────────────────────────────────────────────────────────────────
+# Also after the plan's end: the last day's cash is counted and handed over. Handing the drawer to a
+# colleague (transfer) opens a shift, so it waits for the renewal.
 
 @router.post("/{shift_id}/close")
+@allowed_after_end
 async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
     shift = await db.get(Shift, shift_id)
     if shift:
@@ -100,6 +103,7 @@ async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = 
 
 
 @router.post("/{shift_id}/close-with-manager")
+@allowed_after_end
 async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
     shift = await db.get(Shift, shift_id)
     if shift:

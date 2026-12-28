@@ -12,7 +12,7 @@ from app.platform.billing.services import plan_gating
 from app.platform.billing.services.end_notice import warn_step, when_ar
 from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
-from tests.test_ready_sales_pos import _client, _env, _sql
+from tests.test_ready_sales_pos import PASSWORD, _client, _env, _sql
 from tests.test_till_offline import _offer, _offline_sale, _sync, cleanup_db_connections  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
@@ -132,6 +132,52 @@ async def test_a_shift_opens_after_the_end_for_the_saved_sales_and_sells_nothing
         assert (await c.post(f"/shifts/{late['shift']}/close", json={"closing_balance": "1000"}, headers=h)).status_code == 200
         await _ends(late, timedelta(days=plan_gating.LATE_DAYS, hours=1))
         assert (await c.post("/shifts/open", json={"warehouse_id": str(late["wh"]), "initial_amount": "0"}, headers=h)).status_code == 403
+
+
+async def test_an_open_shift_is_counted_and_closed_after_the_end_and_nothing_else_moves_its_drawer():
+    env = await _env()
+    await _ends(env, timedelta(days=plan_gating.LATE_DAYS + 30))  # however long after
+    manager = {"manager_id": str(env["manager"]), "manager_password": PASSWORD}
+    async with _client() as c:
+        mine, theirs = f"/shifts/{env['shift']}", f"/shifts/{env['shift2']}"
+        for path, body in (("transactions", {"type": "expense", "amount": "5"}),
+                           ("revenue-delivery", {"amount": "10", "safe_id": str(env["safe"]), **manager}),
+                           ("transfer", {"to_user_id": str(env["manager"]), "amount": "1000"})):
+            r = await c.post(f"{mine}/{path}", json=body, headers=env["h"]["cashier"])
+            assert (r.status_code, r.headers.get("X-Mizan-Read-Only")) == (403, "paid"), (path, r.text)
+        r = await c.post(f"{mine}/close", json={"closing_balance": "990", "next_day_drawer": "200"}, headers=env["h"]["cashier"])
+        assert r.status_code == 200 and (r.json()["expected_balance"], r.json()["variance"]) == (1000, -10), r.text
+        r = await c.post(f"{mine}/close", json={"closing_balance": "990"}, headers=env["h"]["cashier"])
+        assert r.status_code == 400, r.text  # once
+        r = await c.post(f"{theirs}/close-with-manager", json={"closing_balance": "500", "next_day_drawer": "200", **manager},
+                         headers=env["h"]["cashier2"])
+        assert r.status_code == 200, r.text
+        assert (await c.post("/shifts/open", json={"warehouse_id": str(env["wh"]), "initial_amount": "0"}, headers=env["h"]["cashier"])).status_code == 403
+    assert [s.status for s in await _sql(env, "SELECT status FROM shifts WHERE tenant_id = :t", t=env["tid"])] == ["closed", "closed"]
+    assert (await _sql(env, "SELECT balance FROM safes WHERE id = :s", s=env["safe"]))[0].balance == 300  # the manager received it
+
+
+async def test_an_on_site_install_without_a_licence_closes_its_shift_and_sells_nothing(monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from app.activities.general.modules.pos.routes import shifts
+    from app.activities.general.modules.sales.routes import sales
+    from app.onprem import licence, server
+
+    monkeypatch.setattr(licence, "current", lambda: {"status": "expired"})
+    api = FastAPI(root_path="/api")
+    api.include_router(shifts.router)
+    api.include_router(sales.router)
+    server._licence_gate(api)
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://t") as c:
+        async def gated(path):
+            return (await c.post(path, json={})).json().get("code") == "licence_read_only"
+
+        a_shift = f"/api/shifts/{uuid.uuid4()}"
+        assert not await gated(f"{a_shift}/close") and not await gated(f"{a_shift}/close-with-manager")  # on to sign-in
+        for path in (f"{a_shift}/transactions", f"{a_shift}/transfer", "/api/shifts/open", "/api/sales"):
+            assert await gated(path), path
 
 
 def test_the_steps_are_calendar_days_in_cairo():

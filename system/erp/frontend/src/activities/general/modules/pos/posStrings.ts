@@ -95,13 +95,11 @@ addErpStrings({
   "الطابعة والورق": "Printer and paper",
   // The trial or the plan ended
   "البيع متوقف": "Selling has stopped",
-  "انتهت الفترة التجريبية، فلا يمكن بدء بيع جديد.": "The free trial has ended, so a new sale can’t be started.",
-  "انتهى الاشتراك، فلا يمكن بدء بيع جديد.": "The subscription has ended, so a new sale can’t be started.",
-  "ترخيص ميزان على هذا الجهاز غير ساري، فلا يمكن بدء بيع جديد.": "Mizan’s licence on this device isn’t valid, so a new sale can’t be started.",
-  "ادفع ليعود البيع. يفتح وحده هنا بعد تأكيد الدفع.": "Pay to start selling again. It opens here by itself once the payment is confirmed.",
-  "كلّم صاحب المحل. يعود البيع هنا وحده بعد التجديد.": "Talk to the shop’s owner. Selling opens here by itself after the renewal.",
+  "يفتح لوحده هنا بعد التجديد.": "It opens here by itself after the renewal.",
   "على هذا الجهاز فواتير محفوظة لم تُرسل ({n}). لا تُحذف، وما بيع منها قبل الانتهاء يُرسل وحده.":
     "Invoices on this device aren’t sent yet ({n}). They are kept, and those sold before the end are sent by themselves.",
+  "على هذا الجهاز فواتير تُرسل بعد تجديد الاشتراك ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
+    "Invoices on this device are sent after the renewal ({n}); their cash, {cash}, isn’t in the expected amount.",
   // Discounts
   "خصم": "Discount",
   "خصم على {name}": "Discount on {name}",

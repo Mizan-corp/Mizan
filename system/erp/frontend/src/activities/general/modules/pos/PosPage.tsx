@@ -259,8 +259,7 @@ export default function PosPage() {
   // with require_active_shift on (the default) every sale does (the server's rule, SAL-3).
   const gate = paymentGate(shift.isSuccess ? !!shift.data : undefined, settings.requireActiveShift);
   // The trial or the plan ended: no sale is started. A shift still opens for sales this device has to send.
-  const access = useAccess();
-  const ended = access?.ended ?? null;
+  const ended = !!useAccess()?.ended;
   const canOpenShift = can("shifts") && (!ended || saved.mine.length > 0);
 
   /** Going over the branch's stock, when it is known, plays a warning (#61). */
@@ -852,7 +851,7 @@ export default function PosPage() {
       {!ended && <ConnectionNotice syncedAt={kept.data?.at} />}
 
       {/* Main split grid: Catalog & Fast Scanner on Left / Mechanical Receipt on Right */}
-      {ended && <SellingEnded why={ended} pays={!!access?.pays} />}
+      {ended && <SellingEnded />}
       <div className={ended ? "hidden" : "pos-layout-grid"}>
         {/* ── Catalog & Barcode Engine ── (columns follow this column's width, not the window's: #59) */}
         <div className="@container min-w-0 space-y-3">

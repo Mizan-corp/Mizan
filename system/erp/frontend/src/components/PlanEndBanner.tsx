@@ -6,7 +6,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import "./planEndStrings";
 
 /** The owner's next step: the workspace's page in the owner panel. `plan` takes it to the plans and how to pay. */
-export function HowToPay() {
+function HowToPay() {
   const { t } = useErpText();
   const tenant = useAuth((s) => s.tenant);
   return (

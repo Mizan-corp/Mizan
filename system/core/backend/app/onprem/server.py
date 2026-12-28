@@ -2,7 +2,7 @@
 
 `/api/*` is the system API, everything else is the built ERP (with the SPA
 fallback to index.html). Writes are refused while the licence is expired or
-revoked (the workspace stays readable); the install checks in with Mizan Cloud
+revoked (the workspace stays readable, and an open shift can be closed); the install checks in with Mizan Cloud
 in the background when it's online.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from starlette.routing import Match
 
 from app.platform.licensing import keys as licensing
 from app.core.config import settings
@@ -95,6 +96,15 @@ async def check_in_now(_: User = Depends(_require_admin)):
     return await checkin.check_in_once()
 
 
+def _finishes(api: FastAPI, scope: dict) -> bool:
+    """Whether the request's route is marked `allowed_after_end`. Read here because the gate runs before the routing."""
+    for route in api.router.routes:
+        match, found = route.matches(scope)
+        if match is Match.FULL:
+            return hasattr(found.get("endpoint"), "allowed_after_end")
+    return False
+
+
 def _licence_gate(api: FastAPI) -> None:
     @api.middleware("http")
     async def enforce_licence(request: Request, call_next):
@@ -105,7 +115,7 @@ def _licence_gate(api: FastAPI) -> None:
                 path = path[len(root):]
             if not any(path.startswith(p) for p in ALWAYS_ALLOWED):
                 lic = licence.current()
-                if lic["status"] != "active":
+                if lic["status"] != "active" and not _finishes(api, request.scope):
                     return JSONResponse(status_code=403, content={"detail": READ_ONLY_DETAIL[lic["status"]], "code": "licence_read_only"})
         return await call_next(request)
 
