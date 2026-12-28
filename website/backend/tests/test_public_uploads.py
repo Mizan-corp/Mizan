@@ -140,7 +140,7 @@ class PublicUploadTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_categorys_own_photo_follows_the_category_not_a_product(self):
         owner = f"category-{uuid.uuid4()}"
         for shown in (True, False):
-            with patch.object(up, "_category_photo_public", new=AsyncMock(return_value=shown)) as m:
+            with patch.object(up, "_shop_photo_public", new=AsyncMock(return_value=shown)) as m:
                 self.assertIs(await up._product_image_public(AsyncMock(), str(TID), owner, "/uploads/x.png"), shown)
             m.assert_awaited_once()
 

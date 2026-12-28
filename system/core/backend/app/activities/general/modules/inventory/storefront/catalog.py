@@ -217,6 +217,22 @@ async def _images(db, context, c: Consent, rows) -> dict:
     return out
 
 
+async def extra_photo_shown(db, context, owner: str, url: str) -> bool:
+    """Whether a product's page shows this extra photo now (its gallery, in `read_detail`)."""
+    from app.activities.general.modules.inventory.services.catalog import image_owner
+
+    c = await consent(db, context)
+    if c is None or not (c.rich and c.show_image):
+        return False
+    products = await _rows(db, context, c, _ids([owner.partition("/")[0]], 1))
+    if not products:
+        return False
+    pid = products[0].id
+    found = (await db.execute(select(ProductImage.id).where(
+        ProductImage.tenant_id == context.tenant_id, ProductImage.product_id == pid, ProductImage.image_url == url))).scalars()
+    return any(image_owner(pid, i) == owner for i in found)
+
+
 async def _brands(db, context, c: Consent, rows) -> dict:
     if not c.rich:
         return {}

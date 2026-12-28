@@ -25,8 +25,8 @@ route serves a file only when ALL of these hold:
    - product_image: the inventory storefront's own exposure rules would show
      it right now - a v1+ display consent with show_image for the owning
      product, the product selected for website publication and active, and
-     its stored image_url matching exactly; a category's own photo, while the
-     site shows the category.
+     its stored image_url matching exactly; its extra photos, while its page
+     shows them; a category's own photo, while the site shows the category.
 
 Everything else - wrong shape, non-public kind, unrecorded URL, unreferenced
 asset, missing file - gets the one generic 404: no existence oracle.
@@ -55,7 +55,8 @@ PUBLIC_KINDS = ("logo", "logo_icon", "cover", "site_image", "product_image")
 # The widths of those photos: each answers for the photo it was made from.
 WIDTH_KINDS = {kind + files.WIDTH_SUFFIX: kind for kind in files.PHOTO_KINDS}
 
-_PATH = re.compile(r"^t/[0-9a-fA-F-]{36}/[a-z_]{1,32}/[A-Za-z0-9_.-]{1,120}$")
+# A product's extra photo sits one folder deeper, under its product (inventory services/catalog.image_owner).
+_PATH = re.compile(r"^t/[0-9a-fA-F-]{36}/[a-z_]{1,32}/(?:[0-9a-fA-F-]{36}/)?[A-Za-z0-9_.-]{1,120}$")
 
 
 def _not_found() -> HTTPException:
@@ -108,10 +109,11 @@ async def _site_image_referenced(db: AsyncSession, tid: str, host: str, url: str
 
 async def _product_image_public(db: AsyncSession, tid: str, owner_id: str | None, url: str) -> bool:
     """Mirrors the inventory storefront provider's exposure conditions."""
-    if str(owner_id or "").startswith("category-"):
-        return await _category_photo_public(db, tid, owner_id, url)
+    owner_id = str(owner_id or "")
+    if "/" in owner_id or owner_id.startswith("category-"):
+        return await _shop_photo_public(db, tid, owner_id, url)
     try:
-        owner = uuid.UUID(str(owner_id or ""))
+        owner = uuid.UUID(owner_id)
     except (ValueError, TypeError):
         return False
     from app.activities.general.modules.inventory.models.product import Product
@@ -140,8 +142,9 @@ async def _product_image_public(db: AsyncSession, tid: str, owner_id: str | None
     return image_url == url
 
 
-async def _category_photo_public(db: AsyncSession, tid: str, owner_id: str, url: str) -> bool:
-    from app.activities.general.modules.inventory.storefront import rows
+async def _shop_photo_public(db: AsyncSession, tid: str, owner_id: str, url: str) -> bool:
+    """A product's extra photo or a category's own: asked of the reader that puts it on the page."""
+    from app.activities.general.modules.inventory.storefront import catalog, rows
     from app.framework.activation import get_active_modules
     from app.framework.storefront_runtime import SourceContext, SourceUnavailable
     from app.platform.tenancy.context import current_tenant_id
@@ -150,7 +153,8 @@ async def _category_photo_public(db: AsyncSession, tid: str, owner_id: str, url:
     bound = current_tenant_id.set(tenant)
     try:
         ctx = SourceContext(tenant, "en", frozenset(await get_active_modules(db)), audience="public")
-        return await rows.category_photo_shown(db, ctx, owner_id, url)
+        shown = catalog.extra_photo_shown if "/" in owner_id else rows.category_photo_shown
+        return await shown(db, ctx, owner_id, url)
     except SourceUnavailable:
         return False
     finally:
