@@ -252,7 +252,7 @@ async def recurring_expenses(db: AsyncSession) -> dict[str, Any]:
 
 async def idempotency_cleanup(db: AsyncSession) -> dict[str, Any]:
     """Idempotency keys older than a week, in every workspace (app/framework/idempotency.py), the
-    refused checkouts' drafts older than half an hour (app/platform/site/checkout_draft.py) and the
+    refused checkouts' drafts an earlier version kept (app/platform/site/checkout_draft.py) and the
     site carts left open past their days (app/platform/site/cart_retention.py, #521)."""
     from app.framework.idempotency import KEEP_DAYS, purge_old
     from app.platform.site.cart_retention import GUEST_DAYS, purge_abandoned

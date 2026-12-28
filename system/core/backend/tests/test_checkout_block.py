@@ -58,9 +58,38 @@ class CheckoutBlockTests(unittest.TestCase):
         # the one this block answers; the copy sits above the fields.
         html = render_page(checkout_tree(), lang="en",
                            checkout={"post_base": POST_BASE, "ordered": None},
-                           cart={"error": "checkout_stock"})
+                           cart={"error": "checkout_items"})
         self.assertIn('role="alert"', html)
-        self.assertIn("The requested quantity is more than we have in stock.", html)
+        self.assertIn("Your order wasn't sent.", html.replace("&#x27;", "'"))
+
+    def test_what_cannot_be_ordered_is_named_with_the_ways_on(self):
+        lines = [{"id": "a" * 36, "name": "Lens <x>", "qty": 1, "problem": "price"},
+                 {"id": "b" * 36, "name": "Strap", "qty": 4, "problem": "too_many"}]
+
+        def form(lines, can_go_on, error="checkout_items"):
+            return render_page(checkout_tree(), lang="en", cart={"error": error}, checkout={
+                "post_base": POST_BASE, "ordered": None, "blocked": lines, "can_go_on": can_go_on, "cart_href": "/cart"})
+
+        html = form(lines, True)
+        self.assertEqual(html.count('role="alert"'), 1)
+        self.assertIn("Lens &lt;x&gt;</b>Has no price right now", html)
+        self.assertIn("Strap</b>You asked for 4, more than we have", html)
+        self.assertIn(f'form="mz-co-n_chk001" name="without" formnovalidate value="{"a" * 36},{"b" * 36}">Order without them</button>', html)
+        self.assertIn("Open your cart", html)
+        self.assertLess(html.index('name="without"'), html.index('name="name"'))
+        self.assertIn("Order without it", form(lines[:1], True))
+        last = form(lines[:1], False)
+        self.assertNotIn('name="without"', last)
+        self.assertIn("There is nothing else in your cart to order.", last)
+        less = form(lines[1:], False)
+        self.assertNotIn("nothing else", less)   # he can order less of it, from the cart
+        for html in (last, less, form(lines[:1], False, error="name")):   # nothing to order: no form to fill
+            self.assertNotIn("<form", html)
+            self.assertNotIn("Place order", html)
+            self.assertIn("Back to the shop", html)
+            self.assertIn("Open your cart", html)
+        self.assertIn("right now:", form(lines, True, error=None))      # before the order is sent
+        self.assertNotIn("mz-blocked", form([], True, error=None))
 
     # ── sf7 trial: a refused checkout comes back filled, the reason beside its field ──────────
 
@@ -128,7 +157,7 @@ class CheckoutBlockTests(unittest.TestCase):
         self.assertRegex(html, r'value="pickup" required checked autofocus')
         self.assertIn('<a href="#mz-f-n_chk001-delivery-0">How you get it</a>', html)
         # The order as a whole: the line on top, no field marked.
-        for error, text in (("checkout_stock", "more than we have in stock"), ("busy", "Wait a minute")):
+        for error, text in (("checkout_items", "Check it and send it again"), ("empty", "your cart is empty"), ("busy", "Wait a minute")):
             html = self.refused(error, lang="en")
             self.assertIn('<p class="mz-form-error" role="alert">', html, error)
             self.assertIn(text, html, error)
