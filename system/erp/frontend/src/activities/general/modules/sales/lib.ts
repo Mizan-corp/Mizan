@@ -27,14 +27,26 @@ export const fullyReturned = (s: Pick<SaleRow, "status" | "returns_total" | "net
 /** What the till gives the customer a receipt for: a sale or its return (a quotation prints on A4). */
 export const hasReceipt = (s: Pick<SaleRow, "status">): boolean => s.status === "confirmed" || s.status === "returned";
 
-export function statusLabel(s: Pick<SaleRow, "status" | "returns_total" | "net_total" | "is_credit">): string {
+type Settled = Pick<SaleRow, "status" | "returns_total" | "net_total" | "is_credit"> & { paid_amount?: string | number | null };
+
+/** What the customer still owes on a sale made on credit; nothing on any other document. */
+export function owedOn(s: Settled): string {
+  if (s.status !== "confirmed" || !s.is_credit) return "0.00";
+  const left = D(s.net_total ?? 0).minus(s.returns_total ?? 0).minus(s.paid_amount ?? 0);
+  return (left.gt(0) ? left : D(0)).toFixed(2);
+}
+
+/** A document's state. How it was paid is paymentLabel's: «آجل» is a way of paying, «متبقي» and «مدفوع» what came of it. */
+export function statusLabel(s: Settled & { payment_method?: string | null }): string {
   if (s.status === "cancelled") return "ملغاة";
   if (s.status === "quotation") return "عرض سعر";
   if (s.status === "draft") return "مسودة";
   if (s.status === "returned") return "مستند مرتجع";
   if (fullyReturned(s)) return "مرتجعة بالكامل";
   if (D(s.returns_total ?? 0).gt(0)) return "مرتجعة جزئياً";
-  return s.is_credit ? "آجل" : "مكتملة";
+  if (D(owedOn(s)).gt(0)) return "متبقي";
+  // Paid on delivery: the courier may still have the money, so it isn't called paid.
+  return s.payment_method === "cod" ? "مكتملة" : "مدفوع";
 }
 
 /** How a document was paid; a quotation isn't paid until it is confirmed. */

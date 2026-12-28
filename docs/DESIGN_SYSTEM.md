@@ -92,6 +92,21 @@ motion. Users choose only what is theirs, on their device: dark mode, layout and
 - **Motion:** short and purposeful; `data-motion="reduced"` or `"none"` from the theme, and the
   system's *reduce motion* setting, always honoured.
 
+### Lists on a phone
+
+A list is a table where the table fits and two lines a record where it doesn't
+(`@/components/app/list`: `ResponsiveList` with `ListRows` and `ListRow`; it measures its own width).
+
+- First line: the name, cut at its end only when it is long, and the number the list is read for.
+  Second line: quiet details, then the status or one `RowAction`.
+- One strong colour a row at most, for what needs someone (money still owed). The normal case
+  («مدفوع», «خالص») is plain grey words, with no badge.
+- No «…» on the row: tapping it opens the record, where all its actions are.
+- A list in time order goes under its days (`dayHeading`), so a row says only the hour.
+- Above it, `ListSummary` (one or two numbers) instead of cards, and `ListFilters`.
+- What the list is read for goes in `e2e/browser/test_phone_lists.py`, which fails when it is off
+  the side of a 390 px screen.
+
 ## 5. Iconography
 
 - Exclusively `lucide-react`; a theme or module names icons by their lucide name

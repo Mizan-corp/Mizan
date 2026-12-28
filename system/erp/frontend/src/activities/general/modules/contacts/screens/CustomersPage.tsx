@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,25 +10,30 @@ import {
   Plus,
   Power,
   Scale,
-  Search,
   ShieldAlert,
   Trash2,
   Undo2,
   Users,
+  Wallet,
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { Badge } from "@/components/kit/badge";
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from "@/components/kit/dropdown-menu";
+import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction, RowMenu } from "@/components/app/list";
+import { Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagination, TableShell } from "@/components/app/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { api } from "@/lib/api";
-import { D, dateTime, moneyEGP } from "@/lib/format";
+import { D, dateTime } from "@/lib/format";
+import { useDebounced } from "@/lib/useDebounced";
 import { useAuth } from "@/stores/auth";
-import { Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
+import { Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { newClientId } from "@activities/general/modules/finance/api";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
+import { useErpText } from "@app/lib/erpStrings";
+import "../contactsStrings";
 
 interface Customer {
   id: string;
@@ -83,11 +88,20 @@ const LEDGER_LABEL: Record<LedgerLine["type"], string> = {
   adjustment: "تسوية رصيد",
 };
 
-const PAGE_SIZE = 50;
 const LEDGER_PAGE = 50;
 const emptyForm = { name: "", phone: "", email: "", tax_id: "", credit_limit: "", address: "" };
 
+/** Where a customer's account stands, in one word; an account in credit is neither owing nor settled. */
+function accountState(c: Customer): { word: string; tone: "destructive" | "due" | "info" | "success" } {
+  const balance = D(c.balance || "0"), limit = D(c.credit_limit || "0");
+  if (limit.gt(0) && balance.gt(limit)) return { word: "تجاوز السقف", tone: "destructive" };
+  if (balance.gt(0)) return { word: "عليه مستحق", tone: "due" };
+  if (balance.lt(0)) return { word: "له رصيد", tone: "info" };
+  return { word: "خالص", tone: "success" };
+}
+
 export default function CustomersPage() {
+  const { t, tf, lang } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
@@ -95,10 +109,12 @@ export default function CustomersPage() {
   const manageMoney = can("finance") || isManager;   // write-offs, stopping and removing customers
   const canReverse = can("finance");
 
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const search = useDebounced(searchInput.trim());
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveOwing, setInactiveOwing] = useState(false);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [formFor, setFormFor] = useState<"new" | Customer | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [extra, setExtra] = useState<ExtraValues>({});
@@ -118,17 +134,26 @@ export default function CustomersPage() {
   const [reverseReason, setReverseReason] = useState("");
   const [importing, setImporting] = useState(false);
 
-  const filter = { search: search.trim() || undefined, include_inactive: showInactive ? "true" : undefined };
+  const include_inactive = showInactive ? "true" : undefined;
   const list = useQuery({
-    queryKey: ["customers", search, showInactive, inactiveOwing, page],
+    queryKey: ["customers", search, showInactive, inactiveOwing, page, pageSize],
     queryFn: () => api.get<Customer[]>("/customers", {
-      ...filter, inactive_with_balance: inactiveOwing ? "true" : undefined, limit: PAGE_SIZE, offset: page * PAGE_SIZE,
+      search: search || undefined, include_inactive, inactive_with_balance: inactiveOwing ? "true" : undefined,
+      limit: pageSize, offset: (page - 1) * pageSize,
     }),
+    placeholderData: keepPreviousData,
   });
+  // The cards are about all the customers: a search changes the list, not them.
   const summary = useQuery({
-    queryKey: ["customers", "summary", search, showInactive],
-    queryFn: () => api.get<Summary>("/customers/summary", filter),
+    queryKey: ["customers", "summary", showInactive],
+    queryFn: () => api.get<Summary>("/customers/summary", { include_inactive }),
     enabled: can("customers"),
+  });
+  const found = useQuery({
+    queryKey: ["customers", "found", search, showInactive],
+    queryFn: () => api.get<Summary>("/customers/summary", { search, include_inactive }),
+    enabled: can("customers") && !!search,
+    placeholderData: keepPreviousData,
   });
   const ledger = useQuery({
     queryKey: ["customer-ledger", ledgerFor?.id, ledgerPage],
@@ -248,87 +273,120 @@ export default function CustomersPage() {
 
   const customers = list.data ?? [];
   const s = summary.data;
+  const matching = search ? found.data : s;
+  // Without the counts (no permission for them), a full page means there may be another.
+  const pages = matching
+    ? Math.ceil((inactiveOwing ? matching.inactive_with_balance : matching.total) / pageSize)
+    : page + (customers.length === pageSize ? 1 : 0);
+
+  const openLedger = (c: Customer) => { sound.click(); setLedgerFor(c); setLedgerPage(1); };
+  const openPay = (c: Customer) => {
+    sound.click();
+    setPayFor(c);
+    setPayAmount(D(c.balance || "0").gt(0) ? c.balance : "");
+    setPaySource("");
+    setPayClientId(newClientId());
+  };
+  const owes = (c: Customer) => D(c.balance || "0").gt(0);
+  const canPay = (c: Customer) => can("customers") && c.is_active;
+  const balance = (c: Customer) => <Money value={Number(c.balance || 0)} className={owes(c) ? "text-destructive-ink" : "text-muted-foreground"} />;
+  const state = (c: Customer) => {
+    const { word, tone } = accountState(c);
+    return <StatusBadge status={word} label={t(word)} tone={tone} />;
+  };
+  const stopped = (c: Customer) => !c.is_active && <StatusBadge status="موقوف" label={t("موقوف")} tone="secondary" />;
+  /** `opened`: beside the title of an opened customer, where an advance payment has no button of its
+   *  own. What it opens takes the statement's place. */
+  const rowMenu = (c: Customer, opened = false) => (can("customers") || manageMoney) && (
+    <RowMenu label={tf("إجراءات {name}", { name: c.name })}>
+      {can("customers") && (
+        <DropdownMenuGroup>
+          {opened && canPay(c) && !owes(c) && <DropdownMenuItem onClick={() => { setLedgerFor(null); openPay(c); }}><HandCoins /> {t("دفعة مقدمة")}</DropdownMenuItem>}
+          <DropdownMenuItem onClick={() => { setLedgerFor(null); openForm(c); }}><Pencil /> {t("تعديل")}</DropdownMenuItem>
+        </DropdownMenuGroup>
+      )}
+      {manageMoney && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => { setLedgerFor(null); setBalanceFor(c); setNewBalance(c.balance); setBalanceNote(""); }}><Scale /> {t("تسوية الرصيد")}</DropdownMenuItem>
+            <DropdownMenuItem disabled={setActive.isPending} onClick={() => { setLedgerFor(null); setActive.mutate(c); }}><Power /> {t(c.is_active ? "إيقاف" : "تفعيل")}</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => { setLedgerFor(null); setRemoving(c); }}><Trash2 /> {t("حذف")}</DropdownMenuItem>
+          </DropdownMenuGroup>
+        </>
+      )}
+    </RowMenu>
+  );
+
+  /** Invoices by number, receipts by their number on this account; an opening balance or adjustment
+   *  reads by its label and note. */
+  const entry = (l: LedgerLine) => (
+    <>{LEDGER_LABEL[l.type] ?? l.type}{l.type !== "opening" && l.type !== "adjustment" && <> <span className="num text-muted-foreground">#{l.ref}</span></>}</>
+  );
+  const reverseButton = (l: LedgerLine) => (
+    <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-destructive-ink max-md:h-11 max-md:text-xs"
+            onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>
+      <Undo2 className="size-3.5" /> {t("عكس")}
+    </Button>
+  );
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-5">
-        <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
-            <Users className="size-6 text-primary" aria-hidden />
-            العملاء والذمم المدينة
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            الحسابات الجارية للعملاء، متابعة المديونيات، وتحصيل الدفعات
-          </p>
-        </div>
-        {can("customers") && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setImporting(true)} className="gap-2">
+      <PageHeader
+        title="العملاء"
+        actions={can("customers") && (
+          <>
+            <Button variant="outline" className="max-md:hidden" onClick={() => setImporting(true)}>
               <FileSpreadsheet className="size-4" />
               استيراد من Excel
             </Button>
-            <Button onClick={() => openForm("new")} className="gap-2 font-semibold">
+            <div className="md:hidden">
+              <RowMenu label={t("المزيد")}>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={() => setImporting(true)}><FileSpreadsheet /> استيراد من Excel</DropdownMenuItem>
+                </DropdownMenuGroup>
+              </RowMenu>
+            </div>
+            <Button onClick={() => openForm("new")} className="font-semibold">
               <Plus className="size-4" />
               عميل جديد
             </Button>
-          </div>
+          </>
         )}
-        <ImportDialog open={importing} onClose={() => setImporting(false)} path="/customers/import" entity="customers"
-                      noun={["العملاء", "Customers"]} onImported={refreshCustomers} />
+      />
+      <ImportDialog open={importing} onClose={() => setImporting(false)} path="/customers/import" entity="customers"
+                    noun={["العملاء", "Customers"]} onImported={refreshCustomers} />
+
+      <ListSummary figures={[{ label: "إجمالي المديونيات", value: s ? <Money value={Number(s.total_due)} /> : "—" }]}
+                   note={s && <>
+                     <Num value={s.debtors} /> عليهم فلوس من <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /> عميل
+                     {s.over_limit > 0 && <> · <Num value={s.over_limit} /> فوق الحد المسموح</>}
+                   </>} />
+      <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="إجمالي المديونيات" hint="مستحقات آجلة لدى العملاء" icon={Wallet}
+                  value={s ? <Money value={Number(s.total_due)} className={D(s.total_due).gt(0) ? "text-destructive-ink" : ""} /> : "—"} />
+        <StatCard label="العملاء المدينون" hint="عليهم أرصدة قائمة للدفع" icon={HandCoins}
+                  value={s ? <>
+                    <Num value={s.debtors} />{" "}
+                    <span className="text-xs font-normal text-muted-foreground">من أصل <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /></span>
+                  </> : "—"} />
+        <StatCard label="تجاوز الحد الائتماني" hint="تخطوا سقف الائتمان المسموح" icon={ShieldAlert}
+                  tone={s?.over_limit ? "warning" : "default"} value={s ? <Num value={s.over_limit} /> : "—"} />
+        <StatCard label="العملاء المسجلون" hint={showInactive ? "مع الموقوفين" : "النشطون فقط"} icon={Users}
+                  value={s ? <Num value={s.total} /> : "—"} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">إجمالي المديونيات</p>
-          <p className="num mt-1 text-xl font-bold tracking-tight text-destructive-ink">{s ? moneyEGP(s.total_due) : "—"}</p>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">مستحقات آجلة لدى العملاء</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">العملاء المدينون</p>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <p className="num text-xl font-bold tracking-tight text-foreground">{s?.debtors ?? "—"}</p>
-            <span className="text-[11px] text-muted-foreground">
-              من أصل <span className="num font-semibold">{s ? s.total + (showInactive ? 0 : s.inactive_with_balance) : "—"}</span>
-            </span>
-          </div>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">عليهم أرصدة قائمة للدفع</p>
-        </Card>
-        <Card className={`p-4 ${s && s.over_limit > 0 ? "border-amber-500/40 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}>
-          <p className="text-[11px] font-medium text-muted-foreground">تجاوز الحد الائتماني</p>
-          <div className="mt-1 flex items-center gap-2">
-            <p className={`num text-xl font-bold tracking-tight ${s && s.over_limit > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
-              {s?.over_limit ?? "—"}
-            </p>
-            {!!s?.over_limit && <Badge variant="warning" className="h-5 px-1.5 text-[10px] font-bold">تنبيه مخاطر</Badge>}
-          </div>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">تخطوا سقف الائتمان المسموح</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">العملاء المسجلون</p>
-          <p className="num mt-1 text-xl font-bold tracking-tight text-foreground">{s?.total ?? "—"}</p>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">{showInactive ? "مع الموقوفين" : "النشطون فقط"}</p>
-        </Card>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 rounded-xl border border-border/80 bg-card p-2.5 shadow-xs">
-          <Search className="absolute start-5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="ابحث باسم العميل أو رقم الهاتف…"
-            value={search}
-            maxLength={128}
-            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-            className="ps-10 text-xs border-0 bg-transparent shadow-none focus-visible:ring-0"
-          />
-        </div>
-        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <input type="checkbox" checked={showInactive} onChange={(e) => { setShowInactive(e.target.checked); setPage(0); }} />
+      <ListFilters active={showInactive ? 1 : 0}
+                   search={<SearchField value={searchInput} onChange={(v) => { setSearchInput(v.slice(0, 128)); setPage(1); }}
+                                        placeholder="اسم العميل أو رقم الهاتف" />}>
+        <label className="col-span-2 flex items-center gap-2 text-sm text-muted-foreground max-md:min-h-11 md:h-9">
+          <input type="checkbox" className="size-4 max-md:size-5" checked={showInactive} onChange={(e) => { setShowInactive(e.target.checked); setPage(1); }} />
           إظهار العملاء الموقوفين
         </label>
-      </div>
+      </ListFilters>
       {s && (
         <InactiveBalancesNotice count={s.inactive_with_balance} total={s.inactive_balance} noun="عميل" showing={inactiveOwing}
-                                onShow={() => { setInactiveOwing(true); setPage(0); }} onClear={() => { setInactiveOwing(false); setPage(0); }} />
+                                onShow={() => { setInactiveOwing(true); setPage(1); }} onClear={() => { setInactiveOwing(false); setPage(1); }} />
       )}
 
       {list.isLoading ? (
@@ -348,112 +406,67 @@ export default function CustomersPage() {
             )} />
         )
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
-          <div className="overflow-x-auto">
+        <ResponsiveList tableFrom={900} table={
+          <TableShell>
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
                   <TableHead className="p-3 text-start">العميل</TableHead>
                   <TableHead className="p-3 text-start">الهاتف</TableHead>
                   <TableHead className="p-3 text-start">الرصيد القائم</TableHead>
-                  <TableHead className="hidden p-3 text-start sm:table-cell">الحد الائتماني</TableHead>
+                  <TableHead className="p-3 text-start">الحد الائتماني</TableHead>
                   <TableHead className="p-3 text-center">حالة الائتمان</TableHead>
                   <TableHead className="p-3 text-end">الإجراءات</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {customers.map((c) => {
-                  const bal = D(c.balance || "0");
-                  const isOver = !!c.credit_limit && D(c.credit_limit).gt(0) && bal.gt(D(c.credit_limit));
-                  const isDue = bal.gt(0);
-                  return (
-                    <TableRow key={c.id} className="border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0">
-                      <TableCell className="p-3 font-semibold text-foreground">
-                        <span className="flex items-center gap-2">
-                          {c.name}
-                          {!c.is_active && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">موقوف</Badge>}
-                        </span>
-                      </TableCell>
-                      <TableCell className="num p-3 text-xs text-muted-foreground" dir="ltr">{c.phone ?? "—"}</TableCell>
-                      <TableCell className="num p-3 font-bold">
-                        <span className={isDue ? "text-destructive-ink" : "text-muted-foreground"}>{moneyEGP(c.balance)}</span>
-                      </TableCell>
-                      <TableCell className="num hidden p-3 text-xs text-muted-foreground sm:table-cell">
-                        {c.credit_limit ? moneyEGP(c.credit_limit) : "غير محدد"}
-                      </TableCell>
-                      <TableCell className="p-3 text-center">
-                        {isOver ? (
-                          <Badge variant="destructive" className="h-5 gap-1 px-2 text-[10px] font-bold">
-                            <ShieldAlert className="size-3" /> تجاوز السقف
-                          </Badge>
-                        ) : isDue ? (
-                          <Badge variant="warning" className="h-5 px-2 text-[10px] font-medium">عليه مستحق</Badge>
-                        ) : (
-                          <Badge variant="success" className="h-5 px-2 text-[10px] font-medium">خالص</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="p-3 text-end">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                                  onClick={() => { sound.click(); setLedgerFor(c); setLedgerPage(1); }}>
-                            <FileText className="size-3.5" /> كشف حساب
+                {customers.map((c) => (
+                  <TableRow key={c.id} className="border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0">
+                    <TableCell className="p-3 font-semibold text-foreground">
+                      <span className="flex items-center gap-2"><bdi lang={lang(c.name)}>{c.name}</bdi>{stopped(c)}</span>
+                    </TableCell>
+                    <TableCell className="p-3 text-muted-foreground"><Num value={c.phone ?? "—"} /></TableCell>
+                    <TableCell className="p-3 font-bold">{balance(c)}</TableCell>
+                    <TableCell className="p-3 text-muted-foreground">{c.credit_limit ? <Money value={Number(c.credit_limit)} /> : "غير محدد"}</TableCell>
+                    <TableCell className="p-3 text-center">{state(c)}</TableCell>
+                    <TableCell className="p-3 text-end">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground" onClick={() => openLedger(c)}>
+                          <FileText className="size-3.5" /> كشف حساب
+                        </Button>
+                        {canPay(c) && (
+                          <Button size="sm" variant={owes(c) ? "default" : "outline"} className="h-8 gap-1.5 px-2.5 text-xs font-semibold" onClick={() => openPay(c)}>
+                            <HandCoins className="size-3.5" /> {owes(c) ? "تحصيل دفعة" : "دفعة مقدمة"}
                           </Button>
-                          {can("customers") && (
-                            <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`تعديل ${c.name}`} onClick={() => openForm(c)}>
-                              <Pencil className="size-3.5" />
-                            </Button>
-                          )}
-                          {manageMoney && (
-                            <>
-                              <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`تسوية رصيد ${c.name}`}
-                                      onClick={() => { setBalanceFor(c); setNewBalance(c.balance); setBalanceNote(""); }}>
-                                <Scale className="size-3.5" />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="size-8 px-0!" disabled={setActive.isPending}
-                                      onClick={() => setActive.mutate(c)} aria-label={c.is_active ? `إيقاف ${c.name}` : `تفعيل ${c.name}`}>
-                                <Power className="size-3.5" />
-                              </Button>
-                              <Button variant="ghost" size="icon" className="size-8 px-0! text-rose-500" aria-label={`حذف ${c.name}`}
-                                      onClick={() => setRemoving(c)}>
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            </>
-                          )}
-                          {can("customers") && c.is_active && (
-                            <Button size="sm" variant={isDue ? "default" : "outline"} className="h-8 gap-1.5 px-2.5 text-xs font-semibold"
-                                    onClick={() => {
-                                      sound.click();
-                                      setPayFor(c);
-                                      setPayAmount(isDue ? c.balance : "");
-                                      setPaySource("");
-                                      setPayClientId(newClientId());
-                                    }}>
-                              <HandCoins className="size-3.5" /> {isDue ? "تحصيل دفعة" : "دفعة مقدمة"}
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                        )}
+                        {rowMenu(c)}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
-          </div>
-        </div>
+          </TableShell>
+        }>
+          <ListRows label={t("العملاء")}>
+            {customers.map((c) => {
+              const { word, tone } = accountState(c);
+              const settled = tone === "success";
+              return (
+                <ListRow key={c.id} title={<span lang={lang(c.name)}>{c.name}</span>} openLabel={`${c.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(c)}
+                         amount={settled ? <span className="text-[13px] font-normal text-muted-foreground">{t(word)}</span> : balance(c)}
+                         details={[c.phone && <Num value={c.phone} />, !c.is_active && t("موقوف"), tone === "destructive" && <span className="text-destructive-ink">{t(word)}</span>]}
+                         aside={owes(c) && canPay(c) ? (
+                           <RowAction aria-label={tf("تحصيل دفعة من {name}", { name: c.name })} onClick={() => openPay(c)}>{t("تحصيل")}</RowAction>
+                         ) : tone === "info" && t(word)} />
+              );
+            })}
+          </ListRows>
+        </ResponsiveList>
       )}
 
-      {(page > 0 || customers.length === PAGE_SIZE) && (
-        <div className="flex items-center justify-center gap-3 text-xs">
-          <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="الصفحة السابقة">
-            <ChevronRight className="size-4" />
-          </Button>
-          <span className="num text-muted-foreground">
-            صفحة {page + 1}{s ? ` من ${Math.max(1, Math.ceil(s.total / PAGE_SIZE))}` : ""}
-          </span>
-          <Button variant="outline" size="sm" disabled={customers.length < PAGE_SIZE} onClick={() => setPage(page + 1)} aria-label="الصفحة التالية">
-            <ChevronLeft className="size-4" />
-          </Button>
-        </div>
+      {!list.isLoading && !list.isError && customers.length > 0 && (
+        <TablePagination page={page} pages={pages} onPage={setPage} pageSize={pageSize} onPageSize={(n) => { setPageSize(n); setPage(1); }} />
       )}
 
       {/* Create / edit */}
@@ -516,7 +529,7 @@ export default function CustomersPage() {
             دون أثر. تخفيض الرصيد إعدام لدين.
           </p>
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
-            الرصيد الحالي: <strong className="num">{moneyEGP(balanceFor?.balance ?? 0)}</strong>
+            الرصيد الحالي: <strong><Money value={Number(balanceFor?.balance ?? 0)} /></strong>
           </div>
           <div>
             <label htmlFor="new-balance" className="mb-1.5 block text-xs font-semibold">الرصيد الصحيح (ج.م) *</label>
@@ -538,11 +551,11 @@ export default function CustomersPage() {
         <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && payAmount) pay.mutate(); }} className="flex flex-col gap-4">
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
             <span className="text-muted-foreground">الرصيد المستحق القائم: </span>
-            <strong className="num text-sm font-bold text-destructive-ink">{moneyEGP(payFor?.balance ?? 0)}</strong>
+            <strong className="text-sm font-bold text-destructive-ink"><Money value={Number(payFor?.balance ?? 0)} /></strong>
           </div>
           <div>
             <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-semibold text-foreground">المبلغ المحصّل (ج.م) *</label>
-            <Input id="pay-amount" autoFocus className="num text-lg font-bold" inputMode="decimal" placeholder="0.00" value={payAmount}
+            <Input id="pay-amount" autoFocus className="num text-lg font-bold max-md:h-11" inputMode="decimal" placeholder="0.00" value={payAmount}
                    onChange={(e) => setPayAmount(e.target.value)} required />
           </div>
           <div>
@@ -551,7 +564,7 @@ export default function CustomersPage() {
             <p className="mt-1 text-[11px] text-muted-foreground">بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.</p>
           </div>
           {pay.isError && <ErrorBox message={(pay.error as Error).message} />}
-          <Button type="submit" className="w-full h-10 font-bold" disabled={pay.isPending || !payAmount}>
+          <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !payAmount}>
             {pay.isPending ? <Spinner /> : "تأكيد تسجيل الدفعة"}
           </Button>
         </form>
@@ -559,6 +572,17 @@ export default function CustomersPage() {
 
       {/* Statement */}
       <Modal open={!!ledgerFor} onClose={() => setLedgerFor(null)} title={`كشف حساب العميل — ${ledgerFor?.name ?? ""}`} wide>
+        {ledgerFor && (
+          <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
+            <span className="text-lg font-semibold">{balance(ledgerFor)}</span>
+            <span className="flex items-center gap-1">
+              {owes(ledgerFor) && canPay(ledgerFor) && (
+                <Button className="h-11" onClick={() => { setLedgerFor(null); openPay(ledgerFor); }}><HandCoins className="size-4" /> {t("تحصيل دفعة")}</Button>
+              )}
+              {rowMenu(ledgerFor, true)}
+            </span>
+          </div>
+        )}
         {ledger.isLoading ? (
           <div className="grid place-items-center p-8"><Spinner /></div>
         ) : ledger.isError ? (
@@ -567,8 +591,8 @@ export default function CustomersPage() {
           <Empty text="لا توجد حركات مسجلة" hint="لم تتم حركات بيع آجل أو دفعات لهذا العميل بعد" />
         ) : (
           <div className="flex flex-col gap-3">
-            <div className="overflow-hidden rounded-xl border border-border/80">
-              <div className="overflow-x-auto">
+            <ResponsiveList table={
+              <TableShell>
                 <Table>
                   <TableHeader>
                     <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
@@ -583,33 +607,32 @@ export default function CustomersPage() {
                   <TableBody>
                     {ledger.data.items.map((l) => (
                       <TableRow key={l.id} className="border-b border-border/40 text-xs hover:bg-muted/30 last:border-0">
-                        <TableCell className="num p-3 text-xs text-muted-foreground">{dateTime(l.date)}</TableCell>
+                        <TableCell className="p-3 text-muted-foreground"><Num value={dateTime(l.date)} /></TableCell>
                         <TableCell className="p-3 font-medium text-foreground">
-                          {LEDGER_LABEL[l.type] ?? l.type}
-                          {/* Invoices by number, receipts by their number on this account; an
-                              opening balance or adjustment reads by its label and note. */}
-                          {l.type !== "opening" && l.type !== "adjustment" && <span className="num text-muted-foreground"> #{l.ref}</span>}
+                          {entry(l)}
                           {l.note ? <span className="text-muted-foreground"> — {l.note}</span> : null}
                         </TableCell>
-                        <TableCell className="num p-3 font-bold text-destructive-ink">{l.debit ? moneyEGP(l.debit) : "—"}</TableCell>
-                        <TableCell className="num p-3 font-bold text-emerald-600 dark:text-emerald-400">{l.credit ? moneyEGP(l.credit) : "—"}</TableCell>
-                        <TableCell className="num p-3 font-bold">{moneyEGP(l.balance)}</TableCell>
-                        {canReverse && (
-                          <TableCell className="p-3 text-end">
-                            {l.can_reverse && (
-                              <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-rose-600"
-                                      onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>
-                                <Undo2 className="size-3.5" /> عكس
-                              </Button>
-                            )}
-                          </TableCell>
-                        )}
+                        <TableCell className="p-3 font-bold text-destructive-ink">{l.debit ? <Money value={l.debit} /> : "—"}</TableCell>
+                        <TableCell className="p-3 font-bold text-success-ink">{l.credit ? <Money value={l.credit} /> : "—"}</TableCell>
+                        <TableCell className="p-3 font-bold"><Money value={l.balance} /></TableCell>
+                        {canReverse && <TableCell className="p-3 text-end">{l.can_reverse && reverseButton(l)}</TableCell>}
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
-              </div>
-            </div>
+              </TableShell>
+            }>
+              <ListRows label={t("كشف حساب")}>
+                {ledger.data.items.map((l) => (
+                  <ListRow key={l.id} title={entry(l)}
+                           amount={l.credit ? <span className="text-success-ink">− <Money value={l.credit} /></span> : <>+ <Money value={l.debit} /></>}
+                           details={[<Num value={dateTime(l.date)} />, l.note]}
+                           aside={canReverse && l.can_reverse
+                             ? <RowAction onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>{t("عكس")}</RowAction>
+                             : <>{t("الرصيد")} <Money value={l.balance} /></>} />
+                ))}
+              </ListRows>
+            </ResponsiveList>
             {ledger.data.pages > 1 && (
               <div className="flex items-center justify-center gap-3 text-xs">
                 <Button variant="outline" size="sm" disabled={ledgerPage <= 1} onClick={() => setLedgerPage(ledgerPage - 1)} aria-label="الأحدث">
@@ -630,7 +653,7 @@ export default function CustomersPage() {
         <form className="flex flex-col gap-4"
               onSubmit={(e) => { e.preventDefault(); if (!reverse.isPending && reverseReason.trim().length >= 3) reverse.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            يخرج مبلغ <strong className="num text-foreground">{moneyEGP(reversing?.credit ?? 0)}</strong> من الخزنة أو المحفظة التي استلمته،
+            يخرج مبلغ <strong className="text-foreground"><Money value={Number(reversing?.credit ?? 0)} /></strong> من الخزنة أو المحفظة التي استلمته،
             ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.
           </p>
           <div>
