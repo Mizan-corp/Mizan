@@ -412,10 +412,10 @@ export default function CustomersPage() {
                     noun={["العملاء", "Customers"]} onImported={refreshCustomers} />
 
       <ListSummary figures={[{ label: t("إجمالي المديونيات"), value: s ? <Money value={Number(s.total_due)} /> : "—" }]}
-                   note={s && <>
-                     <Num value={s.debtors} /> {t("عليهم فلوس من")} <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /> {t("عميل")}
-                     {s.over_limit > 0 && <> · <Num value={s.over_limit} /> {t("فوق الحد المسموح")}</>}
-                   </>} />
+                   notes={s && [
+                     <><Num value={s.debtors} /> {t("عليهم فلوس من")} <Num value={s.total + (showInactive ? 0 : s.inactive_with_balance)} /> {t("عميل")}</>,
+                     s.over_limit > 0 && <><Num value={s.over_limit} /> {t("فوق الحد المسموح")}</>,
+                   ]} />
       <div className="hidden gap-4 md:grid md:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t("إجمالي المديونيات")} hint={t("مستحقات آجلة لدى العملاء")} icon={Wallet}
                   value={s ? <Money value={Number(s.total_due)} className={D(s.total_due).gt(0) ? "text-destructive-ink" : ""} /> : "—"} />
@@ -743,7 +743,7 @@ export default function CustomersPage() {
       </Modal>
 
       {/* Reverse a receipt into a safe or wallet */}
-      <Modal open={!!reversing} onClose={() => setReversing(null)} title={t("عكس دفعة")}>
+      <Modal open={!!reversing} onClose={() => setReversing(null)} title={words.en ? "Reverse a payment" : "عكس دفعة"}>
         <form className="flex flex-col gap-4"
               onSubmit={(e) => { e.preventDefault(); if (!reverse.isPending && reverseReason.trim().length >= 3) reverse.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
