@@ -28,7 +28,7 @@ export function KpiCard({ label, icon: Icon, tone = "default", children, footer 
       </div>
       <div>
         {children}
-        {footer && <div className="mt-2 flex items-center gap-2 border-t border-border/50 pt-2 text-[11px] text-muted-foreground">{footer}</div>}
+        {footer && <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/50 pt-2 text-[11px] text-muted-foreground">{footer}</div>}
       </div>
     </div>
   );

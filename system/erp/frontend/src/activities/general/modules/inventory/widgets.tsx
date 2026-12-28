@@ -25,7 +25,7 @@ export function LowStockCount() {
       icon={AlertTriangle}
       tone={count > 0 ? "warn" : "default"}
       footer={low.data && (
-        <Link to={tenantTo("/inventory")} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+        <Link to={tenantTo("/inventory")} className="inline-flex items-center gap-1 font-medium text-primary hover:underline max-sm:-my-3 max-sm:py-3.5">
           {count > 0 ? t("عرض قائمة النواقص ←") : t("المخزون متزن بالكامل ✓")}
         </Link>
       )}

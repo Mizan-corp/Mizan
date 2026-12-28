@@ -2,11 +2,12 @@
 import { ArrowDownRight, ArrowUpRight, CalendarRange, Receipt, TrendingUp } from "lucide-react";
 import { Money, Num } from "@/components/app/shared";
 import { Skeleton } from "@/components/kit/skeleton";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, pound } from "@/lib/format";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
 import { useErpText } from "@app/lib/erpStrings";
 import { useDailySales, useMonthlySales, useSalesTrend } from "./api";
 import { changeFromYesterday, changeText } from "./lib";
+import "./widgetStrings";
 
 /** Today against yesterday, with its sign and direction; "No comparison" when yesterday was nothing
  * or below zero (sf10: a full return showed «200.0% عن أمس»). */
@@ -28,6 +29,7 @@ function YesterdayChange({ today, yesterday }: { today: number; yesterday: numbe
 }
 
 export function SalesToday() {
+  const { t, en } = useErpText();
   const daily = useDailySales();
   const trend = useSalesTrend(14);
   const total = Number(daily.data?.total_sales ?? 0);
@@ -36,25 +38,24 @@ export function SalesToday() {
   const yesterday = Number(days[days.length - 2]?.total_sales ?? 0);
   return (
     <KpiCard
-      label="إجمالي إيراد اليوم"
+      label={t("إجمالي إيراد اليوم")}
       icon={Receipt}
       footer={
         <>
           {!trend.isLoading && !trend.isError && <YesterdayChange today={total} yesterday={yesterday} />}
-          <span><strong className="num text-foreground">{count}</strong> فواتير</span>
-          <span className="text-border">·</span>
-          <span>متوسط: <strong className="num text-foreground"><Money value={count > 0 ? total / count : 0} /></strong></span>
+          <span className="whitespace-nowrap"><strong className="num text-foreground">{count}</strong> {en && count === 1 ? "invoice" : t("فواتير")}</span>
+          <span className="whitespace-nowrap">{t("متوسط:")} <strong className="num text-foreground"><Money value={count > 0 ? total / count : 0} /></strong></span>
         </>
       }
     >
       {daily.isLoading ? (
         <Skeleton className="h-8 w-32" />
       ) : daily.isError ? (
-        <span className="text-xs text-destructive-ink">تعذر التحميل</span>
+        <span className="text-xs text-destructive-ink">{t("تعذر التحميل")}</span>
       ) : (
         <div className="flex items-baseline gap-1.5">
           <span className="num font-mono text-3xl font-black tracking-tight text-foreground">{formatNumber(total)}</span>
-          <span className="font-mono text-xs font-bold text-muted-foreground">ج.م</span>
+          <span className="font-mono text-xs font-bold text-muted-foreground">{pound()}</span>
         </div>
       )}
     </KpiCard>
@@ -62,17 +63,18 @@ export function SalesToday() {
 }
 
 export function SalesMonth() {
+  const { t, en } = useErpText();
   const monthly = useMonthlySales();
   return (
     <KpiCard
-      label="مبيعات الشهر الحالي"
+      label={t("مبيعات الشهر الحالي")}
       icon={CalendarRange}
-      footer={<span><Num value={monthly.data?.invoice_count ?? 0} /> عملية بيع مسجلة هذا الشهر</span>}
+      footer={<span><Num value={monthly.data?.invoice_count ?? 0} /> {en && monthly.data?.invoice_count === 1 ? "sale this month" : t("عملية بيع مسجلة هذا الشهر")}</span>}
     >
       {monthly.isLoading ? (
         <Skeleton className="h-8 w-32" />
       ) : monthly.isError ? (
-        <span className="text-xs text-destructive-ink">تعذر التحميل</span>
+        <span className="text-xs text-destructive-ink">{t("تعذر التحميل")}</span>
       ) : (
         <span className="num font-mono text-3xl font-black tracking-tight text-foreground">
           <Money value={Number(monthly.data?.total_sales ?? 0)} />
@@ -104,19 +106,20 @@ function Sparkline({ data, className }: { data: number[]; className?: string }) 
 }
 
 export function SalesTrend() {
+  const { t } = useErpText();
   const trend = useSalesTrend(14);
   const values = (trend.data ?? []).map((d) => Number(d.total_sales || 0));
   const total = values.reduce((s, v) => s + v, 0);
   return (
     <PanelCard
-      label="منحنى المبيعات والنشاط (14 يوماً)"
+      label={t("منحنى المبيعات والنشاط (14 يوماً)")}
       icon={TrendingUp}
       action={
         <span className="text-xs text-muted-foreground font-mono">
-          الإجمالي: <strong className="num text-foreground"><Money value={total} /></strong>
+          {t("الإجمالي:")} <strong className="num text-foreground"><Money value={total} /></strong>
           <span className="hidden sm:inline">
             <span className="mx-2 text-border">·</span>
-            متوسط اليوم: <strong className="num text-foreground"><Money value={total / 14} /></strong>
+            {t("متوسط اليوم:")} <strong className="num text-foreground"><Money value={total / 14} /></strong>
           </span>
         </span>
       }
@@ -125,15 +128,15 @@ export function SalesTrend() {
         {trend.isLoading ? (
           <Skeleton className="h-20 w-full" />
         ) : trend.isError ? (
-          <p className="py-6 text-center text-xs text-destructive-ink">تعذر تحميل المنحنى</p>
+          <p className="py-6 text-center text-xs text-destructive-ink">{t("تعذر تحميل المنحنى")}</p>
         ) : (
           <Sparkline data={values} className="h-20 w-full" />
         )}
         {/* The line runs oldest to newest from left to right; the labels follow it, not the text direction. */}
         <div dir="ltr" className="mt-2 flex items-center justify-between border-t border-border/40 pt-2 text-[11px] font-mono text-muted-foreground">
-          <span>قبل 14 يوماً</span>
-          <span>قبل 7 أيام</span>
-          <span>اليوم</span>
+          <span>{t("قبل 14 يوماً")}</span>
+          <span>{t("قبل 7 أيام")}</span>
+          <span>{t("اليوم")}</span>
         </div>
       </div>
     </PanelCard>

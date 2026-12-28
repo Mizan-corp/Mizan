@@ -17,18 +17,19 @@ import { useCurrentShift, useRecentSales } from "./api";
 import "./widgetStrings";
 
 export function ShiftStatus() {
+  const { t } = useErpText();
   const { branchId } = useBranch();
   const shift = useCurrentShift(branchId);
   const { tenantTo } = useTenantNav();
   return (
     <KpiCard
-      label="حالة الوردية"
+      label={t("حالة الوردية")}
       icon={Clock}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : "لا توجد وردية مفتوحة"}</span>
-          <Link to={tenantTo("/shifts")} className="shrink-0 font-bold text-primary hover:underline">
-            {shift.data ? "إدارة الوردية ←" : "فتح وردية ←"}
+          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : t("لا توجد وردية مفتوحة")}</span>
+          <Link to={tenantTo("/shifts")} className="shrink-0 font-bold text-primary hover:underline max-sm:-my-3 max-sm:py-3.5">
+            {t(shift.data ? "إدارة الوردية ←" : "فتح وردية ←")}
           </Link>
         </div>
       }
@@ -38,11 +39,11 @@ export function ShiftStatus() {
       ) : shift.data ? (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
           <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
-          الوردية نشطة
+          {t("الوردية نشطة")}
         </span>
       ) : (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-bold text-destructive-ink">
-          الوردية مغلقة
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold text-muted-foreground">
+          {t("الوردية مغلقة")}
         </span>
       )}
     </KpiCard>
