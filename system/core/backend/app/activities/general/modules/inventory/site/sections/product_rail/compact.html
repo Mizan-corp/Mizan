@@ -1,0 +1,29 @@
+{#- allwirya.live's rows: a category's name, its lowest price, the way to all of it, and its products. Swiped on a phone,
+    moved with the arrows on a computer. The products of no category in particular are one row. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/product_card.html" import product_mini, cart_words with context %}
+{% from "partials/strip.html" import strip_arrows with context %}
+{% set products = s.data.get("products") or [] %}
+{%- if products %}
+{% set below = {"h1": "h2", "h2": "h3", "h3": "h4"} %}
+{% set row_tag = below[h.title] if c.title is shown else h.title %}
+<div class="mz-wrap"{{ cart_words() }}>
+{{ section_heading(c, h.title, ids.title, "h3") }}
+{%- for path in products | map(attribute="category_path") | unique %}
+{% set row = products | selectattr("category_path", "equalto", path) | list %}
+{% set from = row | map(attribute="price") | select | first | default(none) %}
+<div class="mz-pr-row">
+{%- if row[0].category %}
+<div class="mz-pr-head"><div><{{ row_tag }} class="mz-pr-name">{{ row[0].category }}</{{ row_tag }}>
+{%- if from %}<p class="mz-pr-from">{{ ui("from_price", price=money(from.amount, from.currency)) }}</p>{% endif %}</div>
+<a class="mz-link mz-head-link mz-arrow" href="{{ shop_path(path ~ ("?sort=price_asc" if from else "")) }}">{{ ui("see_all") }}<span class="mz-sr"> {{ row[0].category }}</span>{{ icon("back") }}</a></div>
+{%- endif %}
+<div class="mz-strip" data-mz-carousel><ul class="mz-strip-track" data-mz-track data-mz-items>
+{%- for p in row %}
+<li class="mz-pr-item">{{ product_mini(p, below[row_tag] if row[0].category else below[h.title]) }}</li>
+{%- endfor %}
+</ul>{{ strip_arrows() }}</div>
+</div>
+{%- endfor %}
+</div>
+{%- endif %}

@@ -934,6 +934,9 @@ class CategoryAddresses:
     by_segment: dict
     moved: dict
 
+    def path(self, category_id: str) -> str:
+        return f"/category/{self.by_id.get(category_id) or 'c/' + category_id}"
+
 
 async def category_addresses(db, context):
     """The addresses of the categories and subcategories the catalogue selection publishes, under a

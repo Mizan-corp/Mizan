@@ -1,0 +1,26 @@
+.mz-s--category-nav .mz-head{gap:.25rem;margin-block-end:1.25rem}
+.mz-s--category-nav .mz-lead{font-size:.9375rem;line-height:1.6}
+.mz-cn-title{margin:0 0 1rem;font-size:var(--mz-text-h3)}
+.mz-cn-strip>li{inline-size:4.75rem}
+.mz-cn-item{display:block;color:var(--mz-heading);text-align:center;text-decoration:none}
+.mz-cn-photo.mz-plate{display:flex;align-items:center;justify-content:center;inline-size:4.25rem;aspect-ratio:1;margin-inline:auto;border-radius:50%;box-shadow:0 0 0 1px var(--mz-border);transition:box-shadow var(--mz-dur-fast) ease;background:var(--mz-photo-plate)}
+.mz-cn-photo img{padding:.625rem}
+.mz-cn-photo>.mz-i{inline-size:1.75rem;block-size:1.75rem;color:var(--mz-muted)}
+.mz-cn-item:hover .mz-cn-photo{box-shadow:0 0 0 2px var(--mz-primary)}
+.mz-cn-item:hover .mz-cn-name{color:var(--mz-link)}
+.mz-cn-name{display:block;margin-block-start:.375rem;font-size:.8125rem;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.mz-cn-count{display:none;color:var(--mz-muted);font-size:.75rem;font-variant-numeric:tabular-nums}
+/* on a phone the photos follow the words at once, as on allwirya.live */
+@media (max-width:639.98px){.mz-s--category-nav .mz-head-link{display:none}.mz-s--category-nav:has(.mz-title) .mz-cn-title{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media (min-width:640px){
+.mz-cn-strip>li{inline-size:8rem}
+.mz-cn-photo.mz-plate{inline-size:100%;border-radius:var(--mz-radius-tile)}
+.mz-cn-photo img{padding:1rem}
+.mz-cn-photo>.mz-i{inline-size:2.5rem;block-size:2.5rem}
+.mz-cn-name{margin-block-start:.5rem;font-size:.9375rem}
+.mz-cn-count{display:block}
+}
+@media (min-width:1024px){
+.mz-cn-strip.mz-strip-track{display:grid;grid-template-columns:repeat(var(--mz-n),minmax(0,1fr));margin-inline:0;padding-inline:0;overflow:visible}
+.mz-cn-strip>li{inline-size:auto}
+}

@@ -27,9 +27,10 @@ import re
 import secrets
 import time
 import uuid
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,7 +49,7 @@ from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from .. import ratelimit
 from ..limits import TooMany, until_next
 from .public_accounts import _visitor
-from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate
+from .public_pages import _SLUG_RE, _activation, _not_found, _public_host, _workspace_gate, wants_json
 
 router = APIRouter(tags=["Public site cart"])
 logger = logging.getLogger("mizan.site.checkout")
@@ -456,6 +457,7 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                 query += "&" + lang_suffix.lstrip("?")
             back = RedirectResponse(f"{target}?{query}", status_code=303)
 
+        back.headers[_CART_COUNT] = str(sum(i["q"] for i in items))
         if set_cookie:
             # Path "/" on purpose: the visitor's cart is mutated under
             # /cart/{slug}/... and rendered under /site/{slug}/..., so a cookie
@@ -477,8 +479,17 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
 @router.post("/cart/{slug}/{page_path}/add")
 async def cart_add(slug: str, page_path: str, request: Request,
                    db: AsyncSession = Depends(get_db)):
-    """Add a product to the visitor cart (default quantity 1)."""
-    return await _mutate(slug, page_path, "add", request, db)
+    """Add a product to the visitor cart (default quantity 1): back to the page, or for the runtime's `cart` module
+    the cart's new number of pieces, or the reason it was refused (409)."""
+    back = await _mutate(slug, page_path, "add", request, db)
+    if not wants_json(request):
+        return back
+    if _CART_COUNT not in back.headers:
+        said = parse_qs(urlsplit(back.headers["location"]).query)
+        return JSONResponse({"error": said.get("cart_error", ["unavailable"])[0]}, status_code=409)
+    answer = JSONResponse({"count": int(back.headers[_CART_COUNT])})
+    answer.raw_headers += [(k, v) for k, v in back.raw_headers if k == b"set-cookie"]
+    return answer
 
 
 @router.post("/cart/{slug}/{page_path}/set")
@@ -486,6 +497,7 @@ async def cart_set(slug: str, page_path: str, request: Request,
                    db: AsyncSession = Depends(get_db)):
     """Set a cart line's exact quantity; 0 removes the line."""
     return await _mutate(slug, page_path, "set", request, db)
+_CART_COUNT = "x-mizan-cart"  # how many pieces the cart holds after a change
 _CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery", "updates"}
 _NAME_MAX = 128
 _PHONE_MAX = 32

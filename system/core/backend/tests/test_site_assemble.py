@@ -23,6 +23,7 @@ from app.platform.site.assemble import (
     render_page,
     resolve_data,
 )
+from app.platform.site.gallery import example_data
 from app.platform.site.runtime_files import module_url, stylesheet_url, stylesheets
 from app.platform.site.sections import SectionType, Variant, registry
 from app.platform.site.sections.kinds import List, RichText, Text
@@ -108,7 +109,8 @@ class EveryVariantTests(unittest.TestCase):
             for v in t.live_variants:
                 for lang in ('ar', 'en'):
                     with self.subTest(type=t.id, variant=v.id, lang=lang):
-                        html = draw(doc(fixture(t.id, variant=v.id, variant_phone=None)), lang)
+                        s = fixture(t.id, variant=v.id, variant_phone=None)
+                        html = draw(doc(s), lang, page=page(lang, data=example_data([s], lang)))
                         sid = t.fixtures[t.version]['id']
                         self.assertIn(f'id="{sid}"', html)
                         self.assertIn(f'data-mz-variant="{v.id}"', html)

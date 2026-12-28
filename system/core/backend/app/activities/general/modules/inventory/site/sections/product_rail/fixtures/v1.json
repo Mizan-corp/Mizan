@@ -1,0 +1,50 @@
+{
+  "id": "s_prodrail01",
+  "type": "product-rail",
+  "type_version": 1,
+  "variant": "compact",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "المتجر",
+      "en": "Shop"
+    },
+    "title": {
+      "ar": "منتجاتنا",
+      "en": "Our products"
+    },
+    "lead": {
+      "ar": "<p>كل قسم من أقل سعر فيه.</p>",
+      "en": "<p>Each category from its lowest price.</p>"
+    },
+    "link": {
+      "label": {
+        "ar": "كل المتجر",
+        "en": "The whole shop"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "link"
+    }
+  },
+  "data": {
+    "products": {
+      "source": "inventory.category_rows",
+      "mode": "query"
+    }
+  },
+  "settings": {
+    "surface": "default",
+    "spacing": "l"
+  }
+}

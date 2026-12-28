@@ -304,9 +304,16 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 4. M1-15 (motion) straight after, since "one-to-one with allwirya" includes it. Sections declare their
    motion slots from the start, so it changes no stored content. Then `steps` and `link-cards`, which that
    home page needs, before the owner compares the two (coordinator, 28 Dec 2026).
-5. The rest of the themes and runtime: M1-12, M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
-6. Editor: M1-26…36, then M1-44.
-7. Cut-over: M1-37…41, on the owner's date.
+5. M1-12, then **what sells on allwirya.live's home, before more polish** (coordinator, 28 Dec 2026), each
+   compared beside allwirya.live:
+   1. product rows and categories with photos: `product-rail` `compact`, `category-nav` `photo-strip`, the
+      `carousel` runtime and adding to the cart in place (the first part of M2-06 and M2-08);
+   2. services with their prices: `service-menu` (part of M3);
+   3. «اطلب أي جهاز»: the request box, whose posts land in the messages that exist today (part of M3);
+   4. the workshop's guides: `article-list` (part of M4).
+6. The rest of the runtime: M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
+7. Editor: M1-26…36, then M1-44.
+8. Cut-over: M1-37…41, on the owner's date.
 
 ### 4.10 Done when
 
@@ -342,7 +349,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 | M2-04 | **Stock states (G12, C39):** low-stock threshold and the warehouses that feed the site. Public pages never show a raw count. | A product with 2 left shows «باقي 2». |
 | M2-19 | **Lead time for products sold to order (G35, C39).** `lead_days_min` and `lead_days_max` per product with a shop default for «متاح بالطلب», in the ERP product form. One delivery-window function for the product page, cart, checkout and order confirmation: the zone's days, plus the lead time for lines sold to order (the longest one for a cart); the order keeps the window it promised. | A product sold to order with 2–4 days, in a zone of 1–2 days: the product page and the checkout say 3–6 days, an in-stock product in the same zone says 1–2, and a cart holding both says 3–6. Changing the zone updates the window. The order page keeps 3–6 after the lead time is edited. Phone and desktop, Arabic and English. |
 | M2-05 | **`product-listing` and the `listing` runtime.** Filters, sort, chips, count and pager modes, without reload, with state in the URL. Infinite scroll on phones with scroll restore. The no-JavaScript form path stays, and both write one address per state (fixes the `sort=new` defect below). Covers the shop, category and brand templates. | Filter, sort and page on phone and desktop; back restores the scroll position. With JavaScript off, the filters still work. (CI) |
-| M2-06 | **Product card partial, `product-rail`, `category-nav` and the `carousel` runtime.** | Rails swipe on phone and use arrows on desktop. Card hover zoom works. A card's photo morphs into the product page. |
+| M2-06 | **Product card partial, `product-rail`, `category-nav` and the `carousel` runtime.** In M1 already (§4.9): `compact`, `photo-strip` and `carousel`. Left: the other variants, chosen sets and the photo that morphs. | Rails swipe on phone and use arrows on desktop. Card hover zoom works. A card's photo morphs into the product page. |
 | M2-07a | **`product-main` `split` and its parts.** Title, price, availability, spec chips, quantity, the wishlist / compare / share row, delivery estimate, payment methods, policy summary, trust badges, WhatsApp order, and related rows (C17). Covers the product template; a new shop starts with the `cart` buy box («أضف للسلة») and the `buy-bar` on phones. | The product page in Arabic and English. The buy bar on phone opens a sheet. |
 | M2-07b | **The `gallery` runtime:** thumbnails, magnifier, lightbox with pinch and swipe. | The magnifier on desktop; pinch and swipe in the lightbox on phone. |
 | M2-08 | **Cart.** The `cart` core, `cart-drawer`, the `cart` runtime, and JSON fragments from `WAPI/public_cart.py`: add without reload, badge, stepper, free-delivery progress, toasts. | Add from a card, a rail and the product page. The drawer opens and closes with animation, and the badge updates. With JavaScript off, adding works by form. (CI) |

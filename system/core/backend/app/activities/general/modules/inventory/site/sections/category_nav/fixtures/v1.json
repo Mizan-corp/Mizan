@@ -1,0 +1,51 @@
+{
+  "id": "s_catnav0001",
+  "type": "category-nav",
+  "type_version": 1,
+  "variant": "photo-strip",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "المتجر",
+      "en": "Shop"
+    },
+    "title": {
+      "ar": "تسوّق حسب القسم",
+      "en": "Shop by category"
+    },
+    "link": {
+      "label": {
+        "ar": "كل المتجر",
+        "en": "The whole shop"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "link"
+    },
+    "strip_title": {
+      "ar": "الأقسام",
+      "en": "Categories"
+    }
+  },
+  "data": {
+    "categories": {
+      "source": "inventory.category_photos",
+      "mode": "query"
+    }
+  },
+  "settings": {
+    "count": true,
+    "surface": "default",
+    "spacing": "l"
+  }
+}

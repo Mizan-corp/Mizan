@@ -66,11 +66,27 @@ ROWS = {"inventory.shop_categories": [
     "inventory.products": [
         {"key": f"p{n}", "name": {"ar": f"منتج للتجربة {n}", "en": f"Example product {n}"}, "href": f"/product/{n}", "price": None,
          "image": {"src": f"/uploads/gallery/product-{n}.webp", "alt": ""}} for n in (1, 2, 3)]}
+ROWS["inventory.category_photos"] = [{**row, "count": str(n * 3 - 2), "image": {"src": f"/uploads/gallery/product-{n}.webp", "alt": ""} if n < 4 else None}
+                                     for n, row in enumerate(ROWS["inventory.shop_categories"], 1)]
+# One card for each thing a product can be: on sale, to order, without a price, sold out.
+ROWS["inventory.category_rows"] = [
+    {"key": f"r{n}{k}", "name": {"ar": f"{category['name']['ar']} للتجربة، موديل X{n}{k} بشاشة 15.6″", "en": f"Example {category['name']['en'].lower()}, model X{n}{k} with a 15.6″ screen"},
+     "href": f"/product/{n}{k}", "price": price and {"amount": price, "currency": "EGP"}, "compare_at": {"amount": "1500", "currency": "EGP"} if k == 1 else None,
+     "image": {"src": f"/uploads/gallery/product-{k}.webp", "alt": ""} if k < 4 else None, "stock": stock, "offer": offer,
+     "category": category["name"], "category_path": category["href"]}
+    for n, category in enumerate(ROWS["inventory.shop_categories"][:2], 1)
+    for k, (price, stock, offer) in enumerate((("1250", "in_stock", "add"), ("43200", "on_order", "add"), (None, "in_stock", "ask"), ("780", "out_of_stock", "none")), 1)]
+ROWS["inventory.shop_products"] = [{**row, "category": None, "category_path": None} for row in ROWS["inventory.category_rows"][:4]]
 PHOTOS = Path(__file__).resolve().parent / "assets" / "gallery"  # the example photos (/uploads/gallery/), drawn for it
 
 
+def example_data(sections: list[dict], lang: str) -> dict[str, dict[str, list[dict]]]:
+    """The example records these sections read: section id -> slot -> rows."""
+    return {s["id"]: {slot: _rows(b["source"], lang) for slot, b in (s.get("data") or {}).items()} for s in sections}
+
+
 def _rows(source: str, lang: str) -> list[dict]:
-    return [{**row, "name": row["name"][lang]} for row in ROWS.get(source, [])]
+    return [{k: v[lang] if isinstance(v, dict) and set(v) == {"ar", "en"} else v for k, v in row.items()} for row in ROWS.get(source, [])]
 
 
 @dataclass(frozen=True)
@@ -182,9 +198,8 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
             .format(entry.anchor, _label(types[entry.type], entry, lang)))
 
     page = PageRender(lang=lang, languages=LANGUAGES, path=FRAME_PATH + "?" + _query(theme=theme, only=only),
-                      served=None, contacts=CONTACTS, details=DETAILS, counts={"cart": 2}, form_base="/forms/example/page",
-                      forms={e.section["id"]: _posted(e) for e in drawn if e.state != "ready"}, data={
-                          e.section["id"]: {slot: _rows(b["source"], lang) for slot, b in (e.section.get("data") or {}).items()} for e in drawn})
+                      served=None, contacts=CONTACTS, details=DETAILS, counts={"cart": 2}, form_base="/forms/example/page", cart_base="/cart/example/page",
+                      forms={e.section["id"]: _posted(e) for e in drawn if e.state != "ready"}, data=example_data([e.section for e in drawn], lang))
     if only is None:
         first = drawn[0].section["id"] if drawn else None
         entry_caption, before = caption, _overlays(page) + _contrasts(theme)
