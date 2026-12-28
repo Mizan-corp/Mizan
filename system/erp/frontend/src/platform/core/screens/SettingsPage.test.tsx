@@ -20,7 +20,8 @@ vi.mock('@/stores/auth', () => ({
   }),
 }));
 vi.mock('../WorkspaceSettings', () => ({default: () => null}));
-vi.mock('./WorkspaceSettings', () => ({default: () => null}));
+vi.mock('./WorkspaceSettings', () => ({default: ({onProfile}: {onProfile: () => void}) => <button onClick={onProfile}>open the profile</button>}));
+vi.mock('./BusinessProfile', () => ({default: ({onDirty}: {onDirty: (dirty: boolean) => void}) => <button onClick={() => onDirty(true)}>type a phone</button>}));
 
 import SettingsPage from './SettingsPage';
 
@@ -58,6 +59,20 @@ afterEach(() => {
 });
 
 describe('SettingsPage gating', () => {
+  it('has the business profile beside the general settings, opened from either, and asks before leaving it unsaved', async () => {
+    state.get.mockResolvedValue(catalog);
+    mount();
+    fireEvent.click(await screen.findByText('open the profile'));
+    const tab = screen.getByRole('button', {name: /^بيانات المحل/});
+    expect(tab.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByText('type a phone'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(screen.getByRole('button', {name: /^الحقول/}));
+    expect(ask).toHaveBeenCalled();
+    expect(tab.getAttribute('aria-pressed')).toBe('true');
+    ask.mockRestore();
+  });
+
   it('hides module controls without the settings permission and never calls the API', () => {
     state.perms = new Set();
     mount();

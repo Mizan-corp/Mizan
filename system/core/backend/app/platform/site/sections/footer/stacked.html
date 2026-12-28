@@ -1,10 +1,11 @@
 {#- Mizan's short footer: the logo, one row of links, the last line. -#}
-{% from "partials/footer.html" import languages, last_line, socials with context %}
+{% from "partials/footer.html" import languages, last_line, legal, socials with context %}
 <div class="mz-wrap mz-ft-stack">
 {%- if s.settings.show_logo %}{{ brand(s.settings.surface in ("ink", "brand")) }}{% endif %}
 {%- for col in c.columns or [] %}
 <ul class="mz-ft-links">{% for x in col.links or [] %}{% set r = resolve(x.link) %}{% if r %}<li><a href="{{ r.href }}"{% if r.external %} rel="noopener"{% endif %}{% if is_current(r.href) %} aria-current="page"{% endif %}>{{ r.label }}</a></li>{% endif %}{% endfor %}</ul>
 {%- endfor %}
-{%- if c.socials %}<div class="mz-ft-social">{{ socials(c.socials) }}</div>{% endif %}
-<div class="mz-ft-last">{{ last_line(c.bottom_text) }}{% if s.settings.show_language %}{{ languages() }}{% endif %}</div>
+{%- set pages = c.socials or shop_details("socials") %}
+{%- if pages %}<div class="mz-ft-social">{{ socials(pages) }}</div>{% endif %}
+<div class="mz-ft-last">{{ legal() }}{{ last_line(c.bottom_text) }}{% if s.settings.show_language %}{{ languages() }}{% endif %}</div>
 </div>

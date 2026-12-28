@@ -12,3 +12,8 @@
 {% macro languages() -%}
 {%- for l in other_languages() %}<a class="mz-ft-lang" href="{{ l.href }}" hreflang="{{ l.code }}" lang="{{ l.code }}" dir="{{ l.dir }}">{{ l.name }}</a>{% endfor %}
 {%- endmacro %}
+
+{#- The commercial register and tax numbers, when the business profile shows them. -#}
+{% macro legal() -%}
+{%- for name, value in shop_details("legal") %}<p>{{ name }}: <bdi dir="ltr">{{ value }}</bdi></p>{% endfor %}
+{%- endmacro %}

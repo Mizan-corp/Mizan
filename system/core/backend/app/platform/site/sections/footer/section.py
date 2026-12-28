@@ -1,8 +1,9 @@
 """The site's footer (CATALOGUE `footer`), on every page: allwirya.live's (a call to ask, how to reach the shop,
 link columns, the logo and the last line), and Mizan's short one.
 
-How to reach the shop is written here, line by line, until the ERP holds it in one place (PLAN E1-07); a line's
-phone, email or map link takes the shop's own when it names none."""
+How to reach the shop is written here, line by line; a footer with no lines of its own draws what the shop's
+business profile shows (Settings, PLAN E1-07), and so do its socials. A line's phone, email, map or WhatsApp link
+takes the profile's when it names none."""
 from app.platform.site.icons import SOCIAL_ICONS
 from app.platform.site.sections.common import label
 from app.platform.site.sections.declare import SectionType, Variant

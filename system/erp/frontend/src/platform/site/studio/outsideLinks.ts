@@ -10,8 +10,10 @@ const TRUSTED_HOSTS = new Set([
  'facebook.com','www.facebook.com','m.facebook.com','fb.com','www.fb.com',
  'instagram.com','www.instagram.com',
 ]);
-/** Hosts allowed only under one path: Google Maps on google.com and its goo.gl short links. */
-const TRUSTED_PATHS: Record<string,string> = {'google.com':'/maps','www.google.com':'/maps','goo.gl':'/maps'};
+/** Hosts allowed only under one path: Google Maps on google.com and its goo.gl short links, and a shop's
+ * Google review page. */
+const MAPS_PATHS: Record<string,string> = {'google.com':'/maps','www.google.com':'/maps','goo.gl':'/maps'};
+const TRUSTED_PATHS: Record<string,string> = {...MAPS_PATHS,'g.page':'/r','search.google.com':'/local/writereview'};
 
 function parse(value: unknown): URL|null {
  if (typeof value !== 'string' || !value || value.length > 2000 || /[\x00-\x20\x7f\\]/.test(value)) return null;
@@ -32,7 +34,7 @@ export function trustedWebLink(value: unknown): boolean {
 export function googleMapsLink(value: unknown): boolean {
  if (!trustedWebLink(value)) return false;
  const host = new URL(value as string).hostname.toLowerCase();
- return host === 'maps.google.com' || host === 'maps.app.goo.gl' || host in TRUSTED_PATHS;
+ return host === 'maps.google.com' || host === 'maps.app.goo.gl' || host in MAPS_PATHS;
 }
 
 /** The attributes a trusted outside link carries on the site: a new tab, telling the other site nothing. */

@@ -1,8 +1,10 @@
 {#- allwirya.live's footer. A column whose links lead nowhere on this site is left out. -#}
 {% from "partials/link.html" import link_to with context %}
-{% from "partials/footer.html" import languages, last_line, socials with context %}
+{% from "partials/footer.html" import languages, last_line, legal, socials with context %}
+{#- How to reach the shop: the lines written here, else what its business profile shows (PLAN E1-07). -#}
+{% set contact = c.contact or shop_details("lines") %}
 {% set call = c.cta_title is shown or c.cta_text is shown or c.cta_actions %}
-{%- if call or c.contact %}
+{%- if call or contact %}
 <div class="mz-wrap mz-ft-top">
 {%- if call %}
 <div class="mz-ft-cta">
@@ -11,10 +13,10 @@
 {%- if c.cta_actions %}<p class="mz-actions">{% for a in c.cta_actions %}{{ link_to(a.link, i=a.icon) }}{% endfor %}</p>{% endif %}
 </div>
 {%- endif %}
-{%- if c.contact %}
+{%- if contact %}
 <address class="mz-ft-contact">
-{%- for x in c.contact %}
-<p>{{ icon(x.icon) }}<span>{{ x.text | tx }}{% if x.link %} {{ link_to(x.link) }}{% endif %}</span></p>
+{%- for x in contact %}
+<p>{{ icon(x.icon) }}<span>{% if x.text %}{{ x.text | tx }}{% endif %}{% if x.link %} {{ link_to(x.link) }}{% endif %}</span></p>
 {%- endfor %}
 </address>
 {%- endif %}
@@ -32,10 +34,11 @@
 {%- endfor %}
 </div></div>
 {%- endif %}
-{%- if s.settings.show_logo or c.socials %}
-<div class="mz-ft-row"><div class="mz-wrap mz-ft-brand">{% if s.settings.show_logo %}{{ brand(s.settings.surface in ("ink", "brand")) }}{% endif %}<div class="mz-ft-social">{{ socials(c.socials) }}</div></div></div>
+{%- set pages = c.socials or shop_details("socials") %}
+{%- if s.settings.show_logo or pages %}
+<div class="mz-ft-row"><div class="mz-wrap mz-ft-brand">{% if s.settings.show_logo %}{{ brand(s.settings.surface in ("ink", "brand")) }}{% endif %}<div class="mz-ft-social">{{ socials(pages) }}</div></div></div>
 {%- endif %}
 <div class="mz-ft-row"><div class="mz-wrap mz-ft-last">
 {%- if c.about is shown %}<p class="mz-ft-about">{{ c.about | tx }}</p>{% endif %}
-{{ last_line(c.bottom_text) }}{% if s.settings.show_language %}{{ languages() }}{% endif %}
+{{ legal() }}{{ last_line(c.bottom_text) }}{% if s.settings.show_language %}{{ languages() }}{% endif %}
 </div></div>

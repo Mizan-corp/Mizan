@@ -2,6 +2,20 @@
 
 Workspace settings (/settings): `router.py`.
 
+## Business profile (PLAN E1-07): `business_profile.py`
+
+What a shop says of itself, written on one screen (Settings › Business profile, `GET`/`PUT
+/settings/business-profile`, `settings`): names, logo, phones, WhatsApp and its greeting, email, address and map,
+Facebook, Instagram, the Google review link, the commercial register and the tax number.
+
+- What documents print stays in its own setting (`store_name`, `store_phone`, `store_address`, `tax_number`,
+  `logo_url`…); the rest, and the switches, are the JSON setting `business_profile`.
+- Each detail has its own "show on the site" switch, off until the owner turns it on. One that is emptied is
+  switched off, so another written there later isn't published by itself.
+- The public site reads only `published()`, with its own row (`ROWS_SQL`), so a page view costs no extra query.
+  `site/shop_details.py` puts the details in the footer, the WhatsApp and phone links and the header, where the
+  site has none of its own.
+
 ## Country profile (ADR-021 D14, E1-03): `countries/`
 
 Every workspace has a country (`tenants.country`, `eg` by default, v157). Its profile is

@@ -66,10 +66,10 @@ const COLOR_PRESETS = [
   { label: "رمادي فحمي", value: "#1E293B" },
 ];
 
-export default function WorkspaceSettings() {
+/** `onProfile`: opens Settings › Business profile, where the shop's name, logo, phone and address are written. */
+export default function WorkspaceSettings({ onProfile }: { onProfile?: () => void }) {
   const qc = useQueryClient();
   const tenant = useAuth((s) => s.tenant);
-  const setTenant = useAuth((s) => s.setTenant);
   const hasStorefront = useModulesStore((s) => s.hasModule("storefront"));
   const q = useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/settings") });
   const uq = useQuery({ queryKey: ["user-settings"], queryFn: () => api.get<{ settings: UserSettings }>("/users/me/settings") });
@@ -82,11 +82,9 @@ export default function WorkspaceSettings() {
   const [udirty, setUdirty] = useState(false);
   const [activeTab, setActiveTab] = useState<"branding" | "store" | "personal" | "devices" | "appearance">("branding");
 
-  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const logoInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -101,18 +99,13 @@ export default function WorkspaceSettings() {
     if (uq.data && !udirty) setUform(uq.data.settings ?? {});
   }, [uq.data, udirty]);
 
+  // The name, logo, phone, address and tax number are written in Business profile only.
   const save = useMutation({
     mutationFn: () =>
       api.put("/settings", {
-        store_name: form.store_name,
-        company_name_ar: form.company_name_ar,
-        company_name_en: form.company_name_en,
-        store_phone: form.store_phone,
-        store_address: form.store_address,
         currency: form.currency,
         paper_size: form.paper_size,
         low_stock_threshold: form.low_stock_threshold,
-        logo_url: form.logo_url,
         login_title: form.login_title,
         login_subtitle: form.login_subtitle,
         login_cover_url: form.login_cover_url,
@@ -121,7 +114,6 @@ export default function WorkspaceSettings() {
         login_show_powered_by: form.login_show_powered_by === false ? "false" : "true",
         vat_registered: on(form.vat_registered, false) ? "true" : "false",
         prices_include_vat: on(form.prices_include_vat, true) ? "true" : "false",
-        tax_number: form.tax_number ?? "",
       }),
     onSuccess: () => {
       setDirty(false);
@@ -136,29 +128,6 @@ export default function WorkspaceSettings() {
       qc.invalidateQueries({ queryKey: ["user-settings"] });
     },
   });
-
-  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingLogo(true);
-    setUploadError(null);
-    try {
-      const data = new FormData();
-      data.append("file", file);
-      const res = await api.postForm<{ logo_url: string }>("/settings/upload-logo", data);
-      setForm((prev) => ({ ...prev, logo_url: res.logo_url }));
-      setDirty(true);
-      // The shell and the sign-in page draw the tenant payload's logo, so refresh it here: the
-      // owner sees the new logo in the header without signing out and back in.
-      const me = await api.get<{ tenant?: Parameters<typeof setTenant>[0] }>("/auth/me");
-      if (me.tenant) setTenant(me.tenant);
-    } catch (err: any) {
-      setUploadError(err?.message || "تعذر رفع الشعار، يرجى المحاولة بصورة أخرى");
-    } finally {
-      setUploadingLogo(false);
-      if (logoInputRef.current) logoInputRef.current.value = "";
-    }
-  }
 
   async function handleCoverUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -185,17 +154,11 @@ export default function WorkspaceSettings() {
   const previewNameAr = businessName(form, form.store_name, true);
 
   type StoreFieldKey =
-    | "store_name"
-    | "store_phone"
-    | "store_address"
     | "currency"
     | "paper_size"
     | "low_stock_threshold";
 
   const fields: { key: StoreFieldKey; label: string }[] = [
-    { key: "store_name", label: "اسم المتجر / المنشأة" },
-    { key: "store_phone", label: "الهاتف" },
-    { key: "store_address", label: "العنوان" },
     { key: "currency", label: "العملة" },
     { key: "paper_size", label: "مقاس الورق" },
     { key: "low_stock_threshold", label: "حد المخزون المنخفض" },
@@ -363,138 +326,14 @@ export default function WorkspaceSettings() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Form Inputs (Left 7 Cols) */}
             <div className="lg:col-span-7 space-y-6">
-              {/* Card: Logo & Identity */}
-              <Card className="p-6 bg-card border border-border rounded-2xl space-y-4">
-                <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
-                  <ImageIcon className="h-4 w-4 text-primary" />
-                  <span>الشعار واسم المنشأة</span>
-                </h3>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                    اسم المنشأة / العلامة التجارية (يظهر في عنوان صفحة الدخول)
-                  </label>
-                  <Input
-                    value={form.store_name ?? ""}
-                    placeholder="مثال: مجمع الأمل الطبي أو صيدليات النخبة"
-                    onChange={(e) => {
-                      setForm({ ...form, store_name: e.target.value });
-                      setDirty(true);
-                    }}
-                  />
-                </div>
-
-                {/* The name in each language. A business that writes its name in Arabic
-                    should not read it as Arabic on its English sign-in page by accident,
-                    and the English page should not show the Arabic name when an English
-                    one exists. An empty field falls back to the other language, then to
-                    the single name above. */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                      الاسم بالعربية
-                    </label>
-                    <Input
-                      dir="rtl"
-                      value={form.company_name_ar ?? ""}
-                      placeholder="ويريا"
-                      onChange={(e) => {
-                        setForm({ ...form, company_name_ar: e.target.value });
-                        setDirty(true);
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                      الاسم بالإنجليزية
-                    </label>
-                    <Input
-                      dir="ltr"
-                      value={form.company_name_en ?? ""}
-                      placeholder="Wirya"
-                      onChange={(e) => {
-                        setForm({ ...form, company_name_en: e.target.value });
-                        setDirty(true);
-                      }}
-                    />
-                  </div>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  كل صفحة دخول بتقرأ الاسم بلغتها. لو اللغة فاضية، بتاخد الاسم من اللغة التانية، وبعدين من الاسم الواحد فوق.
+              <Card className="p-6 bg-card border border-border rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="m-0 text-sm text-foreground">
+                  اسم المحل وشعاره في صفحة الدخول من بيانات المحل، مع التليفون والعنوان.
                 </p>
-
-                {/* Logo Section */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-foreground">
-                    شعار المنشأة (Logo)
-                  </label>
-
-                  <div className="flex items-center gap-4">
-                    {form.logo_url ? (
-                      <div className="relative group">
-                        <img
-                          src={form.logo_url}
-                          alt="Logo"
-                          className="h-16 w-16 rounded-xl border border-border object-contain p-1 bg-background"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setForm({ ...form, logo_url: "" });
-                            setDirty(true);
-                          }}
-                          className="absolute -top-2 -right-2 p-1 bg-red-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-                          title="حذف الشعار"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="h-16 w-16 rounded-xl border border-dashed border-border flex items-center justify-center bg-background text-muted-foreground">
-                        <ImageIcon className="h-6 w-6 opacity-40" />
-                      </div>
-                    )}
-
-                    <div className="flex-1 space-y-2">
-                      <input
-                        ref={logoInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        className="hidden"
-                        onChange={handleLogoUpload}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={uploadingLogo}
-                        onClick={() => logoInputRef.current?.click()}
-                        className="w-full border border-border bg-background hover:bg-card text-xs font-semibold py-2 rounded-xl flex items-center justify-center gap-2"
-                      >
-                        {uploadingLogo ? (
-                          <Spinner className="size-4" />
-                        ) : (
-                          <>
-                            <Upload className="h-3.5 w-3.5 text-primary" />
-                            <span>رفع شعار من الجهاز (PNG, JPG, WebP)</span>
-                          </>
-                        )}
-                      </Button>
-
-                      <Input
-                        value={form.logo_url ?? ""}
-                        placeholder="أو أدخل رابط الشعار مباشرة (https://...)"
-                        className="text-xs"
-                        onChange={(e) => {
-                          setForm({ ...form, logo_url: e.target.value });
-                          setDirty(true);
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
+                <Button type="button" variant="outline" className="shrink-0" onClick={onProfile}>
+                  <Store className="h-4 w-4" />
+                  <span>افتح بيانات المحل</span>
+                </Button>
               </Card>
 
               {/* Card: Login Page Texts & Cover */}
@@ -881,23 +720,13 @@ export default function WorkspaceSettings() {
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="tax-number" className="mb-1 block text-xs font-semibold text-foreground">
-                  رقم التسجيل الضريبي (9 أرقام)
-                </label>
-                <Input
-                  id="tax-number"
-                  dir="ltr"
-                  inputMode="numeric"
-                  placeholder="123-456-789"
-                  value={form.tax_number ?? ""}
-                  onChange={(e) => {
-                    setForm({ ...form, tax_number: e.target.value });
-                    setDirty(true);
-                  }}
-                />
-                {form.tax_number && form.tax_number.replace(/[\s-]/g, "").length !== 9 && (
-                  <p className="mt-1 text-[11px] text-red-700">الرقم يتكون من 9 أرقام، ويمكن كتابته بشرطات</p>
-                )}
+                <span className="mb-1 block text-xs font-semibold text-foreground">رقم التسجيل الضريبي</span>
+                <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-foreground">
+                  {vatq.data?.tax_number_display ? <bdi dir="ltr">{vatq.data.tax_number_display}</bdi> : <span className="text-muted-foreground">مش مكتوب</span>}
+                  <Button type="button" variant="ghost" className="h-7 px-2 text-xs text-primary" onClick={onProfile}>
+                    {vatq.data?.tax_number_display ? "غيّره في بيانات المحل" : "اكتبه في بيانات المحل"}
+                  </Button>
+                </p>
               </div>
               <div>
                 <span className="mb-1 block text-xs font-semibold text-foreground">أسعار البيع</span>

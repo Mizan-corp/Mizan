@@ -162,6 +162,14 @@ async def test_seeding_makes_the_bench_and_a_second_run_only_puts_it_back():
         assert before["dell_specs"] == [("cpu", "Intel Core i5-1145G7", None), ("ram", "8 جيجا DDR4", "8 GB DDR4"),
                                         ("storage", "256 جيجا SSD", "256 GB SSD"), ("screen", "14 بوصة FHD", "14 in FHD")]
         assert before["catalog"] is True
+        # Its business profile is written and shown: the bench site's footer and WhatsApp links read it (E1-07).
+        from app.platform.settings import business_profile
+        async with AsyncSessionLocal() as db:
+            await bind_tenant(db, tenant.id)
+            rows = await db.scalar(text("SELECT " + business_profile.ROWS_SQL.format(tenant="CAST(:t AS uuid)")), {"t": tenant.id})
+        shown = business_profile.published(rows, "eg")
+        assert (shown["name"]["en"], shown["phones"], shown["whatsapp"]["digits"]) == ("Example electronics shop", ["062 300 0000"], "201000000000")
+        assert set(shown) == {"name", "phones", "whatsapp", "email", "address", "map", "facebook", "instagram", "review", "register", "tax_number"}
 
         async with AsyncSessionLocal() as db:
             await bind_tenant(db, tenant.id)

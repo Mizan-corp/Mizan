@@ -25,6 +25,7 @@ from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
 from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE_NODE_ID, page_url, page_problems
+from app.platform.site import shop_details
 from app.platform.site.addresses import LANGUAGES
 from app.platform.site.outside_links import trusted_web_link
 
@@ -2598,6 +2599,8 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
             else:
                 head_html = f'<header class="{header_class}"{header_style}>{logo_html}{brand_html}{nav}{act}{locale_html}{menu_html}</header>'
     footer = theme.get("footer")
+    if not isinstance(footer, dict) and shop_details.of_theme(theme):
+        footer = {}
     foot_html = ""
     if isinstance(footer, dict):
         lines = [t[:120] for t in (_chrome_label(x, lang) for x in (footer.get("lines") or [])[:4]) if t]
@@ -2630,9 +2633,10 @@ def _theme_chrome(theme: dict | None, link_base: str | None = None, locale: dict
                 sparts.append(f'<a class="mz-footer-social" href="{_esc(_site_link(href, link_base, link_lang))}" aria-label="{_esc(label.strip()[:40])}" title="{_esc(label.strip()[:40])}">{_social_icon(str(name))}</a>')
             if sparts:
                 socials_html = f'<div class="mz-footer-socials">{"".join(sparts)}</div>'
-        parts = "".join(f"<span>{_isolate_phones(_esc(x))}</span>" for x in lines) + links + groups_html + socials_html
+        shop_html = _shop_details_html(theme, lines, lang)
+        parts = "".join(f"<span>{_isolate_phones(_esc(x))}</span>" for x in lines) + links + groups_html + socials_html + shop_html
         if storefront and (parts or isinstance(header, dict)):
-            return head_html, _storefront_footer(theme, lines, groups_html, socials_html, lang=lang,
+            return head_html, _storefront_footer(theme, lines, groups_html, socials_html, shop_html, lang=lang,
                                                  link_base=link_base, link_lang=link_lang, categories=categories)
         if parts:
             footer_class = "mz-site-footer mz-footer-stacked" if footer.get("layout") == "stacked" else "mz-site-footer"
@@ -2730,7 +2734,8 @@ def _whatsapp_href(theme: dict) -> str | None:
         href = _safe_href(e.get("href"))
         if href and (e.get("icon") == "whatsapp" or re.match(r"^https://(?:wa\.me|api\.whatsapp\.com)/", href)):
             return href
-    return None
+    # None of its own: the shop's, when its business profile shows it (PLAN E1-07).
+    return shop_details.whatsapp_link(shop_details.of_theme(theme))
 
 
 def _phone_href(theme: dict) -> str | None:
@@ -2740,7 +2745,24 @@ def _phone_href(theme: dict) -> str | None:
         href = _safe_href(e.get("href")) if isinstance(e, dict) else None
         if href and href.lower().startswith("tel:"):
             return href
-    return None
+    phones = shop_details.of_theme(theme).get("phones")
+    return "tel:" + re.sub(r"[^+\d]", "", phones[0]) if phones else None
+
+
+def _shop_details_html(theme: dict, lines: list, lang: str) -> str:
+    """The business profile's details the site doesn't already give, as footer lines and links."""
+    header = theme.get("header") if isinstance(theme.get("header"), dict) else {}
+    hrefs = [h for h in (_safe_href(e.get("href")) for e in [x for x in header.get("icons") or [] if isinstance(x, dict)]
+                         + _chrome_entries(theme)) if h]
+    own_wa = any(re.match(r"^https://(?:wa\.me|api\.whatsapp\.com)/", h) for h in hrefs)
+    out = ""
+    for href, words in shop_details.chrome_links(theme, lang.split("-")[0], " ".join(lines), hrefs, own_wa):
+        body = _isolate_phones(_esc(words))
+        if href is None:
+            out += f'<span dir="auto">{body}</span>'
+        elif _safe_href(href):
+            out += f'<a href="{_esc(href)}">{body}</a>'
+    return out
 
 
 def _storefront_icons(theme: dict) -> list:
@@ -2781,7 +2803,7 @@ def _shop_categories(header: dict, categories: list | None) -> list:
     return live[:12]
 
 
-def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html: str, *, lang: str,
+def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html: str, shop_html: str = "", *, lang: str,
                        link_base: str | None, link_lang: str | None, categories: list | None) -> str:
     """The storefront footer (ADR-020 D5): on the dark band, the shop's name and its first line,
     then columns with headings: the shop's categories (or the owner's own groups), the site's
@@ -2819,8 +2841,9 @@ def _storefront_footer(theme: dict, lines: list, groups_html: str, socials_html:
     columns += column(title("pages"), pages)
     contact = "".join(f'<span dir="auto">{_isolate_phones(_esc(x))}</span>' for x in lines[1:])
     wa = _whatsapp_href(theme)
-    if wa:
+    if wa and "https://wa.me/" not in shop_html:
         contact += f'<a href="{_esc(_site_link(wa, link_base, link_lang))}">{_esc(title("whatsapp"))}</a>'
+    contact += shop_html
     columns += column(title("contact"), contact)
     plain_brand = header.get("brand")
     brand = _chrome_label(header.get("brand_labels"), lang, plain_brand if isinstance(plain_brand, str) else "")

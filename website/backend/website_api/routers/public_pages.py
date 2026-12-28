@@ -584,7 +584,7 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     try:
         rows = (await db.execute(text(
-            "SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme"
+            f"SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme, t.country AS country, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE AND t.status = 'active'"
             + (" AND t.slug = :s" if by_tenant_slug else "")
@@ -607,6 +607,8 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
         if page is None:
             raise _not_found()
         theme = themes.get(page.slug)
+        if isinstance(theme, dict):
+            theme = _with_details(theme, _shown_details(next(r for r in rows if r.page_path == page.slug)))
         home = bool(page.is_home)
         links = [(_PAGE_NOTICE_HOME, "/")] if home else []
         if back_to is not None and back_to[1] in themes:
@@ -771,7 +773,7 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     try:
         row = (await db.execute(text(
             "SELECT a.tenant_id AS tid, t.status AS tstatus, a.allow_connected_data AS allow_data,"
-            " a.theme AS activation_theme, t.country AS country"
+            f" a.theme AS activation_theme, t.country AS country, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
             + (" AND t.slug = :s" if by_tenant_slug else "")
@@ -779,6 +781,24 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
     return row
+
+
+def _profile_sql() -> str:
+    """The settings a shop's business profile is kept in, read with its site's row (PLAN E1-07), on every
+    page: `allow_connected_data` is about a page's records, and each detail has its own switch."""
+    from app.platform.settings.business_profile import ROWS_SQL
+    return f"{ROWS_SQL.format(tenant='a.tenant_id')} AS profile"
+
+
+def _shown_details(row) -> dict:
+    """What the shop shows of its business profile: the details switched on, live from its settings."""
+    from app.platform.settings.business_profile import published
+    return published(getattr(row, "profile", None), getattr(row, "country", None))
+
+
+def _with_details(theme: dict, details: dict) -> dict:
+    from app.platform.site.shop_details import with_brand
+    return with_brand(theme, details) if details else theme
 
 
 _DESCRIPTION_MAX = 160
@@ -1566,6 +1586,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         # snapshot; the tenant's shared site_settings are never read on this anonymous
         # route. Read here so the missing-record notice below wears the same chrome.
         theme = row.activation_theme if isinstance(row.activation_theme, dict) else {}
+        # What the shop shows of its business profile: the details switched on, live from its settings.
+        details = _shown_details(row)
         # «يظهر في جوجل», as this page's snapshot carries it; one site per host, so a literal host
         # stays noindex (public_robots.py). A visitor's own page (the cart, checkout, account,
         # repair tracking) is never for search engines.
@@ -1582,13 +1604,14 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             # sections draw empty.
             from app.platform.site.assemble import public_html
             from app.platform.site.render import _whatsapp_href
+            from app.platform.site.shop_details import contacts
             if route_item is not None or route_slug is not None:
                 return await _site_not_found(db, host, slug, request)
             path = (base or "/") if at_root else f"{base}/{page_path}"
             whatsapp = _whatsapp_href(theme)
             html = await public_html(db, tenant_id=row.tid, page_row=page, lang=lang_q, link_base=base,
                                      path=path, canonical=f"https://{host}{path}",
-                                     contacts={"whatsapp": whatsapp} if whatsapp else {},
+                                     contacts=contacts(details, whatsapp), details=details,
                                      served=await _served_paths(db, host, slug, row.tid),
                                      allow_data=bool(row.allow_data), indexable=indexable,
                                      here=_here(request), prefixed=clean,
@@ -1599,6 +1622,7 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 allow_indexing(request)
             return HTMLResponse(html, headers=_SECTION_HEADERS)
 
+        theme = _with_details(theme, details)
         categories = await _category_addresses(db, host, slug, row.tid)
 
         def notice(**wording) -> HTMLResponse:
