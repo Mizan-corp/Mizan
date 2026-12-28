@@ -111,6 +111,24 @@ def defaults(activity_id: str | None, role_code: str | None) -> dict:
     }
 
 
+def offers(activity_id: str | None, granted: frozenset | set, active_modules: list[str]) -> list[dict]:
+    """Menu groups for screens of modules this workspace could switch on (manifest `"offer": true`),
+    for whoever may switch them on: the screen itself then asks (ModuleRoute.off in the ERP). The menu
+    says what the shop can have, without a trip through the module centre."""
+    from app.framework.composition import installable
+
+    if "settings" not in granted:
+        return []
+    active, out = set(active_modules), []
+    for sid, raw in catalogue()[0].items():
+        s = screen(sid, activity_id) if raw.get("offer") else None
+        if s and not installed(s["module"], active) and installable(s["module"], activity_id)[0]:
+            group = s.get("group") or {}
+            out.append({"id": group.get("id") or s["module"], "label": group.get("label") or s.get("label"),
+                        "label_en": group.get("label_en") or s.get("label_en"), "items": [_item(s)]})
+    return out
+
+
 def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             granted: frozenset, active_modules: list[str], extra: dict[str, dict] | None = None,
             activity_override: dict | None = None) -> dict:

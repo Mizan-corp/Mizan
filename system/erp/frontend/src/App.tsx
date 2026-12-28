@@ -53,7 +53,7 @@ function Page({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<PageSpinner />}>{children}</Suspense>;
 }
 
-export function Guard({ perm, module, children }: { perm: string; module?: string; children: React.ReactNode }) {
+export function Guard({ perm, module, off: Off, children }: { perm: string; module?: string; off?: React.ComponentType; children: React.ReactNode }) {
   const { token, user, can } = useAuth();
   const hasModule = useModulesStore((s) => s.hasModule);
   const modulesKnown = useModulesStore((s) => s.isLoaded);
@@ -65,6 +65,7 @@ export function Guard({ perm, module, children }: { perm: string; module?: strin
   if (module && !hasModule(module)) {
     // On a first sign-in the list is still on its way: wait for it before saying the module is off.
     if (!modulesKnown) return <PageSpinner />;
+    if (Off) return <ScreenBoundary path={pathname}><Page><Off /></Page></ScreenBoundary>;
     return (
       <Empty className="mx-auto mt-16 max-w-md border border-dashed">
         <EmptyHeader>
@@ -135,7 +136,7 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       <Route path="login" element={<LoginPage />} />
       {/* Routes the modules declare in their index.ts (migration step 2). */}
       {moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => (
-        <Route key={r.path} path={r.path} element={<Guard perm={r.perm} module={r.module}><r.component /></Guard>} />
+        <Route key={r.path} path={r.path} element={<Guard perm={r.perm} module={r.module} off={r.off}><r.component /></Guard>} />
       ))}
     </>
   );
