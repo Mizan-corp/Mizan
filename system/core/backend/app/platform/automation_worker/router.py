@@ -1,6 +1,8 @@
 """API Router for Background Automation & Cron Worker."""
 from __future__ import annotations
 
+import uuid
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -9,60 +11,69 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
-from app.dependencies import get_current_user
+from app.dependencies import require_perm
 from app.platform.auth.models.user import User
 from app.platform.automation_worker.models import AutomationJobLog
-from app.platform.automation_worker.runner import JOB_REGISTRY, run_job
+from app.platform.automation_worker.runner import FAILED, JOB_REGISTRY, run_job
 
 router = APIRouter(prefix="/modules/automation", tags=["automation-worker"])
 
 
-class ScheduleToggleSchema(BaseModel):
+class RunOut(BaseModel):
+    """One run. Why it failed stays in the server's log: an error's text names tables, files and other shops' rows."""
+    id: uuid.UUID
+    job_name: str
+    status: str
+    start_time: datetime | None
+    end_time: datetime | None
+    duration_ms: int
+    items_processed: int
+    message: str
+
+
+class JobOut(BaseModel):
+    key: str
+    title: str
+    title_en: str
+    description: str
+    cron: str
     is_enabled: bool
+    last_run: RunOut | None
 
 
-@router.get("/jobs")
+class JobAnswer(BaseModel):
+    """What the scheduler is told. A failed job has `error`: the kind of error only."""
+    status: str
+    job_name: str
+    title: str
+    duration_ms: int
+    items_processed: int | None = None
+    message: str | None = None
+    error: str | None = None
+
+
+def _run(log: AutomationJobLog) -> RunOut:
+    # Runs kept before 28 Dec 2026 have the error's text in their message.
+    return RunOut(id=log.id, job_name=log.job_name, status=log.status, start_time=log.start_time, end_time=log.end_time,
+                  duration_ms=log.duration_ms, items_processed=log.items_processed,
+                  message=FAILED if log.status == "failed" else log.message)
+
+
+@router.get("/jobs", response_model=list[JobOut])
 async def list_automation_jobs(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-) -> list[dict[str, Any]]:
-    """List all registered automation worker jobs with their schedules and last run status."""
-    output = []
-    for key, spec in JOB_REGISTRY.items():
-        # Get latest log for this job
-        log_stmt = (
-            select(AutomationJobLog)
-            .where(AutomationJobLog.job_name == key)
-            .order_by(desc(AutomationJobLog.start_time))
-            .limit(1)
-        )
-        log_res = await db.execute(log_stmt)
-        latest_log = log_res.scalar_one_or_none()
-
-        output.append(
-            {
-                "key": key,
-                "title": spec["title"],
-                "title_en": spec["title_en"],
-                "description": spec["description"],
-                "cron": spec["cron"],
-                "is_enabled": True,
-                "last_run": {
-                    "id": str(latest_log.id) if latest_log else None,
-                    "status": latest_log.status if latest_log else "idle",
-                    "start_time": latest_log.start_time.isoformat() if latest_log and latest_log.start_time else None,
-                    "duration_ms": latest_log.duration_ms if latest_log else 0,
-                    "items_processed": latest_log.items_processed if latest_log else 0,
-                    "message": latest_log.message if latest_log else "لم يتم التشغيل بعد",
-                }
-                if latest_log
-                else None,
-            }
-        )
-    return output
+    user: User = Depends(require_perm("settings")),
+) -> list[JobOut]:
+    """The platform's jobs, each with its last run for this workspace, if it had one."""
+    latest = {log.job_name: log for log in (await db.scalars(
+        select(AutomationJobLog).where(AutomationJobLog.tenant_id == user.tenant_id)
+        .distinct(AutomationJobLog.job_name).order_by(AutomationJobLog.job_name, desc(AutomationJobLog.start_time))))}
+    return [JobOut(key=key, title=spec["title"], title_en=spec["title_en"], description=spec["description"], cron=spec["cron"],
+                   is_enabled=True, last_run=_run(latest[key]) if key in latest else None)
+            for key, spec in JOB_REGISTRY.items()]
 
 
-@router.post("/cron/{job_name}")
+@router.post("/cron/{job_name}", response_model=JobAnswer, response_model_exclude_unset=True)
 async def scheduled_job(job_name: str, x_cron_secret: str | None = Header(default=None),
                         db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Run a platform job for the scheduler (.github/workflows/jobs.yml), authenticated by
@@ -78,32 +89,16 @@ async def scheduled_job(job_name: str, x_cron_secret: str | None = Header(defaul
     return await run_job(job_name, db)
 
 
-@router.get("/logs")
+@router.get("/logs", response_model=list[RunOut])
 async def list_job_logs(
     limit: int = Query(25, ge=1, le=100),
     job_name: str | None = None,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-) -> list[dict[str, Any]]:
-    """Retrieve history of background automation execution logs."""
-    stmt = select(AutomationJobLog).order_by(desc(AutomationJobLog.start_time)).limit(limit)
+    user: User = Depends(require_perm("settings")),
+) -> list[RunOut]:
+    """This workspace's own runs, newest first. A run for every workspace belongs to none, and isn't here."""
+    stmt = (select(AutomationJobLog).where(AutomationJobLog.tenant_id == user.tenant_id)
+            .order_by(desc(AutomationJobLog.start_time)).limit(limit))
     if job_name:
         stmt = stmt.where(AutomationJobLog.job_name == job_name)
-
-    res = await db.execute(stmt)
-    logs = res.scalars().all()
-
-    return [
-        {
-            "id": str(log.id),
-            "job_name": log.job_name,
-            "status": log.status,
-            "start_time": log.start_time.isoformat() if log.start_time else None,
-            "end_time": log.end_time.isoformat() if log.end_time else None,
-            "duration_ms": log.duration_ms,
-            "items_processed": log.items_processed,
-            "message": log.message,
-            "error_details": log.error_details,
-        }
-        for log in logs
-    ]
+    return [_run(log) for log in await db.scalars(stmt)]
