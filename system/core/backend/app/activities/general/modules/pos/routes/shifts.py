@@ -194,6 +194,8 @@ async def list_shifts(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     warehouse_id: uuid.UUID | None = None,
+    cashier_id: uuid.UUID | None = None,
+    open_only: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm("shifts")),
 ):
@@ -202,6 +204,10 @@ async def list_shifts(
     q = select(Shift, User.full_name).outerjoin(User, User.id == Shift.cashier_id)
     if warehouse_id:
         q = q.where(Shift.warehouse_id == warehouse_id)
+    if cashier_id:
+        q = q.where(Shift.cashier_id == cashier_id)
+    if open_only:
+        q = q.where(Shift.status == ShiftStatus.open)
     q = q.order_by(Shift.started_at.desc()).limit(limit).offset(offset)
     out = []
     for shift, cashier_name in (await db.execute(q)).all():

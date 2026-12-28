@@ -9,7 +9,7 @@ from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.auth.models.user import User, user_warehouses
-from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserCreate, UserOut, UserUpdate
+from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserAccess, UserCreate, UserOut, UserUpdate
 from app.platform.auth.services import auth as auth_service
 from app.platform.auth.services import branches as branches_service
 from app.platform.permissions import rights
@@ -64,7 +64,7 @@ async def update_my_settings(data: dict[str, Any], db: AsyncSession = Depends(ge
 
 
 @router.get("")
-async def list_users(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
+async def list_users(include_stopped: bool = False, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
     rows = await db.execute(text("""
         SELECT u.*, w.name as default_warehouse_name,
                (SELECT json_agg(json_build_object('id', r.id, 'code', r.code, 'name', r.name, 'name_en', r.name_en,
@@ -82,8 +82,8 @@ async def list_users(db: AsyncSession = Depends(get_db), current_user: User = De
         FROM users u
         LEFT JOIN warehouses w ON w.id = u.default_warehouse_id
         LEFT JOIN sys_roles ar ON ar.id = u.active_role_id
-        WHERE u.is_active = true AND u.tenant_id = :t ORDER BY u.full_name
-    """), {"t": current_user.tenant_id})
+        WHERE (u.is_active OR :stopped) AND u.tenant_id = :t ORDER BY u.is_active DESC, u.full_name
+    """), {"t": current_user.tenant_id, "stopped": include_stopped})
     # Explicit workspace filter on top of RLS (#112). The legacy per-user permissions column no
     # longer decides anything (roles do), and password hashes never leave the server.
     branches = await branches_service.branches_of_users(db)
@@ -182,15 +182,37 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
 
 @router.delete("/{user_id}", status_code=204)
 async def delete_user(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user=Depends(require_perm("users"))):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise NotFoundError("User not found")
-    if str(user.id) == str(current_user.id):
-        from app.core.exceptions import BusinessError
-        raise BusinessError("Cannot delete your own account")
-    await rights.stop(db, current_user, user)
+    await _set_access(db, current_user, await _workspace_user(db, user_id), active=False)
+
+
+@router.put("/{user_id}/access", response_model=UserOut)
+async def set_user_access(user_id: uuid.UUID, data: UserAccess, db: AsyncSession = Depends(get_db),
+                          current_user: User = Depends(require_perm("users"))):
+    """Stop someone's access, or let them back in. Stopped, they are signed out everywhere at once;
+    their name, their work and an open shift stay as they are."""
+    return await _set_access(db, current_user, await _workspace_user(db, user_id), active=data.active)
+
+
+async def _set_access(db: AsyncSession, by: User, user: User, *, active: bool) -> User:
+    from app.core.exceptions import BusinessError
+    from app.platform.audit.service import log as audit_log
+
+    if user.id == by.id:
+        raise BusinessError("ده حسابك إنت، ومينفعش توقف دخولك بنفسك")
+    if user.is_active == active:
+        return user
+    if active:
+        from app.platform.billing.services.plan_gating import check_user_creation_limit
+
+        await check_user_creation_limit(db, user.tenant_id)
+        await rights.let_back_in(db, by, user)
+    else:
+        await rights.stop(db, by, user)
+    await audit_log(db, "user", "let_back_in" if active else "stop", by.id, by.full_name, user.id, {"name": user.full_name},
+                    f"{'رجوع' if active else 'إيقاف'} دخول {user.full_name}")
     await db.commit()
+    await db.refresh(user)
+    return user
 
 
 async def _workspace_user(db: AsyncSession, user_id: uuid.UUID) -> User:
