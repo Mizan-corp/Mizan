@@ -185,10 +185,6 @@ export default function SignupPage() {
         {/* Bottom Status */}
         <div className="hidden pt-6 border-t border-white/10 lg:flex items-center justify-between text-xs text-[#E7D6C1]/60 z-10 font-mono">
           <span>© {__BUILD_YEAR__} Mizan ERP</span>
-          <span className="flex items-center gap-1.5 text-[#27835C]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#27835C]" />
-            <span>{isAr ? "تسجيل آمن ومشفر" : "Secure Registration"}</span>
-          </span>
         </div>
       </div>
 
@@ -205,8 +201,8 @@ export default function SignupPage() {
             </h1>
             <p className="text-xs sm:text-sm text-[#77716E]">
               {isAr
-                ? "خطوة واحدة فقط وسنساعدك في تجهيز مساحة عمل شركتك واختيار الوحدات."
-                : "Step 1 of 2: Create your admin credentials to setup your workspace."}
+                ? "اعمل حسابك الأول، وبعده 4 خطوات قصيرة لتجهيز المحل."
+                : "Create your account first, then 4 short steps to set up your shop."}
             </p>
           </div>
 

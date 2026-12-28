@@ -548,7 +548,7 @@ export default function OnboardingWizard() {
                   {L("ما هو نوع وطبيعة نشاطك التجاري؟", "What kind of business is it?")}
                 </legend>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {L("سيقوم محرك ميزان بتهيئة الدليل المحاسبي، شاشات نقاط البيع، والمخزون، وقوالب الفواتير لتناسب قطاعك فورياً.",
+                  {L("على حسب نشاطك، ميزان بيجهّز لك الحسابات والكاشير والمخزون وشكل الفواتير.",
                      "Mizan sets up the accounts, the till, the stock and the invoice templates to suit it.")}
                 </p>
               </div>
@@ -722,9 +722,6 @@ export default function OnboardingWizard() {
                       <p className="text-[10px] text-muted-foreground truncate">{sectorLine(selectedSectorObj)}</p>
                     </div>
                   </div>
-                  <span className="shrink-0 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                    {L("جاهز للتخصيص ✓", "Ready to set up ✓")}
-                  </span>
                 </div>
               )}
             </fieldset>
@@ -1206,7 +1203,7 @@ export default function OnboardingWizard() {
               onClick={() => (step === 0 ? nav(localizeHref("/signup", locale)) : setStep((s) => s - 1))}
               className="text-xs font-medium"
             >
-              {L("← رجوع", "← Back")}
+              {L("→ رجوع", "← Back")}
             </Button>
 
             {step < 3 ? (

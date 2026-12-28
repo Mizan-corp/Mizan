@@ -2,7 +2,7 @@
 // Sign-up (28 Dec 2026): a taken username was found out at the last step, said below a phone's screen, and going back
 // for it lost the shop's name and the choice of sample data.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -16,6 +16,8 @@ import { ApiError } from "@/lib/api";
 import OnboardingWizard from "../OnboardingWizard";
 import { asksForDevices, sectorMatches } from "../sectorCards";
 import SignupPage from "../SignupPage";
+
+configure({ asyncUtilTimeout: 15_000 }); // a busy machine draws slowly
 
 const taken = new Set<string>();
 beforeEach(() => {

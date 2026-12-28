@@ -106,7 +106,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
       sound.error();
       const fallback = isAr
         ? "تعذر تسجيل الدخول، تأكد من صحة البيانات والمحاولة مجدداً"
-        : "Failed to sign in. Please check your credentials.";
+        : "Couldn't sign in. Check the username and password, and try again.";
       const wrong = !isAr && err instanceof ApiError && err.status === 401; // the server says it in Arabic
       setError(wrong ? "The username or password is wrong." : err instanceof ApiError ? err.message : fallback);
     } finally {
@@ -181,24 +181,14 @@ export default function LoginPage(props: LoginPageProps = {}) {
             )}
           </h2>
 
-          <p className="text-xs sm:text-sm text-brand-deep-foreground/70 leading-relaxed font-light">
-            {customSubtitle ? (
-              customSubtitle
-            ) : isAr ? (
-              "نظام موحد ومرن لجميع الأنشطة التجارية والخدمية — توازن تام في كل تفاصيل الإدارة."
-            ) : (
-              "An integrated, modular ecosystem uniting operations, finances, and people in perfect equilibrium."
-            )}
-          </p>
+          {customSubtitle && (
+            <p className="text-xs sm:text-sm text-brand-deep-foreground/70 leading-relaxed font-light">{customSubtitle}</p>
+          )}
         </div>
 
         {/* Bottom Status */}
         <div className="pt-6 border-t border-white/10 flex items-center justify-between text-xs text-brand-deep-foreground/60 z-10 font-mono">
           <span>© {new Date().getFullYear()} {customCompany || "Mizan ERP"}</span>
-          <span className="flex items-center gap-1.5 text-brand-deep-foreground/80">
-            <span className="w-1.5 h-1.5 rounded-full bg-success" />
-            <span>{isAr ? "المنظومة متصلة" : "All Systems Online"}</span>
-          </span>
         </div>
       </div>
 
@@ -230,11 +220,6 @@ export default function LoginPage(props: LoginPageProps = {}) {
                 ? (isAr ? `تسجيل الدخول إلى ${customCompany}` : `Sign In to ${customCompany}`)
                 : (isAr ? "تسجيل الدخول" : "Sign In to Mizan")}
             </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              {isAr
-                ? "أدخل بيانات حسابك للوصول إلى لوحة التحكم ومساحة العمل الخاصة بك."
-                : "Enter your credentials to access your enterprise dashboard."}
-            </p>
           </div>
 
           {handed.notice && !error && (
