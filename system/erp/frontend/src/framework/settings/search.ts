@@ -101,3 +101,6 @@ export function marked(title: string, text: string): { text: string; hit: boolea
     return { text: piece, hit: wordsOf(piece).some((word) => asked.some((a) => word.startsWith(a) || (a.length > 2 && word.includes(a)))) };
   });
 }
+
+/** The first few of `words` that find something here, spelt right: what the box offers to try has to lead somewhere. */
+export const offered = (entries: Entry[], words: string[], most = 3) => words.filter((word) => seek(entries, split(word), false).length).slice(0, most);

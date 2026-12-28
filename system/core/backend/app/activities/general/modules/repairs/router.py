@@ -111,7 +111,9 @@ async def get_receipt_settings(db: AsyncSession = Depends(get_db), _: User = Dep
 @settings.put("/receipt", response_model=ReceiptSettings)
 async def save_receipt_settings(data: ReceiptSettings, db: AsyncSession = Depends(get_db),
                                 _: User = Depends(require_perm("settings"))):
-    return await receipt.save_settings(db, data)
+    saved = await receipt.save_settings(db, data)
+    await db.commit()
+    return saved
 
 
 documents = APIRouter(route_class=PrintRoute)

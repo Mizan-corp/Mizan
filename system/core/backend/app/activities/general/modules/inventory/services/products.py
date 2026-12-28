@@ -35,6 +35,7 @@ from app.activities.general.modules.inventory.schemas.product import (
     SubcategoryOut,
 )
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
 from app.platform.audit.service import log as audit_log
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
@@ -383,11 +384,7 @@ def clean_slug(value: str) -> str | None:
     """A public address segment: lowercase, one dash between words, letters and
     digits only (Arabic kept). An empty result means the product has no public
     address yet; it is never an error."""
-    import re, unicodedata
-    text = unicodedata.normalize("NFKC", str(value)).strip().lower()
-    text = re.sub(r"[^0-9a-z\u0621-\u064a]+", "-", text).strip("-")
-    text = re.sub(r"-{2,}", "-", text)[:120].strip("-")
-    return text or None
+    return address_key(str(value)) or None
 
 
 SLUG_NEEDS_TEXT = "عنوان الصفحة يحتاج حروفًا أو أرقامًا (مثل dell-latitude-5490)"
@@ -415,8 +412,10 @@ def previous_addresses(slug: str | None, name: str | None, kept: list | None,
     after = clean_slug(new_slug or new_name or "")
     if not before or before == after:
         return None
-    older = [s for s in (kept or []) if isinstance(s, str) and s and s not in (before, after)]
-    return [before, *older][:PREVIOUS_ADDRESSES_KEPT]
+    # Until its name's marks were dropped, a product without an address answered on the split name.
+    split = [] if slug else [split_key(name)]
+    older = [s for s in [*split, *(kept or [])] if isinstance(s, str) and s and s not in (before, after)]
+    return [before, *dict.fromkeys(older)][:PREVIOUS_ADDRESSES_KEPT]
 
 
 def typed_slug(value: str | None) -> str | None:
@@ -448,7 +447,7 @@ async def ensure_slug_free(db: AsyncSession, slug: str, exclude_id: uuid.UUID | 
         words = [w for w in slug.split("-") if w][:6]
         rows = (await db.execute(select(Product.name).where(
             Product.slug.is_(None), Product.is_active.is_(True), *others,
-            *[func.lower(Product.name).contains(w, autoescape=True) for w in words]).limit(50))).scalars().all()
+            *[func.lower(without_marks(Product.name)).contains(w, autoescape=True) for w in words]).limit(50))).scalars().all()
         name = next((n for n in rows if clean_slug(n) == slug), None)
     if name is not None:
         raise ConflictError(_slug_taken(slug, name))

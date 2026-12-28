@@ -46,7 +46,7 @@ with its fonts inside the page (`typefaces.py`) and the total in words (`amount_
 - The shift, dispatch, hand-over, archive and stock sheets still use `wrap()` and `top_band()`.
 
 ## Receipt rolls (`roll.py`)
-A workspace has one roll width, 80 or 58 mm: the till's printer setting (F10). Every receipt prints on it, a
+A workspace has one roll width, 80 or 58 mm (Settings › Receipts, or F10 at the till). Every receipt prints on it, a
 module's own included: `roll_width(db)` reads it, `set_roll_width(db, …)` changes it for all of them, and
 `roll_page(width)` is the head of a page that measures itself, sets `@page` to the roll's width and its own
 length, and opens the print dialog. Don't keep another width, or another way to size a page.

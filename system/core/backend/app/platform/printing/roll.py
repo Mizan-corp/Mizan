@@ -82,15 +82,29 @@ def own_note(note: str | None, saved: bool) -> str | None:
     return note if saved or note != FOOTER_NOTE else None
 
 
-async def set_roll_width(db: AsyncSession, width: str) -> None:
-    """Change the width of the workspace's roll, for every receipt it prints. The caller commits."""
-    if width == await roll_width(db):
+async def set_receipt_words(db: AsyncSession, header_note: str, footer_note: str) -> None:
+    """Change what the shop's receipts say above and below ("": nothing), both at once: so what is kept
+    is what the shop saw when it saved. The caller commits."""
+    await _write(db, header_note=header_note.strip() or None, footer_note=footer_note.strip() or None)
+
+
+async def set_roll_width(db: AsyncSession, width: str, *, chosen: bool = False) -> None:
+    """Change the width of the workspace's roll, for every receipt it prints. `chosen`: someone set the
+    printer up, so the same width is an answer too (tenancy/first_steps.py). The caller commits."""
+    if width == await roll_width(db) and not chosen:
         return
     t = _profiles()
-    own = select(t.c.id).where(t.c.tenant_id == bound_tenant_id()).order_by(t.c.is_default.desc()).limit(1)
-    changed = await db.execute(update(t).where(t.c.id == own.scalar_subquery()).values(
-        paper_width=width, updated_at=func.now(),
-        # A new width saves nobody's words on returns: ours, never saved, go.
-        footer_note=case((and_(t.c.footer_note == FOOTER_NOTE, t.c.updated_at <= t.c.created_at), None), else_=t.c.footer_note)))
-    if not changed.rowcount:
-        await db.execute(t.insert().values(tenant_id=bound_tenant_id(), paper_width=width))
+    # A new width saves nobody's words on returns: ours, never saved, go.
+    unsaved = and_(t.c.footer_note == FOOTER_NOTE, t.c.updated_at <= t.c.created_at)
+    await _write(db, paper_width=width, footer_note=case((unsaved, None), else_=t.c.footer_note))
+
+
+async def _write(db: AsyncSession, **values) -> None:
+    """On the workspace's printer settings, made if it has none. They were saved once they are newer than
+    they were made (own_note), in the same transaction too: hence the clock."""
+    t = _profiles()
+    own = select(t.c.id).where(t.c.tenant_id == bound_tenant_id()).order_by(t.c.is_default.desc()).limit(1).scalar_subquery()
+    write = update(t).where(t.c.id == own).values(**values, updated_at=func.clock_timestamp())
+    if not (await db.execute(write)).rowcount:
+        await db.execute(t.insert().values(tenant_id=bound_tenant_id()))
+        await db.execute(write)

@@ -1,71 +1,80 @@
 // @vitest-environment jsdom
-// The receipt printer's settings: the preview is the receipt the server prints, at the roll's true
-// width, from what is on the screen (saved or not), in either language.
+// F10 at the till: the roll in the printer, and the receipt on it as the server prints it. What the
+// receipt says is on the settings page, for whoever may change it.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const calls = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), manage: true }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: calls }));
-vi.mock("@/lib/sound", () => ({ sound: { click: vi.fn(), success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/stores/auth", () => {
+  const session = { user: { id: "u1" }, tenant: null, can: () => calls.manage };
+  return { useAuth: Object.assign((sel: (s: unknown) => unknown) => sel(session), { getState: () => session }) };
+});
 
+import { useI18nStore } from "@/i18n";
 import { ThermalReceiptSettingsModal } from "./ThermalReceiptSettingsModal";
 
-const SAVED = { id: "p1", paper_width: "80mm", header_note: "أهلًا", footer_note: "شكرًا", printer_type: "browser_thermal" };
+const PATH = "/sales/receipt/paper";
+const onClose = vi.fn();
+function mount(manage = true) {
+  calls.manage = manage;
+  useI18nStore.setState({ locale: "ar" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><ThermalReceiptSettingsModal isOpen onClose={onClose} /></MemoryRouter></QueryClientProvider>);
+}
+const paper = () => [...document.querySelectorAll("iframe")].map((f) => f.getAttribute("srcdoc")).join();
 
+configure({ asyncUtilTimeout: 5000 }); // a busy machine needs longer than 1 s to open the dialog
 beforeEach(() => {
-  calls.get.mockReset().mockResolvedValue(SAVED);
+  onClose.mockReset();
   calls.put.mockReset().mockResolvedValue({});
-  calls.post.mockReset().mockImplementation(async (_: string, body: { paper_width: string; lang: string }) => ({
-    html: `<style id="page"></style><p>${body.paper_width} ${body.lang}</p>`,
-  }));
+  calls.get.mockReset().mockImplementation(async (url: string) => {
+    const q = new URLSearchParams(url.split("?")[1]), width = q.get("width") ?? "80mm";
+    return { width, html: `<style id="page"></style><p>${width} ${q.get("lang")}</p>` };
+  });
 });
 afterEach(cleanup);
 
-const frame = () => screen.findByTitle(/معاينة الإيصال/) as Promise<HTMLIFrameElement>;
-
-describe("the receipt printer's settings", () => {
-  it("previews the server's receipt at the width chosen, before it is saved, in either language", async () => {
-    render(<ThermalReceiptSettingsModal isOpen onClose={() => undefined} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^58 مم/ }));
-    fireEvent.click(screen.getByRole("button", { name: /معاينة/ }));
-    expect((await frame()).style.width).toBe("58mm");
-    expect((await frame()).getAttribute("srcdoc")).toContain("58mm ar");
+describe("the paper in the till's printer", () => {
+  it("shows the receipt on the shop's roll, then on the one picked, in either language, and saves nothing by itself", async () => {
+    mount();
+    expect((await screen.findByRole<HTMLInputElement>("radio", { name: /80 مم/ })).checked).toBe(true);
+    await waitFor(() => expect(paper()).toContain("80mm ar"));
+    fireEvent.click(screen.getByRole("radio", { name: /58 مم/ }));
+    await waitFor(() => expect(paper()).toContain("58mm ar"));
     fireEvent.click(screen.getByRole("button", { name: "English" }));
-    await waitFor(async () => expect((await frame()).getAttribute("srcdoc")).toContain("58mm en"));
-    expect(calls.post).toHaveBeenLastCalledWith("/modules/pos_hardware/test-print", { ...SAVED, paper_width: "58mm", lang: "en" });
+    await waitFor(() => expect(paper()).toContain("58mm en"));
     expect(calls.put).not.toHaveBeenCalled();
   });
 
-  it("saves the width and the notes", async () => {
-    render(<ThermalReceiptSettingsModal isOpen onClose={() => undefined} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^58 مم/ }));
-    fireEvent.change(screen.getByLabelText(/أسفل الإيصال/), { target: { value: "الاستبدال خلال أسبوع" } });
-    fireEvent.click(screen.getByRole("button", { name: /حفظ/ }));
-    await waitFor(() => expect(calls.put).toHaveBeenCalledWith("/modules/pos_hardware/config",
-      { ...SAVED, paper_width: "58mm", footer_note: "الاستبدال خلال أسبوع" }));
+  it("saves the roll and closes; a refusal stays, with why", async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("radio", { name: /58 مم/ }));
+    calls.put.mockRejectedValueOnce(new Error("ليس لديك صلاحية"));
+    fireEvent.click(screen.getByRole("button", { name: "احفظ" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("ليس لديك صلاحية");
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "احفظ" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(calls.put).toHaveBeenLastCalledWith(PATH, { width: "58mm" });
   });
 
-  it("offers a ready line about returns, and writes it only when it is tapped", async () => {
-    const line = "البضاعة المباعة ترد وتستبدل خلال 14 يوماً بموجب الفاتورة";
-    const fresh = { ...SAVED, footer_note: null, footer_suggestion: line };
-    calls.get.mockResolvedValue(fresh);
-    render(<ThermalReceiptSettingsModal isOpen onClose={() => undefined} />);
-    const field = await screen.findByLabelText<HTMLInputElement>(/أسفل الإيصال/);
-    expect(field.value).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: /^58 مم/ }));
-    fireEvent.click(screen.getByRole("button", { name: /حفظ/ }));
-    await waitFor(() => expect(calls.put).toHaveBeenLastCalledWith("/modules/pos_hardware/config", { ...fresh, paper_width: "58mm" }));
-    fireEvent.click(screen.getByRole("button", { name: /استخدم جملة جاهزة/ }));
-    expect(field.value).toBe(line);
-    expect(screen.queryByRole("button", { name: /استخدم جملة جاهزة/ })).toBeNull();
+  it("leads whoever may change it to what the receipt says, and has no field for it here", async () => {
+    mount();
+    expect((await screen.findByRole("link", { name: /الكلام اللي على الإيصال/ })).getAttribute("href")).toMatch(/\/settings\/receipts$/);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    cleanup();
+    mount(false);
+    await screen.findByRole("radio", { name: /80 مم/ });
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("shows why when the server refuses, and promises nothing a receipt doesn't do", async () => {
-    calls.put.mockRejectedValue(new Error("ليس لديك صلاحية"));
-    render(<ThermalReceiptSettingsModal isOpen onClose={() => undefined} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^80 مم/ }));
-    fireEvent.click(screen.getByRole("button", { name: /حفظ/ }));
-    expect((await screen.findByRole("alert")).textContent).toContain("ليس لديك صلاحية");
-    expect(document.body.textContent).not.toMatch(/QR|درج|الضريبي/);
+  it("says so when it can't be read, and tries again", async () => {
+    calls.get.mockRejectedValueOnce(new Error("x"));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "جرّب تاني" }));
+    expect(await screen.findByRole("radio", { name: /80 مم/ })).toBeTruthy();
   });
 });

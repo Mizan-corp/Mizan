@@ -171,28 +171,6 @@
           ]
         }
       ]
-    },
-    {
-      "page": "receipts",
-      "id": "sale",
-      "order": 20,
-      "permission": "settings",
-      "title": "الكلام على إيصال البيع",
-      "title_en": "Words on the sales receipt",
-      "settings": [
-        {
-          "key": "receipt_words",
-          "type": "link",
-          "to": "/pos",
-          "order": 10,
-          "permission": "pos",
-          "label": "الكلام فوق إيصال البيع وتحته",
-          "label_en": "Lines above and below the sales receipt",
-          "help": "من شاشة الكاشير: «الطابعة والورق» أو F10.",
-          "help_en": "In the till: “Printer and paper”, or F10.",
-          "words": "كلام الايصال سطر فوق تحت ترحيب سياسة استرجاع استبدال ريسيت receipt header footer text message returns policy"
-        }
-      ]
     }
   ]
 }

@@ -103,6 +103,7 @@ class TheCartLeadsOnToCheckout(_Base):
         db = db_scripted(script(tree(CART), MagicMock(items=list(items)), slug=page_path))
         reader = AsyncMock(return_value={"name": "Mouse", "price": price("265.00"), "image": None})
         with patch(_MODULES, new=AsyncMock(return_value=[])), patch(_CARDS, new=reader), \
+                patch('app.activities.general.modules.inventory.storefront.stock.stock_state', new=AsyncMock(return_value=(None, False))), \
                 patch.object(pp, "_function_page_path", new=lookup):
             res = await pp.public_page("site", page_path,
                                        make_request({"lang": lang} if lang else {}, cookie=TOKEN), db)
