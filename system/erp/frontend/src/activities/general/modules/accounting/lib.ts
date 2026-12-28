@@ -1,8 +1,9 @@
 // Accounting: the screens' logic that isn't drawing (tested in __tests__/lib.test.ts): the manual
 // entry's totals and checks (the same rules the server applies when posting, ADR-014 D9), the
 // chart as rows, months and fiscal years, source labels, and CSV / print export.
+import { amountProblem } from "@app/lib/amount";
 import type Decimal from "decimal.js";
-import { D } from "@/lib/format";
+import { D, readAmount } from "@/lib/format";
 import type { AccountNode, AccountType, DraftPayload, PartyType } from "./api";
 
 // ── the manual entry form ────────────────────────────────────────────────────────────────────
@@ -23,21 +24,14 @@ export function emptyLine(): LineForm {
   return { key: `l${seq}-${Date.now()}`, account_id: "", debit: "", credit: "", party_type: "", party_id: "", warehouse_id: "" };
 }
 
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+/** A side of a line as typed: empty is 0, null can't be read. */
+export const parseAmount = (raw: string): Decimal | null => ((raw ?? "").trim() ? readAmount(raw, 2) : D(0));
 
-/** An amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point, spaces. null: not a number. */
-export function parseAmount(raw: string): Decimal | null {
-  let s = (raw ?? "").trim();
-  if (!s) return D(0);
-  s = s.replace(/[٠-٩]/g, (c) => String(ARABIC_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(PERSIAN_DIGITS.indexOf(c)));
-  s = s.replace(/٬/g, "").replace(/\s/g, "").replace(/٫/g, ".");
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
-  else s = s.replace(/,/g, ".");
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const v = D(s);
-  return v.decimalPlaces() > 2 ? null : v;
-}
+/** A draft would lose a line: its amount can't be read, or has no account. It waits; lineIssues says which. */
+export const losesLine = (lines: LineForm[]): boolean => lines.some((ln) => {
+  const d = parseAmount(ln.debit), c = parseAmount(ln.credit);
+  return !d || !c || (!ln.account_id && (d.gt(0) || c.gt(0)));
+});
 
 export interface Totals {
   debit: Decimal;
@@ -98,13 +92,13 @@ export function lineIssues(lines: LineForm[], accounts: Map<string, AccountInfo>
   const used = lines.filter((ln) => {
     const d = parseAmount(ln.debit);
     const c = parseAmount(ln.credit);
-    return ln.account_id || (d && d.gt(0)) || (c && c.gt(0));
+    return ln.account_id || !d || !c || d.gt(0) || c.gt(0);
   });
   used.forEach((ln, i) => {
     const where = `السطر ${i + 1}`;
     const d = parseAmount(ln.debit);
     const c = parseAmount(ln.credit);
-    if (d === null || c === null) out.push(`${where}: المبلغ غير صحيح (رقم موجب بحد أقصى منزلتين عشريتين)`);
+    if (d === null || c === null) out.push(`${where}: ${amountProblem(ln.debit) ?? amountProblem(ln.credit)}`);
     else if (d.gt(0) && c.gt(0)) out.push(`${where}: السطر إما مدين أو دائن، لا الاثنان معاً`);
     else if (d.isZero() && c.isZero()) out.push(`${where}: أدخل المبلغ مديناً أو دائناً`);
     if (!ln.account_id) {

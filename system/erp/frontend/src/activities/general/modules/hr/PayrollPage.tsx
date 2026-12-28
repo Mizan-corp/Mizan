@@ -12,7 +12,9 @@ import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
 import { printDocument } from "@app/lib/documents";
-import { D, date as fmtDate, dayMonth } from "@/lib/format";
+import { D, date as fmtDate, dayMonth, readAmount, readSignedAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
@@ -52,6 +54,11 @@ interface Day { date: string; status: string; check_in?: string | null; check_ou
 interface Breakdown { employee: string; month: string; period_status: string; breakdown: Day[] | null; entry: Record<string, string | number | null> }
 
 const ADJUSTABLE = ["draft", "review"];
+
+/** What a month's salary can be adjusted by. Only the drawer's difference may be below zero. */
+const ADJUSTMENTS = [
+  ["bonus", "مكافأة", "Bonus"], ["deductions", "خصومات", "Deductions"], ["drawer_variance", "فرق الدرج (±)", "Drawer (±)"],
+] as const;
 
 export default function PayrollPage() {
   const { L } = useText();
@@ -112,8 +119,8 @@ export default function PayrollPage() {
   const adjust = useMutation({
     mutationFn: (a: NonNullable<typeof adjusting>) =>
       api.put(`/hr/payroll/${a.entry.id}`, {
-        bonus: D(a.bonus || 0).toFixed(2), deductions: D(a.deductions || 0).toFixed(2),
-        drawer_variance: D(a.drawer_variance || 0).toFixed(2), notes: a.notes || null,
+        bonus: readAmount(a.bonus, 2)?.toFixed(2) ?? "0", deductions: readAmount(a.deductions, 2)?.toFixed(2) ?? "0",
+        drawer_variance: readSignedAmount(a.drawer_variance, 2)?.toFixed(2) ?? "0", notes: a.notes || null,
       }),
     onSuccess: () => { setAdjusting(null); invalidate(L("حُفظ تعديل الراتب", "Pay change saved")); },
   });
@@ -140,7 +147,8 @@ export default function PayrollPage() {
   const stale = status === "draft" && rows.length > 0 && !asking && whole !== (basis === "full");
   const busy = calc.isPending || answer.isPending || submit.isPending || approve.isPending || pay.isPending || reopen.isPending;
   const actionError = (calc.error ?? answer.error ?? submit.error ?? approve.error ?? reopen.error) as Error | null;
-  const validAmount = (v: string, signed = false) => !v.trim() || (signed ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/).test(v.trim());
+  const adjustNeeds = !adjusting ? []
+    : ADJUSTMENTS.filter(([k]) => amountProblem(adjusting[k], { minus: k === "drawer_variance" })).map(([, ar, en]) => L(ar, en));
 
   return (
     <div className="flex flex-col gap-6">
@@ -257,14 +265,14 @@ export default function PayrollPage() {
         {adjusting && (
           <form className="flex flex-col gap-3 max-md:[&_button]:h-11 max-md:[&_input]:h-11" onSubmit={(e) => {
             e.preventDefault();
-            if (!adjust.isPending && validAmount(adjusting.bonus) && validAmount(adjusting.deductions) && validAmount(adjusting.drawer_variance, true)) adjust.mutate(adjusting);
+            if (!adjust.isPending && !adjustNeeds.length) adjust.mutate(adjusting);
           }}>
             <p className="text-xs text-muted">{L("تحل محل المكافآت والخصومات المحسوبة من السجلات لهذا الشهر، ويُعاد تكوين الصافي من الأجر المستحق. يُسجَّل التعديل في سجل التدقيق.", "These replace the month's recorded bonuses and deductions, and the net is worked out again from the pay earned. The change is kept in the audit log.")}</p>
             <div className="grid grid-cols-3 gap-3">
-              {([["bonus", L("مكافأة", "Bonus")], ["deductions", L("خصومات", "Deductions")], ["drawer_variance", L("فرق الدرج (±)", "Drawer (±)")]] as const).map(([k, label]) => (
+              {ADJUSTMENTS.map(([k, ar, en]) => (
                 <div key={k}>
-                  <label htmlFor={`adj-${k}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
-                  <Input id={`adj-${k}`} className="num" inputMode="decimal" value={adjusting[k]} onChange={(e) => setAdjusting({ ...adjusting, [k]: e.target.value })} />
+                  <label htmlFor={`adj-${k}`} className="mb-1 block text-xs font-semibold text-muted">{L(ar, en)}</label>
+                  <AmountInput id={`adj-${k}`} minus={k === "drawer_variance"} value={adjusting[k]} onChange={(v) => setAdjusting({ ...adjusting, [k]: v })} />
                 </div>
               ))}
             </div>
@@ -273,7 +281,8 @@ export default function PayrollPage() {
               <Input id="adj-notes" maxLength={1000} value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value })} />
             </div>
             {adjust.isError && <ErrorBox message={(adjust.error as Error).message} />}
-            <Button type="submit" className="h-10 font-bold" disabled={adjust.isPending}>{adjust.isPending ? <Spinner /> : L("حفظ", "Save")}</Button>
+            <StillNeeded items={adjustNeeds} />
+            <Button type="submit" className="h-10 font-bold" disabled={adjust.isPending || adjustNeeds.length > 0}>{adjust.isPending ? <Spinner /> : L("حفظ", "Save")}</Button>
           </form>
         )}
       </Modal>

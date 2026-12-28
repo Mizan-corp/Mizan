@@ -5,12 +5,13 @@ import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HandCoins, Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { date as fmtDate } from "@/lib/format";
+import { date as fmtDate, readAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { sound } from "@/lib/sound";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
-import { amountOrNull, pageCount } from "../../finance/lib";
+import { pageCount } from "../../finance/lib";
 import { type Paged, RECORD_TYPE } from "../lib";
 import { Pager, Rows, useEmployeeOptions } from "./common";
 
@@ -44,11 +45,11 @@ export function AdvancesTab() {
     qc.invalidateQueries({ queryKey: ["wallets"] });
   };
   const isAdvance = form?.record_type === "سلفة";
-  const amountOk = !!form && amountOrNull(form.amount) !== null;
+  const amountOk = !!form && !!readAmount(form.amount, 2)?.gt(0);
   const create = useMutation({
     mutationFn: (f: typeof emptyForm) =>
       api.post("/hr/advances", {
-        employee_id: f.employee_id, amount: amountOrNull(f.amount), date: f.date || undefined, note: f.note || null,
+        employee_id: f.employee_id, amount: readAmount(f.amount, 2)?.toFixed(2), date: f.date || undefined, note: f.note || null,
         record_type: f.record_type, ...(f.record_type === "سلفة" ? sourceFields(f.source) : {}),
       }),
     onSuccess: () => {
@@ -183,7 +184,7 @@ export function AdvancesTab() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="advf-amount" className="mb-1 block text-xs font-semibold text-muted">المبلغ ({cur}) *</label>
-                <Input id="advf-amount" className="num font-bold" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+                <AmountInput id="advf-amount" className="font-bold" positive value={form.amount} onChange={(amount) => setForm({ ...form, amount })} />
               </div>
               <div>
                 <label htmlFor="advf-date" className="mb-1 block text-xs font-semibold text-muted">التاريخ (يحدد الشهر)</label>
@@ -196,6 +197,7 @@ export function AdvancesTab() {
             </div>
             {isAdvance && <p className="text-[11px] text-muted">ما لا يغطيه صافي راتب الشهر من السلفة يُرحَّل للشهر التالي عند اعتماد الرواتب.</p>}
             {create.isError && <ErrorBox message={(create.error as Error).message} />}
+            <StillNeeded items={[!form.employee_id && "الموظف", !amountOk && "المبلغ", isAdvance && !form.source && "تُصرف من"]} />
             <Button type="submit" className="w-full h-10 font-bold" disabled={create.isPending || !form.employee_id || !amountOk || (isAdvance && !form.source)}>
               {create.isPending ? <Spinner /> : "حفظ"}
             </Button>

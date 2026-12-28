@@ -9,7 +9,7 @@ import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/com
 import { useBranch } from "@app/components/AppShell";
 import { useWarehouses } from "@activities/general/modules/inventory/api";
 import { ProductPicker } from "@activities/general/modules/inventory/components/ProductPicker";
-import { parseNumber } from "@activities/general/modules/inventory/lib";
+import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail, Supplier } from "../api";
 import { type OrderLine, orderIssues, orderTotal } from "../lib";
 
@@ -50,7 +50,7 @@ export function OrderForm({ open, order, initialLines, onClose, onSaved }: {
   const issues = orderIssues(lines);
   const save = useMutation({
     mutationFn: () => {
-      const items = lines.map((l) => ({ product_id: l.product_id, qty: parseNumber(l.qty)!.toString(), unit_cost: parseNumber(l.unit_cost, 2)!.toString() }));
+      const items = lines.map((l) => ({ product_id: l.product_id, qty: readAmount(l.qty)!.toString(), unit_cost: readAmount(l.unit_cost, 2)!.toString() }));
       if (order) {
         return api.put(`/purchases/${order.id}`, {
           supplier_id: supplierId || null, clear_supplier: !supplierId, warehouse_id: branch, notes, items,

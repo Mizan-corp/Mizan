@@ -10,7 +10,7 @@ import { dateTime, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { newLocalId } from "@app/lib/offline";
-import { parseNumber } from "@activities/general/modules/inventory/lib";
+import { readAmount } from "@activities/general/modules/inventory/lib";
 
 interface RequestItem { product_id: string; name: string; qty: number }
 interface RequestDoc {
@@ -169,10 +169,10 @@ function FulfilModal({ doc, onClose }: { doc: RequestDoc | null; onClose: () => 
   const items = doc?.metadata.items ?? [];
   const value = (i: RequestItem) => qty[i.product_id] ?? String(i.qty);
   const bad = items.some((i) => {
-    const q = value(i).trim() === "" ? null : parseNumber(value(i));
+    const q = value(i).trim() === "" ? null : readAmount(value(i));
     return value(i).trim() !== "" && (q === null || q.gt(i.qty));
   });
-  const lines = items.map((i) => ({ product_id: i.product_id, qty: parseNumber(value(i)) })).filter((l) => l.qty && l.qty.gt(0));
+  const lines = items.map((i) => ({ product_id: i.product_id, qty: readAmount(value(i)) })).filter((l) => l.qty && l.qty.gt(0));
   const send = useMutation({
     mutationFn: () => api.post<{ dispatch: { doc_number: string } }>(`/operations/stock-requests/${doc!.id}/fulfil`, {
       items: lines.map((l) => ({ product_id: l.product_id, qty: l.qty!.toString() })), client_id: clientId,
