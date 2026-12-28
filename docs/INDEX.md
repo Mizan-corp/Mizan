@@ -26,6 +26,7 @@ The canon. Code, reviews and designs are measured against these.
 - [API_STANDARDS.md](API_STANDARDS.md) — API standards
 - [SECURITY_STANDARDS.md](SECURITY_STANDARDS.md) — security and access standards
 - [DATABASE_DESIGN.md](DATABASE_DESIGN.md) — database design and multi-tenancy
+- [writing-a-migration.md](writing-a-migration.md) — where a migration goes, its name and order, and how to test it
 - [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) — system architecture
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — design system and visual canon
 - [UI_UX_GUIDELINES.md](UI_UX_GUIDELINES.md) — UI/UX guidelines

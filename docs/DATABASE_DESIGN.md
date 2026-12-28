@@ -192,6 +192,8 @@ licence and installation identity live in files under the data folder
 (`app.onprem.state`), not in these tables.
 
 ## 4. Migration Rules
+How to write one, step by step: [writing-a-migration.md](writing-a-migration.md).
+
 - **A migration is a file in its owner's own folder** (ADR-022 D11, `app/framework/migrations.py`):
   `migrations/<yyyymmdd>_<nn>_<what>.sql` in a module (`activities/<activity>/modules/<id>/`), a connector
   (`integrations/<id>/`) or a platform part (`platform/<part>/`; the framework's own tables are
@@ -204,10 +206,13 @@ licence and installation identity live in files under the data folder
   date and number, a file that creates or alters another owner's table (from the models), a `python:` line that
   names code outside its owner's folder.
 - **Refused in CI, against the base commit** (`scripts/check_migrations.py`): a merged file edited, renamed or
-  deleted, a new one dated before its owner's newest or in the future, a new entry in the old list. A branch
-  that waited gives its file a new date.
+  deleted, a new one dated before its owner's newest or in the future, an entry added to or taken out of the old
+  list. A branch that waited gives its file a new date.
+- **Refused at a release and at a shop's update, before anything is touched:** a database with migrations this code
+  should know and doesn't, when there is something to run on it. Another version changed it. With nothing to run it
+  passes, so a release can go back to older code. A local stack only warns.
 - Deleting a module's folder deletes its files and never its tables: their ids stay recorded. Dropping the
-  tables is a migration in `platform/core/migrations/`.
+  tables is a migration in `platform/core/migrations/`, or in the module that takes its place, one release later.
 - **One executor applies them everywhere:** `app/db/migrate.py` (`python -m app.db.migrate`). The
   release runs it through `python manage.py db migrate --production` (`deploy/server/deploy.sh`),
   local stacks and CI through `python manage.py db migrate`, on-site installs and updates through
