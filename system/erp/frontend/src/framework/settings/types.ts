@@ -4,7 +4,7 @@
 /** A `fact` may say itself in each language. */
 export type SettingValue = string | number | boolean | null | { ar: string; en: string };
 
-export interface SettingOption { value: string; label: string; label_en: string; help?: string; help_en?: string }
+export interface SettingOption { value: string; label: string; label_en: string; help?: string; help_en?: string; /** The width of a paper roll, drawn. */ mm?: number }
 
 export interface Setting {
   /** "<owner>.<key>" */
@@ -24,6 +24,8 @@ export interface Setting {
   unit?: string;
   unit_en?: string;
   placeholder?: string;
+  /** Words to put in an empty text with a tap. */
+  suggest?: string;
   ltr?: boolean;
   to?: string;
   /** The panels of other pages that show it as a link: "<page>/<section>". */
@@ -44,6 +46,8 @@ export interface SettingsSection {
   /** Folded until it's opened. */
   advanced?: boolean;
   view?: string;
+  /** What its settings make, in the page's preview: its name, and what isn't real in it. */
+  preview?: { title: string; title_en: string; note: string; note_en: string };
   settings: Setting[];
 }
 
@@ -60,6 +64,8 @@ export interface SettingsPageInfo {
   /** The screen that is this page for now, outside Settings. */
   to?: string;
   words?: string;
+  /** The box beside it with what its sections make. `open` shows it on a phone; `source` is the page the rest comes from. */
+  preview?: { title: string; title_en: string; open: string; open_en: string; note: string; note_en: string; source: string };
 }
 
 export interface SettingsGroup { id: string; order: number; folded?: boolean; title: string; title_en: string }
@@ -74,6 +80,9 @@ export interface SettingsCheck {
   title_en: string;
   help: string;
   help_en: string;
+  /** What a shop taps that has none; "" when it isn't offered. */
+  none: string;
+  none_en: string;
 }
 
 export interface SettingsAnswer {

@@ -198,21 +198,20 @@ async def test_the_receipt_prints_on_the_shop_s_one_roll(shops):  # noqa: F811
     """The width is the till's printer setting: changed there or in the receipt's own settings, both
     receipts follow; a sheet of paper is the intake receipt's own choice and leaves the roll alone."""
     t, h = await shops(["core", "repairs", "pos"], owner=[*DESK, "settings", "pos"])
-    own, till = "/repairs/settings/receipt", "/modules/pos_hardware/config"
+    own, till = "/repairs/settings/receipt", "/sales/receipt/paper"
 
     async def widths(c) -> tuple[str, str]:
-        return (await c.get(own, headers=h["owner"])).json()["paper"], (await c.get(till, headers=h["owner"])).json()["paper_width"]
+        return (await c.get(own, headers=h["owner"])).json()["paper"], (await c.get(till, headers=h["owner"])).json()["width"]
 
     async with _client() as c:
         ticket = await _book(c, h["owner"])
         assert (await c.put(own, headers=h["owner"], json={"terms": "x", "paper": "58mm"})).json()["paper"] == "58mm"
         assert await widths(c) == ("58mm", "58mm"), "saved before the till had any settings"
-        assert (await c.get(till, headers=h["owner"])).json()["header_note"], "the till's other settings start as usual"
+        assert "أهلاً وسهلاً بكم" in (await c.get(till, headers=h["owner"])).json()["html"], "the till's other settings start as usual"
         page = (await _receipt(c, ticket, h["owner"])).text
         assert "@page{size:58mm 297mm;margin:0}" in page and "body{width:48mm" in page and "getBoundingClientRect" in page
 
-        config = (await c.get(till, headers=h["owner"])).json()
-        await c.put(till, headers=h["owner"], json={**{k: v for k, v in config.items() if k not in ("id", "is_default")}, "paper_width": "80mm"})
+        await c.put(till, headers=h["owner"], json={"width": "80mm"})
         assert await widths(c) == ("80mm", "80mm")
         assert "@page{size:80mm 297mm;margin:0}" in (await _receipt(c, ticket, h["owner"])).text
 

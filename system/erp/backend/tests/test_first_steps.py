@@ -44,10 +44,10 @@ async def test_each_step_is_ticked_by_the_shop_itself(made):  # noqa: F811
         pid = (await c.post("/products", headers=h, json={"name": "كراسة", "retail_price": "15"})).json()["id"]
         assert _done(await steps()) == ["product"]
 
-        # Opening the printer's settings makes the default profile; only saving it, the defaults too, counts.
-        config = (await c.get("/modules/pos_hardware/config", headers=h)).json()
+        # Looking at the printer's paper isn't setting it up; saving it is, the width it had too.
+        width = (await c.get("/sales/receipt/paper", headers=h)).json()["width"]
         assert _done(await steps()) == ["product"]
-        assert (await c.put("/modules/pos_hardware/config", headers=h, json=config)).status_code == 200
+        assert (await c.put("/sales/receipt/paper", headers=h, json={"width": width})).status_code == 200
         assert _done(await steps()) == ["product", "printer"]
 
         await c.post("/stock/movements", headers=h, json={"product_id": pid, "warehouse_id": wh, "movement_type": "opening_stock", "qty": "5"})
