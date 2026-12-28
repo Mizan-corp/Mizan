@@ -40,7 +40,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "about",
           title: "من نحن ونطاق هذه الشروط",
           blocks: [
-            `«ميزان» نظام لإدارة الأعمال (ERP) يُقدَّم كخدمة اشتراك، ويديره ${B.seller.ar} (${B.sellerType.ar})، ${B.city.ar}. يُشار إليه في هذه الشروط بـ«نحن».`,
+            `«ميزان» نظام لإدارة الأعمال (ERP) يُقدَّم كخدمة اشتراك، ويديره ${B.seller.ar}، ${B.city.ar}. يُشار إليه في هذه الشروط بـ«نحن».`,
             "تنطبق هذه الشروط على الموقع ولوحة المالك والنظام نفسه، سواء على السحابة أو مثبتًا على جهاز أو شبكة داخل منشأتك. بإنشاء حساب أو استخدام الخدمة أو الدفع، فإنك توافق عليها وعلى سياسة الخصوصية وسياسة الاسترداد.",
             "الخدمة موجهة للأنشطة التجارية والمهنية، ويجب أن يكون عمر من يُنشئ الحساب 18 عامًا على الأقل، وأن يكون مخولًا بالتصرف نيابة عن المنشأة.",
           ],
@@ -184,7 +184,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "about",
           title: "Who we are and what these terms cover",
           blocks: [
-            `Mizan is business-management (ERP) software provided as a subscription service, operated by ${B.seller.en} (${B.sellerType.en}), ${B.city.en} ("we", "us").`,
+            `Mizan is business-management (ERP) software provided as a subscription service, operated by ${B.seller.en}, ${B.city.en} ("we", "us").`,
             "These terms cover the website, the owner panel and the system itself, whether in the cloud or installed on a computer or network at your business. By creating an account, using the service or paying, you accept them, together with the Privacy Policy and the Refund Policy.",
             "The service is for businesses and professionals. Whoever creates the account must be at least 18 and authorised to act for the business.",
           ],
@@ -338,7 +338,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "controller",
           title: "من المسؤول عن بياناتك",
           blocks: [
-            `${B.seller.ar} (${B.sellerType.ar})، ${B.city.ar}، مشغّل «ميزان». نلتزم بقانون حماية البيانات الشخصية المصري رقم 151 لسنة 2020.`,
+            `${B.seller.ar}، ${B.city.ar}، مشغّل «ميزان». نلتزم بقانون حماية البيانات الشخصية المصري رقم 151 لسنة 2020.`,
           ],
         },
         {
@@ -473,7 +473,7 @@ export const LEGAL_DOCS: Record<LegalSlug, { ar: LegalContent; en: LegalContent 
           id: "controller",
           title: "Who is responsible for your data",
           blocks: [
-            `${B.seller.en} (${B.sellerType.en}), ${B.city.en}, who operates Mizan. We comply with Egypt's Personal Data Protection Law No. 151 of 2020.`,
+            `${B.seller.en}, ${B.city.en}, who operates Mizan. We comply with Egypt's Personal Data Protection Law No. 151 of 2020.`,
           ],
         },
         {

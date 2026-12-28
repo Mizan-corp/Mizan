@@ -1,7 +1,7 @@
 /**
  * Who sells Mizan, and how to reach them. Used by the legal pages, the contact
- * page and the footer: change it here only. The seller is an individual (sole
- * trader); identity documents are with Paymob and are not published.
+ * page and the footer: change it here only. A legal form, a registration or a VAT statement is the
+ * owner's to give: don't add one here or on a page.
  */
 import { PHONE_DIGITS } from "@/lib/contact";
 
@@ -10,7 +10,6 @@ export { whatsappHref } from "@/lib/contact";
 export const BUSINESS = {
   product: { ar: "ميزان", en: "Mizan" },
   seller: { ar: "عمار محمد السيد محمد", en: "Ammar Mohamed Elsayed Mohamed" },
-  sellerType: { ar: "تاجر فرد", en: "sole trader" },
   city: { ar: "السويس، مصر", en: "Suez, Egypt" },
   phoneDigits: PHONE_DIGITS,
   phoneDisplay: "+20 106 779 0350",
