@@ -307,6 +307,21 @@ describe("what a page makes", () => {
   });
 });
 
+describe("the words the search box offers", () => {
+  const box = () => screen.findByRole("textbox", { name: /دوّر في الإعدادات|Search settings/ });
+  const discount = { ...ANSWER, sections: [{ ...ANSWER.sections[0], settings: [setting("shines", "boolean", { words: "خصم discount" })] }] } as unknown as SettingsAnswer;
+
+  it.each([["ar", "جرّب: خصم"], ["en", "Try discount"]] as const)("are only what this person finds in this shop (%s)", async (locale, hint) => {
+    mount("/settings", discount, locale);
+    expect((await box()).getAttribute("placeholder")).toBe(hint);
+  });
+
+  it("are none when none of them is here", async () => {
+    mount("/settings");
+    expect((await box()).getAttribute("placeholder")).toBe("اكتب اللي عايز تغيّره");
+  });
+});
+
 describe("something the shop has none of", () => {
   it("is said once from the first page", async () => {
     mount("/settings", { ...ANSWER, checks: [{ ...ANSWER.checks[0], ...say("مفيش بحر", "There is no sea", "none") }, ANSWER.checks[1]] } as SettingsAnswer);

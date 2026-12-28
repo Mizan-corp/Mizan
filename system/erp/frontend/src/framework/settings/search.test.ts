@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addressOf, entriesOf, find, marked, openAt } from "./search";
+import { addressOf, entriesOf, find, marked, offered, openAt } from "./search";
 import type { SettingsAnswer, SettingsPageInfo, SettingsSection } from "./types";
 
 // What is really declared, by every owner: people's words are to find it as it ships.
@@ -45,6 +45,11 @@ describe("search in the settings", () => {
     expect(first("طابغة")).toBe("printing.roll_width");
     expect(first("discuont")).toBeUndefined(); // two letters
     expect(first("discoumt")).toBe("sales.allow_manual_discount");
+  });
+
+  it("offers to try only what is found here as it is written, and three at most", () => {
+    expect(offered(entries, ["قمر", "طابعة", "طابغة", "خصم", "ضريبة", "عملة"])).toEqual(["طابعة", "خصم", "ضريبة"]);
+    expect(offered([], ["طابعة"])).toEqual([]);
   });
 
   it("needs every word, and finds nothing for nothing", () => {

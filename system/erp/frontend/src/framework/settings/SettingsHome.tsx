@@ -11,16 +11,19 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useSettingsKey, useShown } from "./data";
 import { FindBox } from "./FindBox";
-import { addressOf, entriesOf, type Entry, find, marked, openAt } from "./search";
+import { addressOf, entriesOf, type Entry, find, offered, marked, openAt } from "./search";
 import type { SettingsAnswer } from "./types";
 
 const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
 const LEAD = "text-base font-semibold";
 
+/** Words worth trying in the box, the likeliest first. Only those that find something here are offered. */
+const TRY = { ar: ["طابعة", "خصم", "توصيل", "ضريبة", "موظف"], en: ["printer", "discount", "delivery", "tax", "staff"] };
+
 /** The settings' first page: search, what the shop still has to finish, and every page with how it is set
  * now. What is typed is in the address (?q=), so Back returns to what was found. */
 export function SettingsHome({ answer }: { answer: SettingsAnswer }) {
-  const { t } = useErpText();
+  const { t, tf, en } = useErpText();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -49,6 +52,8 @@ export function SettingsHome({ answer }: { answer: SettingsAnswer }) {
 
   const entries = useMemo(() => entriesOf(answer), [answer]);
   const found = useMemo(() => find(entries, text), [entries, text]);
+  const words = useMemo(() => offered(entries, en ? TRY.en : TRY.ar), [entries, en]);
+  const hint = words.length ? tf("جرّب: {words}", { words: words.join(en ? ", " : "، ") }) : t("اكتب اللي عايز تغيّره");
 
   const press = (e: KeyboardEvent) => {
     const links = [...(list.current?.querySelectorAll("a") ?? [])], at = links.indexOf(document.activeElement as HTMLAnchorElement);
@@ -62,7 +67,7 @@ export function SettingsHome({ answer }: { answer: SettingsAnswer }) {
     <div className="max-w-[60rem]">
       <h1 className="mb-5 text-2xl font-semibold">{t("إعدادات المحل")}</h1>
       <div onKeyDown={press}>
-        <FindBox ref={box} large value={text} onChange={ask} />
+        <FindBox ref={box} large hint={hint} value={text} onChange={ask} />
         {text.trim() && <Found ref={list} answer={answer} found={found} text={text} onAll={() => { ask(""); box.current?.focus(); }} />}
       </div>
       {!text.trim() && <><ToFinish answer={answer} /><Now answer={answer} /></>}
