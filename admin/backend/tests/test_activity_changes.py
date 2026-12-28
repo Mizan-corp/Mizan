@@ -109,7 +109,7 @@ async def test_approving_converts_the_workspace():
         assert change.result["removed"] and set(change.result["added"]) == joining
         note = (await db.execute(text("SELECT title, title_en, body_en FROM notifications WHERE tenant_id = :t"
                                       " ORDER BY created_at DESC LIMIT 1"), {"t": tenant.id})).one()
-        assert note.title == "تغيّر نشاط المنشأة"
+        assert note.title == "نشاطك اتغيّر"
         # In English too, with the activity's English name (E1-06b, v170).
         assert note.title_en == "Your business activity changed"
         assert note.body_en == "The workspace's activity is now “\u2068Restaurant\u2069”. Menus and screens follow the new activity."

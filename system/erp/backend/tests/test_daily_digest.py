@@ -94,7 +94,7 @@ async def test_the_digest_counts_the_products_at_or_below_their_reorder_point():
     await _product(env, "خدمة", 10, {}, tracked=False)
     await _product(env, "موقوف", 10, {"a": 1}, active=False)
     [note] = await _digest(env)
-    assert "عند حد إعادة الطلب أو أقل وتحتاج تزويد: 4 أصناف." in note.body
+    assert "محتاج توريد: 4 أصناف عند حد الطلب أو أقل." in note.body
     assert note.body_en.endswith("4 items reached their reorder point or ran out and need restocking.")
 
     # The same products the purchase suggestions screen lists.
@@ -108,7 +108,7 @@ async def test_the_digest_says_so_when_nothing_needs_restocking():
     env = await _shop_env()
     await _product(env, "فوق الحد", 10, {"a": 11})
     [note] = await _digest(env)
-    assert note.body.endswith("لا توجد أصناف تحتاج تزويد.")
+    assert note.body.endswith("مفيش أصناف محتاجة توريد.")
     assert note.body_en.endswith("No items need restocking.")
 
 
@@ -148,7 +148,7 @@ async def test_the_digest_gives_the_days_sales_as_the_reports_do():
     for status in (SaleStatus.draft, SaleStatus.quotation, SaleStatus.cancelled):
         await _sale(env, "2026-12-20T12:00:00+00:00", "5000", status)
     [note] = await _digest(env, at=NIGHTLY)
-    assert note.body.startswith("ملخص يوم 20/12/2026: صافي المبيعات \u2068850.00 ج.م\u2069 من فاتورتين، بعد خصم مرتجع واحد بقيمة \u2068250.00 ج.م\u2069.")
+    assert note.body.startswith("يوم 20/12/2026: صافي المبيعات \u2068850.00 ج.م\u2069 من فاتورتين، بعد خصم مرتجع واحد بقيمة \u2068250.00 ج.م\u2069.")
     assert note.body_en.startswith("20/12/2026: net sales of \u2068850.00 EGP\u2069 from 2 invoices, after 1 return worth \u2068250.00 EGP\u2069.")
 
     # The number the sales report and the home's card give for that day.
@@ -165,13 +165,13 @@ async def test_the_digest_is_for_the_shops_day_that_just_ended():
     await _sale(env, "2026-12-20T21:59:00+00:00", "20")   # 23:59 on the 20th
     await _sale(env, "2026-12-20T22:00:02+00:00", "3")    # already the 21st when the job runs
     [note] = await _digest(env, at=NIGHTLY)
-    assert "ملخص يوم 20/12/2026: صافي المبيعات \u2068120.00 ج.م\u2069 من فاتورتين." in note.body
+    assert "يوم 20/12/2026: صافي المبيعات \u2068120.00 ج.م\u2069 من فاتورتين." in note.body
     # Run by hand in the afternoon, it is that day so far; in summer the job runs at 01:00 (UTC+3).
     [note] = await _digest(env, at="2026-12-20T13:00:00+00:00")
-    assert "ملخص يوم 20/12/2026: صافي المبيعات \u2068120.00 ج.م\u2069" in note.body
+    assert "يوم 20/12/2026: صافي المبيعات \u2068120.00 ج.م\u2069" in note.body
     await _sale(env, "2026-07-10T20:30:00+00:00", "55")   # 23:30 on the 10th
     [note] = await _digest(env, at="2026-07-10T22:00:05+00:00")
-    assert "ملخص يوم 10/07/2026: صافي المبيعات \u206855.00 ج.م\u2069 من فاتورة واحدة." in note.body
+    assert "يوم 10/07/2026: صافي المبيعات \u206855.00 ج.م\u2069 من فاتورة واحدة." in note.body
 
 
 async def test_each_workspaces_digest_counts_its_own_sales():
@@ -186,5 +186,5 @@ async def test_each_workspaces_digest_counts_its_own_sales():
 async def test_a_day_without_sales_says_so():
     env = await _shop_env()
     [note] = await _digest(env, at=NIGHTLY)
-    assert note.body.startswith("ملخص يوم 20/12/2026: لا توجد مبيعات.")
+    assert note.body.startswith("يوم 20/12/2026: مفيش مبيعات.")
     assert note.body_en.startswith("20/12/2026: no sales.")

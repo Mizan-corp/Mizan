@@ -214,7 +214,7 @@ async def test_the_digest_says_it_to_those_who_run_the_workspace_only(limit_of):
     # One digest each, the same but for the line; the month is the one of the day it tells about. It has the
     # day's sales in it, so a cashier gets none.
     [(ar, en)], [(ar_accountant, en_accountant)] = got["manager"], got["accountant"]
-    assert ar == ar_accountant + " فواتير الشهر في الباقة: 4 من 5، والبيع مستمر بعد الحد. ترقية الباقة من صفحة الباقات."
+    assert ar == ar_accountant + " فواتير الشهر في الباقة: 4 من 5، والبيع مكمّل بعد الحد. تقدر تكبّر الباقة من صفحة الباقات."
     assert en == en_accountant + " The month's invoices in your plan: 4 of 5. Sales carry on past the limit; upgrade from the plans page."
     assert got["cashier"] == []
 

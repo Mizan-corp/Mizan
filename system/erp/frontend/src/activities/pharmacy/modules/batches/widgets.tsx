@@ -7,8 +7,11 @@ import { useBranch } from "@app/components/AppShell";
 import { PanelCard } from "@app/framework/widgets";
 import { useTenantNav } from "@app/lib/tenant";
 import { SampleTag } from "@app/components/SampleTag";
+import { counted, type CountForms } from "@app/lib/countForm";
 import { useIsSample } from "@app/lib/samples";
 import { useExpiringBatches } from "./api";
+
+const DAYS: CountForms = ["يوم", "يومين", "{n} أيام", "{n} يوم"];
 
 export function ExpiringSoon() {
   const { branchId } = useBranch();
@@ -48,7 +51,7 @@ export function ExpiringSoon() {
                 <div className="flex shrink-0 flex-col items-end gap-0.5">
                   <span className="num font-mono text-[11px] text-muted-foreground" dir="ltr">{b.expiry_date}</span>
                   <span className={`text-[10px] font-bold ${b.days_left < 0 ? "text-destructive-ink" : "text-amber-600 dark:text-amber-400"}`}>
-                    {b.days_left < 0 ? "منتهية" : b.days_left === 0 ? "تنتهي اليوم" : `بعد ${b.days_left} يوم`}
+                    {b.days_left < 0 ? "منتهية" : b.days_left === 0 ? "تنتهي اليوم" : `بعد ${counted(b.days_left, DAYS)}`}
                   </span>
                 </div>
               </li>
