@@ -10,6 +10,7 @@ SQL that groups timestamps by day uses `AT TIME ZONE '<TZ_NAME>'` with the same 
 
 Tests freeze time by replacing `now` (every helper here reads it).
 """
+import math
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -39,6 +40,14 @@ def local_date(moment: datetime | date | None) -> date:
     if isinstance(moment, datetime):
         return (moment if moment.tzinfo else moment.replace(tzinfo=_UTC)).astimezone(TZ).date()
     return moment
+
+
+def days_left(end: datetime, at: datetime | None = None) -> int:
+    """Days left until `end`, rounded up: 1 is the last day, and it is never 0 while any time is left. Once it has
+    passed: 0, then the full days since, negative. The one count of a trial's, a plan's and a licence's days: every
+    screen, the bell and the emails show this number."""
+    end = end if end.tzinfo else end.replace(tzinfo=_UTC)
+    return math.ceil((end - (at or now())).total_seconds() / 86400)
 
 
 def day_start(d: date) -> datetime:

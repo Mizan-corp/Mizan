@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useI18nStore } from "@/i18n";
+import { dayMonth } from "@/lib/format";
 import type { Access } from "@app/lib/access";
+import { noteConnection } from "@app/lib/connection";
 import { arabicShown } from "@app/testing/arabicShown";
 
 const server = vi.hoisted(() => ({ access: null as unknown }));
@@ -50,14 +52,38 @@ describe("the plan-end banner", () => {
   });
 
   it("warns the owner within the week before, and not staff", async () => {
-    await show({ ends_at: inDays(3), pays: true });
-    expect(screen.getByText("ينتهي الاشتراك بعد 3 أيام")).toBeTruthy();
+    await show({ ends_at: inDays(3), days_left: 3, pays: true });
+    expect(screen.getByText("ينتهي الاشتراك خلال 3 أيام")).toBeTruthy();
     expect(link()).toBeTruthy();
-    for (const quiet of [{ ends_at: inDays(3) }, { ends_at: inDays(20), pays: true }, { trial: true, ends_at: inDays(20), pays: true }, { pays: true }, { ended: "licence" as const }]) {
+    for (const quiet of [{ ends_at: inDays(3), days_left: 3 }, { ends_at: inDays(20), days_left: 20, pays: true }, { trial: true, ends_at: inDays(20), days_left: 20, pays: true }, { pays: true }, { ended: "licence" as const }]) {
       cleanup();
       await show(quiet);
       expect(screen.queryByRole("status")).toBeNull();
     }
+  });
+
+  it.each([
+    [true, 2, "تنتهي التجربة المجانية خلال يومين", "Your free trial ends within 2 days"],
+    [true, 1, "آخر يوم في التجربة", "Last day of the trial"],
+    [false, 1, "آخر يوم في الاشتراك", "Last day of the subscription"],
+  ])("says the server's count, and the last day in words (trial %s, %i)", async (trial, days_left, ar, en) => {
+    // This device's clock is wrong by a week: the count isn't its own.
+    const access = { trial, days_left, ends_at: inDays(8), pays: true };
+    await show(access);
+    expect(screen.getByRole("status").querySelector("strong")!.textContent).toBe(ar);
+    cleanup();
+    useI18nStore.setState({ locale: "en" });
+    await show(access);
+    expect(screen.getByRole("status").querySelector("strong")!.textContent).toBe(en);
+    expect(arabicShown()).toEqual([]);
+  });
+
+  it("says the date without a connection: the count is as old as the last answer", async () => {
+    await show({ trial: true, days_left: 3, ends_at: "2099-01-09T12:00:00Z", pays: true });
+    act(() => noteConnection(false));
+    try {
+      expect(screen.getByRole("status").querySelector("strong")!.textContent).toBe(`تنتهي التجربة المجانية في ${dayMonth("2099-01-09T12:00:00Z")}`);
+    } finally { noteConnection(true); }
   });
 
   it("appears by itself on a screen left open when the plan ends", async () => {

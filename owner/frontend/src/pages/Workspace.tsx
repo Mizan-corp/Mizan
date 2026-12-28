@@ -38,7 +38,7 @@ const ORDER = ["trial", "starter", "pro", "enterprise"];
 /** First on the page: until when it's paid, then what he came to do (`children`). */
 function CurrentPlan({ w, invoices, children }: { w: WorkspaceT; invoices: Invoice[]; children: ReactNode }) {
   const trial = w.plan === "trial" ? trialState(w.trial_days_left) : null;
-  const p = trial ? null : paidState(w.paid_until);
+  const p = trial ? null : paidState(w.paid_days_left);
   const [now, ...later] = trial || p?.ended ? [] : planSpans(invoices);
   const end = now?.until ?? w.paid_until;
   const tone = (trial ?? p)?.tone;
@@ -48,7 +48,7 @@ function CurrentPlan({ w, invoices, children }: { w: WorkspaceT; invoices: Invoi
   let note: string | undefined;
   if (trial) {
     title = trial.text;
-    note = (w.trial_days_left ?? 0) < 0
+    note = (w.trial_days_left ?? 1) <= 0
       ? "بياناتك محفوظة، لكن لا يمكن إضافة مبيعات جديدة حتى تشترك."
       : "كل الميزات متاحة أثناء التجربة. اشترك قبل انتهائها لتستمر بدون توقف.";
   } else if (p?.ended) {
@@ -66,7 +66,7 @@ function CurrentPlan({ w, invoices, children }: { w: WorkspaceT; invoices: Invoi
         <div className="min-w-0">
           <h2 className={cn("title text-2xl text-balance", tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-ink")}>{title}</h2>
           <p className="mt-1 text-sm text-ink-2">
-            {trial ? w.trial_ends_at && `${(w.trial_days_left ?? 0) < 0 ? "انتهت في" : "تنتهي في"} ${date(w.trial_ends_at)}` : (
+            {trial ? w.trial_ends_at && `${(w.trial_days_left ?? 1) <= 0 ? "انتهت في" : "تنتهي في"} ${date(w.trial_ends_at)}` : (
               <>
                 {end && `${plan} · `}
                 {now?.free ? "بدون مقابل" : w.monthly_price_egp == null ? "السعر بالاتفاق" : <><Money value={w.monthly_price_egp} /> شهريًا</>}
@@ -323,7 +323,7 @@ export function Plans({ w, me }: { w: WorkspaceT; me: Owner }) {
     <section ref={ref} id="plans" className="scroll-mt-24">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="title text-xl text-ink">{w.plan === "trial" ? "اختر باقتك" : paidState(w.paid_until) ? "جدّد اشتراكك أو غيّر باقتك" : "الباقات"}</h2>
+          <h2 className="title text-xl text-ink">{w.plan === "trial" ? "اختر باقتك" : paidState(w.paid_days_left) ? "جدّد اشتراكك أو غيّر باقتك" : "الباقات"}</h2>
           <p className="mt-1 text-sm text-mute">
             الأسعار بالجنيه المصري. السنوي بسعر {q.data.annual_months_charged} أشهر. {q.data.all_activities}.
           </p>
@@ -812,7 +812,7 @@ export default function Workspace() {
   const { workspace: w, quotas, invoices, installations } = q.data;
   const onPrem = w.deployment_mode !== "cloud_saas";
   // On a trial, or with a week left or none, the plans and how to pay are at the top. Otherwise they wait for his click.
-  const due = w.plan === "trial" || !!paidState(w.paid_until);
+  const due = w.plan === "trial" || !!paidState(w.paid_days_left);
   const plansShown = due || plans;
 
   return (

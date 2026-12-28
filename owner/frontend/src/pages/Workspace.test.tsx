@@ -34,7 +34,7 @@ function show(w: Partial<W>, query = "", used: object = {}) {
   state.detail = {
     workspace: {
       id: "t1", name: "محل النور", slug: "alnour", sector: "clothing", status: "active", plan: "pro", monthly_price_egp: 899,
-      trial_ends_at: null, trial_days_left: null, paid_until: inDays(40), users_count: 2, deployment_mode: "cloud_saas", licence: null, ...w,
+      trial_ends_at: null, trial_days_left: null, paid_until: inDays(40), paid_days_left: 41, users_count: 2, deployment_mode: "cloud_saas", licence: null, ...w,
     },
     quotas: { users: { used: 2, max: 10 }, branches: { used: 1, max: 3 }, monthly_sales: { used: 5, max: 5000, notice: null }, ...used },
     installations: [], invoices: [], is_read_only: false,
@@ -65,8 +65,8 @@ describe("the workspace's page", () => {
   });
 
   it.each([
-    ["in the last week", { paid_until: inDays(3) }],
-    ["after the end", { paid_until: inDays(-2) }],
+    ["in the last week", { paid_until: inDays(3), paid_days_left: 4 }],
+    ["after the end", { paid_until: inDays(-2), paid_days_left: -1 }],
     ["on a trial", { plan: "trial", paid_until: null, trial_days_left: 12, trial_ends_at: inDays(12) }],
   ])("shows how to pay by itself %s, before anything else", (_, w) => {
     show(w);

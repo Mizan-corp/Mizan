@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from admin_api.common import days_until, get_tenant, invoice_out, iso, record
+from admin_api.common import get_tenant, invoice_out, iso, record
 from admin_api.routers.activity import recent_activity
 from app.framework.activation import set_active_modules
 from app.catalog import canonical_activity, canonical_modules, family_of
@@ -50,7 +50,7 @@ router = APIRouter(prefix="/admoon", tags=["admin: workspaces"])
 def _trial_days_left(t: Tenant) -> int | None:
     if t.plan != "trial" or not t.trial_ends_at:
         return None
-    return days_until(t.trial_ends_at)
+    return clock.days_left(t.trial_ends_at)
 
 
 def _summary(t: Tenant) -> dict:
@@ -64,6 +64,7 @@ def _summary(t: Tenant) -> dict:
         "monthly_price_egp": monthly_price(t.plan),
         # When its paid or free time ends; None on a trial, and on a plan given before plans had an end.
         "paid_until": iso(t.paid_until) if t.plan != "trial" else None,
+        "paid_days_left": clock.days_left(t.paid_until) if t.plan != "trial" and t.paid_until else None,
         "trial_ends_at": iso(t.trial_ends_at),
         "trial_days_left": _trial_days_left(t),
         "created_at": iso(t.created_at),

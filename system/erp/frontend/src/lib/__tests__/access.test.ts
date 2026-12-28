@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { type Access, daysUntil, endedNow } from "../access";
+import { type Access, endedNow, noticeDue } from "../access";
 
 const at = (iso: string) => Date.parse(iso);
 const access = (extra: Partial<Access> = {}): Access =>
   ({ trial: false, ends_at: "2026-12-31T10:00:00Z", ended: null, pays: false, ...extra });
 
-describe("the days until the plan ends", () => {
-  it("counts days on Cairo's calendar, not 24-hour periods", () => {
-    expect(daysUntil("2026-12-31T10:00:00Z", at("2026-12-28T20:00:00Z"))).toBe(3); // 62 hours
-    expect(daysUntil("2026-12-31T10:00:00Z", at("2026-12-30T22:30:00Z"))).toBe(0); // 00:30 on the 31st in Cairo
-    expect(daysUntil("2026-12-31T22:30:00Z", at("2026-12-31T09:00:00Z"))).toBe(1); // already 1 January in Cairo
+describe("the notice before the end", () => {
+  it("is up in the server's last 7 days, for who pays", () => {
+    expect([8, 7, 1].map((days_left) => noticeDue(access({ pays: true, days_left })))).toEqual([false, true, true]);
+    expect(noticeDue(access({ days_left: 1 }))).toBe(false);
+    expect(noticeDue(access({ pays: true }))).toBe(false); // an answer remembered from before the count was in it
   });
 });
 

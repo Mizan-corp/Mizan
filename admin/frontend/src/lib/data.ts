@@ -148,9 +148,11 @@ export interface WorkspaceSummary {
   plan: string;
   monthly_price_egp: number | null;
   trial_ends_at: string | null;
+  /** Counted by the server, rounded up: 1 is the last day, 0 and below that it has ended. */
   trial_days_left: number | null;
   /** When its paid or free time ends; null on a trial, and on a plan given before plans had an end. */
   paid_until: string | null;
+  paid_days_left: number | null;
   created_at: string;
   deployment_mode: "cloud_saas" | "desktop" | "lan";
 }

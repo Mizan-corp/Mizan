@@ -128,12 +128,13 @@ def receipt_email(name: str, workspace: str, ref: str, amount: str, paid_for: st
 def reminder_email(kind: str, name: str, workspace: str, days: int, url: str) -> tuple[str, str, str]:
     first = escape((name or "").split(" ")[0])
     ws = escape(workspace)
-    from app.platform.billing.services.end_notice import when_ar
+    from app.platform.billing.services.end_notice import within_ar
 
-    when = when_ar(days)
+    last, when = days <= 1, within_ar(days)
     if kind == "trial_ending":
-        subject, title = f"تنتهي التجربة المجانية لـ{workspace} {when}", "تنتهي فترتك التجريبية قريبًا"
-        msg = (f"تنتهي الفترة التجريبية لمنشأة <b>{ws}</b> {when}. اختر باقة الآن لتستمر في العمل دون توقف؛ "
+        subject, title = ((f"آخر يوم في التجربة: {workspace}", "آخر يوم في التجربة") if last else
+                          (f"تنتهي التجربة المجانية لـ{workspace} {when}", "تنتهي فترتك التجريبية قريبًا"))
+        msg = (f"{'هذا آخر يوم في' if last else 'تنتهي'} الفترة التجريبية لمنشأة <b>{ws}</b>{'' if last else f' {when}'}. اختر باقة الآن لتستمر في العمل دون توقف؛ "
                "بياناتك كلها تبقى كما هي.")
         action = "اختر باقة"
     elif kind == "trial_expired":
@@ -142,8 +143,9 @@ def reminder_email(kind: str, name: str, workspace: str, days: int, url: str) ->
                "اختر باقة لتعود إلى البيع والتسجيل فورًا.")
         action = "اختر باقة"
     elif kind == "paid_ending":
-        subject, title = f"يحين تجديد اشتراك {workspace} {when}", "موعد التجديد يقترب"
-        msg = f"ينتهي اشتراك منشأة <b>{ws}</b> {when}. جدّده الآن ليستمر العمل دون انقطاع."
+        subject, title = ((f"آخر يوم في الاشتراك: {workspace}", "آخر يوم في الاشتراك") if last else
+                          (f"يحين تجديد اشتراك {workspace} {when}", "موعد التجديد يقترب"))
+        msg = f"{'هذا آخر يوم في' if last else 'ينتهي'} اشتراك منشأة <b>{ws}</b>{'' if last else f' {when}'}. جدّده الآن ليستمر العمل دون انقطاع."
         action = "جدّد الاشتراك"
     else:  # paid_expired
         subject, title = f"انتهى اشتراك {workspace}", "انتهى الاشتراك"

@@ -124,7 +124,7 @@ function Summary({ d }: { d: Detail }) {
 
 /** When the plan ends, whether it was paid for, and what is already arranged after it. */
 function PlanEnd({ d }: { d: Detail }) {
-  const until = d.workspace.paid_until;
+  const { paid_until: until, paid_days_left: left } = d.workspace;
   if (!until) {
     return (
       <p className="mt-3 text-[13px] text-mute">
@@ -132,7 +132,7 @@ function PlanEnd({ d }: { d: Detail }) {
       </p>
     );
   }
-  if (new Date(until).getTime() <= Date.now()) {
+  if (left != null && left <= 0) {
     return (
       <p className="mt-3 text-[13px] text-mute">
         <Badge tone="bad">Ended</Badge> on {date(until)}. The workspace is read-only until it's renewed.
@@ -141,15 +141,16 @@ function PlanEnd({ d }: { d: Detail }) {
   }
   const spans = planSpans(d.invoices);
   const [now, ...later] = spans.length ? spans : [{ plan: d.workspace.plan, free: false, until }];
-  const daysLeft = Math.ceil((new Date(now.until).getTime() - Date.now()) / 86_400_000);
+  // Until the last of them ends.
+  const leftText = left != null && ` · ${left === 1 ? "last day" : `${plural(left, "day")} left`}`;
   return (
     <div className="mt-3 grid gap-1 text-[13px] text-mute">
       <p>
-        <Badge tone={now.free ? "info" : "ok"}>{now.free ? "Complimentary" : "Paid"}</Badge> until {date(now.until)} · {plural(daysLeft, "day")} left
+        <Badge tone={now.free ? "info" : "ok"}>{now.free ? "Complimentary" : "Paid"}</Badge> until {date(now.until)}{!later.length && leftText}
       </p>
-      {later.map((s) => (
+      {later.map((s, i) => (
         <p key={s.until}>
-          Then {planLabel(s.plan)}, {s.free ? "complimentary" : "paid"} until {date(s.until)}
+          Then {planLabel(s.plan)}, {s.free ? "complimentary" : "paid"} until {date(s.until)}{i === later.length - 1 && leftText}
         </p>
       ))}
     </div>

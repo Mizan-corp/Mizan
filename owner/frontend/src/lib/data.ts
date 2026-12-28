@@ -31,8 +31,10 @@ export interface Workspace {
   /** Null on a plan sold by agreement. */
   monthly_price_egp: number | null;
   trial_ends_at: string | null;
+  /** Counted by the server, rounded up: 1 is the last day, 0 and below that it has ended. */
   trial_days_left: number | null;
   paid_until: string | null;
+  paid_days_left: number | null;
   users_count: number;
   last_sale_at: string | null;
   created_at: string | null;

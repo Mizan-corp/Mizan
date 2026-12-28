@@ -89,12 +89,3 @@ async def invoice_out(db: AsyncSession, i) -> dict:
 
 def iso(value) -> str | None:
     return value.isoformat() if value else None
-
-
-def days_until(moment) -> int:
-    """Whole days until a moment: rounded up while ahead (1.2 days → 2), and
-    counted in completed days once past (−1.2 days → −1)."""
-    from datetime import UTC, datetime
-
-    seconds = (moment - datetime.now(UTC)).total_seconds()
-    return int(-(-seconds // 86400)) if seconds >= 0 else -int(-seconds // 86400)
