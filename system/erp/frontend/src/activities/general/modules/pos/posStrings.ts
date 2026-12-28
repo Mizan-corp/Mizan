@@ -62,6 +62,10 @@ addErpStrings({
   "فُتحت الوردية على هذا الجهاز، وتُسجَّل عند عودة الاتصال": "The shift is open on this device and is recorded when the connection is back",
   "حركات الدرج وإغلاق الوردية تحتاج إلى اتصال": "The drawer and closing a shift need a connection",
   "البيع مستمر من نقطة البيع، والفواتير تُحفظ على هذا الجهاز.": "Selling goes on in the point of sale, and invoices are saved on this device.",
+  // Quantities
+  "كمية {name}": "Quantity of {name}",
+  "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
+  "اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر": "Type a quantity above zero, with up to three decimals",
   // Closing a shift with sales still on the device
   "على هذا الجهاز فواتير لم تُرسل بعد ({n}). أرسلها أولًا، وإلا ظهرت نقديتها زيادة في الدرج.":
     "Invoices on this device aren’t sent yet ({n}). Send them first, or their cash shows as a surplus in the drawer.",

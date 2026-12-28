@@ -16,7 +16,7 @@ import {
   CheckCheck, Download, FilePenLine, Mail, MoreHorizontal, Printer, Receipt, Send, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
 } from "lucide-react";
 import { api, downloadExport, openPrintDoc } from "@/lib/api";
-import { dateTime, formatDateTime, moneyEGP } from "@/lib/format";
+import { D, dateTime, formatDateTime, moneyEGP, qty as fq } from "@/lib/format";
 import { ListState, Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagination, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import {
@@ -38,7 +38,7 @@ type View = "invoices" | "quotations";
 type Pending =
   | { kind: "cancel"; sale: SaleRow }
   | { kind: "full-return"; sale: SaleRow }
-  | { kind: "partial-return"; sale: SaleRow; items: { product_id: string; qty: number }[] }
+  | { kind: "partial-return"; sale: SaleRow; items: { product_id: string; qty: string }[] }
   | { kind: "delete"; sale: SaleRow };
 
 /** The search waits for the typing to stop before asking the server. */
@@ -413,7 +413,7 @@ export default function SalesPage() {
                     {(d.items ?? []).map((it, i) => (
                       <TableRow key={i}>
                         <TableCell className="font-medium">{it.product_name}</TableCell>
-                        <TableCell className="num">{Number(it.qty)}</TableCell>
+                        <TableCell className="num">{fq(it.qty)}</TableCell>
                         <TableCell className="num text-end">{moneyEGP(it.unit_price)}</TableCell>
                       </TableRow>
                     ))}
@@ -454,23 +454,23 @@ export default function SalesPage() {
                   <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Undo2 className="size-4" /> مرتجع جزئي</p>
                   <div className="flex flex-col gap-2">
                     {(d.items ?? []).map((it, i) => {
-                      const left = Number(it.qty) - Number(it.returned_qty ?? 0);
+                      const left = D(it.qty).minus(it.returned_qty ?? 0);
                       return (
                         <div key={i} className="flex items-center justify-between gap-2 text-sm">
                           <span className="min-w-0 flex-1 truncate">
                             {it.product_name}{" "}
                             <span className="num text-muted-foreground">
-                              (مبيع {Number(it.qty)}{Number(it.returned_qty ?? 0) > 0 ? ` · مرتجع ${it.returned_qty}` : ""})
+                              (مبيع {fq(it.qty)}{Number(it.returned_qty ?? 0) > 0 ? ` · مرتجع ${fq(it.returned_qty)}` : ""})
                             </span>
                           </span>
                           <input
                             className="num w-20 rounded-md border bg-transparent p-1.5 text-center disabled:opacity-50"
                             inputMode="decimal"
                             placeholder="0"
-                            disabled={left <= 0}
+                            disabled={left.lte(0)}
                             value={returnQty[it.product_id] ?? ""}
                             onChange={(e) => setReturnQty((r) => ({ ...r, [it.product_id]: e.target.value }))}
-                            aria-label={`كمية مرتجع ${it.product_name} (المتبقي ${left})`}
+                            aria-label={`كمية مرتجع ${it.product_name} (المتبقي ${fq(left)})`}
                           />
                         </div>
                       );
