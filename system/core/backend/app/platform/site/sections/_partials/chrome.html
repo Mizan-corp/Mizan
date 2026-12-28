@@ -1,0 +1,51 @@
+{#- What the header, the phone bars and the footer share: the logo, the search field, the visitor's
+    shortcuts, the language switch and a menu. Each draws only what this site can answer. -#}
+
+{% macro shortcut(a, cls="") -%}
+<a class="mz-tool mz-tool--{{ a.name }}{% if cls %} {{ cls }}{% endif %}" href="{{ a.href }}" title="{{ a.label }}"{% if a.external %} rel="noopener"{% endif %}{% if is_current(a.href) %} aria-current="page"{% endif %}>{{ icon(a.icon) }}
+{%- if a.text %}<span class="mz-tool-text" dir="ltr">{{ a.text }}</span>{% endif %}<span class="mz-sr">{{ a.label }}</span>
+{%- if a.name in ("cart", "saved", "compare") %}<span class="mz-count" data-mz-count="{{ a.name }}"{% if not a.count %} hidden{% endif %}>{{ a.count or "" }}</span>{% endif %}</a>
+{%- endmacro %}
+
+{% macro shortcuts(names, search_link=False) -%}
+{%- for name in names or [] %}
+{%- if name == "language" %}
+{%- for l in other_languages() %}<a class="mz-tool mz-tool--language" href="{{ l.href }}" hreflang="{{ l.code }}" lang="{{ l.code }}" dir="{{ l.dir }}" aria-label="{{ l.name }}"><span class="mz-tool-long">{{ l.name }}</span><span class="mz-tool-short">{{ l.short }}</span></a>{% endfor %}
+{%- elif name == "search" %}
+{%- set t = search_target() if search_link else None %}
+{%- if t %}<a class="mz-tool mz-tool--search" href="{{ t.href }}" title="{{ ui("search") }}">{{ icon("search") }}<span class="mz-sr">{{ ui("search") }}</span></a>{% endif %}
+{%- else %}{% set a = action(name) %}{% if a %}{{ shortcut(a) }}{% endif %}
+{%- endif %}
+{%- endfor %}
+{%- endmacro %}
+
+{% macro search_form(uid, placeholder=None) -%}
+{%- set t = search_target() %}
+{%- if t %}
+<form class="mz-search" role="search" action="{{ t.action }}" method="get">
+{%- for name, value in t.hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+<label class="mz-sr" for="{{ uid }}-q">{{ ui("search") }}</label>
+<input class="mz-search-field" id="{{ uid }}-q" name="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="{{ (placeholder | plain) or ui("search") }}">
+<button class="mz-search-go" type="submit" title="{{ ui("search") }}">{{ icon("search") }}<span class="mz-sr">{{ ui("search") }}</span></button>
+</form>
+{%- endif %}
+{%- endmacro %}
+
+{#- A row of links. One with links of its own opens them below it (the runtime's `overlay`, preset
+    dropdown); without script it leads to its own page, or shows them through its address. -#}
+{% macro menu_row(items, uid, label) -%}
+{%- if items %}
+<nav class="mz-menu{% if items | selectattr("children") | list %} mz-menu--more{% endif %}" aria-label="{{ label }}"><ul>
+{%- for m in items %}{% set below = uid ~ "-" ~ loop.index %}
+<li>{% if m.children -%}
+<a class="mz-menu-link" href="{{ m.href or "#" ~ below }}" data-mz-open="{{ below }}"{% if m.current %} aria-current="page"{% endif %}>{{ m.label }}{{ icon("chevron") }}</a>
+<ul class="mz-drop" id="{{ below }}" data-mz-overlay="dropdown" hidden>
+{%- if m.href %}<li><a class="mz-drop-link" href="{{ m.href }}"{% if m.current %} aria-current="page"{% endif %}>{{ m.label }}</a></li>{% endif %}
+{%- for x in m.children %}<li><a class="mz-drop-link" href="{{ x.href }}"{% if x.external %} rel="noopener"{% endif %}{% if x.current %} aria-current="page"{% endif %}>{{ icon(x.icon) }}{{ x.label }}</a></li>{% endfor %}</ul>
+{%- else -%}
+<a class="mz-menu-link" href="{{ m.href }}"{% if m.external %} rel="noopener"{% endif %}{% if m.current %} aria-current="page"{% endif %}>{{ m.label }}</a>
+{%- endif %}</li>
+{%- endfor %}
+</ul></nav>
+{%- endif %}
+{%- endmacro %}

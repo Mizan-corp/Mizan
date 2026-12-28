@@ -103,7 +103,7 @@ def inventory_providers(db):
                 result.append(item)
             return result
         return CollectionProvider(text_contract(kind),read)
-    return (make('products',Product),make('categories',Category),category_products_provider(db))
+    return (make('products',Product),make('categories',Category),category_products_provider(db),shop_categories_provider(db))
 
 
 # Route-selected category contents (Phase 3 category templates). The category
@@ -128,3 +128,23 @@ def category_products_provider(db):
         from app.activities.general.modules.inventory.storefront.cards import read_category_products
         return await read_category_products(db, context, context.route_item, limit)
     return CollectionProvider(_CATEGORY_PRODUCTS_CONTRACT, read)
+
+
+# The categories a visitor can browse, for the site's own bars and menus (ADR-021, PLAN M1-20): on the
+# site, holding something it shows, in the owner's order (cards.site_categories, which today's header
+# reads). `categories` above is every selected one by identity, for the pages that repeat over it.
+_SHOP_CATEGORIES_CONTRACT = {'schema': 'mizan.collection.experimental.v0', 'module': 'inventory',
+                             'source': 'shop_categories', 'key': 'item_key',
+                             'fields': {'name': {'type': 'text', 'semantic': 'plain_text', 'nullable': False, 'max_length': 200}},
+                             'max_items': 24}
+
+
+def shop_categories_provider(db):
+    async def read(context: SourceContext, limit: int):
+        if current_tenant_id.get() != context.tenant_id or 'inventory' not in context.active_modules:
+            raise SourceUnavailable('Inventory website source unavailable.')
+        from app.activities.general.modules.inventory.storefront.cards import site_categories
+        from app.framework.storefront_values import product_name_for_language
+        return [{'item_key': r['id'], 'name': product_name_for_language(r['name'], r['name_en'], context.language)}
+                for r in await site_categories(db, context, limit)]
+    return CollectionProvider(_SHOP_CATEGORIES_CONTRACT, read)

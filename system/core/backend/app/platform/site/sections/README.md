@@ -33,7 +33,7 @@ and that switching to any variant and back keeps the content byte for byte.
 To look at a type, open the variant gallery on the website API in development: `/_dev/sections`
 (`site/gallery.py`). It draws every type × variant × state from the newest fixture, with links that
 switch theme, language and width. `/_dev/sections/frame?lang=en&only=<type>--<variant>--<state>`
-draws one entry alone, for screenshots. A declared state the gallery cannot draw is listed in red.
+draws one entry alone, for screenshots; a part of a group is drawn in its group, over example sections. A declared state the gallery cannot draw is listed in red.
 
 ## Variant templates
 
@@ -46,6 +46,12 @@ environment with undefined names refused. A template receives:
 | `s` | `id`, `type`, `variant`, `settings` (defaults filled in) and `data` (slot → provider rows). |
 | `h` | The heading tag of each declared heading (`h.title`, `h["items.q"]`), one level up in the section that holds the page's `h1`. |
 | `ids` | `base` and `title`: ids unique on the page (the phone variant gets its own). |
+
+The site's own parts (header, phone bars, footer) also ask the page, through the macros of
+`_partials/chrome.html` where they can: `brand(on_dark)` (the logo, linked home), `menu(name)` (a menu's links
+that lead somewhere), `action(name)` (account, saved, compare, cart, whatsapp, phone, with the visitor's
+count), `search_target()`, `other_languages()`, `target(to)`, `is_current(href)` and `icon(name)`. Each answers
+`None` or nothing where the site has no page for it, so a part never draws a dead link.
 
 Copy goes through `| tx` (text), `| rich` (written copy, cleaned again) and `| plain` (an
 attribute); `x is shown` says whether a field has copy in the page's language. Links go through

@@ -52,10 +52,13 @@ main:focus{outline:none}
 .mz-card-link{color:inherit;text-decoration:none}
 .mz-card-link::after{content:"";position:absolute;inset:0}
 .mz-badge{position:absolute;inset-block-start:var(--mz-gap-s);inset-inline-start:var(--mz-gap-s);padding:.1rem .6rem;border-radius:var(--mz-radius-button);background:var(--mz-ink);color:var(--mz-on-ink);font-size:var(--mz-text-small)}
-.mz-g--header{border-block-end:1px solid var(--mz-border);background:var(--mz-bg)}
+/* the header's parts stick on their own, down the whole page */
+.mz-g--header{display:contents}
+.mz-g--plain{display:block;border-block-end:1px solid var(--mz-border);background:var(--mz-bg)}
 .mz-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--mz-gap-m);min-block-size:4rem}
 .mz-brand{display:inline-flex;align-items:center;gap:var(--mz-gap-s);color:var(--mz-heading);font-weight:700;font-size:1.125rem;text-decoration:none}
 .mz-brand img{block-size:2.25rem;inline-size:auto}
+.mz-i{inline-size:1.25em;block-size:1.25em;flex:none}
 .mz-langs{display:flex;gap:var(--mz-gap-s)}
 .mz-langs a{display:inline-flex;align-items:center;min-block-size:44px;padding-inline:var(--mz-gap-xs);font-weight:600;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}

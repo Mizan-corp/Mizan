@@ -1,0 +1,35 @@
+{
+  "id": "s_annbarfix1",
+  "type": "announcement-bar",
+  "type_version": 1,
+  "variant": "strip",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "items": [
+      {
+        "id": "i_notice",
+        "text": {
+          "ar": "الاستلام من المحل متاح",
+          "en": "Pickup from the shop is available"
+        },
+        "link": {
+          "to": {
+            "kind": "template",
+            "template": "shop"
+          }
+        }
+      }
+    ]
+  },
+  "settings": {
+    "surface": "brand"
+  }
+}

@@ -1,0 +1,3 @@
+.mz-s--announcement-bar{padding-block:0}
+.mz-ann{display:flex;align-items:center;justify-content:center;gap:.5rem;min-block-size:2.75rem;margin-block:0;padding-block:.35rem;color:var(--mz-fg);font-size:.9375rem;font-weight:600;line-height:1.5;text-align:center;text-decoration:none}
+a.mz-ann:hover span{text-decoration:underline;text-underline-offset:.25em}

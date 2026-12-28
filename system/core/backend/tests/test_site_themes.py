@@ -168,12 +168,13 @@ class TypefaceTests(unittest.TestCase):
 
 class StylesheetTests(unittest.TestCase):
     def test_every_theme_sets_every_token_the_pages_read(self):
-        read = set()
+        read, own = set(), set()  # own: what the sections' CSS sets for itself, such as --mz-header-h
         for path in APP_DIR.glob('**/site/sections/**/*'):
             if path.suffix in ('.css', '.html'):
                 read |= set(re.findall(r'var\((--mz-[a-z0-9-]+)\)', path.read_text(encoding='utf-8')))
+                own |= set(re.findall(r'(--mz-[a-z0-9-]+):', path.read_text(encoding='utf-8')))
         base = stylesheets()['base'][1].decode()
-        elsewhere = set(re.findall(r'(--mz-[a-z0-9-]+):', base)) | {'--mz-rating', '--mz-focal'}  # set on the element
+        elsewhere = own | set(re.findall(r'(--mz-[a-z0-9-]+):', base)) | {'--mz-rating', '--mz-focal'}  # set on the element
         self.assertGreater(len(read), 30)
         for theme_id, theme in SHIPPED.items():
             root = re.search(r':root\{(.*?)\}', themes.stylesheet(theme)).group(1)

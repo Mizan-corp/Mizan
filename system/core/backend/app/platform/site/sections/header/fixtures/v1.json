@@ -1,0 +1,35 @@
+{
+  "id": "s_headerfix1",
+  "type": "header",
+  "type_version": 1,
+  "variant": "two-row",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "nav": "main",
+    "actions": [
+      "search",
+      "phone",
+      "language",
+      "account",
+      "saved",
+      "cart",
+      "whatsapp"
+    ],
+    "search_placeholder": {
+      "ar": "ابحث عن منتج…",
+      "en": "Search for a product…"
+    }
+  },
+  "settings": {
+    "sticky": true,
+    "surface": "ink"
+  }
+}

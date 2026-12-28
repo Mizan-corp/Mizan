@@ -433,7 +433,7 @@ override it per section («زي الثيم / بدون / بديل») and per site
 | `signature` (at most one per page; the editor warns) | `marquee`, `autoplay` (carousel), `sticky-stack`, `book-3d`, `counter` |
 | `press` (platform, not per section) | `tap` (scale .96, 120 ms), `button` (.97, 250 ms) |
 
-**Chrome motion** (theme presets, per group section): header `glass-on-scroll` (0–120 px scroll
+**Chrome motion** (slot `chrome`: theme presets, per group section): header `glass-on-scroll` (0–120 px scroll
 timeline) and `logo-settle`; phone app bar `hide-on-scroll` (after 64 px, 260 ms); tab bar
 `hide-on-input`; `reading-progress` on long pages.
 

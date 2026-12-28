@@ -1,0 +1,26 @@
+{
+  "name": {
+    "ar": "بحث كبير وأيقونات",
+    "en": "Wide search and icons"
+  },
+  "variant": "two-row",
+  "content": {
+    "nav": "main",
+    "actions": [
+      "phone",
+      "language",
+      "account",
+      "saved",
+      "cart",
+      "whatsapp"
+    ],
+    "search_placeholder": {
+      "ar": "ابحث في المتجر…",
+      "en": "Search the shop…"
+    }
+  },
+  "settings": {
+    "sticky": true,
+    "surface": "ink"
+  }
+}

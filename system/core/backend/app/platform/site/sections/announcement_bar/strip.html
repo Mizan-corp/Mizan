@@ -1,0 +1,4 @@
+{%- for item in c["items"] %}{% set to = target(item.link.to) if item.link else None %}
+{%- if to %}<a class="mz-wrap mz-ann" href="{{ to[0] }}"{% if to[1] %} rel="noopener"{% endif %}>{{ icon(item.icon) }}<span>{{ item.text | tx }}</span></a>
+{%- else %}<p class="mz-wrap mz-ann">{{ icon(item.icon) }}<span>{{ item.text | tx }}</span></p>{% endif %}
+{%- endfor %}

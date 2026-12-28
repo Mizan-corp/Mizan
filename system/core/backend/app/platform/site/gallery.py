@@ -25,6 +25,7 @@ from urllib.parse import urlencode
 from markupsafe import Markup
 
 from .assemble import PageRender, direction, environment, render_page
+from .documents import GROUPS
 from .sections.declare import SectionType
 from .sections.validate import upgrade_section
 from .site_document import THEMES
@@ -39,6 +40,23 @@ NAME = {"ar": "معرض الأقسام", "en": "Section gallery"}
 # Example contacts, so that WhatsApp, phone, email and map links are drawn.
 CONTACTS = {"whatsapp": "https://wa.me/201000000000", "phone": "+201000000000", "email": "shop@example.com",
             "map": "https://maps.google.com/?q=30.0444,31.2357"}
+
+
+def _to(label_ar: str, label_en: str, template: str, children: list | None = None) -> dict:
+    return {"link": {"label": {"ar": label_ar, "en": label_en}, "to": {"kind": "template", "template": template}},
+            **({"children": children} if children else {})}
+
+
+# What a site has around its sections: a menu, and the records the bindings read.
+MENUS = {"main": {"items": [
+    _to("المتجر", "Shop", "shop"),
+    _to("الخدمات", "Services", "service-list", [_to("احجز صيانة", "Book a repair", "booking"),
+                                                 _to("تتبع جهازك", "Track a repair", "track")]),
+    _to("المقالات", "Articles", "article-list"), _to("المقارنة", "Compare", "compare")]}}
+ROWS = {"inventory.shop_categories": [
+    {"key": f"c{n}", "name": {"ar": ar, "en": en}, "href": f"/category/{n}"} for n, (ar, en) in enumerate((
+        ("لابتوبات", "Laptops"), ("قطع ومكونات", "Parts"), ("وحدات تخزين", "Storage"), ("شاشات", "Monitors"),
+        ("إكسسوارات", "Accessories"), ("شبكات", "Networking")), 1)]}
 
 
 @dataclass(frozen=True)
@@ -142,7 +160,9 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
             .format(entry.anchor, _label(types[entry.type], entry, lang)))
 
     page = PageRender(lang=lang, languages=LANGUAGES, path=FRAME_PATH + "?" + _query(theme=theme, only=only),
-                      served=None, contacts=CONTACTS)
+                      served=None, contacts=CONTACTS, counts={"cart": 2}, data={
+                          e.section["id"]: {slot: [{**row, "name": row["name"][lang]} for row in ROWS.get(b["source"], [])]
+                                            for slot, b in (e.section.get("data") or {}).items()} for e in drawn})
     if only is None:
         first = drawn[0].section["id"] if drawn else None
         entry_caption, before = caption, _overlays(page) + _contrasts(theme)
@@ -150,9 +170,16 @@ def frame(types: Mapping[str, SectionType], *, theme: str = "classic", lang: str
         def caption(section: dict) -> str:  # the overlays and the theme's surfaces come before the first entry
             return (before if section["id"] == first else "") + entry_caption(section)
 
+    # One part of a group is drawn in that group, over example sections, as it sits on a site.
+    group = next((n for n in GROUPS if f"group:{n}" in types[drawn[0].type].allowed_in), None) if only and drawn else None
+    if group:
+        groups = {group: {"schema": 2, "kind": "group", "template": group, "sections": [drawn[0].section]}}
+        drawn = [e for e in entries(types) if e.section is not None and "page" in types[e.type].allowed_in][:4]
+        by_id.update({e.section["id"]: e for e in drawn})
     doc = {"schema": 2, "kind": "page", "sections": [e.section for e in drawn]}
-    site = {"theme": {"id": theme, "overrides": {}}, "identity": {"name": NAME}}
-    return render_page(doc, page, types=types, title=NAME, site=site, caption=caption)
+    site = {"theme": {"id": theme, "overrides": {}}, "identity": {"name": NAME}, "menus": MENUS}
+    return render_page(doc, page, types=types, title=NAME, site=site, groups=groups if group else None, home="/",
+                       caption=caption)
 
 
 _PAGE_CSS = """

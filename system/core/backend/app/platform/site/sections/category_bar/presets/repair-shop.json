@@ -1,0 +1,76 @@
+{
+  "name": {
+    "ar": "أقسام المتجر وحجز صيانة",
+    "en": "Shop categories and repairs"
+  },
+  "variant": "pill-row",
+  "content": {
+    "all": {
+      "label": {
+        "ar": "كل المنتجات",
+        "en": "All products"
+      },
+      "to": {
+        "kind": "template",
+        "template": "shop"
+      },
+      "style": "link"
+    },
+    "extra_links": [
+      {
+        "id": "i_track",
+        "link": {
+          "label": {
+            "ar": "تتبع جهازك",
+            "en": "Track a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "track"
+          },
+          "style": "link"
+        }
+      },
+      {
+        "id": "i_servs",
+        "link": {
+          "label": {
+            "ar": "الخدمات",
+            "en": "Services"
+          },
+          "to": {
+            "kind": "template",
+            "template": "service-list"
+          },
+          "style": "link"
+        }
+      },
+      {
+        "id": "i_bookn",
+        "link": {
+          "label": {
+            "ar": "احجز صيانة",
+            "en": "Book a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "booking"
+          },
+          "style": "primary"
+        },
+        "icon": "Wrench"
+      }
+    ]
+  },
+  "data": {
+    "nav": {
+      "mode": "query",
+      "source": "inventory.shop_categories",
+      "limit": 12
+    }
+  },
+  "settings": {
+    "show_from": "tablet",
+    "surface": "ink"
+  }
+}

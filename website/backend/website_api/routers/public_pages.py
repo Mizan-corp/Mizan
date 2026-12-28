@@ -1591,7 +1591,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                                      contacts={"whatsapp": whatsapp} if whatsapp else {},
                                      served=await _served_paths(db, host, slug, row.tid),
                                      allow_data=bool(row.allow_data), indexable=indexable,
-                                     here=_here(request), prefixed=clean)
+                                     here=_here(request), prefixed=clean,
+                                     counts={"cart": await _cart_quantity(
+                                         db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
             if indexable:
                 from .public_robots import allow_indexing
                 allow_indexing(request)

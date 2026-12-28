@@ -1,0 +1,24 @@
+{#- allwirya.live's second row: all products, the categories (they scroll sideways when they don't fit),
+    then the extra links; one in a button style sits at the end. Computers and tablets only. -#}
+{% set all = resolve(c["all"]) if c["all"] else None %}
+{% set entries = s.data.get("nav") or menu(c.nav) %}
+{% set ns = namespace(links=[], buttons=[]) %}
+{%- for x in c.extra_links or [] %}{% set r = resolve(x.link) %}{% if r %}
+{%- if r.style in ("primary", "secondary") %}{% set ns.buttons = ns.buttons + [(r, x.icon)] %}{% else %}{% set ns.links = ns.links + [(r, x.icon)] %}{% endif %}
+{%- endif %}{% endfor %}
+{%- if all or entries or ns.links or ns.buttons %}
+<nav class="mz-wrap mz-cats{% if s.settings.show_from == "desktop" %} mz-cats--desktop{% endif %}" aria-label="{{ ui("categories") }}">
+{%- if all %}<a class="mz-cats-all" href="{{ all.href }}"{% if is_current(all.href) %} aria-current="page"{% endif %}>{{ icon("grid") }}{{ all.label }}</a>{% endif %}
+{%- if entries %}
+<ul class="mz-cats-row">
+{%- for e in entries %}{% if e.href %}<li><a class="mz-menu-link" href="{{ e.href }}"{% if is_current(e.href) %} aria-current="page"{% endif %}>{{ e.label if "label" in e else e.name }}</a></li>{% endif %}{% endfor %}
+</ul>
+{%- endif %}
+{%- if ns.links %}
+<ul class="mz-cats-more">
+{%- for r, i in ns.links %}<li><a class="mz-menu-link" href="{{ r.href }}"{% if r.external %} rel="noopener"{% endif %}{% if is_current(r.href) %} aria-current="page"{% endif %}>{{ icon(i) }}{{ r.label }}</a></li>{% endfor %}
+</ul>
+{%- endif %}
+{%- if ns.buttons %}<div class="mz-cats-end">{% for r, i in ns.buttons %}<a class="mz-link mz-link--{{ r.style }}" href="{{ r.href }}"{% if r.external %} rel="noopener"{% endif %}>{{ icon(i) }}{{ r.label }}</a>{% endfor %}</div>{% endif %}
+</nav>
+{%- endif %}

@@ -26,6 +26,7 @@ MOTION_SLOTS: dict[str, tuple[str, ...]] = {
     "hover": ("none", "lift", "zoom", "arrow-nudge", "underline-grow"),
     "scroll": ("none", "photo-settle", "parallax-soft", "progress"),
     "pointer": ("none", "tilt", "spotlight", "magnetic"),
+    "chrome": ("none", "glass-on-scroll"),  # the header's own (D9, chrome motion)
     "signature": ("marquee", "autoplay", "sticky-stack", "book-3d", "counter"),
 }
 # The public runtime's modules a variant may need (D10).
