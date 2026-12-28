@@ -182,4 +182,29 @@ describe("how a new shop starts", () => {
     toLastStep(/جرّب ببيانات تجريبية/);
     await vi.waitFor(() => expect(sent).toHaveBeenCalledWith("/platform/signup", expect.objectContaining({ demo_data: true })));
   });
+
+  it("in Mizan's own look, whichever activity is clicked", async () => {
+    sent.mockClear();
+    open();
+    await answered();
+    fireEvent.click(screen.getByRole("button", { name: /صيدليات/ }));
+    fireEvent.click(screen.getByRole("button", { name: /تجارة، تجزئة/ }));
+    toLastStep();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledWith("/platform/signup", expect.objectContaining({ sector: "retail", palette: "mizan", colors: undefined })));
+  });
+
+  it("in the look they pick, even if they change the activity after", async () => {
+    sent.mockClear();
+    open();
+    await answered();
+    const next = () => fireEvent.click(screen.getByRole("button", { name: /التالي/ }));
+    next();
+    fireEvent.change(screen.getByPlaceholderText(/^مثال/), { target: { value: "مكتبة النور" } });
+    next();
+    fireEvent.click(screen.getAllByRole("button", { name: /ياقوتي/ })[0]);
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole("button", { name: /السابق|رجوع/ }));
+    fireEvent.click(screen.getByRole("button", { name: /صيدليات/ }));
+    toLastStep();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledWith("/platform/signup", expect.objectContaining({ sector: "pharmacy", palette: "ruby" })));
+  });
 });

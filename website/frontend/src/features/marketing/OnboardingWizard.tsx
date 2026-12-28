@@ -194,12 +194,6 @@ export default function OnboardingWizard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function handleSelectSector(newSector: string) {
-    setSector(newSector);
-    const rec = branding?.activities?.[newSector]?.themes?.[0];
-    if (rec && branding?.full?.[rec]) handleSelectPalette(rec);
-  }
-
   // Enriched sectors list: only the activities sign-up offers, once the API says which.
   const offered = branding?.offered;
   const enrichedSectors: SectorMeta[] = useMemo(() => {
@@ -656,7 +650,7 @@ export default function OnboardingWizard() {
                         <button
                           key={o.value}
                           type="button"
-                          onClick={() => handleSelectSector(o.value)}
+                          onClick={() => setSector(o.value)}
                           aria-pressed={isSelected}
                           className={cn(
                             "group relative flex flex-col justify-between rounded-xl border p-3.5 text-start transition-all duration-200 cursor-pointer",
