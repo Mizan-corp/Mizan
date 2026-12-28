@@ -55,6 +55,7 @@ import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettings
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
+import { NoProducts } from "./components/NoProducts";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
 import { UnfinishedSale } from "./components/UnfinishedSale";
@@ -973,11 +974,7 @@ export default function PosPage() {
           ) : products.isError ? (
             <ErrorBox message={(products.error as Error).message} onRetry={() => products.refetch()} />
           ) : !products.data!.items.length ? (
-            <div className="precision-surface rounded-xl p-12 text-center text-muted-foreground">
-              <Package size={40} className="mx-auto mb-2 text-muted-foreground/40" />
-              <p className="font-semibold text-foreground">لا توجد منتجات مطابقة للبحث</p>
-              <p className="text-xs text-muted-foreground mt-1">تأكد من رقم الباركود أو ابحث باسم المنتج</p>
-            </div>
+            <NoProducts searched={!!search} />
           ) : (
             <Stagger className="grid grid-cols-2 gap-2.5 @sm:grid-cols-3 @xl:grid-cols-4" key={search}>
               {products.data!.items.map((p) => {

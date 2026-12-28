@@ -28,9 +28,9 @@ export function ShiftStatus() {
       icon={Clock}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : t("لا توجد وردية مفتوحة")}</span>
+          <span className="truncate font-mono">{shift.data ? formatDateTime(shift.data.started_at) : shift.isError ? t("تعذر معرفة حالتها الآن") : t("لا توجد وردية مفتوحة")}</span>
           <Link to={tenantTo("/shifts")} className="shrink-0 font-bold text-primary hover:underline max-sm:-my-3 max-sm:py-3.5">
-            {t(shift.data ? "إدارة الوردية ←" : "فتح وردية ←")}
+            {shift.data || shift.isError ? t("إدارة الوردية ←") : t("فتح وردية ←")}
           </Link>
         </div>
       }
@@ -41,6 +41,10 @@ export function ShiftStatus() {
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
           <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
           {t("الوردية نشطة")}
+        </span>
+      ) : shift.isError ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold text-muted-foreground">
+          {t("غير معروفة")}
         </span>
       ) : (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold text-muted-foreground">
