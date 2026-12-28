@@ -579,6 +579,14 @@ class Cutover(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertTrue(log.exists() and log.read_text().strip(), "the detached run writes cutover.log")
+        # It is still writing in self.tmp; tearDown can't empty the folder until it ends.
+        pid = result.stdout.split("in the background: pid", 1)[1].split()[0].strip(".,;:()")
+        for _ in range(300):
+            state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
+            if not state or state.startswith("Z"):
+                break
+            time.sleep(0.1)
+        self.assertTrue(not state or state.startswith("Z"), "the detached run ends")
 
 
 class Guard(unittest.TestCase):
