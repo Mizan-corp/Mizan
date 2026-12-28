@@ -85,13 +85,15 @@ def price_text(amount, currency, language):
 
 
 def helpdesk_providers(db):
-    async def read(context: SourceContext, limit: int):
+    async def read(context: SourceContext, limit: int, only=None):
         if current_tenant_id.get() != context.tenant_id or 'helpdesk' not in context.active_modules:
             raise SourceUnavailable('Helpdesk website source unavailable.')
         raw = await db.scalar(select(StoreSetting.value).where(
             StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
         policy = service_policy(raw)
         selected = policy['offerings']
+        if only is not None:
+            selected = [i for i in selected if str(i) in only]
         if not selected:
             return []
         # Under v0 wording only the name column is ever selected. Description and
@@ -134,4 +136,7 @@ def helpdesk_providers(db):
                 item['starting_price'] = price_text(amount, currency, context.language)
             result.append(item)
         return result
-    return (CollectionProvider(CONTRACT_V1, read),)
+
+    async def pick(context: SourceContext, keys):
+        return await read(context, len(keys), frozenset(keys))
+    return (CollectionProvider(CONTRACT_V1, read, pick=pick),)

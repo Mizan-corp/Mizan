@@ -45,11 +45,12 @@ def text_contract(source):
 
 def inventory_providers(db):
     def make(kind,model):
-        async def read(context:SourceContext,limit:int):
+        async def read(context:SourceContext,limit:int,only=None):
             if current_tenant_id.get()!=context.tenant_id or 'inventory' not in context.active_modules:
                 raise SourceUnavailable('Inventory website source unavailable.')
             raw=await db.scalar(select(StoreSetting.value).where(StoreSetting.tenant_id==context.tenant_id,StoreSetting.key==SETTING_KEY))
             selected=publication_ids(raw)[kind]
+            if only is not None:selected=[i for i in selected if str(i) in only]
             if not selected:return []
             consent=None
             if kind=='products':
@@ -102,7 +103,8 @@ def inventory_providers(db):
                                 item['image']=media_value(url,name,context.tenant_id)
                 result.append(item)
             return result
-        return CollectionProvider(text_contract(kind),read)
+        async def pick(context:SourceContext,keys):return await read(context,len(keys),frozenset(keys))
+        return CollectionProvider(text_contract(kind),read,pick=pick)
     return (make('products',Product),make('categories',Category),category_products_provider(db),shop_categories_provider(db))
 
 

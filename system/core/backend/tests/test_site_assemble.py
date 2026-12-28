@@ -455,9 +455,10 @@ class FakeRuntime:
             raise SourceUnavailable('off')
         return {'max_items': 24}
 
-    async def items(self, context, module, source, limit):
+    async def items(self, context, module, source, limit, keys=None):
         from types import SimpleNamespace
-        return tuple(SimpleNamespace(key=r['key'], values={'name': r['name']}) for r in self.rows[:limit])
+        rows = self.rows if keys is None else [r for r in self.rows if r['key'] in keys]
+        return tuple(SimpleNamespace(key=r['key'], values={'name': r['name']}) for r in rows[:limit])
 
     async def item_links(self, context, module, source, items):
         return {i.key: f'/product/{i.key}' for i in items}

@@ -856,9 +856,12 @@ async def resolve_data(runtime, context, sections, link_base: str = "") -> dict[
             if mode in ("query", "pick"):
                 try:
                     declared = runtime.declaration(context, module, source)
-                    limit = declared["max_items"] if mode == "pick" else min(binding.get("limit") or declared["max_items"],
-                                                                             declared["max_items"])
-                    items = await runtime.items(context, module, source, limit)
+                    limit = declared["max_items"]
+                    if mode == "pick":
+                        ids = tuple(i for i in binding.get("ids") or () if isinstance(i, str))
+                        items = await runtime.items(context, module, source, limit, ids) if ids else ()
+                    else:
+                        items = await runtime.items(context, module, source, min(binding.get("limit") or limit, limit))
                     links = await runtime.item_links(context, module, source, items)
                 except SourceUnavailable as err:
                     log.info("section %s slot %s: %s", section.get("id"), slot, err)
