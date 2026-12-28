@@ -76,7 +76,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
 
     def test_model_columns_match_migration_suite(self):
         from app.db import migrations
-        src = open(migrations.__file__, encoding='utf8').read()
+        src = '\n'.join(str(step) for _, step in migrations.MIGRATIONS)
         for col in ('action_type', 'reason', 'details'):
             assert f'ADD COLUMN IF NOT EXISTS {col} text' in src, col
         assert 'ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS branch_id uuid' in src
