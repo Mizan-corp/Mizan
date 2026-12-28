@@ -219,7 +219,7 @@ async def test_each_document_needs_its_permission_and_branch():
         # A session token is not a print token.
         r = await c.get("/print" + routes["sale"][0], headers={"Authorization": "Bearer " + _token(u["manager"], t)})
         assert r.status_code in (401, 403)
-        assert (await c.get("/print/pdf" + routes["sale"][0], params={"token": tok["manager"], "paper_size": "A4<x>"})).status_code == 422
+        assert (await c.get("/print/pdf" + routes["purchase"][0], params={"token": tok["manager"], "paper_size": "A4<x>"})).status_code == 422
 
 
 async def test_another_workspaces_documents_are_not_found():

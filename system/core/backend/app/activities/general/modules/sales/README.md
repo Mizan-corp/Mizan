@@ -23,7 +23,7 @@ prices include VAT (the default), with the tax added on top when they don't. A r
 takes each original line's value and tax in proportion to the quantity returned, whatever the
 product's code is now; returning everything gives back the sale's VAT to the piastre. Sales made
 before (or without registration) keep the old return arithmetic. The printed invoice
-(`/print/sale/{id}`, "فاتورة ضريبية") and the emailed PDF show the stored figures and the tax
+(`/sales/{id}/document`, "فاتورة ضريبية") and its PDF show the stored figures and the tax
 number, and nothing about VAT when the sale has no VAT data; nothing estimates 14 % of a total any
 more. The module's old `default_tax_rate` setting, which nothing read, is gone: the rates live in
 `vat.py` only.
@@ -111,6 +111,13 @@ partial return, allowed stock shortages.
 ## Balances
 A customer's balance is never clamped at zero: below zero the workspace owes the customer, as the
 ledger's receivables say.
+
+## The A4 document
+`services/invoices.py` builds one page for an invoice, a quotation or a return, in Arabic or English
+(`?lang=`), from the shared parts of a sheet (`platform/printing/README.md`). `/sales/{id}/document` opens it to
+print and `/sales/{id}/document/pdf` as a PDF, both with a print token and kept at their old `/print/sale/{id}`
+and `/print/pdf/sale/{id}`; `/invoices/{id}/pdf` downloads the same page. At the foot of an invoice stands the
+shop's own receipt note (the till's printer settings), and on every one its number as a barcode.
 
 ## Invoices (PDF and WhatsApp)
 `GET /invoices/{id}/pdf` needs `sales` or `pos` and the sale's branch (404 for another workspace's

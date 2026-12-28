@@ -28,6 +28,11 @@ export function printReceipt(saleId: string): Promise<void> {
   return printDocument(receiptPath(saleId), receiptParams());
 }
 
+/** A sale's A4 document (an invoice, a quotation or a return), in the screen's language. */
+export function printSale(saleId: string): Promise<void> {
+  return printDocument(`/sales/${saleId}/document`, receiptParams());
+}
+
 /** Download a file (an export, a PDF); a failure is a toast. */
 export function downloadFile(path: string, params?: Params, filename?: string): Promise<void> {
   return downloadExport(path, params, filename).catch(showDocumentError);
