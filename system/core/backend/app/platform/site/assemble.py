@@ -281,6 +281,12 @@ class PageRender:
     drawers: frozenset[str] = frozenset()
     # The theme's motion personality (`none`, `calm`, `lively`): what a section left on «زي الثيم» plays.
     personality: str = "calm"
+    # The surfaces so light under this theme that a photo goes beside the words on them, not behind.
+    light_surfaces: frozenset[str] = frozenset()
+    # «قلّل الحركة لكل الزوار»: nothing moves, whatever a section asks for.
+    still: bool = False
+    # The workspace's own colours by seed ({"primary": "#0097D1"}), for a site that follows them.
+    workspace: Mapping[str, str] | None = None
     prefixed: bool = False
     # Where this page's forms post (`/forms/<site>/<page>`; None: nowhere, in a preview), the workspace's
     # country, whose phone rule they follow, and what became of a post: section id → form_posts.State.
@@ -695,6 +701,8 @@ _RUNTIME_MOTION = ("entrance", "scroll", "pointer")
 
 def _motion(s: _Section, page: PageRender) -> dict[str, str]:
     """What moves in this section (D9): slot → preset, or `none`. A choice this variant doesn't allow is the theme's."""
+    if page.still:
+        return dict.fromkeys(s.variant.motion.slots, "none")
     stored = s.section.get("motion") if isinstance(s.section.get("motion"), dict) else {}
     out = {}
     for slot, presets in s.variant.motion.slots.items():
@@ -821,8 +829,11 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     markup drawn before each section, from the stored section; no section then holds the h1."""
     site = site if isinstance(site, dict) else {}
     groups = groups or {}
-    theme = themes.known((site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None)
-    page.personality = themes.personality(theme)
+    chosen = site["theme"] if isinstance(site.get("theme"), dict) else {}
+    theme_id = themes.known(chosen.get("id"))
+    page.still = chosen.get("reduce_motion") is True
+    theme = themes.customised(theme_id, chosen.get("overrides"), page.workspace, page.still)
+    page.personality, page.light_surfaces = theme["motion"]["personality"], themes.light_surfaces(theme)
     sections = [s for s in (_prepare(x, types, page) for x in doc.get("sections") or []) if s]
     owner = None
     if caption is None and doc.get("kind") == "template":
@@ -881,13 +892,16 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     # Critical CSS stays inline: the font faces, so the fonts start loading with the page.
     fonts = "".join(f'<link rel="preload" as="font" type="font/woff2" href="{url}" crossorigin>\n'
                     for url in themes.preloads(theme, page.lang))
-    styles = fonts + "<style>" + themes.faces(theme) + "</style>\n" + "".join(
-        str(Markup('<link rel="stylesheet" href="{}">\n').format(url))
-        for url in [stylesheet_url("base"), stylesheet_url(f"theme-{theme}"), *page.css] if url)
+    def linked(*urls):
+        return "".join(str(Markup('<link rel="stylesheet" href="{}">\n').format(url)) for url in urls if url)
+    # A theme as it ships is one file every shop shares; with the owner's own on top it is this site's alone.
+    own = "" if theme is themes.themes()[theme_id] else "<style>" + themes.stylesheet(theme) + "</style>\n"
+    styles = (fonts + "<style>" + themes.faces(theme) + "</style>\n" + linked(stylesheet_url("base"))
+              + (own or linked(stylesheet_url(f"theme-{theme_id}"))) + linked(*page.css))
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
-        head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme,
+        head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme_id,
         skip=escape(page.ui("skip")), header=header, h1=h1, main=main, **parts)
 
 
@@ -966,6 +980,17 @@ async def media_facts(db, tenant_id, files) -> dict[str, dict]:
             for r in rows}
 
 
+async def workspace_seeds(db, site) -> dict[str, str]:
+    """The workspace's colours as a theme's seeds, for a site that follows them (D8); {} for the rest."""
+    theme = site.get("theme") if isinstance(site, dict) else None
+    if not isinstance(theme, dict) or (theme.get("overrides") or {}).get("workspace_colors") is not True:
+        return {}
+    from .service import workspace_theme_base
+    light = ((await workspace_theme_base(db)).get("colors") or {}).get("light") or {}
+    return {seed: light[token] for seed, token in (("primary", "primary"), ("ink", "dark"), ("background", "background"))
+            if light.get(token)}
+
+
 def has_data_bindings(doc) -> bool:
     """Whether a schema-2 document reads ERP records anywhere."""
     return is_schema2(doc) and any(isinstance(s, dict) and s.get("data") for s in doc.get("sections") or [])
@@ -1022,6 +1047,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
         for row in (r for slots in page.data.values() for rows in slots.values() for r in rows if r["href"]):
             row["href"] = page.internal(row["href"])
     page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values(), page.data))
+    page.workspace = await workspace_seeds(db, site)
     home = page.internal("/") if has_home else None
     return render_page(doc, page, types=types, title=titles, site=site, groups=groups, canonical=canonical, home=home,
                        indexable=indexable)

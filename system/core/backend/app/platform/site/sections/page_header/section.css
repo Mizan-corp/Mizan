@@ -27,8 +27,13 @@
 .mz-ph-chips .mz-i{color:var(--mz-accent)}
 .mz-ph-photo{position:absolute;inset-block:0;inset-inline-end:0;z-index:-1;inline-size:min(58%,52rem)}
 .mz-ph-photo img{inline-size:100%;block-size:100%;object-fit:cover}
-.mz-ph-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,var(--mz-bg),color-mix(in srgb,var(--mz-bg) 60%,transparent) 35%,color-mix(in srgb,var(--mz-bg) 10%,transparent))}
-[dir=rtl] .mz-ph-photo::after{background:linear-gradient(to left,var(--mz-bg),color-mix(in srgb,var(--mz-bg) 60%,transparent) 35%,color-mix(in srgb,var(--mz-bg) 10%,transparent))}
+.mz-ph-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,var(--mz-bg),color-mix(in srgb,var(--mz-bg) var(--mz-photo-cover),transparent) 35%,color-mix(in srgb,var(--mz-bg) 10%,transparent))}
+[dir=rtl] .mz-ph-photo::after{background:linear-gradient(to left,var(--mz-bg),color-mix(in srgb,var(--mz-bg) var(--mz-photo-cover),transparent) 35%,color-mix(in srgb,var(--mz-bg) 10%,transparent))}
+/* the words end where the photo's cover starts to thin */
+@media (min-width:1024px){:is(.mz-over-photo,.mz-ph-beside)>.mz-ph{padding-inline-end:min(38vw,var(--mz-wrap)/2 - 12vw)}}
+/* a light surface: the photo starts where the words end, with a straight edge */
+.mz-ph-beside>.mz-ph-photo{inline-size:calc(38% - 2rem)}
+.mz-ph-beside>.mz-ph-photo::after{content:none}
 /* phones and tablets: words only; the photo would sit behind them, and isn't even downloaded */
 @media (max-width:1023.98px){.mz-ph-photo{display:none}}
 @media (max-width:767.98px){

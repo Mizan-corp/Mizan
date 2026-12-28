@@ -82,8 +82,17 @@ class SiteDocumentTests(unittest.TestCase):
         self.assertProblem(doc, "css: isn't a field of the site document")
         self.assertProblem({**full(), 'schema': 1}, 'schema: must be 2')
         self.assertProblem({**full(), 'theme': {'id': 'neon', 'overrides': {}}}, 'theme.id: must be one of classic, tech, sign')
-        self.assertProblem({**full(), 'theme': {'id': 'tech', 'overrides': {'primary': '#ff0000'}}},
-                           "theme.overrides.primary: isn't a field here")
+        own = lambda **over: {**full(), 'theme': {'id': 'tech', 'overrides': over}}
+        self.assertProblem(own(link='#ff0000'), "theme.overrides.link: isn't a field here")
+        self.assertProblem(own(primary='red'), 'theme.overrides.primary: must look like')
+        self.assertProblem(own(primary='#ff0000\n'), 'theme.overrides.primary: must look like')
+        self.assertProblem(own(arabic='exo-2'), 'theme.overrides.arabic: must be one of')  # it has no Arabic letters
+        self.assertProblem(own(motion='wild'), 'theme.overrides.motion: must be one of lively, calm, none')
+        self.assertProblem({**full(), 'theme': {'id': 'tech', 'overrides': {}, 'reduce_motion': 'yes'}},
+                           'theme.reduce_motion: must be true or false')
+        self.assertEqual(site_document_problems({**own(
+            primary='#7D2438', ink='#1F2410', background='#FFF3C4', accent='#0000FF', workspace_colors=True, arabic='cairo',
+            latin='exo-2', motion='calm', smooth_scroll=False)}), [])
         self.assertProblem({**full(), 'search_engines': 'yes'}, 'search_engines: must be true or false')
         self.assertEqual(problems([]), ['the site document must be a JSON object'])
 
