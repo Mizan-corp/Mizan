@@ -28,7 +28,7 @@ const ANSWERS: Record<string, unknown> = {
     { id: "s2", invoice_number: "INV-2", created_at: "2026-12-05T10:00:00Z", total: "200.00", due: "200.00" }],
   "/customers/m/open-invoices": [],
   "/customers/a/ledger": { total: 3, page: 1, pages: 1, items: [
-    line("p", "payment", { credit: 170, settled: [{ invoice: null, kind: "opening", amount: 20 }, { invoice: "INV-1", kind: "invoice", amount: 100 }], left: 50 }),
+    line("p", "payment", { credit: 170, settled: [{ invoice: null, kind: "opening", amount: 20 }, { invoice: "INV-1", kind: "invoice", amount: 100 }], left: 50, balance: -50 }),
     line("i1", "invoice", { ref: "INV-1", debit: 100, remaining: 0 }),
     line("i2", "invoice", { ref: "INV-2", debit: 200, remaining: 150 })] },
 };
@@ -101,10 +101,10 @@ describe("collecting a payment", () => {
   it("shows a customer's own credit as his, not as a settled account", async () => {
     mount();
     const mona = await row("منى");
-    expect(mona.getByText("له رصيد")).toBeTruthy();
-    expect(mona.getByText(/^\W*-150\.00$/)).toBeTruthy();
+    expect(mona.getByText("ليه عندك")).toBeTruthy();
+    expect(mona.getByText(/^[^-\d]*150\.00$/)).toBeTruthy();
     fireEvent.click(mona.getByRole("button", { name: /دفعة مقدمة/ }));
-    expect(await screen.findByText(/له رصيد عندك/)).toBeTruthy();
+    expect(await screen.findByText(/^ليه عندك 150\.00 /)).toBeTruthy();
     await waitFor(() => expect(screen.queryByLabelText("تسدّد")).toBeNull());  // no open invoice to choose
     expect(screen.getByText(/لا شيء عليه الآن\. المبلغ كله يبقى رصيداً له/)).toBeTruthy();
   });
@@ -119,9 +119,48 @@ describe("collecting a payment", () => {
       expect(statement.textContent).toMatch(/سدّدت رصيد قديم قبل ميزان .*INV-1 .*يبقى رصيداً له .*50/);
       expect(within(statement).getByText("لم يبق عليها شيء")).toBeTruthy();
       expect(within(statement).getByText(/متبقي عليها .*150/)).toBeTruthy();
+      expect(within(statement).getByText(/^ليه عندك 50\.00 /)).toBeTruthy();
       cleanup();
     }
     phone.mockRestore();
+  });
+
+  it("reverses a payment that went into the open shift's drawer, saying where the money leaves from", async () => {
+    const said = { drawer: /من درج الوردية المفتوحة/, safe: /من الخزنة أو المحفظة التي استلمته/ };
+    calls.get.mockImplementation(async (path: string) => path !== "/customers/a/ledger" ? ANSWERS[path] ?? [] : { total: 3, page: 1, pages: 1, items: [
+      line("d", "payment", { credit: 170, can_reverse: true, in_drawer: true, method: "cash" }),
+      line("w", "payment", { credit: 80, can_reverse: true, in_drawer: true, method: "wallet" }),
+      line("c", "payment", { credit: 60, in_drawer: true, method: "cash" })] });
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
+    const offered = () => screen.findAllByRole("button", { name: "إلغاء" });
+    expect(await offered()).toHaveLength(2);
+    fireEvent.click((await offered())[1]);
+    await screen.findByText(said.safe);
+    fireEvent.click(within(screen.getAllByRole("dialog").at(-1)!).getByRole("button", { name: "إغلاق النافذة" }));
+    await waitFor(() => expect(screen.queryByText(said.safe)).toBeNull());
+    fireEvent.click((await offered())[0]);
+    await screen.findByText(said.drawer);
+    fireEvent.change(screen.getByLabelText("السبب *"), { target: { value: "العميل الغلط" } });
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء الدفعة" }));
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/payments/d/reverse", { reason: "العميل الغلط" }));
+  });
+
+  it("leaves only the reason and the way back when a payment isn't reversed", async () => {
+    const refused = "الدفعة دي اتلغت قبل كده";
+    calls.get.mockImplementation(async (path: string) => path !== "/customers/a/ledger" ? ANSWERS[path] ?? []
+      : { total: 1, page: 1, pages: 1, items: [line("d", "payment", { credit: 170, can_reverse: true, in_drawer: true, method: "cash" })] });
+    calls.post.mockRejectedValue(new Error(refused));
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "إلغاء" }));
+    fireEvent.change(await screen.findByLabelText("السبب *"), { target: { value: "العميل الغلط" } });
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء الدفعة" }));
+    await screen.findByText(refused);
+    expect(screen.queryByRole("button", { name: "إلغاء الدفعة" })).toBeNull();
+    expect(screen.queryByLabelText("السبب *")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "رجوع" }));
+    await waitFor(() => expect(screen.queryByText(refused)).toBeNull());
   });
 
   it("never carries the invoice chosen for one customer to the next one's payment", async () => {

@@ -51,7 +51,7 @@ from app.framework.loader import (
 from app.framework.screens import allowed, installed
 
 ORDER = 100  # where something that states no order goes: after what does
-NOT_SENT = ("read_by", "permission", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
+NOT_SENT = ("read_by", "permission", "feature", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
 SHOWN_TYPES = (*STORED_TYPES, "fact")  # they have a value; a "link" opens another screen
 IMAGE_MAX = 5 * 1024 * 1024
 _PICTURE = re.compile(r"data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})")
@@ -139,14 +139,16 @@ def _sent(entry: dict, **more) -> dict:
 
 
 def layout(active: list[str], granted: frozenset) -> dict:
-    """The groups, pages and sections for someone holding `granted` in a workspace with `active`
-    modules. A page with nothing on it for them isn't there."""
+    """The groups, pages and sections for someone holding `granted` in a workspace with `active` modules and
+    features (a section may say it is part of one). A page with nothing on it for them isn't there."""
     present = [o for o in owners() if o.always or installed(o.id, active)]
     pages = {p["id"]: p for o in present for p in o.declared.get("pages", []) if _here(p)}
     panels: dict[tuple[str, str], dict] = {}
     for owner in present:
         for section in owner.declared.get("sections", []):
             if section["page"] not in pages or not _here(section) or not allowed(section["permission"], granted):
+                continue
+            if section.get("feature") and f"{owner.id}.{section['feature']}" not in active:
                 continue
             rows = [_sent(s, name=f"{owner.id}.{s['key']}") for s in section.get("settings", [])
                     if allowed(s.get("permission"), granted)]
@@ -192,9 +194,10 @@ def _by_owner(names) -> dict[str, dict[str, str]]:
 
 async def pages(db: AsyncSession, user) -> dict:
     """What `user` may see of the settings, with the present values."""
-    from app.framework.activation import get_active_modules
+    from app.framework.features import open_to
 
-    out = layout(await get_active_modules(db), user.effective_permissions)
+    modules, features = await open_to(db, user)
+    out = layout([*modules, *features], user.effective_permissions)
     shown = {s["name"]: s for panel in out["sections"] for s in panel["settings"]}
     named = _by_owner(shown)
     values: dict[str, Any] = {}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StockRequests } from "./StockRequests";
-import { ClipboardList, PackagePlus, Send } from "lucide-react";
+import { ClipboardList, PackagePlus } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { dateTime, readAmount } from "@/lib/format";
@@ -14,6 +14,7 @@ import { newLocalId } from "@app/lib/offline";
 import { useAuth } from "@/stores/auth";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
+import { ToTransfers } from "@activities/general/modules/inventory/transfers/ToTransfers";
 
 interface Warehouse { id: string; name: string }
 interface Product { id: string; name: string; code: string | null }
@@ -68,16 +69,16 @@ function Lines({ lines, setLines }: { lines: Line[]; setLines: React.Dispatch<Re
 }
 
 export default function OperationsPage() {
-  const [tab, setTab] = useState("dispatch");
+  const [tab, setTab] = useState("requests");
+  const several = (useWarehouses().data?.length ?? 0) > 1;
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">العمليات</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">طلبات المخزون والسجل</h1>
       <div className="flex flex-wrap gap-2">
         {[
-          { k: "dispatch", l: "إذن صرف" },
-          { k: "receipt", l: "استلام بضاعة" },
-          { k: "request", l: "طلب مخزون" },
           { k: "requests", l: "الطلبات" },
+          { k: "request", l: "طلب مخزون" },
+          { k: "receipt", l: "استلام بضاعة" },
           { k: "history", l: "السجل" },
         ].map((t) => (
           <button
@@ -89,7 +90,7 @@ export default function OperationsPage() {
           </button>
         ))}
       </div>
-      {tab === "dispatch" && <DispatchForm />}
+      {several && <ToTransfers />}
       {tab === "receipt" && <ReceiptNotice />}
       {tab === "request" && <RequestForm />}
       {(tab === "requests" || tab === "history") && <BranchNote />}
@@ -109,76 +110,6 @@ const DOC_TYPE_LABELS: Record<string, string> = {
   stock_request: "طلب مخزون",
 };
 
-function DispatchForm() {
-  const qc = useQueryClient();
-  const wh = useWarehouses();
-  const warehouses = Array.isArray(wh.data) ? wh.data : [];
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
-  // One id per document being written: a retry (double click, lost answer) returns the same document.
-  const [clientId, setClientId] = useState(newLocalId);
-
-  const effectiveFrom = from || warehouses[0]?.id || "";
-  const effectiveTo = to || (warehouses[1]?.id ?? warehouses[0]?.id ?? "");
-  const isSameWarehouse = Boolean(effectiveFrom && effectiveTo && effectiveFrom === effectiveTo);
-
-  const run = useMutation({
-    mutationFn: () =>
-      api.post("/operations/dispatch", {
-        from_warehouse_id: effectiveFrom,
-        to_warehouse_id: effectiveTo,
-        notes: notes || undefined,
-        items: lines.map((l) => ({ product_id: l.product.id, qty: readAmount(l.qty)?.toNumber(), note: null })),
-        client_id: clientId,
-      }),
-    onSuccess: () => { setLines([]); setNotes(""); setClientId(newLocalId()); qc.invalidateQueries({ queryKey: ["operations"] }); },
-  });
-
-  return (
-    <Card className="max-w-2xl space-y-3">
-      <p className="flex items-center gap-2 font-bold"><Send size={18} /> إذن صرف — نقل بضاعة من فرع لآخر مع مستند</p>
-      {warehouses.length < 2 && (
-        <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-500">
-          تنبيه: يتطلب إذن الصرف وجود مستودعين أو فرعين على الأقل للنقل بينهما.
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="text-xs text-muted mb-1 block">من مستودع:</label>
-          <Select value={effectiveFrom} onChange={(e) => setFrom(e.target.value)}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        </div>
-        <div>
-          <label className="text-xs text-muted mb-1 block">إلى مستودع:</label>
-          <Select value={effectiveTo} onChange={(e) => setTo(e.target.value)}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        </div>
-      </div>
-      {isSameWarehouse && warehouses.length > 1 && (
-        <p className="text-xs text-danger font-medium">لا يمكن أن يكون مستودع المصدر ومستودع الوجهة نفس المستودع.</p>
-      )}
-      <ProductSearch onPick={(p) => !lines.find((l) => l.product.id === p.id) && setLines((ls) => [...ls, { product: p, qty: "" }])} />
-      <Lines lines={lines} setLines={setLines} />
-      <Input placeholder="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      {run.isError && <ErrorBox message={(run.error as Error).message} />}
-      {run.isSuccess && <Card className="border-success/40 bg-success/10 p-3 text-sm text-success-ink">تم إنشاء إذن الصرف بنجاح</Card>}
-      <Button
-        className="w-full"
-        disabled={run.isPending || !lines.length || !lines.every(counted) || isSameWarehouse || warehouses.length < 2}
-        onClick={() => run.mutate()}
-      >
-        {run.isPending ? <Spinner /> : "إنشاء إذن الصرف"}
-      </Button>
-    </Card>
-  );
-}
-
-/** Goods from a supplier come in through a purchase order: the supplier is owed the amount and the
- * stock's value reaches the ledger. The receipt that used to be here did neither (OPS-1). */
 function ReceiptNotice() {
   const { tenantTo } = useTenantNav();
   const { can } = useAuth();
@@ -187,7 +118,7 @@ function ReceiptNotice() {
       <p className="flex items-center gap-2 font-bold"><PackagePlus size={18} /> استلام بضاعة من مورد</p>
       <p className="text-sm text-muted">
         يُسجَّل استلام البضاعة من المورد بأمر شراء من شاشة المشتريات: تدخل الكميات المخزن بتكلفتها، ويُضاف المبلغ
-        إلى حساب المورد، ويُرحَّل المخزون إلى الدفاتر. لنقل بضاعة بين الفروع استخدم «إذن صرف».
+        إلى حساب المورد، ويُرحَّل المخزون إلى الدفاتر. 
       </p>
       {can("purchases") && (
         <Link to={tenantTo("/purchases")} className="inline-flex rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The boxes #743 left: a branch transfer of "1,5" answered «[DecimalError] Invalid argument», and a role's maximum discount or
+// The boxes #743 left: a branch's request of "1,5" answered «[DecimalError] Invalid argument», and a role's maximum discount or
 // a medicine's price typed with a comma was refused by the server.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,7 +14,6 @@ import { SettingsTab } from "@activities/general/modules/hr/components/SettingsT
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { amountProblem } from "@app/lib/amount";
 import OperationsPage from "@activities/general/modules/operations/screens/OperationsPage";
-import { StockRequests } from "@activities/general/modules/operations/screens/StockRequests";
 import AdjustmentsPage from "@activities/general/modules/inventory/screens/AdjustmentsPage";
 import { useAuth } from "@/stores/auth";
 import { settingsPayload } from "@activities/general/modules/hr/lib";
@@ -30,19 +29,21 @@ const ANSWERS: Record<string, unknown> = {
 beforeEach(() => { api.get.mockImplementation(async (path: string) => ANSWERS[path] ?? { items: [], total: 0, page: 1, pages: 1 }); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-it("sends a transfer of 1,5 as one and a half, and waits for one it can't read", async () => {
+it("asks another branch for 1,5 as one and a half, and waits for one it can't read", async () => {
+  useAuth.setState({ user: { id: "u", permissions: ["operations", "inventory"] } as never });
   draw(<OperationsPage />);
+  fireEvent.click(screen.getByRole("button", { name: "طلب مخزون" }));
   fireEvent.change(screen.getByPlaceholderText("ابحث عن منتج…"), { target: { value: "جبنة" } });
   fireEvent.click(await screen.findByText("جبنة", undefined, { timeout: 20_000 }));
   const box = screen.getByLabelText("كمية جبنة");
-  const send = screen.getByRole<HTMLButtonElement>("button", { name: "إنشاء إذن الصرف" });
+  const send = screen.getByRole<HTMLButtonElement>("button", { name: "إرسال الطلب" });
   fireEvent.change(box, { target: { value: "نص" } });
   expect(screen.getByText("اكتبه بالأرقام، 33.50 مثلًا.")).toBeTruthy();
   expect(send.disabled).toBe(true);
   fireEvent.change(box, { target: { value: "1,5" } });
   fireEvent.click(send);
-  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/operations/dispatch",
-    expect.objectContaining({ items: [{ product_id: "p1", qty: 1.5, note: null }] })));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/operations/stock-request",
+    expect.objectContaining({ items: [{ product_id: "p1", qty: 1.5 }] })));
 });
 
 it("sends a role's maximum discount of 7,5 as 7.5", async () => {
@@ -98,21 +99,6 @@ it("prints no labels while a count can't be read", async () => {
   expect(screen.getByRole<HTMLButtonElement>("button", { name: /اطبع الملصقات/ }).disabled).toBe(true);
   fireEvent.change(box, { target: { value: "١٢" } });
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "اطبع الملصقات (12)" }).disabled).toBe(false);
-});
-
-it("giving out a stock request says which product's quantity is wrong", async () => {
-  useAuth.setState({ user: { id: "u", permissions: ["operations", "inventory"] } as never });
-  api.get.mockImplementation(async () => ({ total: 1, page: 1, pages: 1, items: [{ id: "r", doc_number: "REQ-1", status: "approved", created_by: null, created_at: "2026-12-29T10:00:00Z",
-    metadata: { from: "المعادي", to: "الدقي", employee: "سارة", items: [{ product_id: "p1", name: "جبنة", qty: 5 }, { product_id: "p2", name: "لبن", qty: 3 }] } }] }));
-  draw(<StockRequests />);
-  fireEvent.click(await screen.findByRole("button", { name: "صرف" }));
-  const box = screen.getByLabelText("الكمية المصروفة من لبن");
-  fireEvent.change(box, { target: { value: "4" } });
-  expect(box.closest("li")!.textContent).toContain("اكتب رقم من 0 لـ 3.");
-  expect(screen.getAllByRole("alert")).toHaveLength(1);
-  fireEvent.change(box, { target: { value: "١,٥" } });
-  fireEvent.click(screen.getByRole("button", { name: "إنشاء إذن الصرف" }));
-  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/operations/stock-requests/r/fulfil", expect.objectContaining({ items: [{ product_id: "p1", qty: "5" }, { product_id: "p2", qty: "1.5" }] })));
 });
 
 it("a stock adjustment says under the quantity that it can't be read", async () => {

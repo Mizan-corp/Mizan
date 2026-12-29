@@ -3,6 +3,7 @@
 Modules declare what they offer in their manifest:
   "screens": [{"id": "inventory.products", "path": "/products", "label", "icon", "permission"}]
   "widgets": [{"id": "reporting.sales_today", "label", "permission", "size": "s|m|l"}]
+One that is part of a feature of its module says so ("feature": "attendance"), and is there while that is on.
 An activity arranges them in activity.json: "menu" (groups of {"screen", "label"?, "icon"?}),
 "dashboard" (widget ids, or {"id", "size"}) and "home" (a path), and per standard role in
 "roles": {"cashier": {"home": <screen id>, "menu", "dashboard"}}. `general`'s are the defaults.
@@ -14,7 +15,8 @@ installed modules that the role's permissions allow. A screen's permission is it
 arranges and renames screens, it never changes who may see them. A variant can relabel a screen
 ("screens" with a dict value in variant.json). A platform screen for what modules bring to a
 contribution point names the point, not the modules ("serves": "messages", SERVED): it is there while
-an installed module brings something the role may use.
+an installed module brings something the role may use. A screen that means nothing in a small shop says
+what it waits for ("needs": "branches": more than one), and joins the menu by itself then.
 
 Every label has its English beside it where it is declared ("label_en", E1-06b): a screen's, a
 group's and a menu entry's. An entry that renames a screen says its own English; without one it
@@ -73,8 +75,10 @@ def allowed(permission: str | None, granted: frozenset | set) -> bool:
     return not permission or any(p in granted for p in permission.split("|"))
 
 
-def installed(module_id: str, active) -> bool:
-    return module_id in ALWAYS_ON or module_id in active
+def installed(module_id: str, active, feature: str | None = None) -> bool:
+    """The module is on, and so is the feature of it that the entry says it is part of ("feature"). `active`: from
+    `features.open_to`, the modules and the features that are on."""
+    return (module_id in ALWAYS_ON or module_id in active) and (not feature or f"{module_id}.{feature}" in active)
 
 
 def screen(screen_id: str, activity_id: str | None) -> dict | None:
@@ -150,9 +154,10 @@ def offers(activity_id: str | None, granted: frozenset | set, active_modules: li
 
 def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             granted: frozenset, active_modules: list[str], extra: dict[str, dict] | None = None,
-            activity_override: dict | None = None) -> dict:
+            activity_override: dict | None = None, without: frozenset = frozenset()) -> dict:
     """The home, menu, dashboard and every available screen for a role. `extra`: community modules'
-    screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012)."""
+    screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012).
+    `without`: what this workspace doesn't have yet of what a screen can need."""
     base = defaults(activity_id, role_code)
     # A published layout-studio override replaces the activity's defaults for this role, key by
     # key; the workspace's own layout still wins over both (step 7).
@@ -168,7 +173,9 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
         if screen_id in extra:
             return extra[screen_id]
         s = screen(screen_id, activity_id)
-        if not s or not installed(s["module"], active) or not allowed(s.get("permission"), granted):
+        if not s or not installed(s["module"], active, s.get("feature")) or not allowed(s.get("permission"), granted):
+            return None
+        if s.get("needs") in without:
             return None
         if s.get("serves") and not any(installed(m, active) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):
             return None
@@ -237,7 +244,7 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
     for entry in layout.get("dashboard") or base["dashboard"]:
         e = _dashboard_entry(entry)
         w = widgets.get(e["id"])
-        if w and installed(w["module"], active) and allowed(w.get("permission"), granted):
+        if w and installed(w["module"], active, w.get("feature")) and allowed(w.get("permission"), granted):
             dashboard.append({"id": w["id"], "label": w.get("label"), "module": w["module"], "size": e["size"] or w.get("size")})
 
     # `shell`: the activity's default navigation placement (framework/layout_schema.SHELL_IDS), or
