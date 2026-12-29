@@ -164,6 +164,8 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'المنتجات اللي في الموقع':'Products on the site','تمام':'Done','{n} من {m} منتج في الموقع. الموقع بيعرض لحد {limit} منتج.':'{n} of {m} products are on the site. The site shows up to {limit} products.',
  'دوّر على منتج':'Search for a product','اعرض':'Show','الكل':'All','من غير صورة':'No photo','مش في الموقع':'Not on the site','يظهر في الموقع':'Shows on the site',
  'مقدرناش نحمّل المنتجات. جرّب تاني.':'We could not load the products. Try again.','مفيش منتجات هنا.':'No products here.',
+ 'دوا مراقب، مش بيظهر في الموقع':'Controlled medicine, never on the site',
+ 'بروشتة: بيظهر في الموقع من غير طلب':'By prescription: on the site, not ordered there',
  'المنتج ده مش نشط في المخزن، فمش هيظهر في الموقع.':'This product is not active in stock, so it will not show on the site.',
  'الموقع اتغيّر من مكان تاني. افتح الاستوديو تاني.':'The site was changed somewhere else. Open the Studio again.',
  'المنتج اتساب زي ما هو. جرّب تاني.':'The product was left as it was. Try again.',

@@ -26,7 +26,7 @@ describe("how the apps start", () => {
     const files = execSync('git ls-files -co --exclude-standard "*.css" "*index.html"', { cwd: ROOT, encoding: "utf8" }).trim().split("\n");
     expect(files).toEqual(expect.arrayContaining([...PAGES, "system/core/frontend/src/fonts.css"]));
     expect(files.filter((f) => !ELSEWHERE.includes(f) && existsSync(ROOT + f) && asksElsewhere(read(f)))).toEqual([]);
-    expect(read("deploy/server/nginx.conf")).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    for (const policy of ["deploy/server/nginx.conf", "system/core/backend/app/onprem/server.py"]) expect(read(policy), policy).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
   });
 
   it("sees each way of asking", () => {
@@ -50,7 +50,7 @@ describe("how the apps start", () => {
     const hash = `'sha256-${createHash("sha256").update(scripts[0][0]).digest("base64")}'`;
     const policies = [...read("deploy/server/nginx.conf").matchAll(/map \$host \$mizan_csp_(?:erp|panel) \{\s*default "([^"]+)"/g)].map((m) => m[1]);
     expect(policies).toHaveLength(2);
-    for (const p of policies) expect(p).toContain(`script-src 'self' ${hash};`);
+    for (const p of policies) expect(p).toContain(`script-src 'self' ${hash}`);
   });
 });
 

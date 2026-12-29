@@ -115,6 +115,7 @@ UI = {
     "out_of_stock": {"ar": "غير متوفر حاليًا", "en": "Out of stock"},
     "add_to_cart": {"ar": "أضف للسلة: {name}", "en": "Add to cart: {name}"},
     "ask_price": {"ar": "اسأل عن السعر", "en": "Ask for the price"},
+    "by_prescription": {"ar": "بيتصرف بروشتة من الصيدلية", "en": "Sold at the pharmacy, with a prescription"},
     "ask_price_of": {"ar": "عايز أعرف سعر: {name}", "en": "How much is: {name}"},
     "from_amount": {"ar": "من {price}", "en": "From {price}"},
     "free": {"ar": "مجانًا", "en": "Free"},
@@ -823,7 +824,7 @@ _DOCUMENT = (
 
 def _cart_said(page: PageRender) -> str:
     """What became of an add to the cart, on the page a browser without script came back to."""
-    words = {"added": "toast_added", "stock": "cart_stock", "price": "cart_price"}.get(page.cart_said or "")
+    words = {"added": "toast_added", "stock": "cart_stock", "price": "cart_price", "prescription": "by_prescription"}.get(page.cart_said or "")
     to = page.action("cart")
     if not words or to is None:
         return ""

@@ -10,6 +10,7 @@ date. It is built from the balances the screens already keep:
   movements), debit;
 - the stock: Σ on-hand quantity × average cost, per branch, debit inventory (a product with no cost
   is skipped and listed);
+- money taken before there is a bill (sales/services/held.py): customer deposits, credit for what is still held;
 - the difference goes to opening balance equity (role `opening_equity`).
 
 Each figure is the operational balance **less what the ledger already holds** for that same account
@@ -82,7 +83,8 @@ async def blockers(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> tuple[li
 
 async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
     """The lines the opening entry would have, and the products it skips. Writes nothing (apart from
-    copying the standard chart the first time)."""
+    copying the standard chart the first time, or the accounts it gained since)."""
+    await chart_service.ensure_chart(db, tenant_id, complete=True)
     chart = await reports.load_chart(db, tenant_id)
     role = lambda r: chart.by_id[chart.by_role[r]]  # noqa: E731
     receivables, payables = role("receivables"), role("payables")
@@ -110,8 +112,16 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                    account=_account(acc), debit_side=sign > 0, party_type=party_type, party_id=r.id,
                                    operational=_q(r.operational), ledger=_q(r.ledger)))
 
-    # Safes, banks and wallets: each one's money account.
     ledger_by_account = {a: _q(d) - _q(c) for a, (d, c) in (await reports.account_sums(db, tenant_id)).items()}
+
+    # Money taken before there is a bill: what is in the drawers and wallets below isn't all the shop's.
+    deposits = role("customer_deposits")
+    held, ledger = _q(await reports.held_total(db, tenant_id)), -ledger_by_account.get(deposits["id"], ZERO)
+    if held != ledger:
+        lines.append(_item("customer_deposits", "فلوس مدفوعة قبل الفاتورة", "Paid before the bill", held - ledger, account=_account(deposits),
+                           debit_side=False, operational=held, ledger=ledger))
+
+    # Safes, banks and wallets: each one's money account.
     for kind, table, section in (("safe", "safes", "safes"), ("wallet", "payment_wallets", "wallets")):
         rows = (await db.execute(text(f"""
             SELECT s.id, COALESCE(s.balance, 0) AS balance, m.account_id FROM {table} s

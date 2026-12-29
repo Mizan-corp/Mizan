@@ -38,7 +38,7 @@ export const UNTOUCHED: Draft = { flips: {} };
 
 /** Work done in a branch: with one of these and without `supervise`, nothing starts without a branch (the
  * server's BRANCH_PERMISSIONS). */
-const IN_A_BRANCH = ["pos", "shifts", "sales", "inventory", "operations"];
+const IN_A_BRANCH = ["pos", "shifts", "shifts:own", "sales", "inventory", "operations"];
 export const everywhere = (work: Pick<Work, "permissions" | "is_manager">) => work.is_manager || work.permissions.includes("supervise");
 /** Reads every branch's accounts: their branches are where they may add or change something. */
 export const seesAccounts = (permissions: string[]) => permissions.includes("finance") || permissions.includes("reports:finance");

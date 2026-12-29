@@ -37,8 +37,11 @@ addErpStrings({
   "لا فواتير مفتوحة عليه. المبلغ يسدّد المسجّل على حسابه.": "No open invoices. It pays off what was put on the account by hand.",
   "لا شيء عليه الآن. المبلغ كله يبقى رصيداً له يُخصم من شرائه الآجل القادم.": "Nothing is owed now. All of it stays as the customer's credit and comes off their next credit purchase.",
   "استُلم المبلغ في": "The money went into",
-  "درج ورديتي المفتوحة (نقدي)": "My open shift's drawer (cash)",
-  "بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.": "With no open shift, choose the safe, bank account or wallet that took the money.",
+  "درج ورديتك في {branch}": "Your shift's drawer in {branch}",
+  "الكاش هيدخل درج ورديتك المفتوحة في {branch}.": "The cash goes into the drawer of your open shift in {branch}.",
+  "مفيش وردية مفتوحة ليك في {branch}. اختار الخزنة أو المحفظة اللي استلمت المبلغ، أو افتح وردية الأول.": "You have no open shift in {branch}. Choose the safe or wallet that took the money, or open a shift first.",
+  "اختار الخزنة أو المحفظة اللي استلمت المبلغ.": "Choose the safe or wallet that took the money.",
+  "الخزنة أو المحفظة": "Safe or wallet",
   "تأكيد تسجيل الدفعة": "Record the payment",
   "سُجّلت الدفعة. {settled}": "Payment recorded. {settled}",
   // What a payment settled

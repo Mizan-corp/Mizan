@@ -71,12 +71,24 @@ def test_scripts_run_only_from_the_apps_own_files():
         for loose in ("'unsafe-inline'", "'unsafe-eval'", "*", "https:", "http:", "data:", "blob:"):
             assert loose not in p["script-src"], (name, loose)
         assert p["object-src"] == ["'none'"] and p["base-uri"] == ["'self'"] and p["form-action"] == ["'self'"], name
-    for name, apps in (("erp", ["system/erp"]), ("panel", ["owner", "admin"])):
+    for name, apps, more in (("erp", ["system/erp"], ["'wasm-unsafe-eval'"]), ("panel", ["owner", "admin"], [])):
         for app in apps:  # besides its files, only the inline script of its index.html, by hash
             inline = re.findall(r"<script>(.*?)</script>", (REPO / app / "frontend" / "index.html").read_text(), re.S)
             hashes = [f"'sha256-{base64.b64encode(hashlib.sha256(s.encode()).digest()).decode()}'" for s in inline]
-            assert policy(name)["script-src"] == ["'self'", *hashes], app
+            assert policy(name)["script-src"] == ["'self'", *hashes, *more], app
+    # WebAssembly (the till's camera reader) is the ERP's alone; it is not 'unsafe-eval'.
+    assert "wasm" not in STOREFRONT
     assert policy("site")["script-src"] == ["'self'", "$mizan_site_inline", "https://www.googletagmanager.com"]
+
+
+def test_an_on_site_install_sends_the_erps_policy():
+    # Its app and API are one address, so the cloud's isn't in it. The hash of a page's own script it reads from the page.
+    server = (REPO / "system/core/backend/app/onprem/server.py").read_text()
+    lines = re.search(r"^PAGE_POLICY = \((.*?)^\)", server, re.S | re.M).group(1)
+    ours = "".join(re.findall(r'"([^"]*)"', lines))
+    api = " " + origin(env("system/erp")["VITE_API_URL"])
+    erp = re.search(r'map \$host \$mizan_csp_erp \{\s*default "([^"]+)"', NGINX).group(1)
+    assert ours == re.sub(r" 'sha256-[^']+'", "", erp.replace(api, ""))
 
 
 def test_who_may_frame_each_app():
