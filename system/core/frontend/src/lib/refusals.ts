@@ -37,7 +37,8 @@ export const REFUSALS: Record<string, string> = {
   "«{}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر من المنتجات.": "“{}” has no price yet, so it can't be sold. Ask the manager to give it a price in Products.",
   "«{}» مكتوب هنا بصفر. عدّل المستند وحط سعره الأول.": "“{}” is written here at zero. Edit the document and give it a price first.",
   "«{}» ما يتباعش بصفر. لو هدية، سيب سعره واعمل عليه خصم.": "“{}” can't be sold at zero. If it's a gift, keep its price and discount it.",
-  "المخزون غير كافي لـ {} (المتاح {})": "There isn't enough stock of {} ({} available).",
+  // The words in brackets are the server's own Arabic (framework/units.py), so they are left out.
+  "المخزون غير كافي لـ {} ({})": "There isn't enough stock of {} to sell.",
   "تجاوز حد الائتمان (الحد: {}, المتبقي: {})": "This is over the customer's credit limit (limit: {}, left: {}).",
   "المدفوع ({}) أقل من إجمالي الفاتورة ({}): سجّل الباقي آجل على عميل، أو اعمل الفرق خصم": "The amount paid ({}) is less than the invoice total ({}). Put the rest on a customer's credit, or make the difference a discount.",
   "الفاتورة آجل والمبلغ المدفوع يغطيها كلها: اختر الدفع نقدًا، أو اكتب المقدّم فقط": "This is a credit invoice, but the amount paid covers all of it. Choose cash, or enter only the down payment.",

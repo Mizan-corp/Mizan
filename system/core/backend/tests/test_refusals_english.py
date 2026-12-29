@@ -30,5 +30,6 @@ def test_every_translated_refusal_is_one_the_server_still_writes():
     written = _written()
     lost = [ar for ar, _ in pairs if ar not in written and not (ar.startswith(APART) and ar.removeprefix(APART) in written)]
     assert lost == []
-    assert [ar for ar, en in pairs if ar.count("{}") != en.count("{}")] == []
+    # The English may leave out the last of what is filled in, never ask for more.
+    assert [ar for ar, en in pairs if ar.count("{}") < en.count("{}")] == []
     assert len({ar for ar, _ in pairs}) == len(pairs)
