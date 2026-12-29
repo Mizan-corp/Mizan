@@ -85,8 +85,8 @@ async def test_a_role_keeps_what_was_added_and_removed(shop):
     cashier = next(r["id"] for r in (await shop.do("GET", "/authz/access/roles"))[0] if r["code"] == "cashier")
     rows = (await shop.do("PUT", f"/authz/access/users/{user['id']}/roles", {"role_ids": [cashier, role["id"]], "active_role_id": None}))[1]
     assert rows[0][0] == "user.assign_roles" and set(rows[0][1]["roles"]["to"]) - set(rows[0][1]["roles"]["from"]) == {"أمين المخزن"}
-    rows = (await shop.do("PUT", "/sales/discount-limits", {"limits": {"cashier": 5}}))[1]
-    assert rows[0][:2] == ("role.discount_limits", {"cashier": {"from": "0", "to": "5"}})
+    rows = (await shop.do("PUT", "/settings/values", {"values": {"sales.discount_limits@cashier": 5}}))[1]
+    assert rows[0][:2] == ("settings.change", {"sales.discount_limits@cashier": {"from": 0, "to": 5}})
 
 
 async def test_signing_in_right_and_wrong(shop):

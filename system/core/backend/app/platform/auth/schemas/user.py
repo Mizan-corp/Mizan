@@ -14,6 +14,11 @@ class UserCreate(BaseModel):
     # The branches they work in; left out, a shop with one branch gives that one.
     warehouse_ids: list[uuid.UUID] | None = Field(None, max_length=500)
 
+    @field_validator("username", "full_name")
+    @classmethod
+    def trimmed(cls, v: str) -> str:
+        return v.strip()
+
     @field_validator("role")
     @classmethod
     def validate_role(cls, v: str) -> str:
@@ -58,6 +63,34 @@ class PasswordReset(BaseModel):
 class UserAccess(BaseModel):
     """Whether they can sign in."""
     active: bool
+
+
+class WorkIn(BaseModel):
+    """Where someone works, as what, and what they may do: the whole of it, as it should be."""
+    # What the page was showing when it was changed: refused if it isn't so any more.
+    seen: str = Field(max_length=64)
+    role_id: uuid.UUID
+    permissions: list[str] = Field(max_length=1000)
+    # The roles they can switch to, besides the one they work as.
+    other_role_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    is_manager: bool
+    position_id: uuid.UUID | None
+    warehouse_ids: list[uuid.UUID] = Field(max_length=500)
+
+
+class WorkOut(BaseModel):
+    seen: str
+    # Whoever asks can't change it: this is the owner, or someone who can do more than they can.
+    locked: bool
+    # The role they work as, or the one it was made from when theirs differs from it.
+    role_id: uuid.UUID | None
+    # The code of the one they have: what is set for a role (a limit) is set for this.
+    role_code: str | None
+    permissions: list[str]
+    other_role_ids: list[uuid.UUID]
+    is_manager: bool
+    position_id: uuid.UUID | None
+    warehouse_ids: list[uuid.UUID]
 
 
 class UserOut(BaseModel):
