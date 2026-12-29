@@ -1,9 +1,26 @@
 // Which records a section shows: the ones that come by themselves, or the owner's own choice in his own order.
 import { useContext, useEffect, useState } from 'react';
+import { readAmount } from '@/lib/format';
 import { t, tf } from '../simpleStrings';
 import type { SiteRecord } from './api';
 import { pick, type Binding, type Slot } from './document';
 import { FormContext } from './fields';
+
+/** How many show at most. What can't be read stays in the box, said, and changes nothing. */
+function CountBox({ count, most, onChange }: { count: number; most: number; onChange: (count: number) => void }) {
+  const [typed, setTyped] = useState(String(count));
+  const read = (text: string) => { const n = readAmount(text, 0)?.toNumber(); return n && n <= most ? n : null; };
+  useEffect(() => setTyped((now) => (read(now) === count ? now : String(count))), [count]);
+  const wrong = read(typed) === null;
+  return (
+    <>
+      <label className="se-amount"><span>{t('أقصى عدد يظهر')}</span>
+        <input className="se-input" inputMode="numeric" dir="ltr" value={typed} aria-invalid={wrong}
+          onChange={(e) => { setTyped(e.target.value); const n = read(e.target.value); if (n) onChange(n); }} /></label>
+      {wrong && <small role="alert">{tf('اكتب عدد من 1 لحد {n}.', { n: most })}</small>}
+    </>
+  );
+}
 
 /** Looks for a record by name and gives the one that is pressed. */
 export function RecordSearch({ source, name, taken = [], onPick }: { source: string; name: string; taken?: string[]; onPick: (record: SiteRecord) => void }) {
@@ -71,8 +88,7 @@ export default function RecordsField({ slot, value, onChange }: { slot: Slot; va
         ))}
       </div>
       {value?.mode === 'query' && slot.limit > 1 && (
-        <label className="se-amount"><span>{t('أقصى عدد يظهر')}</span>
-          <input className="se-input" type="number" dir="ltr" min={1} max={slot.limit} value={count} onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 1 && n <= slot.limit) onChange({ ...value, limit: n }); }} /></label>
+        <CountBox count={count} most={slot.limit} onChange={(limit) => onChange({ ...value, limit })} />
       )}
       {value?.mode === 'pick' && (
         <>

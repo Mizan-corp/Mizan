@@ -78,7 +78,7 @@ function ThemeForm({ sheet, offer, ui, onChange }: { sheet: SiteSheet; offer: Si
       {choice(t('خط الإنجليزي'), 'latin', faces('latin'))}
       <h3>{t('الحركة')}</h3>
       {choice(t('حركة الموقع'), 'motion', [['', t('زي الشكل')], ['lively', t('حيّة')], ['calm', t('هادية')], ['none', t('من غير حركة')]])}
-      <Choice label={t('نزول ناعم بالماوس')} value={own.smooth_scroll === undefined ? '' : String(own.smooth_scroll)} options={[['', t('زي الشكل')], ['true', t('شغّال')], ['false', t('مقفول')]]}
+      <Choice label={t('نزول ناعم بالماوس')} value={own.smooth_scroll === undefined ? '' : String(own.smooth_scroll)} options={[['', t('زي الشكل')], ['true', t('شغّال')], ['false', t('مش شغّال')]]}
         onPick={(id) => put('smooth_scroll', id === '' ? undefined : id === 'true')} />
       <BoolField name="reduce_motion" path="" field={{ 'x-kind': 'bool', 'x-label': REDUCE }} value={theme.reduce_motion}
         onChange={(on) => { const { reduce_motion: _was, ...rest } = theme; onChange({ ...sheet, theme: on ? { ...rest, reduce_motion: true } : rest }, ''); }} />

@@ -306,6 +306,12 @@ describe('the section editor', () => {
     const goods = within(form).getByRole('group', { name: 'المنتجات' });
     fireEvent.click(within(goods).getByRole('button', { name: 'شوية من كل فئة' }));
     await waitFor(() => expect(last()?.data).toEqual({ rows: { source: 'inventory.category_rows', mode: 'query' } }), { timeout: 3000 });
+    const most = screen.getByRole('textbox', { name: 'أقصى عدد يظهر' });
+    fireEvent.change(most, { target: { value: '٩' } });
+    expect(screen.getByText('اكتب عدد من 1 لحد 2.')).toBeTruthy();
+    fireEvent.change(most, { target: { value: '١' } });
+    expect(screen.queryByText('اكتب عدد من 1 لحد 2.')).toBeNull();
+    await waitFor(() => expect(last().data).toEqual({ rows: { source: 'inventory.category_rows', mode: 'query', limit: 1 } }), { timeout: 3000 });
     fireEvent.click(within(goods).getByRole('button', { name: 'أختارها بنفسي' }));
     fireEvent.change(await within(goods).findByRole('searchbox'), { target: { value: 'قياس' } });
     await waitFor(() => expect(within(goods).queryByRole('button', { name: 'كاوية' })).toBeNull());
