@@ -12,6 +12,7 @@ from openpyxl import load_workbook
 
 from app.activities.general.modules.accounting.services import opening, reports
 from app.activities.general.modules.inventory.models.stock import MovementType
+from app.activities.general.modules.reporting.service import inventory_print_report
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.context import bind_tenant
 from tests.test_c_stock_pur import cleanup_db_connections, pytestmark  # noqa: F401
@@ -91,6 +92,47 @@ async def test_sent_then_received_changes_no_value_and_posts_nothing(env):
         assert (t["status"], t["lines"][0]["on_the_way"], [e["kind"] for e in t["events"]]) == ("received", "0.000", ["sent", "received"])
     assert await _have(env) == (6, 24) and await _value(env) == before and await _ledger(env) == books
     await _books_agree(env)
+
+
+async def _worth(c, env) -> tuple:
+    """Both branches' stock value: the stock page's, the overview's and the ledger's way of valuing it."""
+    h = env["h"]["manager"]
+    shown = [(await c.get("/stock/valuation", params={"warehouse_id": str(env[w])}, headers=h)).json() for w in "ab"]
+    over = (await c.get("/admin/overview", headers=h)).json()["stock_per_warehouse"]
+    return sum(D(str(v["total_cost_value"])) for v in shown), sum(D(r["stock_cost_value"]) for r in over), await _value(env)
+
+
+async def test_goods_that_reach_a_branch_that_never_counted_them_keep_their_value(env):
+    """B sold the product before counting it: what arrives has a value there, and no quantity is claimed."""
+    h = env["h"]["manager"]
+    async with _client() as c:
+        pid = await _add(env, c, "أرز", opening_qty="10", opening_warehouse_id=str(env["a"]))
+        await _sell(env, c, pid, 1, "b")
+        before = await _worth(c, env)
+        assert len(set(before)) == 1 and await _have(env, pid) == (10, None)
+        t = await _receive(c, env, await _send(c, env, {pid: 4, env["product"]: 1}))
+        assert {x["name"]: x["known_there"] for x in t["lines"]}["أرز"] is False and sorted(x["known_there"] for x in t["lines"]) == [False, True]
+        assert await _have(env, pid) == (6, None) and await _worth(c, env) == before
+        await _arrive(env, pid, MovementType.purchase, 2, "b")  # bought: the same
+        worth = await _worth(c, env)
+        assert len(set(worth)) == 1 and worth[0] - before[0] == 120 and await _known(env, pid, "b") is None
+
+        # What is printed and downloaded adds up to it, with no quantity beside the product.
+        b = (await c.get("/stock/valuation", params={"warehouse_id": str(env["b"])}, headers=h)).json()
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            sheet = await inventory_print_report(s, env["b"], True)
+        row = next(i for i in sheet["items"] if i["name"] == "أرز")
+        assert row["qty"] is None and D(row["cost_value"]) == 360 and D(sheet["summary"]["total_cost_value"]) == D(str(b["total_cost_value"]))
+        for path in ("/inventory/stock/export", "/export/stock"):
+            book = load_workbook(BytesIO((await c.get(path, params={"warehouse_id": str(env["b"])}, headers=h)).content)).active
+            head, *rows = [r for r in book.iter_rows(values_only=True) if any(v is not None for v in r)]
+            of = next(dict(zip(head, r, strict=True)) for r in rows if "أرز" in r)
+            assert 360 in [float(v) for v in of.values() if isinstance(v, (int, float))] and of["الكمية"] is None, (path, of)
+
+        await _count(env, c, {pid: 9}, branch="b")  # the first count adds only what wasn't recorded
+        after = await _worth(c, env)
+        assert len(set(after)) == 1 and after[0] - worth[0] == 180 and await _known(env, pid, "b") == 9
 
 
 async def test_part_now_and_the_rest_later(env):

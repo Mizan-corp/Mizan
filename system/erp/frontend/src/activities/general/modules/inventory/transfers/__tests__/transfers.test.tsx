@@ -24,7 +24,7 @@ const row = (more: Partial<Row> = {}): Row => ({
 });
 const line = (more: Partial<Line> = {}): Line => ({
   id: "l1", product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", batch_number: null, expiry_date: null, sent: "10", arrived: "0", back: "0", lost: "0", extra: "0",
-  on_the_way: "10", counted_there_at: null, counted_at_source_at: null, value: null, ...more,
+  on_the_way: "10", counted_there_at: null, known_there: true, counted_at_source_at: null, value: null, ...more,
 });
 const transfer = (more: Partial<Transfer> = {}): Transfer => ({ ...row(), version: 1, ended: false, note: null, lines: [line()], events: [{ kind: "sent", at: "2026-12-28T10:00:00Z", by: "منى", quantities: { l1: "10" }, responsible: null, note: null }], ...more });
 
@@ -195,6 +195,13 @@ describe("receiving", () => {
     show("/inventory/transfers/t1/receive");
     fireEvent.click(await screen.findByRole("button", { name: "وصل كله" }));
     await waitFor(() => expect(sent("/inventory/transfers/t1/receive")).toMatchObject({ version: 1, more_coming: false, lines: [{ line_id: "l1", qty: "10", in_count: null }] }));
+  });
+  it("says which goods the branch hasn't counted, instead of saying they are in its stock", async () => {
+    one = transfer({ lines: [line(), line({ id: "l2", product_id: "p2", known_there: false })] });
+    show("/inventory/transfers/t1/receive");
+    fireEvent.click(await screen.findByRole("button", { name: "وصل كله" }));
+    expect(await screen.findByText("استلمتها. لسه ما اتجردش في الفرع: صنف واحد. الكمية هتبان بعد الجرد.")).toBeTruthy();
+    expect(screen.queryByText("استلمتها. بقت في رصيد الفرع.")).toBeNull();
   });
   it("asks whether the rest is coming when less came", async () => {
     show("/inventory/transfers/t1/receive");

@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.reporting import service as rs
-from app.activities.general.modules.inventory.services.stock import COUNTED_BALANCES, IN_ALL_BRANCHES, LOW_STOCK, on_the_way_from, uncounted_products
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, VALUED_BALANCES, on_the_way_from, uncounted_products
 from app.activities.general.modules.reporting.scope import FINANCE, Scope, company_scope, day_range, today
 from app.db.base import get_db
 from app.dependencies import require_perm
@@ -62,14 +62,14 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
                       "uncosted_sales": uncosted[b["id"]]["sales"] if b["id"] in uncosted else "0.00"} for b in branches]
 
     # 2. Stock per warehouse at the average cost (the ledger's valuation) and at retail: of what each has
-    #    counted, with how many products it hasn't (`uncounted`).
+    #    recorded, with how many products it hasn't counted (`uncounted`). Units are of the counted ones.
     uncounted, on_the_way = await uncounted_products(db), await on_the_way_from(db)
     stock = (await db.execute(text(f"""
         SELECT w.id, w.name, w.warehouse_type,
                COALESCE(SUM(b.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) AS stock_cost_value,
                COALESCE(SUM(b.qty * COALESCE(p.retail_price, 0)), 0) AS stock_retail_value,
-               COALESCE(SUM(b.qty), 0) AS total_units
-        FROM warehouses w LEFT JOIN {COUNTED_BALANCES} b ON b.warehouse_id = w.id LEFT JOIN products p ON p.id = b.product_id
+               COALESCE(SUM(b.qty) FILTER (WHERE b.counted), 0) AS total_units
+        FROM warehouses w LEFT JOIN {VALUED_BALANCES} b ON b.warehouse_id = w.id LEFT JOIN products p ON p.id = b.product_id
         WHERE w.tenant_id = :tid
         GROUP BY w.id, w.name, w.warehouse_type
         ORDER BY stock_cost_value DESC

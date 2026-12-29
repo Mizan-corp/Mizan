@@ -302,8 +302,8 @@ async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.get("/valuation")
 async def valuation(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "reports"))):
-    """The branch's counted stock at average cost and at retail price, and how many products it leaves out
-    because the branch hasn't counted them (`uncounted`). `on_the_way`: what it sent and hasn't arrived, at cost,
+    """The branch's stock at average cost and at retail price. Of the products it hasn't counted (`uncounted`, how
+    many), only what is recorded is in it: there may be more. `on_the_way`: what it sent and hasn't arrived, at cost,
     which is in no branch's stock."""
     await readable(db, current_user, warehouse_id)
     row = await stock_service.get_valuation(db, warehouse_id)

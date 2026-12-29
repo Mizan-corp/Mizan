@@ -51,6 +51,7 @@ addErpStrings({
   "زيادة في {items}.": "{items} over.", "الزيادة هتستنى قرار الإدارة قبل ما تتباع.": "The extra waits for a manager before it can be sold.",
   "استلمتها": "Received", "وصل كله": "All of it arrived",
   "اتسجل. الإدارة هتشوف الفرق.": "Recorded. A manager will look at the difference.", "استلمتها. بقت في رصيد الفرع.": "Received. They’re in the branch’s stock now.",
+  "استلمتها. لسه ما اتجردش في الفرع: {items}. الكمية هتبان بعد الجرد.": "Received. Not counted in this branch yet: {items}. The quantity shows after a count.",
   "مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.": "No connection. The numbers you typed stay here, and you can receive once you’re back online.",
 
   // One transfer
