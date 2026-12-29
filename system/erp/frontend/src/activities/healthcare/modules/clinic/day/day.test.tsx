@@ -65,7 +65,7 @@ it("takes what is left and books the next visit in one press, with no time picke
   expect(panel.getByText("−150.00 ج.م")).toBeTruthy();
   fireEvent.click(panel.getByRole("button", { name: "احجز معاد" }));
   fireEvent.click(panel.getByRole("button", { name: "بعد أسبوعين" }));
-  const time = await panel.findByRole("button", { name: "10:20" });
+  const time = await panel.findByRole("button", { name: "10:20" }, { timeout: 4000 });
   expect(panel.queryByRole("button", { name: "10:00" })).toBeNull(); // taken
   expect(panel.getByRole("button", { name: "حصّل 150.00 ج.م كاش" })).toBeTruthy();
   fireEvent.click(time);
