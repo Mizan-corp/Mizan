@@ -59,6 +59,21 @@ it("a shift is added, stopped and brought back in English", async () => {
   expect(unread()).toEqual([]);
 });
 
+it("on a phone the shifts and the log are lists, whole in their rows", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  show("shifts");
+  const shifts = await screen.findByRole("list", { name: "Shifts" });
+  expect(plain(within(shifts).getAllByRole("listitem")[1]!)).toBe("Night22:00 – 06:00Stopped · 8 hours · 0 employees");
+  expect(within(shifts).getByRole("button", { name: "Bring back Night" })).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+  cleanup();
+  show("audit");
+  const log = await screen.findByRole("list", { name: "Audit log" });
+  expect(plain(within(log).getAllByRole("listitem")[0]!)).toContain("ChangedEmployeeMonaSalary changed — Salary: 2,600 → 3,000 · Active: yes → no");
+  expect(unread()).toEqual([]);
+  width.mockRestore();
+});
+
 it("the log says each change in words, in both languages", async () => {
   show("audit");
   const rows = (await screen.findAllByRole("row")).slice(1).map(plain);

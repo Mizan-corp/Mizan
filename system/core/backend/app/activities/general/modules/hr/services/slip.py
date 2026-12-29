@@ -77,7 +77,7 @@ def hours_of(n, lang: str) -> str:
 
 
 def minutes_of(n: int, lang: str) -> str:
-    return f"{n} minute{'' if n == 1 else 's'}" if lang == "en" else _count(n, "دقيقة واحدة", "دقيقتين", "دقايق", "دقيقة")
+    return f"{n:,} minute{'' if n == 1 else 's'}" if lang == "en" else _count(n, "دقيقة واحدة", "دقيقتين", "دقايق", "دقيقة")
 
 
 def _record(r: dict, lang: str) -> Item:

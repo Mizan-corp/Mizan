@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ScrollText } from "lucide-react";
 import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
+import { ResponsiveList } from "@/components/app/list";
 import { Badge, Empty, ErrorBox, Select } from "@/components/ui";
 import { pageCount } from "../../finance/lib";
 import type { Paged } from "../lib";
@@ -29,6 +30,9 @@ export function AuditTab() {
     placeholderData: keepPreviousData,
   });
   const rows = q.data?.items ?? [];
+  const did = (r: AuditRow) => (AUDIT_ACTION[r.action_type] ? L(...AUDIT_ACTION[r.action_type]!) : r.action_type);
+  const on = (r: AuditRow) => (AUDIT_ENTITY[r.entity_type] ? L(...AUDIT_ENTITY[r.entity_type]!) : r.entity_type);
+  const said = (r: AuditRow) => [reasonOf(r.reason, L), describe(r.details, L)].filter(Boolean).join(" — ");
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-end gap-3">
@@ -46,6 +50,7 @@ export function AuditTab() {
         <Empty text={L("لا توجد حركات في سجل التدقيق", "Nothing in the log yet")} icon={<ScrollText className="size-10" />} />
       ) : (
         <>
+          <ResponsiveList tableFrom={820} table={
           <div className="overflow-x-auto rounded-xl border border-line bg-card">
             <table className="w-full text-sm">
               <thead>
@@ -61,15 +66,26 @@ export function AuditTab() {
                 {rows.map((r) => (
                   <tr key={r.id} className="border-b border-line/60 last:border-0">
                     <td className="p-3 text-xs text-muted whitespace-nowrap">{dateTime(r.created_at)}</td>
-                    <td className="p-3"><Badge tone="muted">{AUDIT_ACTION[r.action_type] ? L(...AUDIT_ACTION[r.action_type]!) : r.action_type}</Badge> <span className="text-xs">{AUDIT_ENTITY[r.entity_type] ? L(...AUDIT_ENTITY[r.entity_type]!) : r.entity_type}</span></td>
+                    <td className="p-3"><Badge tone="muted">{did(r)}</Badge> <span className="text-xs">{on(r)}</span></td>
                     <td className="p-3 text-xs">{r.employee_name ?? "—"}</td>
-                    <td className="p-3 text-xs text-muted">{[reasonOf(r.reason, L), describe(r.details, L)].filter(Boolean).join(" — ") || "—"}</td>
+                    <td className="p-3 text-xs text-muted">{said(r) || "—"}</td>
                     <td className="p-3 text-xs whitespace-nowrap">{r.performed_by_name ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          }>
+            <ul role="list" aria-label={L("سجل التدقيق", "Audit log")} className="rounded-xl border border-line bg-card">
+              {rows.map((r) => (
+                <li key={r.id} className="flex flex-col gap-1 border-b border-line/60 px-4 py-3 text-sm last:border-0">
+                  <p className="flex flex-wrap items-center gap-2"><Badge tone="muted">{did(r)}</Badge><span className="font-medium">{on(r)}</span>{r.employee_name && <span>{r.employee_name}</span>}</p>
+                  {said(r) && <p className="break-words text-[13px] text-muted">{said(r)}</p>}
+                  <p className="text-xs text-muted">{dateTime(r.created_at)}{r.performed_by_name && <> · <bdi>{r.performed_by_name}</bdi></>}</p>
+                </li>
+              ))}
+            </ul>
+          </ResponsiveList>
           <Pager page={page} pages={pageCount(q.data?.total ?? 0, PAGE_SIZE)} total={q.data?.total ?? 0} unit={L("حركة", (q.data?.total ?? 0) === 1 ? "entry" : "entries")} busy={q.isFetching} onPage={setPage} />
         </>
       )}

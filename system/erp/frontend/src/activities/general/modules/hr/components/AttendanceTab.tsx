@@ -158,7 +158,7 @@ export function AttendanceTab() {
                   <th className="p-3 text-start">{L("الحضور", "In")}</th>
                   <th className="p-3 text-start">{L("الانصراف", "Out")}</th>
                   <th className="p-3 text-start">{L("ملاحظات", "Notes")}</th>
-                  <th className="p-3" />
+                  <th className="p-3"><span className="sr-only">{L("إجراءات", "Actions")}</span></th>
                 </tr>
               </thead>
               <tbody>

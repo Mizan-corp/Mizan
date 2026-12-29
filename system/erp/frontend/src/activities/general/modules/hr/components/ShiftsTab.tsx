@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clock, Pencil, Plus, Power, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { sound } from "@/lib/sound";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { shiftHours } from "../lib";
 import { useText } from "../strings";
@@ -55,6 +56,25 @@ export function ShiftsTab() {
   });
   const valid = (f: Form) => f.name.trim() && /^\d{2}:\d{2}$/.test(f.start_time) && /^\d{2}:\d{2}$/.test(f.end_time);
 
+  const actions = (s: Shift) => (
+    <div className="flex justify-end gap-1">
+      <Button variant="ghost" size="icon" className="size-8 px-0! max-md:size-11" aria-label={L(`تعديل ${s.name}`, `Edit ${s.name}`)}
+              onClick={() => setForm({ id: s.id, name: s.name, start_time: s.start_time.slice(0, 5), end_time: s.end_time.slice(0, 5), description: s.description ?? "" })}>
+        <Pencil className="size-4" />
+      </Button>
+      {s.is_active ? (
+        <Button variant="ghost" size="icon" className="size-8 px-0! max-md:size-11 text-danger" aria-label={L(`حذف ${s.name}`, `Delete ${s.name}`)} onClick={() => setRemoving(s)}>
+          <Trash2 className="size-4" />
+        </Button>
+      ) : (
+        <Button variant="ghost" size="icon" className="size-8 px-0! max-md:size-11" aria-label={L(`تفعيل ${s.name}`, `Bring back ${s.name}`)} disabled={activate.isPending}
+                onClick={() => activate.mutate(s)}>
+          <Power className="size-4" />
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -68,6 +88,7 @@ export function ShiftsTab() {
                hint={L("موظف من غير وردية يُحسب على الوردية الافتراضية لو محددة في الإعدادات، وإلا فكل يوم حضور يوم كامل من غير إضافي",
                  "An employee without a shift follows the default one, if the settings have it. Otherwise each day attended is a full day with no overtime.")} icon={<Clock className="size-10" />} />
       ) : (
+        <ResponsiveList tableFrom={640} table={
         <div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
@@ -91,28 +112,22 @@ export function ShiftsTab() {
                   <td className="num p-3 text-end">{s.employees}</td>
                   <td className="p-3">{s.is_active ? <Badge tone="success">{L("نشطة", "In use")}</Badge> : <Badge tone="muted">{L("موقوفة", "Stopped")}</Badge>}</td>
                   <td className="p-3">
-                    <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={L(`تعديل ${s.name}`, `Edit ${s.name}`)}
-                              onClick={() => setForm({ id: s.id, name: s.name, start_time: s.start_time.slice(0, 5), end_time: s.end_time.slice(0, 5), description: s.description ?? "" })}>
-                        <Pencil className="size-4" />
-                      </Button>
-                      {s.is_active ? (
-                        <Button variant="ghost" size="icon" className="size-8 px-0! text-danger" aria-label={L(`حذف ${s.name}`, `Delete ${s.name}`)} onClick={() => setRemoving(s)}>
-                          <Trash2 className="size-4" />
-                        </Button>
-                      ) : (
-                        <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={L(`تفعيل ${s.name}`, `Bring back ${s.name}`)} disabled={activate.isPending}
-                                onClick={() => activate.mutate(s)}>
-                          <Power className="size-4" />
-                        </Button>
-                      )}
-                    </div>
+                    {actions(s)}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        }>
+          <ListRows label={L("الورديات", "Shifts")}>
+            {list.data.map((s) => (
+              <ListRow key={s.id} title={s.name} amount={<span className="num" dir="ltr">{s.start_time} – {s.end_time}</span>} aside={actions(s)}
+                details={[!s.is_active && L("موقوفة", "Stopped"), L(`الساعات: ${shiftHours(s.start_time, s.end_time)}`, `${shiftHours(s.start_time, s.end_time)} hours`),
+                  L(`الموظفون: ${s.employees}`, `${s.employees} ${s.employees === 1 ? "employee" : "employees"}`), s.description]} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       )}
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? L("تعديل الوردية", "Edit the shift") : L("وردية جديدة", "New shift")}>
         {form && (
