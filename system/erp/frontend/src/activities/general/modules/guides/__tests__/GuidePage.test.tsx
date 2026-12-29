@@ -209,6 +209,16 @@ describe("what was typed isn't lost", () => {
 
   const changed = () => new ApiError(409, "حد حفظ الدليل ده بعد ما فتحته", { detail: { message: "حد حفظ الدليل ده بعد ما فتحته", version: 7, changed_by: "منى", changed_at: "2026-12-20T13:00:00Z" } });
 
+  it("says who saved first in English too, with the name marked as Arabic", async () => {
+    calls.put.mockRejectedValueOnce(changed());
+    mount("g1", "en");
+    fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Mine" } });
+    press("Save");
+    const said = await screen.findByRole("alertdialog");
+    expect(said.textContent!.replace(/[\u2066-\u2069]/g, "")).toMatch(/20.*, منى saved another version\. What you wrote is still here/);
+    expect(said.querySelector("bdi")!.lang).toBe("ar");
+  });
+
   it("stays when someone else saved first: it says who and when, and saves over theirs only when told", async () => {
     calls.put.mockRejectedValueOnce(changed());
     mount("g1");
@@ -216,7 +226,6 @@ describe("what was typed isn't lost", () => {
     press("احفظ");
     const said = await screen.findByRole("alertdialog");
     expect(said.textContent!.replace(/[\u2066-\u2069]/g, "")).toMatch(/فيه نسخة تانية اتحفظت 20 ديسمبر.* باسم منى\. اللي كتبته لسه هنا ومتحفظش/);
-    expect(said.querySelector("bdi")!.lang).toBe("ar");
     expect((document.getElementById("g-title") as HTMLTextAreaElement).value).toBe("كلامي أنا");
     fireEvent.click(within(said).getByRole("button", { name: "احفظ بتاعتي" }));
     await screen.findByText("اتحفظ، والموقع اتحدّث");
