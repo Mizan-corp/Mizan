@@ -31,6 +31,7 @@ TITLES = {
     "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
+    "who": "مين", "what": "عمل إيه", "was": "كان", "now": "بقى", "all_details": "التفاصيل", "reason": "السبب",
     "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
 }
 STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock": "وصل لحد الطلب", "out_of_stock": "نفد الرصيد",

@@ -130,6 +130,9 @@
           "label_en": "Users and permissions"
         },
         {
+          "screen": "core.audit"
+        },
+        {
           "screen": "core.settings",
           "label": "إعدادات العيادة",
           "label_en": "Clinic settings"

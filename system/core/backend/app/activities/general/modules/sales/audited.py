@@ -1,19 +1,51 @@
-"""What sales records in the audit trail (app/platform/audit/actions.py)."""
-from app.platform.audit.actions import Action
+"""What selling records in the audit trail (app/platform/audit/actions.py)."""
+from app.platform.audit.actions import BELOW_PRICE, CANCELLED, DISCOUNT, PEOPLE, SALES, STOCK, Action, Detail, Record
+from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN
+
+KIND = SALES
+_BELOW = """jsonb_path_exists(d, '$.other_prices[*] ? (@.to.double() < @.from.double())')"""
+RECORDS = {
+    "sale": Record("sales", "invoice_number", saved=("invoice_number", "draft_number")),
+    "quotation": Record("sales", "invoice_number", saved=("quotation", "invoice_number")),
+}
+DETAILS = {
+    "net_total": Detail("الصافي", "Net total", money=True),
+    "discount": Detail("الخصم", "Discount", money=True),
+    "discount_amount": Detail("خصم الفاتورة", "Discount on the invoice", money=True),
+    "other_prices": Detail("السعر", "Price", money=True, lines=""),
+    "amount": Detail("المبلغ", "Amount", money=True),
+    "return": Detail("المرتجع", "Return"),
+    "order": Detail("طلب الموقع", "Website order"),
+    "customer_id": Detail("العميل", "Customer", private=True),
+    "notes": Detail("الملاحظات", "Notes", private=True),
+    "balance_before": Detail("المسجل قبل البيع", "In stock before the sale", number=True),
+    "sold_qty": Detail("اتباع", "Sold", number=True),
+}
+
+
+def detail_of(key: str) -> Detail | None:
+    """A role's highest discount, by the role's code."""
+    if key not in ROLE_LABELS:
+        return None
+    return Detail(f"أقصى خصم % ({ROLE_LABELS[key]})", f"Highest discount % ({ROLE_LABELS_EN[key]})")
+
 
 AUDITED = {
-    "sale.create": Action("باع فاتورة", "Made a sale"),
-    "sale.create_draft": Action("حفظ مسودة فاتورة", "Saved a draft sale"),
-    "sale.update_draft": Action("عدّل مسودة فاتورة", "Changed a draft sale"),
-    "sale.confirm_draft": Action("أكّد مسودة فاتورة", "Confirmed a draft sale"),
-    "sale.delete": Action("حذف مسودة فاتورة", "Deleted a draft sale"),
-    "sale.return": Action("رجّع فاتورة كاملة", "Returned a whole sale"),
-    "sale.partial_return": Action("رجّع جزء من فاتورة", "Returned part of a sale"),
-    "sale.cancel": Action("لغى فاتورة", "Cancelled a sale"),
-    "quotation.create": Action("عمل عرض سعر", "Made a quotation"),
-    "quotation.update": Action("عدّل عرض سعر", "Changed a quotation"),
-    "quotation.confirm": Action("حوّل عرض سعر لفاتورة", "Turned a quotation into a sale"),
-    "quotation.delete": Action("حذف عرض سعر", "Deleted a quotation"),
-    "product.inventory_discrepancy": Action("باع أكتر من الرصيد", "Sold more than the stock"),
-    "role.discount_limits": Action("غيّر أقصى خصم للأدوار", "Changed the roles' highest discount"),
+    "sale.create:other_prices": Action("بيع[ «{product}»] بسعر تاني في فاتورة[ {record}]", "[“{product}”|Goods] at another price in invoice[ {record}]",
+                                       shows="other_prices", look=BELOW_PRICE, when=_BELOW),
+    "sale.create:discount": Action("خصم على فاتورة[ {record}]", "Discount on invoice[ {record}]", shows="discount", look=DISCOUNT),
+    "sale.create": Action("بيع فاتورة[ {record}]", "Made invoice[ {record}]", shows="net_total"),
+    "sale.create_draft": Action("مسودة فاتورة جديدة[ {record}]", "New draft sale[ {record}]", shows="net_total"),
+    "sale.update_draft": Action("تعديل مسودة[ {record}]", "Changed the draft sale[ {record}]", shows="net_total", changes=True),
+    "sale.confirm_draft": Action("تأكيد مسودة الفاتورة[ {record}]", "Confirmed the draft sale[ {record}]", shows="net_total"),
+    "sale.delete": Action("حذف مسودة الفاتورة[ {record}]", "Deleted the draft sale[ {record}]", shows="net_total"),
+    "sale.return": Action("مرتجع كامل لفاتورة[ {record}]", "Returned all of invoice[ {record}]", shows="amount"),
+    "sale.partial_return": Action("مرتجع جزء من فاتورة[ {record}]", "Returned part of invoice[ {record}]", shows="amount"),
+    "sale.cancel": Action("إلغاء فاتورة[ {record}]", "Cancelled invoice[ {record}]", shows="net_total", reason="note", look=CANCELLED),
+    "quotation.create": Action("عرض سعر جديد[ {record}]", "New quotation[ {record}]", shows="net_total"),
+    "quotation.update": Action("تعديل عرض السعر[ {record}]", "Changed the quotation[ {record}]", shows="net_total", changes=True),
+    "quotation.confirm": Action("تحويل عرض السعر[ {record}] لفاتورة", "Turned the quotation[ {record}] into a sale", shows="net_total"),
+    "quotation.delete": Action("حذف عرض السعر[ {record}]", "Deleted the quotation[ {record}]", shows="net_total"),
+    "product.inventory_discrepancy": Action("بيع أكتر من الرصيد[ من «{product_name}»]", "Sold more than the stock[ of “{product_name}”]", shows="sold_qty", kind=STOCK),
+    "role.discount_limits": Action("تغيير أقصى خصم للأدوار", "Changed the roles’ highest discount", changes=True, kind=PEOPLE),
 }

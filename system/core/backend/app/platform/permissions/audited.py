@@ -1,12 +1,29 @@
-"""What permissions records in the audit trail (app/platform/audit/actions.py)."""
-from app.platform.audit.actions import Action
+"""What permissions record in the audit trail (app/platform/audit/actions.py)."""
+from app.platform.audit.actions import PEOPLE, Action, Detail, Record
 
+
+def _permissions() -> dict[str, tuple[str, str]]:
+    from app.platform.permissions.access import declared_permissions
+
+    return {p["id"]: (p["name"], p.get("name_en") or p["name"]) for p in declared_permissions()}
+
+
+KIND = PEOPLE
+RECORDS = {"role": Record("sys_roles", saved=("name",), page="/users", open_ar="افتح الأدوار", open_en="Open roles", needs=("users",))}
+DETAILS = {
+    "added": Detail("اتضاف", "Added", sign="+", words=_permissions),
+    "removed": Detail("اتشال", "Taken away", sign="−", words=_permissions),
+    "is_manager": Detail("مدير", "Manager"),
+    "roles": Detail("الأدوار", "Roles"),
+    "position": Detail("المسمى الوظيفي", "Job title"),
+    "name": Detail("الاسم", "Name"),
+}
 AUDITED = {
-    "user.permissions": Action("غيّر صلاحيات مستخدم", "Changed a user's permissions"),
-    "user.assign_roles": Action("غيّر أدوار مستخدم", "Changed a user's roles"),
-    "user.position": Action("غيّر المسمى الوظيفي لمستخدم", "Changed a user's job title"),
-    "user.switch_role": Action("بدّل الدور اللي شغال بيه", "Switched the role they work in"),
-    "role.create": Action("أضاف دور", "Added a role"),
-    "role.update": Action("عدّل دور", "Changed a role"),
-    "role.delete": Action("حذف دور", "Deleted a role"),
+    "user.permissions": Action("صلاحيات[ {record}| مستخدم]", "[{record}’s|A user’s] permissions", shows="added|removed"),
+    "user.assign_roles": Action("أدوار[ {record}| مستخدم]", "[{record}’s|A user’s] roles", shows="roles", changes=True),
+    "user.position": Action("المسمى الوظيفي[ لـ {record}| لمستخدم]", "[{record}’s|A user’s] job title", shows="position", changes=True),
+    "user.switch_role": Action("تبديل الدور اللي شغال بيه", "Switched the role they work in"),
+    "role.create": Action("إضافة دور[ «{record}»]", "Added a role[ “{record}”]", shows="added|removed"),
+    "role.update": Action("تعديل دور[ «{record}»]", "Changed a role[ “{record}”]", shows="added|removed"),
+    "role.delete": Action("حذف دور[ «{record}»]", "Deleted a role[ “{record}”]"),
 }
