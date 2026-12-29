@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CircleHelp, Lock, Receipt } from "lucide-react";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -109,16 +109,18 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   const [busyViews, setBusyViews] = useState<Record<string, boolean>>({});
   const leaving = useLeaving(total > 0 || Object.values(busyViews).some(Boolean));
 
+  // Given what it saves: its own function may still be the one of the render before (a picture just read).
   const save = useMutation({
-    mutationFn: async () => {
-      if (count) {
+    mutationFn: async ({ changes, work }: { changes: Values; work: Work[]; typed: Values }) => {
+      if (Object.keys(changes).length) {
         const { values } = await api.put<{ values: Values }>("/settings/values", { values: changes });
         qc.setQueryData<SettingsAnswer>(key, (old) => old && { ...old, values });
       }
       for (const w of work) await w.save();
     },
-    onSuccess: () => {
-      setDraft({});
+    onSuccess: (_, { typed }) => {
+      // What was changed while it was saving is still to be saved.
+      setDraft((old) => Object.fromEntries(Object.entries(old).filter(([name, value]) => value !== typed[name])));
       setProblems({});
       // Any screen may read what was changed, and this one can't know which; the first page's lines too.
       void qc.invalidateQueries();
@@ -130,6 +132,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
       setProblems(Object.fromEntries(Object.entries(refused).map(([name, why]) => [name, en ? why.en : why.ar])));
     },
   });
+  const run = () => { if (total > 0 && !save.isPending) save.mutate({ changes, work, typed: draft }); };
   const first = Object.keys(problems)[0];
   useEffect(() => {
     if (first) goTo(field(body.current, first));
@@ -161,16 +164,15 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
     return () => clearTimeout(timer);
   }, [save.isSuccess, save.submittedAt]);
 
-  const mayRun = total > 0 && !save.isPending, run = save.mutate;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
       e.preventDefault();
-      if (mayRun) run();
+      run();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [mayRun, run]);
+  });
 
   // ?at=<name> opens the page at that setting, lit for a moment.
   const [lit, setLit] = useState(at);
@@ -266,7 +268,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
           </p>
           {total > 0 && <>
             <Button variant="ghost" className="h-11 md:h-10" disabled={save.isPending} onClick={discard}>{t("تراجع")}</Button>
-            <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("بنحفظ…") : t("احفظ")}</Button>
+            <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={save.isPending} onClick={run}>{save.isPending ? t("بنحفظ…") : t("احفظ")}</Button>
           </>}
         </div>
       )}
@@ -280,7 +282,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
           <AlertDialogFooter>
             <Button variant="ghost" onClick={leaving.stay}>{t("كمّل تعديل")}</Button>
             <Button variant="outline" onClick={() => { leaving.leave(); discard(); setBusyViews({}); }}>{t("اخرج من غير حفظ")}</Button>
-            {total > 0 && !Object.values(busyViews).some(Boolean) && <Button onClick={() => { leaving.leave(); save.mutate(); }}>{t("احفظ واخرج")}</Button>}
+            {total > 0 && !Object.values(busyViews).some(Boolean) && <Button onClick={() => { leaving.leave(); run(); }}>{t("احفظ واخرج")}</Button>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
