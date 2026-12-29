@@ -35,10 +35,10 @@ def check_password(password: str, username: str) -> None:
     """A new password for whoever signs in as `username`."""
     plain = password.strip().translate(_DIGITS).casefold()
     if len(password) < SHORTEST_PASSWORD:
-        raise Refusal(400, "كلمة المرور لازم تكون 8 حروف أو أرقام على الأقل.", "The password needs at least 8 letters or digits.", field="password")
+        raise Refusal(400, "كلمة السر لازم تكون 8 حروف أو أرقام على الأقل.", "The password needs at least 8 letters or digits.", field="password")
     if plain == username.strip().translate(_DIGITS).casefold():
-        raise Refusal(400, "كلمة المرور هي نفس اسم الدخول، وده أول حاجة بتتجرّب. اختار غيرها.",
+        raise Refusal(400, "كلمة السر هي نفس اسم الدخول، وده أول حاجة بتتجرّب. اختار غيرها.",
                       "The password is the same as the sign-in name, the first thing anyone tries. Choose another.", field="password")
     if _easy(plain):
-        raise Refusal(400, "كلمة المرور دي من أكتر الكلمات المستخدمة، وسهل حد يخمّنها. اختار غيرها.",
+        raise Refusal(400, "كلمة السر دي من أكتر الكلمات المستخدمة، وسهل حد يخمّنها. اختار غيرها.",
                       "This is one of the most used passwords, and easy to guess. Choose another.", field="password")

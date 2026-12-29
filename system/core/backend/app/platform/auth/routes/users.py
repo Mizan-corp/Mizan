@@ -171,7 +171,7 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
         # The owner's own login: its password is the owner account's, changed in the owner panel (#75).
         from fastapi import HTTPException
 
-        raise HTTPException(409, "هذا حساب المالك: تُغيَّر كلمة مروره من لوحة المالك")
+        raise HTTPException(409, "هذا حساب المالك: تُغيَّر كلمة سره من لوحة المالك")
     await rights.may_change(db, current_user, user)  # whoever sets a password can sign in with it
     from app.platform.auth.services.logins import check_password
     from app.platform.auth.sessions import sessions_end_now
@@ -181,10 +181,10 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
     user.tokens_valid_after = sessions_end_now()  # their open sessions end (#77)
     # HR's own log keeps its row while it is the only screen that shows one.
     await db.execute(text(
-        "INSERT INTO hr_audit_log (id, tenant_id, action_type, entity_type, entity_id, performed_by, reason, details) VALUES (gen_random_uuid(), :tid, 'update', 'user', :eid, :by, 'إعادة تعيين كلمة المرور', CAST(:det AS jsonb))"
+        "INSERT INTO hr_audit_log (id, tenant_id, action_type, entity_type, entity_id, performed_by, reason, details) VALUES (gen_random_uuid(), :tid, 'update', 'user', :eid, :by, 'إعادة تعيين كلمة السر', CAST(:det AS jsonb))"
     ), {"tid": str(current_user.tenant_id), "eid": str(user_id), "by": current_user.id, "det": '{"action":"password_reset"}'})
     await audit_log(db, "user", "reset_password", current_user.id, current_user.full_name, user_id,
-                    note=f"كلمة مرور جديدة لـ {user.full_name}")
+                    note=f"كلمة سر جديدة لـ {user.full_name}")
     await db.commit()
 
 

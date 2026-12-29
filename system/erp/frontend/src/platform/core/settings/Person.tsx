@@ -89,7 +89,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
         {head}
         {owner ? (
           <div className={cn(ROW, "space-y-3")}>
-            <p>{t("ده صاحب المحل: معاه كل الصلاحيات في كل الفروع.")} {!IS_ON_PREMISE && t("بياناته وكلمة مروره من لوحة المالك.")}</p>
+            <p>{t("ده صاحب المحل: معاه كل الصلاحيات في كل الفروع.")} {!IS_ON_PREMISE && t("بياناته وكلمة سره من لوحة المالك.")}</p>
             {me && !IS_ON_PREMISE && <Button variant="outline" className="h-11 bg-card md:h-10" nativeButton={false} render={<a href={appUrl("owner", "/")} />}>{t("افتح لوحة المالك")}<ExternalLink className="size-4" aria-hidden /></Button>}
           </div>
         ) : (
@@ -220,8 +220,8 @@ function Access({ person, sells, me }: { person: Person; sells: boolean; me: boo
   return (
     <section className={PANEL}>
       <div className={cn(ROW, "flex items-center justify-between gap-5")}>
-        <div className="min-w-0"><p className="font-medium">{t("كلمة المرور")}</p><p className={HELP}>{t("لو نسيها، أو عايز تخرّجه من كل الأجهزة.")}</p></div>
-        <Button variant="outline" className="h-11 shrink-0 bg-card md:h-10" onClick={() => setNaming(true)}><KeyRound className="size-4 max-sm:hidden" aria-hidden />{t("كلمة مرور جديدة")}</Button>
+        <div className="min-w-0"><p className="font-medium">{t("كلمة السر")}</p><p className={HELP}>{t("لو نسيها، أو عايز تخرّجه من كل الأجهزة.")}</p></div>
+        <Button variant="outline" className="h-11 shrink-0 bg-card md:h-10" onClick={() => setNaming(true)}><KeyRound className="size-4 max-sm:hidden" aria-hidden />{t("كلمة سر جديدة")}</Button>
       </div>
       {!me && (
         <div className={cn(ROW, "flex items-center justify-between gap-5")}>
@@ -231,7 +231,7 @@ function Access({ person, sells, me }: { person: Person; sells: boolean; me: boo
             : <Button variant="outline" className="h-11 shrink-0 bg-card md:h-10" disabled={back.isPending} onClick={() => back.mutate()}>{back.isPending ? <Spinner /> : t("رجّع دخوله")}</Button>}
         </div>
       )}
-      <Editor title={tf("كلمة مرور جديدة: {name}", { name: person.full_name })} open={naming} onClose={() => setNaming(false)}><NewPassword person={person} onDone={() => setNaming(false)} /></Editor>
+      <Editor title={tf("كلمة سر جديدة: {name}", { name: person.full_name })} open={naming} onClose={() => setNaming(false)}><NewPassword person={person} onDone={() => setNaming(false)} /></Editor>
       {stopping && <StopAccessDialog user={person} sells={sells} onClose={() => setStopping(false)} />}
     </section>
   );
@@ -245,7 +245,7 @@ function NewPassword({ person, onDone }: { person: Person; onDone: () => void })
   const [short, setShort] = useState(false);
   const save = useMutation({
     mutationFn: () => api.post(`/users/${person.id}/reset-password`, { new_password: password }),
-    onSuccess: () => { toast("success", tf("كلمة مرور {name} اتغيّرت.", { name: person.full_name })); onDone(); },
+    onSuccess: () => { toast("success", tf("كلمة سر {name} اتغيّرت.", { name: person.full_name })); onDone(); },
   });
   return (
     <form noValidate className="space-y-4" onSubmit={(e) => {
@@ -254,7 +254,7 @@ function NewPassword({ person, onDone }: { person: Person; onDone: () => void })
       if (!save.isPending) save.mutate();
     }}>
       <div>
-        <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{t("كلمة المرور الجديدة")}</label>
+        <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{t("كلمة السر الجديدة")}</label>
         <input id={id} dir="ltr" autoFocus autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); setShort(false); }}
           aria-invalid={short || undefined} aria-describedby={`${id}-says`} className={cn(FIELD, "h-11 rtl:text-right md:h-10")} />
         <p id={`${id}-says`} role={short ? "alert" : undefined} className={cn("mt-1.5 text-[13px]", short ? "text-destructive-ink" : "text-muted-foreground")}>

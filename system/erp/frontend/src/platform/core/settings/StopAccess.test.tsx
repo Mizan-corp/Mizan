@@ -72,7 +72,7 @@ describe("stopping access", () => {
     await mount();
     expect(api.get).toHaveBeenCalledWith("/users", { include_stopped: "true" });
     await open("Ammar");
-    await screen.findByRole("button", { name: "كلمة مرور جديدة" });
+    await screen.findByRole("button", { name: "كلمة سر جديدة" });
     expect(screen.queryByRole("button", { name: "وقّف دخوله" })).toBeNull();
     await open("The owner");
     await screen.findByText(/ده صاحب المحل/);

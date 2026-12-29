@@ -85,7 +85,7 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
         {field("username", t("اسم الدخول"), { dir: "ltr", autoCapitalize: "none", spellCheck: false, className: "rtl:text-right" })}
       </div>
       <div>
-        {field("password", t("كلمة مرور يبدأ بيها"), { dir: "ltr", autoCapitalize: "none", spellCheck: false, className: "rtl:text-right" })}
+        {field("password", t("كلمة سر يبدأ بيها"), { dir: "ltr", autoCapitalize: "none", spellCheck: false, className: "rtl:text-right" })}
         {!reason("password") && <p className="mt-1.5 text-[13px] text-muted-foreground">{t("بتقولها له عشان يدخل. 8 حروف أو أرقام على الأقل.")}</p>}
       </div>
       <div>
