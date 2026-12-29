@@ -35,7 +35,7 @@ async def export_sales(from_date: date | None = None, to_date: date | None = Non
     where = ("(s.status = 'confirmed' OR (s.status = 'returned' AND s.return_of IS NOT NULL))"
              + scope.sql("s.warehouse_id", params) + _dates("s.created_at", from_date, to_date, params))
     data = await sheet(db, f"""
-        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name) as customer,
+        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name, s.buyer_name) as customer,
                s.total, s.discount_amount, s.net_total, COALESCE(s.tax_amount, 0) AS tax_amount, s.delivery_fee,
                s.source, o.order_number, s.paid_amount, s.is_credit,
                s.payment_method, u.full_name as cashier, CAST(s.status AS text) AS status, w.name as warehouse, s.extra

@@ -2,14 +2,15 @@
 
 A record type declares its stage set in its module's standard variant (`variant.json`
 "stages": {"website_order": [...]}); an activity's variant of that module replaces the whole set.
-Each stage: `id`, `name` / `name_en`, `kind` (open, active, waiting, done, cancelled), `public`
+Each stage: `id`, `name` / `name_en`, `customer_name` / `customer_name_en` (what customers read for it when that isn't
+the team's name: «مستني موافقة العميل» is «بانتظار موافقتك» to them), `kind` (open, active, waiting, done, cancelled), `public`
 (the step of the visitor's status rail it shows as, or null to keep it from visitors), `notify`
 (the customer is told when a record reaches it, G7) and `required` (can't be hidden; the first
 stage, where records start, is always required). A closed stage (done, cancelled) is always seen by
 customers, since it is how they learn how things ended: declared null, it has no step of its own
 and reads as the step before it.
 
-The workspace renames stages (AR/EN), hides those that aren't required and chooses which of the
+The workspace renames stages (AR/EN; its name is then everyone's), hides those that aren't required and chooses which of the
 others its customers see (workspace_stages). It doesn't build pipelines, and ids never change, so
 reports and the public rail stay stable.
 
@@ -131,7 +132,8 @@ def declared(record: str, activity_id: str | None) -> list[dict]:
 
 
 def _normal(s: dict, i: int) -> dict:
-    return {"id": s["id"], "name": s["name"], "name_en": s.get("name_en") or None, "kind": s.get("kind", "active"),
+    return {"id": s["id"], "name": s["name"], "name_en": s.get("name_en") or None, "customer_name": s.get("customer_name") or None,
+            "customer_name_en": s.get("customer_name_en") or None, "kind": s.get("kind", "active"),
             "public": s.get("public"), "notify": bool(s.get("notify")), "required": bool(s.get("required")) or i == 0}
 
 
@@ -171,6 +173,9 @@ async def stages_for(db: AsyncSession, record: str, activity_id: str | None = No
         out.append({**s,
                     "name": (row.name if row and row.name else s["name"]),
                     "name_en": (row.name_en if row and row.name_en else s["name_en"]),
+                    # The workspace's own name is for everyone.
+                    "customer_name": None if row and row.name else s["customer_name"],
+                    "customer_name_en": None if row and row.name_en else s["customer_name_en"],
                     "hidden": bool(row and row.hidden and not s["required"]),
                     "public": _effective_step(base, i, row.customer_sees if row else None),
                     "declared": {"name": s["name"], "name_en": s["name_en"], "public": s["public"]},
@@ -210,6 +215,12 @@ def check_move(stages: list[dict], current: str | None, target: str, *, note: st
     if not (note or "").strip():
         raise HTTPException(422, NOTE_NEEDED)
     return "back"
+
+
+def _read(st: dict, *, customer: bool = True) -> dict:
+    """A stage's names as its customer, or the team, reads them."""
+    return ({"name": st.get("customer_name") or st["name"], "name_en": st.get("customer_name_en") or st["name_en"]} if customer
+            else {"name": st["name"], "name_en": st["name_en"]})
 
 
 def _trim(note: str | None, limit: int = 1000) -> str | None:
@@ -269,8 +280,8 @@ async def history(db: AsyncSession, record: str, record_id: uuid.UUID, *, for_cu
         to = named.get(e.to_stage)
         if for_customer and (to is None or to["public"] is None):
             continue
-        item = {"to": e.to_stage, "from": e.from_stage, "name": to["name"] if to else e.to_stage,
-                "name_en": to["name_en"] if to else None, "public_note": e.public_note,
+        item = {"to": e.to_stage, "from": e.from_stage, "name": e.to_stage, "name_en": None,
+                **(_read(to, customer=for_customer) if to else {}), "public_note": e.public_note,
                 "at": e.created_at.isoformat() if e.created_at else None}
         if not for_customer:
             item.update(user_name=e.user_name, internal_note=e.internal_note)
@@ -308,7 +319,7 @@ def rail(stages: list[dict], current: str | None) -> dict:
     shown = [s for s in stages if not s["hidden"] and s["public"] is not None and s["kind"] != "cancelled"]
     steps: dict[int, dict] = {}
     for s in sorted(shown, key=lambda s: s["public"]):
-        steps.setdefault(s["public"], {"step": s["public"], "name": s["name"], "name_en": s["name_en"]})
+        steps.setdefault(s["public"], {"step": s["public"], **_read(s)})
     ids = [s["id"] for s in stages]
     at = stages[ids.index(current)] if current in ids else None
     reached = None
@@ -320,7 +331,7 @@ def rail(stages: list[dict], current: str | None) -> dict:
     cancelled = bool(at and at["kind"] == "cancelled")
     # What the visitor reads: the stage itself when they see it (or it's cancelled), else the step reached.
     if at is not None and (cancelled or (at["public"] is not None and not at["hidden"])):
-        label = {"name": at["name"], "name_en": at["name_en"]}
+        label = _read(at)
     else:
         label = {k: steps[reached][k] for k in ("name", "name_en")} if reached in steps else None
     return {"steps": out, "cancelled": cancelled, "label": label}
@@ -340,7 +351,7 @@ def for_customer(stages: list[dict], current: str | None) -> dict | None:
             break
     else:
         return None
-    return {"id": st["id"], "name": st["name"], "name_en": st["name_en"],
+    return {"id": st["id"], **_read(st),
             "renamed": st.get("declared", {}).get("name", st["name"]) != st["name"]
             or st.get("declared", {}).get("name_en", st["name_en"]) != st["name_en"]}
 

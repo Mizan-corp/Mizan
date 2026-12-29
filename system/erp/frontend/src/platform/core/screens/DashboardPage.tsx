@@ -11,21 +11,21 @@
  */
 import { Suspense } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, LayoutDashboard, ShoppingCart, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, LayoutDashboard, ShoppingCart } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
-import { SECTOR_BADGES } from "@/lib/plans";
 import { longDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
 import { FirstSteps } from "@app/platform/core/components/FirstSteps";
 import { HomeInvoiceLimitNotice } from "@app/components/HomeInvoiceLimitNotice";
-import { widgetComponent } from "@app/framework/registry";
+import { homeStart, isPhoneRow, waitingLine, widgetComponent } from "@app/framework/registry";
+import type { HomeStart } from "@app/framework/types";
 import { useErpText } from "@app/lib/erpStrings";
 import { menuLabel, useRoleScreens, type DashboardWidget } from "@app/lib/nav";
 import { useTenantNav } from "@app/lib/tenant";
+import { useAuth } from "@/stores/auth";
 import "./homeStrings";
 
 const SPAN: Record<string, string> = {
@@ -34,11 +34,11 @@ const SPAN: Record<string, string> = {
   l: "col-span-1 sm:col-span-2 lg:col-span-4",
 };
 
-function WidgetFrame({ widget }: { widget: DashboardWidget }) {
+function WidgetFrame({ widget, row }: { widget: DashboardWidget; row?: boolean }) {
   const { t, tf, en } = useErpText();
   const Widget = widgetComponent(widget.id);
   const span = SPAN[widget.size ?? "s"] ?? SPAN.s;
-  const height = widget.size === "s" || !widget.size ? "h-32" : "h-64";
+  const height = cn(widget.size === "s" || !widget.size ? "h-32" : "h-64", row && "max-sm:h-13 max-sm:rounded-none max-sm:border-0 max-sm:shadow-none");
   const unavailable = (
     <div className={cn("precision-surface flex items-center justify-center rounded-xl p-4 text-xs text-muted-foreground", height)}>
       {en ? t("تعذر عرض هذا المؤشر") : tf("تعذر عرض «{widget}»", { widget: widget.label })}
@@ -59,61 +59,77 @@ function WidgetFrame({ widget }: { widget: DashboardWidget }) {
   );
 }
 
+const moduleOf = (w: DashboardWidget) => w.id.split(".")[0];
+
+/** The widgets in the layout's order, with a module's neighbouring phone rows together. */
+function inCards(widgets: DashboardWidget[]): DashboardWidget[][] {
+  const cards: DashboardWidget[][] = [];
+  for (const w of widgets) {
+    const last = cards.at(-1);
+    if (last && isPhoneRow(w.id) && isPhoneRow(last[0].id) && moduleOf(w) === moduleOf(last[0])) last.push(w);
+    else cards.push([w]);
+  }
+  return cards;
+}
+
 export default function DashboardPage() {
   const { t, tf, en, locale, lang } = useErpText();
   const { branchName } = useBranch();
-  const tenant = useAuth((s) => s.tenant);
   const { tenantTo } = useTenantNav();
   const screens = useRoleScreens();
   const widgets = screens.data?.dashboard ?? [];
   const home = screens.data?.home;
   const homeScreen = home && home !== "/" && home !== "/pos" ? screens.data?.screens.find((s) => s.path === home) : undefined;
-  const sectorBadge = tenant?.sector ? SECTOR_BADGES[tenant.sector] : null;
+  const Waiting = homeScreen && waitingLine(homeScreen.id);
   const canSell = screens.data?.screens.some((s) => s.path === "/pos");
+  const can = useAuth((s) => s.can);
+  const starts = (screens.data?.screens ?? []).map((s) => homeStart(s.id)).filter((s) => s && can(s.perm)) as HomeStart[];
 
   return (
     <div className="flex flex-col gap-6 max-sm:[&_[data-slot=button]]:h-11">
       {/* ── Precision Masthead ── */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
-            <h1 className="text-sm font-extrabold tracking-tight text-foreground">
-              {t("دفتر اليوم")} · <span lang={lang(branchName)}>{branchName}</span>
-            </h1>
-            <span className="text-xs text-muted-foreground font-mono">({longDate(new Date())})</span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t("موجز النشاط اليومي كما يحتاجه دورك في العمل.")}
-          </p>
+        <div className="flex items-center gap-2">
+          <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
+          <h1 className="text-sm font-extrabold tracking-tight text-foreground">
+            {t("دفتر اليوم")} · <span lang={lang(branchName)}>{branchName}</span>
+          </h1>
+          <span className="text-xs text-muted-foreground">({longDate(new Date())})</span>
         </div>
 
-        {canSell && (
-          <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm" className="font-bold text-xs shadow-xs gap-1.5">
-            <ShoppingCart data-icon="inline-start" className="size-3.5" />
-            <span>{t("نقطة البيع")}</span>
-            <kbd className="ms-1 rounded bg-primary-foreground/20 px-1.5 py-0.5 text-[10px] font-mono">F2</kbd>
-          </Button>
+        {/* One main button: the till for whoever sells, else the first thing the role starts. */}
+        {(canSell || starts.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {starts.map((s, i) => (
+              <Button key={s.to} nativeButton={false} render={<Link to={tenantTo(s.to)} />} size="sm" variant={canSell || i ? "outline" : "default"} className="font-bold text-xs shadow-xs gap-1.5">
+                <s.icon data-icon="inline-start" className="size-3.5" />
+                <span>{en ? s.label_en : s.label}</span>
+              </Button>
+            ))}
+            {canSell && (
+              <Button nativeButton={false} render={<Link to={tenantTo("/pos")} />} size="sm" className="font-bold text-xs shadow-xs gap-1.5">
+                <ShoppingCart data-icon="inline-start" className="size-3.5" />
+                <span>{t("نقطة البيع")}</span>
+                <kbd className="ms-1 rounded bg-primary-foreground/20 px-1.5 py-0.5 text-[10px] font-mono">F2</kbd>
+              </Button>
+            )}
+          </div>
         )}
       </div>
 
       <HomeInvoiceLimitNotice />
       <FirstSteps />
 
-      {/* ── The role's main screen ── */}
+      {/* ── The role's main screen, and what waits there when its module says ── */}
       {homeScreen && (
         <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/[0.05] p-4 shadow-xs sm:p-5 md:flex-row md:items-center">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/20 text-primary">
-                <Sparkles className="size-4" />
-              </span>
-              <span className="shrink-0 rounded-full border border-primary/30 bg-primary/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-primary">
-                {sectorBadge ? tf("منظومة {activity} التخصصية", { activity: t(sectorBadge) }) : t("منظومة النشاط التخصصية")}
-              </span>
-            </div>
+          <div className="min-w-0 space-y-1">
             <h2 className="truncate text-sm font-extrabold text-foreground sm:text-base">{menuLabel(homeScreen, locale)}</h2>
-            <p className="text-xs leading-relaxed text-muted-foreground">{t("الشاشة الرئيسية لدورك في هذا النشاط.")}</p>
+            {Waiting && (
+              <p className="m-0 min-h-5 text-sm text-muted-foreground">
+                <ErrorBoundary fallback={null}><Suspense fallback={null}><Waiting /></Suspense></ErrorBoundary>
+              </p>
+            )}
           </div>
           <Button nativeButton={false} render={<Link to={tenantTo(homeScreen.path)} />} size="sm" className="h-9 w-full gap-2 px-4 text-xs font-bold shadow-xs md:w-auto">
             <span>{tf("فتح {screen}", { screen: menuLabel(homeScreen, locale) })}</span>
@@ -140,7 +156,11 @@ export default function DashboardPage() {
         </div>
       ) : (
         <section aria-label={t("المؤشرات")} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {widgets.map((w) => <WidgetFrame key={w.id} widget={w} />)}
+          {inCards(widgets).map((card) => isPhoneRow(card[0].id) ? (
+            <div key={card[0].id} className="max-sm:divide-y max-sm:divide-border max-sm:overflow-hidden max-sm:rounded-xl max-sm:border max-sm:border-border max-sm:bg-card max-sm:shadow-xs sm:contents">
+              {card.map((w) => <WidgetFrame key={w.id} widget={w} row />)}
+            </div>
+          ) : <WidgetFrame key={card[0].id} widget={card[0]} />)}
         </section>
       )}
     </div>

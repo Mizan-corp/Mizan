@@ -40,7 +40,7 @@ export default function ForCustomer({ ticket, api, quiet, onSent }: { ticket: Ti
   );
   // Who said no is told before the message, not after it.
   const refused = messages?.consent?.agreed === false;
-  const consent = messages && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />;
+  const consent = messages && !messages.sample && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />;
   return (
     <div className="flex flex-col gap-3 text-sm">
       {failed && (

@@ -11,14 +11,16 @@ import type { ProductRow } from "@activities/general/modules/inventory/api";
 import { ProductPicker } from "@activities/general/modules/inventory/components/ProductPicker";
 import { PurchasePrices } from "@activities/general/modules/inventory/components/ProductDetail";
 import { PurchasesHeader } from "../components/PurchasesHeader";
+import { useErpText } from "@app/lib/erpStrings";
 
 interface SupplierPrice { id: string; supplier_name: string; price: string; currency: string; min_qty: string; last_purchase_date: string | null; notes: string | null }
 
 export default function PriceHistoryPage() {
+  const { t } = useErpText();
   const [product, setProduct] = useState<ProductRow | null>(null);
   return (
     <div className="flex flex-col gap-6">
-      <PurchasesHeader title="سجل أسعار الشراء" subtitle="تكلفة الصنف في كل استلام، وأسعار الموردين المسجلة له" />
+      <PurchasesHeader title={t("سجل أسعار الشراء")} subtitle={t("تكلفة الصنف في كل استلام، وأسعار الموردين المسجلة له")} />
       {product ? (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-card px-4 py-3">
           <span className="font-bold">{product.name}</span>
@@ -30,7 +32,7 @@ export default function PriceHistoryPage() {
         <div className="max-w-xl"><ProductPicker onPick={setProduct} /></div>
       )}
       {!product ? (
-        <Empty text="اختر صنفاً" hint="ابحث بالاسم أو الكود أو الباركود لترى تكاليف شرائه." icon={<History className="size-10" />} />
+        <Empty text={t("اختر صنفاً")} hint={t("ابحث بالاسم أو الكود أو الباركود لترى تكاليف شرائه.")} icon={<History className="size-10" />} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-3">
           <section className="flex flex-col gap-3 lg:col-span-2">
