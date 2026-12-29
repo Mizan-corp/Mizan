@@ -6,7 +6,7 @@ visit), a quotation, a draft, and a website order. The first three can carry a p
 write one, so they are refused and the till sells it."""
 import json
 import uuid
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from app.activities.general.modules.sales.services.record import Line, Payment, Source, record_sale
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bind_tenant
 from tests.test_order_is_a_sale import _sql
 from tests.test_reporting import _client
@@ -34,7 +35,7 @@ async def _pharmacy(**extra) -> dict:
     for product in (env["product_id"], env["exempt_id"]):  # a pharmacy's stock is in batches
         await _sql(env, "INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty, status) "
                         "VALUES (gen_random_uuid(), :t, :p, :w, 'B-1', :e, 50, 'active')",
-                   t=env["tenant_id"], p=product, w=env["warehouse_id"], e=date.today() + timedelta(days=300))
+                   t=env["tenant_id"], p=product, w=env["warehouse_id"], e=clock.today() + timedelta(days=300))
     async with _client() as c:
         r = await c.post("/shifts/open", headers=env["h"], json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "0"})
     assert r.status_code == 200, r.text
