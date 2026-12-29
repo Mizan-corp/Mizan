@@ -34,6 +34,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
 import { InventoryHeader } from "./components/InventoryHeader";
+import { NoBranch } from "./components/NoBranch";
 import { ProductDetailModal } from "./components/ProductDetail";
 import { Shortage } from "./components/Shortage";
 import { LowStockList } from "./components/LowStockList";
@@ -86,7 +87,7 @@ export default function InventoryPage() {
   const [jump, setJump] = useState(0);
   const { t, tf, en } = useErpText();
   const can = useAuth((s) => s.can);
-  const { warehouses, branchId, setBranchId } = useBranch();
+  const { warehouses, branchId, setBranchId, noBranch } = useBranch();
   const { tenantTo } = useTenantNav();
   // The balances list's search and state, here because the header's download sends them too.
   const [search, setSearch] = useState("");
@@ -118,6 +119,12 @@ export default function InventoryPage() {
   // Left out of the values above: the branch hasn't counted them, so nobody knows how many there are.
   const uncounted = valuationQuery.data?.uncounted ?? 0;
 
+  if (noBranch) return (
+    <div className="flex flex-col gap-6">
+      <InventoryHeader title="المخزون والتقييم" subtitle="أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب" />
+      <NoBranch />
+    </div>
+  );
   return (
     <div className="flex flex-col gap-6">
       <InventoryHeader

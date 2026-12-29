@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, SmallInteger, String, func, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -124,3 +124,25 @@ class StocktakeProduct(TenantScoped, Base):
     client_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"))
     user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class StocktakeLateDecision(TenantScoped, Base):
+    """The manager's word on a product whose counts arrived after the approval (stocktake/late.py). Added to and never
+    changed: what arrives after it is asked about again."""
+
+    __tablename__ = "stocktake_late_decisions"
+    __table_args__ = (
+        CheckConstraint("decision IN ('added', 'left')", name="stocktake_late_decisions_decision_check"),
+        Index("ix_stocktake_late_decisions_product", "stocktake_id", "product_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+    stocktake_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stocktakes.id", ondelete="CASCADE"))
+    product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"))
+    decision: Mapped[str] = mapped_column(String(8))
+    entries: Mapped[int] = mapped_column(Integer)  # how many late counts of it he had in front of him
+    counted: Mapped[Decimal] = mapped_column(Numeric(12, 3))  # what the count came to with them
+    by_person: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))  # of that, when added
+    difference: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal(0), server_default=text("0"))  # what it changed in the stock
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
