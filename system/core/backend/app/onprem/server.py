@@ -8,7 +8,10 @@ with Mizan Cloud when it's online, and runs the scheduled jobs (jobs.py).
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
+import hashlib
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -43,6 +46,17 @@ PAGE_POLICY = (
     "frame-src 'self' https://*.allmizan.live https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com; "
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 )
+
+
+def page_policy(file: Path) -> str:
+    """The policy a file goes out with. A page's own inline scripts may run, by hash: read from the page itself, so the two
+    can't disagree after an update."""
+    if file.suffix != ".html":
+        return PAGE_POLICY
+    scripts = re.findall(r"<script>(.*?)</script>", file.read_text(encoding="utf-8"), re.S)
+    hashes = "".join(f" 'sha256-{base64.b64encode(hashlib.sha256(s.encode()).digest()).decode()}'" for s in scripts)
+    return PAGE_POLICY.replace("script-src 'self'", f"script-src 'self'{hashes}", 1)
+
 
 router = APIRouter(prefix="/onprem", tags=["on-premise"])
 
@@ -166,8 +180,8 @@ def build_server_app(api: FastAPI) -> FastAPI:
             return JSONResponse({"detail": "The app isn't installed here (MIZAN_WEB_DIR)."}, status_code=404)
         target = (web_dir / path).resolve()
         if path and target.is_file() and target.is_relative_to(web_dir):
-            return FileResponse(target, headers={"Content-Security-Policy": PAGE_POLICY})
-        return FileResponse(web_dir / "index.html", headers={"Cache-Control": "no-cache", "Content-Security-Policy": PAGE_POLICY})
+            return FileResponse(target, headers={"Content-Security-Policy": page_policy(target)})
+        return FileResponse(web_dir / "index.html", headers={"Cache-Control": "no-cache", "Content-Security-Policy": page_policy(web_dir / "index.html")})
 
     return root
 

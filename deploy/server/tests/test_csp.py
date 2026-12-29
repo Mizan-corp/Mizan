@@ -77,13 +77,13 @@ def test_scripts_run_only_from_the_apps_own_files():
 
 
 def test_an_on_site_install_sends_the_erps_policy():
-    # Its app and API are one address, so the cloud's isn't in it.
+    # Its app and API are one address, so the cloud's isn't in it. The hash of a page's own script it reads from the page.
     server = (REPO / "system/core/backend/app/onprem/server.py").read_text()
     lines = re.search(r"^PAGE_POLICY = \((.*?)^\)", server, re.S | re.M).group(1)
     ours = "".join(re.findall(r'"([^"]*)"', lines))
     api = " " + origin(env("system/erp")["VITE_API_URL"])
     erp = re.search(r'map \$host \$mizan_csp_erp \{\s*default "([^"]+)"', NGINX).group(1)
-    assert ours == erp.replace(api, "")
+    assert ours == re.sub(r" 'sha256-[^']+'", "", erp.replace(api, ""))
 
 
 def test_who_may_frame_each_app():

@@ -140,7 +140,7 @@ policies:
 - **Panels:** `/owner/` and `/admin/`.
 
 An on-site install sends the ERP's policy from its own server (`app/onprem/server.py`), without the cloud API's
-address. The shop hosts keep the API's own policy (`public_pages.py`). Tests:
+address. The hash of a page's own inline script it reads from the built page, so it isn't written there. The shop hosts keep the API's own policy (`public_pages.py`). Tests:
 `deploy/server/tests/test_csp.py`.
 
 | Allowed | Where | Why |
