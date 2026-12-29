@@ -30,7 +30,8 @@ def price_provider(db) -> CollectionProvider:
     async def pick(context, keys):
         return await read(context, len(keys), frozenset(keys))
 
-    return CollectionProvider(CONTRACT, read, pick=pick)
+    return CollectionProvider(CONTRACT, read, pick=pick, says={"name": {"ar": "الخدمات", "en": "Services"},
+                                                              "first": {"ar": "كل الخدمات", "en": "Every service"}})
 
 
 def _drawn(row, policy, context) -> dict:

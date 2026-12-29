@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 from .declare import BINDING_MODES, SectionType, Variant
 from .kinds import CAN_WAIT, ERROR, ITEM_ID, LANGUAGE, SECTION_ID, SOURCE, Check, List, Problem, _exact_keys, _join
@@ -146,6 +146,34 @@ def _languages(section: dict, site_languages, path: str) -> tuple[tuple[str, ...
     return tuple(value), []
 
 
+def _words(value, languages=None) -> Iterator[str]:
+    """Every text a visitor reads in this value, in these languages (None: any), without its tags."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if not isinstance(inner, str):
+                yield from _words(inner, languages)
+            elif LANGUAGE.match(key) and (languages is None or key in languages):
+                yield " ".join(re.sub(r"<[^>]+>", " ", inner).split())
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _words(inner, languages)
+
+
+def _at(value, steps: list[str]):
+    """What is at `steps` in a preset's content; `*` is every item of a list."""
+    if not steps:
+        return [value]
+    inner = value if steps[0] == "*" else [value.get(steps[0])] if isinstance(value, dict) else []
+    return [found for one in inner or [] for found in _at(one, steps[1:])]
+
+
+def example_words(t: SectionType) -> set[str]:
+    """What this type's ready-made sections say only to show where the shop's own words go: a preset names those fields
+    in `example`. The rest of its words are ones a shop can keep."""
+    return {words for preset in t.presets for path in preset.get("example") or []
+            for value in _at(preset.get("content") or {}, path.split(".")) for words in _words(value)}
+
+
 def section_problems(section, types: Mapping[str, SectionType], *, site_languages=None,
                      publish: bool = False, path: str = "") -> list[Problem]:
     """What is wrong with one stored section; [] when it is fine. `types`: the types this site may
@@ -190,6 +218,8 @@ def section_problems(section, types: Mapping[str, SectionType], *, site_language
         for key, kind in t.content.items():
             check = Check(languages=languages, publish=publish and key in drawn)
             out += kind.problems(content.get(key), _join(cpath, key), check)
+        if publish and not example_words(t).isdisjoint(_words({k: v for k, v in content.items() if k in drawn}, languages)):
+            out.append(Problem(path, "still has our example words", CAN_WAIT))
 
     settings = section.get("settings", {})
     if not isinstance(settings, dict):

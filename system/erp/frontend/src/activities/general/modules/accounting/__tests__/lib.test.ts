@@ -142,6 +142,7 @@ describe("months, fiscal years and sources", () => {
   });
   it("names an entry's source, and its reversal", () => {
     expect(sourceLabel("sale", "confirm")).toBe("فاتورة بيع");
+    expect(sourceLabel("held_back")).toBe("ردّ مبلغ مدفوع قبل الفاتورة");
     expect(sourceLabel("manual", "reverse")).toBe("عكس — قيد يومية يدوي");
     expect(sourceLabel("unknown_kind")).toBe("unknown_kind");
   });

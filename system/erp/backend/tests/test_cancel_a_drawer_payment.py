@@ -27,7 +27,7 @@ async def _shift(env) -> uuid.UUID:
 
 
 async def _paid(env, customer: str, **into) -> str:
-    r = await _call(env, "POST", f"/customers/{customer}/payments", json={"amount": "100", **into})
+    r = await _call(env, "POST", f"/customers/{customer}/payments", json={"amount": "100", "warehouse_id": str(env["warehouse_id"]), **into})
     assert r.status_code == 200, r.text
     return r.json()["id"]
 

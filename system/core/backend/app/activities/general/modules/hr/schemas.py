@@ -76,6 +76,8 @@ class PayrollUpdate(BaseModel):
     deductions: Money = Decimal("0")
     drawer_variance: Annotated[Decimal, Field(ge=-10**9, le=10**9, max_digits=12, decimal_places=2)] = Decimal("0")
     notes: str | None = Field(None, max_length=1000)
+    # The note was written now, where the screen says it is printed on the payslip. An older app doesn't say it.
+    notes_on_slip: bool = False
 
 
 class HrRecordType(str, Enum):

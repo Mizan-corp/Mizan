@@ -90,6 +90,11 @@ def _price_changes(other_prices: list[dict], discount) -> dict:
     return {**({"discount": str(discount)} if discount else {}), **({"other_prices": other_prices} if other_prices else {})}
 
 
+def _discount(sale: Sale) -> Decimal:
+    """What was taken off the invoice's prices: the lines' discounts and its own."""
+    return sum((_d(i.discount) for i in sale.items), _d(sale.discount_amount))
+
+
 async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
     """What the branch has counted is in stock there for all the lines that sell it (every product's balance is locked,
     stock.lock_balances; a service, a product not counted yet and goods sold before a count that missed them have no number to
@@ -290,7 +295,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         elif method == "credit":
             sale.over_credit_limit = await _check_credit_limit(db, sale.customer_id, amount, work_done=work_done)
             await _change_customer_balance(db, sale.customer_id, amount)
-        else:  # bank, cheque
+        else:  # bank, cheque, and held: paid before the bill (services/held.py)
             paid += amount
     sale.paid_amount = paid
 
@@ -538,7 +543,7 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
 
     await _audit(db, actor, "quotation", "confirm", sale.id,
                  {"quotation": quotation_number, "invoice_number": sale.invoice_number, "destination": destination,
-                  "net_total": str(sale.net_total)},
+                  "net_total": str(sale.net_total), **_price_changes([], _discount(sale))},
                  f"تأكيد عرض السعر {quotation_number} — فاتورة {sale.invoice_number}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sorted_items)
     await db.commit()
@@ -631,7 +636,8 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
                             amount=sale.net_total, ref_id=sale.id, created_by=user_id,
                             metadata_={"items_count": len(sale.items)}))
     await _audit(db, actor, "sale", "confirm_draft", sale.id,
-                 {"draft_number": draft_number, "invoice_number": new_inv, "net_total": str(sale.net_total)},
+                 {"draft_number": draft_number, "invoice_number": new_inv, "net_total": str(sale.net_total),
+                  **_price_changes([], _discount(sale))},
                  f"تأكيد مسودة {draft_number} — فاتورة {new_inv}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sorted_items)
     await db.commit()
@@ -832,6 +838,10 @@ async def _give_back(db, sale: Sale, method: str, amount: Decimal, user_id, *, w
         from app.platform.auth.models.user import User
 
         await safe_service.withdraw(db, safe_id, amount, note, await db.get(User, user_id))
+    elif method == "held":
+        from app.activities.general.modules.sales.services import held
+
+        await held.put_back(db, sale, amount, ref_id, user_id)
 
 
 async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_id, shift_id=None, *,

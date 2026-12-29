@@ -16,27 +16,32 @@
     {
       "id": "site.design",
       "name": "تصميم الموقع ونشره",
-      "name_en": "Design and publish the site"
+      "name_en": "Design and publish the site",
+      "area": "website"
     },
     {
       "id": "site.orders",
       "name": "طلبات الموقع",
-      "name_en": "Website orders"
+      "name_en": "Website orders",
+      "area": "website"
     },
     {
       "id": "site.customers",
       "name": "عملاء الموقع وأكواد دخولهم",
-      "name_en": "Website customers and their sign-in codes"
+      "name_en": "Website customers and their sign-in codes",
+      "area": "website"
     },
     {
       "id": "site.messages",
-      "name": "رسائل نماذج الموقع",
-      "name_en": "Messages from the site's forms"
+      "name": "رسايل الموقع",
+      "name_en": "Website messages",
+      "area": "website"
     },
     {
       "id": "site.settings",
-      "name": "إعدادات الموقع: التوصيل",
-      "name_en": "Site settings: delivery"
+      "name": "إعدادات التوصيل",
+      "name_en": "Delivery settings",
+      "area": "website"
     }
   ],
   "screens": [],

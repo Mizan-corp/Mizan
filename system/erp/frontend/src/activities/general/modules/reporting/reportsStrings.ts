@@ -117,6 +117,8 @@ addErpStrings({
   "مبيعات محصلة": "Paid sales",
   "مرتجعات مبيعات مدفوعة": "Returns paid back",
   "تحصيلات من العملاء": "Collected from customers",
+  "مبالغ مدفوعة قبل الفاتورة": "Payments before the invoice",
+  "ردّ مبالغ مدفوعة قبل الفاتورة": "Payments before the invoice, given back",
   "مشتريات مدفوعة": "Paid purchases",
   "مرتجعات مشتريات مستردة": "Purchase returns refunded",
   "مدفوعات الموردين": "Supplier payments",

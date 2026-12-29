@@ -66,7 +66,7 @@ async def test_cancelling_a_drawer_receipt_gives_the_invoice_its_debt_back():
     current_tenant_id.set(env["tenant_id"])
     async with AsyncSessionLocal() as s:
         user = await s.get(User, env["cashier_id"])
-        payment = await contacts.receive_payment(s, cid, D("60"), user, sale_id=credit.id)  # cash, into the open drawer
+        payment = await contacts.receive_payment(s, cid, D("60"), user, sale_id=credit.id, warehouse_id=env["warehouse_id"])  # cash, into the open drawer
         await s.commit()
         payment_id = payment.id
     dt = await _one(env, "SELECT id FROM drawer_transactions WHERE customer_payment_id = :p", p=payment_id)

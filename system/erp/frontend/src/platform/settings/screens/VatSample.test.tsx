@@ -10,7 +10,7 @@ import VatSample from "./VatSample";
 
 const nothing = () => undefined;
 const page = (registered: boolean, include: boolean) => (
-  <QueryClientProvider client={client}><VatSample values={{ "settings.vat_registered": registered, "settings.prices_include_vat": include }} set={nothing} problems={{}} path="" onDirty={nothing} /></QueryClientProvider>
+  <QueryClientProvider client={client}><VatSample values={{ "settings.vat_registered": registered, "settings.prices_include_vat": include }} set={nothing} problems={{}} path="" onDirty={nothing} onWork={nothing} about={nothing} aboutHelp={nothing} /></QueryClientProvider>
 );
 let client = new QueryClient();
 const amounts = () => screen.getAllByRole("definition").map((d) => parseFloat(d.textContent!));

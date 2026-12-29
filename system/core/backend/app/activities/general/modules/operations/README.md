@@ -21,15 +21,21 @@
 ## Stock requests (OPS-4, phase C)
 `pending` → `approved` → `fulfilled`, or `cancelled`:
 - `POST /operations/stock-requests/{id}/approve` (`operations:approve`, managers and admin; the
-  approver must reach the source warehouse): nothing moves yet.
+  approver must reach the source warehouse): nothing moves yet. `items` approves less of some of it, never more than was
+  asked; that is then the most that can be sent, and whoever asked is told (`messages.py`). Nothing at all is a refusal (400).
 - `POST /operations/stock-requests/{id}/fulfil` (`operations`, an approved request): a dispatch
   (`DSP-…`) from the source to the requesting warehouse for the requested quantities, or less
-  (`items`, each at most what was asked; a product left out isn't sent). As any dispatch it needs both
+  (`items`, each at most what was approved; a product left out isn't sent). As any dispatch it needs both
   warehouses and the stock. The request keeps the dispatch's number and what was sent; the dispatch
   names the request. With `arrived: false` the goods are only sent, and the branch that asked receives them.
   `Idempotency-Key` or `client_id` make a retry return the first answer.
-- `POST /operations/stock-requests/{id}/cancel`: its maker while it is pending, or a holder of
-  `operations:approve` while pending or approved (a rejection); `reason` is kept.
+- `POST /operations/stock-requests/{id}/cancel`: until it is sent, its maker takes it back, or a holder of
+  `operations:approve` refuses it with a `reason` (400 without one), which whoever asked is sent. Who prepares it hears of it too when it was
+  approved; sending it then is a 400 that says who ended it, and why.
+- `GET /operations/stock-requests/{id}`: asked and approved of each product, and `may`. What the source has is there only
+  for who answers it.
+- `POST /operations/stock-requests/enough`: whether a branch has enough of each product, for who may read that branch,
+  and nothing for anyone else. Never a quantity.
 - Every step is audited (`stock_request`: create, approve, fulfil, cancel). `GET /operations/` takes
   `status` (`pending`, `approved`, `fulfilled`, `cancelled`, `done`). Screen: the «الطلبات» tab of
   `/operations`.
