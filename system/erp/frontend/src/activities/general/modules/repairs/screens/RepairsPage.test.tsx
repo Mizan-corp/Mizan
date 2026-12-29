@@ -5,7 +5,7 @@
 // deleting. The step column header must read "المرحلة" (the mockup had "المحلة"), and the
 // current-step label is its own line.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({
   list: vi.fn(),
@@ -21,7 +21,8 @@ const state = vi.hoisted(() => ({
 vi.mock("@app/lib/samples", () => ({ useIsSample: () => (id: string) => id === "sample" }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 
-const access = vi.hoisted(() => ({ manage: true }));
+const access = vi.hoisted(() => ({ manage: true, invoices: true }));
+vi.mock("@app/lib/nav", () => ({ useFeature: (name: string) => name === "repairs.parts_invoice" && access.invoices }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => p !== "repairs:manage" || access.manage }),
 }));
@@ -43,7 +44,6 @@ vi.mock("../api", async (original) => ({
 import { MemoryRouter } from "react-router-dom";
 import RepairsPage from "./RepairsPage";
 import { useI18nStore } from "@/i18n";
-import { useModulesStore } from "@app/stores/modules";
 import { getUILang } from "@app/platform/site/studio/uiStrings";
 
 const EGYPT = { cc: "20", trunk: "0", length: 10, starts: ["10", "11", "12", "15"], wrong: { ar: "اكتب رقم التليفون كامل، زي 01012345678.", en: "Enter the whole phone number, like 01012345678." } };
@@ -154,16 +154,16 @@ describe("RepairsPage", () => {
   it("lists the devices that went without their invoice for who may make it, where there are invoices", async () => {
     const gone = { ...row, stage: "delivered", step_key: "delivered", unbilled: { reason: "دفع لصاحب المحل", by: "منى", at: "2026-12-29T10:00:00Z" } };
     state.list.mockResolvedValue({ items: [gone], stages: STAGES });
-    useModulesStore.setState({ activeModules: ["repairs"], isLoaded: true });
-    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    access.invoices = false;
+    const page = render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     expect((await screen.findByText(/من غير فاتورة: دفع لصاحب المحل/)).textContent).toContain("منى");
     expect(screen.queryByRole("button", { name: "من غير فاتورة" })).toBeNull();
-    act(() => useModulesStore.setState({ activeModules: ["repairs", "inventory", "sales"], isLoaded: true }));
+    access.invoices = true;
+    page.rerender(<MemoryRouter><RepairsPage /></MemoryRouter>);
     state.list.mockResolvedValue({ items: [], stages: STAGES });
     fireEvent.click(screen.getByRole("button", { name: "من غير فاتورة" }));
     await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ unbilled: true, search: "" }));
     expect(await screen.findByText("مفيش أجهزة اتسلّمت من غير فاتورة")).toBeTruthy();
-    act(() => useModulesStore.setState({ activeModules: [] }));
   });
 
   it("searches by code or phone", async () => {

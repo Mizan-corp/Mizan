@@ -94,11 +94,16 @@ export type TicketDraft = {
 export type PriceAnswer = "approved" | "declined";
 
 /** A price given for the repair, and the customer's answer to that exact amount. */
+export type PricePurpose = "repair" | "inspection";
 export type TicketPrice = {
   id: string;
   /** Decimal text: "1850.00". */
   amount: string;
   currency: string;
+  /** `inspection`: charged though nothing is repaired. */
+  purpose: PricePurpose;
+  /** How much of a repair's `amount` is the inspection agreed to before it: "0.00" when it was taken off, null without one. */
+  inspection: string | null;
   /** What it covers; the customer reads it. */
   note: string | null;
   state: "asked" | PriceAnswer;
@@ -154,8 +159,10 @@ export type TicketInvoice = {
 export type TicketBill = {
   parts: TicketPart[];
   parts_total: string;
-  /** The price less the parts; `over_by`: how far the parts go past it instead. */
+  /** The price less the parts and the inspection in it; `over_by`: how far the parts go past it instead. */
   labour: string | null;
+  /** An inspection paid on top of the repair, in the same price. */
+  inspection: string | null;
   over_by: string | null;
   /** The branch its parts left from. */
   branch_id: string | null;
@@ -261,7 +268,7 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
         internalNote ? { internal_note: internalNote } : {}),
     history: (ticketId: string) =>
       request<TicketHistory>(baseUrl, "GET", `/repairs/tickets/${ticketId}/history`),
-    setPrice: (ticketId: string, price: { amount: string; note: string | null; clear_public_note: boolean }) =>
+    setPrice: (ticketId: string, price: { amount: string; purpose: PricePurpose; inspection: { price_id: string; off: boolean } | null; note: string | null; clear_public_note: boolean }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price`, price),
     answerPrice: (ticketId: string, answer: { price_id: string; answer: PriceAnswer; via: "counter" | "phone" }) =>
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/price-answer`, answer),

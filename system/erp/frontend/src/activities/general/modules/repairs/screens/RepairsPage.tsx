@@ -42,7 +42,7 @@ import { cn } from "@/lib/utils";
 import { callableNumber, type PhoneRule } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import { useTenantNav } from "@app/lib/tenant";
-import { useModulesStore } from "@app/stores/modules";
+import { useFeature } from "@app/lib/nav";
 import { type Branch, createRepairsClient, type OpenIn, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
 import { NameInput, PhoneInput } from "../components/CustomerFields";
@@ -67,7 +67,7 @@ export default function RepairsPage() {
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
   // Who may make the invoice looks for the tickets that went without theirs.
-  const bills = useModulesStore((s) => s.hasModule("inventory") && s.hasModule("sales")) && can("repairs:bill");
+  const bills = useFeature("repairs.parts_invoice") && can("repairs:bill");
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   useStudioWords();

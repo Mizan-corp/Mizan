@@ -17,8 +17,8 @@ import { useTenantNav } from "@app/lib/tenant";
 import { moneyText } from "@app/platform/site/money";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import type { BilledResult, PayMethod, RepairsClient, Ticket, TicketBill } from "../api";
-import { handOver, said, ticketStageName, TOUCH } from "../ticketView";
+import type { BilledResult, PayMethod, RepairsClient, Ticket, TicketBill, TicketPrice } from "../api";
+import { forInspection, handOver, INSPECTION_LAST, said, ticketStageName, TOUCH } from "../ticketView";
 
 export const PAID_BY: Record<PayMethod | "held", string> = {
   cash: "كاش", wallet: "محفظة", bank: "تحويل بنكي", credit: "على الحساب", held: "مدفوع قبل كده",
@@ -26,7 +26,7 @@ export const PAID_BY: Record<PayMethod | "held", string> = {
 const NO_SHIFT = "مفيش وردية مفتوحة ليك في الفرع ده.";
 const METHODS: PayMethod[] = ["cash", "wallet", "bank", "credit"];
 
-type Props = { ticket: Ticket; bill: TicketBill; stages: Stage[]; api: RepairsClient; onBilled: (done: BilledResult) => void; onClose: () => void };
+type Props = { ticket: Ticket; prices: TicketPrice[]; bill: TicketBill; stages: Stage[]; api: RepairsClient; onBilled: (done: BilledResult) => void; onClose: () => void };
 
 /** Bill the repair, take its money and hand the device over, in one press. `free`: a repair nobody pays for, which
  * keeps its parts' costs and says why. */
@@ -41,7 +41,7 @@ export default function InvoiceDialog({ kind, ...rest }: Props & { kind: "paid" 
   );
 }
 
-function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Props & { free: boolean }) {
+function InvoiceForm({ free, ticket, prices, bill, stages, api, onBilled, onClose }: Props & { free: boolean }) {
   const lang = useUILang();
   const can = useAuth((s) => s.can);
   const { tenantTo } = useTenantNav();
@@ -53,7 +53,7 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
   const [wallet, setWallet] = useState("");
   const [customer, setCustomer] = useState("");
   const [reason, setReason] = useState("");
-  const over = handOver(ticket, stages);
+  const over = handOver(ticket, stages, prices);
   const [hand, setHand] = useState(!!over?.next);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -66,7 +66,10 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
   const [pressed, setPressed] = useState(false);
   const ask = pressed && missing && <p id="repair-invoice-missing" role="alert" className="m-0 text-xs text-destructive-ink">{t(missing)}</p>;
   const money = (amount: string) => moneyText(amount, lang, ticket.price?.currency);
-  const split = !free && bill.parts.length > 0 && bill.labour !== null;
+  // What the one price is made of, when it is for more than one thing.
+  const made = free || bill.labour === null ? "" : bill.parts.length > 0
+    ? bill.inspection ? "القطع {parts} والمصنعية {labour} والكشف {inspection}" : forInspection(ticket.price) ? "القطع {parts} والكشف {labour}" : "القطع {parts} والمصنعية {labour}"
+    : bill.inspection ? "الإصلاح {labour} والكشف {inspection}" : "";
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,10 +98,10 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       <DialogHeader>
-        <DialogTitle>{t(free ? "صيانة مجانية" : "فاتورة الصيانة")}</DialogTitle>
+        <DialogTitle>{t(free ? "صيانة مجانية" : forInspection(ticket.price) ? "فاتورة الكشف" : "فاتورة الصيانة")}</DialogTitle>
         <DialogDescription className="text-start">
           {free ? t(bill.parts.length ? "العميل مش هيدفع حاجة. القطع بتتسجل فاتورة بصفر عشان تكلفتها تبان." : "العميل مش هيدفع حاجة.")
-            : split ? tf("القطع {parts} والمصنعية {labour}", { parts: money(bill.parts_total), labour: money(bill.labour!) }) : t("السعر اللي العميل وافق عليه.")}
+            : made ? tf(made, { parts: money(bill.parts_total), labour: money(bill.labour!), inspection: money(bill.inspection ?? "0") }) : t("السعر اللي العميل وافق عليه.")}
         </DialogDescription>
       </DialogHeader>
       {!free && ticket.price && <bdi className="text-2xl font-semibold">{money(ticket.price.amount)}</bdi>}
@@ -129,6 +132,7 @@ function InvoiceForm({ free, ticket, bill, stages, api, onBilled, onClose }: Pro
           <span>{tf("وسلّم الجهاز دلوقتي (المرحلة تبقى «{stage}»)", { stage: ticketStageName(stages, over.stage.id, lang) })}</span>
         </label>
       )}
+      {!free && forInspection(ticket.price) && !(over && hand) && <p className="m-0 text-sm text-warning-ink">{t(INSPECTION_LAST)}</p>}
       {error && error !== NO_SHIFT && <p role="alert" className="m-0 text-sm text-destructive-ink">{error}</p>}
       {noShift && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 p-3 text-sm">

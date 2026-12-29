@@ -184,7 +184,7 @@ describe("a repair ticket's page", () => {
   });
 
   const ASKED = {
-    id: "p1", amount: "1850.00", currency: "EGP", note: "Screen", state: "asked", set_by: "Omar", set_at: "2026-12-21T09:00:00+00:00",
+    id: "p1", amount: "1850.00", currency: "EGP", purpose: "repair", inspection: null, note: "Screen", state: "asked", set_by: "Omar", set_at: "2026-12-21T09:00:00+00:00",
     answered_via: null, answered_by: null, answered_at: null,
   };
   const withPrice = (...prices: object[]) => ({ ...DETAIL, item: { ...ITEM, price: prices[0] }, prices });
@@ -205,9 +205,90 @@ describe("a repair ticket's page", () => {
     fireEvent.change(screen.getByLabelText(/بيشمل إيه/), { target: { value: " تغيير الشاشة " } });
     state.get.mockResolvedValue(withPrice(ASKED));
     fireEvent.click(save);
-    await waitFor(() => expect(state.setPrice).toHaveBeenCalledWith("t1", { amount: "1850.5", note: "تغيير الشاشة", clear_public_note: true }));
+    await waitFor(() => expect(state.setPrice).toHaveBeenCalledWith("t1", { amount: "1850.5", purpose: "repair", inspection: null, note: "تغيير الشاشة", clear_public_note: true }));
     await screen.findByText("1,850 ج.م");
     expect(screen.getByText("مستني رد العميل")).toBeTruthy();
+  });
+
+  it("takes a price for the inspection alone, and calls it that", async () => {
+    state.setPrice.mockResolvedValue({ ok: true, item: ITEM });
+    state.get.mockResolvedValue(withPrice({ ...ASKED, state: "declined" }));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "غيّر السعر" }));
+    expect(screen.getByRole("button", { name: "الإصلاح" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "الكشف بس" }));
+    await screen.findByRole("heading", { name: "سعر الكشف" });
+    fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText(/بيشمل إيه/), { target: { value: "" } });
+    const priced = withPrice({ ...ASKED, id: "p2", amount: "100.00", purpose: "inspection", note: null }, { ...ASKED, state: "declined" });
+    state.get.mockResolvedValue(priced);
+    fireEvent.click(screen.getByRole("button", { name: "احفظ السعر" }));
+    await waitFor(() => expect(state.setPrice).toHaveBeenCalledWith("t1", { amount: "100", purpose: "inspection", inspection: null, note: null, clear_public_note: true }));
+    await screen.findByText("سعر الكشف بس");
+    cleanup();
+    useI18nStore.setState({ locale: "en" });
+    document.documentElement.lang = "en";
+    open();
+    await screen.findByText("For the inspection only");
+  });
+
+  it("asks once whether an agreed inspection comes off the repair, and never assumes it", async () => {
+    const inspected = { ...ASKED, id: "i1", amount: "100.00", purpose: "inspection", note: null, state: "approved" };
+    state.setPrice.mockResolvedValue({ ok: true, item: ITEM });
+    state.get.mockResolvedValue(withPrice(inspected));
+    open();
+    const change = async () => fireEvent.click(await screen.findByRole("button", { name: "غيّر السعر" }));
+    const save = () => screen.getByRole<HTMLButtonElement>("button", { name: "احفظ السعر" });
+    await change();
+    expect(screen.queryByText(/هيتحسب إزاي/)).toBeNull(); // it is still the inspection's price
+    fireEvent.click(screen.getByRole("button", { name: "الإصلاح" }));
+    await screen.findByText("العميل وافق على كشف بـ 100 ج.م. هيتحسب إزاي؟");
+    expect((screen.getByLabelText("المبلغ") as HTMLInputElement).value).toBe(""); // not the inspection's amount
+    fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "1850" } });
+    expect(save().disabled).toBe(true);
+    expect(screen.getByText("اختار عشان تقدر تحفظ.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "يتخصم من الإصلاح" }));
+    await screen.findByText("العميل هيدفع 1,850 ج.م للإصلاح والكشف مع بعض.");
+    fireEvent.click(screen.getByRole("button", { name: "يتدفع فوق الإصلاح" }));
+    await screen.findByText("العميل هيدفع 1,950 ج.م للإصلاح والكشف مع بعض.");
+    state.get.mockResolvedValue(withPrice({ ...ASKED, id: "p2", amount: "1950.00", inspection: "100.00" }, inspected));
+    fireEvent.click(save());
+    await waitFor(() => expect(state.setPrice).toHaveBeenCalledWith("t1", expect.objectContaining({ amount: "1850", purpose: "repair", inspection: { price_id: "i1", off: false } })));
+    await screen.findByText("الإصلاح 1,850 ج.م والكشف 100 ج.م");
+    // Answered on this ticket: another price for the repair keeps it, and it can still be changed.
+    await change();
+    expect((screen.getByLabelText("المبلغ") as HTMLInputElement).value).toBe("1850");
+    expect(screen.getByRole("button", { name: "يتدفع فوق الإصلاح" }).getAttribute("aria-pressed")).toBe("true");
+    expect(save().disabled).toBe(false);
+  });
+
+  it("says an inspection's invoice is best made last, and what to do once it was made", async () => {
+    const inspected = { ...ASKED, id: "i1", amount: "100.00", purpose: "inspection", note: null, state: "approved" };
+    const bill = { parts: [], parts_total: "0.00", labour: "100.00", inspection: null, over_by: null, branch_id: null, adds: true, bills: true, can_change: true, can_bill: true, invoice: null };
+    const LAST = "الأحسن تعمل فاتورة الكشف في الآخر. لو اتعملت قبل ما تحدد سعر الإصلاح، لازم ترجّعها الأول.";
+    state.get.mockResolvedValue({ ...withPrice(inspected), has_bill: true });
+    state.bill.mockResolvedValue(bill);
+    open();
+    // A repair may still follow, so its invoice isn't the button to press now.
+    expect((await screen.findByRole("button", { name: "اعمل الفاتورة" })).className).not.toMatch(/(^| )bg-primary( |$)/);
+    fireEvent.click(screen.getByRole("button", { name: "غيّر السعر" }));
+    await screen.findByText(LAST);
+    cleanup();
+
+    state.bill.mockResolvedValue({ ...bill, can_bill: false, can_change: false, invoice: { id: "s9", number: "INV-9", total: "100.00", paid: "100.00", returned: "0.00", over_credit_limit: null, at: ITEM.updated_at } });
+    open();
+    const said = await screen.findByText(/الكشف اتعمله فاتورة\. رجّعها الأول عشان تحدد سعر الإصلاح/);
+    expect(said.querySelector("a")!.getAttribute("href")).toMatch(/\/sales\?sale=s9$/);
+    expect(said.textContent).toContain("INV-9");
+    for (const name of ["غيّر السعر", "العميل رفض"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    cleanup();
+
+    // A shop that makes no invoices isn't told about them.
+    state.get.mockResolvedValue(withPrice(inspected));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "غيّر السعر" }));
+    await screen.findByRole("heading", { name: "سعر الكشف" });
+    expect(screen.queryByText(LAST)).toBeNull();
   });
 
   it("writes down the answer to the exact price on the screen, and how it came", async () => {

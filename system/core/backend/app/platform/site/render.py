@@ -938,7 +938,13 @@ def _track_price(result: dict, track, lang: str) -> str:
     parts = []
     if isinstance(track, dict) and track.get("price_changed") is True:
         parts.append(f'<p role="alert">{"تغيّر السعر قبل تسجيل ردك. هذا هو السعر الحالي." if ar else "The price changed before your answer was saved. This is the current one."}</p>')
-    parts.append(f'<p class="mz-track-amount">{"تكلفة الإصلاح" if ar else "Repair cost"}: <bdi>{_esc(amount)}</bdi></p>')
+    inspection = price.get("purpose") == "inspection"
+    what = ("تكلفة الكشف" if inspection else "تكلفة الإصلاح") if ar else ("Inspection cost" if inspection else "Repair cost")
+    parts.append(f'<p class="mz-track-amount">{_esc(what)}: <bdi>{_esc(amount)}</bdi></p>')
+    if (part := price.get("inspection")) is not None:  # one the customer had agreed to before the repair
+        shown = money.format(part, lang, price.get("currency"))
+        parts.append(f'<p>{_esc(f"منها {shown} للكشف" if ar else f"Including {shown} for the inspection")}</p>' if part else
+                     f'<p>{"الكشف محسوب ضمن هذا المبلغ" if ar else "The inspection is included in this amount"}</p>')
     note = price.get("note")
     if isinstance(note, str) and note:
         parts.append(f'<p class="mz-track-covers">{_esc(note)}</p>')

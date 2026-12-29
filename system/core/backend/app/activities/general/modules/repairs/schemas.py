@@ -46,8 +46,15 @@ class CancelIn(BaseModel):
     internal_note: str | None = Field(default=None, max_length=2000)
 
 
+class AgreedInspectionIn(BaseModel):
+    price_id: uuid.UUID  # the inspection's price on the screen
+    off: bool  # taken off the repair; else it is paid on top of it
+
+
 class PriceIn(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    purpose: Literal["repair", "inspection"] = "repair"  # inspection: charged though nothing is repaired
+    inspection: AgreedInspectionIn | None = None  # a repair's price needs it once its customer agreed to an inspection's
     note: str | None = Field(default=None, max_length=500)  # what it covers; the customer reads it
     # Take the ticket's note to the customer away: one written before this price may name another amount
     # right beside it, on the page that asks for this one.
@@ -102,6 +109,9 @@ class PriceOut(BaseModel):
     id: uuid.UUID
     amount: str  # "1850.00"
     currency: str
+    purpose: Literal["repair", "inspection"]
+    # How much of a repair's `amount` is the inspection agreed to before it: "0.00" when it was taken off, null without one.
+    inspection: str | None
     note: str | None
     state: Literal["asked", "approved", "declined"]
     set_by: str | None
@@ -244,10 +254,11 @@ class BilledOut(BaseModel):
 
 
 class BillOut(BaseModel):
-    """`labour` is the approved or asked price less the parts; `over_by`, how far the parts go past it instead."""
+    """`labour` is the approved or asked price less the parts and the inspection that is part of it; `over_by`, how far the parts go past it instead."""
     parts: list[PartOut]
     parts_total: str
     labour: str | None
+    inspection: str | None  # paid on top of the repair, in the same price
     over_by: str | None
     branch_id: uuid.UUID | None  # the branch its parts left from
     adds: bool  # new parts can be put on tickets: the feature is on

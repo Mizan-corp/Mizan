@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Stage } from "@app/framework/stages";
 import type { Ticket, TicketPrice } from "./api";
-import { nextStep, typedAmount } from "./ticketView";
+import { handOver, nextStep, typedAmount } from "./ticketView";
 
 describe("typedAmount", () => {
   it("reads an amount as people type it, and never rounds one", () => {
@@ -19,6 +19,23 @@ describe("typedAmount", () => {
     }
     for (const typed of ["1,2,3", "12,34,567", "1,8500", "1.850,5"]) expect(typedAmount(typed), typed).toBeNull();
     for (const typed of ["", "0", "0.00", "-5", "10.555", "abc", "12345678901", "1.2.3"]) expect(typedAmount(typed), typed).toBeNull();
+  });
+});
+
+describe("handOver", () => {
+  const ladder = [{ id: "declined", kind: "active" }, { id: "repairing", kind: "active" }, { id: "delivered", kind: "done" }, { id: "unrepaired", kind: "done" }] as Stage[];
+  const at = (stage: string, purpose: TicketPrice["purpose"]) =>
+    ({ stage, step_key: stage, cancelled: false, moves: [{ id: "delivered", how: "forward" }, { id: "unrepaired", how: "forward" }], price: { state: "approved", purpose } }) as unknown as Ticket;
+  it("ends a repair as delivered, and an inspection as handed over unrepaired where the shop has that stage", () => {
+    expect(handOver(at("declined", "repair"), ladder)).toEqual({ stage: ladder[2], next: false });
+    expect(handOver(at("repairing", "repair"), ladder)).toEqual({ stage: ladder[2], next: true });
+    // The repair was refused: nothing is left to do on it, whatever stages come before. Until then one may follow.
+    const refused = [{ purpose: "inspection", state: "approved" }, { purpose: "repair", state: "declined" }] as TicketPrice[];
+    expect(handOver(at("declined", "inspection"), ladder, refused)).toEqual({ stage: ladder[3], next: true });
+    expect(handOver(at("declined", "inspection"), ladder, refused.slice(0, 1))).toEqual({ stage: ladder[3], next: false });
+    expect(handOver(at("repairing", "inspection"), ladder)).toEqual({ stage: ladder[3], next: true });
+    expect(handOver(at("declined", "inspection"), ladder.slice(0, 3), refused)).toEqual({ stage: ladder[2], next: true });
+    expect(handOver(at("unrepaired", "inspection"), ladder)).toBeNull();
   });
 });
 

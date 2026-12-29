@@ -65,8 +65,14 @@ async def visitor_view(db: AsyncSession, ticket_id: uuid.UUID) -> dict | None:
     price = (await P.current(db, bound_tenant_id(), [ticket_id])).get(ticket_id)
     # A price nobody answered before the ticket closed asks nothing any more.
     if price is not None and not (P.state(price) == P.ASKED and closed(t, stages)):
-        view["price"] = {"id": price.id, "amount": price.amount, "currency": price.currency, "note": price.note,
+        view["price"] = {"id": price.id, "amount": price.amount, "currency": price.currency, "purpose": price.purpose, "inspection": price.inspection_amount, "note": price.note,
                          "state": P.state(price), "on": clock.local_date(price.decided_at or price.created_at).isoformat()}
+        # The line above the price speaks of the same thing it does, not of the repair refused before it.
+        if price.purpose == P.INSPECTION and view["step_key"] != "ready":
+            if P.state(price) == P.ASKED:
+                view |= {"step_name": "بانتظار موافقتك على تكلفة الكشف", "step_name_en": "Waiting for your answer on the inspection cost"}
+            elif P.agreed_after_refusal(price, t.stage, await P.stage_ids(db)):
+                view |= {"step_name": "وافقت على تكلفة الكشف", "step_name_en": "You agreed to the inspection cost"}
     return view
 
 
