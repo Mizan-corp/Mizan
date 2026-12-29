@@ -24,6 +24,7 @@ import { usePayment } from "./usePayment";
 import { discountControlId, WHOLE_SALE } from "../components/DiscountControl";
 import { type MissedCode } from "../components/MissedCodes";
 import { quantityFieldId } from "../components/QuantityField";
+import { type Before, recordedBefore, type SaleResult } from "../alreadyRecorded";
 import { useOpenCart } from "../openCart";
 import { prescriptionNeeds } from "@activities/pharmacy/variants/pos";
 import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
@@ -57,12 +58,12 @@ interface Wallet { id: string; name: string; type: string }
  * allow_price_override and sales:override_price); the server checks the same. */
 /** `qty`: exact, as text (up to three decimals). */
 interface CartItem { product: Product; qty: string; discount?: Discount | null; price?: string }
-interface SaleResult { id: string; invoice_number: string; status?: string; extra?: Record<string, unknown> }
 /** The cart as it was paid: kept with the sale, to come back if the server refuses it after a reload. */
 export interface Bill {
   cart: CartItem[]; mode: "retail" | "wholesale"; discount: Discount | null; isCredit: boolean; customerId: string; rx: Record<string, string>;
 }
-interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | null; mode: "retail" | "wholesale"; rx?: Record<string, string>; at: string }
+/** `localId`: it went out as this sale and got no answer. */
+interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | null; mode: "retail" | "wholesale"; rx?: Record<string, string>; at: string; localId?: string }
 
 const SALE_TIMEOUT_MS = 12_000;
 
@@ -116,7 +117,7 @@ export function useTill() {
   const discounts = D(maxDiscount).gt(0);
   const [payOpen, setPayOpen] = useState(false);
   const [customerId, setCustomerId] = useState("");
-  const [saleDone, setSaleDone] = useState<SaleResult | null>(null);
+  const [saleDone, setSaleDone] = useState<SaleResult & { before?: Before | null } | null>(null);
   // The last completed sale, for F7 (reprint) after its dialog is closed (#60).
   const [lastSale, setLastSale] = useState<SaleResult | null>(null);
   // The cart line that + / - / Delete act on: the last one scanned unless the cashier picks another (#60).
@@ -371,11 +372,23 @@ export function useTill() {
   function handleHoldBill() {
     if (!cart.length) return;
     sound.hold();
-    persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, rx, at: new Date().toISOString() }]);
+    persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, rx, at: new Date().toISOString(), localId: sentRef.current ?? undefined }]);
     setCart([]);
     setSaleDiscount(null);
     setCustomerId(""); // the next cart is someone else's
     toast("info", "تم تعليق الفاتورة بنجاح");
+  }
+
+  function resume(b: HeldBill) {
+    broughtBackAs.current = b.localId ?? null;
+    sentRef.current = null; // that was the cart it takes the place of
+    setCart(b.cart);
+    setSaleDiscount(b.discount ?? null);
+    setMode(b.mode);
+    setRx(b.rx ?? {});
+    persistHeld(held.filter((x) => x.id !== b.id));
+    setResumeOpen(false);
+    toast("success", "تم استئناف الفاتورة المعلقة");
   }
 
   /** What the server would refuse is said before the customer pays. */
@@ -563,12 +576,16 @@ export function useTill() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // One id per sale being checked out: kept while the same cart is retried (a lost answer, a
-  // double click), new once the cart changes or the sale is done.
+  // One id per sale being checked out: kept while the same cart is retried (a double click), new once the cart
+  // changes or the sale is done.
   const localIdRef = useRef<string | null>(null);
   const broughtBackAs = useRef<string | null>(null);
+  // The id a sale went out with from a device that can't keep it, and got no answer. The server may have it, so the
+  // cart is paid under this id whatever changes in it: another one could record it twice.
+  const sentRef = useRef<string | null>(null);
   useEffect(() => {
-    localIdRef.current = broughtBackAs.current;
+    if (sentRef.current && !broughtBackAs.current && cart.length) return;
+    localIdRef.current = sentRef.current = broughtBackAs.current;
     broughtBackAs.current = null;
   }, [cart, mode, customerId, isCredit, saleDiscount]);
 
@@ -582,7 +599,7 @@ export function useTill() {
   };
 
   function clearSale() {
-    localIdRef.current = null;
+    localIdRef.current = sentRef.current = null;
     setSaleDiscount(null);
     setCart([]); setPayOpen(false); payment.clear();
     setCustomerId(""); setRx({});
@@ -619,13 +636,10 @@ export function useTill() {
     };
   }
 
-  // A sale that went out from a device that can't keep it, and got no answer.
-  const sentRef = useRef<string | null>(null);
-
   const checkout = useMutation({
     networkMode: "always",
     onMutate: () => setPaying(true),
-    mutationFn: async (): Promise<{ id: string; sale: SaleResult } | { id: string; saved: { total: string; change: string } }> => {
+    mutationFn: async (): Promise<{ id: string; sale: SaleResult; before: Before | null } | { id: string; saved: { total: string; change: string } }> => {
       const catalogue = await keptCatalogue(warehouseId);
       const payload = body(tillTime(catalogue));
       const online = isReachable();
@@ -640,7 +654,7 @@ export function useTill() {
             ? t("انقطع الاتصال قبل أن يظهر رقم الفاتورة. لا تغلق الصفحة واضغط التأكيد مرة أخرى: لن تُسجَّل مرتين.")
             : t("تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق."));
         });
-      if ("recorded" in done) return { id: done.id, sale: done.recorded };
+      if ("recorded" in done) return { id: done.id, sale: done.recorded, before: recordedBefore(payload, payment.due, done.recorded) };
       if (isUnreachable(done.why)) { noteConnection(false); void checkConnection(); }
       else if (done.why instanceof ApiError && done.why.status === 401) toast("warning", t("انتهت الجلسة. الفاتورة محفوظة على الجهاز، وتُرسل بعد دخولك من جديد."));
       else if (done.why) toast("warning", tf("لم يتأكد تسجيلها، وستُرسل من جديد: {why}", { why: (done.why as Error).message }));
@@ -648,16 +662,18 @@ export function useTill() {
       return { id: done.id, saved: { total: payment.due.toFixed(2), change: payment.change.toFixed(2) } };
     },
     onSuccess: (r) => {
-      sound.success();
+      const before = "sale" in r ? r.before : null;
+      if (before) sound.error(); else sound.success();
+      const names = new Map(cart.map((i) => [i.product.id, i.product.name]));
       clearSale();
       shownRef.current = r.id;
       if ("saved" in r) {
         setSavedSale(r.saved);
         return;
       }
-      setSaleDone(r.sale);
+      setSaleDone({ ...r.sale, before: before && { ...before, missing: before.missing.map((id) => names.get(id) ?? "") } });
       setLastSale(r.sale);
-      toast("success", `تم البيع — فاتورة ${r.sale.invoice_number}`);
+      if (!before) toast("success", `تم البيع — فاتورة ${r.sale.invoice_number}`);
       qc.invalidateQueries({ queryKey: ["sales"] });
       qc.invalidateQueries({ queryKey: ["report"] });
       qc.invalidateQueries({ queryKey: ["till-kept"] });
@@ -679,9 +695,9 @@ export function useTill() {
 
   const bill: Bill = { cart, mode, discount: saleDiscount, isCredit, customerId, rx };
   /** Puts a cart back where it was, or with the held bills if there is another one (`why`). */
-  function putBack(back: Bill, why: string) {
+  function putBack(back: Bill, why: string, localId?: string) {
     if (cart.length) {
-      persistHeld([...held, { id: String(Date.now()), cart: back.cart, discount: back.discount, mode: back.mode, rx: back.rx, at: new Date().toISOString() }]);
+      persistHeld([...held, { id: String(Date.now()), cart: back.cart, discount: back.discount, mode: back.mode, rx: back.rx, at: new Date().toISOString(), localId }]);
       toast("info", why);
       return;
     }
@@ -690,8 +706,8 @@ export function useTill() {
   }
   const beingPaid = useOpenCart(userId, bill, cart.length > 0, ({ bill: open, localId }) => {
     if (!cart.length) broughtBackAs.current = localId ?? null;
-    putBack(open, t("السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة"));
-  });
+    putBack(open, t("السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة"), localId);
+  }, () => sentRef.current);
 
   const payBlocked = checkout.isPending || rxMissing || payment.blocked;
 
@@ -702,7 +718,8 @@ export function useTill() {
     const win = settings.autoPrintReceipt ? window.open("about:blank", "_blank") : null;
     checkout.mutate(undefined, {
       onSuccess: async (r) => {
-        if ("saved" in r) { win?.close(); return; }
+        // Not printed by itself either when it isn't what was confirmed: the cashier reads that first.
+        if ("saved" in r || r.before) { win?.close(); return; }
         if (!settings.autoPrintReceipt) return;
         if (!win) {
           toast("warning", "تعذر فتح الطباعة التلقائية — اسمح للمتصفح بفتح النوافذ ثم اطبع من زر الطباعة");
@@ -791,7 +808,7 @@ export function useTill() {
     branchError, reloadBranches, warehouseId, customers, wallets, kept, shift, products, customer, shiftMissing, gate, ended, canOpenShift, setQty,
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
-    setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
+    setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
     pay, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
   };
 }
