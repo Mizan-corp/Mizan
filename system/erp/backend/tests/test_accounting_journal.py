@@ -54,12 +54,12 @@ def _line(account_id, debit=0, credit=0, **kw) -> dict:
 
 
 async def _journal_only_headers(env) -> dict:
-    """A user who may write journal entries (and read) but not change the chart or the opening."""
+    """A user who reads the company's books and writes journal entries, but can't change the chart or the opening."""
     t = env["tenant_id"]
     current_tenant_id.set(None)
     async with AsyncSessionLocal() as s:
         u = User(id=uuid.uuid4(), tenant_id=t, username=f"journal_{t.hex[:8]}", full_name="كاتب قيود", role="accountant",
-                 password_hash=hash_password("Pass12345!"), permissions=["accounting:view", "accounting:journal"], is_active=True)
+                 password_hash=hash_password("Pass12345!"), permissions=["accounting:view", "accounting:journal", "reports:finance"], is_active=True)
         s.add(u)
         await give_roles(s)
         await s.commit()
@@ -82,8 +82,8 @@ async def test_a_draft_is_saved_edited_and_deleted_and_lists_what_stops_it():
         assert d["balanced"] is False and d["difference"] == 40.0
         assert any("غير متوازن" in p for p in d["problems"])
         r = await c.put(f"/accounting/drafts/{d['id']}", headers=h["accountant"], json={
-            "date": TODAY.isoformat(), "memo": "تسوية", "lines": [_line(capital, debit=60), _line(misc, credit=60)]})
-        assert r.status_code == 200 and r.json()["balanced"] and r.json()["problems"] == []
+            "date": TODAY.isoformat(), "memo": "تسوية رأس المال", "lines": [_line(capital, debit=60), _line(misc, credit=60)]})
+        assert r.status_code == 200 and r.json()["balanced"] and r.json()["problems"] == [] and r.json()["memo"] == "تسوية رأس المال"
         listed = (await c.get("/accounting/drafts", headers=h["accountant"])).json()
         assert [i["id"] for i in listed["items"]] == [d["id"]] and listed["items"][0]["balanced"]
         # Both sides on one line is refused outright; an unknown account too.

@@ -10,7 +10,7 @@ from app.core import keys
 from app.platform.auth.security import decode_token, session_key
 from app.platform.tenancy.context import bind_tenant
 from app.db.base import get_db
-from app.platform.auth.models.user import User, user_warehouses
+from app.platform.auth.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
@@ -214,20 +214,11 @@ async def verify_warehouse_access(
     current_user: User,
     warehouse_id: uuid.UUID | None,
 ) -> uuid.UUID | None:
-    """Check if user has access to a warehouse. Returns warehouse_id if valid."""
+    """The branch, when the user works in it (platform/permissions/branches.py). None limits nothing: a
+    list with no branch named goes through `readable` there."""
     if warehouse_id is None:
         return None
-    # Managers, and roles that supervise every branch, reach all warehouses.
-    from app.platform.permissions.access import can
+    from app.platform.permissions.branches import must_work_in
 
-    if current_user.is_manager or can(current_user, "supervise"):
-        return warehouse_id
-    result = await db.execute(
-        select(user_warehouses.c.warehouse_id).where(
-            user_warehouses.c.user_id == current_user.id,
-            user_warehouses.c.warehouse_id == warehouse_id,
-        )
-    )
-    if result.scalar_one_or_none() is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ليس لديك صلاحية الوصول إلى هذا الفرع")
+    await must_work_in(db, current_user, warehouse_id)
     return warehouse_id

@@ -15,6 +15,10 @@
     "invalid": {
       "ar": "اكتب رقم موبايل مصري، زي 01012345678.",
       "en": "Enter an Egyptian mobile number, like 01012345678."
+    },
+    "uncallable": {
+      "ar": "اكتب رقم التليفون كامل، زي 01012345678. ولو من برّه مصر ابدأه بـ + وكود الدولة.",
+      "en": "Enter the whole phone number, like 01012345678. Start one from outside Egypt with + and its country code."
     }
   },
   "regions_label": {"ar": "المحافظة", "en": "Governorate"},

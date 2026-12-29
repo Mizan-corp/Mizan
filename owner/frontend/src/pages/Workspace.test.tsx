@@ -98,6 +98,14 @@ describe("the workspace's page", () => {
     expect(screen.getByRole("status").textContent).toContain(`${said} فواتير الباقة هذا الشهر. البيع مستمر`);
   });
 
+  it("says before the address is saved that a till with unsent sales is opened once at the old one", () => {
+    show({});
+    const address = screen.getByDisplayValue("alnour");
+    expect(screen.queryByText(/افتحه على الرابط القديم/)).toBeNull();
+    fireEvent.change(address, { target: { value: "alnour-new" } });
+    expect(screen.getByText(/مبيعات تمت بدون إنترنت ولم تُرسل بعد، افتحه على الرابط القديم مرة واحدة/)).toBeTruthy();
+  });
+
   it("keeps the settings and the storage's detail closed", () => {
     show({});
     const settings = screen.getByRole("heading", { name: "إعدادات مساحة العمل" }).closest("details")!;

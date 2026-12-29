@@ -1,5 +1,6 @@
 // Repair tickets (the repairs module): the calls to /repairs/tickets, which books a device with the
 // fields the activity adds, moves it through the workspace's stages and cancels it without deleting.
+import type { PhoneRule } from "@app/lib/phone";
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
 import type { OpenedMessage, ReadyMessages } from "@app/components/CustomerMessages";
 import type { Consent } from "@app/components/MessageConsent";
@@ -36,6 +37,8 @@ export type TicketList = {
   stages: Stage[];
   /** The repair ticket's fields (the activity's and the workspace's own). */
   fields?: FieldDef[];
+  /** The country's phone rule. */
+  phone?: PhoneRule;
   /** The fields the device line is built from when it is left as it is (electronics: brand, model). */
   label_from?: string[];
 };
@@ -153,6 +156,8 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
     messageOpened: (ticketId: string, message: string, lang: OpenedMessage["lang"]) =>
       request<{ ok: boolean }>(baseUrl, "POST", "/customer-messages/opened",
         { record: "repair_ticket", record_id: ticketId, message, lang } satisfies OpenedMessage),
+    correctCustomer: (ticketId: string, customer: { customer_name: string; customer_phone: string }) =>
+      request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/customer`, customer),
     setConsent: (ticketId: string, agreed: boolean) =>
       request<Consent>(baseUrl, "PUT", `/repairs/tickets/${ticketId}/consent`, { agreed }),
     receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),

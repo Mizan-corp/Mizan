@@ -10,7 +10,7 @@ export const RESERVED_SUBDOMAINS = new Set([
 ]);
 
 /** The workspace this address belongs to: `<slug>.<VITE_WORKSPACE_DOMAIN>` (ADR-008), else null. */
-export function workspaceFromHost(hostname: string = window.location.hostname): string | null {
+export function workspaceFromHost(hostname: string = globalThis.location?.hostname ?? ""): string | null {
   const host = hostname.toLowerCase();
   if (!WORKSPACE_DOMAIN || !host.endsWith(`.${WORKSPACE_DOMAIN}`)) return null;
   const sub = host.slice(0, -(WORKSPACE_DOMAIN.length + 1));

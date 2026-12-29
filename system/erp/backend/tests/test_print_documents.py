@@ -11,6 +11,7 @@
 import html
 import json
 import os
+import re
 import uuid
 from decimal import Decimal
 from urllib.parse import quote
@@ -18,10 +19,13 @@ from urllib.parse import quote
 import pytest
 
 from app.activities.general.modules.contacts.models.party import Customer, Supplier
+from app.activities.general.modules.finance.models.payment_wallet import PaymentWallet
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.inventory.services.stock import apply_movement
 from app.activities.general.modules.pos import service as pos_service
 from app.activities.general.modules.pos.models import DrawerTxType
+from app.activities.general.modules.sales.schemas import SaleCreate, SaleItemCreate
+from app.activities.general.modules.sales.services import sales as sales_service
 from app.db.base import AsyncSessionLocal
 from app.platform.auth.models.user import User
 from app.platform.auth.security import hash_password
@@ -163,6 +167,70 @@ async def test_every_document_and_its_pdf_escape_what_users_typed(monkeypatch):
                 assert_escaped(r.text, *fields)
 
 
+def _cells(page: str) -> list[list[str]]:
+    """The rows of the page's tables, as the text of their cells."""
+    return [[html.unescape(re.sub("<[^>]+>", "", c)).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)]
+            for r in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S) if "<td" in r]
+
+
+def _egp(text: str) -> Decimal:
+    """«(20.00 ج.م)» is taken off; an empty cell is nothing."""
+    n = Decimal(re.sub(r"[^\d.-]", "", text.removesuffix("ج.م").replace("ج.م)", "")) or "0")
+    return -n if text.startswith("(") else n
+
+
+async def test_the_shift_page_adds_up():
+    """Fails on the old code: a discount on the whole invoice, and VAT added on top, were on no line, and the total under
+    each column was the drawer's cash alone, whatever stood in the column."""
+    env = await _scenario()  # 200 less 20 in cash, 100 returned in cash, and 10 spent
+    t, cashier = env["tenant_id"], env["cashier_id"]
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, t)
+        wallet = PaymentWallet(id=uuid.uuid4(), tenant_id=t, name="محفظة الفرع", type="vodafone", balance=Decimal("0"), is_active=True)
+        customer = Customer(id=uuid.uuid4(), tenant_id=t, name="مكتبة المنار", balance=Decimal("0"))
+        s.add_all([wallet, customer])
+        await s.commit()
+
+    async def sell(discount="0", qty=("1", "1"), **how):
+        async with AsyncSessionLocal() as s:
+            return await sales_service.create_sale(s, SaleCreate(
+                warehouse_id=env["warehouse_id"], shift_id=env["shift_id"], discount_amount=Decimal(discount), **how,
+                items=[SaleItemCreate(product_id=env["product_id"], qty=Decimal(q), unit_price=Decimal("100")) for q in qty]), cashier)
+
+    by_wallet = await sell("15", payment_method="wallet", wallet_id=wallet.id)
+    on_credit = await sell("15", customer_id=customer.id, is_credit=True, payment_method="credit")
+    free = await sell("100", qty=("1",))
+    async with AsyncSessionLocal() as s:
+        await sales_service.return_sale(s, free.id, cashier)
+    await _sql(env, "INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, 'vat_registered', 'true'), (:t, 'prices_include_vat', 'false') "
+                    "ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value", t=t)
+    taxed = await sell("10", payment_method="bank")
+    for kind, amount, paid in ((DrawerTxType.deposit, "40", None), (DrawerTxType.withdrawal, "25", None), (DrawerTxType.deposit, "30", wallet.id)):
+        async with AsyncSessionLocal() as s:
+            await pos_service.add_transaction(s, env["shift_id"], kind, Decimal(amount), cashier, note="حركة",
+                                              **({"payment_method": "wallet", "wallet_id": paid} if paid else {}))
+
+    async with _client() as c:
+        page = (await c.get(f"/print/shift/{env['shift_id']}", params={"token": _token(env["users"]["manager"], t, scope="print")})).text
+    rows = _cells(page)
+    lines, foot = [r for r in rows if len(r) == 8], next(r for r in rows if r[0] == "المجموع")
+    assert [_egp(x) for x in foot[1:4]] == [sum(_egp(r[at]) for r in lines) for at in (4, 5, 6)]
+
+    def of(number: str) -> dict[str, tuple[Decimal, str]]:
+        return {r[0].removesuffix(number).strip(): (_egp(r[4]), r[7]) for r in lines if r[0].endswith(number)}
+
+    assert of(by_wallet.invoice_number) == {"خصم على الفاتورة": (Decimal("-15"), "محفظة الفرع")}
+    assert of(on_credit.invoice_number) == {"خصم على الفاتورة": (Decimal("-15"), "آجل")}
+    assert of(taxed.invoice_number) == {"خصم على الفاتورة": (Decimal("-10"), "بنك"), "ضريبة القيمة المضافة": (Decimal("26.60"), "بنك")}
+    # Cash 180 and 100, by wallet 185, on credit 185, nothing for the free one, 216.60 by bank, and 70 put in.
+    assert _egp(foot[1]) == Decimal("936.60")
+    assert [_egp(r[6]) for r in lines if r[7] == "مرتجع"] == [Decimal("100"), Decimal("0")]  # not the price before the discount
+
+    box = {r[0]: _egp(r[1]) for r in rows if len(r) == 2}
+    assert box["دواخل"] == Decimal("40") and box["سحب"] == Decimal("-25") and "توريد إلى خزنة" not in box
+    assert box["💵 صافي النقدي"] == sum(box[k] for k in ("الرصيد الافتتاحي", "مبيعات نقدي", "دواخل", "مرتجعات", "مصروفات", "سحب"))
+
+
 async def test_the_pdf_footer_and_file_name_carry_no_markup():
     from app.platform.printing.routes import _css_string, wrap_pdf
 
@@ -187,18 +255,18 @@ async def test_each_document_needs_its_permission_and_branch():
         for name, (path, _) in routes.items():
             assert await status(path, "nobody") == 403, name
         # The cashier prints their branch's sales, not someone else's shift, purchases, the archive,
-        # dispatch orders, the stock sheet or another branch's sale; the shift's own cashier prints it.
+        # dispatch orders or the stock sheet; the shift's own cashier prints it. Another branch's sale isn't there for them.
         assert await status(routes["sale"][0], "cashier") == 200
         assert await status(routes["shift"][0], "cashier") == 403
         assert await status(routes["shift"][0], "owner") == 200
-        assert await status(f"/sale/{env['sale2']}", "cashier") == 403
+        assert await status(f"/sale/{env['sale2']}", "cashier") == 404
         for name in ("purchase", "archive", "dispatch", "inventory"):
             assert await status(routes[name][0], "cashier") == 403, name
         # The clerk (reports, branch 1): the stock sheet of their branch, not the other one's; not
         # someone else's shift or hand-over.
         assert await status(routes["inventory"][0], "clerk") == 200
         assert await status(f"/inventory/{env['warehouse2_id']}", "clerk") == 403
-        assert await status(f"/shift/{env['shift2_id']}", "cashier") == 403
+        assert await status(f"/shift/{env['shift2_id']}", "cashier") == 404
         assert await status(routes["handover"][0], "clerk") == 403
         assert await status(routes["handover"][0], "cashier") == 403
         assert await status(routes["handover"][0], "owner") == 200  # a party to it

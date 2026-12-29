@@ -102,15 +102,17 @@ export function useBarcodeReader(onScan: Scan, { box, enabled = true }: { box?: 
 
     function inField(e: KeyboardEvent, field: HTMLInputElement, code: string, certain: boolean) {
       const text = asCode(field.value ?? "");
+      const behind = (shortest: number) =>
+        [code, barcodeAtEnd(text)].find((x) => x && x.length >= shortest && x.length < text.length && text.endsWith(x)) ?? undefined;
       if (field === box!.current) {
         if (!text) return;
         const whole = elsewhere && code.endsWith(text) ? code : text;
-        const behind = [code, barcodeAtEnd(text)].find((x) => x && x.length >= 3 && x.length < text.length && text.endsWith(x));
-        take(e, whole, certain, behind ?? undefined);
+        take(e, whole, certain, behind(3));
       } else if (field.dataset.cartNumber) {
         if (text.length < BARCODE) return;
+        const after = behind(BARCODE);
         field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        take(e, text, certain);
+        take(e, text, certain, after);
       } else {
         const printed = barcodeAtEnd(text);
         if (!printed) return;

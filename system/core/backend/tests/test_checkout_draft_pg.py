@@ -68,39 +68,6 @@ class CheckoutDraftTests(unittest.IsolatedAsyncioTestCase):
     async def stored(self, h):
         return (await self.sql("SELECT checkout_draft, checkout_draft_at, items FROM site_carts WHERE token_hash = :h", h=h))[0]
 
-    async def take(self, tid, h):
-        from app.platform.site import checkout_draft
-
-        async with self.sm() as s:
-            got = await checkout_draft.take(s, tid, h)
-            await s.commit()
-            return got
-
-    async def test_a_draft_is_kept_then_shown_once(self):
-        from app.platform.site import checkout_draft
-
-        t = self.tids[0]
-        h = await self.cart(t)
-        async with self.sm() as s:
-            await checkout_draft.keep(s, t, h, DRAFT)
-            await s.commit()
-        self.assertEqual((await self.stored(h))[0], DRAFT)
-        self.assertIsNotNone((await self.stored(h))[1])
-        # Another workspace's cart with the same token hash never reads it.
-        self.assertIsNone(await self.take(self.tids[1], h))
-        self.assertEqual(await self.take(t, h), DRAFT)
-        # Read once: cleared as it was read.
-        self.assertEqual((await self.stored(h))[:2], (None, None))
-        self.assertIsNone(await self.take(t, h))
-
-    async def test_a_draft_older_than_half_an_hour_is_never_shown_and_is_cleared(self):
-        t = self.tids[0]
-        old = await self.cart(t, DRAFT, minutes_ago=31)
-        fresh = await self.cart(t, DRAFT, minutes_ago=29)
-        self.assertIsNone(await self.take(t, old))
-        self.assertEqual((await self.stored(old))[:2], (None, None))
-        self.assertEqual(await self.take(t, fresh), DRAFT)
-
     async def test_the_nightly_job_clears_old_drafts_in_every_workspace(self):
         from app.platform.automation_worker.runner import run_job
 

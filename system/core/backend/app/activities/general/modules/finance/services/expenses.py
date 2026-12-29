@@ -11,8 +11,10 @@ from app.core.exceptions import NotFoundError
 from app.framework.events import notify
 from app.activities.general.modules.finance.services import safes
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
+from app.platform.permissions.branches import must_work_in
 from app.platform.tenancy.context import bound_tenant_id
 
+THIS_EXPENSE = "المصروف ده"
 SOURCE_REQUIRED = "حدد الخزنة أو المحفظة التي يُصرف منها المصروف قبل اعتماده"
 PAYROLL_MANAGED = "مصروف الرواتب يُدار من شاشة الرواتب"
 FINAL_STATUSES = ("approved", "cancelled")
@@ -67,6 +69,7 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
     current = (await db.execute(text("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": expense_id})).mappings().first()
     if current is None:
         raise NotFoundError()
+    await must_work_in(db, user, current["warehouse_id"], what=THIS_EXPENSE)
     if current["status"] == "approved":
         raise HTTPException(409, "المصروف معتمد بالفعل وتم صرفه")
     if current["status"] == "cancelled":
@@ -118,6 +121,7 @@ async def cancel(db: AsyncSession, expense_id: uuid.UUID, reason: str | None, us
     row = (await db.execute(text("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": expense_id})).mappings().first()
     if row is None:
         raise NotFoundError()
+    await must_work_in(db, user, row["warehouse_id"], what=THIS_EXPENSE)
     if row["status"] == "cancelled":
         raise HTTPException(409, "المصروف ملغى بالفعل")
     if row["status"] != "approved":

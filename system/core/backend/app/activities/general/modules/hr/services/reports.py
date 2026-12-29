@@ -10,11 +10,13 @@ from app.platform.printing.routes import h
 from app.platform.tenancy import clock
 
 WITHOUT_ATTENDANCE = "من غير حضور"
+UNDEDUCTED = "لم يُخصم: لا توجد قاعدة خصم محددة"
+NO_SHIFT = "لا توجد وردية محددة، فكل يوم حضور يوم كامل"
 
 
 class Employee:
     def __init__(self, emp_id: str, name: str, position: str, monthly_salary: float, shift: str,
-                 max_lateness_before_overtime_cancellation: int = 30, hire_date: str = None,
+                 max_lateness_before_overtime_cancellation: int | None = None, hire_date: str = None,
                  ignore_lateness: bool = False):
         self.emp_id = emp_id
         self.name = name
@@ -45,7 +47,7 @@ class Employee:
         position = data.get("position", "")
         monthly_salary = data.get("monthly_salary", 0.0) if data.get("monthly_salary") is not None else 0.0
         shift = data.get("shift", "")
-        max_lateness_before_overtime_cancellation = data.get("max_lateness_before_overtime_cancellation", 30)
+        max_lateness_before_overtime_cancellation = data.get("max_lateness_before_overtime_cancellation")
         hire_date = data.get("hire_date")
         ignore_lateness = data.get("ignore_lateness", False)
         return Employee(emp_id, name, position, monthly_salary, shift, max_lateness_before_overtime_cancellation, hire_date, ignore_lateness)
@@ -543,7 +545,7 @@ class ReportGenerator:
             </div>
              <div class="info-card">
                 <div class="info-label">{"الحساب" if paid else "المناوبة"}</div>
-                <div class="info-value">{WITHOUT_ATTENDANCE if paid else h(employee.shift)}</div>
+                <div class="info-value">{WITHOUT_ATTENDANCE if paid else h(employee.shift or 'غير محددة')}</div>
             </div>
             <div class="info-card">
                 <div class="info-label">الراتب الأساسي التعاقدي</div>
@@ -552,19 +554,18 @@ class ReportGenerator:
         </div>
 """
 
+        # With no shift the salary is divided by days: the hours the engine divides a day by are no one's shift.
+        no_shift = payroll.get('no_shift')
+        day_wage = payroll['base_salary'] / (payroll.get('effective_days_in_month') or 26)
+
         html_calc = ""
         if 'calc' in sections:
-            html_calc = f"""
-        <div class="section">
-            <h2 class="section-title"><span>1</span> أسس الحساب (Calculation Factors)</h2>
-            <div class="grid-info" style="background: transparent; padding: 0;">
-                <div class="info-card">
-                    <div class="info-label">أيام العمل المطلوبة</div>
-                    <div class="info-value">
-                        {fmt(payroll.get('effective_days_in_month', 26))} يوم
-                    </div>
+            basis_cards = f"""                <div class="info-card">
+                    <div class="info-label">أجر اليوم</div>
+                    <div class="info-value">{fmt(day_wage)}</div>
+                    <div class="formula">الراتب / أيام العمل المطلوبة</div>
                 </div>
-                <div class="info-card">
+""" if no_shift else f"""                <div class="info-card">
                     <div class="info-label">ساعات المناوبة</div>
                     <div class="info-value">{h(payroll.get('shift_length', 0))} ساعات</div>
                 </div>
@@ -582,7 +583,18 @@ class ReportGenerator:
                     <div class="info-value">{fmt(payroll['hourly_rate'], 4)}</div>
                     <div class="formula">الراتب / الساعات المطلوبة</div>
                 </div>
-            </div>
+"""
+            html_calc = f"""
+        <div class="section">
+            <h2 class="section-title"><span>1</span> أسس الحساب (Calculation Factors)</h2>
+            <div class="grid-info" style="background: transparent; padding: 0;">
+                <div class="info-card">
+                    <div class="info-label">أيام العمل المطلوبة</div>
+                    <div class="info-value">
+                        {fmt(payroll.get('effective_days_in_month', 26))} يوم
+                    </div>
+                </div>
+{basis_cards}            </div>
         </div>
 """
 
@@ -669,16 +681,71 @@ class ReportGenerator:
                         <td class="amount-negative">-{fmt(payroll.get('advance', 0))}</td>
                     </tr>"""
 
-            earned_rows_html = f"""
+            credited = payroll.get('credited_hours', 0)
+            normal_hours_html = f"{fmt(payroll.get('normal_hours_worked', 0))} ساعة عمل"
+
+            def minutes_row(label, minutes, times, note=''):
+                return f"""
+                    <tr class="calc-row">
+                        <td>{label}{note}</td>
+                        <td>
+                            <div class="formula">
+                                {minutes} د ÷ 60 × {times} × {fmt(payroll['hourly_rate'], 4)}
+                            </div>
+                        </td>
+                        <td class="amount-negative">-{fmt((minutes / 60) * float(times) * payroll['hourly_rate'])}</td>
+                    </tr>"""
+
+            if no_shift and not payroll['lateness_deduction']:
+                attendance_rows_html = f"""
                     <tr class="calc-row">
                         <td>
-                            الراتب المستحق عن ساعات العمل
-                            <div class="info-label">يتم احتسابه بناءً على الساعات الفعلية ضمن الدوام الرسمي</div>
+                            التأخير والانصراف المبكر ونسيان البصمة
+                            <div class="info-label">{NO_SHIFT}</div>
+                        </td>
+                        <td>-</td>
+                        <td>{fmt(0)}</td>
+                    </tr>"""
+            elif credited > 0:
+                normal_hours_html = f"({normal_hours_html} + {fmt(credited)} لم تُخصم)"
+                attendance_rows_html = f"""
+                    <tr class="calc-row">
+                        <td>
+                            التأخير والانصراف المبكر
+                            <div class="info-label">{UNDEDUCTED}</div>
                         </td>
                         <td>
                             <div class="formula">
-                                {fmt(payroll.get('normal_hours_worked', 0))} ساعة عمل × ({fmt(payroll['base_salary'])} ÷ {fmt(payroll['scheduled_month_hours'])})<br>
-                                = ساعات العمل الفعلية × نسبة الراتب
+                                تأخير {payroll['lateness_minutes']} د، انصراف مبكر {payroll.get('early_leave_minutes', 0)} د
+                            </div>
+                        </td>
+                        <td>{fmt(0)}</td>
+                    </tr>"""
+            else:
+                ignored = "<br><small style='color:green'>(مستثنى بناءً على إعدادات الموظف)</small>" if employee.ignore_lateness else ""
+                attendance_rows_html = (
+                    minutes_row('خصم التأخير (مضاعف)', payroll['lateness_minutes'], fmt(payroll.get('late_penalty_multiplier', 0)), ignored)
+                    + minutes_row('خصم الانصراف المبكر', payroll.get('early_leave_minutes', 0), 1))
+            if payroll['lateness_deduction'] or not no_shift:
+                attendance_rows_html += minutes_row('خصم نسيان البصمة', payroll.get('missing_scan_minutes', 0), 1)
+            if no_shift:
+                earned_label = "الراتب المستحق عن أيام الحضور"
+                earned_formula = f"{payroll.get('base_pay_prorated', 0) / day_wage if day_wage else 0:,.4g} يوم × {fmt(day_wage)}"
+                bonus_formula = f"{payroll['bonus_days']} يوم × {fmt(day_wage)}"
+            else:
+                earned_label = """الراتب المستحق عن ساعات العمل
+                            <div class="info-label">يتم احتسابه بناءً على الساعات الفعلية ضمن الدوام الرسمي</div>"""
+                earned_formula = (f"{normal_hours_html} × ({fmt(payroll['base_salary'])} ÷ {fmt(payroll['scheduled_month_hours'])})<br>"
+                                  "= ساعات العمل الفعلية × نسبة الراتب")
+                bonus_formula = f"{payroll['bonus_days']} يوم × {payroll.get('shift_length', 0)} ساعات × {fmt(payroll['hourly_rate'], 4)}"
+            earned_rows_html = f"""
+                    <tr class="calc-row">
+                        <td>
+                            {earned_label}
+                        </td>
+                        <td>
+                            <div class="formula">
+                                {earned_formula}
                             </div>
                         </td>
                         <td class="amount-positive">{fmt(payroll.get('base_pay_prorated', 0))}</td>
@@ -687,11 +754,11 @@ class ReportGenerator:
                     <tr class="calc-row">
                         <td>
                             مستحقات العمل الإضافي
-                            <div class="info-label">ساعات العمل خارج أوقات الدوام الرسمي</div>
+                            <div class="info-label">{"لا توجد وردية محددة، فلا يُحسب إضافي" if no_shift and not payroll['overtime_hours'] else "ساعات العمل خارج أوقات الدوام الرسمي"}</div>
                         </td>
                         <td>
                             <div class="formula">
-                                {fmt(payroll['overtime_hours'])} ساعة × {fmt(payroll['hourly_rate'], 4)} سعر الساعة
+                                {'-' if no_shift and not payroll['overtime_hours'] else f"{fmt(payroll['overtime_hours'])} ساعة × {fmt(payroll['hourly_rate'], 4)} سعر الساعة"}
                             </div>
                         </td>
                         <td class="amount-positive">+{fmt(payroll['overtime_payment'])}</td>
@@ -704,45 +771,12 @@ class ReportGenerator:
                         </td>
                         <td>
                             <div class="formula">
-                                {payroll['bonus_days']} يوم × {payroll.get('shift_length', 0)} ساعات × {fmt(payroll['hourly_rate'], 4)}
+                                {bonus_formula}
                             </div>
                         </td>
                         <td class="amount-positive">+{fmt(payroll['bonus_payment'])}</td>
                     </tr>"""
-            attendance_rows_html = f"""
-                    <tr class="calc-row">
-                        <td>
-                            خصم التأخير (مضاعف)
-                            {"<br><small style='color:green'>(مستثنى بناءً على إعدادات الموظف)</small>" if employee.ignore_lateness else ""}
-                        </td>
-                        <td>
-                            <div class="formula">
-                                {payroll['lateness_minutes']} د ÷ 60 × {fmt(payroll.get('late_penalty_multiplier', 2))} × {fmt(payroll['hourly_rate'], 4)}
-                            </div>
-                        </td>
-                        <td class="amount-negative">-{fmt( (payroll['lateness_minutes'] / 60) * payroll.get('late_penalty_multiplier', 2) * payroll['hourly_rate'] )}</td>
-                    </tr>
-
-                    <tr class="calc-row">
-                        <td>خصم الانصراف المبكر</td>
-                        <td>
-                            <div class="formula">
-                                {payroll.get('early_leave_minutes', 0)} د ÷ 60 × 1 × {fmt(payroll['hourly_rate'], 4)}
-                            </div>
-                        </td>
-                        <td class="amount-negative">-{fmt( (payroll.get('early_leave_minutes', 0) / 60) * payroll['hourly_rate'] )}</td>
-                    </tr>
-
-                    <tr class="calc-row">
-                        <td>خصم نسيان البصمة</td>
-                        <td>
-                            <div class="formula">
-                                {payroll.get('missing_scan_minutes', 0)} د ÷ 60 × 1 × {fmt(payroll['hourly_rate'], 4)}
-                            </div>
-                        </td>
-                        <td class="amount-negative">-{fmt( (payroll.get('missing_scan_minutes', 0) / 60) * payroll['hourly_rate'] )}</td>
-                    </tr>
-
+            attendance_rows_html += f"""
                     <tr class="calc-row" style="background-color: #f9f9f9; font-weight: bold;">
                         <td>إجمالي خصومات الحضور</td>
                         <td>
@@ -1165,6 +1199,9 @@ class ReportGenerator:
         if payroll.get('lateness_deduction', 0) > 0:
             deducted += ded_row('خصم تأخير', payroll['lateness_deduction'],
                             f"{fmti(payroll.get('lateness_minutes', 0))} دقيقة")
+        elif payroll.get('credited_hours', 0) > 0 and (payroll.get('lateness_minutes') or payroll.get('early_leave_minutes')):
+            rows += ded_row('التأخير والانصراف المبكر', 0,
+                            f"{fmti((payroll.get('lateness_minutes') or 0) + (payroll.get('early_leave_minutes') or 0))} دقيقة. {UNDEDUCTED}")
         if deduct_items:
             for item in deduct_items:
                 sub = ' | '.join(filter(None, [str(item.get('date', ''))[:10], str(item.get('note', ''))]))

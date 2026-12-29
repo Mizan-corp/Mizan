@@ -228,10 +228,11 @@ export function signOutSession(path = "/auth/logout"): void {
 }
 
 /** Download an Excel export with proper auth (links can't send Bearer headers). */
-export async function downloadExport(path: string, params?: Record<string, string | number | undefined>, filename = "export.xlsx"): Promise<void> {
+export async function downloadExport(path: string, params?: Record<string, string | number | string[] | undefined>, filename = "export.xlsx"): Promise<void> {
   const url = new URL(RAW_BASE + path, window.location.origin);
   for (const [k, v] of Object.entries(params ?? {})) {
-    if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+    if (Array.isArray(v)) v.forEach((one) => url.searchParams.append(k, one));
+    else if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   }
   let res: Response;
   try {

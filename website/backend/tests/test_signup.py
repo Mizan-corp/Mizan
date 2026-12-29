@@ -171,3 +171,39 @@ async def test_signup_skips_a_name_whose_shop_site_is_another_workspaces_address
                                   " OR slug = :s"), {"l": f"sur_{tag}", "s": f"shop{tag}-c"})
             await db.execute(text("DELETE FROM owner_accounts WHERE login = :l"), {"l": f"sur_{tag}"})
             await db.commit()
+
+
+async def test_a_username_is_checked_where_it_is_typed(inbox):
+    from app.db.base import AsyncSessionLocal
+
+    tag = uuid.uuid4().hex[:8]
+    body = {"company_name": f"متجر {tag}", "sector": "retail", "owner_username": f"un_{tag}", "owner_password": "longpass1",
+            "owner_full_name": "مالك الاختبار", "owner_email": f"un-{tag}@example.com", "owner_phone": "01001234567"}
+    ask = "/platform/signup/username"
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            assert (await c.get(ask, params={"username": f"un_{tag}"})).json() == {"free": True}
+            assert (await c.post("/platform/signup", json=body)).status_code == 200
+            assert (await c.get(ask, params={"username": f"un_{tag}"})).json() == {"free": False}
+            assert (await c.get(ask, params={"username": "a b"})).status_code == 422
+    finally:
+        async with AsyncSessionLocal() as db:
+            await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+            await db.execute(text("DELETE FROM tenants WHERE owner_account_id IN (SELECT id FROM owner_accounts WHERE login = :l)"),
+                             {"l": f"un_{tag}"})
+            await db.execute(text("DELETE FROM owner_accounts WHERE login = :l"), {"l": f"un_{tag}"})
+            await db.commit()
+
+
+async def test_asking_about_usernames_never_uses_up_the_sign_ups(monkeypatch):
+    from website_api.routers import signup
+
+    counted = []
+
+    async def hit(key):
+        counted.append(key)
+
+    monkeypatch.setattr(signup.username_limiter, "hit", hit)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        await c.get("/platform/signup/username", params={"username": "someone"})
+    assert len(counted) == 1 and counted[0].startswith("signup-username:")

@@ -91,9 +91,9 @@ async def _pickable(db: AsyncSession, user: User, active: list[Warehouse]) -> li
     """The active warehouses this account may move stock in: all of them for a manager or a
     role that supervises every branch, otherwise the branches assigned to the account."""
     from app.platform.auth.models.user import user_warehouses
-    from app.platform.permissions.access import can
+    from app.platform.permissions.branches import changes_every_branch
 
-    if getattr(user, "is_manager", False) or can(user, "supervise"):
+    if changes_every_branch(user):
         return active
     mine = set((await db.execute(
         select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user.id)

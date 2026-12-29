@@ -11,11 +11,13 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.base import AsyncSessionLocal
 from app.framework.settings import counted
 from app.platform.notifications.write import add_notification, count, isolated, notify_people, people
 from app.activities.general.modules.inventory.services.stock import count_low_stock
 from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.pos.models import Shift, ShiftStatus
+from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 from app.platform.automation_worker.models import AutomationJobLog, AutomationSchedule
 
@@ -23,7 +25,8 @@ logger = logging.getLogger("mizan.automation")
 
 
 async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
-    """Finds shifts open for more than 24h and closes them with Z-Report summary."""
+    """Closes the shifts open for more than 24 hours. Nobody counted their drawers, so none gets a counted figure
+    or a difference: a manager enters the count later (pos/uncounted.py)."""
     cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=24)
     stmt = select(Shift).where(Shift.status == ShiftStatus.open, Shift.started_at <= cutoff)
     res = await db.execute(stmt)
@@ -35,7 +38,7 @@ async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
     for shift in stale_shifts:
         from app.activities.general.modules.pos.service import compute_summary
 
-        # Confirmed sales of the shift (for the note), and the cash the drawer should hold, worked
+        # Confirmed sales of the shift (for the run's log), and the cash the drawer should hold, worked
         # out exactly as a cashier's close does (pos.service.compute_summary).
         sales_stmt = select(
             func.count(Sale.id),
@@ -47,15 +50,7 @@ async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
 
         shift.status = ShiftStatus.closed
         shift.closed_at = datetime.datetime.now(datetime.timezone.utc)
-        # Nobody counted the drawer: it is closed at the expected cash, with no difference.
-        shift.closing_balance = expected
         shift.expected_balance = expected
-        shift.next_day_drawer = expected
-        shift.difference = Decimal("0")
-        shift.notes = (
-            f"إغلاق آلي بواسطة محرك الأتمتة (Z-Report Auto Cutover) — مبيعات: {sales_sum} ج.م ({sales_cnt} فاتورة)"
-            f" — النقدية المتوقعة في الدرج: {expected} ج.م"
-        )
 
         closed_count += 1
         closed_details.append(
@@ -69,7 +64,7 @@ async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
 
     await db.commit()
     return {
-        "message": f"تم إغلاق {closed_count} وردية متأخرة بنجاح وتوليد ملخص Z-Report",
+        "message": f"أُغلقت {closed_count} وردية مفتوحة منذ أكثر من 24 ساعة، من غير عدّ",
         "items_processed": closed_count,
         "details": closed_details,
     }
@@ -158,19 +153,19 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
                         + counted(invoices, "فاتورة واحدة", "فاتورتين", "فواتير", "فاتورة"))
             sales_en = f"net sales of {isolated(f'{net:,.2f} EGP')} from {count(invoices, 'invoice')}"
             if returns:
-                sales_ar += (f"، بعد خصم {counted(returns, 'مرتجع واحد', 'مرتجعين', 'مرتجعات', 'مرتجعًا')} "
+                sales_ar += (f"، بعد خصم {counted(returns, 'مرتجع واحد', 'مرتجعين', 'مرتجعات', 'مرتجع')} "
                              f"بقيمة {isolated(f'{returned:,.2f} ج.م')}")
                 sales_en += f", after {count(returns, 'return')} worth {isolated(f'{returned:,.2f} EGP')}"
         else:
-            sales_ar, sales_en = "لا توجد مبيعات", "no sales"
+            sales_ar, sales_en = "مفيش مبيعات", "no sales"
 
         low = await count_low_stock(db, tenant_id, samples=False)
         if low:
-            low_ar = f"عند حد إعادة الطلب أو أقل وتحتاج تزويد: {counted(low, 'صنف واحد', 'صنفان', 'أصناف', 'صنفًا')}."
+            low_ar = f"محتاج توريد: {counted(low, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل."
             low_en = (f"{count(low, 'item')} reached {'its' if low == 1 else 'their'} reorder point or ran out "
                       f"and {'needs' if low == 1 else 'need'} restocking.")
         else:
-            low_ar, low_en = "لا توجد أصناف تحتاج تزويد.", "No items need restocking."
+            low_ar, low_en = "مفيش أصناف محتاجة توريد.", "No items need restocking."
 
         # Near the plan's monthly invoices, those of them who run the workspace read it here too.
         plan = await invoice_limit_state(db, tenant_id, day)
@@ -179,14 +174,14 @@ async def generate_daily_metrics_digest(db: AsyncSession) -> dict[str, Any]:
             plan_ar = plan_en = ""
             if user_id in run_it:
                 used, limit = f"{plan['used']:,}", f"{plan['max']:,}"
-                plan_ar = f" فواتير الشهر في الباقة: {used} من {limit}، والبيع مستمر بعد الحد. ترقية الباقة من صفحة الباقات."
+                plan_ar = f" فواتير الشهر في الباقة: {used} من {limit}، والبيع مكمّل بعد الحد. تقدر تكبّر الباقة من صفحة الباقات."
                 plan_en = f" The month's invoices in your plan: {used} of {limit}. Sales carry on past the limit; upgrade from the plans page."
             add_notification(
                 db,
                 tenant_id=tenant_id,
                 user_id=user_id,
-                title=("تقرير الأداء والعمليات اليومي", "Daily performance digest"),
-                body=(f"ملخص يوم {date}: {sales_ar}. {low_ar}{plan_ar}", f"{date}: {sales_en}. {low_en}{plan_en}"),
+                title=("ملخص اليوم", "Daily performance digest"),
+                body=(f"يوم {date}: {sales_ar}. {low_ar}{plan_ar}", f"{date}: {sales_en}. {low_en}{plan_en}"),
                 type="system",
                 severity="info",
                 link=PLANS_PAGE if user_id in run_it else None,
@@ -250,7 +245,7 @@ async def recurring_expenses(db: AsyncSession) -> dict[str, Any]:
 
 async def idempotency_cleanup(db: AsyncSession) -> dict[str, Any]:
     """Idempotency keys older than a week, in every workspace (app/framework/idempotency.py), the
-    refused checkouts' drafts older than half an hour (app/platform/site/checkout_draft.py) and the
+    refused checkouts' drafts an earlier version kept (app/platform/site/checkout_draft.py) and the
     site carts left open past their days (app/platform/site/cart_retention.py, #521)."""
     from app.framework.idempotency import KEEP_DAYS, purge_old
     from app.platform.site.cart_retention import GUEST_DAYS, purge_abandoned
@@ -282,7 +277,7 @@ JOB_REGISTRY = {
     "auto_close_shifts": {
         "title": "إغلاق الورديات التلقائي منتصف الليل",
         "title_en": "Midnight Stale Shifts Auto-Close (Z-Report)",
-        "description": "إغلاق أي وردية مفتوحة لأكثر من 24 ساعة وتوليد تقرير المبيعات والرصيد الختامي آلياً",
+        "description": "إغلاق أي وردية مفتوحة لأكثر من 24 ساعة من غير عدّ الدرج، ويُدخل المدير العدّ لاحقًا",
         "cron": "0 0 * * *",
         "handler": auto_close_stale_shifts,
     },
@@ -365,7 +360,8 @@ FAILED = "المهمة ما اكتملتش. السبب متسجل عندنا."
 
 
 async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None) -> dict[str, Any]:
-    """Execute a single registered automation worker task by key."""
+    """Execute a single registered automation worker task by key. A handler that goes on past a workspace it couldn't
+    do says how many in `failed`: the run then failed, though the others' work is done and kept."""
     if job_name not in JOB_REGISTRY:
         raise KeyError(f"Automation job '{job_name}' is not registered.")
 
@@ -380,13 +376,15 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
     db.add(job_log)
     await db.commit()
     await db.refresh(job_log)
+    run_id = job_log.id
 
     try:
         handler = job_def["handler"]
         result = await handler(db)
         duration_ms = int((time.time() - start_ts) * 1000)
 
-        job_log.status = "success"
+        status = "failed" if result.get("failed") else "success"
+        job_log.status = status
         job_log.end_time = datetime.datetime.now(datetime.timezone.utc)
         job_log.duration_ms = duration_ms
         job_log.items_processed = result.get("items_processed", 0)
@@ -402,7 +400,7 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
         await db.commit()
 
         return {
-            "status": "success",
+            "status": status,
             "job_name": job_name,
             "title": job_def["title"],
             "duration_ms": duration_ms,
@@ -413,12 +411,18 @@ async def run_job(job_name: str, db: AsyncSession, tenant_id: str | None = None)
     except Exception as exc:
         duration_ms = int((time.time() - start_ts) * 1000)
         logger.error("Job %s failed after %dms: %s", job_name, duration_ms, exc, exc_info=True)
-        job_log.status = "failed"
-        job_log.end_time = datetime.datetime.now(datetime.timezone.utc)
-        job_log.duration_ms = duration_ms
-        job_log.error_details = str(exc)
-        job_log.message = FAILED
-        await db.commit()
+        # A job may stop with a workspace still bound, which hides its run from it, or in a transaction the database
+        # has given up on. So its run is written on a connection of its own; without that it stayed "running".
+        current_tenant_id.set(None)
+        try:
+            await db.commit()
+        except Exception:  # noqa: BLE001 (the job's own error is the one to report)
+            await db.rollback()
+        async with AsyncSessionLocal() as own:
+            await own.execute(update(AutomationJobLog).where(AutomationJobLog.id == run_id).values(
+                status="failed", end_time=datetime.datetime.now(datetime.timezone.utc), duration_ms=duration_ms,
+                error_details=str(exc), message=FAILED))
+            await own.commit()
         return {
             "status": "failed",
             "job_name": job_name,

@@ -76,13 +76,13 @@ async def test_the_page_is_as_wide_as_the_roll_in_the_printer_settings():
 
         for width, mm, printed in ((None, 80, 72), ("58mm", 58, 48), ("80mm", 80, 72)):  # None: nothing saved yet
             if width:
-                assert (await c.put("/modules/pos_hardware/config", headers=env["headers"], json={"paper_width": width})).status_code == 200
+                assert (await c.put("/sales/receipt/paper", headers=env["headers"], json={"width": width})).status_code == 200
             for doc in ("sale", "return"):
                 html = await page(doc)
                 assert re.findall(r"size:(\d+)mm", html) == [str(mm), str(mm)], (width, doc)  # before and after it measures itself
                 assert f"body{{width:{printed}mm" in html  # what the print head reaches
                 assert "size:A4" not in html and "window.print()" in html
-        assert (await c.put("/modules/pos_hardware/config", headers=env["headers"], json={"paper_width": "A4"})).status_code == 422
+        assert (await c.put("/sales/receipt/paper", headers=env["headers"], json={"width": "A4"})).status_code == 422
 
 
 async def test_a_sale_and_its_return_in_arabic_and_english():
@@ -158,7 +158,7 @@ async def test_a_receipt_needs_the_sales_permission_and_its_branch():
     async with _client() as c:
         cashier = _token(env["users"]["cashier"], env["tenant_id"], scope="print")  # works in the other branch
         stranger = _token(other["users"]["manager"], other["tenant_id"], scope="print")
-        assert (await c.get(path, params={"token": cashier})).status_code == 403
+        assert (await c.get(path, params={"token": cashier})).status_code == 404
         assert (await c.get(path, params={"token": stranger})).status_code == 404
         assert (await c.get(path, headers=env["headers"])).status_code == 401  # a session token opens nothing (#154)
         assert (await c.get(path, params={"token": env["print"], "lang": "fr"})).status_code == 422
@@ -167,14 +167,15 @@ async def test_a_receipt_needs_the_sales_permission_and_its_branch():
 async def test_the_settings_preview_is_the_receipt_before_it_is_saved():
     env = await _till()
     async with _client() as c:
-        r = await c.post("/modules/pos_hardware/test-print", headers=env["headers"],
-                         json={"paper_width": "58mm", "lang": "en", "header_note": "Open till 11 <PM>", "footer_note": None})
-        assert r.status_code == 200
-        saved = (await c.get("/modules/pos_hardware/config", headers=env["headers"])).json()
+        r = await c.post("/settings/preview", headers=env["headers"], json={
+            "section": "receipts/sale", "lang": "en", "values": {"printing.roll_width": "58mm", "sales.header_note": "Open till 11 <PM>"}})
+        assert r.status_code == 200, r.text
+        saved = (await c.get("/sales/receipt/paper", headers=env["headers"])).json()
     html, said = r.json()["html"], words(r.json()["html"])
+    assert (r.json()["width"], r.json()["height"]) == (58, None)
     assert "size:58mm" in html and "<script" not in html, "the settings screen sizes and prints it"
     assert "SAMPLE, not a receipt" in said and "Al Nour 01000000000" in said and "Open till 11 &lt;PM&gt;" in html
-    assert saved["paper_width"] == "80mm", "a preview saves nothing"
+    assert saved["width"] == "80mm" and "Open till 11" not in saved["html"], "a preview saves nothing"
 
 
 async def test_a_quotation_says_how_to_confirm_it_and_the_bars_fit_the_roll():

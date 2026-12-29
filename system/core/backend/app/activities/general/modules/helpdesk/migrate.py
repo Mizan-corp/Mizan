@@ -11,9 +11,8 @@ ON DELETE CASCADE, the check constraints and no unexpected ones — then the
 idempotent DDL brings indexes, RLS, policy and grants to the tracked state and
 every invariant below is re-verified, including that no broader policy survives.
 """
-from pathlib import Path
 from sqlalchemy import text
-from app.db.migrations import split_statements
+from app.db.migrations import MIGRATIONS_DIR, split_statements
 
 EXPECTED_COLUMNS = {
     # name, type, nullable, default required (None = must have no default)
@@ -72,7 +71,7 @@ async def _verify_contract(db, *, converging: bool = False):
 
 
 async def migrate(db):
-    sql = '\n'.join(line for line in (Path(__file__).parent/'migrations/001_offerings.sql').read_text().splitlines()
+    sql = '\n'.join(line for line in (MIGRATIONS_DIR/'helpdesk_offerings.sql').read_text().splitlines()
                     if not line.lstrip().startswith('--'))
     async with db.begin_nested():
         if await db.scalar(text("SELECT to_regclass('public.helpdesk_offerings')")):

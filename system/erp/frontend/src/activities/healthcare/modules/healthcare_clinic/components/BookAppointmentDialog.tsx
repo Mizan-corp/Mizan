@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar } from "lucide-react";
 import { api } from "@/lib/api";
+import { parseNumber } from "@/lib/format";
 import { useCurrency } from "@app/lib/currency";
 import { Input } from "@/components/kit/input";
 import { errorMessage, useDialogMutation } from "../useClinicActions";
@@ -72,7 +73,7 @@ export default function BookAppointmentDialog({ patient, onClose }: { patient?: 
         department: departments.find((d) => d.id === form.department_id)?.name ?? "",
         appointment_date: form.appointment_date,
         time_slot: form.time_slot,
-        consultation_fee: Number(form.consultation_fee),
+        consultation_fee: parseNumber(form.consultation_fee, 2)?.toNumber(),
         chief_complaint: form.chief_complaint,
       }),
       "تم حجز الموعد وإدراجه في قائمة الانتظار",

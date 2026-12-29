@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.pharmacy.modules.batches.models import NO_BATCH, Lot, LotMovement
+from app.platform.permissions.branches import Branches
 from app.platform.tenancy.context import bound_tenant_id
 
 SELLABLE_OUT = ("sale", "transfer_out")  # these never take expired or quarantined stock
@@ -81,19 +82,19 @@ async def take(db: AsyncSession, movement, lot: dict | None = None) -> list[dict
     if need > 0:
         name = await db.scalar(text("SELECT name FROM products WHERE id = :p"), {"p": movement.product_id})
         if kind in SELLABLE_OUT:
-            raise HTTPException(409, f"لا توجد تشغيلات صالحة (غير منتهية) كافية من «{name}»: الناقص {need.normalize()}")
+            raise HTTPException(409, f"لا توجد تشغيلات صالحة (غير منتهية) كافية من «{name}»: الناقص {need.normalize():f}")
         raise HTTPException(409, f"الكمية أكبر من رصيد التشغيلات المتاح من «{name}»")
     return taken
 
 
-async def expiring(db: AsyncSession, within_days: int, warehouse_id=None) -> list[dict]:
-    """Batches with stock that are expired or expire within `within_days`, soonest first."""
-    rows = (await db.execute(text("""
+async def expiring(db: AsyncSession, within_days: int, branches: Branches) -> list[dict]:
+    """Batches in these branches, with stock, that are expired or expire within `within_days`, soonest first."""
+    params = {"tid": bound_tenant_id(), "d": within_days}
+    rows = (await db.execute(text(f"""
         SELECT l.id, l.product_id, p.name AS product_name, l.warehouse_id, w.name AS warehouse_name, l.batch_number,
                l.expiry_date, l.qty, l.status, (l.expiry_date - CURRENT_DATE) AS days_left
         FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
-        WHERE l.tenant_id = :tid AND l.qty > 0 AND l.expiry_date IS NOT NULL AND l.expiry_date <= CURRENT_DATE + CAST(:d AS integer)
-          AND (CAST(:w AS uuid) IS NULL OR l.warehouse_id = CAST(:w AS uuid))
+        WHERE l.tenant_id = :tid AND l.qty > 0 AND l.expiry_date IS NOT NULL AND l.expiry_date <= CURRENT_DATE + CAST(:d AS integer){branches.sql("l.warehouse_id", params)}
         ORDER BY l.expiry_date, p.name
-    """), {"tid": bound_tenant_id(), "d": within_days, "w": str(warehouse_id) if warehouse_id else None})).mappings().all()
+    """), params)).mappings().all()
     return [dict(r) for r in rows]

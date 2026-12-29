@@ -154,7 +154,13 @@ describe("with a scan box", () => {
     expect(key("Enter").defaultPrevented).toBe(false);
     focus("qty"); type(CODE, () => 120); key("Enter");
     expect(undone).toHaveBeenCalledOnce();
-    expect(onScan.mock.calls).toEqual([[CODE, true]]);
+    expect(onScan.mock.calls).toEqual([[CODE, true, undefined]]);
+  });
+
+  it("a barcode behind the number in a cart field is offered by itself too", () => {
+    render(<Till />); focus("qty"); type("25"); key("Enter");
+    type(CODE); key("Enter");
+    expect(onScan.mock.calls).toEqual([[`25${CODE}`, true, CODE]]);
   });
 
   it("what is written in any other field is its own, but not a barcode: that comes out of it", () => {

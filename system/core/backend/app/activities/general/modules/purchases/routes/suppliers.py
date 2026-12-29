@@ -57,7 +57,7 @@ async def _clean_extra(db: AsyncSession, extra: dict | None, current: dict | Non
     return await clean_extra(db, "supplier", extra, await workspace_activity(db), current=current, partial=partial)
 
 
-def _filters(type: str | None, include_inactive: bool, search: str | None,
+def supplier_filters(type: str | None, include_inactive: bool, search: str | None,
              inactive_with_balance: bool = False) -> tuple[str, dict]:
     """The list's filter. `inactive_with_balance`: only stopped suppliers whose account is not
     settled (what the list's «أرصدة على حسابات موقوفة» line opens)."""
@@ -85,7 +85,7 @@ async def list_suppliers(type: SupplierType | None = None, include_inactive: boo
     loads up to 1,000). `search`: part of the name or the phone."""
     from app.framework.fields import masker
 
-    where, params = _filters(type, include_inactive, search, inactive_with_balance)
+    where, params = supplier_filters(type, include_inactive, search, inactive_with_balance)
     total = (await db.execute(text(f"SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}"), params)).scalar()
     r = await db.execute(text(f"SELECT * FROM suppliers WHERE tenant_id = :tid AND {where} ORDER BY name OFFSET :offset LIMIT :limit"),
                          {**params, "offset": (page - 1) * page_size, "limit": page_size})
@@ -105,8 +105,8 @@ async def suppliers_summary(type: SupplierType | None = None, include_inactive: 
     `total_payables` and `settled_count` count stopped suppliers too (a stopped supplier with nothing
     open is not counted as settled), and `inactive_with_balance` / `inactive_balance` say how many
     stopped suppliers still have an open balance, and its sum."""
-    where, params = _filters(type, include_inactive, search)
-    everyone, _ = _filters(type, True, search)
+    where, params = supplier_filters(type, include_inactive, search)
+    everyone, _ = supplier_filters(type, True, search)
     row = (await db.execute(text(f"""
         SELECT (SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}) AS total,
                COUNT(*) FILTER (WHERE balance > 0) AS due_count,
@@ -181,12 +181,14 @@ async def _set_active(db: AsyncSession, sid: uuid.UUID, active: bool) -> dict:
 @router.get("/{sid}/ledger")
 async def supplier_ledger(sid: uuid.UUID, page: int = Query(1, ge=1), page_size: int = Query(100, ge=1, le=500),
                           newest_first: bool = False, db: AsyncSession = Depends(get_db),
-                          _=Depends(require_perm("purchases", "finance"))):
+                          user=Depends(require_perm("purchases", "finance"))):
     """The supplier's account: invoices, payments, returns and charges in date order, with what we owe
-    after each line (over the whole account, so every page is right); {supplier, items, total, pages}."""
+    after each line (over the whole account, so every page is right); {supplier, items, total, pages}.
+    Who pays suppliers (`finance`) sees every order's number, anyone else only those of their branches."""
     from app.activities.general.modules.purchases.service import supplier_statement
+    from app.platform.permissions.branches import readable
 
-    return await supplier_statement(db, sid, page, page_size, newest_first)
+    return await supplier_statement(db, sid, page, page_size, newest_first, branches=await readable(db, user, also=("finance",)))
 
 
 @router.post("/{sid}/transactions", status_code=201)

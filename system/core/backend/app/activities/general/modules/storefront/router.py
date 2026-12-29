@@ -20,6 +20,7 @@ from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.activities.general.modules.inventory.models.product import Category, Product, Subcategory
+from app.platform.tenancy.addresses import moved_workspace
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.activities.general.modules.storefront.models import (
@@ -50,6 +51,7 @@ async def _resolve_tenant_by_slug(db: AsyncSession, slug_or_id: str) -> Tenant:
         except ValueError:
             pass
 
+    tenant = tenant or await moved_workspace(db, slug_or_id)
     if not tenant:
         raise HTTPException(status_code=404, detail=_STORE_NOT_FOUND)
     return tenant
@@ -478,8 +480,8 @@ async def storefront_checkout(
             tenant_id=tenant.id,
             type="storefront_order",
             severity="info",
-            title=(f"طلب متجر إلكتروني جديد ({number})", f"New online shop order ({number})"),
-            body=(f"قام العميل «{customer}» بإرسال طلب جديد بقيمة {isolated(f'{total_amount} ج.م')} بانتظار التجهيز.",
+            title=(f"طلب جديد من المتجر ({number})", f"New online shop order ({number})"),
+            body=(f"من {customer}، بإجمالي {isolated(f'{total_amount} ج.م')}، ومستني التجهيز.",
                   f"{customer} placed a new order worth {isolated(f'{total_amount} EGP')}, waiting to be prepared."),
             link="/storefront",
             data={

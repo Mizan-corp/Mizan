@@ -219,7 +219,7 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         p1, p2, p3 = self.patches(available=2)
         with p1, p2, p3:
             res = await pc.cart_set("site", "shop", make_request(form=form, cookie=TOKEN), db)
-        self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=stock")
+        self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=cart_stock")
         db.commit.assert_not_awaited()
 
     async def test_removing_a_line_is_never_refused(self):
@@ -369,7 +369,7 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         with p1, p2, p3, p4, p5:
             res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM, cookie=TOKEN), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=checkout_stock")
+        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=checkout_items")
         # The claim is rolled back, so the cart stays open and nothing is created.
         db.rollback.assert_awaited()
         db.commit.assert_not_awaited()

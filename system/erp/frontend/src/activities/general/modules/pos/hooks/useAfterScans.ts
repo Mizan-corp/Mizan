@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
  * Paying for the cart, or holding it, waits for the scans still being looked up. Without that the last product is
  * left out of the sale, and lands in the next customer's cart when the answer comes.
  * If one of them adds nothing, what was asked for doesn't happen: the cashier reads why first, and asks again.
+ * Clearing the cart drops them instead: they were scanned into what is being thrown away.
  */
 export function useAfterScans<T>(run: (next: T) => void) {
   const lookingUp = useRef(0);
+  const cart = useRef(0); // which one: the count goes up as each is cleared
   const [next, setNext] = useState<{ what: T } | null>(null);
   const [, answered] = useState(0);
 
@@ -19,17 +21,23 @@ export function useAfterScans<T>(run: (next: T) => void) {
 
   return {
     waiting: !!next,
-    /** `scan` says whether it added its product. */
-    async scanning(scan: () => Promise<boolean>) {
+    /** `scan` says whether it added its product, and adds nothing once `dropped`. */
+    async scanning(scan: (dropped: () => boolean) => Promise<boolean>) {
+      const into = cart.current;
+      const dropped = () => cart.current !== into;
       lookingUp.current += 1;
-      const added = await scan().catch(() => false);
+      const added = await scan(dropped).catch(() => false);
+      if (dropped()) return;
       lookingUp.current -= 1;
       if (!added) setNext(null);
       answered((n) => n + 1);
     },
-    after(what: T) {
-      if (lookingUp.current) setNext({ what });
-      else run(what);
+    /** Now, or once the scans have their answers: always with the cart as it is by then. */
+    after: (what: T) => setNext({ what }),
+    drop() {
+      cart.current += 1;
+      lookingUp.current = 0;
+      setNext(null);
     },
   };
 }

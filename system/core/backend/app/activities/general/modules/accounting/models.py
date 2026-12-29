@@ -116,6 +116,8 @@ class Draft(TenantScoped, Base):
     read-only with the entry it became)."""
     __tablename__ = "acc_drafts"
     __table_args__ = (CheckConstraint("status IN ('draft', 'posted')", name="ck_acc_drafts_status"),)
+    # The answer after an edit reads updated_at, which the database sets: this brings it back in the UPDATE.
+    __mapper_args__ = {"eager_defaults": True}
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     date: Mapped[date] = mapped_column(Date, nullable=False)

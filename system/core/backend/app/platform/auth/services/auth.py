@@ -5,35 +5,46 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.platform.auth.security import create_access_token, hash_password, verify_password
 from app.platform.auth.models.user import User
 
+# The same words whichever of the two is wrong.
+WRONG = "اسم المستخدم أو كلمة المرور غير صحيحة"
+STOPPED = "دخولك متوقّف. كلّم صاحب المحل."
+OWNER_STOPPED = "هذا الحساب موقوف. تواصل مع دعم ميزان."  # as authenticate_owner says it: no one above him in the shop
+
+
+def _checked(user: User | None, password: str) -> User:
+    """`user`, once his password matches. That his access was stopped is said only then, so it tells guessers nothing."""
+    if user is None or not verify_password(password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG)
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=OWNER_STOPPED if user.owner_account_id else STOPPED)
+    return user
+
 
 async def authenticate(db: AsyncSession, username: str, password: str, tenant_slug: str | None = None) -> User:
     from sqlalchemy import text
+    from app.platform.tenancy.addresses import moved_workspace
     from app.platform.tenancy.models import Tenant
 
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
 
     if tenant_slug:
         tenant_res = await db.execute(select(Tenant).where(Tenant.slug == tenant_slug))
-        tenant = tenant_res.scalar_one_or_none()
+        # At an address the workspace had before: a till there may still have sales to send.
+        tenant = tenant_res.scalar_one_or_none() or await moved_workspace(db, tenant_slug)
         if not tenant:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="اسم المنشأة أو بيانات الاعتماد غير صحيحة",
             )
-        stmt = select(User).where(User.username == username, User.tenant_id == tenant.id, User.is_active == True)
-        result = await db.execute(stmt)
-        user = result.scalar_one_or_none()
-        if not user or not verify_password(password, user.password_hash):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-        return user
+        stmt = select(User).where(User.username == username, User.tenant_id == tenant.id)
+        return _checked((await db.execute(stmt)).scalar_one_or_none(), password)
 
     # No tenant_slug provided:
-    stmt = select(User).where(User.username == username, User.is_active == True)
-    result = await db.execute(stmt)
-    users = result.scalars().all()
-
-    if not users:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    everyone = (await db.execute(select(User).where(User.username == username))).scalars().all()
+    # Those who may sign in; one who was stopped is only looked at when nobody else has the name.
+    users = [u for u in everyone if u.is_active] or everyone
+    if not users or (len(users) > 1 and not users[0].is_active):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=WRONG)
 
     # If multiple accounts have this username across different tenants:
     if len(users) > 1:
@@ -43,10 +54,7 @@ async def authenticate(db: AsyncSession, username: str, password: str, tenant_sl
         )
 
     # Exactly one user found
-    user = users[0]
-    if not verify_password(password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    return user
+    return _checked(users[0], password)
 
 
 def issue_token(user: User, key: str | None = None) -> dict:

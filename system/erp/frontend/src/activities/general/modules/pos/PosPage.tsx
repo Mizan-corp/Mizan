@@ -59,8 +59,11 @@ import { MissedCodes, type MissedCode } from "./components/MissedCodes";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
 import { NoProducts } from "./components/NoProducts";
+import { PriceField } from "./components/PriceField";
+import { PriceNow } from "./components/PriceNow";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
+import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { useOpenCart } from "./openCart";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
@@ -69,12 +72,13 @@ import { useWorkspaceProfile, variantOf } from "@app/lib/workspace";
 import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { useDiscountLimit, usePosSettings } from "./api";
-import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue } from "./offlineTill";
+import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "./offlineTill";
+import { useNoPrice } from "./noPrice";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty,
-  typedAmount,
+  canOverridePrice, type Discount, discountOf, hasPrice, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
 } from "./lib";
+import { readMoney, UNREAD } from "./money";
 
 interface Warehouse { id: string; name: string }
 interface Product {
@@ -109,7 +113,7 @@ const LEGACY_HELD_KEY = "vendora.held_bills";
 function buildSaleBody(args: {
   warehouseId: string; shiftId: string | null; mode: "retail" | "wholesale";
   customerId: string; cart: CartItem[]; payment: ReturnType<typeof usePayment>["request"];
-  extra?: Record<string, string>; localId: string; overridePrice: boolean; wholeDiscount: Decimal;
+  extra?: Record<string, string>; localId: string; overridePrice: boolean; wholeDiscount: Decimal; soldAt?: string;
 }) {
   return {
     warehouse_id: args.warehouseId,
@@ -129,6 +133,7 @@ function buildSaleBody(args: {
     // The device's id for this sale, the same on every retry and in the offline queue: the
     // server records it once (SAL-2).
     local_id: args.localId,
+    created_at: args.soldAt,
   };
 }
 
@@ -180,6 +185,9 @@ export default function PosPage() {
   const override = canOverridePrice(settings, can);
   // The line whose price is being typed (price override).
   const [pricing, setPricing] = useState<string | null>(null);
+  // A product nobody has priced, whose price is being written before it goes in the cart.
+  const [priceNow, setPriceNow] = useState<{ product: Product; qty: string; available?: string | null } | null>(null);
+  const noPrice = useNoPrice();
   // The activity's POS variant (ADR-006 phase 4): a pharmacy shows drug details and asks for the
   // prescription when the cart needs one.
   const profile = useWorkspaceProfile();
@@ -268,20 +276,28 @@ export default function PosPage() {
     setCart((c) => c.map((x) => (x.product.id === p.id ? { ...x, qty } : x)));
   }
 
-  /** Adds a product; `qty` is 1, a quantity typed before the code, or a weight from a scale label. */
-  function addToCart(p: Product, qty = "1", available?: string | null) {
-    const inCart = cart.find((x) => x.product.id === p.id)?.qty ?? "0";
+  /** Adds a product, or says why not (false); `qty` is 1, a quantity typed before the code, or a weight from a scale label. */
+  function addToCart(p: Product, qty = "1", available?: string | null, price?: string): boolean {
+    const line = cart.find((x) => x.product.id === p.id);
+    if (!price && !(line ? unitPrice(line).gt(0) : hasPrice(p, mode))) {
+      sound.error();
+      if (override) setPriceNow({ product: p, qty, available });
+      else toast("warning", noPrice.unpriced(p.name));
+      return false;
+    }
+    const inCart = line?.qty ?? "0";
     if (checkStock(p, D(inCart).plus(qty), available)) sound.scan();
     setSelectedId(p.id);
     setCart((c) => {
       const i = c.findIndex((x) => x.product.id === p.id);
       if (i >= 0) {
         const next = [...c];
-        next[i] = { ...next[i], qty: D(next[i].qty).plus(qty).toString() };
+        next[i] = { ...next[i], qty: D(next[i].qty).plus(qty).toString(), ...(price && { price }) };
         return next;
       }
-      return [...c, { product: p, qty }];
+      return [...c, { product: p, qty, ...(price && { price }) }];
     });
+    return true;
   }
 
   /** A barcode, or (retail) a weighing-scale label with the weight in it; null when no product has it. */
@@ -295,10 +311,10 @@ export default function PosPage() {
     ).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; });
   }
 
-  const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning(() => addScanned(typed, sure, last)); };
+  const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning((dropped) => addScanned(dropped, typed, sure, last)); };
 
   /** False when it added nothing. */
-  async function addScanned(typed: string, sure = true, last?: string): Promise<boolean> {
+  async function addScanned(dropped: () => boolean, typed: string, sure = true, last?: string): Promise<boolean> {
     const { times, code } = splitScan(typed);
     if (!code) return false;
     const behind = last === code ? undefined : last;
@@ -311,6 +327,7 @@ export default function PosPage() {
     };
     try {
       const r = (await lookUp(code)) ?? (behind ? await lookUp(behind) : null);
+      if (dropped()) return false;
       if (!r) {
         // A name and Enter: not a scan. It goes back, with the products it found.
         if (/[^!-~]|^\D+$/.test(code) && !behind) {
@@ -323,15 +340,14 @@ export default function PosPage() {
       setMissed((m) => m.filter((x) => !x.code.includes(whole) && !(x.why === "cut" && whole.includes(x.code))));
       const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
       if ("qty" in read) {
-        addToCart(r.product, read.qty, r.available);
-        return true;
+        return addToCart(r.product, read.qty, r.available);
       }
       sound.error();
       toast("warning", read.issue === "whole"
         ? tf("«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)", { name: r.product.name, unit: r.product.unit })
         : t("اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر"));
     } catch (e) {
-      miss({ code: behind ?? code, why: "error", error: (e as Error).message });
+      if (!dropped()) miss({ code: behind ?? code, why: "error", error: (e as Error).message });
     }
     return false;
   }
@@ -374,6 +390,10 @@ export default function PosPage() {
 
   const payment = usePayment({ total, sums, discount: saleDiscount, setDiscount: setSaleDiscount, maxDiscount, cashAllowed: gate.cashAllowed, customerId });
   const { isCredit, setIsCredit, cashInput, setCashInput, split, setSplit, onCredit, settled } = payment;
+  // «آجل» is kept for this cart while its payment window is closed, and never for the next one.
+  useEffect(() => { if (!cart.length) setIsCredit(false); }, [cart.length, setIsCredit]);
+
+  const cashIssue = readMoney(cashInput).unread ? UNREAD : null;
 
   function persistHeld(bills: HeldBill[]) {
     setHeld(bills);
@@ -390,8 +410,24 @@ export default function PosPage() {
     toast("info", "تم تعليق الفاتورة بنجاح");
   }
 
+  /** What the server would refuse is said before the customer pays. */
+  function sellable(): boolean {
+    const why = noPrice.inCart(cart, mode, override);
+    if (!why) return withinDiscount();
+    sound.error();
+    toast("warning", why);
+    return false;
+  }
+
   /** A discount can pass the role's maximum later (a smaller quantity, a role changed): said before paying. */
   function withinDiscount(): boolean {
+    // Taken when it fitted, and the quantity, the price or the cart got smaller since.
+    const line = cart.find((i) => tooMuch(i.discount, lineAmount(i, mode, override)));
+    if (line || tooMuch(saleDiscount, sums.goods)) {
+      sound.error();
+      toast("warning", line ? tf("خصم «{name}» بقى أكبر من تمنه. عدّله الأول.", { name: line.product.name }) : t("الخصم بقى أكبر من الفاتورة كلها. عدّله الأول."));
+      return false;
+    }
     const over = sums.off.gt(0) ? overLimit(sums.lines, sums.whole, maxDiscount) : null;
     if (!over) return true;
     sound.error();
@@ -410,12 +446,21 @@ export default function PosPage() {
   const scans = useAfterScans((next: { credit: boolean } | { cash: number | "all" } | "hold") => {
     if (next === "hold") handleHoldBill();
     else if ("credit" in next) openPaymentModal(next.credit);
-    else {
+    else if (sellable()) {
       payment.payBy(false);
       handleQuickTender(next.cash === "all" ? total.toNumber() : next.cash);
       setPayOpen(true);
     }
   });
+
+  /** Pays or holds. What is being typed in the cart is kept first, and a price or a discount that can't be taken stops it. */
+  function start(next: Parameters<typeof scans.after>[0]) {
+    if (priceNow) { sound.error(); return; } // a price is being asked for
+    const field = document.activeElement as HTMLElement | null;
+    if (field?.dataset.cartNumber) flushSync(() => field.blur());
+    const refused = document.querySelector<HTMLElement>("[data-cart-number][aria-invalid=true]");
+    if (refused) { sound.error(); refused.focus(); } else scans.after(next);
+  }
 
   function openPaymentModal(asCredit: boolean) {
     if (!cart.length || !gate.canPay) {
@@ -423,7 +468,7 @@ export default function PosPage() {
       if (gate.message) toast("warning", gate.message);
       return;
     }
-    if (!withinDiscount()) return;
+    if (!sellable()) return;
     sound.click();
     payment.payBy(asCredit);
     setPayOpen(true);
@@ -456,7 +501,7 @@ export default function PosPage() {
       // Cart keys work from the (empty) scan box too, so the cashier never has to leave it;
       // a scan or a typed search is never taken over.
       const scanBoxEmpty = e.target === barcodeRef.current && !barcodeRef.current?.value;
-      const dialogOpen = payOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!savedSale || !!saleDone || !!unfinished;
+      const dialogOpen = payOpen || resumeOpen || confirmClear || hardwareModalOpen || shortcutsModalOpen || queueOpen || !!savedSale || !!saleDone || !!unfinished || !!priceNow;
       const cartKeys = (!typing || scanBoxEmpty) && !dialogOpen && !e.ctrlKey && !e.metaKey && !e.altKey;
       const picked = cart.findIndex((x) => x.product.id === selectedId);
       const sel = picked >= 0 ? picked : cart.length - 1;
@@ -492,17 +537,17 @@ export default function PosPage() {
         if (payOpen) {
           if (!payBlocked) pay(); else sound.error();
         } else {
-          scans.after({ credit: false });
+          start({ credit: false });
         }
       } else if (e.key === "F3") {
         e.preventDefault();
         if (!payOpen) {
-          scans.after({ credit: true });
+          start({ credit: true });
         }
       } else if (e.key === "F4") {
         e.preventDefault();
         if (cart.length) {
-          scans.after("hold");
+          start("hold");
         } else if (held.length) {
           sound.click();
           setResumeOpen(true);
@@ -559,12 +604,12 @@ export default function PosPage() {
     broughtBackAs.current = null;
   }, [cart, mode, customerId, isCredit, saleDiscount]);
 
-  const body = () => {
+  const body = (soldAt?: string) => {
     if (!localIdRef.current) localIdRef.current = newLocalId();
     return buildSaleBody({
       warehouseId, shiftId: shift.data && shift.data.id !== LOCAL_SHIFT ? shift.data.id : null, mode, customerId, cart,
       payment: payment.request, extra: pharmacy ? rx : undefined,
-      localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole,
+      localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole, soldAt,
     });
   };
 
@@ -592,7 +637,7 @@ export default function PosPage() {
     return {
       payload: {
         ...payload,
-        notes: `بيع دون اتصال ${writeWhen(new Date(), "ar", "short")}`,
+        notes: `بيع دون اتصال ${writeWhen(new Date(tillTime(catalogue)), "ar", "short")}`,
         items: payload.items.map((i) => ({ ...i, offer: offerFor(catalogue, i.product_id) })),
       },
       in_shift: !!shift.data,
@@ -613,8 +658,8 @@ export default function PosPage() {
     networkMode: "always",
     onMutate: () => setPaying(true),
     mutationFn: async (): Promise<{ id: string; sale: SaleResult } | { id: string; saved: { total: string; change: string } }> => {
-      const payload = body();
       const catalogue = await keptCatalogue(warehouseId);
+      const payload = body(tillTime(catalogue));
       const online = isReachable();
       if (!online) refuseHere(catalogue, payload);
       beingPaid(payload.local_id);
@@ -685,7 +730,7 @@ export default function PosPage() {
   /** Completes the sale; with auto_print_receipt on, the receipt opens in a tab made now (inside
    * the click or the key press, so the browser allows it) and filled once the sale is recorded. */
   function pay() {
-    if (!withinDiscount()) return;
+    if (!sellable()) return;
     const win = settings.autoPrintReceipt ? window.open("about:blank", "_blank") : null;
     checkout.mutate(undefined, {
       onSuccess: async (r) => {
@@ -726,7 +771,7 @@ export default function PosPage() {
   const openShift = useMutation({
     networkMode: "always",
     mutationFn: async () => {
-      const start = { warehouse_id: openShiftFor!.id, initial_amount: D(initialAmount || "0").toString() };
+      const start = { warehouse_id: openShiftFor!.id, initial_amount: (readMoney(initialAmount).amount ?? D(0)).toString() };
       if (isReachable()) {
         try {
           return await api.post("/shifts/open", start, { timeoutMs: SALE_TIMEOUT_MS });
@@ -735,7 +780,7 @@ export default function PosPage() {
           noteConnection(false);
         }
       }
-      await savePendingShift({ ...start, at: new Date().toISOString() });
+      await savePendingShift({ ...start, at: tillTime(await keptCatalogue(openShiftFor!.id)) });
       toast("info", t("فُتحت الوردية على هذا الجهاز، وتُسجَّل عند عودة الاتصال"));
     },
     onSuccess: () => {
@@ -827,8 +872,10 @@ export default function PosPage() {
             className="num font-mono w-24 text-xs font-bold"
             inputMode="decimal"
             placeholder="المبلغ"
+            aria-label={t("المبلغ")}
+            {...wrong(`pos-split-${i}`, readMoney(p.amount).unread ? UNREAD : null)}
             value={p.amount}
-            onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: typedAmount(e.target.value) } : x)))}
+            onChange={(e) => setSplit((s) => s.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
           />
 
           <button
@@ -839,6 +886,7 @@ export default function PosPage() {
           >
             <X size={14} />
           </button>
+          <Under of={`pos-split-${i}`} text={readMoney(p.amount).unread ? UNREAD : null} className="basis-full" />
         </div>
       ))}
     </div>
@@ -858,13 +906,13 @@ export default function PosPage() {
           <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => barcodeRef.current?.focus()}>
             <Kbd>F1</Kbd> بحث
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => scans.after({ credit: false })}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => start({ credit: false })}>
             <Kbd>F2</Kbd> كاش
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => scans.after({ credit: true })}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => start({ credit: true })}>
             <Kbd>F3</Kbd> آجل
           </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => (cart.length ? scans.after("hold") : setResumeOpen(true))}>
+          <span className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition cursor-pointer" onClick={() => (cart.length ? start("hold") : setResumeOpen(true))}>
             <Kbd>F4</Kbd> {cart.length ? "تعليق" : "استئناف"}
             {held.length > 0 && <span className="num size-4 rounded-full bg-warning/20 text-warning-ink text-[10px] font-black grid place-items-center">{held.length}</span>}
           </span>
@@ -1048,9 +1096,11 @@ export default function PosPage() {
                         </span>
                         {pharmacy && <DrugInfo product={p} compact />}
                         <div className="mt-auto flex items-baseline justify-between gap-1 pt-1 border-t border-border/40">
-                          <span className="num font-mono text-sm font-extrabold text-foreground">
-                            {money(currentPrice)} <span className="text-[10px] font-sans text-muted-foreground font-normal">ج.م</span>
-                          </span>
+                          {hasPrice(p, mode) ? (
+                            <span className="num font-mono text-sm font-extrabold text-foreground">
+                              {money(currentPrice)} <span className="text-[10px] font-sans text-muted-foreground font-normal">ج.م</span>
+                            </span>
+                          ) : <span className="text-xs font-bold text-warning-ink">{t("من غير سعر")}</span>}
                           <span className="text-[10px] text-muted-foreground">{p.unit}</span>
                         </div>
                       </div>
@@ -1154,26 +1204,9 @@ export default function PosPage() {
                           {pharmacy && <DrugInfo product={i.product} compact />}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 font-mono text-[11px] text-muted-foreground">
                             {override && pricing === i.product.id ? (
-                              <input
-                                autoFocus
-                                data-cart-number="true"
-                                className="num w-20 rounded border border-primary/50 bg-background px-1 py-0.5 text-[11px] font-bold text-foreground"
-                                inputMode="decimal"
-                                aria-label={`سعر ${i.product.name}`}
-                                defaultValue={price.toString()}
-                                onClick={(e) => e.stopPropagation()}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                                  // Its text goes too: leaving the field keeps what is in it.
-                                  if (e.key === "Escape") { e.stopPropagation(); e.currentTarget.value = i.price ?? ""; setPricing(null); }
-                                }}
-                                onBlur={(e) => {
-                                  const v = e.target.value.trim();
-                                  const ok = v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0;
-                                  if (!ok && v !== "") toast("warning", "سعر غير صحيح — بقي سعر الصنف");
-                                  setCart((c) => c.map((x, j) => (j === idx ? { ...x, price: ok ? v : undefined } : x)));
-                                  setPricing(null);
-                                }}
+                              <PriceField
+                                name={i.product.name} value={price.toString()} onClose={() => setPricing(null)}
+                                onPrice={(p) => setCart((c) => c.map((x, j) => (j === idx ? { ...x, price: p } : x)))}
                               />
                             ) : override ? (
                               <button
@@ -1266,7 +1299,7 @@ export default function PosPage() {
                     المجموع الجزئي (
                     {cart.every((i) => !inFractions(i.product))
                       ? `${cart.reduce((s, i) => s.plus(i.qty), D(0))} قطعة`
-                      : `${cart.length} ${cart.length === 1 ? "صنف" : "أصناف"}`}
+                      : itemCount(cart.length, tf)}
                     )
                   </span>
                   <span className="num font-mono">{money(subtotalBeforeDiscount)} ج.م</span>
@@ -1311,7 +1344,7 @@ export default function PosPage() {
                     <button
                       key={val}
                       type="button"
-                      onClick={() => scans.after({ cash: val })}
+                      onClick={() => start({ cash: val })}
                       className="tactile-btn num flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center font-mono text-[11px] font-bold hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition"
                     >
                       {val}
@@ -1319,7 +1352,7 @@ export default function PosPage() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => scans.after({ cash: "all" })}
+                    onClick={() => start({ cash: "all" })}
                     className="tactile-btn flex-1 rounded border border-line bg-secondary/50 py-1 pointer-coarse:min-h-11 text-center text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition"
                   >
                     بالضبط
@@ -1333,7 +1366,7 @@ export default function PosPage() {
                   variant="outline"
                   className="tactile-btn text-xs px-3 pointer-coarse:h-12"
                   disabled={!cart.length}
-                  onClick={() => scans.after("hold")}
+                  onClick={() => start("hold")}
                   title="تعليق الفاتورة [F4]"
                 >
                   <Pause size={14} />
@@ -1344,7 +1377,7 @@ export default function PosPage() {
                 <Button
                   className="tactile-btn flex-1 font-bold py-2.5 text-sm shadow-md pointer-coarse:h-12"
                   disabled={!cart.length || !gate.canPay}
-                  onClick={() => scans.after({ credit: false })}
+                  onClick={() => start({ credit: isCredit })}
                 >
                   {scans.waiting && <Spinner />}
                   <span>إتمام الدفع</span>
@@ -1367,7 +1400,7 @@ export default function PosPage() {
             <Button
               variant="outline"
               className="tactile-btn h-10 pointer-coarse:h-12 px-3 text-xs"
-              onClick={() => scans.after("hold")}
+              onClick={() => start("hold")}
               title="تعليق الفاتورة"
             >
               <Pause size={14} />
@@ -1377,7 +1410,7 @@ export default function PosPage() {
           <Button
             className="tactile-btn h-10 pointer-coarse:h-12 px-4 font-bold text-sm shadow-md"
             disabled={!cart.length || !gate.canPay}
-            onClick={() => scans.after({ credit: false })}
+            onClick={() => start({ credit: isCredit })}
           >
             {scans.waiting && <Spinner />}
             <span>إتمام الدفع</span>
@@ -1402,8 +1435,8 @@ export default function PosPage() {
                 </p>
               )}
             </div>
-            <div className="text-end font-mono text-xs text-muted-foreground">
-              <span>{cart.length} {cart.length === 1 ? "صنف" : "أصناف"}</span>
+            <div className="text-end text-xs text-muted-foreground">
+              <span>{itemCount(cart.length, tf)}</span>
             </div>
           </div>
 
@@ -1467,19 +1500,18 @@ export default function PosPage() {
                   <label htmlFor="pos-down-payment" className="mb-1 block text-xs font-bold">{t("المقدّم (نقدًا، إن وُجد)")}</label>
                   <InputGroup className="h-10 pointer-coarse:h-12">
                     <InputGroupInput
-                      id="pos-down-payment"
                       inputMode="decimal"
                       placeholder="0.00"
                       value={cashInput}
-                      onChange={(e) => setCashInput(typedAmount(e.target.value))}
-                      aria-invalid={onCredit.paidInFull}
+                      onChange={(e) => setCashInput(e.target.value)}
+                      {...wrong("pos-down-payment", cashIssue ?? (onCredit.paidInFull ? "المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة»." : null))}
                       className="num font-mono font-bold"
                     />
                     <InputGroupAddon>
                       <span className="text-xs text-muted-foreground">ج.م</span>
                     </InputGroupAddon>
                   </InputGroup>
-                  {onCredit.paidInFull && <p role="alert" className="mt-1 text-xs font-medium text-destructive-ink">{t("المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة».")}</p>}
+                  <Under of="pos-down-payment" text={cashIssue ?? (onCredit.paidInFull ? "المقدّم يغطي الفاتورة كلها: اختر «نقدي / محفظة»." : null)} />
                 </div>
               )}
 
@@ -1529,8 +1561,9 @@ export default function PosPage() {
                   <InputGroupInput
                     type="text"
                     inputMode="decimal"
+                    {...wrong("pos-received", cashIssue)}
                     value={cashInput}
-                    onChange={(e) => setCashInput(typedAmount(e.target.value))}
+                    onChange={(e) => setCashInput(e.target.value)}
                     placeholder="0.00"
                     className="num font-mono text-lg font-bold"
                   />
@@ -1538,6 +1571,7 @@ export default function PosPage() {
                     <span className="text-xs text-muted-foreground font-mono">ج.م</span>
                   </InputGroupAddon>
                 </InputGroup>
+                <Under of="pos-received" text={cashIssue} />
 
                 {/* Quick denomination chips */}
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1554,7 +1588,7 @@ export default function PosPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      const cur = D(cashInput || "0");
+                      const cur = readMoney(cashInput).amount ?? D(0);
                       const nextRound = Math.ceil(cur.toNumber() / 50) * 50 || 50;
                       handleQuickTender(nextRound);
                     }}
@@ -1586,7 +1620,9 @@ export default function PosPage() {
               <div className="rounded-xl border border-line bg-secondary/30 p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-muted-foreground">حالة السداد:</span>
-                  {settled.extra.gt(0) ? (
+                  {payment.unread ? (
+                    <span className="font-bold text-destructive-ink">{t("في مبلغ مش مفهوم")}</span>
+                  ) : settled.extra.gt(0) ? (
                     <span className="font-bold text-destructive-ink">{tf("المدفوع بغير النقد أكبر من المطلوب بـ {gap} ج.م", { gap: money(settled.extra) })}</span>
                   ) : settled.short.gt(0) || payment.needsShift ? (
                     <span className="inline-flex items-center gap-1 font-bold text-warning-ink font-mono">
@@ -1621,7 +1657,7 @@ export default function PosPage() {
           {/* Action triggers - Sticky pinned at bottom */}
           <div className="sticky bottom-0 -mx-5 -mb-4 mt-2 flex flex-wrap gap-2 border-t border-border/80 bg-card/95 px-5 py-3.5 backdrop-blur shadow-lg">
             {checkout.isError && <div className="w-full"><ErrorBox message={(checkout.error as Error).message} /></div>}
-            {!isCredit && settled.short.gt(0) && (
+            {!isCredit && !payment.unread && settled.short.gt(0) && (
               <div className="w-full space-y-2">
                 <p role="status" className="text-xs font-bold text-warning-ink">{tf("المدفوع أقل من المطلوب بـ {gap} ج.م", { gap: money(settled.short) })}</p>
                 <div className="flex flex-wrap gap-2">
@@ -1658,6 +1694,7 @@ export default function PosPage() {
         onClose={() => setConfirmClear(false)}
         onConfirm={() => {
           sound.click();
+          scans.drop();
           setCart([]);
           setSaleDiscount(null);
           setCustomerId("");
@@ -1681,7 +1718,7 @@ export default function PosPage() {
               <div key={b.id} className="precision-surface flex items-center justify-between rounded-xl p-3 text-xs">
                 <div>
                   <p className="font-bold text-foreground">
-                    {b.cart.length} أصناف · {b.mode === "retail" ? "تجزئة" : "جملة"}
+                    {itemCount(b.cart.length, tf)} · {b.mode === "retail" ? "تجزئة" : "جملة"}
                   </p>
                   <p className="num text-[11px] text-muted-foreground mt-0.5 font-mono">
                     {formatTime(new Date(b.at))}
@@ -1721,6 +1758,13 @@ export default function PosPage() {
         )}
       </Modal>
 
+      {priceNow && (
+        <PriceNow
+          key={priceNow.product.id} name={priceNow.product.name}
+          onPrice={(price) => { addToCart(priceNow.product, priceNow.qty, priceNow.available, price); setPriceNow(null); barcodeRef.current?.focus(); }}
+          onClose={() => setPriceNow(null)}
+        />
+      )}
       <SavedSalesDialog open={queueOpen} onClose={() => setQueueOpen(false)} />
 
       {/* Saved on the device: the server gives the invoice its number later */}
@@ -1747,11 +1791,12 @@ export default function PosPage() {
         <div className="flex flex-col gap-4">
           <p className="text-xs text-muted-foreground">الفرع / المخزن: <strong className="text-foreground">{openShiftFor?.name}</strong></p>
           <div>
-            <label className="mb-1 block text-xs font-bold">العهدة النقدية الافتتاحية (ج.م)</label>
+            <label htmlFor="pos-opening" className="mb-1 block text-xs font-bold">العهدة النقدية الافتتاحية (ج.م)</label>
             <InputGroup className="h-10 bg-card border-line">
               <InputGroupInput
                 type="text"
                 inputMode="decimal"
+                {...wrong("pos-opening", readMoney(initialAmount).unread ? UNREAD : null)}
                 value={initialAmount}
                 onChange={(e) => setInitialAmount(e.target.value)}
                 className="num font-mono text-sm font-bold"
@@ -1760,9 +1805,11 @@ export default function PosPage() {
                 <span className="text-xs text-muted-foreground font-mono">ج.م</span>
               </InputGroupAddon>
             </InputGroup>
+            <Under of="pos-opening" text={readMoney(initialAmount).unread ? UNREAD : null} />
           </div>
           {openShift.isError && <ErrorBox message={(openShift.error as Error).message} />}
-          <Button className="tactile-btn w-full font-bold" disabled={openShift.isPending} onClick={() => openShift.mutate()}>
+          <Button className="tactile-btn w-full font-bold" disabled={openShift.isPending}
+            onClick={() => { if (readMoney(initialAmount).unread) document.getElementById("pos-opening")?.focus(); else openShift.mutate(); }}>
             {openShift.isPending ? <Spinner /> : "تأكيد فتح الوردية والبدء"}
           </Button>
         </div>

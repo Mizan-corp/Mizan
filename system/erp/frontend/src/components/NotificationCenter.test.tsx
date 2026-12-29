@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The bell and its panel (NotificationCenter): every button has an accessible name of its own. A
 // `title` tooltip alone is not one: screen readers treat it unevenly, and touch and keyboard users
-// never see it. The buttons on a notification name it («احذف التنبيه: …»), so a screen reader user
+// never see it. The buttons on a notification name it («امسح التنبيه: …»), so a screen reader user
 // knows which one they delete, and the bell says how many are unread. Arabic and English.
 // Decorative icons are hidden from screen readers (docs/ui-ux-kit); each row's «عرض» link names its
 // notification too, so no two controls in the panel sound the same.
@@ -105,7 +105,7 @@ describe("NotificationCenter accessible names", () => {
   );
 
   it.each([
-    ["ar", "حدّد كمقروء: ", "احذف التنبيه: ", "التنبيهات: تنبيهان غير مقروءين", "غير مقروء"],
+    ["ar", "علّمه كمقروء: ", "امسح التنبيه: ", "التنبيهات: تنبيهين مش مقروءين", "غير مقروء"],
     ["en", "Mark as read: ", "Delete notification: ", "Notifications, 2 unread", "Unread"],
   ] as const)("a notification's buttons name it (%s)", async (locale, read, del, bell, unread) => {
     state.locale = locale;
@@ -126,7 +126,7 @@ describe("NotificationCenter accessible names", () => {
   });
 
   it.each([
-    ["ar", 12, "التنبيهات: 12 تنبيهًا غير مقروء"],
+    ["ar", 12, "التنبيهات: 12 تنبيه مش مقروء"],
     ["en", 12, "Notifications, 12 unread"],
     ["ar", 0, "التنبيهات"],
     ["en", 0, "Notifications"],
@@ -160,7 +160,7 @@ describe("NotificationCenter icons and links", () => {
       if (which === "none") {
         state.data = { unread_count: 0, total_count: 0, items: [] };
         fireEvent.click(renderBell());
-        await screen.findByText("لا توجد تنبيهات جديدة");
+        await screen.findByText("مفيش تنبيهات جديدة");
       } else {
         withThree();
         await openPanel();
@@ -318,21 +318,21 @@ describe("A notification in both languages", () => {
     await open();
     await screen.findByText(ORDER_AR);
     expect(screen.queryByText(ORDER_EN)).toBeNull();
-    expect(screen.getByRole("button", { name: "حدّد كمقروء: " + ORDER_AR })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "علّمه كمقروء: " + ORDER_AR })).toBeTruthy();
     expect(screen.getByText(ORDER_AR).closest("[lang]")?.getAttribute("lang") ?? null).not.toBe("en");
   });
 
   it.each([
     ["en", 2, "2 new alerts"],
     ["en", 0, "No new alerts"],
-    ["ar", 2, "تم توليد 2 تنبيهات نظام جديدة"],
+    ["ar", 2, "2 تنبيهات جديدة"],
   ] as const)("the scan says what it found in the screen's language (%s, %i)", async (locale, count, said) => {
     state.locale = locale;
-    state.scan = { generated_count: count, message: count ? `تم توليد ${count} تنبيهات نظام جديدة` : "لا توجد تنبيهات جديدة" };
+    state.scan = { generated_count: count, message: count ? `${count} تنبيهات جديدة` : "مفيش تنبيهات جديدة" };
     both();
     await open();
     await screen.findByText(locale === "en" ? ORDER_EN : ORDER_AR);
-    const refresh = locale === "en" ? "Check and refresh notifications" : "فحص وتحديث التنبيهات";
+    const refresh = locale === "en" ? "Check and refresh notifications" : "شوف التنبيهات الجديدة";
     fireEvent.click(screen.getByRole("button", { name: refresh }));
     await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith(said));
   });
@@ -342,9 +342,9 @@ describe("A notification in both languages", () => {
 describe("the bell's counts and touch sizes", () => {
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
   const TIMES = [
-    [1, "منذ دقيقة", "1 min ago"], [2, "منذ دقيقتين", "2 min ago"], [5, "منذ 5 دقائق", "5 min ago"], [11, "منذ 11 دقيقة", "11 min ago"],
-    [60, "منذ ساعة", "1 h ago"], [120, "منذ ساعتين", "2 h ago"], [300, "منذ 5 ساعات", "5 h ago"], [660, "منذ 11 ساعة", "11 h ago"],
-    [1440, "منذ يوم", "1 day ago"], [2880, "منذ يومين", "2 days ago"], [4320, "منذ 3 أيام", "3 days ago"], [17280, "منذ 12 يومًا", "12 days ago"],
+    [1, "من دقيقة", "1 min ago"], [2, "من دقيقتين", "2 min ago"], [5, "من 5 دقايق", "5 min ago"], [11, "من 11 دقيقة", "11 min ago"],
+    [60, "من ساعة", "1 h ago"], [120, "من ساعتين", "2 h ago"], [300, "من 5 ساعات", "5 h ago"], [660, "من 11 ساعة", "11 h ago"],
+    [1440, "من يوم", "1 day ago"], [2880, "من يومين", "2 days ago"], [4320, "من 3 أيام", "3 days ago"], [17280, "من 12 يوم", "12 days ago"],
   ] as const;
 
   it.each(["ar", "en"] as const)("says how long ago in the right form (%s)", async (locale) => {
@@ -354,7 +354,7 @@ describe("the bell's counts and touch sizes", () => {
     for (const [, ar, en] of TIMES) expect(within(panel()).getAllByText(locale === "ar" ? ar : en)).toHaveLength(1);
   });
 
-  it.each([[1, "جديد واحد"], [2, "جديدان"], [3, "3 جديدة"], [11, "11 جديدًا"]] as const)(
+  it.each([[1, "واحد جديد"], [2, "اتنين جداد"], [3, "3 جديدة"], [11, "11 جديد"]] as const)(
     "counts what is new (%i)", async (unread_count, text) => {
       state.locale = "ar";
       state.data = { unread_count, total_count: 1, items: [item("n1", ORDER, false)] };
@@ -362,6 +362,13 @@ describe("the bell's counts and touch sizes", () => {
       // `num` is left to right, for a number alone: on the phrase it read «جديدة 3».
       expect(within(panel()).getByText(text).classList.contains("num")).toBe(false);
     });
+
+  it("has no line below the list", async () => {
+    state.locale = "ar";
+    withThree();
+    await openPanel();
+    expect(panel().lastElementChild!.textContent).toContain(SYNCED);
+  });
 
   it("gives every control of the panel 44 px on a phone, and the number stays on the bell", async () => {
     state.locale = "ar";

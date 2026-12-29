@@ -15,6 +15,7 @@ import { dateTime, money } from "@/lib/format";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useTenantNav } from "@app/lib/tenant";
 import { useAuth } from "@/stores/auth";
+import { BranchNote } from "@app/components/BranchNote";
 import { SampleTag } from "@app/components/SampleTag";
 import { useIsSample } from "@app/lib/samples";
 
@@ -130,6 +131,7 @@ export default function PharmacyPage() {
       </div>
 
       {tab === "formulary" && <Formulary />}
+      {tab !== "formulary" && <BranchNote />}
       {tab === "batches" && <Batches />}
       {tab === "prescriptions" && <Prescriptions />}
       {tab === "controlled" && <Controlled />}

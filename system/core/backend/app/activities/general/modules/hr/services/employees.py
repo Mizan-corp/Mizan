@@ -50,7 +50,7 @@ async def create_employee(db: AsyncSession, values: dict, user=None) -> dict:
            "sal": values.get("monthly_salary") or 0, "shift": values.get("shift_schedule") or "",
            "shift_id": values.get("shift_id"), "hire": values.get("hire_date"),
            "ignore": bool(values.get("ignore_lateness")),
-           "max_late": values.get("max_lateness_before_overtime_cancellation", 30)})).mappings().one()
+           "max_late": values.get("max_lateness_before_overtime_cancellation")})).mappings().one()
     row = dict(row)
     await audit(db, "create", "employee", row["id"], getattr(user, "id", None), "إضافة موظف",
                 {k: row.get(k) for k in ("emp_code", "name", "position", "monthly_salary", "shift_id", "hire_date")})

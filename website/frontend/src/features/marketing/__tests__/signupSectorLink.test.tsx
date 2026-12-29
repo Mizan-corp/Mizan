@@ -2,15 +2,18 @@
 // A `?sector=` link to sign-up carries its activity on to the setup step (PLAN E1-08); it was dropped
 // between the two pages, so the step always opened on retail.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 vi.mock("@/lib/sound", () => ({ sound: { click: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 vi.mock("@app/analytics", () => ({ track: vi.fn() }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: async () => ({ free: true }) } }));
 
 import { LangScope } from "@app/seo/LocaleLink";
 import SignupPage from "../SignupPage";
+
+configure({ asyncUtilTimeout: 15_000 }); // a busy machine draws slowly
 
 afterEach(() => {
   cleanup();

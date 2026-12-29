@@ -689,16 +689,16 @@ async def check_low_stock_and_notify(
         return
 
     n = len(low_stock_items)
-    sample_str = "، ".join([f"{isolated(p.name)} (رصيد: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
+    sample_str = "، ".join([f"{isolated(p.name)} (فاضل {_qty_text(p.qty)})" for p in low_stock_items[:3]])
     sample_en = ", ".join([f"{isolated(p.name_en or p.name)} (in stock: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
     await notify_people(
         db, "inventory",
         tenant_id=tenant_id,
         type="low_stock",
         severity="warning",
-        title=("تنبيه: أصناف وصلت لحد إعادة الطلب أو نفدت", "Products at their reorder point or out of stock"),
-        body=(f"{counted(n, 'منتج واحد', 'منتجان', 'منتجات', 'منتجًا')} عند حد إعادة الطلب أو أقل"
-              f"{'، منها' if n > 3 else ''}: {sample_str}. يُرجى مراجعة المخزون وتوريد كميات جديدة.",
+        title=("أصناف قرّبت تخلص أو خلصت", "Products at their reorder point or out of stock"),
+        body=(f"{counted(n, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل"
+              f"{'، منها' if n > 3 else ''}: {sample_str}. راجع المخزن واطلب كمية جديدة.",
               f"{count(n, 'product')} at or below the reorder point{', including' if n > 3 else ''}: {sample_en}. "
               "Check the stock and order more."),
         link="/inventory",

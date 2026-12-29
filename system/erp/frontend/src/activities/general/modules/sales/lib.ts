@@ -2,6 +2,7 @@
 // words, which actions a user may take on it (their effective permissions, as the server checks
 // them), the body of a quotation's confirmation and of a draft's or quotation's edit.
 import { D } from "@/lib/format";
+import { erpFormat } from "@app/lib/erpStrings";
 import { parseNumber } from "../inventory/lib";
 import type { Destination, SaleRow } from "./api";
 
@@ -110,12 +111,13 @@ export interface EditLine {
 }
 
 /** Valid quantity, price and discount of a line (Latin digits). */
-export function lineIssue(l: EditLine): string | null {
+export function lineIssue(l: EditLine, say = (ar: string, vars: Record<string, string>) => erpFormat("ar", ar, vars)): string | null {
+  const name = l.product_name;
   const q = Number(l.qty), p = Number(l.unit_price), d = Number(l.discount || 0);
-  if (!Number.isFinite(q) || q <= 0) return `كمية «${l.product_name}» غير صحيحة`;
-  if (!Number.isFinite(p) || p < 0) return `سعر «${l.product_name}» غير صحيح`;
-  if (!Number.isFinite(d) || d < 0) return `خصم «${l.product_name}» غير صحيح`;
-  if (D(d).gt(D(q).times(p))) return `خصم «${l.product_name}» أكبر من قيمة البند`;
+  if (!Number.isFinite(q) || q <= 0) return say("كمية «{name}» غير صحيحة", { name });
+  if (!Number.isFinite(p) || p < 0) return say("سعر «{name}» غير صحيح", { name });
+  if (!Number.isFinite(d) || d < 0) return say("خصم «{name}» غير صحيح", { name });
+  if (D(d).gt(D(q).times(p))) return say("خصم «{name}» أكبر من قيمة البند", { name });
   return null;
 }
 

@@ -45,14 +45,28 @@ async def save(db: AsyncSession, changes: dict[str, Any], user) -> None:
         await business_profile.settle(db, user.tenant_id)
 
 
+NO_ADDRESS = "shop_has_no_address"  # the shop's own answer to "write the address"
+
+
 async def _heading(db: AsyncSession) -> tuple[dict[str, str], tuple[str, str] | None]:
-    """The shop's name in each language, and what its papers are headed with but nobody wrote. (The name
-    is never one of them: a shop that wrote none goes by its workspace's.)"""
+    """The shop's name in each language, and what its papers are headed with but nobody wrote: not the
+    address of a shop that has none. (The name is never one of them: a shop that wrote none goes by its
+    workspace's.)"""
     ar, en = [await shop_of(db, lang) for lang in ("ar", "en")]
-    phone, address = bool(ar["phone"]), bool(ar["address"])
+    phone, address = bool(ar["phone"]), bool(ar["address"]) or await _has_no_address(db)
     missing = None if phone and address else ("عنوان المحل", "address") if phone else ("تليفون المحل", "phone") if address \
         else ("تليفون المحل وعنوانه", "phone and address")
     return {"ar": ar["name"], "en": en["name"]}, missing
+
+
+async def _has_no_address(db: AsyncSession) -> bool:
+    return await db.scalar(text("SELECT value FROM store_settings WHERE tenant_id = :t AND key = :k"),
+                           {"t": bound_tenant_id(), "k": NO_ADDRESS}) == "true"
+
+
+async def none(db: AsyncSession, has_none: bool) -> None:
+    await upsert_setting(db, NO_ADDRESS, "true" if has_none else "false")
+    await db.flush()
 
 
 async def now(db: AsyncSession) -> dict[str, tuple[str, str]]:
@@ -69,8 +83,10 @@ async def now(db: AsyncSession) -> dict[str, tuple[str, str]]:
 async def checks(db: AsyncSession) -> list[Check]:
     _, missing = await _heading(db)
     ar, en = missing or ("", "")
+    ask_none = ("مفيش عنوان للمحل", "The shop has no address") if "address" in en else ("", "")
     out = [Check("shop", not missing, "بيانات المحل", "Shop details", f"اكتب {ar}", f"Write the shop's {en}",
-                 "بيتطبع على كل إيصال وفاتورة، ومكانه فاضي دلوقتي.", "It is printed on every receipt and invoice, and its place is empty now.")]
+                 "بيتطبع على كل إيصال وفاتورة، ومكانه فاضي دلوقتي.", "It is printed on every receipt and invoice, and its place is empty now.",
+                 *ask_none)]
     v = await vat.vat_settings(db)
     if v.registered:  # an old shop may be registered without its number
         out.append(Check("tax", bool(v.tax_number), "الضريبة", "Tax", "اكتب رقم التسجيل الضريبي", "Write the tax registration number",

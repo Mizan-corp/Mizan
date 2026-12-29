@@ -45,13 +45,13 @@ async def test_opening_stock_turning_tracking_on_is_said_and_the_rows_are_listed
     env = await _ws()
     await _sql(env, "INSERT INTO categories (id, name) VALUES (gen_random_uuid(), 'مشروبات')")
     content = xlsx(["الاسم", "السعر", "التصنيف", "التكلفة", "الرصيد الافتتاحي"],
-                   [["شاي", "45", "مشروبات", "30", "12"], ["سكر", "20", None, None, None], ["صنف", "100", None, None, "3"]])
+                   [["شاي", "45", "مشروبات", "30", "12"], ["سكر", "20", None, None, None], ["صنف", "100", None, None, "100"]])
     async with _client() as c:
         prev = (await post(c, "/products/import/preview", content, env["h"]["admin"])).json()
         assert [x["key"] for x in prev["preview_columns"]] == ["name", "retail_price", "category", "stock"]
         assert prev["sample"][0] == {"line": 2, "action": "create",
                                      "values": {"name": "شاي", "retail_price": "45.00", "category": "مشروبات", "stock": "12"}}
-        assert prev["sample"][1]["values"]["stock"] is None
+        assert prev["sample"][1]["values"]["stock"] is None and prev["sample"][2]["values"]["stock"] == "100"
         # Two new products get opening stock, so two turn tracking on; «سكر» has none and stays as it is.
         assert [s["action"] for s in prev["sample"]] == ["create", "create", "create"]
         assert prev["notes"][0]["message"].startswith("هيتفعّل تتبع المخزون في 2 منتج")

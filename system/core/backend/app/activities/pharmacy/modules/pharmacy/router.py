@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.platform.permissions.branches import readable
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/pharmacy", tags=["Pharmacy Module"])
@@ -50,17 +51,22 @@ class CreateDrugRequest(BaseModel):
 
 
 @router.get("/summary")
-async def summary(db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory", "pos"))):
-    row = (await db.execute(text("""
+async def summary(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
+    """The page's counts; batches and prescriptions of the branches its lists show the user."""
+    params = {"tid": bound_tenant_id()}
+    scope = await readable(db, user)
+    lots, sold = scope.sql("warehouse_id", params), scope.sql("s.warehouse_id", params)
+    row = (await db.execute(text(f"""
         SELECT
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND extra ? 'scientific_name') AS drugs,
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'requires_prescription')::boolean) AS prescription_only,
           (SELECT count(*) FROM products WHERE tenant_id = :tid AND is_active AND (extra->>'is_controlled')::boolean) AS controlled,
-          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CURRENT_DATE) AS expired_batches,
+          (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date < CURRENT_DATE{lots}) AS expired_batches,
           (SELECT count(*) FROM batches_lots WHERE tenant_id = :tid AND qty > 0 AND expiry_date >= CURRENT_DATE
-                AND expiry_date <= CURRENT_DATE + 90) AS expiring_batches,
-          (SELECT count(*) FROM pharmacy_prescriptions WHERE tenant_id = :tid AND dispensed_at >= CURRENT_DATE) AS prescriptions_today
-    """), {"tid": bound_tenant_id()})).mappings().one()
+                AND expiry_date <= CURRENT_DATE + 90{lots}) AS expiring_batches,
+          (SELECT count(*) FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
+                WHERE rx.tenant_id = :tid AND rx.dispensed_at >= CURRENT_DATE AND (rx.sale_id IS NULL OR (true{sold}))) AS prescriptions_today
+    """), params)).mappings().one()
     return dict(row)
 
 
@@ -125,15 +131,17 @@ async def alternatives(product_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 
 
 @router.get("/batches")
-async def list_batches(db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory", "pos"))):
-    """Batches with stock, soonest expiry first (the batches module's data)."""
-    rows = (await db.execute(text("""
+async def list_batches(db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory", "pos"))):
+    """Batches with stock in the branches the user reads, soonest expiry first (the batches module's data)."""
+    params = {"tid": bound_tenant_id()}
+    theirs = (await readable(db, user)).sql("l.warehouse_id", params)
+    rows = (await db.execute(text(f"""
         SELECT l.id, l.product_id, p.name AS trade_name, p.extra->>'scientific_name' AS scientific_name,
                l.warehouse_id, w.name AS warehouse_name, l.batch_number, l.expiry_date, l.qty AS quantity_on_hand,
                l.unit_cost AS purchase_cost, l.status, (l.expiry_date - CURRENT_DATE) AS days_left
         FROM batches_lots l JOIN products p ON p.id = l.product_id JOIN warehouses w ON w.id = l.warehouse_id
-        WHERE l.tenant_id = :tid AND l.qty > 0 ORDER BY l.expiry_date NULLS LAST, p.name LIMIT 500
-    """), {"tid": bound_tenant_id()})).mappings().all()
+        WHERE l.tenant_id = :tid AND l.qty > 0{theirs} ORDER BY l.expiry_date NULLS LAST, p.name LIMIT 500
+    """), params)).mappings().all()
     return [dict(r) for r in rows]
 
 
@@ -149,14 +157,17 @@ async def receive_batch(_=Depends(require_perm("inventory"))):
 
 @router.get("/prescriptions")
 async def list_prescriptions(limit: int = Query(200, le=1000), db: AsyncSession = Depends(get_db),
-                             _=Depends(require_perm("pos", "sales"))):
-    """Prescriptions dispensed, newest first, with the invoice that dispensed them."""
-    rows = (await db.execute(text("""
+                             user=Depends(require_perm("pos", "sales"))):
+    """Prescriptions dispensed, newest first, with the invoice that dispensed them: those of the branches
+    the user reads. One dispensed in the clinic has no invoice, and the clinic's records name no branch."""
+    params = {"tid": bound_tenant_id(), "n": limit}
+    theirs = (await readable(db, user)).sql("s.warehouse_id", params)
+    rows = (await db.execute(text(f"""
         SELECT rx.id, rx.rx_number, rx.patient_name, rx.patient_national_id, rx.doctor_name, rx.doctor_license,
                rx.total_amount, rx.status, rx.dispensed_at, rx.sale_id, s.invoice_number
         FROM pharmacy_prescriptions rx LEFT JOIN sales s ON s.id = rx.sale_id
-        WHERE rx.tenant_id = :tid ORDER BY rx.dispensed_at DESC LIMIT :n
-    """), {"tid": bound_tenant_id(), "n": limit})).mappings().all()
+        WHERE rx.tenant_id = :tid AND (rx.sale_id IS NULL OR (true{theirs})) ORDER BY rx.dispensed_at DESC LIMIT :n
+    """), params)).mappings().all()
     return [dict(r) for r in rows]
 
 
@@ -170,9 +181,12 @@ async def dispense_moved():
 @router.get("/controlled")
 @router.get("/controlled-log")
 async def controlled_register(limit: int = Query(300, le=2000), db: AsyncSession = Depends(get_db),
-                              _=Depends(require_perm("inventory", "pos"))):
-    """The controlled-drug register: every dispense with patient, prescriber and batch."""
-    rows = (await db.execute(text("""
+                              user=Depends(require_perm("inventory", "pos"))):
+    """The controlled-drug register: every dispense with patient, prescriber and batch, in the branches
+    the user reads (a row from before the POS dispensed has no invoice, so no branch)."""
+    params = {"tid": bound_tenant_id(), "n": limit}
+    theirs = (await readable(db, user)).sql("s.warehouse_id", params)
+    rows = (await db.execute(text(f"""
         SELECT c.id, c.logged_at, COALESCE(p.name, d.trade_name) AS trade_name, c.batch_number, c.quantity,
                c.patient_name, c.patient_national_id, c.prescriber_doctor, c.doctor_license, c.transaction_type,
                c.notes, s.invoice_number
@@ -180,6 +194,6 @@ async def controlled_register(limit: int = Query(300, le=2000), db: AsyncSession
         LEFT JOIN products p ON p.id = c.product_id
         LEFT JOIN pharmacy_drugs d ON d.id = c.drug_id
         LEFT JOIN sales s ON s.id = c.sale_id
-        WHERE c.tenant_id = :tid ORDER BY c.logged_at DESC LIMIT :n
-    """), {"tid": bound_tenant_id(), "n": limit})).mappings().all()
+        WHERE c.tenant_id = :tid AND (c.sale_id IS NULL OR (true{theirs})) ORDER BY c.logged_at DESC LIMIT :n
+    """), params)).mappings().all()
     return [dict(r) for r in rows]

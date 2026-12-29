@@ -7,13 +7,17 @@ import "./usersStrings";
 
 export interface BranchRef { id: string; name: string }
 /** What the users list says about a user's branches (#171). */
-export interface UserBranchInfo { branches?: BranchRef[]; all_branches?: boolean; needs_branch?: boolean }
+export interface UserBranchInfo { branches?: BranchRef[]; all_branches?: boolean; sees_accounts?: boolean; needs_branch?: boolean }
 
 /** Work done in a branch: a role with one of these and without `supervise` can't start without one
  * (the server's BRANCH_PERMISSIONS). */
 const BRANCH_PERMISSIONS = ["pos", "shifts", "sales", "inventory", "operations"];
 export const reachesAllBranches = (grants: string[]) => grants.includes("supervise");
 export const worksInBranch = (grants: string[]) => !reachesAllBranches(grants) && grants.some((g) => BRANCH_PERMISSIONS.includes(g));
+
+/** An accountant's branches aren't what they see but where they may change something. */
+const ACCOUNTS = "يشوف حسابات كل الفروع، ويضيف ويعدّل في الفروع المختارة وحدها.";
+const seesAccounts = (grants: string[]) => grants.includes("finance") || grants.includes("reports:finance");
 
 export function useBranches() {
   return useQuery({ queryKey: ["warehouses"], queryFn: () => api.get<BranchRef[]>("/stock/warehouses") });
@@ -55,6 +59,7 @@ export function NewUserBranches({ branches, grants, value, onChange }: {
   return (
     <div className="flex flex-col gap-1">
       <BranchPicker branches={branches} value={value} onChange={onChange} required={required} />
+      {seesAccounts(grants) && note(t(ACCOUNTS))}
       {required && !value.length && note(t("اختر فرعًا واحدًا على الأقل: بدونه لا يستطيع البيع أو العمل على المخزون."))}
     </div>
   );
@@ -79,6 +84,7 @@ export function UserBranchesDialog({ user, onClose }: { user: { id: string; full
         <p className="text-sm text-muted-foreground">
           {t(user.all_branches
             ? "دوره يصل إلى كل الفروع الآن. ما تختاره هنا يُطبَّق إذا عمل بدور آخر."
+            : user.sees_accounts ? ACCOUNTS
             : "يبيع ويفتح ورديته ويعمل على المخزون في الفروع المختارة وحدها.")}
         </p>
         {branches.isPending ? <Spinner /> : branches.isError ? (

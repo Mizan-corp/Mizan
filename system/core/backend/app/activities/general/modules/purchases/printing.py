@@ -49,7 +49,7 @@ async def document(db: AsyncSession, po_id: uuid.UUID, lang: str = "ar", *, dial
         raise NotFoundError("أمر الشراء غير موجود")
     items = (await db.execute(text("""
         SELECT i.*, p.name, p.name_en, p.unit, p.barcode FROM purchase_order_items i JOIN products p ON p.id = i.product_id
-        WHERE i.tenant_id = :tid AND i.po_id = :id ORDER BY i.id"""), ids)).mappings().all()
+        WHERE i.tenant_id = :tid AND i.po_id = :id ORDER BY i.line_no, p.name, i.id"""), ids)).mappings().all()
     shop, vat = await sheet.shop_on_paper(db, lang), await vat_settings(db)
     came = po["status"] in ("partial", "received")
 

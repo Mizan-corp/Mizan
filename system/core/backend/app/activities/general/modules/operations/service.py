@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models.product import Product
@@ -19,10 +19,13 @@ from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.services.stock import SERVICE, apply_movement, check_transfer, get_balance, no_stock
 from app.activities.general.modules.operations.schemas import DispatchRequest, OperationItem, StockRequestRequest
 from app.dependencies import verify_warehouse_access
+from app.framework.archived import branches_of, branches_sql
 from app.platform.archive.models import ArchivedDocument, DocType
 from app.platform.audit.service import log as audit_log
+from app.platform.permissions.branches import Branches, must_read
 
 DOC_TYPES = (DocType.dispatch_order, DocType.goods_receipt, DocType.stock_request)
+DISPATCH_NOT_FOUND, REQUEST_NOT_FOUND = "إذن الصرف غير موجود", "طلب المخزون غير موجود"
 
 
 async def _doc_number(db: AsyncSession, prefix: str) -> str:
@@ -120,7 +123,8 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
     doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.id == doc_id)
                             .with_for_update())).scalar_one_or_none()
     if doc is None or doc.doc_type != DocType.dispatch_order:
-        raise HTTPException(404, "إذن الصرف غير موجود")
+        raise HTTPException(404, DISPATCH_NOT_FOUND)
+    await must_read(db, user, *await branches_of(db, doc.id), missing=DISPATCH_NOT_FOUND)
     meta = dict(doc.metadata_ or {})
     if meta.get("status") == "cancelled":
         raise HTTPException(400, "إذن الصرف ملغى بالفعل")
@@ -168,12 +172,13 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
 REQUEST_STATUS_LABEL = {"pending": "قيد الانتظار", "approved": "معتمد", "fulfilled": "تم الصرف", "cancelled": "ملغى"}
 
 
-async def _request(db: AsyncSession, doc_id: uuid.UUID) -> ArchivedDocument:
-    """A stock request of the workspace, locked for the change."""
+async def _request(db: AsyncSession, doc_id: uuid.UUID, user) -> ArchivedDocument:
+    """A stock request with an end in a branch the user reads, locked for the change."""
     doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.id == doc_id)
                             .with_for_update())).scalar_one_or_none()
     if doc is None or doc.doc_type != DocType.stock_request:
-        raise HTTPException(404, "طلب المخزون غير موجود")
+        raise HTTPException(404, REQUEST_NOT_FOUND)
+    await must_read(db, user, *await branches_of(db, doc.id), missing=REQUEST_NOT_FOUND)
     return doc
 
 
@@ -193,7 +198,7 @@ def _warehouse_ids(meta: dict) -> tuple[uuid.UUID, uuid.UUID]:
 async def approve_request(db: AsyncSession, doc_id: uuid.UUID, user, note: str | None = None) -> dict:
     """Approve a pending request (`operations:approve`, a manager reaching the source warehouse that
     will give the goods). Audited; nothing moves yet."""
-    doc = await _request(db, doc_id)
+    doc = await _request(db, doc_id, user)
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("pending",), "اعتماد")
     source, _ = _warehouse_ids(meta)
@@ -211,7 +216,7 @@ async def cancel_request(db: AsyncSession, doc_id: uuid.UUID, user, reason: str 
     of `operations:approve` (pending or approved). Audited."""
     from app.platform.permissions.access import can
 
-    doc = await _request(db, doc_id)
+    doc = await _request(db, doc_id, user)
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("pending", "approved"), "إلغاء")
     approver = can(user, "operations:approve")
@@ -235,7 +240,7 @@ async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list 
     the requested quantities, or less (`items`, each at most what was asked for; a product left out
     isn't sent). The source must hold the stock, and the user must work in both warehouses (as for any
     dispatch). The request is marked fulfilled with its dispatch; both are audited."""
-    doc = await _request(db, doc_id)
+    doc = await _request(db, doc_id, user)
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("approved",), "صرف")
     source, destination = _warehouse_ids(meta)
@@ -278,12 +283,15 @@ def doc_out(d: ArchivedDocument) -> dict:
 
 
 async def list_documents(db: AsyncSession, doc_type: DocType | None, page: int, page_size: int,
-                         status: str | None = None) -> dict:
-    """The operation documents, newest first: {items, total, page, pages}; `status` filters on the
-    document's state (a stock request's pending, approved, fulfilled, cancelled)."""
+                         status: str | None = None, *, branches: Branches) -> dict:
+    """The operation documents with an end in one of these branches, newest first: {items, total, page,
+    pages}; `status` filters on the document's state (a stock request's pending, approved, fulfilled, cancelled)."""
     cond = [ArchivedDocument.doc_type == doc_type] if doc_type else [ArchivedDocument.doc_type.in_(DOC_TYPES)]
     if status:
         cond.append(ArchivedDocument.metadata_["status"].astext == status)
+    params: dict = {}
+    if theirs := branches.sql_any(branches_sql("archived_documents"), params):
+        cond.append(text(f"true{theirs}").bindparams(**params))
     total = (await db.execute(select(func.count()).select_from(ArchivedDocument).where(*cond))).scalar_one()
     docs = (await db.execute(select(ArchivedDocument).where(*cond)
                              .order_by(ArchivedDocument.created_at.desc(), ArchivedDocument.id.desc())

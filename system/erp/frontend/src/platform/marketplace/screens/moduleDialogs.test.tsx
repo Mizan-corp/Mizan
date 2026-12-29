@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+// The modules page says what comes on with a module and what goes with it before it does either.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: h.get, post: h.post } }));
+vi.mock("@/lib/sound", () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
+vi.mock("@app/platform/community/components/CommunityModules", () => ({ CommunityModules: () => null }));
+vi.mock("@app/platform/themes/components/ThemesSection", () => ({ ThemesSection: () => null }));
+vi.mock("@app/platform/marketplace/components/StoreSection", () => ({ StoreSection: () => null }));
+
+import { useI18nStore } from "@/i18n";
+import { useModulesStore } from "@app/stores/modules";
+import ModulesPage from "./ModulesPage";
+
+const module = (id: string, name: string, name_en: string, more = {}) => ({
+  id, name, name_en, category: "x", version: "1", icon: "Boxes", description: "", dependencies: [], is_core: false,
+  is_installed: false, installable: true, comes_with: [], ...more,
+});
+const CATALOG = [
+  module("repairs", "تذاكر الصيانة", "Repairs", { comes_with: ["inventory", "sales"] }),
+  module("inventory", "المخزون", "Inventory"),
+  module("sales", "المبيعات", "Sales"),
+];
+const named = (id: string) => { const m = CATALOG.find((x) => x.id === id)!; return { id, name: m.name, name_en: m.name_en }; };
+const CLINIC = { id: "healthcare_clinic", name: "العيادة", name_en: "Clinic" };
+
+let on: string[];
+let preview: object;
+function mount() {
+  return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ModulesPage /></QueryClientProvider></MemoryRouter>);
+}
+const catalog = () => CATALOG.map((m) => ({ ...m, is_installed: on.includes(m.id) }));
+const toggle = (name: string) => within(screen.getByRole("heading", { name }).closest("[class*=justify-between]")!.parentElement!).getAllByRole("button")[0];
+
+beforeEach(() => {
+  on = [];
+  h.get.mockImplementation((path: string) => Promise.resolve(path === "/modules/retention" ? [] : path.endsWith("/uninstall-preview") ? preview
+    : { active_preset: "general", active_modules: on, catalog: catalog(), presets: [], categories: [] }));
+  h.post.mockImplementation(() => Promise.resolve({ active_modules: ["repairs", "inventory", "sales"], removed: [], purge_after: null }));
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
+const start = () => useModulesStore.setState({ catalog: catalog(), activeModules: on, presets: [], families: [] });
+
+describe("what the page lists", () => {
+  it("follows the server's list, and leaves out a filter with nothing behind it", () => {
+    const at = (id: string, name: string, category: string, more = {}) => module(id, name, id, { category, ...more });
+    useModulesStore.setState({ activeModules: ["healthcare_clinic"], presets: [],
+      families: [{ id: "trade", name: "تجارة" }, { id: "food", name: "مطاعم" }, { id: "care", name: "رعاية" }] as never,
+      catalog: [at("inventory", "المخزون", "trade"), at("restaurant", "المطعم", "food", { listed: false }),
+        at("healthcare_clinic", "العيادة", "care", { listed: true, is_installed: true })] as never });
+    h.get.mockImplementation(() => new Promise(() => {}));
+    mount();
+    expect(screen.getByRole("heading", { name: "المخزون" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "العيادة" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "المطعم" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /مطاعم/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /رعاية/ })).toBeTruthy();
+    expect(screen.queryByText("مفيش وحدة بالاسم ده.")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("ابحث عن وحدة…"), { target: { value: "المطعم" } });
+    expect(screen.getByText("مفيش وحدة بالاسم ده.")).toBeTruthy();
+  });
+});
+
+describe("turning a module on", () => {
+  it("says what comes with it, and does nothing until it is agreed to", async () => {
+    start(); mount();
+    fireEvent.click(toggle("تذاكر الصيانة"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["المخزون", "المبيعات"]);
+    expect(h.post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "تثبيت الوحدات" }));
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/repairs/toggle", { enabled: true }));
+  });
+
+  it("asks nothing when it comes alone", async () => {
+    start(); mount();
+    fireEvent.click(toggle("المخزون"));
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/inventory/toggle", { enabled: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("turning a module off", () => {
+  const open = async (name: string) => {
+    on = ["repairs", "inventory", "sales"]; start(); mount();
+    fireEvent.click(toggle(name));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/محفوظ|kept/);
+    return dialog;
+  };
+
+  it("names what goes with it, says nothing is deleted, and asks for a plain yes", async () => {
+    useI18nStore.setState({ locale: "en" });
+    preview = { module: "inventory", removed: [named("inventory"), named("repairs"), named("sales")], roles: [{ name: "كاشير", name_en: "Cashier" }],
+      data_kept_always: ["inventory", "repairs", "sales"], keep_days: 30, blocked_by: [] };
+    const dialog = await open("المخزون");
+    expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Repairs", "Sales"]);
+    expect(dialog.textContent).toContain("No data is deleted.");
+    expect(dialog.textContent).toContain("These roles will no longer see this: Cashier");
+    expect(within(dialog).queryAllByRole("radio")).toEqual([]);
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    expect(dialog.textContent).not.toMatch(/[\u0600-\u06FF]/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn them off" }));
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/inventory/uninstall", { confirm: "", data: "keep" }));
+  });
+
+  it("asks only about the data that can be deleted, and for the word in the user's language", async () => {
+    preview = { module: "inventory", removed: [named("inventory"), CLINIC], roles: [], data_kept_always: ["inventory"], keep_days: 30, blocked_by: [] };
+    const dialog = await open("المخزون");
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
+    expect(dialog.textContent).toContain("نعمل إيه في بيانات العيادة؟");
+    expect(dialog.textContent).toContain("بيانات المخزون بتفضل محفوظة");
+    expect(dialog.textContent).not.toContain("مفيش بيانات هتتمسح");
+    const go = within(dialog).getByRole<HTMLButtonElement>("button", { name: "إزالة الوحدات" });
+    expect(dialog.textContent).toContain("للتأكيد اكتب مسح");
+    expect(go.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: " مسح " } });
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/inventory/uninstall", { confirm: " مسح ", data: "keep" }));
+  });
+});
