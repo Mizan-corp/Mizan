@@ -7,7 +7,7 @@
  * - Trial expiry & billing alerts.
  * - Shift & Cashier alerts.
  */
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bell,
@@ -28,6 +28,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { sound } from "@/lib/sound";
+import { useScrollRow } from "@/lib/useScrollRow";
 import { useTenantNav } from "@app/lib/tenant";
 import { counted, type CountForms } from "@app/lib/countForm";
 import { dataLang, erpNamed } from "@app/lib/erpStrings";
@@ -84,6 +85,10 @@ function formatRelativeTime(dateStr: string, en = false): string {
   } catch {
     return "";
   }
+}
+
+function FilterRow({ chosen, ...props }: { chosen: string } & ComponentProps<"div">) {
+  return <div ref={useScrollRow<HTMLDivElement>(chosen)} {...props} />;
 }
 
 export function NotificationCenter() {
@@ -282,7 +287,7 @@ export function NotificationCenter() {
         </div>
 
         {/* Filter Pills */}
-        <div className="px-3 pt-2.5 pb-2 max-lg:py-1.5 flex items-center gap-1.5 overflow-x-auto text-[11px] border-b border-border/60 bg-muted/10 no-scrollbar">
+        <FilterRow chosen={filterType} className="px-3 pt-2.5 pb-2 max-lg:py-1.5 flex items-center gap-1.5 overflow-x-auto text-[11px] border-b border-border/60 bg-muted/10 no-scrollbar">
           {[
             { id: "all", label: L("الكل", "All"), count: items.length },
             { id: "unread", label: L("غير مقروءة", "Unread"), count: unreadCount },
@@ -296,6 +301,7 @@ export function NotificationCenter() {
                 sound.click();
                 setFilterType(tab.id);
               }}
+              aria-pressed={filterType === tab.id}
               className={`px-2.5 py-1 max-lg:min-h-11 max-lg:min-w-11 rounded-lg font-bold transition-all whitespace-nowrap ${
                 filterType === tab.id
                   ? "bg-primary text-primary-foreground shadow-xs"
@@ -310,7 +316,7 @@ export function NotificationCenter() {
               )}
             </button>
           ))}
-        </div>
+        </FilterRow>
 
         {/* Notification Items List */}
         <div className="max-h-[380px] overflow-y-auto divide-y divide-border/60">

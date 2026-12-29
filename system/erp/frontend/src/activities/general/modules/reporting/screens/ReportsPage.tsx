@@ -7,6 +7,7 @@
  * (حيث يأخذها التقرير)، وتصدير وطباعة.
  */
 import { useState } from "react";
+import { useScrollRow } from "@/lib/useScrollRow";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -86,9 +87,6 @@ function WebsiteCard({ of }: { of?: SalesTotals }) {
   return <StatCard label={t("منها من الموقع")} icon={Globe} value={<Money value={Number(of.website_sales)} />} hint={tf(INVOICES[countForm(count)], { n: count.toLocaleString("en-US") })} />;
 }
 
-/** The open report's tab, brought into the row when it is out of sight (opened from a link, or half shown). */
-const intoView = (tab: HTMLElement | null) => tab?.scrollIntoView?.({ block: "nearest", inline: "center" });
-
 export default function ReportsPage() {
   const { en, t, lang } = useErpText();
   const [params, setParams] = useSearchParams();
@@ -106,6 +104,7 @@ export default function ReportsPage() {
   const tabs = TABS.filter((t) => can(t.perm) && (!("allBranches" in t) || allBranches));
   const tab = tabs.find((t) => t.key === params.get("tab"))?.key ?? "daily";
   const setTab = (key: string) => setParams((p) => { p.set("tab", key); return p; }, { replace: true });
+  const tabRow = useScrollRow<HTMLDivElement>(tab);
   const [range, setRange] = useState<Range>(() => ({ ...monthToDate(), warehouse_id: "" }));
   const [itemsDay, setItemsDay] = useState(iso(now));
 
@@ -166,8 +165,8 @@ export default function ReportsPage() {
 
       <Tabs value={tab} onValueChange={setTab}>
         {/* One row that scrolls; with a mouse its bar shows, as there is no swiping. */}
-        <TabsList className="h-auto! max-w-full justify-start overflow-x-auto [scrollbar-width:thin] *:h-9 *:flex-none *:px-3 pointer-coarse:[scrollbar-width:none] pointer-coarse:*:h-11">
-          {tabs.map((x) => <TabsTrigger key={x.key} value={x.key} ref={x.key === tab ? intoView : undefined}>{en && x.key === "items" ? "Day book" : t(x.label)}</TabsTrigger>)}
+        <TabsList ref={tabRow} className="h-auto! max-w-full justify-start overflow-x-auto [scrollbar-width:thin] *:h-9 *:flex-none *:px-3 pointer-coarse:[scrollbar-width:none] pointer-coarse:*:h-11">
+          {tabs.map((x) => <TabsTrigger key={x.key} value={x.key}>{en && x.key === "items" ? "Day book" : t(x.label)}</TabsTrigger>)}
         </TabsList>
       </Tabs>
 
