@@ -181,9 +181,11 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
     setWidths((was) => ({ ...was, [side]: width }));
     localStorage.setItem(`mizan.editor.${side}`, String(width));
   }
+  const records = useMemo(() => client.records(ui), [client, ui]);
   const context = useMemo(() => ({
     ui, languages, icons: registry?.icons ?? {}, photo: (file: string) => file,
     pages: pages.map((p): [string, string] => [p.id, pageTitle(p)]),
+    offers: registry?.records ?? [], records,
     sections: (doc?.sections ?? []).filter((s) => s.id !== selected).map((s): [string, string] => [s.id, says(s) || typeName(s)]),
     where: ({ to }: Link) => {
       if (to.kind === 'page') return pages.filter((p) => p.id === to.page).map(pageTitle)[0] ?? t('صفحة اتشالت');
@@ -191,7 +193,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
       return t(WHERE[to.kind === 'template' ? String(to.template) : to.kind] ?? 'صفحة في الموقع');
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ui, languages, registry, pages, doc, selected]);
+  }), [ui, languages, registry, pages, doc, selected, records]);
 
   if (failed || (registry && !pages.length && !managing)) {
     return (

@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-from test_site_document_storage import TITLES, document, fixture, fresh_engine, pytestmark_db, workspace  # noqa: F401
+from tests.test_site_document_storage import TITLES, document, fixture, fresh_engine, pytestmark_db, workspace  # noqa: F401
 
 
 async def rows(db):

@@ -52,7 +52,7 @@ def type_schema(t: SectionType) -> dict:
         "id": t.id, "version": t.version, "name": dict(t.name), "group": t.group, "module": t.module,
         "content": _object(t.content, f"mizan:site-section/{t.id}/v{t.version}/content"),
         "settings": _object(t.settings, f"mizan:site-section/{t.id}/v{t.version}/settings"),
-        "data": {slot: {"sources": list(d.sources), "modes": list(d.modes), "limit": d.limit}
+        "data": {slot: {"sources": list(d.sources), "modes": list(d.modes), "limit": d.limit, "by_hand": d.by_hand}
                  for slot, d in t.data.items()},
         "variants": [_variant(v) for v in t.live_variants],
         "motion_slots": {k: list(v) for k, v in t.motion_slots().items()},

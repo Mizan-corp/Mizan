@@ -13,6 +13,8 @@ export const EDITOR_STRINGS: Record<string, string> = {
   'عرض قايمة الأقسام': 'Width of the sections list', 'عرض خانات القسم': 'Width of the section’s fields', 'القسم اللي اخترته': 'The section you chose',
   'القسم ده من وحدة مقفولة، فمش بيتعدّل دلوقتي.': 'This section belongs to a module that is off, so it can’t be edited now.',
   'اختار قسم من القايمة أو دوس عليه في المعاينة.': 'Choose a section from the list, or press it in the preview.',
+  'دوّر في {name}': 'Search {name}', 'بندوّر…': 'Searching…', 'البحث ما اشتغلش. جرّب تاني.': 'The search didn’t work. Try again.', 'مفيش حاجة بالاسم ده على الموقع.': 'Nothing on the site has that name.', '{name} مش معروضة على الموقع دلوقتي.': '{name} aren’t shown on the site now.',
+  'أختارها بنفسي': 'I choose them', 'أكتبها بنفسي': 'I write them', 'من غيرها': 'None', 'أقصى عدد يظهر': 'How many at most', 'مبقتش على الموقع': 'No longer on the site', 'مبقتش على الموقع، فاللينك مش بيظهر.': 'No longer on the site, so the link isn’t shown.', 'حاجة من المحل': 'Something from the shop',
   'كمّل دول الأول': 'Finish these first', 'بنراجع الموقع…': 'Checking the site…', 'ممكن تستنى': 'These can wait', 'موقعك مش ظاهر في جوجل.': 'Your site doesn’t show in Google.', 'غيّرها': 'Change that', 'راجع تاني': 'Check again',
   'كل اللي عدّلته في موقعك هينزل للناس مرة واحدة، وكل صفحة ما أخفيتهاش هتبقى ظاهرة لأي حد.': 'Everything you changed goes live at once, and every page you didn’t hide can be opened by anyone.',
   'الموقع كله': 'The whole site', 'الشكل والاسم والقوايم واللغات': 'Look, name, menus, languages', 'شكل الموقع': 'Look of the site', 'الاسم واللوجو': 'Name and logo', 'القوايم': 'Menus', 'اللغات': 'Languages', 'الظهور في جوجل': 'Showing in Google',

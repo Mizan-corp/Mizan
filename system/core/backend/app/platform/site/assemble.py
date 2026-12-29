@@ -1012,6 +1012,40 @@ async def resolve_data(runtime, context, sections, link_base: str = "") -> dict[
     return out
 
 
+def record_links(*documents) -> dict[str, list[str]]:
+    """Source -> the ids of its records that a link of these documents leads to."""
+    wanted: dict[str, dict[str, None]] = {}
+    stack = list(documents)
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            if value.get("kind") == "record" and isinstance(value.get("source"), str) and isinstance(value.get("id"), str):
+                wanted.setdefault(value["source"], {})[value["id"]] = None
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+    return {source: list(ids) for source, ids in wanted.items()}
+
+
+async def record_paths(runtime, context, wanted: Mapping[str, list[str]]) -> dict[tuple[str, str], str]:
+    """(source, record id) -> its address in this site. A record the site no longer shows, or that has no address of its
+    own, is left out, and its link isn't drawn."""
+    from app.framework.storefront_runtime import SourceUnavailable
+
+    out: dict[tuple[str, str], str] = {}
+    for source, ids in wanted.items():
+        module, _, name = source.partition(".")
+        try:
+            most = runtime.declaration(context, module, name)["max_items"]
+            for start in range(0, len(ids), most):
+                items = await runtime.items(context, module, name, most, tuple(ids[start:start + most]))
+                for key, path in (await runtime.item_links(context, module, name, items)).items():
+                    out[source, key] = path if path.startswith("/") else "/" + path
+        except SourceUnavailable as err:
+            log.info("links to %s: %s", source, err)
+    return out
+
+
 def media_files(*documents) -> set[str]:
     """Every uploaded file the documents name: a media field's file and its per-language files."""
     out: set[str] = set()
@@ -1109,12 +1143,17 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
-    if allow_data and chosen in ("ar", "en") and bound:
+    linked = record_links(doc, site, *groups.values())
+    if allow_data and chosen in ("ar", "en") and (bound or linked):
         from app.framework.storefront_runtime import SourceContext
 
         from .storefront.registry import collection_registry
         context = SourceContext(tenant_id, chosen, frozenset(await get_active_modules(db)), audience="public")
-        page.data = await resolve_data(collection_registry(db, link_products=True), context, [s for d in bound for s in d["sections"]])
+        runtime = collection_registry(db, link_products=True)
+        if linked:
+            paths = await record_paths(runtime, context, linked)
+            page.record_href = lambda source, key: page.internal(paths[source, key]) if (source, key) in paths else None
+        page.data = await resolve_data(runtime, context, [s for d in bound for s in d["sections"]])
         for row in (r for slots in page.data.values() for rows in slots.values() for r in rows if r["href"]):
             row["href"] = page.internal(row["href"])
     page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values(), page.data))

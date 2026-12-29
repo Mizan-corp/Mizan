@@ -59,6 +59,11 @@ class CollectionProvider:
     # The rows of the named records only, whatever their place in `read`'s order. Without it, a request
     # for named records looks for them among the first `max_items` that `read` returns.
     pick: Callable[[SourceContext,tuple[str,...]],Awaitable[list[dict]]] | None = None
+    # The keys of the records with these words in their name, for an owner choosing among more than `max_items`.
+    find: Callable[[SourceContext,str,int],Awaitable[list[str]]] | None = None
+    # What the site's editor calls it, each {"ar","en"}: `name` (the records), `first` (which ones come by themselves) and,
+    # when each record has an address of its own, `link` (one of them, as where a link leads).
+    says: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -84,11 +89,11 @@ class CollectionRuntime:
         self._item_links=item_links
         for provider in providers:
             c=provider.contract
-            if collection_problems(c) or not callable(provider.read) or type(provider.platform_core) is not bool or not(provider.pick is None or callable(provider.pick)):
+            if collection_problems(c) or not callable(provider.read) or type(provider.platform_core) is not bool or not(provider.pick is None or callable(provider.pick)) or not(provider.find is None or callable(provider.find)):
                 raise ValueError('Invalid trusted collection provider.')
             key=(c['module'],c['source'])
             if key in self._providers:raise ValueError('Duplicate collection source.')
-            self._providers[key]=CollectionProvider(deepcopy(c),provider.read,provider.platform_core,provider.pick)
+            self._providers[key]=CollectionProvider(deepcopy(c),provider.read,provider.platform_core,provider.pick,provider.find,provider.says)
 
     def discover(self,context:SourceContext) -> list[dict]:
         if not isinstance(context,SourceContext):raise SourceUnavailable('Explicit source context required.')
@@ -136,6 +141,22 @@ class CollectionRuntime:
                     raise ProjectionInvalid('Collection field has wrong type or exceeds bound.')
             result.append(ItemContext(module,source,key,MappingProxyType({k:deepcopy(row[k]) for k in c['fields']}),context.tenant_id,context.language,self._issuer))
         return tuple(result)
+
+    def offers(self,active_modules) -> list[dict]:
+        """The sources an owner may show or link to, as the editor names them."""
+        return [{'source':f'{module}.{source}',**p.says} for (module,source),p in self._providers.items()
+                if p.says and (p.platform_core or module in active_modules)]
+
+    async def named(self,context:SourceContext,module:str,source:str,words:str) -> tuple[ItemContext,...]:
+        """The items an owner may choose from: the source's first ones, or those with `words` in their name."""
+        c=self.declaration(context,module,source)
+        find=self._providers[(module,source)].find
+        words=' '.join(words.split())[:80]
+        if find is None or not words:
+            items=await self.items(context,module,source,c['max_items'])
+            return tuple(i for i in items if words.casefold() in str(i.values.get('name') or '').casefold())
+        keys=tuple(await find(context,words,c['max_items']))
+        return await self.items(context,module,source,c['max_items'],keys) if keys else ()
 
     async def item_links(self,context:SourceContext,module:str,source:str,items:tuple[ItemContext,...]) -> dict:
         """Public address segments for checked items of one source; {} without a resolver."""

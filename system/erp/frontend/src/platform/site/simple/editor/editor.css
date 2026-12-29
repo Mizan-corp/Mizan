@@ -103,6 +103,16 @@ textarea.se-input{field-sizing:content;resize:vertical;overflow-wrap:anywhere}
 .se-option{min-height:44px;padding:0 14px;border:1px solid #CFC8BB;border-radius:10px;background:var(--surface);color:var(--ink)}
 .se-option:hover{border-color:var(--teal)}
 .se-option[aria-pressed=true]{border-color:var(--teal);background:var(--teal-tint);color:var(--teal-dark);font-weight:700}
+.se-amount{display:flex;align-items:center;gap:10px}
+.se-amount .se-input{width:84px}
+.se-find{display:grid;gap:6px}
+.se-find ul,.se-chosen{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.se-find ul{max-height:264px;overflow-y:auto}
+.se-find li button,.se-chosen li{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;padding:4px 8px;border:1px solid var(--hairline);border-radius:8px;background:var(--surface);color:var(--ink);text-align:start}
+.se-find li button:hover{border-color:var(--teal)}
+.se-find img,.se-chosen img,.se-find-none{flex:none;width:40px;height:40px;object-fit:contain;border-radius:6px;background:var(--sand)}
+.se-chosen bdi,.se-chosen em{flex:1;min-width:0}
+.se-chosen li button{flex:none;width:44px;min-height:44px;border:1px solid var(--hairline);border-radius:8px;background:var(--surface);color:var(--ink)}
 .se-color{display:flex;align-items:center;gap:12px;min-height:44px}
 .se-color label{display:flex;align-items:center;gap:12px;flex:1;cursor:pointer}
 .se-color input{width:44px;height:44px;padding:3px;border:1px solid #CFC8BB;border-radius:10px;background:var(--surface);cursor:pointer}

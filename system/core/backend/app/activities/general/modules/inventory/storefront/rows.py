@@ -59,6 +59,15 @@ async def read_products(db, context, limit: int, only=None) -> list[dict]:
     return await _drawn(db, context, c, (await _on_offer(db, context, c))[:limit])
 
 
+async def find_products(db, context, words: str, limit: int) -> list[str]:
+    """The products the site may show with these words in their name, in either language, the newest first."""
+    c = await catalog.consent(db, context)
+    if c is None:
+        return []
+    rows = await _newest_first(db, context, c)
+    return [str(r.id) for r in rows if words.casefold() in f"{r.name} {r.name_en or ''}".casefold()][:limit]
+
+
 async def read_category_rows(db, context, limit: int) -> list[dict]:
     """The products of the first categories that have a few to show, each from its lowest price. A shop without such a
     category gets its newest products as one row."""
@@ -117,6 +126,9 @@ _CARD = {"name": _text(200), "price": _MONEY, "compare_at": _MONEY, "image": _IM
          "offer": _text(8), "category": _text(80, True), "category_path": _text(200, True)}
 
 
+PRODUCTS, CATEGORIES_SAID = {"ar": "المنتجات", "en": "Products"}, {"ar": "الفئات", "en": "Categories"}
+
+
 def _contract(source: str, fields: dict) -> dict:
     return {"schema": "mizan.collection.experimental.v0", "module": "inventory", "source": source, "key": "item_key",
             "fields": fields, "max_items": 24}
@@ -129,6 +141,9 @@ def row_providers(db) -> tuple[CollectionProvider, ...]:
     async def chosen(context, keys):
         return await read_products(db, context, len(keys), frozenset(keys))
 
+    async def find(context, words, limit):
+        return await find_products(db, context, words, limit)
+
     async def by_category(context, limit):
         return await read_category_rows(db, context, limit)
 
@@ -138,7 +153,10 @@ def row_providers(db) -> tuple[CollectionProvider, ...]:
     async def chosen_photos(context, keys):
         return await read_category_photos(db, context, len(keys), frozenset(keys))
 
-    return (CollectionProvider(_contract("shop_products", _CARD), products, pick=chosen),
-            CollectionProvider(_contract("category_rows", _CARD), by_category),
+    return (CollectionProvider(_contract("shop_products", _CARD), products, pick=chosen, find=find,
+                               says={"name": PRODUCTS, "first": {"ar": "أحدث المنتجات", "en": "The newest products"}}),
+            CollectionProvider(_contract("category_rows", _CARD), by_category,
+                               says={"name": PRODUCTS, "first": {"ar": "شوية من كل فئة", "en": "A few of each category"}}),
             CollectionProvider(_contract("category_photos", {"name": _text(200), "count": _text(8), "image": _IMAGE}),
-                               photos, pick=chosen_photos))
+                               photos, pick=chosen_photos,
+                               says={"name": CATEGORIES_SAID, "first": {"ar": "كل الفئات", "en": "Every category"}}))

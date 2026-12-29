@@ -26,6 +26,7 @@ const REGISTRY = {
         photo: { 'x-kind': 'media', ...label('الصورة') },
       },
     },
+    data: { rows: { sources: ['inventory.category_rows', 'inventory.shop_products'], modes: ['query', 'pick'], limit: 2, by_hand: false }, 'items.*.goods': { sources: ['inventory.products'], modes: ['query', 'pick'], limit: 1, by_hand: false } },
     settings: {
       'x-order': ['surface', 'columns', 'exclusive', 'fields'],
       properties: {
@@ -41,6 +42,10 @@ const REGISTRY = {
   }],
 } as unknown as Registry;
 
+(REGISTRY as { records: unknown }).records = [
+  { source: 'inventory.category_rows', name: { ar: 'المنتجات' }, first: { ar: 'شوية من كل فئة' } }, { source: 'inventory.shop_products', name: { ar: 'المنتجات' }, first: { ar: 'أحدث المنتجات' } },
+  { source: 'inventory.products', name: { ar: 'المنتجات' }, first: { ar: 'منتجات من الموقع' }, link: { ar: 'منتج' } }];
+const SHOP = [{ id: 'p1', name: 'مكواة لحام', image: '/uploads/a.webp' }, { id: 'p2', name: 'جهاز قياس', image: null }, { id: 'p3', name: 'كاوية', image: null }];
 (REGISTRY as { site: unknown }).site = {
   themes: [{ id: 'classic', name: { ar: 'الأساسي' }, says: {}, colors: { primary: '#0E7490', ink: null, background: null, accent: null } }, { id: 'tech', name: { ar: 'تقني داكن' }, says: {}, colors: { primary: '#00A8E8' } }],
   typefaces: [{ id: 'cairo', name: 'Cairo', scripts: ['arabic', 'latin'] }, { id: 'exo-2', name: 'Exo 2', scripts: ['latin'] }],
@@ -83,6 +88,7 @@ beforeEach(() => {
       token += 1; saves.push(tree as SiteDocument); stored = tree as SiteDocument;
       return { ...page(id), draft_tree: tree, published_tree: null, edit_token: `t${token}` };
     }),
+    records: () => vi.fn(async (_source: string, { q = '', ids = [] as string[] }) => ({ offered: true, items: SHOP.filter((one) => (ids.length ? ids.includes(one.id) : one.name.includes(q))) })),
     check: vi.fn(async () => ({ documents: [{ id: 'home' }], problems: [], search_engines: false })),
     publish: vi.fn(async () => ({ result: 'published' as const, documents: [] })),
     preview: async () => ({ base: 'https://shop-c.example/_preview/pass', minutes: 60 }),
@@ -194,6 +200,10 @@ describe('the section editor', () => {
     fireEvent.change(to(), { target: { value: 'phone' } });
     fireEvent.change(box(form, /رقم تاني غير رقم المحل/), { target: { value: '01012345678' } });
     await kept({ kind: 'phone', number: '01012345678' });
+    fireEvent.change(to(), { target: { value: 'record:inventory.products' } });
+    fireEvent.click(await within(form).findByRole('button', { name: 'مكواة لحام' }));
+    await kept({ kind: 'record', source: 'inventory.products', id: 'p1' });
+    expect(await within(form).findByText('مكواة لحام')).toBeTruthy();
     const before = saves.length;
     fireEvent.change(to(), { target: { value: 'outside' } });
     fireEvent.change(box(form, /اللينك/), { target: { value: 'https://evil.example/x' } });
@@ -288,6 +298,28 @@ describe('the section editor', () => {
     fireEvent.click(within(row('/about')).getByText('احذفها'));
     fireEvent.click(await within(dialog).findByText('رجّع الصفحة'));
     await waitFor(() => expect(client.bringBack).toHaveBeenCalledWith('about'));
+  });
+
+  it('shows the records that come by themselves, or the owner’s own choice in his order', async () => {
+    const form = await pick();
+    const goods = within(form).getByRole('group', { name: 'المنتجات' });
+    fireEvent.click(within(goods).getByRole('button', { name: 'شوية من كل فئة' }));
+    await waitFor(() => expect(last()?.data).toEqual({ rows: { source: 'inventory.category_rows', mode: 'query' } }), { timeout: 3000 });
+    fireEvent.click(within(goods).getByRole('button', { name: 'أختارها بنفسي' }));
+    fireEvent.change(await within(goods).findByRole('searchbox'), { target: { value: 'قياس' } });
+    await waitFor(() => expect(within(goods).queryByRole('button', { name: 'كاوية' })).toBeNull());
+    fireEvent.click(await within(goods).findByRole('button', { name: 'جهاز قياس' }));
+    fireEvent.change(within(goods).getByRole('searchbox'), { target: { value: '' } });
+    fireEvent.click(await within(goods).findByRole('button', { name: 'كاوية' }));
+    fireEvent.click(await within(goods).findByRole('button', { name: 'طلّع «كاوية» لفوق' }));
+    expect(within(goods).queryByRole('searchbox')).toBeNull(); // as many as fit
+    await waitFor(() => expect(last().data).toEqual({ rows: { source: 'inventory.shop_products', mode: 'pick', ids: ['p3', 'p2'] } }), { timeout: 3000 });
+    // An item of a list has records of its own, and they go with it.
+    fireEvent.click(within(form).getByRole('button', { name: 'بكام؟' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'منتجات من الموقع' }));
+    await waitFor(() => expect(last().data).toMatchObject({ 'items.i_bbbb.goods': { source: 'inventory.products', mode: 'query' } }), { timeout: 3000 });
+    fireEvent.click(within(form).getByRole('button', { name: 'شيل «بكام؟»' }));
+    await waitFor(() => expect(Object.keys(last().data!)).toEqual(['rows']), { timeout: 3000 });
   });
 
   it('undoes a run of typing in one step, and puts it back', async () => {

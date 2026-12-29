@@ -6,13 +6,29 @@ import { SiteApiError } from '../../studio/sitePages';
 import { NOT_A_PICTURE, opensAsPicture } from '@app/lib/pictures';
 import { t, tf } from '../simpleStrings';
 import LinkField from './LinkField';
-import { newId, pick, withField, withWords, type Field, type Lang, type Words } from './document';
+import type { FindRecords } from './api';
+import { newId, pick, withField, withWords, type Binding, type Field, type Lang, type Offer, type Slot, type Words } from './document';
+import RecordsField from './RecordsField';
 
 /** What every field needs to know of the screen it is on. */
 export const FormContext = createContext<{
   ui: Lang; languages: Lang[]; icons: Record<string, string>; photo: (file: string) => string; where: (link: Link) => string;
   pages: [id: string, title: string][]; sections: [id: string, title: string][];
-}>({ ui: 'ar', languages: ['ar', 'en'], icons: {}, photo: (file) => file, where: () => '', pages: [], sections: [] });
+  offers: Offer[]; records: FindRecords;
+}>({ ui: 'ar', languages: ['ar', 'en'], icons: {}, photo: (file) => file, where: () => '', pages: [], sections: [], offers: [], records: async () => ({ offered: false, items: [] }) });
+
+/** Where the section being edited takes its records from (SectionType.data), for the lists whose items have their own. */
+export const SlotsContext = createContext<{ slots: Record<string, Slot>; data: Record<string, unknown>; put: (key: string, binding: Binding | undefined) => void }>({ slots: {}, data: {}, put: () => undefined });
+
+/** The records of the section itself (`under` empty) or of one item of a list (`under`: `<list>.<item id>`). */
+export function SlotFields({ under = '' }: { under?: string }) {
+  const { slots, data, put } = useContext(SlotsContext);
+  const [list, item] = under.split('.');
+  return Object.entries(slots).filter(([key]) => (under ? key.startsWith(`${list}.*.`) : !key.includes('*'))).map(([key, slot]) => {
+    const own = key.replace('*', item ?? '');
+    return <RecordsField key={own} slot={slot} value={data[own] as Binding | undefined} onChange={(binding) => put(own, binding)} />;
+  });
+}
 
 export type Link = { label?: Words; to: { kind: string; [key: string]: unknown }; style?: string };
 type Photo = { file: string; kind: string; focal?: [number, number]; alt?: Words; by_lang?: unknown };
@@ -259,6 +275,7 @@ function ListField({ name, field, value, onChange, path }: Props) {
                     <FieldControl key={key} name={key} field={fields[key]!} value={item[key]} path={`${path}.${item.id}.${key}`}
                       onChange={(next) => onChange(items.map((i) => (i === item ? (withField(i, key, next) as Item) : i)))} />
                   ))}
+                  <SlotFields under={`${path}.${item.id}`} />
                 </div>
               )}
             </li>

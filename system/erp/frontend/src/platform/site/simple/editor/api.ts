@@ -1,6 +1,6 @@
 // The editor's calls: the section types, the site's pages, a page's draft and the address of its preview.
 import { SiteApiError, siteRequestHeaders, type PageSummary } from '../../studio/sitePages';
-import type { Registry, SiteDocument, Words } from './document';
+import type { Lang, Registry, SiteDocument, Words } from './document';
 import type { Problem } from './problems';
 
 /** `place`: `page`, or the platform's own page this address makes it (`shop`, `cart`, …). `hidden`: visitors can't open it. */
@@ -10,6 +10,9 @@ export type PageDetail = EditorPage & { draft_tree: unknown; published_tree: unk
 export type Preview = { base: string; minutes: number };
 /** What «انشر» would do now: nothing is written. */
 export type PublishCheck = { documents: { id: string }[]; problems: Problem[]; search_engines: boolean };
+export type SiteRecord = { id: string; name: string; image: string | null };
+/** Records by name, or the named ones. `offered`: false while their module is off or keeps them off the site. */
+export type FindRecords = (source: string, what: { q?: string; ids?: string[] }) => Promise<{ offered: boolean; items: SiteRecord[] }>;
 export type Published = { result: 'published' | 'nothing_to_publish'; documents: { id: string }[]; can_wait?: Problem[] };
 
 /** A refusal that names the fields it is about. */
@@ -49,6 +52,8 @@ export function createEditorClient(baseUrl: string, fetchImpl: FetchLike = (inpu
     },
     page: (id: string) => call<PageDetail>('GET', `/site/pages/${id}`),
     save: (id: string, tree: unknown, token: string) => call<PageDetail>('PUT', `/site/pages/${id}/draft`, { tree, expected_token: token }),
+    records: (lang: Lang): FindRecords => (source, { q = '', ids = [] }) =>
+      call('GET', `/site/records?${new URLSearchParams({ source, lang, ...(q ? { q } : {}), ...(ids.length ? { ids: ids.join(',') } : {}) })}`),
     check: () => call<PublishCheck>('GET', '/site/publish'),
     publish: () => call<Published>('POST', '/site/publish'),
     preview: () => call<Preview>('POST', '/site/preview'),

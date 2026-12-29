@@ -1,5 +1,6 @@
 """GET /site/sections: the section types this workspace may use, as JSON Schema with editor hints
-(ADR-021 D3), and what the forms for the whole site offer (`site`). A module's types are listed only while the module is active."""
+(ADR-021 D3), what the forms for the whole site offer (`site`), and the
+records a section may show or a link lead to (`records`). A module's types are listed only while the module is active."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
@@ -20,4 +21,7 @@ sections_router = APIRouter(prefix="/site/sections", tags=["Site sections"])
 @sections_router.get("")
 async def list_section_types(db: AsyncSession = Depends(get_db),
                              user: User = Depends(require_perm("site.design"))):
-    return {**registry_schema(registry().available(await get_active_modules(db)).values()), "site": describe()}
+    from ..storefront.registry import collection_registry
+
+    modules = await get_active_modules(db)
+    return {**registry_schema(registry().available(modules).values()), "site": describe(), "records": collection_registry(db).offers(modules)}

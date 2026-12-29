@@ -329,6 +329,9 @@ router.include_router(tryout_router)
 from .preview import preview_router
 router.include_router(preview_router)
 
+from .records import records_router
+router.include_router(records_router)
+
 # Section types for schema-2 documents (ADR-021 D3): the registry as JSON Schema for the editor.
 from .sections.router import sections_router
 router.include_router(sections_router)

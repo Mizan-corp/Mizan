@@ -1,18 +1,23 @@
 // What the owner can change of one section: its layout, the words that layout draws, what it doesn't draw but keeps, how it
 // looks and moves, and where it shows.
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { t } from '../simpleStrings';
-import { drawn, pick, relayout, withField, type Lang, type Place, type Section, type SectionType, type Words } from './document';
-import { FieldControl, hasControl } from './fields';
+import { drawn, pick, relayout, withContent, withField, withRecords, type Binding, type Lang, type Place, type Section, type SectionType, type Words } from './document';
+import { FieldControl, hasControl, SlotFields, SlotsContext } from './fields';
 import Picture from './Picture';
 
 export default function SectionForm({ section, type, ui, motion, languages, onChange }: {
   section: Section; type: SectionType; ui: Lang; motion: Record<string, Words>; languages: Lang[]; onChange: (next: Section, field: string) => void;
 }) {
   const { shown, kept } = drawn(type, section);
-  const fields = (names: string[]): ReactNode => names.filter((name) => hasControl(type.content.properties[name])).map((name) => (
+  // A list the shop's records fill now isn't written by hand; a slot of a field this layout doesn't draw isn't offered.
+  const byRecords = (name: string) => !!section.data?.[name];
+  const slots = useMemo(() => Object.fromEntries(Object.entries(type.data ?? {}).filter(([key]) => { const root = key.split('.')[0]!; return !(root in type.content.properties) || shown.includes(root); })),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+    [type, section.variant]);
+  const fields = (names: string[]): ReactNode => names.filter((name) => hasControl(type.content.properties[name]) && !byRecords(name)).map((name) => (
     <FieldControl key={`${section.id}.${name}`} name={name} path={name} field={type.content.properties[name]!} value={section.content[name]}
-      onChange={(value) => onChange({ ...section, content: withField(section.content, name, value) }, `${section.id}.${name}`)} />
+      onChange={(value) => onChange(withContent(section, name, value), `${section.id}.${name}`)} />
   ));
   const layout = type.variants.find((v) => v.id === section.variant);
   const phone = type.variants.filter((v) => v.phone_alternative && v.id !== section.variant);
@@ -25,6 +30,7 @@ export default function SectionForm({ section, type, ui, motion, languages, onCh
   };
   const spare = fields(kept);
   return (
+    <SlotsContext.Provider value={{ slots, data: section.data ?? {}, put: (key: string, binding: Binding | undefined) => onChange(withRecords(section, key, binding), `${section.id}.${key}`) }}>
     <div className="se-form">
       {type.variants.length > 1 && (
         <div className="se-field" role="group" aria-label={t('شكل القسم')}>
@@ -45,6 +51,7 @@ export default function SectionForm({ section, type, ui, motion, languages, onCh
         </div>
       )}
       {fields(shown)}
+      <SlotFields />
       {Array.isArray(spare) && spare.length > 0 && (
         <details className="se-more">
           <summary>{t('مش ظاهر في الشكل ده')}</summary>
@@ -73,6 +80,7 @@ export default function SectionForm({ section, type, ui, motion, languages, onCh
         </details>
       )}
     </div>
+    </SlotsContext.Provider>
   );
 }
 

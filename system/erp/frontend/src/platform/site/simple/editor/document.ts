@@ -21,9 +21,14 @@ export type Field = {
 export type Fields = { properties: Record<string, Field>; 'x-order': string[] };
 export type Variant = { id: string; name: Words; renders: string[]; items_max: number | Record<string, number> | null; phone_alternative: boolean; motion: Record<string, string[]> };
 export type Preset = { id: string; name: Words; variant: string; content?: Record<string, unknown>; settings?: Record<string, unknown>; data?: Record<string, unknown> };
+/** Where a part of a section may take its records from; `by_hand`: or the owner writes them himself. */
+export type Slot = { sources: string[]; modes: string[]; limit: number; by_hand: boolean };
+export type Binding = { source: string; mode: string; ids?: string[]; limit?: number };
+/** A source as its module names it: the records, which ones come by themselves, and one of them where a link may lead to it. */
+export type Offer = { source: string; name: Words; first: Words; link?: Words };
 export type SectionType = {
   id: string; version: number; name: Words; group: string; module: string | null;
-  content: Fields; settings: Fields; variants: Variant[]; presets: Preset[]; allowed_in: string[];
+  content: Fields; settings: Fields; data: Record<string, Slot>; variants: Variant[]; presets: Preset[]; allowed_in: string[];
 };
 /** What belongs to the whole site (site/site_document.py): one document, drafted and published like the pages. */
 export type SiteSheet = {
@@ -34,7 +39,7 @@ export type SiteOffer = {
   themes: { id: string; name: Words; says: Words; colors: Record<string, string | null> }[];
   typefaces: { id: string; name: string; scripts: string[] }[]; identity: Fields; menu: Field;
 };
-export type Registry = { schema: 2; types: SectionType[]; motion: Record<string, Words>; icons: Record<string, string>; site: SiteOffer };
+export type Registry = { schema: 2; types: SectionType[]; motion: Record<string, Words>; icons: Record<string, string>; site: SiteOffer; records: Offer[] };
 
 export const isSectionsPage = (tree: unknown): tree is SiteDocument =>
   !!tree && typeof tree === 'object' && (tree as { schema?: unknown }).schema === 2 && Array.isArray((tree as { sections?: unknown }).sections);
@@ -133,6 +138,20 @@ export function add(doc: SiteDocument, type: SectionType, preset: Preset, after:
 /** Whether a section of this type may sit in the document (SectionType.allowed_in). */
 export const fits = (type: SectionType, doc: SiteDocument): boolean =>
   type.allowed_in.some((place) => place === doc.kind || place === `${doc.kind}:*` || place === `${doc.kind}:${doc.template}`);
+
+/** The section with another choice of records in one of its slots (none: they go). */
+export function withRecords(section: Section, key: string, binding: Binding | undefined): Section {
+  const { data: was, ...rest } = section, data = withField({ ...was }, key, binding);
+  return Object.keys(data).length ? { ...rest, data } : rest;
+}
+
+/** The section with another value in one of its fields. The records of an item that was taken away go with it. */
+export function withContent(section: Section, name: string, value: unknown): Section {
+  const next = { ...section, content: withField(section.content, name, value) };
+  const kept = new Set(Array.isArray(value) ? value.map((item) => (item as { id?: string } | null)?.id) : []);
+  return Object.keys(section.data ?? {}).filter((key) => key.startsWith(`${name}.`) && !kept.has(key.split('.')[1]))
+    .reduce((now, key) => withRecords(now, key, undefined), next as Section);
+}
 
 /** The section in another layout: nothing it holds changes. A phone layout that is now the same as this one goes. */
 export function relayout(section: Section, variant: string): Section {
