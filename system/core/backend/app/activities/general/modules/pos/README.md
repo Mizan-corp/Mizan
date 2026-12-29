@@ -61,12 +61,20 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
   (`uncounted.py`).
 - **Closing from another device:** each sync marks the user's open shift (`till_seen_at`). When its till hasn't
-  been heard from for 10 minutes, the closing and hand-over dialogs say since when, on any other device: it may
-  hold sales not sent yet. It doesn't stop the closing.
+  been heard from for 10 minutes, or its cashier's access is stopped, the closing and hand-over dialogs say since
+  when, on any other device: it may hold sales not sent yet. It doesn't stop the closing. While sales of the shift
+  are, or may be, still on a device (`sales_waiting`), a surplus isn't put on the cashier's pay: it may be their cash.
+  It stays on the shift (`pay_to_settle`), what arrives later is taken off it, and what that leaves short goes on the
+  pay. They never explain a shortage, which goes on the pay at the closing as ever.
 - **Time:** an invoice gets its number when it is sent and keeps the time it was sold: the till's clock,
   corrected by the server's at the last sync. The server takes it when it can be true, up to 7 days back
   (`sales/services/sold_at.py`); otherwise the invoice is dated when it arrived. Its notes say the till's
   time either way. A shift opened without a connection starts when it was opened, by the same rule.
+- **A cashier whose access was stopped** can't sign in to send theirs: whoever approves at the counter sends them
+  from the same device (`pos/stopped_till.py`, `sold_by` in `POST /sales`). They stay the cashier's, in the
+  shift they were sold in; `sales.sent_by` is who sent them. Nobody sends for a colleague who can sign in.
+  Those made after their shift was closed elsewhere go into a new shift the manager opens in their name
+  (`shifts.opened_by`, and `shift.open_for` in the audit log).
 - **Reopening the app** without a connection needs the service worker: a production build over HTTPS (or
   localhost).
 

@@ -140,6 +140,16 @@ exception is a fixed, shrinking list: today the restaurant and its kitchen displ
   others. Labels never change; rotating `SECRET_KEY` changes every key (everyone signs in again).
   Until `keys.LEGACY_UNTIL` (1 Feb 2027) what `SECRET_KEY` itself signed before still verifies,
   never signs; after it, the fallbacks are dead code to delete.
+- **Workspaces' secrets for other services** (`app/framework/tenant_secrets.py`, table `tenant_secrets`):
+  the tax authority's client ID and secret first. They are encrypted with Fernet under `TENANT_SECRETS_KEY`,
+  a server secret of its own, so rotating `SECRET_KEY` doesn't lose them.
+  - Each value is sealed with its workspace and name: a row copied to another workspace doesn't open there.
+  - No route returns a value. A screen gets the date it was saved, when it ends and an ID's last 4 characters.
+  - Without the key (32 characters or more), Mizan's cloud refuses to save one. On-site installs and
+    development use a key derived from their own `SECRET_KEY`.
+  - **To rotate:** put the new key first (`TENANT_SECRETS_KEY=new,old`). Drop the old one once every value
+    has been saved again. Lost, each workspace types its details in again. Keep a copy off the server,
+    apart from the database backups: together they open the secrets.
 - Session tokens are JWTs signed with HMAC-SHA256, with the key of their API: workspace sessions
   (the system API, also those the owner and admin panels hand over), the admin API's own sessions
   (its cookie, §1a; an ERP session does not open it, whoever holds it, nor the other way round), owner

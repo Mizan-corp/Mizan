@@ -97,7 +97,7 @@ describe("the new product form", { timeout: 15_000 }, () => {
     const button = () => screen.getByRole("button", { name: "حفظ الصنف" }) as HTMLButtonElement;
     for (const bad of ["abc", "-5", "33.555"]) {
       type("retail_price", bad);
-      expect(screen.getByRole("alert").textContent, bad).toContain("اكتب السعر بالأرقام");
+      expect(screen.getByRole("alert").textContent, bad).toMatch(/33\.50 مثلًا|بالسالب/);
       expect(screen.getByText("راجع الأرقام في: سعر التجزئة")).toBeTruthy();
       expect(button().disabled).toBe(true);
     }

@@ -125,7 +125,9 @@ environment secret) and runs `deploy.sh`. No GitHub runner lives on homie. Detai
 
 `SECRET_KEY`, `LICENSE_SIGNING_KEY`, `POSTGRES_PASSWORD`, `DATABASE_URL`
 (`postgresql+asyncpg://mizan:<password>@postgres:5432/mizan`), `CRON_SECRET` (also the GitHub
-secret the scheduled jobs use), `PAYMOB_*`, `MIZAN_INSTALLERS`, `TUNNEL_TOKEN`.
+secret the scheduled jobs use), `PAYMOB_*`, `MIZAN_INSTALLERS`, `TUNNEL_TOKEN`, `TENANT_SECRETS_KEY`
+(encrypts workspaces' secrets for other services; make it with `openssl rand -base64 48`; to change it,
+see [SECURITY_STANDARDS §3](../../docs/SECURITY_STANDARDS.md)).
 
 ## Content-Security-Policy
 

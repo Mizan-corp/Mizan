@@ -160,6 +160,7 @@ describe('prices as typed on a phone',()=>{
   expect(parsePrice('٢٦٥')).toBe('265');
   expect(parsePrice('99٫5')).toBe('99.5');
   expect(parsePrice(' 1 250 ')).toBe('1250');
+  expect(parsePrice('1,234')).toBe('1234');
   expect(parsePrice('-3')).toBe(null);
   expect(parsePrice('12.345')).toBe(null);
   expect(parsePrice('')).toBe(null);

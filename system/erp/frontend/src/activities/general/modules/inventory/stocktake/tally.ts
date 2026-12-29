@@ -1,5 +1,6 @@
 // What the counting screen shows: what the server has, and on top of it what this device hasn't sent yet.
-// The same rule as the server's tally.py: a scan adds, a typed number replaces this person's own.
+// The same rule as the server's tally.py: a scan adds, a typed number replaces this person's own as far as this
+// device knew it, and what their other phones counted since is added.
 import { D } from "@/lib/format";
 import { asCode } from "@app/lib/barcodeReader";
 import type { CountedProduct, NewProduct, Products, Sent } from "./api";
@@ -12,14 +13,15 @@ export interface Counted extends CountedProduct {
 
 const blank = (n: NewProduct): Counted => ({
   id: n.id, name: n.name, name_en: null, code: null, barcode: n.barcode, barcodes: [], unit: null, shelf_number: null, round: 0, planned: false,
-  counted: {}, last_at: null, recorded: null, waiting: false,
+  counted: {}, elsewhere: {}, last_at: null, recorded: null, waiting: false,
 });
 
 /** The person's number after an entry of the round the product is in; an older round's changes nothing. */
 function add(p: Counted, e: Pending): Counted {
   if (e.round !== p.round) return p;
   const had = p.counted[e.user_id];
-  const qty = e.op === "set" ? D(e.qty) : D(had ?? 0).plus(e.qty);
+  const others = p.elsewhere?.[e.user_id];
+  const qty = e.op !== "set" ? D(had ?? 0).plus(e.qty) : others === undefined || e.elsewhere === undefined ? D(e.qty) : D(others).plus(e.qty).minus(e.elsewhere);
   return { ...p, counted: { ...p.counted, [e.user_id]: qty.toString() }, last_at: p.last_at && p.last_at > e.counted_at ? p.last_at : e.counted_at };
 }
 
