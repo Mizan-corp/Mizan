@@ -6,6 +6,8 @@
 .si button { cursor: pointer; }
 .si :focus-visible { outline: 3px solid color-mix(in srgb, var(--si-link) 45%, transparent); outline-offset: 3px; }
 .si h1:focus { outline: 0; }
+/* An Arabic name on an English page reads right to left, from the side the page starts on. */
+.si [dir="auto"] { text-align: -webkit-match-parent; text-align: match-parent; }
 .si-mark { width: 48px; height: 48px; border-radius: 13px; font-size: 22px; }
 span.si-mark { border: 0; background: var(--si-button); color: var(--si-on-button); }
 .si-lang { height: 44px; padding: 0 10px; margin-inline-start: auto; font-weight: 600; color: var(--mute); }
@@ -67,7 +69,7 @@ span.si-mark { border: 0; background: var(--si-button); color: var(--si-on-butto
 /* 2: the shop's name is the page */
 .si-name { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) 440px; gap: 40px 80px; padding: 56px 96px; }
 .si-name header { grid-column: 1 / -1; display: flex; align-items: center; }
-.si-big { --stacked: 0; align-self: center; min-width: 0; font-size: 80px; font-weight: 700; line-height: 1.2; text-align: start; text-wrap: balance; }
+.si-big { --stacked: 0; align-self: center; min-width: 0; font-size: 80px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
 .si-name main { align-self: center; min-width: 0; }
 .si-name .si-foot { grid-column: 1 / -1; }
 
