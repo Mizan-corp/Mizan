@@ -165,7 +165,7 @@ export default function ReportsPage() {
 
       <Tabs value={tab} onValueChange={setTab}>
         {/* One row that scrolls; with a mouse its bar shows, as there is no swiping. */}
-        <TabsList ref={tabRow} className="h-auto! max-w-full justify-start overflow-x-auto [scrollbar-width:thin] *:h-9 *:flex-none *:px-3 pointer-coarse:[scrollbar-width:none] pointer-coarse:*:h-11">
+        <TabsList ref={tabRow} className="h-auto! max-w-full justify-start overflow-x-auto [scrollbar-width:thin] *:h-9 *:min-w-11 *:flex-none *:px-3 max-md:*:h-11 pointer-coarse:[scrollbar-width:none] pointer-coarse:*:h-11">
           {tabs.map((x) => <TabsTrigger key={x.key} value={x.key}>{en && x.key === "items" ? "Day book" : t(x.label)}</TabsTrigger>)}
         </TabsList>
       </Tabs>
