@@ -571,7 +571,7 @@ export default function Editor({apiBase,state,names,initialPageId,initialScreen=
   <main className="ed-canvas">
    {save==='conflict'&&<div className="sm-err-box ed-conflict" role="alert"><p>{t('الصفحة دي اتعدّلت من مكان تاني (الوضع المتقدّم أو جهاز تاني)، فمحفظناش آخر تعديل هنا عشان منمسحش شغلك. افتحها تاني عشان تشوف آخر نسخة.')}</p>
     <button type="button" className="mz-btn ghost" onClick={()=>{const id=pageId;setPageId(null);setTimeout(()=>setPageId(id),0)}}>{t('افتحها تاني')}</button></div>}
-   {coach&&!customer&&<div className="ed-coach" role="note"><p>{t('ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الخضرا دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.')}</p>
+   {coach&&!customer&&<div className="ed-coach" role="note"><p>{t('ده موقعك زي ما العميل هيشوفه. دوس على أي كلام أو صورة أو منتج عشان تغيّره. العلامات والزراير الملوّنة دي ليك انت بس، والعميل مش بيشوفها. كل حاجة بتتحفظ لوحدها.')}</p>
     <button type="button" className="mz-btn" onClick={dismissCoach}>{t('فهمت')}</button></div>}
    {!customer&&(langs.length>1||wide||waiting.length>0)&&<div className="ed-strip">
     {langs.length>1&&<><span className="ed-strip-lbl">{t('بتعدّل النسخة')}</span>
