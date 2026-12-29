@@ -52,11 +52,11 @@ const ANSWER = {
 function List() {
   return <SettingsNav find={useLocation().pathname !== "/settings"} back="/pos" shop="Nour" />;
 }
-function mount(at = "/settings/light", answer = ANSWER, locale: "ar" | "en" = "ar") {
+function mount(at = "/settings/light", answer: SettingsAnswer | Promise<SettingsAnswer> = ANSWER, locale: "ar" | "en" = "ar") {
   useI18nStore.setState({ locale });
   window.history.pushState({ idx: 0 }, "", "/pos");
   window.history.pushState({ idx: 1 }, "", at);
-  state.get.mockResolvedValue(answer);
+  state.get.mockReturnValue(Promise.resolve(answer));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}><BrowserRouter>
@@ -188,6 +188,20 @@ describe("the settings pages", () => {
     expect([box().value, box().selectionStart, document.activeElement === box()]).toEqual(["s", 1, true]);
     fireEvent.change(box(), { target: { value: "si" } });
     expect(screen.getByRole("link", { name: /size.*صفحة light/ })).toBeTruthy();
+    expect(window.history.length).toBe(steps + 1);
+  });
+
+  it("keep what is typed in the list's box while they are loading, and hand it over whole", async () => {
+    let arrive = (_: SettingsAnswer) => {};
+    mount("/settings/light", new Promise<SettingsAnswer>((ok) => { arrive = ok; }));
+    const steps = window.history.length;
+    const box = () => screen.getByRole("textbox", { name: "دوّر في الإعدادات" }) as HTMLInputElement;
+    const small = box();
+    for (const typed of ["s", "si", "siz"]) fireEvent.change(small, { target: { value: typed } });
+    expect([box(), window.location.pathname]).toEqual([small, "/settings/light"]);
+    arrive(ANSWER);
+    await waitFor(() => expect(box()).not.toBe(small));
+    expect([box().value, box().selectionStart, document.activeElement === box()]).toEqual(["siz", 3, true]);
     expect(window.history.length).toBe(steps + 1);
   });
 
