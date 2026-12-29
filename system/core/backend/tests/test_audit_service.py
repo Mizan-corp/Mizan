@@ -8,6 +8,7 @@ onto them, so every audited write (product deactivate, stock ops, ...) works
 on any correctly provisioned database.
 """
 import ast
+import itertools
 import json
 import re
 import unittest
@@ -96,6 +97,19 @@ class WhatChanged(unittest.TestCase):
         assert len(service.changed({'about': ''}, {'about': 'x' * 5000})['about']['to']) < 250
 
 
+def _names(entity, action) -> list[tuple[str, str]]:
+    """The two names as they are written there; both ways of `one if … else other`, together when both turn on the same thing."""
+    for arg in (entity, action):
+        if isinstance(arg, ast.IfExp):
+            ways = []
+            for way in ('body', 'orelse'):
+                pair = [getattr(a, way) if isinstance(a, ast.IfExp) and ast.dump(a.test) == ast.dump(arg.test) else a for a in (entity, action)]
+                ways += _names(*pair)
+            return ways
+    written = [a.value for a in (entity, action) if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+    return [tuple(written)] if len(written) == 2 else []
+
+
 def _recorded():
     """(file, entity type, action) of every row the code writes whose two names are written out there."""
     from app.framework.loader import APP_DIR
@@ -109,9 +123,8 @@ def _recorded():
                 continue  # HR keeps its own log
             name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, 'id', '')
             if name in ('log', 'audit_log', '_audit'):
-                words = [a.value for a in call.args[1:4] if isinstance(a, ast.Constant) and isinstance(a.value, str)]
-                if len(words) == 2:
-                    yield path.relative_to(APP_DIR).as_posix(), *words
+                for entity, action in {names for two in itertools.combinations(call.args[1:4], 2) for names in _names(*two)}:
+                    yield path.relative_to(APP_DIR).as_posix(), entity, action
 
 
 def test_every_recorded_action_has_a_name_in_both_languages():

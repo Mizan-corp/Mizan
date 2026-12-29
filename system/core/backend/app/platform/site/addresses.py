@@ -36,6 +36,7 @@ LANGUAGES = ("ar", "en", "fr", "it", "de", "es", "tr")
 RESERVED = frozenset({*LANGUAGES, "api", "healthz", "site"})
 _NOT_PAGES = ("/_m/", "/uploads/", "/_dev/", "/studio-assets/", "/site/")
 _NOT_PAGE_FILES = frozenset({"/robots.txt", "/sitemap.xml", "/favicon.ico", "/manifest.webmanifest", "/sw.js"})
+_PREVIEW = "/_preview/"  # the editor's frames: their language stays in the query, so no frame is loaded twice
 _FONTS = "/site/assets/fonts/"  # fonts.py, on every host; `assets` may also be a workspace's name
 _PATH_SAFE = "/!$&'()*+,;=:@-._~"
 _PRINTABLE = "".join(c for c in string.printable if c.isprintable() and c != " ")
@@ -85,6 +86,8 @@ def internal(path: str, query: str, slug: str) -> tuple[str, str] | None:
     `lang=`), or None for an address that is not a page. `path` is decoded, and so is the result."""
     if not is_page_address(path):
         return None
+    if path.startswith(_PREVIEW):
+        return f"/site/{slug}{path}", query
     lang, rest = split_language(path)
     _, kept = _without_lang(query)
     if lang:
@@ -99,7 +102,7 @@ def clean(path: str, query: str, slug: str) -> str | None:
     percent-encoded (`encoded`)."""
     prefix = f"/site/{slug}"
     asked, kept = _without_lang(query)
-    if path.startswith(_FONTS):
+    if path.startswith((_FONTS, _PREVIEW)):
         return None
     if path == prefix or path.startswith(prefix + "/"):
         rest = path[len(prefix):]

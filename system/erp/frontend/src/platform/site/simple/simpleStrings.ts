@@ -9,6 +9,7 @@ import {DELIVERY_STRINGS} from './deliveryStrings';
 import {STOREFRONT_STRINGS} from './storefrontStrings';
 import {ROUND6_STRINGS} from './round6Strings';
 import {SEARCH_STRINGS} from './searchStrings';
+import {EDITOR_STRINGS} from './editor/editorStrings';
 
 export const SIMPLE_STRINGS:Record<string,string>={
  // frame
@@ -177,7 +178,7 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.':'The bigger things (layers, columns and motion) are in advanced mode.',
 };
 Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS,PHASE3_STRINGS,TODAY_STRINGS,ROUND5_STRINGS,ROUND6_STRINGS,STOREFRONT_STRINGS,DELIVERY_STRINGS,
- SEARCH_STRINGS);
+ SEARCH_STRINGS,EDITOR_STRINGS);
 addStrings(SIMPLE_STRINGS);
 
 export {t};

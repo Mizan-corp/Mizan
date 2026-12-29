@@ -1,6 +1,16 @@
 from fastapi import HTTPException, status
 
 
+class Refusal(HTTPException):
+    """Says why in both languages: the app shows its own (`detail_en`, app/factory.py). `field`: what was sent
+    that it is about, so that a form says it there."""
+
+    def __init__(self, status_code: int, ar: str, en: str, field: str | None = None):
+        super().__init__(status_code=status_code, detail=ar)
+        self.en = en
+        self.field = field
+
+
 class NotFoundError(HTTPException):
     def __init__(self, detail: str = "Not found"):
         super().__init__(status_code=status.HTTP_404_NOT_FOUND, detail=detail)

@@ -116,8 +116,11 @@
       "screen": "hr.hr"
      },
      {
-      "label": "المستخدمون والصلاحيات",
+      "label": "الموظفين والصلاحيات",
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "label": "إعدادات العيادة",
@@ -233,6 +236,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -498,6 +504,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -748,6 +757,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1011,6 +1023,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      }
     ],
@@ -1135,6 +1150,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "label": "إعدادات العيادات والمجمع",
       "screen": "core.settings"
      }
@@ -1244,6 +1262,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1595,6 +1616,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -1747,6 +1771,9 @@
      },
      {
       "screen": "restaurant.restaurant_kitchen"
+     },
+     {
+      "screen": "restaurant.setup"
      },
      {
       "label": "نقطة بيع المطعم والطلبات",
@@ -1933,6 +1960,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -2175,6 +2205,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"

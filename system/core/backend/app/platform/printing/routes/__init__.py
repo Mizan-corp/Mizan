@@ -398,6 +398,7 @@ from . import dispatch  # noqa: F401
 from . import archive  # noqa: F401
 from . import inventory  # noqa: F401
 from . import shift  # noqa: F401
+from . import stations  # noqa: F401
 from app.platform.tenancy.context import bound_tenant_id
 from app.platform.settings.shop_name import shop_name
 from app.platform.tenancy import clock

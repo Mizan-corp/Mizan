@@ -40,7 +40,7 @@ describe("nextStep", () => {
   it("passes over what this person can't do, and what a finished ticket no longer needs", () => {
     expect(nextStep(at("received"), stages, false, without("repairs:price"))).toBe("stage");
     expect(nextStep(at("received", "asked"), stages, false, without("repairs:manage"))).toBeNull();
-    expect(nextStep(at("delivered", undefined, []), stages, false, all)).toBeNull();
+    expect(nextStep(at("delivered"), stages, false, all)).toBeNull(); // it may go back, and nothing is left to do
     expect(nextStep(at("delivered", undefined, []), stages, true, all)).toBe("message");
   });
 });

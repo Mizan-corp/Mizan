@@ -1,23 +1,24 @@
 """What the settings' first page says of the shop's people (settings.json)."""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework.settings import Check, counted
 from app.platform.auth.models.user import User
 from app.platform.auth.services.branches import branches_of_users
+from app.platform.tenancy.context import bound_tenant_id
 
 
 async def _people(db: AsyncSession) -> tuple[int, tuple[str, str] | None]:
-    """How many work here, and who of them can't sell for want of a branch."""
-    here = await branches_of_users(db)
-    without = [uid for uid, u in here.items() if u["needs_branch"]]
+    """How many work here (not who was stopped), and who of them can't sell for want of a branch."""
+    people = await db.scalar(select(func.count(User.id)).where(User.tenant_id == bound_tenant_id(), User.is_active.is_(True)))
+    without = [uid for uid, u in (await branches_of_users(db)).items() if u["needs_branch"]]
     if not without:
-        return len(here), None
+        return people, None
     first = await db.scalar(select(User.full_name).where(User.id.in_(without)).order_by(User.full_name).limit(1))
     more = len(without) - 1
-    return len(here), ((f"{first} و{counted(more, 'واحد كمان', 'اتنين كمان', 'كمان', 'كمان')} من غير فرع", f"{first} and {more} more have no branch")
+    return people, ((f"{first} و{counted(more, 'واحد كمان', 'اتنين كمان', 'كمان', 'كمان')} من غير فرع", f"{first} and {more} more have no branch")
                        if more else (f"{first} من غير فرع", f"{first} has no branch"))
 
 

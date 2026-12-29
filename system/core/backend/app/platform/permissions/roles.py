@@ -27,6 +27,23 @@ ROLE_LABELS_EN = {
     "pharmacist":    "Pharmacist",
 }
 
+# What each does, in a sentence for whoever gives it.
+ROLE_ABOUT = {
+    "admin":         ("كل حاجة، ومنها الموظفين والإعدادات.", "Everything, including staff and settings."),
+    "manager":       ("يبيع ويلغي فواتير، ويشوف الأرباح، ويغيّر الإعدادات. الموظفين لأ.",
+                      "Sells, cancels invoices, sees profit, changes settings. Not staff."),
+    "cashier":       ("يبيع ويفتح ورديته ويرجّع منها. الإلغاء وتغيير السعر لأ.",
+                      "Sells, opens a shift, refunds from it. No cancelling or price changes."),
+    "storekeeper":   ("الأصناف والجرد والتحويلات والمشتريات.", "Items, counts, transfers and purchases."),
+    "accountant":    ("الخزن والمشتريات والمرتبات وتقارير الأرباح.", "Safes, purchases, payroll and profit reports."),
+    "doctor":        ("يكشف ويكتب روشتات ويطلب تحاليل.", "Examines, prescribes and orders tests."),
+    "nurse":         ("الدور والمتابعة وبيانات المرضى.", "The queue, the ward and patients' details."),
+    "receptionist":  ("يستقبل الناس ويسجّل اللي جايين فيه ويتابعه معاهم. تحديد السعر لأ.",
+                      "Welcomes people, takes in what they came for and follows it with them. No pricing."),
+    "lab_tech":      ("التحاليل ونتايجها.", "Tests and their results."),
+    "pharmacist":    ("يصرف الأدوية ويبيع، ويشوف المخزون.", "Dispenses medicine, sells and sees the stock."),
+}
+
 
 def role_name_en(role) -> str | None:
     """A role's English name, or None when it has none (screens then show its Arabic name). A
@@ -43,23 +60,22 @@ ROLE_DEFAULT_PERMISSIONS = {
     "admin": [
         "pos", "sales", "quotations", "inventory", "operations",
         "customers", "reports", "archive", "payroll", "users",
-        "settings", "admin", "shifts", "finance", "clinic", "clinic:view", "clinic:manage",
+        "settings", "admin", "audit", "shifts", "finance", "clinic", "clinic:view", "clinic:manage",
         "clinic:doctor", "clinic:nurse", "clinic:dispense", "clinic:lab", "clinic:billing",
     ],
     "manager": [
         "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "purchases",
-        "customers", "reports", "reports:finance", "archive", "shifts", "finance", "settings", "payroll",
+        "customers", "reports", "reports:finance", "archive", "audit", "shifts", "finance", "settings", "payroll",
         "payroll:approve", "payroll:pay", "accounting:view",
-        "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock", "sales:discount",
+        "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock",
         "operations:cancel", "operations:approve",
         "clinic", "clinic:view", "clinic:manage", "clinic:billing", "clinic:all_patients", "clinic:privacy",
         "repairs:view", "repairs:manage", "repairs:price",
     ],
     "cashier": [
         # Returns at the counter, refunded from the cashier's own open shift; cancelling a sale,
-        # other prices and selling below stock are the manager's (SAL-1, SAL-7). Discounts up to the
-        # role's maximum, which is none until the shop sets one.
-        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount", "operations:receive",
+        # other prices and selling below stock are the manager's (SAL-1, SAL-7).
+        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "operations:receive",
     ],
     "storekeeper": [
         "inventory", "inventory:count", "operations", "purchases", "archive",
@@ -88,7 +104,7 @@ ROLE_DEFAULT_PERMISSIONS = {
     ],
     "pharmacist": [
         "clinic:view", "clinic:dispense",
-        "inventory", "pos", "sales:discount",
+        "inventory", "pos",
     ],
 }
 

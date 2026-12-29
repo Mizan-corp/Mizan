@@ -6,7 +6,7 @@ Mizan enforces a hybrid, multi-layered isolation model to ensure that no tenant 
 1. **Application-Layer Scoping** (`app/platform/tenancy/context.py`):
    - All tenant-owned models inherit `TenantScoped` (`tenant_id` UUID, references `tenants`, not null, indexed).
    - A `before_flush` hook stamps the bound workspace's `tenant_id` on new rows (and refuses a row carrying another one).
-   - Every ORM select, update and delete gets `tenant_id = <bound workspace>` added (`with_loader_criteria`).
+   - Every ORM select, update and delete gets `tenant_id = <bound workspace>` added (`with_loader_criteria`). Every shape of query, one workspace after the other: `tests/test_tenant_filter_shapes.py`.
 
 2. **Database-Layer Row-Level Security (RLS):**
    - RLS is enabled and forced on every workspace table: `USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')`.
@@ -146,7 +146,7 @@ reports (D8) only read these tables.
 | `acc_drafts` | `date`, `memo`, `warehouse_id`, `status` (`draft`/`posted`, CHECK), `entry_id` (the entry it became), `created_by`, `updated_by`, `posted_by`, `posted_at` | A manual journal entry being written (D9, migration `v93_accounting_journal_drafts`). Kept apart from `acc_entries` (immutable, balanced at commit): a draft is edited and may be unbalanced. Posting writes an entry with source `manual` / the draft's id / event `post` and keeps the draft read-only; only drafts are deleted |
 | `acc_draft_lines` | `draft_id` (cascade), `position`, `account_id`, `debit`, `credit` (≥ 0, CHECK), `party_type` (`customer`/`supplier`/`employee`, CHECK), `party_id`, `warehouse_id` | A draft's lines, replaced as a whole on each save |
 | `financial_categories` | `account_id` | The account a category posts to; none → other income / other expenses |
-| `accounting_periods` | `reopened_by`, `reopened_at`, `reopen_reason` | Months close in order (every earlier month since the first entry or first closed month); reopening needs a reason (also in the audit log) and later months reopened first. Posting into a closed month is refused by the posting service |
+| `accounting_periods` | `reopened_by`, `reopened_at`, `reopen_reason` | The latest closed month closes every month before it, with a row or without; reopening needs a reason (also in the audit log) and later months reopened first. Posting into a closed month is refused by the posting service |
 
 ### VAT on documents (ADR-014 D6, step 6; migration `v94_vat`)
 
@@ -163,6 +163,15 @@ code / net ("recorded before VAT data"), so history is not rewritten.
 | `purchase_orders` | `tax_amount` NOT NULL DEFAULT 0, `prices_include_vat` boolean (NULL until received) | The order's VAT at receipt and whether its unit costs included VAT |
 | `purchase_returns` | `tax_amount` numeric(14,2) NOT NULL DEFAULT 0 | The VAT in `total` |
 | `expenses` | `tax_amount` numeric(14,2) NOT NULL DEFAULT 0 | Input VAT included in `amount` (registered workspaces only, less than `amount`) |
+
+### Papers that print by themselves (migration `printing/20261229_01_papers`)
+
+Tenant tables with RLS. A paper is written in the transaction of what it tells of, by `printing/papers.py`.
+
+| Table | Columns | Meaning |
+|---|---|---|
+| `print_papers` | `key` (unique per workspace), `branch_id`, `place`, `place_name`, `title`, `lang`, `body`, `test`, `sent_by`, `sent_at`, `asked_at`, `times`, `page`, `printed_at`, `dropped_at`, `told_at`, `known_at` | One paper for a place with a printer. `times` counts the copies handed to a device, `page` is the open page that has it, `dropped_at` means nobody needs it any more, `told_at` that its sender's screen said it is late, `known_at` that somebody told the place themselves (it then prints headed so). `sent_at` is the time of the order. Deleted after 7 days |
+| `print_stations` | `branch_id`, `place` (key with the workspace), `device`, `page`, `seen_at`, `works_at` | Which open page prints for a place. Silent for 90 seconds, it is free for another. `works_at`: somebody saw its test paper come out |
 
 ## 3. Platform Tables (not tenant-scoped)
 

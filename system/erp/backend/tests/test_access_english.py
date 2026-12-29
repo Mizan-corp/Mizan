@@ -9,6 +9,7 @@
 - The users list sends the job title's English name.
 """
 import os
+import re
 import uuid
 
 import pytest
@@ -81,6 +82,19 @@ async def test_permissions_say_which_belong_to_installed_modules_and_are_named_i
         assert perms[pid]["installed"] is False, pid
     assert perms["helpdesk:manage"]["name_en"] == "Manage service offerings"
     assert all(p["name"] and p["name_en"] for p in perms.values())
+
+
+def test_what_the_staff_page_says_about_roles_and_permissions_is_whole():
+    from app.framework.loader import manifest_index
+    from app.platform.permissions.access import AREAS, declared_permissions
+    from app.platform.permissions.roles import ROLE_ABOUT, ROLE_LABELS
+
+    arabic = re.compile(r"[\u0600-\u06ff]")
+    wrong = [p["id"] for p in declared_permissions() if not arabic.search(p["name"]) or arabic.search(p["name_en"])]
+    wrong += [f"{p['id']}: no area {p['area']}" for p in declared_permissions() if p.get("area", "selling") not in AREAS]
+    wrong += [f"{mid} brings no role {r}" for mid, m in manifest_index().items() for r in m.get("brings_roles", []) if r not in ROLE_LABELS]
+    wrong += [code for code in ROLE_LABELS if not arabic.search(ROLE_ABOUT.get(code, ("", ""))[0]) or not re.fullmatch(r"[^\u0600-\u06ff]+", ROLE_ABOUT[code][1])]
+    assert wrong == []
 
 
 async def test_roles_carry_their_english_name_everywhere_they_are_sent():
