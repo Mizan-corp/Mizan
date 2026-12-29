@@ -19,6 +19,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.accounting.posting.common import AHEAD
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.activities.general.modules.accounting.services.posting import today
@@ -517,6 +518,19 @@ async def stock_value(db: AsyncSession, tenant_id) -> Decimal:
     return Decimal(v)
 
 
+async def goods_out(db: AsyncSession, tenant_id) -> dict[uuid.UUID, Decimal]:
+    """Per branch, the cost of goods that left for a record with no invoice yet (posting/common.py, AHEAD): off
+    the shelf, and still the shop's until they are sold. A completed website order was sold, with an invoice or, before
+    orders had one, without."""
+    rows = await db.execute(text(
+        "SELECT m.warehouse_id, SUM(CASE WHEN m.movement_type::text = 'sale' THEN m.qty ELSE -m.qty END * COALESCE(m.unit_cost, 0)) AS v "
+        "FROM stock_movements m LEFT JOIN storefront_orders o ON o.tenant_id = :t AND o.id = m.ref_id "
+        "WHERE m.tenant_id = :t AND m.movement_type::text IN ('sale', 'return_in') AND m.sale_id IS NULL "
+        "AND m.ref_type = ANY(:records) AND COALESCE(o.status, '') <> 'completed' GROUP BY m.warehouse_id"),
+        {"t": tenant_id, "records": list(AHEAD)})
+    return {r.warehouse_id: Decimal(r.v) for r in rows if r.v}
+
+
 async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
     """The ledger against the operational caches, per control account (ADR-014 D8). Only aggregates are
     read. It flags differences and changes nothing; the ledger is the truth. The cashier drawers are
@@ -536,7 +550,8 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
         *await _money_checks(db, tenant_id, "safe", "safes", "خزنة/بنك", "Safe / bank"),
         *await _money_checks(db, tenant_id, "wallet", "payment_wallets", "محفظة", "Wallet"),
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",
-               await _role_balance(db, tenant_id, "inventory", 1), await stock_value(db, tenant_id),
+               await _role_balance(db, tenant_id, "inventory", 1),
+               await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0")),
                tolerance=INVENTORY_TOLERANCE),
     ]
     parties = [*await _party_differences(db, tenant_id, "customer", "customers", "receivables", 1),

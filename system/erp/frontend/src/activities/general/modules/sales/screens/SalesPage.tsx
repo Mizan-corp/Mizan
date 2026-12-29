@@ -10,7 +10,7 @@
  * Required states: loading (skeleton), error (retry), filtered-empty (reset), first-use-empty, populated
  */
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCheck, Download, FilePenLine, MessageCircle, Printer, Receipt, ShoppingCart, Trash2, Undo2, Wallet, XCircle,
@@ -106,7 +106,9 @@ export default function SalesPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [source, setSource] = useState<SaleSource | "">("");
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // `?sale=`: another screen opened this invoice (a repair ticket's).
+  const [params] = useSearchParams();
+  const [detailId, setDetailId] = useState<string | null>(() => params.get("sale"));
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<SaleRow | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);

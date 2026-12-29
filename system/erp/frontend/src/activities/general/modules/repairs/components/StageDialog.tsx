@@ -5,14 +5,15 @@ import { Textarea } from "@/components/kit/textarea";
 import type { Stage } from "@app/framework/stages";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
-import type { RepairsClient, Ticket } from "../api";
-import { currentKey, ticketStageName } from "../ticketView";
+import { RepairsError, type RepairsClient, type Ticket } from "../api";
+import { currentKey, ticketStageName, TOUCH } from "../ticketView";
 import TicketHistory from "./TicketHistory";
 
 /** Move a ticket to another stage and/or change its two notes, with its history below. Open while
- * `ticket` is set. */
-export default function StageDialog({ ticket, stages, api, onSaved, onClose }: {
-  ticket: Ticket | null; stages: Stage[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void;
+ * `ticket` is set. Handing it over with no invoice of the price its customer agreed to is asked about first, and
+ * takes a reason; `onInvoice` is there for who may make one. */
+export default function StageDialog({ ticket, stages, api, onSaved, onClose, onInvoice }: {
+  ticket: Ticket | null; stages: Stage[]; api: RepairsClient; onSaved: (ticket: Ticket) => void; onClose: () => void; onInvoice?: (ticket: Ticket) => void;
 }) {
   const lang = useUILang();
   const dir = lang === "en" ? "ltr" : "rtl";
@@ -21,17 +22,25 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose }: {
   const [internalNote, setInternalNote] = useState("");
   const [stepBusy, setStepBusy] = useState(false);
   const [stepError, setStepError] = useState("");
+  const [unbilled, setUnbilled] = useState("");
+  const [reason, setReason] = useState("");
+  const [pressed, setPressed] = useState(false);
+  const missing = unbilled !== "" && reason.trim().length < 3;
   useEffect(() => {
     if (!ticket) return;
     setStepValue(currentKey(ticket));
     setPublicNote(ticket.public_note ?? "");
     setInternalNote(ticket.internal_note ?? "");
     setStepError("");
+    setUnbilled("");
+    setReason("");
+    setPressed(false);
   }, [ticket]);
 
   const submitStep = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticket || stepBusy) return;
+    if (missing) return setPressed(true);
     setStepBusy(true);
     setStepError("");
     try {
@@ -39,11 +48,13 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose }: {
         stage: stepValue,
         public_note: publicNote.trim() || null,
         internal_note: internalNote.trim() || null,
+        ...(unbilled ? { unbilled_reason: reason.trim() } : {}),
       });
       onSaved(out.item);
       onClose();
     } catch (err) {
-      setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
+      if (err instanceof RepairsError && err.code === "not_billed") setUnbilled(err.message);
+      else setStepError(err instanceof Error && err.message ? err.message : t("تعذر حفظ المرحلة"));
     } finally {
       setStepBusy(false);
     }
@@ -66,7 +77,20 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose }: {
               {ticket ? `${ticket.tracking_code} · ${ticket.device_label}` : ""}
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-4">
+          {unbilled && (
+            <>
+              <p role="alert" className="m-0 text-sm leading-relaxed">{unbilled}</p>
+              <div className="flex flex-col gap-1.5 text-sm">
+                <label htmlFor="maint-unbilled">{t("ليه من غير فاتورة؟")}</label>
+                <Textarea id="maint-unbilled" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)}
+                  placeholder={t("مثال: دفع لصاحب المحل")} aria-invalid={pressed && missing} aria-describedby="maint-unbilled-hint" />
+                <span id="maint-unbilled-hint" className={pressed && missing ? "text-xs text-destructive-ink" : "text-xs text-muted-foreground"}>
+                  {t(pressed && missing ? "اكتب السبب عشان تكمّل من غير فاتورة." : "السبب واسمك هيفضلوا على التذكرة، وصاحب المحل يقدر يشوفهم.")}
+                </span>
+              </div>
+            </>
+          )}
+          <div className={unbilled ? "hidden" : "flex flex-col gap-4"}>
             <div className="flex flex-col gap-2">
               <div className="repairs-current text-sm">
                 <span className="text-muted-foreground">{t("المرحلة الحالية:")} </span>
@@ -129,21 +153,25 @@ export default function StageDialog({ ticket, stages, api, onSaved, onClose }: {
                 onChange={(e) => setInternalNote(e.target.value)}
               />
             </label>
-            {stepError && (
-              <p role="alert" className="text-destructive-ink text-sm">
-                {stepError}
-              </p>
-            )}
             {ticket && <TicketHistory ticket={ticket} stages={stages} api={api} />}
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onClose()}>
-              {t("إلغاء")}
-            </Button>
-            <Button type="submit" disabled={stepBusy}>
-              {t(stepBusy ? "جارٍ الحفظ..." : "حفظ المرحلة")}
-            </Button>
-          </DialogFooter>
+          {stepError && <p role="alert" className="m-0 text-sm text-destructive-ink">{stepError}</p>}
+          {unbilled ? (
+            <DialogFooter>
+              <Button type="button" className={TOUCH} variant="outline" onClick={() => { setUnbilled(""); setStepError(""); }}>{t("رجوع")}</Button>
+              <Button type="submit" className={TOUCH} variant="outline" disabled={stepBusy}>{t(stepBusy ? "جارٍ الحفظ..." : "كمّل من غير فاتورة")}</Button>
+              {ticket && onInvoice && <Button type="button" className={TOUCH} onClick={() => onInvoice(ticket)}>{t("اعمل الفاتورة")}</Button>}
+            </DialogFooter>
+          ) : (
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onClose()}>
+                {t("إلغاء")}
+              </Button>
+              <Button type="submit" disabled={stepBusy}>
+                {t(stepBusy ? "جارٍ الحفظ..." : "حفظ المرحلة")}
+              </Button>
+            </DialogFooter>
+          )}
         </form>
       </DialogContent>
     </Dialog>

@@ -193,6 +193,7 @@ CHECKED_INSIDE = {
     ("GET", "/sales/{sale_id}/receipt"): _PRINT.format("as /sales/{sale_id}/document"),
     ("GET", "/print/shift/{shift_id}"): _PRINT.format("one's own shift, or supervise; in its branch (printing guard)"),
     ("GET", "/repairs/tickets/{ticket_id}/receipt"): _PRINT.format("repairs:view or repairs:manage, with the module on (repairs _print_user)"),
+    ("GET", "/repairs/tickets/{ticket_id}/invoice/print"): _PRINT.format("repairs:view or repairs:manage, with the module on (repairs _print_user)"),
     ("GET", "/sales/held/{payment_id}/receipt"): _PRINT.format("sales, pos, accounting:view, shifts or shifts:own, in the payment's branch (printing guard)"),
     ("GET", "/reports/inventory/print"): _PRINT.format("reports or inventory, in a branch the user reaches"),
 }

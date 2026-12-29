@@ -6,7 +6,8 @@ and no row means what the manifest says, so an update turns nothing on or off in
 
     "features":   [{"id": "attendance", "name": "…", "name_en": "…", "opens": "…", "opens_en": "…", "default": "on",
                     "open_work": true, "stays": "…", "stays_en": "…",      # or "stays": false
-                    "per": "branch", "needs": ["finance", "hr.advances"]}],     # these two may be left out
+                    "per": "branch", "needs": ["finance", "hr.advances"],       # these two may be left out
+                    "why_on": "…"}],                       # for something new that starts on: why no live shop's work changes
     "variations": [{"id": "visit", "name": "…", "name_en": "…", "for": "person", "default": "general"}],
     "retired":    ["old_id"]                     # merged once, removed since, never used again
 
@@ -45,7 +46,7 @@ from app.platform.tenancy.context import TenantScoped, bound_tenant_id, current_
 
 ID = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 PLACES = ("company", "branch", "person", "device")
-FEATURE_KEYS = {"id", "name", "name_en", "opens", "opens_en", "per", "default", "needs", "open_work", "stays", "stays_en"}
+FEATURE_KEYS = {"id", "name", "name_en", "opens", "opens_en", "per", "default", "needs", "open_work", "stays", "stays_en", "why_on"}
 VARIATION_KEYS = {"id", "name", "name_en", "for", "default", "otherwise"}
 OPTION_KEYS = {"name", "name_en", "needs", "suggests"}
 # What undoes or corrects must run after the feature is off too, so it is never part of one (D6).
@@ -342,7 +343,9 @@ def _shape(kind: str, one: dict, keys: set[str]) -> list[str]:
     if kind == "features":
         texts += ["opens", "opens_en"] + (["stays", "stays_en"] if one.get("stays") is not False else [])
         if one.get("default") not in ("on", "off"):
-            wrong.append("'default' is \"on\" (cut out of what the module already did) or \"off\" (new)")
+            wrong.append("'default' is \"on\" (cut out of what the module already did, or new with its 'why_on') or \"off\" (new)")
+        if "why_on" in one and (one.get("default") != "on" or not said("why_on")):
+            wrong.append("'why_on' says why something new starts on: only with 'default' \"on\", and never empty")
         if one.get("per", "company") not in ("company", "branch"):
             wrong.append("'per' is company or branch")
         if not isinstance(one.get("open_work"), bool):

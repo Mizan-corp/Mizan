@@ -36,6 +36,8 @@ PAYROLL = "payroll is the company's: its expense names no branch"
 WEBSITE = "website orders name no branch; stock leaves the one the user works in (_stock_warehouse_id)"
 ORDER_SALE = ("website orders name no branch: whoever holds `site.orders` reads them all and completes them, which makes this same "
               "invoice, in the branch the goods left. These ask for `sales` as well: stricter than completing one")
+REPAIR = ("a repair ticket names no branch: every branch's desk follows it, answers its customer and hands the device over. Of a "
+          "branch's records it shows its own parts and its own invoice; changing its parts asks the rule")
 COUNT = "how many invoices the company's plan has left this month: a number"
 ETA = "the company's one registration with the tax authority: who runs the workspace (`settings`) fills in every branch"
 # "file:function" -> why it is right without the rule.
@@ -74,6 +76,13 @@ OPEN = {
     "sales/routes/orders.py:make_order_invoice": ORDER_SALE,
     "sales/routes/orders.py:order_recorded_by_hand": ORDER_SALE,
     "sales/routes/orders.py:order_not_recorded_by_hand": ORDER_SALE,
+    "repairs/router.py:get_ticket": REPAIR,
+    "repairs/router.py:move_ticket": REPAIR,
+    "repairs/router.py:cancel_ticket": REPAIR,
+    "repairs/router.py:set_price": REPAIR,
+    "repairs/router.py:answer_price": REPAIR,
+    "repairs/router.py:get_bill": REPAIR,
+    "repairs/router.py:ticket_invoice": REPAIR,
     "eta_einvoice/router.py:get_setup": ETA,
     "eta_einvoice/router.py:put_profile": ETA,
     "eta_einvoice/router.py:put_branch": ETA,

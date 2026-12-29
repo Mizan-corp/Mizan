@@ -102,7 +102,7 @@ def test_a_notification_is_only_made_by_the_helper():
     assert made == []
 
 
-def test_the_scan_finds_the_26_places_that_notify():
+def test_the_scan_finds_the_27_places_that_notify():
     found = Counter(where.rsplit(":", 1)[0] for where, *_ in _calls())
     assert dict(found) == WRITERS
     assert sum(WRITERS.values()) == 27
