@@ -33,7 +33,7 @@ export default function PickTime({ id, doctor, doctorName, today, value, onPick,
   const [all, setAll] = useState(false);
   const slots = useQuery<SlotList>({
     queryKey: [...CLINIC_KEYS.schedules, "slots", doctor, day, ""],
-    queryFn: () => api.get("/clinic/schedule/slots", { doctor_user_id: doctor, date: day }),
+    queryFn: () => api.get("/clinic/schedule/slots", { doctor_user_id: doctor ?? undefined, date: day }),
     enabled: !!doctor && !!day,
   });
   const days: [number, string][] = ahead
