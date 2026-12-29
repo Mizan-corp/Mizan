@@ -1,6 +1,7 @@
 """What the stock lost in the profit report (reporting/service.py): shortage, damage and goods lost on a transfer are
 expenses, what a count finds over the record is other income, a shop with a ledger and one without show the same
 profit, and a branch's first count of a product is its opening stock whichever way it goes."""
+import uuid
 from datetime import timedelta
 from decimal import Decimal as D
 
@@ -59,8 +60,9 @@ async def _everything(c, env) -> None:
     await _count(env, c, {less: 9})
     await _sell(env, c, less, 1, "b")  # B never counted it, and has moved it: what comes stays uncounted there
     await _receive(c, env, await _send(c, env, {less: 5}))
+    assert (await _sql(env, "SELECT qty FROM stock_balances WHERE product_id = :p AND warehouse_id = :w", p=uuid.UUID(less), w=env["b"]))[0].qty == 5
     said = await _count(env, c, {less: 3}, "b")
-    assert said[less]["first"] and D(said[less]["recorded"]) == 5
+    assert said[less]["first"]
 
 
 WANT = {"loss": ("180.00", 0), "transfer_loss": ("120.00", 0), "surplus": ("60.00", 0)}
@@ -111,7 +113,7 @@ async def test_a_first_count_is_opening_stock_in_a_stocktake_too(books):
         await _arrive(env, new, MovementType.purchase, 5, "b")
         was = await _account(env, "opening_equity") if books else 0
         st = await _open(c, env, warehouse_id=str(env["b"]))
-        await _enter(c, env, st, {new: 3, env["product"]: 20}, who="cashier")
+        await _enter(c, env, st, {new: 3, env["product"]: 20}, who="manager")
         await _approve(c, env, st)
         assert _lines(await _profit(c, env)) == {}
         assert (await _behind(c, env, "loss"))["total"] == 0

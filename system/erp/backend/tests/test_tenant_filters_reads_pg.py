@@ -264,11 +264,28 @@ _report("daily_sales", clock.today)
 _report("sales_trend", 60)
 _report("top_products", _since, clock.today)
 _report("sales_by_cashier", _since, clock.today)
-_report("_profit_from_operations", _since, clock.today)
 _report("daily_items", clock.today)
 _report("periodic_ledger", "monthly")
 _report("_cash_flow_from_operations", _since, clock.today)
 _report("aging_report", clock.today)
+
+
+@read
+async def r_report_profit_from_operations(s, w):
+    from app.activities.general.modules.reporting import service
+    from app.activities.general.modules.reporting.scope import day_range
+
+    scope, days = await _scope(s, w), (_since(), clock.today())
+    return await service._profit_from_operations(s, *days, scope, await service.stock_results(s, *day_range(*days), scope))
+
+
+@read
+async def r_report_behind_the_profit(s, w):
+    from app.activities.general.modules.reporting import service
+
+    scope, days = await _scope(s, w), (_since(), clock.today())
+    return [await service.shifts_behind(s, *days, scope, 1, 50),
+            *[await service.stock_movements_behind(s, line, *days, scope, 1, 50) for line in ("loss", "transfer_loss", "surplus")]]
 
 
 @read

@@ -1,8 +1,11 @@
 """What drawers were short of, and over by, in the profit report of a shop without a ledger (reporting/service.py): the net
 is the one the ledger has, whatever is found out later and whatever the cashier's pay is charged for it."""
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
+
+import pytest
 
 from app.activities.general.modules.pos import service as pos_service
 from app.activities.general.modules.sales.services import sales as sales_service
@@ -38,10 +41,18 @@ def _short(p: dict) -> D | None:
     return D(line[0]["amount"]) if line else None
 
 
-async def _close(env, shift, amount) -> None:
+@contextmanager
+def _on(moment):
+    """The books post on this day: an entry's date can't be changed after."""
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(clock, "now", lambda: moment)
+        yield
+
+
+async def _close(env, shift, amount, who=None) -> None:
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
-        await pos_service.close_shift(s, shift, D(amount), None, None, env["cashier_id"])
+        await pos_service.close_shift(s, shift, D(amount), None, None, who or env["cashier_id"])
 
 
 async def _salaries(env, month: str) -> None:
@@ -59,15 +70,16 @@ async def test_a_shortage_charged_to_a_salary_and_corrected_a_month_later_leaves
     await _call(env, "PUT", "/hr/settings", json={"settings": {"records_attendance": False}})
     shift = await _shift(env)
     payment, _ = [await _paid(env, customer, amount=a) for a in ("80", "40")]
-    await _counted(env, shift, "0")
     first, last = _last_month()
+    noon = clock.day_start(last) + timedelta(hours=12)  # all of it was last month
+    with _on(noon):
+        await _counted(env, shift, "0")
     await _sql(env, "DELETE FROM hr_advances WHERE tenant_id = :t", t=t)
     await _sql(env, "INSERT INTO hr_advances (employee_id, amount, date, record_type, status, shift_id, note) "
                     "SELECT id, 70, :d, 'خصم', 'approved', :s, 'عجز وردية' FROM hr_employees WHERE tenant_id = :t", t=t, d=first, s=shift)
-    await _salaries(env, f"{first:%Y-%m}")
-    noon = clock.day_start(first) + timedelta(hours=12)  # all of it was last month
+    with _on(noon):
+        await _salaries(env, f"{first:%Y-%m}")
     await _sql(env, "UPDATE shifts SET started_at = :a, closed_at = :a WHERE tenant_id = :t AND id = :s", a=noon, t=t, s=shift)
-    await _sql(env, "UPDATE acc_entries SET date = :d WHERE tenant_id = :t", d=first, t=t)
     p = await _profit(env, first, last)
     assert D(p["net_profit"]) == -4050 and _short(p) is not None and p["gross_profit"] == "0.00"
 
@@ -91,9 +103,9 @@ async def test_a_surplus_is_other_income_and_a_late_sale_takes_it_back_on_the_da
     env["books"], t, shift, today = accounting, env["tenant_id"], env["shift_id"], clock.today()
     yesterday, noon = today - timedelta(days=1), clock.day_start(today - timedelta(days=1)) + timedelta(hours=12)
     await _sql(env, "UPDATE shifts SET started_at = :a WHERE id = :s", a=noon - timedelta(hours=8), s=shift)
-    await _close(env, shift, 1150)
+    with _on(noon):
+        await _close(env, shift, 1150)
     await _sql(env, "UPDATE shifts SET closed_at = :a WHERE id = :s", a=noon, s=shift)
-    await _sql(env, "UPDATE acc_entries SET date = :d WHERE tenant_id = :t", d=yesterday, t=t)
     p = await _profit(env, yesterday, yesterday)
     assert (p["other_income"], p["net_profit"], _short(p)) == ("150.00", "150.00", None) and (await _behind(env, yesterday, yesterday))["total"] == 0
 
@@ -138,7 +150,7 @@ async def test_books_opened_midway_count_no_shift_twice():
     await _sql(env, "UPDATE tenants SET active_modules = active_modules || CAST('[\"accounting\"]' AS jsonb) WHERE id = :t", t=t)
     r = await _call(env, "POST", "/shifts/open", json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "500"})
     assert r.status_code in (200, 201), r.text
-    await _close(env, uuid.UUID(r.json()["id"]), 490)
+    await _close(env, uuid.UUID(r.json()["id"]), 490, env["users"]["admin"])
     whole, old = await _profit(env, today - timedelta(days=5), today), await _profit(env, today - timedelta(days=5), today - timedelta(days=1))
     new = await _profit({**env, "books": True}, today, today)
     assert (_short(old), _short(new), _short(whole)) == (30, 10, 40)
