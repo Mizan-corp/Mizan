@@ -4,7 +4,7 @@
   "order": 3,
   "name": "صيدليات ومستلزمات طبية",
   "name_en": "Pharmacy",
-  "description": "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي",
+  "description": "دواء، تشغيلات، تواريخ صلاحية، ورقابة صرف",
   "branding": {
     "themes": [
       "teal",
@@ -96,13 +96,13 @@
     },
     {
       "id": "pharmacy_finance",
-      "label_en": "Insurance and finance",
-      "label": "التأمين والمالية",
+      "label_en": "Finance",
+      "label": "المالية",
       "items": [
         {
           "screen": "finance.customers",
-          "label_en": "Insurance and cash customers",
-          "label": "عملاء التأمين والنقدي"
+          "label_en": "Customers",
+          "label": "العملاء"
         },
         {
           "screen": "finance.finance",

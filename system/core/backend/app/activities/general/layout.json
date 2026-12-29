@@ -55,6 +55,9 @@
           "screen": "inventory.inventory"
         },
         {
+          "screen": "inventory.transfers"
+        },
+        {
           "screen": "inventory.operations"
         },
         {

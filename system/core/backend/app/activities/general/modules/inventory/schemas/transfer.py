@@ -131,6 +131,15 @@ class May(BaseModel):
     decide: bool
 
 
+class Gap(BaseModel):
+    """A product that didn't arrive as sent: so much missing, or `extra`."""
+    name: str
+    name_en: str | None
+    unit: str
+    qty: Decimal
+    extra: bool
+
+
 class TransferRow(BaseModel):
     id: uuid.UUID
     number: str
@@ -144,6 +153,7 @@ class TransferRow(BaseModel):
     products: int
     missing: int  # lines on the way, or waiting for a decision
     value: Decimal | None  # not arrived yet, at cost; for who decides
+    gap: Gap | None  # the first difference waiting for a decision
     may: May
 
 
@@ -153,6 +163,29 @@ class TransferOut(TransferRow):
     note: str | None
     lines: list[LineOut]
     events: list[EventOut]
+
+
+class StockIn(BaseModel):
+    warehouse_id: uuid.UUID
+    product_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=500)
+
+
+class StockOut(BaseModel):
+    """What a branch can send of a product: `free`, and whether it has `counted` it."""
+    product_id: uuid.UUID
+    counted: bool
+    free: Decimal
+
+
+class PlaceStock(Place):
+    qty: Decimal | None  # None: never counted there
+
+
+class WhereOut(BaseModel):
+    """Where a product is, in the branches this person reads. `total`: all the company has, for who reads them all."""
+    places: list[PlaceStock]
+    on_the_way: Decimal
+    total: Decimal | None
 
 
 class TransferPage(BaseModel):

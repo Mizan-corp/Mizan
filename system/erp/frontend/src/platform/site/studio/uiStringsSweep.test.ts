@@ -26,8 +26,6 @@ const NAMES=new Set(['English','IBM Plex Sans Arabic','Cairo','Exo','Aa']);
 // Left as they are, with the reason. The list may only shrink.
 const KNOWN=new Set([
  // card controls: the card-source work owns these files (open at the time of round 5)
- 'studio/NativeCardControls.tsx | aria-label | Maximum product cards',
- 'studio/NativeCardRepeatControls.tsx | aria-label | Collection maximum items',
  'studio/NativeCardRepeatControls.tsx | aria-label | Category for the repeat',
  'studio/WebsiteCardSettings.tsx | setError | Choose an explicit display currency. There is no conversion.',
  // routine notices: the app hides them (studio.css .routine-notice); refusals are marked important
