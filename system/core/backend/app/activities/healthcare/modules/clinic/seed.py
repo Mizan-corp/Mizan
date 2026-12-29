@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.framework import samples
 from app.platform.tenancy import clock
+from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.healthcare.modules.clinic.models import ClinicAppointment, ClinicInpatientBed, ClinicInsuranceClaim, ClinicInvoice, ClinicPatient
 
 
@@ -83,8 +84,10 @@ async def seed_clinic_records(db: AsyncSession, tenant_id: str) -> bool:
 
     today_str = clock.today().isoformat()
 
+    branch = await db.scalar(select(Warehouse.id).where(Warehouse.tenant_id == tenant_id, Warehouse.is_active).order_by(Warehouse.created_at).limit(1))
     a1 = ClinicAppointment(
         tenant_id=tenant_id,
+        warehouse_id=branch,
         appointment_ref="APT-2026-101",
         patient_id=p1.id,
         patient_name=p1.full_name,
@@ -100,6 +103,7 @@ async def seed_clinic_records(db: AsyncSession, tenant_id: str) -> bool:
     )
     a2 = ClinicAppointment(
         tenant_id=tenant_id,
+        warehouse_id=branch,
         appointment_ref="APT-2026-102",
         patient_id=p2.id,
         patient_name=p2.full_name,
@@ -115,6 +119,7 @@ async def seed_clinic_records(db: AsyncSession, tenant_id: str) -> bool:
     )
     a3 = ClinicAppointment(
         tenant_id=tenant_id,
+        warehouse_id=branch,
         appointment_ref="APT-2026-103",
         patient_id=p3.id,
         patient_name=p3.full_name,
@@ -176,6 +181,7 @@ async def seed_clinic_records(db: AsyncSession, tenant_id: str) -> bool:
     # Sample Invoice & Claim
     inv1 = ClinicInvoice(
         tenant_id=tenant_id,
+        warehouse_id=branch,
         invoice_ref="INV-2026-001",
         patient_id=p1.id,
         patient_name=p1.full_name,
