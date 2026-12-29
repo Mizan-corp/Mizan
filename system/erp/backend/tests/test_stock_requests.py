@@ -85,6 +85,8 @@ async def test_nobody_learns_another_branchs_stock(env):
         assert await enough(c, "storekeeper", 5) == []  # he doesn't read B
         assert await enough(c, "manager", 20) == [{"product_id": pid, "enough": True}]  # yes or no, never how many
         assert await enough(c, "manager", 21) == [{"product_id": pid, "enough": False}]
+        nowhere = {"warehouse_id": pid, "items": [{"product_id": pid, "qty": 1}]}  # no branch of this shop
+        assert (await c.post(f"{URL}/enough", headers=env["h"]["manager"], json=nowhere)).status_code == 404
         assert await enough(c, "manager", 1, await _add(env, c, "سماعة")) == []  # not counted there: nobody knows
         doc = await _ask(c, env, {pid: 4})
         his, boss = await _do(c, env, doc, who="storekeeper"), await _do(c, env, doc)

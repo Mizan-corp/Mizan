@@ -258,6 +258,7 @@ async def cancel_request(db: AsyncSession, doc_id: uuid.UUID, user, reason: str 
 async def enough(db: AsyncSession, user, warehouse_id: uuid.UUID, items: list) -> list[dict]:
     """Whether a branch has these quantities, never how many it has: for who may read that branch. Anyone else gets
     nothing, and nothing says so. A product it hasn't counted is left out: nobody knows."""
+    await _warehouse(db, warehouse_id)
     if not (await readable(db, user)).cover(warehouse_id):
         return []
     stock = {x["product_id"]: x for x in await sendable(db, warehouse_id, [i.product_id for i in items])}
