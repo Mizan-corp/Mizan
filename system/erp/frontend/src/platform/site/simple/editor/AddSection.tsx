@@ -5,7 +5,7 @@ import { fits, pick, type Lang, type Preset, type SectionType, type SiteDocument
 import Picture from './Picture';
 
 const GROUPS: [string, string][] = [
-  ['intro', 'أول الصفحة'], ['content', 'كلام وصور'], ['shop', 'منتجات وخدمات'], ['header', 'فوق الصفحة'], ['footer', 'آخر الصفحة'], ['phone', 'الموبايل'], ['overlays', 'فوق المحتوى'],
+  ['intro', 'أول الصفحة'], ['content', 'كلام وصور'], ['shop', 'منتجات وخدمات'], ['header', 'فوق الصفحة'], ['footer', 'آخر الصفحة'], ['phone', 'خاصة بالموبايل'], ['overlays', 'فوق المحتوى'],
 ];
 
 // A module's section may name a group of its own: it is offered with the words and photos.

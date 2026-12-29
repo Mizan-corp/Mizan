@@ -70,7 +70,7 @@ export default function PagesPanel({ client, pages, current, ui, languages, onCh
       </div>
       {said?.bad && <p className="se-wrong" role="alert">{said.bad}</p>}
       {said?.removed && <p role="status">{tf('«{name}» اتشالت من الموقع.', { name: title(said.removed) })}{' '}
-        <button type="button" className="se-text-button" onClick={() => { const { id } = said.removed!; void run(() => client.bringBack(id), () => setChosen(id)); }}>{t('رجّع الصفحة')}</button></p>}
+        <button type="button" className="se-text-button" onClick={() => { const { id } = said.removed!; void run(() => client.bringBack(id), () => setChosen(id)); }}>{t('رجّع الصفحة تاني')}</button></p>}
       {making ? (
         <NewPage pages={open} title={title} languages={languages} busy={busy} free={free} wrong={wrong} onBack={() => setMaking(false)}
           onMake={(titles, slug, from) => { let made = ''; void run(async () => { made = (await make(titles, slug, from)).id; }, () => onOpen(made)); }} />

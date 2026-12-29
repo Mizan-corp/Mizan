@@ -297,7 +297,7 @@ describe('the section editor', () => {
     await waitFor(() => expect(client.rename).toHaveBeenCalledWith('about', { ar: 'حكايتنا' }));
     await waitFor(() => expect((within(row('/about')).getByText('احذفها') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(row('/about')).getByText('احذفها'));
-    fireEvent.click(await within(dialog).findByText('رجّع الصفحة'));
+    fireEvent.click(await within(dialog).findByText('رجّع الصفحة تاني'));
     await waitFor(() => expect(client.bringBack).toHaveBeenCalledWith('about'));
   });
 

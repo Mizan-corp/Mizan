@@ -83,7 +83,7 @@ export function TextField({ name, field, value, onChange }: Props) {
   );
 }
 
-const MARKS = [['bold', 'b', 'عريض', 'B'], ['italic', 'i', 'مايل', 'I'], ['insertUnorderedList', 'ul', 'قايمة نقط', '•'], ['insertOrderedList', 'ol', 'قايمة أرقام', '1.']] as const;
+const MARKS = [['bold', 'b', 'خط تقيل', 'B'], ['italic', 'i', 'مايل', 'I'], ['insertUnorderedList', 'ul', 'قايمة نقط', '•'], ['insertOrderedList', 'ol', 'قايمة أرقام', '1.']] as const;
 
 /** Text with bold, italics and, where the field takes them, lists. The server keeps only what the field allows. */
 function RichBox({ lang, labelledBy, html, marks, onChange }: { lang: Lang; labelledBy: string; html: string; marks: string[]; onChange: (html: string) => void }) {
