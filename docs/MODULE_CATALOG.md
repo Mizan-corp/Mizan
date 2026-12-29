@@ -106,7 +106,7 @@ Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `invento
 | `drug_interactions` | Drug interaction checking | *planned* |  |
 | `drug_master` | Drug master | *planned* |  |
 | `insurance_claims` | Insurance claims | *planned* |  |
-| `pharmacy` | Pharmacy & Medication Dispensing | **active** | دليل الأدوية بالاسم العلمي والتجاري، وصرف الروشتات، والتأمين، وسجل الأدوية المراقبة. |
+| `pharmacy` | Pharmacy & Medication Dispensing | **active** | أدويتك بالاسم التجاري والعلمي وبدايل كل دواء، وكل روشتة متسجّلة مع بيعتها، وسجل الأدوية المراقبة باسم المريض والدكتور. |
 | `prescriptions` | Prescriptions | *planned* |  |
 | `recalls` | Recalled and quarantined medication | *planned* |  |
 
