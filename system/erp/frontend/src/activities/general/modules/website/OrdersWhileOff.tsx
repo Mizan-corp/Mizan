@@ -4,9 +4,11 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/app/shared";
+import { ModuleOff } from "@app/components/ModuleOff";
 import { PageSpinner } from "@app/components/PageSpinner";
 import { syncUILang, useUILang } from "@app/platform/site/studio/uiStrings";
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import { API_BASE } from "./api";
 import { createSiteOrdersClient } from "./siteOrders";
 import WebsiteOff from "./WebsiteOff";
@@ -19,7 +21,9 @@ export default function OrdersWhileOff() {
   useEffect(() => syncUILang(locale), [locale]); // as WebsiteLayout does
   useUILang();
   const [params] = useSearchParams();
-  const list = useQuery({ queryKey: LIST, queryFn: createSiteOrdersClient({ baseUrl: API_BASE }).listOrders });
+  const allowed = useAuth((s) => s.can)("site.orders");
+  const list = useQuery({ queryKey: LIST, queryFn: createSiteOrdersClient({ baseUrl: API_BASE }).listOrders, enabled: allowed });
+  if (!allowed) return <ModuleOff />;
   if (list.isPending) return <PageSpinner />;
   if (list.data && !list.data.items.length) return <WebsiteOff />;
   return (

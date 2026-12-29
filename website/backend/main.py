@@ -9,10 +9,11 @@ from website_api.routers import (analytics, branding, dev_sections, developers, 
 from website_api.limits import ShopClosed, TooMany, shop_closed_page, too_many_page
 from website_api.plain import NothingHere, nothing_here_page
 from website_api.site_closed import SiteClosed, site_closed_page
+from website_api import tryout
 
 app = create_app(
     title="Mizan Website API",
-    routers=[signup.router, signup.assets_router, developers.router, fonts_router, public_pages.router,
+    routers=[signup.router, signup.assets_router, developers.router, fonts_router, tryout.router, public_pages.router,
              public_cart.router, public_accounts.router, public_forms.router, public_requests.router,
              public_track.router, public_robots.router, public_sitemap.router, public_runtime.router, dev_sections.router,
              branding.router, uploads.router,
@@ -31,3 +32,5 @@ app.add_exception_handler(SiteClosed, site_closed_page)
 app.add_middleware(public_robots.SiteRobots)
 # A shop's own host serves its pages at clean addresses (/about, /en/about; site_addresses.py).
 app.add_middleware(SiteAddresses)
+# The bar over a shop's site while its owner tries the new look (tryout.py).
+app.add_middleware(tryout.TryOutBar)

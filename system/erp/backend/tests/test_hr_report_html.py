@@ -13,7 +13,7 @@ def test_report_html_escapes_what_users_typed():
         "actual_working_days": 1, "vacation_days": 0, "lateness_minutes": 0, "early_leave_minutes": 0,
         "missing_scan_minutes": 0, "lateness_deduction": 0.0, "advance": 0.0, "overtime_hours": 0.0,
         "overtime_payment": 0.0, "bonus_payment": 0.0, "bonus": 0.0, "deduction": 0.0, "final_salary": 100.0,
-        "hourly_rate": 1.0, "scheduled_month_hours": 208, "shift_length": 8, "bonus_days": 0,
+        "hourly_rate": 1.0, "scheduled_month_hours": 208, "shift_length": 8, "bonus_days": 0, "days_in_month": 26, "effective_days_in_month": 26,
         "daily": [{"date": "2025-02-03", "status": x, "check_in": x, "check_out": None, "work_hours": 1,
                    "late_minutes": 0, "early_minutes": 0, "overtime_hours": 0, "note": x}],
     }

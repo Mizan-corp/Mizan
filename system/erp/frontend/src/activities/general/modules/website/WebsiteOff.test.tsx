@@ -52,6 +52,13 @@ it("finishes the orders already in while the website is off", async () => {
   expect(screen.queryByRole("navigation")).toBeNull(); // the site's other screens are off
 });
 
+it("says only that it is off to someone who may not see the orders", () => {
+  siteOrders.mockClear();
+  open(["pos"], OrdersWhileOff);
+  expect(screen.getByRole("heading", { name: "الوحدة دي مقفولة" })).toBeTruthy();
+  expect(siteOrders).not.toHaveBeenCalled();
+});
+
 it("offers the website where no order ever came", async () => {
   siteOrders.mockResolvedValue({ items: [], page: 1, page_size: 50, statuses: [], stages: [] });
   open(["site.orders", "settings"], OrdersWhileOff);

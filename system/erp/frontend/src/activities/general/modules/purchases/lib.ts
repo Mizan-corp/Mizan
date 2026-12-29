@@ -1,5 +1,6 @@
 // Purchases: logic the screens share (statuses, the goods-receipt form, order lines), free of React
 // so it is tested on its own.
+import { erpFormat } from "@app/lib/erpStrings";
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
 import { readQuantity, readsTwoWays } from "@app/lib/quantity";
@@ -48,20 +49,20 @@ export function receiveRows(lines: PurchaseLine[]): ReceiveRow[] {
 }
 
 /** Problems that stop the receipt (Arabic), one per line at most, plus "nothing arrives". */
-export function receiveIssues(rows: ReceiveRow[]): string[] {
+export function receiveIssues(rows: ReceiveRow[], tf: (ar: string, vars: Record<string, string>) => string = (ar, vars) => erpFormat("ar", ar, vars)): string[] {
   const out: string[] = [];
   let any = false;
   for (const r of rows) {
     const q = r.qty.trim() === "" ? D(0) : readQuantity(r.qty, r.unit);
-    if (readsTwoWays(r.qty, r.unit)) { out.push(`اختار كمية «${r.product_name}»`); continue; }
-    if (q === null) { out.push(`كمية «${r.product_name}» غير صحيحة`); continue; }
-    if (q.gt(D(r.remaining))) { out.push(`كمية «${r.product_name}» أكبر من المتبقي (${D(r.remaining).toString()})`); continue; }
+    if (readsTwoWays(r.qty, r.unit)) { out.push(tf("اختار كمية «{name}»", { name: r.product_name })); continue; }
+    if (q === null) { out.push(tf("كمية «{name}» غير صحيحة", { name: r.product_name })); continue; }
+    if (q.gt(D(r.remaining))) { out.push(tf("كمية «{name}» أكبر من المتبقي ({left})", { name: r.product_name, left: D(r.remaining).toString() })); continue; }
     if (q.gt(0)) {
       any = true;
-      if (readAmount(r.unit_cost, 2) === null) out.push(`تكلفة «${r.product_name}» غير صحيحة`);
+      if (readAmount(r.unit_cost, 2) === null) out.push(tf("تكلفة «{name}» غير صحيحة", { name: r.product_name }));
     }
   }
-  if (!any && !out.length) out.push("أدخل كمية صنف واحد على الأقل");
+  if (!any && !out.length) out.push(tf("أدخل كمية صنف واحد على الأقل", {}));
   return out;
 }
 

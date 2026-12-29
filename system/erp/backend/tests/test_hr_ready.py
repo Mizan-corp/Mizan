@@ -76,6 +76,8 @@ async def _workspace() -> dict:
                 INSERT INTO hr_employees (id, tenant_id, emp_code, name, monthly_salary, shift_schedule)
                 VALUES (:id, :t, :code, :n, 2600, '09:00-17:00') RETURNING id
             """), {"id": uuid.uuid4(), "t": tid, "code": f"E{len(emps)}-{tid.hex[:4]}", "n": name})).scalar_one())
+        # The shop has answered what the payroll asks before its first month.
+        await s.execute(text("INSERT INTO hr_settings (tenant_id, key, value) VALUES (:t, 'days_in_month', '26'), (:t, 'paid_leave_days', '4')"), {"t": tid})
         await s.commit()
     return {"tid": tid, "users": users, "safe_id": safe_id, "emps": emps}
 

@@ -1,7 +1,7 @@
 """Server mode: one process and one address for the app and the API.
 
-`/api/*` is the system API, everything else is the built ERP (with the SPA
-fallback to index.html). Writes are refused while the licence is expired or
+`/api/*` is the system API, `/uploads/*` a stored file (the API's own guarded route), everything else is
+the built ERP (with the SPA fallback to index.html). Writes are refused while the licence is expired or
 revoked (the workspace stays readable, and an open shift can be closed). In the background the install checks in
 with Mizan Cloud when it's online, and runs the scheduled jobs (jobs.py).
 """
@@ -142,6 +142,12 @@ def build_server_app(api: FastAPI) -> FastAPI:
 
     root = FastAPI(title=f"Mizan ({settings.MIZAN_MODE})", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     root.mount("/api", api)
+
+    async def pictures(scope, receive, send):
+        await api({**scope, "root_path": ""}, receive, send)
+
+    # A stored file's address is /uploads/…: the cloud's nginx answers it on the app's own address, so this server does too.
+    root.mount("/uploads", pictures)
 
     @root.get("/{path:path}", include_in_schema=False)
     async def web(path: str):

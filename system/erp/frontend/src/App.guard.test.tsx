@@ -2,7 +2,7 @@
 // A screen of a module opens when the workspace has the module (PLAN E1-08). On a first sign-in the
 // list of modules is still on its way; the guard waits for it instead of saying the module is off.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
@@ -16,7 +16,7 @@ import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { Guard } from "./App";
 
-const OFF = "الوحدة غير مفعّلة في منشأتك";
+const OFF = "الوحدة دي مقفولة";
 
 beforeEach(() => {
   answer.get.mockReset().mockResolvedValue({ screens: [] });
@@ -42,6 +42,15 @@ describe("a module's screen", () => {
     useModulesStore.setState({ isLoaded: true });
     expect(await screen.findByText(OFF)).toBeTruthy();
     expect(screen.queryByText("المطبخ")).toBeNull();
+  });
+
+  it("links to the modules only for whoever may turn one on", async () => {
+    act(() => useAuth.setState({ user: { id: "u1", permissions: ["settings"] } } as never));
+    useModulesStore.setState({ isLoaded: true });
+    expect((await screen.findByRole("button", { name: "الوحدات" })).getAttribute("href")).toContain("/modules");
+    act(() => useAuth.setState({ user: { id: "u2", permissions: ["pos"] } } as never));
+    expect(screen.queryByRole("button", { name: "الوحدات" })).toBeNull();
+    expect(screen.getByText("اطلب من صاحب المحل يشغّلها.")).toBeTruthy();
   });
 
   it("goes by the last known list when the server doesn't answer", async () => {
