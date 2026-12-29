@@ -48,10 +48,18 @@ export type SimpleState = {
   can?: { products?: boolean; services?: boolean };
   pages?: SimplePage[];
   live?: boolean;
+  /** The site is made of sections (ADR-021): it opens in the section editor. */
+  sections?: boolean;
   /** How the shop's country writes a phone number. */
   phone_rule?: PhoneRule;
   state_token?: string;
 };
+
+/** The shop's name for the share message, in the language the owner wrote it first. */
+export function shopName(s: SimpleState): string {
+  const n = s.answers?.name, p = s.prefill?.name;
+  return n?.ar || n?.en || (typeof p === 'string' ? p : p?.ar || p?.en || '') || '';
+}
 
 /** What the kit records in `site_simple_studio_v0.answers` (D2.4). */
 export type SavedAnswers = {

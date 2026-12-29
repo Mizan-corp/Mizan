@@ -63,8 +63,9 @@ class ShopRowsTests(unittest.IsolatedAsyncioTestCase):
             await conn.execute(text('DELETE FROM tenants WHERE id = :t'), {'t': self.tid})
         await self.engine.dispose()
 
-    async def read(self, source, mode='query', ids=None, hidden=(), show_price=True, lang='ar', **binding):
-        """The rows of a section bound to `source`, with every product but `hidden` on the site."""
+    async def read(self, source, mode='query', ids=None, hidden=(), show_price=True, lang='ar', ask=None, **binding):
+        """The rows of a section bound to `source`, with every product but `hidden` on the site; or what `ask` gives
+        for that site's runtime and context."""
         from sqlalchemy import text
 
         from app.activities.general.modules.inventory.storefront import cards, provider
@@ -85,7 +86,8 @@ class ShopRowsTests(unittest.IsolatedAsyncioTestCase):
                     await s.execute(text('INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, :k, :v)'),
                                     {'t': self.tid, 'k': key, 'v': json.dumps(value)})
                 context = SourceContext(self.tid, lang, frozenset({'inventory', 'website'}), audience='public')
-                return (await resolve_data(collection_registry(s, link_products=True), context, [section]))['s']['x']
+                runtime = collection_registry(s, link_products=True)
+                return await ask(runtime, context) if ask else (await resolve_data(runtime, context, [section]))['s']['x']
             finally:
                 await s.rollback()
                 current_tenant_id.set(None)
@@ -115,6 +117,35 @@ class ShopRowsTests(unittest.IsolatedAsyncioTestCase):
         chosen = [str(self.ids[k]) for k in ('خلص', 'غالي', 'ج1')]
         rows = await self.read('inventory.shop_products', mode='pick', ids=chosen, hidden=('ج1',))
         self.assertEqual([(r['name'], r['offer'], r['stock']) for r in rows], [('خلص', 'none', 'out_of_stock'), ('غالي', 'add', 'on_order')])
+
+    async def test_an_owner_looks_for_what_the_site_shows_by_name(self):
+        async def ask(runtime, context):
+            return {source: [i.values['name'] for i in await runtime.named(context, 'inventory', source, words)]
+                    for source, words in (('products', ' خلص '), ('shop_products', 'ج'), ('shop_categories', 'ب'), ('category_photos', ''))}
+        self.assertEqual(await self.read(None, hidden=('ج5', 'خلص ب'), ask=ask),
+                         {'products': ['خلص'], 'shop_products': ['ج6', 'ج4', 'ج3', 'ج2', 'ج1'], 'shop_categories': ['ب'],
+                          'category_photos': ['أ', 'ب', 'ج']})
+
+        async def offers(runtime, _context):
+            return runtime.offers({'inventory'}), runtime.offers({'website'})
+        named, off = await self.read(None, ask=offers)
+        self.assertEqual({o['source'] for o in named if 'link' in o}, {'inventory.products', 'inventory.shop_categories'})
+        self.assertTrue(all({'ar', 'en'} == set(o['name']) == set(o['first']) for o in named))
+        self.assertEqual(off, [], 'nothing of a module that is off')
+
+    async def test_a_link_to_a_record_leads_to_its_address_now(self):
+        from app.platform.site.assemble import record_links, record_paths
+
+        category, gone = str(self.categories['ج']), str(uuid.uuid4())
+        links = record_links({'sections': [{'content': {'link': {'to': {'kind': 'record', 'source': 'inventory.shop_categories', 'id': i}}}}
+                                           for i in (category, gone, category)]}, {'to': {'kind': 'record', 'source': 'nobody.things', 'id': 'x'}}, None)
+        self.assertEqual(links, {'inventory.shop_categories': [category, gone], 'nobody.things': ['x']})
+
+        async def ask(runtime, context):
+            return await record_paths(runtime, context, links)
+        paths = await self.read(None, ask=ask)
+        self.assertEqual([('inventory.shop_categories', category)], list(paths))
+        self.assertTrue(paths['inventory.shop_categories', category].startswith('/category/'))
 
     async def test_the_categories_in_the_owners_order_with_how_many_they_hold(self):
         rows = await self.read('inventory.category_photos', hidden=('ج1',))

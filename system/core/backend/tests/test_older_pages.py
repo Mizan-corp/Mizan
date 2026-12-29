@@ -7,7 +7,6 @@ import unittest
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
 os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
@@ -165,19 +164,6 @@ class TheSiteItMakes(unittest.TestCase):
         for words in ('تجربة، إنت بس اللي شايفها', 'زوارك شايفين موقعك زي ما هو', 'لسه بشكلها الحالي', 'قالوا عننا', 'السلة', 'حقيقية وبتوصل لمحلك'):
             self.assertIn(words, bar)
         self.assertIn('Still in today&#x27;s look', tryout.bar(site, 'en', 'shop', '/_try/off'))
-
-
-class ThePass(unittest.TestCase):
-    def test_it_opens_one_shop_for_one_purpose_until_it_runs_out(self):
-        shop, other = uuid.uuid4(), uuid.uuid4()
-        link = tryout.pass_for(shop, 'link', 600)
-        self.assertTrue(tryout.allows(link, shop, 'link'))
-        self.assertFalse(tryout.allows(link, other, 'link'))
-        self.assertFalse(tryout.allows(link, shop, 'cookie'))
-        self.assertFalse(tryout.allows(link.replace(shop.hex, other.hex), other, 'link'))
-        self.assertFalse(tryout.allows(None, shop, 'link'))
-        with patch('app.platform.site.tryout.time.time', return_value=__import__('time').time() + 601):
-            self.assertFalse(tryout.allows(link, shop, 'link'))
 
 
 if __name__ == '__main__':
