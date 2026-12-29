@@ -28,6 +28,7 @@ import { ImportDialog } from "@app/components/import/ImportDialog";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
 import { useErpText } from "@app/lib/erpStrings";
+import { readQuantity } from "@app/lib/quantity";
 import { useBranch } from "@app/components/AppShell";
 import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
@@ -73,7 +74,9 @@ export default function ProductsPage() {
   const soldNoCost = params.get("no_cost") || "";
   const showAll = () => { setParams((p) => { p.delete("no_cost"); return p; }, { replace: true }); setPage(1); };
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A product's own address, from a page that names it: «مين عمل إيه».
+  const openId = params.get("open");
+  const setOpenId = (id: string | null) => setParams((p) => { if (id) p.set("open", id); else p.delete("open"); return p; }, { replace: true });
   const [form, setForm] = useState(EMPTY_FORM);
   const [extra, setExtra] = useState<ExtraValues>({});
   const [picture, setPicture] = useState<File | null>(null);
@@ -111,11 +114,11 @@ export default function ProductsPage() {
   const { warehouses, branchId } = useBranch();
   const openingBranch = form.opening_warehouse_id || branchId || warehouses[0]?.id || "";
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
-  const opening = readAmount(form.opening_qty);
+  const opening = readQuantity(form.opening_qty, form.unit);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
   // The quantity in all branches that needs an order; empty is no point (0), and a product nobody counts has none.
   const counted = form.kind === "stocked" && !form.never_count;
-  const reorderPoint = readAmount(form.reorder_point);
+  const reorderPoint = readQuantity(form.reorder_point, form.unit);
   const pointProblem = counted && !!form.reorder_point.trim() && !reorderPoint;
   // What is typed in the prices: Arabic or English digits. A price that can't be read stops the save.
   const price = (raw: string) => readAmount(raw, 2);
@@ -125,6 +128,9 @@ export default function ProductsPage() {
   const noPrice = !!price(form.retail_price)?.isZero();
   const wholesaleOnly = noPrice && !!price(form.wholesale_price)?.gt(0);
   const noCost = asksQty && !!opening?.gt(0) && !price(form.cost_price)?.gt(0);
+  // Once goods came in at a cost, theirs is the average the shop counts with, and a cost typed here leaves it alone.
+  const average = Number(editing?.id && editing.avg_cost) || 0, typedCost = price(form.cost_price);
+  const keepsAverage = average > 0 && !!typedCost?.gt(0) && !typedCost.eq(average);
   const noQuantity = (p: Product) => t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"]);
   /** Sold past zero: how much is missing. */
   const cats = useCategories();
@@ -542,7 +548,8 @@ export default function ProductsPage() {
               ),
               wholesale_price: <AmountInput id="f-product-wholesale_price" value={form.wholesale_price} onChange={(v) => setForm({ ...form, wholesale_price: v })} />,
               cost_price: (
-                <AmountInput id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.") : null} />
+                <AmountInput id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.")
+                  : keepsAverage ? tf("دي لأمر الشراء الجديد. الأرباح محسوبة على متوسط التكلفة {average}، وبيتغيّر مع البضاعة اللي بتدخل بس.", { average: money(average) }) : null} />
               ),
               tax_code: (
                 <Select id="f-product-tax_code" value={form.tax_code} onChange={(e) => setForm({ ...form, tax_code: e.target.value as TaxCode })}>
@@ -556,11 +563,11 @@ export default function ProductsPage() {
                 <NeverCountSwitch id="f-product-never_count" value={form.never_count} onChange={(v) => setForm({ ...form, never_count: v })} />
               ),
               opening_qty: asksQty ? (
-                <OpeningQtyField id="f-product-opening_qty" qty={form.opening_qty} warehouseId={openingBranch} warehouses={warehouses}
+                <OpeningQtyField id="f-product-opening_qty" qty={form.opening_qty} unit={form.unit} warehouseId={openingBranch} warehouses={warehouses}
                                  onChange={(q, w) => setForm({ ...form, opening_qty: q, opening_warehouse_id: w })} />
               ) : undefined,
               reorder_point: counted ? (
-                <ReorderPointField id="f-product-reorder_point" value={form.reorder_point} onChange={(v) => setForm({ ...form, reorder_point: v })} />
+                <ReorderPointField id="f-product-reorder_point" value={form.reorder_point} unit={form.unit} onChange={(v) => setForm({ ...form, reorder_point: v })} />
               ) : undefined,
               image: <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />,
               // A service never runs out: it isn't sold out of stock, and doesn't wait for any.

@@ -7,6 +7,7 @@ from playwright.sync_api import Browser
 from conftest import API, erp_login, erp_sign_in, workspace_url
 
 NAME = "شركة النصر للمقاولات العمومية والتوريدات الكهربائية وأعمال الصيانة والتركيبات الصناعية بالقاهرة الكبرى"
+PERSON = "عبد الرحمن محمد عبد المنعم الشرقاوي أبو العلا الأنصاري"
 SUPPLIER = "شركة السويدي للكابلات والمستلزمات الكهربائية والتوريدات العمومية بالعاشر من رمضان ومدن القناة"
 PRODUCT = "مولد كهرباء ديزل صامت 20 كيلو فولت أمبير بلوحة تحويل أوتوماتيك"
 
@@ -37,7 +38,8 @@ UNREADABLE = """([name, texts]) => {
 
 @pytest.fixture()
 def shop(workspace) -> dict:
-    """A customer with a long name who owes 48,250.75 on one sale, a supplier with a long name we owe 61,300.50, and an order from it."""
+    """A customer with a long name who owes 48,250.75 on one sale, a cashier with a long name, a supplier with a long name we owe
+    61,300.50, and an order from it."""
     token = erp_login(workspace["slug"], workspace["login"], workspace["password"]).json()["access_token"]
     with httpx.Client(base_url=API, headers={"Authorization": f"Bearer {token}"}, timeout=60) as api:
         def call(method: str, path: str, **body):
@@ -45,7 +47,9 @@ def shop(workspace) -> dict:
             assert r.is_success, (path, r.status_code, r.text[:300])
             return r.json()
 
-        branch = call("GET", "/stock/warehouses")[0]["id"]
+        place = call("GET", "/stock/warehouses")[0]
+        branch = place["id"]
+        call("POST", "/users", username="e2e-long", full_name=PERSON, password="E2eLong9!x", role="cashier", warehouse_ids=[branch])
         product = call("POST", "/products", name=PRODUCT, unit="قطعة", retail_price=48250.75, wholesale_price=48250.75,
                        cost_price=10, stock_status="untracked")["id"]
         customer = call("POST", "/customers", name=NAME, phone="01000000031")["id"]
@@ -55,7 +59,7 @@ def shop(workspace) -> dict:
         supplier = call("POST", "/suppliers", name=SUPPLIER, phone="01000000032")["id"]
         call("POST", f"/suppliers/{supplier}/transactions", amount=61300.50, type="debit")
         order = call("POST", "/purchases", warehouse_id=branch, supplier_id=supplier, items=[{"product_id": product, "qty": 1, "unit_cost": 73450.25}])
-    return {**workspace, "invoice": owed["invoice_number"], "order": order["po_number"]}
+    return {**workspace, "invoice": owed["invoice_number"], "branch": place["name"], "order": order["po_number"]}
 
 
 @pytest.mark.parametrize("lang", ["ar", "en"])
@@ -108,6 +112,7 @@ def test_what_a_list_is_read_for_is_on_the_phone(browser: Browser, shop, lang):
         "/suppliers": [SUPPLIER, "61,300.50", {"ar": "سداد", "en": "Pay"}[lang]],
         "/purchases": [SUPPLIER, shop["order"], "73,450.25", {"ar": "مسودة", "en": "Draft"}[lang]],
         "/inventory": [PRODUCT, {"ar": "لسه ما اتجردش", "en": "Not counted yet"}[lang]],
+        "/settings/staff": [PERSON, {"ar": "كاشير", "en": "Cashier"}[lang], shop["branch"]],
     }
     context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     try:

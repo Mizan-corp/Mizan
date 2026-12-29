@@ -19,6 +19,7 @@ from app.activities.general.modules.inventory.services.products import READ_PERM
 from app.activities.general.modules.inventory.transfers import service as transfers
 from app.framework.settings import Refused
 from app.platform.settings.pages_router import refused
+from app.platform.settings.vat import money
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/stock", tags=["stock"])
@@ -309,7 +310,7 @@ async def valuation(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     await readable(db, current_user, warehouse_id)
     row = await stock_service.get_valuation(db, warehouse_id)
     _, on_the_way = (await stock_service.on_the_way_from(db)).get(warehouse_id, (0, 0))
-    return {"on_the_way": on_the_way, "total_cost_value": row.cost_value or 0, "total_retail_value": row.retail_value or 0, "product_count": row.product_count or 0,
+    return {"on_the_way": on_the_way, "total_cost_value": money(row.cost_value), "total_retail_value": money(row.retail_value), "product_count": row.product_count or 0,
             "uncounted": (await stock_service.uncounted_products(db)).get(warehouse_id, 0)}
 
 

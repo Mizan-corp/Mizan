@@ -4,6 +4,7 @@
     "en": "Panel with a photo"
   },
   "variant": "panel",
+  "example": ["body"],
   "content": {
     "title": {
       "ar": "قصتنا",

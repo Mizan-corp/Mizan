@@ -30,11 +30,12 @@ async def installed(db: AsyncSession) -> list[CommunityModule]:
 
 
 async def workspace_permissions(db: AsyncSession) -> list[dict]:
-    """Permissions the workspace's community modules declare: [{"id", "name", "name_en", "module"}]."""
+    """Permissions the workspace's community modules declare: [{"id", "name", "name_en", "module", "of"}],
+    `of` with the module's own names."""
     out = []
     for m in await installed(db):
         for p in m.manifest.get("permissions") or []:
-            out.append({**p, "module": m.module_id})
+            out.append({**p, "module": m.module_id, "of": m.manifest})
     return out
 
 

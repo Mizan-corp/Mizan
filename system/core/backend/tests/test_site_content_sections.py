@@ -48,6 +48,57 @@ def draw(*sections, lang='ar', served=None, rows=()):
     return html.split('<main')[1].split('</main>')[0]
 
 
+class HalfWrittenTests(unittest.TestCase):
+    def test_a_section_draws_while_the_owner_is_still_writing_it(self):
+        """The editor's preview draws every draft: nothing written yet, and an item just added to each list."""
+        from app.platform.site.sections.kinds import List
+
+        for t in TYPES.values():
+            started = {name: [{'id': f'i_new{n}', **{k: [{'id': f'i_in{n}x'}] for k, inner in kind.item.items() if isinstance(inner, List)}} for n in ('aa', 'bb')]
+                       for name, kind in t.content.items() if isinstance(kind, List)}
+            for v in t.live_variants:
+                for content in ({}, started):
+                    with self.subTest(f'{t.id}/{v.id}', started=bool(content)):
+                        s = {'id': 's_half000001', 'type': t.id, 'type_version': t.version, 'variant': v.id, 'variant_phone': None,
+                             'settings': {}, 'show_on': ['phone', 'computer'], 'content': content}
+                        draw(s)
+
+
+class ExampleTests(unittest.TestCase):
+    def test_a_ready_made_section_names_the_words_that_are_only_an_example(self):
+        """A field that tells the owner to write must be named in the preset's `example`, or it would go out unnoticed."""
+        import json
+
+        from app.platform.site.sections.validate import _words, example_words
+
+        for t in TYPES.values():
+            for preset in t.presets:
+                for words in _words(preset.get('content') or {}):
+                    if words.startswith('اكتب هنا') or words.startswith('اكتبها'):
+                        self.assertIn(words, example_words(t), f'{t.id}/{preset["id"]}')
+                for path in preset.get('example') or []:
+                    self.assertIn(path.split('.')[0], preset['content'], json.dumps(preset['name']))
+
+    def test_the_list_before_publishing_names_a_section_that_still_has_them(self):
+        import copy
+
+        from app.platform.site.sections.validate import section_problems
+
+        section = {'id': 's_example00', 'type': 'rich-text', 'type_version': TYPES['rich-text'].version, 'variant': 'split-heading', 'variant_phone': None,
+                   'show_on': ['phone', 'computer'], 'languages': ['ar', 'en'], 'settings': {},
+                   'content': copy.deepcopy(next(p for p in TYPES['rich-text'].presets if p['id'] == 'about')['content'])}
+
+        def named(**say):
+            now = copy.deepcopy(section)
+            now['content']['body'].update(say)
+            return [(p.path, p.level) for p in section_problems(now, TYPES, site_languages=('ar', 'en'), publish=True, path='sections.0')
+                    if p.message == 'still has our example words']
+        self.assertEqual(named(), [('sections.0', 'can_wait')])
+        self.assertEqual(named(ar='<p>بنصلّح اللابتوبات في السويس.</p>'), [('sections.0', 'can_wait')], 'the English is still ours')
+        self.assertEqual(named(ar='<p>بنصلّح اللابتوبات في السويس.</p>', en='<p>We repair laptops in Suez.</p>'), [])
+        self.assertFalse([p for p in section_problems(section, TYPES, site_languages=('ar', 'en'), path='sections.0')], 'a save says nothing')
+
+
 class SpacingTests(unittest.TestCase):
     def test_every_content_type_has_it_and_the_themes_own_is_the_default(self):
         for type_id in CONTENT:

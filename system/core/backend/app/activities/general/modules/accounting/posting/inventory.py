@@ -19,13 +19,12 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import role, tenant_of
+from app.activities.general.modules.accounting.posting.common import AHEAD, role, tenant_of
 from app.activities.general.modules.accounting.services.posting import active_source, cr, dr, post, today
 from app.core.exceptions import ConflictError
 
 KINDS = {"adjustment_in": "زيادة جرد", "adjustment_out": "نقص جرد", "damage": "بضاعة تالفة",
          "opening_stock": "رصيد افتتاحي للمخزون"}
-SITE_ORDER = ("site_order", "site_order_cancel")
 # Goods received after a count that already had them go out again (inventory/transfers): off what it was posted to.
 COUNTED = {"transfer_first_count": "opening_equity", "transfer_counted": "other_income"}
 CREDIT_ROLE = {"adjustment_in": "other_income", "opening_stock": "opening_equity"}
@@ -70,7 +69,7 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
 async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=None, **_) -> None:
     """Products that moved without a cost got one: one entry, dated today, brings the ledger to where it would
     be had the cost been known. Per branch, at that cost:
-        Dr  inventory: what is on hand, and what left on website orders that aren't invoiced yet
+        Dr  inventory: what is on hand, and what left for a record that has no invoice yet (reports.goods_out)
         Dr  cost of goods sold: what was sold, less what came back, on invoices the ledger has
         Dr  inventory shortage and damage / Cr other income: what was written off or up since the books began
         Cr  opening balance equity: all of that, which is what was there without a cost
@@ -82,10 +81,11 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
     invoiced = set((await db.execute(text(
         "SELECT source_id FROM acc_entries WHERE tenant_id = :t AND source_type IN ('sale', 'sale_return') AND source_id = ANY(:ids)"),
         {"t": tid, "ids": list({m.sale_id for m in movements if m.sale_id})})).scalars())
-    completed = set((await db.execute(text(
-        "SELECT s.order_id FROM sales s JOIN acc_entries e ON e.tenant_id = :t AND e.source_type = 'sale' AND e.source_id = s.id "
-        "WHERE s.tenant_id = :t AND s.status::text = 'confirmed' AND s.order_id = ANY(:ids)"),
-        {"t": tid, "ids": list({m.ref_id for m in movements if m.ref_type in SITE_ORDER})})).scalars())
+    orders = {o.id: o for o in (await db.execute(text(
+        "SELECT o.id, o.status, EXISTS (SELECT 1 FROM sales s JOIN acc_entries e ON e.tenant_id = :t AND e.source_type = 'sale' "
+        "AND e.source_id = s.id WHERE s.tenant_id = :t AND s.status::text = 'confirmed' AND s.order_id = o.id) AS posted "
+        "FROM storefront_orders o WHERE o.tenant_id = :t AND o.id = ANY(:ids)"),
+        {"t": tid, "ids": list({m.ref_id for m in movements if m.ref_type in AHEAD})}))}
     sums: dict[tuple, Decimal] = {}
 
     def add(name: str, branch, amount: Decimal) -> None:
@@ -97,9 +97,10 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
         # Not the opening stock taken in with an uncounted sale, though it carries the invoice's id too.
         if m.kind in ("sale", "return_in"):
             out = value if m.kind == "sale" else -value
-            if m.sale_id in invoiced or (m.sale_id and later) or (m.ref_type in SITE_ORDER and m.ref_id in completed):
+            order = orders.get(m.ref_id) if m.ref_type in AHEAD else None
+            if m.sale_id in invoiced or (m.sale_id and later) or (order and order.posted):
                 add("cogs", m.warehouse_id, out)
-            elif m.ref_type in SITE_ORDER and later:
+            elif opened is not None and m.ref_type in AHEAD and not m.sale_id and not (order and order.status == "completed"):
                 add("inventory", m.warehouse_id, out)
         elif kept_since is None or m.created_at < kept_since:
             continue

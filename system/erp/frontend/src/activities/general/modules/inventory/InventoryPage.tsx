@@ -160,7 +160,7 @@ export default function InventoryPage() {
               className={cn(buttonVariants({ size: "sm" }), "h-9 gap-1.5 text-xs font-semibold max-md:h-11 max-md:text-sm")}
             >
               <SlidersHorizontal className="size-3.5" />
-              {t("طلبات المخزون والسجل")}
+              {t("سجل المخزون")}
               <ArrowUpRight className="size-3 opacity-70 max-md:hidden" />
             </Link>
           </>

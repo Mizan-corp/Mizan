@@ -404,6 +404,15 @@ describe('choosing products by hand',()=>{
   await waitFor(()=>expect(screen.getByRole('alert').textContent).toBe('المنتج اتساب زي ما هو. جرّب تاني.'));
   expect((screen.getByRole('switch',{name:'يظهر في الموقع'}) as HTMLInputElement).checked).toBe(true);
  });
+ it('keeps a controlled medicine off the site and says so, and says how a prescription one shows',async()=>{
+  const row=(id:string,name:string,medicine:string|null,on_site:boolean)=>({id,name,name_en:null,price:'60',image_url:null,has_image_record:false,on_site,category_id:null,subcategory_id:null,medicine});
+  routes['GET /site/module-settings/inventory/simple/products']=()=>({json:{items:[row('p1','ترامادول','controlled',false),row('p2','أوجمنتين','prescription',true),row('p3','بنادول',null,true)],total:3,page:1,pages:1}});
+  lang('ar');
+  render(h(ProductPicker,{client:createSimpleClient({baseUrl:'/api'}),switches,onClose:()=>{}}));
+  expect((await screen.findByText('ترامادول')).closest('li')!.textContent).toContain('دوا مراقب، مش بيظهر في الموقع');
+  expect(screen.getByText('أوجمنتين').closest('li')!.textContent).toContain('بروشتة: بيظهر في الموقع من غير طلب');
+  expect((screen.getAllByRole('switch') as HTMLInputElement[]).map(b=>[b.checked,b.disabled])).toEqual([[false,true],[true,false],[true,false]]);
+ });
  it('lists the products of a filter and a search',async()=>{
   routes['GET /site/module-settings/inventory/simple/products']=()=>({json:{items:[],total:0,page:1,pages:1}});
   const client=createSimpleClient({baseUrl:'/api'});

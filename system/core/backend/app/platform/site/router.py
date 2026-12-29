@@ -17,8 +17,9 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.manifest import page_card_language_gaps
 from app.platform.auth.models.user import User
-from app.platform.site import service
+from app.platform.site import page_access, service
 from app.platform.site.documents import is_schema2
+from app.platform.site.shell import place_of
 
 pages_router = APIRouter(prefix="/site/pages", tags=["Site pages"])
 settings_router = APIRouter(prefix="/site/settings", tags=["Site settings"])
@@ -39,6 +40,14 @@ class TitlesIn(BaseModel):
     titles: dict[str, str]
 
 
+class HiddenIn(BaseModel):
+    hidden: bool
+
+
+class AddressIn(BaseModel):
+    slug: str = Field(min_length=1, max_length=80)
+
+
 class DraftIn(BaseModel):
     tree: dict
     expected_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
@@ -51,6 +60,8 @@ def _summary(page) -> dict:
         "titles": page.titles, "status": page.status,
         "has_draft": page.draft_tree is not None, "published": page.published_tree is not None,
         "is_home": bool(page.is_home),
+        # The kind of page an address of the platform's own makes it (`shop`, `cart`, …), else `page`.
+        "place": place_of(page.slug),
         "created_at": page.created_at.isoformat() if page.created_at else None,
         "updated_at": page.updated_at.isoformat() if page.updated_at else None,
     }
@@ -83,7 +94,8 @@ def _revision(rev) -> dict:
 @pages_router.get("")
 async def list_pages(kind: Literal["page", "template", "group", "site"] = "page", db: AsyncSession = Depends(get_db),
                      user: User = Depends(require_perm("site.design"))):
-    return {"items": [_summary(p) for p in await service.list_pages(db, kind)]}
+    shown = await page_access.shown(db) if kind == "page" else {}
+    return {"items": [{**_summary(p), "hidden": shown.get(p.slug) is False} for p in await service.list_pages(db, kind)]}
 
 
 @pages_router.post("", status_code=201)
@@ -113,10 +125,48 @@ async def publish(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     return _detail(await service.publish(db, page_id, user.id))
 
 
+class DocumentRef(BaseModel):
+    id: str
+    kind: str
+    template: str | None
+    slug: str | None
+
+
+class NewPage(DocumentRef):
+    empty: bool  # no section on it yet
+
+
+class PublishProblem(BaseModel):
+    document: DocumentRef
+    path: str
+    message: str
+    level: str
+
+
+class PublishCheck(BaseModel):
+    documents: list[DocumentRef]
+    first_shown: list[NewPage]
+    problems: list[PublishProblem]
+    search_engines: bool
+
+
+@site_router.get("/publish", response_model=PublishCheck)
+async def check_publish(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
+    """The checklist before «انشر» (ADR-021 D11). Writes nothing."""
+    return await service.publish_check(db)
+
+
+class PublishIn(BaseModel):
+    # The pages the checklist said visitors open for the first time (PublishCheck.first_shown).
+    first_shown: list[uuid.UUID] | None = Field(default=None, max_length=500)
+
+
 @site_router.post("/publish")
-async def publish_site(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
+async def publish_site(data: PublishIn | None = None, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_perm("site.design"))):
     """«انشر»: every changed schema-2 document and the site document in one transaction (ADR-021 D7)."""
-    return await service.publish_site(db, user.id, getattr(user, "full_name", None))
+    told = data.first_shown if data else None
+    return await service.publish_site(db, user.id, getattr(user, "full_name", None), expected=None if told is None else set(told))
 
 
 @pages_router.put("/{page_id}/titles")
@@ -125,6 +175,19 @@ async def rename_page(page_id: uuid.UUID, data: TitlesIn, db: AsyncSession = Dep
     """Rename a page (its titles per language). The address and both trees are untouched,
     and a published page keeps its public title until the next publish."""
     return _detail(await service.rename_page(db, page_id, titles=data.titles))
+
+
+@pages_router.put("/{page_id}/hidden", response_model=HiddenIn)
+async def hide_page(page_id: uuid.UUID, data: HiddenIn, db: AsyncSession = Depends(get_db),
+                    user: User = Depends(require_perm("site.design"))):
+    """Hidden from visitors or shown to them, at once; publishing never shows a page the owner hid."""
+    return {"hidden": await page_access.set_hidden(db, page_id, data.hidden, user.id)}
+
+
+@pages_router.put("/{page_id}/address", response_model=AddressIn)
+async def set_address(page_id: uuid.UUID, data: AddressIn, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_perm("site.design"))):
+    return {"slug": await page_access.set_address(db, page_id, data.slug)}
 
 
 @pages_router.get("/{page_id}/revisions")
@@ -274,6 +337,12 @@ router.include_router(simple_preview_router)
 # The shop's site as sections, for its owner to try before anything changes.
 from .tryout_router import tryout_router
 router.include_router(tryout_router)
+# The editor's preview of a draft, on the site's own host.
+from .preview import preview_router
+router.include_router(preview_router)
+
+from .records import records_router
+router.include_router(records_router)
 
 # Section types for schema-2 documents (ADR-021 D3): the registry as JSON Schema for the editor.
 from .sections.router import sections_router

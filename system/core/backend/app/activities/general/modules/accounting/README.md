@@ -47,6 +47,11 @@ back post gives its number back. A workspace without the row gets it on its firs
 highest number it already used (migration `v107_d_fixes` made it for every workspace with entries).
 It replaced an advisory lock and a `MAX(number)` scan of the workspace's entries on every post.
 
+Every sale of the workspace waits for that row while another transaction holds it. So a transaction that posts many
+entries makes them first, inside `with holding(Held())`, where `post()` and `reverse()` check everything as always but
+write nothing and take no number, and calls `write()` last: it takes all their numbers in one step and writes them.
+Whatever is refused on the way leaves the numbers untouched.
+
 **The shop's own money moving is never profit:** cash put in or taken out of a drawer or a safe by hand goes
 through the owner's current account (role `owner_current`, equity), unless whoever enters it says it is income.
 Entries written before this rule stay on other income and other expenses: nothing recorded says which were
@@ -60,7 +65,7 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 
 | Event (who emits it) | Entry (source / event) | Debit | Credit |
 |---|---|---|---|
-| `sale.confirmed` (sales: POS sale, draft or quotation confirmed) | `sale` / `confirm` | each `sale_payments` line: its safe (`safe_id`), its wallet, the branch drawer (cash), the default bank (bank, cheque, card), or receivables with the customer as party (credit) | sales = the payment lines' total (the sale's `net_total`, after discounts) less the sale's `tax_amount`; VAT output = `tax_amount` (step 6) |
+| `sale.confirmed` (sales: POS sale, draft or quotation confirmed) | `sale` / `confirm` | each `sale_payments` line: its safe (`safe_id`), its wallet, the branch drawer (cash), the default bank (bank, cheque, card), receivables with the customer as party (credit), or customer deposits (held: paid before the bill) | sales = the payment lines' total (the sale's `net_total`, after discounts) less the sale's `tax_amount`; VAT output = `tax_amount` (step 6) |
 | …its cost (same entry) | | cost of goods sold = Σ `sale_items.unit_cost × qty` | inventory |
 | `sale.returned` (full or partial return document) | `sale_return` / `confirm` | sales returns = the refund total less the return's `tax_amount`; VAT output = `tax_amount` | each refund line, as above |
 | …cost of the return (same entry) | | inventory | cost of goods sold |
@@ -68,6 +73,9 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `customer_payment.received` (customers screen, or a drawer deposit for a customer) | `customer_payment` / `confirm` | the safe / wallet / drawer of its shift's branch / default bank | receivables (party: customer) |
 | `customer_payment.reversed` (`POST /customers/payments/{id}/reverse`, a receipt into a safe or wallet) | `customer_payment` / `reverse` | the receipt's entry, reversed | |
 | the same, one nobody took, of a closed shift (`shortage`) | `customer_payment` / `confirm` | receivables (party) | cash shortage; cash surplus for what is over the shortage |
+| `held.taken` (money taken before there is a bill, `sales/services/held.py`) | `held_payment` / `confirm` | the branch drawer / wallet / default bank | customer deposits (25, role `customer_deposits`) |
+| `held.cancelled` (it was entered wrong) | `held_payment` / `reverse` | the entry, reversed | |
+| `held.given_back` | `held_back` (id: the `held_uses` row) / `confirm` | customer deposits | where it came from |
 | `customer_adjustment.created`, kind `opening` | `customer_adjustment` / `confirm` | receivables (party) — or opening balance equity when the balance goes down | opening balance equity — or receivables |
 | …kind `adjustment`, balance up | | receivables (party) | other income |
 | …kind `adjustment`, balance down | | other expenses | receivables (party) |
@@ -105,7 +113,7 @@ document's transaction. The modules emit generic events and never import account
 | `stock.adjusted` (`apply_movement` of type `adjustment_out` or `damage`; a count of many products is one entry) | `stock_movement` / `adjust` | inventory shortage and damage (`inventory_loss`) | inventory, at the movement's unit cost (the average cost when none was given) |
 | …`adjustment_in` | | inventory | other income |
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
-| `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and on website orders not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
+| `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
 | `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted or the opening entry is in force | | |
 | `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = net + withheld | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); other income (deductions, lateness and absence withheld) |
 | `payroll.reopened` (reopening an approved, unpaid month) | `payroll` / `reverse` | the approval's entry, reversed | |
@@ -204,7 +212,7 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `POST /accounting/opening` `{date}` | `accounting:settings` | Post the opening entry |
 | `POST /accounting/year-end?year=YYYY` | `accounting:close` | Post the year-end closing entry |
 | `POST /accounting/year-end/reverse?year=YYYY` | `accounting:close` | Reverse a year's closing entry (the only way to reopen its months) |
-| `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` / `can_reopen` (in order, D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
+| `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` (with `closes_with`, the open months that close with it) / `can_reopen` (the latest closed one; D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
 | `GET /accounting/drafts?status=draft\|posted&page&page_size` | `accounting:journal` | Manual entries: drafts, or those posted from here |
 | `GET /accounting/drafts/{id}` | `accounting:journal` | A draft, its lines with account and party names, totals and `problems` (what stops it from being posted) |
 | `POST /accounting/drafts`, `PUT /accounting/drafts/{id}` | `accounting:journal` | Save a draft `{date, memo, warehouse_id, lines: [{account_id, debit, credit, party_type, party_id, warehouse_id}]}`; empty lines are dropped; a posted one is refused |
@@ -284,7 +292,7 @@ module too (App.tsx), so a workspace without accounting sees nothing of it.
 | `screens/JournalPage.tsx` | `/accounting/journal` | view or journal | Posted entries with filters (date, source, account) and the entry detail (lines, source document link, reverses / reversed by, reverse); drafts and the manual entry form (balance shown as typed, party picker on receivables / payables / employee accounts, save, post) |
 | `screens/AccountsPage.tsx` | `/accounting/accounts` | view (settings to edit) | The chart as a tree with today's balances; add a sub-account, rename, stop; the financial categories' accounts |
 | `screens/ReportsPage.tsx` | `/accounting/reports?tab=` | view | Trial balance, income statement, balance sheet, general ledger (paged, running balance), party statement, reconciliation, VAT (`tab=vat`: per month or range); date range and branch; CSV and print |
-| `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (close in order; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
+| `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (closing one closes those before it, and says which; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
 | `screens/OpeningPage.tsx` | `/accounting/opening` | settings | The opening wizard: start date, preview (lines, products skipped for having no cost), post. Every accounting screen shows a reminder while no opening entry is in force |
 
 Export is in the browser (`lib.ts`): CSV with a byte-order mark so Excel reads the Arabic, and a
@@ -329,7 +337,9 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding),
+  quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding), with what
+  left for a repair or a website order that has no invoice yet (`reports.goods_out`),
+  customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee
   advances are not compared (HR keeps no open-advance balance). A workspace that never posted an
@@ -350,7 +360,8 @@ missing part):
 | suppliers | payables, balance < 0 | payables, balance > 0 | supplier |
 | safes, banks, wallets | its money account (created if needed) | | |
 | drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded) | | branch |
-| inventory | inventory: Σ on-hand quantity × average cost per branch (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
+| customer_deposits | | customer deposits: the money held with no bill yet | |
+| inventory | inventory: Σ on-hand quantity × average cost per branch, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 
 Rules: the date can't be in the future, must be on or before the first existing entry of the workspace

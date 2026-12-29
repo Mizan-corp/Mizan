@@ -1,5 +1,5 @@
-// Month-end closing: every month from the first activity to now. Months close in order (only the
-// earliest open past month offers "close"), never the current one; only the latest closed month
+// Month-end closing: every month from the first activity to now. Closing one closes every open month
+// before it, never the current one; only the latest closed month
 // reopens, with a reason kept in the audit log.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +10,8 @@ import { dateTime } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
 import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
-import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
+import { Badge, Button, Empty, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
+import { CloseMonth } from "@app/components/CloseMonth";
 import type { PeriodMonth } from "../api";
 
 export function PeriodsWorkspace() {
@@ -53,7 +54,7 @@ export function PeriodsWorkspace() {
       <div className="rounded-2xl border border-line bg-card p-5 shadow-xs">
         <h2 className="text-base font-bold text-ink">{t("إقفال الفترات المالية")}</h2>
         <p className="text-xs text-muted mt-1 leading-relaxed">
-          {t("تظهر كل الأشهر منذ أول حركة مالية. يُقفل الشهر بعد مراجعته وبالترتيب، ولا يُقفل الشهر الحالي. لا تُسجَّل حركات بتاريخ شهر مغلق، وإعادة الفتح تبدأ من آخر شهر مغلق وتتطلب سبباً يُحفظ في السجل.")}
+          {t("تظهر كل الأشهر منذ أول حركة مالية. يُقفل الشهر بعد مراجعته ومعه كل شهر مفتوح قبله، ولا يُقفل الشهر الحالي. لا تُسجَّل حركات بتاريخ شهر مغلق، وإعادة الفتح تبدأ من آخر شهر مغلق وتتطلب سبباً يُحفظ في السجل.")}
         </p>
       </div>
 
@@ -117,14 +118,8 @@ export function PeriodsWorkspace() {
         </div>
       )}
 
-      <ConfirmDialog
-        open={!!closing}
-        onClose={() => setClosing(null)}
-        onConfirm={() => closing && act.mutate({ month: closing, verb: "close" })}
-        title={tf("إقفال شهر {month}", { month: closing ?? "" })}
-        message={t("بعد الإقفال لا تُسجَّل أي حركة مالية بتاريخ هذا الشهر حتى يُعاد فتحه.")}
-        confirmLabel={t("إقفال")}
-      />
+      <CloseMonth month={closing} rows={list.data ?? []} onClose={() => setClosing(null)}
+                  onConfirm={() => closing && act.mutate({ month: closing, verb: "close" })} />
 
       <Modal open={!!reopening} onClose={() => setReopening(null)} title={tf("إعادة فتح شهر {month}", { month: reopening ?? "" })}>
         <form className="flex flex-col gap-4"

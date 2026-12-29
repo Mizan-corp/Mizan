@@ -3,8 +3,9 @@
 The months run from the first one the books know to the current month (the workspace's time zone,
 Africa/Cairo). With the accounting module on, the books begin with the first journal entry (or the
 first month ever closed), as the accounting screens show them; without it, with the first money
-movement: a sale, an expense, a safe, wallet or drawer movement, a customer receipt. Months close in
-order, never the current one, and reopen from the latest closed one back.
+movement: a sale, an expense, a safe, wallet or drawer movement, a customer receipt. Closing a month closes every
+earlier one with it, listed here or not (one with no movement isn't): nothing is dated behind a closed month. The
+current month never closes, and months reopen from the latest closed one back.
 """
 import uuid
 from datetime import date
@@ -46,10 +47,14 @@ def months_between(first: str, last: str) -> list[str]:
     return out
 
 
+async def closed_through(db: AsyncSession, tenant_id: uuid.UUID) -> str:
+    """The latest closed month, "" when none is. It and every month before it are closed."""
+    return await db.scalar(text("SELECT MAX(month) FROM accounting_periods WHERE tenant_id = :t AND status = 'closed'"), {"t": tenant_id}) or ""
+
+
 async def is_closed(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> bool:
     """Whether the month of that day is closed."""
-    return (await db.scalar(text("SELECT status FROM accounting_periods WHERE tenant_id = :t AND month = :m"),
-                            {"t": tenant_id, "m": on.strftime("%Y-%m")})) == "closed"
+    return on.strftime("%Y-%m") <= await closed_through(db, tenant_id)
 
 
 def previous(month: str) -> str:
@@ -72,8 +77,8 @@ async def first_month(db: AsyncSession, tenant_id: uuid.UUID, accounting: bool |
 
 async def month_rows(db: AsyncSession, tenant_id: uuid.UUID, accounting: bool | None = None) -> list[dict]:
     """Every month from the first one to the current one, newest first, with its status and whether
-    it can be closed (the earliest open past month) or reopened (the latest closed month, unless its
-    fiscal year's closing entry is in force) now."""
+    it can be closed (a past one; `closes_with`: the months that close with it) or reopened (the latest
+    closed month, unless its fiscal year's closing entry is in force) now."""
     if accounting is None:
         accounting = await accounting_on(db)
     now = current_month()
@@ -85,9 +90,8 @@ async def month_rows(db: AsyncSession, tenant_id: uuid.UUID, accounting: bool | 
     """), {"t": tenant_id})).mappings().all()}
     first = await first_month(db, tenant_id, accounting) or now
     months = months_between(min(first, now), now)
-    closed = {m for m, r in rows.items() if r["status"] == "closed"}
-    latest_closed = max(closed) if closed else None
-    first_open = next((m for m in months if m not in closed and m < now), None)
+    latest_closed = await closed_through(db, tenant_id)
+    can_close = [m for m in months if latest_closed < m < now]
     closings = []
     if accounting:
         closings = (await db.execute(text("""
@@ -98,11 +102,13 @@ async def month_rows(db: AsyncSession, tenant_id: uuid.UUID, accounting: bool | 
     out = []
     for m in reversed(months):
         r = rows.get(m, {})
-        status = r.get("status") or "open"
+        status = "closed" if m <= latest_closed else "open"
         blocked = any(d.strftime("%Y-%m") >= m for d in closings)
         out.append({"month": m, "status": status, "closed_at": r.get("closed_at"), "closed_by_name": r.get("closed_by_name"),
                     "reopened_at": r.get("reopened_at"), "reopened_by_name": r.get("reopened_by_name"),
                     "reopen_reason": r.get("reopen_reason"), "current": m == now,
-                    "can_close": status != "closed" and m == first_open,
+                    "can_close": m in can_close,
+                    # Before the first month the books know there may be one with nothing in it yet: it closes too.
+                    "closes_with": [e for e in (can_close if m > months[0] else [previous(m)]) if latest_closed < e < m] if m in can_close else [],
                     "can_reopen": status == "closed" and m == latest_closed and not blocked})
     return out

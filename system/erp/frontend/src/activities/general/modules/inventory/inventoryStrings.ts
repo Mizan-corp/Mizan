@@ -244,6 +244,8 @@ addErpStrings({
   "سعر الجملة": "Wholesale price",
   "السعر قبل الخصم": "Price before discount",
   "متوسط التكلفة": "Average cost",
+  "دي لأمر الشراء الجديد. الأرباح محسوبة على متوسط التكلفة {average}، وبيتغيّر مع البضاعة اللي بتدخل بس.":
+    "For new purchase orders. Profit uses the average cost, {average}, which changes only as goods come in.",
   "صنف موقوف": "Inactive",
   "تعديل": "Edit",
   "إيقاف": "Deactivate",
@@ -309,7 +311,7 @@ addErpStrings({
   "تُرفع الصورة مع حفظ التصنيف.": "The photo uploads when the category is saved.",
   "من غيرها تظهر صورة أحدث صنف له صورة، فإن لم توجد ظهرت أيقونة. JPEG أو PNG أو WebP حتى 5 ميجابايت.":
     "Without one, the newest product that has a photo lends its own; if none has, an icon shows. JPEG, PNG or WebP up to 5 MB.",
-  "إزالة الصورة": "Remove the photo",
+  "إزالة الصورة": "Remove picture",
   "أُضيف التصنيف الفرعي": "Subcategory added",
   "حُذف": "Deleted",
   "تُرتَّب الأصناف في تصنيفات فرعية داخل تصنيفات رئيسية؛ يُحذف التصنيف إذا لم يرتبط به صنف نشط":
@@ -366,7 +368,7 @@ addErpStrings({
   "أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب": "Stock, its value and reorder points by branch",
   "تحديد الفرع أو المخزن": "Choose a branch or store",
   "طباعة كشف الجرد": "Print the stock sheet",
-  "طلبات المخزون والسجل": "Stock requests and log",
+  "سجل المخزون": "Stock log",
   "اختيار أصناف لحد الطلب": "Choose products for a reorder point",
   "قيمة المخزون بالتكلفة": "Value at cost",
   "قيمة المخزون بالبيع": "Value at selling price",

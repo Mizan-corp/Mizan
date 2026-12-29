@@ -17,7 +17,7 @@ export function NoBranch({ title }: { title: string }) {
   const qc = useQueryClient();
   const { t, tf } = useErpText();
   const can = useAuth((s) => s.can);
-  const me = useAuth((s) => s.user?.full_name ?? "");
+  const me = useAuth((s) => s.user?.full_name ?? ""), id = useAuth((s) => s.user?.id ?? "");
   const { total } = useBranch();
   const setsIt = can("users");
   const who = useQuery({
@@ -31,10 +31,10 @@ export function NoBranch({ title }: { title: string }) {
         ? "البيع يكون من فرع له مخزون. أضف أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا."
         : "البيع يكون من فرع له مخزون. اطلب من المدير إضافة أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.")
     : setsIt
-      ? t("صلاحيتك تسمح بذلك: افتح «المستخدمون والصلاحيات»، واضغط «الفروع» في سطرك، واختر فرعك.")
-      : tf("اطلب من {names} أن يفتح «المستخدمون والصلاحيات»، ويضغط «الفروع» في سطر {me}، ويختار فرعك.", { names, me: isolated(me) });
+      ? t("صلاحيتك تسمح بذلك: افتح صفحتك في «الموظفين والصلاحيات»، واختر فرعك.")
+      : tf("اطلب من {names} أن يفتح «الموظفين والصلاحيات»، ثم {me}، ويختار فرعك.", { names, me: isolated(me) });
   const go = total === 0 ? (can("settings") ? { to: "/settings/branches", label: t("الفروع والمخازن") } : null)
-    : setsIt ? { to: "/users", label: t("فتح المستخدمين") } : null;
+    : setsIt ? { to: `/settings/staff/${id}`, label: t("افتح صفحتك") } : null;
 
   return (
     <div className="flex flex-col gap-6">
