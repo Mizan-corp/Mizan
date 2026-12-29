@@ -308,7 +308,8 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
    compared beside allwirya.live:
    1. product rows and categories with photos: `product-rail` `compact`, `category-nav` `photo-strip`, the
       `carousel` runtime and adding to the cart in place (the first part of M2-06 and M2-08);
-   2. services with their prices: `service-menu` (part of M3);
+   2. services with their prices: the price rule and icon of a service (part of M3-01), then `bento` and
+      `service-menu` (part of M3-02 and M4-03a);
    3. «اطلب أي جهاز»: the request box, whose posts land in the messages that exist today (part of M3);
    4. the workshop's guides: `article-list` (part of M4).
 6. The rest of the runtime: M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
@@ -401,7 +402,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 
 | Slice | What | Browser check |
 |---|---|---|
-| M3-01 | **Services catalogue fields (G22) and presentation flags (C38),** with the ERP services form. | Set a service's price rule to «يبدأ من» and mark it flagship. The services page shows both. |
+| M3-01 | **Services catalogue fields (G22) and presentation flags (C38),** with the ERP services form. In M1 already (§4.9): the price rule and the icon (migration `helpdesk/20261228_01_service_price_kind.sql`). | Set a service's price rule to «يبدأ من» and mark it flagship. The services page shows both. |
 | M3-02 | **`service-menu`, `section-nav` and `guided-picker`,** with the services template. The search index gains services. | The sticky tabs follow the scroll. The finder narrows the services. The instant filter works in Arabic. |
 | M3-03 | **`service-main` and `facts-list` (price rows).** FAQ and related services; `{price}` in the SEO title. | A service page in Arabic and English. It carries `FAQPage` JSON-LD. (CI) |
 | M3-04 | **Service requests (G23) and `request-form`.** In M1 already (§4.9): `chat-prefill`, posting to the messages. Left: a `WQ-` code with a token, stages, an owner alert and the WhatsApp hand-off. | Send a request on phone. The code and the secret link appear, and the ERP shows the request with an alert. |
