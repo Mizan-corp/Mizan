@@ -318,6 +318,8 @@ async def test_a_cashier_who_left_is_owed_by_a_draft_and_the_books_end_as_if_it_
     assert r.status_code == 200, r.text
     assert (await _owes(env, customer), await _safe(env), await _owed(env)) == (300, held - 100, [])
     assert await _profit(env) == env["profit"] - 3000, "his whole salary, and nothing else"
+    report = (await _reports(env, clock.today().replace(day=1), clock.today()))["/reports/profit"]
+    assert [D(e["amount"]) for e in report["expenses_detail"] if e["opens"] == "shift_shortage"] == [100], "closed, corrected, and owed back"
     if accounting:
         after = await _balances()
         assert (sum(after.values()), after["cash_shortage"], after["receivables"]) == (0, 100, books["receivables"])

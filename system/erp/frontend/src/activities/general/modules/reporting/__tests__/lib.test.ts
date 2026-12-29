@@ -27,10 +27,10 @@ describe("profitRows", () => {
 describe("profitRows with what the stock lost", () => {
   it("opens the movements of each line, and keeps what counts found apart from the other income", () => {
     const rows = profitRows({ ...profit, other_income: "35.00", stock_surplus: { amount: "20.00", without_cost: 0 },
-      expenses_detail: [{ note: "عجز وتلف المخزون", note_en: "Inventory shortage and damage", amount: "50.00", stock: "loss", without_cost: 2 }, { note: "شاي", amount: "40.00", stock: null, without_cost: 0 }] }).slice(5, -1);
+      expenses_detail: [{ note: "عجز وتلف المخزون", note_en: "Inventory shortage and damage", amount: "50.00", opens: "loss", without_cost: 2 }, { note: "شاي", amount: "40.00", opens: null, without_cost: 0 }] }).slice(5, -1);
     expect(rows).toEqual([
-      { label: "عجز وتلف المخزون", amount: "-50.00", kind: "line", stock: "loss", without_cost: 2 }, { label: "شاي", amount: "-40.00", kind: "line" },
-      { label: "بضاعة زادت عن المسجل", amount: "20.00", kind: "line", stock: "surplus", without_cost: 0 }, { label: "إيرادات أخرى", amount: "15.00", kind: "line" },
+      { label: "عجز وتلف المخزون", amount: "-50.00", kind: "line", opens: "loss", without_cost: 2 }, { label: "شاي", amount: "-40.00", kind: "line" },
+      { label: "بضاعة زادت عن المسجل", amount: "20.00", kind: "line", opens: "surplus", without_cost: 0 }, { label: "إيرادات أخرى", amount: "15.00", kind: "line" },
     ]);
   });
 });

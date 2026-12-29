@@ -50,8 +50,8 @@ export function flowLabel(key: string): string {
 type Say = (ar: string) => string;
 const arabic: Say = (ar) => ar;
 
-/** `stock`: opens the movements behind it; `without_cost`: how many products in it have no known cost. */
-export interface ProfitRow { label: string; amount: string; kind: "line" | "result"; stock?: StockLine; without_cost?: number }
+/** `opens`: what is behind it; `without_cost`: how many products in it have no known cost. */
+export interface ProfitRow { label: string; amount: string; kind: "line" | "result"; opens?: OwnLine; without_cost?: number }
 
 /** The income statement's lines of the profit report, in order; `en`: an account by its English name. */
 export function profitRows(p: ProfitReport, t: Say = arabic, en = false): ProfitRow[] {
@@ -65,8 +65,8 @@ export function profitRows(p: ProfitReport, t: Say = arabic, en = false): Profit
     { label: t("مجمل الربح"), amount: p.gross_profit, kind: "result" },
     ...(p.uncosted?.products ? [{ label: t("منه مبيعات من غير تكلفة"), amount: p.uncosted.sales, kind: "line" as const }] : []),
     ...p.expenses_detail.map((e) => ({ label: (en && e.note_en) || t(e.note), amount: D(e.amount).neg().toFixed(2), kind: "line" as const,
-      ...(e.stock ? { stock: e.stock, without_cost: e.without_cost } : {}) })),
-    ...(p.stock_surplus ? [{ label: t("بضاعة زادت عن المسجل"), amount: surplus, kind: "line" as const, stock: "surplus" as const, without_cost: p.stock_surplus.without_cost }] : []),
+      ...(e.opens ? { opens: e.opens, without_cost: e.without_cost } : {}) })),
+    ...(p.stock_surplus ? [{ label: t("بضاعة زادت عن المسجل"), amount: surplus, kind: "line" as const, opens: "surplus" as const, without_cost: p.stock_surplus.without_cost }] : []),
     ...(other.isZero() ? [] : [{ label: t("إيرادات أخرى"), amount: other.toFixed(2), kind: "line" as const }]),
     { label: t(D(p.net_profit).gte(0) ? "صافي الربح" : "صافي الخسارة"), amount: p.net_profit, kind: "result" },
   ];

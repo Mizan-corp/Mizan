@@ -32,7 +32,7 @@ async def _behind(c, env, line, who="manager", ok=200, **more) -> dict:
 
 def _lines(p: dict) -> dict:
     """What the stock lost, and what it was found to have over the record."""
-    return {**{e["stock"]: (e["amount"], e["without_cost"]) for e in p["expenses_detail"] if e["stock"]},
+    return {**{e["opens"]: (e["amount"], e["without_cost"]) for e in p["expenses_detail"] if e["opens"]},
             **({"surplus": (p["stock_surplus"]["amount"], p["stock_surplus"]["without_cost"])} if p["stock_surplus"] else {})}
 
 

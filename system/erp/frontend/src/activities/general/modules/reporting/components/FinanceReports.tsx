@@ -13,7 +13,7 @@ import { ExportButtons, type Range, RangeFilters, SkeletonRows, useBranches } fr
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { AgingReport, AgingSide, CashFlowReport, Overview, ProfitReport } from "../api";
 import { agingRows, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows, type ProfitRow } from "../lib";
-import { StockBehind } from "./StockBehind";
+import { ShiftsBehind, StockBehind } from "./Behind";
 import "../reportsStrings";
 
 function useSubtitle(range: Range, single = false): string {
@@ -95,7 +95,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                   {rows.map((r, i) => (
                     <tr key={i} className={`border-b border-line/60 last:border-0 ${r.kind === "result" ? "bg-elevated/60 font-black" : ""}`}>
                       <td className="p-2.5" style={r.kind === "line" ? { paddingInlineStart: "1.75rem" } : undefined} lang={lang(r.label)}>
-                        {r.stock
+                        {r.opens
                           ? <button type="button" onClick={() => setOpened(r)} className="-my-2.5 min-h-11 text-start font-semibold text-primary underline underline-offset-4">{r.label}</button>
                           : r.label}
                         {bare(r) && <span className="block pb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">{bare(r)}</span>}
@@ -106,7 +106,8 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                 </tbody>
               </table>
             </div>
-            {opened?.stock && <StockBehind line={opened.stock} title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />}
+            {opened?.opens && (opened.opens === "shift_shortage" ? <ShiftsBehind title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />
+              : <StockBehind line={opened.opens} title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />)}
           </>
         )}
       </Loading>

@@ -257,9 +257,11 @@ async def uncosted_sales(db: AsyncSession, start: datetime, end: datetime, scope
                                                                    "product_ids": list(dict.fromkeys(r.ids or []))[:100]} for r in rows}
 
 
-# The lines of what the stock lost, by the accounts of the ledger they are in there.
-STOCK_LINES = {"loss": ("عجز وتلف المخزون", "Inventory shortage and damage", "inventory_loss"),
-               "transfer_loss": ("بضاعة ضاعت في النقل", "Goods lost in transfer", "transfer_loss")}
+# The report's own lines, each opening what is behind it: what the stock lost and what the drawers were short of, with the
+# role of the ledger's account they are in there.
+OWN_LINES = {"loss": ("عجز وتلف المخزون", "Inventory shortage and damage", "inventory_loss"),
+             "transfer_loss": ("بضاعة ضاعت في النقل", "Goods lost in transfer", "transfer_loss"),
+             "shift_shortage": ("عجز الورديات", "Shift shortages", "cash_shortage")}
 
 
 def _stock_results(scope: Scope, params: dict) -> str:
@@ -282,7 +284,68 @@ async def stock_results(db: AsyncSession, start: datetime, end: datetime, scope:
         "SELECT r.line, COALESCE(SUM(r.value), 0) AS value, COUNT(DISTINCT m.product_id) FILTER (WHERE r.value IS NULL) AS without_cost "
         f"{_stock_results(scope, params)} GROUP BY r.line"), params)).all()
     found = {r.line: (D(r.value), r.without_cost) for r in rows}
-    return {k: found.get(k, (ZERO, 0)) for k in (*STOCK_LINES, "surplus")}
+    return {k: found.get(k, (ZERO, 0)) for k in ("loss", "transfer_loss", "surplus")}
+
+
+def _shifts(scope: Scope, params: dict, amount: str) -> str:
+    """FROM and WHERE of what the drawers `c` were short of or over by in [:start, :end), on the day and in the branch the
+    ledger posts it (accounting/posting/pos.py, receipts.py, finance.py). `c.kind`:
+    - 'closed': the difference a shift closed with, or was counted with later. A sale that arrives after it writes over
+      `shifts.difference`, so that is what the first of those says it was;
+    - 'late_sale': what such a sale changed. Its cash was in the drawer: less over, and what is beyond that is short;
+    - 'never_taken': a payment nobody took, found later, was part of the shortage. The shift itself keeps its difference;
+    - 'owed': what a cashier who left had been charged for that, an approved expense (`amount`: its SQL)."""
+    return f"""FROM (
+        SELECT s.id AS id, s.id AS shift_id, 'closed' AS kind, COALESCE(s.counted_at, s.closed_at) AS at, s.warehouse_id,
+               GREATEST(-d.was, 0) AS short, GREATEST(d.was, 0) AS over, NULL AS ref
+          FROM shifts s CROSS JOIN LATERAL (SELECT COALESCE(
+               (SELECT CAST(CAST(a.details AS json) ->> 'was' AS numeric) FROM audit_log a WHERE a.tenant_id = :tid AND a.entity_type = 'shift'
+                   AND a.action_type = 'recount' AND a.entity_id = s.id ORDER BY a.created_at LIMIT 1), s.difference, 0) AS was) d
+         WHERE s.tenant_id = :tid AND s.status = 'closed'
+        UNION ALL
+        SELECT a.id, s.id, 'late_sale', a.created_at, s.warehouse_id, GREATEST(-d.now, 0) - GREATEST(-d.was, 0),
+               GREATEST(d.now, 0) - GREATEST(d.was, 0), d.invoice
+          FROM audit_log a JOIN shifts s ON s.tenant_id = :tid AND s.id = a.entity_id
+         CROSS JOIN LATERAL (SELECT CAST(j ->> 'was' AS numeric) AS was, CAST(j ->> 'difference' AS numeric) AS now, j ->> 'invoice' AS invoice
+                               FROM CAST(a.details AS json) j) d
+         WHERE a.tenant_id = :tid AND a.entity_type = 'shift' AND a.action_type = 'recount'
+        UNION ALL
+        SELECT a.id, s.id, 'never_taken', a.created_at, s.warehouse_id, -CAST(j ->> 'shortage_corrected' AS numeric), CAST(j ->> 'over' AS numeric),
+               (SELECT name FROM customers WHERE tenant_id = :tid AND id = CAST(j ->> 'customer_id' AS uuid))
+          FROM audit_log a CROSS JOIN LATERAL CAST(a.details AS json) j JOIN shifts s ON s.tenant_id = :tid AND s.id = CAST(j ->> 'shift_id' AS uuid)
+         WHERE a.tenant_id = :tid AND a.entity_type = 'customer_payment' AND a.action_type = 'never_taken'
+        UNION ALL
+        SELECT e.id, p.shift_id, 'owed', CAST(e.date AS timestamp) AT TIME ZONE '{TZ_NAME}', e.warehouse_id, {amount}, 0, e.owed_to
+          FROM expenses e LEFT JOIN customer_payments r ON r.tenant_id = :tid AND r.id = e.correction_id
+          LEFT JOIN customer_payments p ON p.tenant_id = :tid AND p.id = r.reverses_id
+         WHERE e.tenant_id = :tid AND e.status = 'approved' AND e.correction_id IS NOT NULL) c
+         WHERE c.at >= :start AND c.at < :end{scope.sql('c.warehouse_id', params)}"""
+
+
+async def _shift_differences(db: AsyncSession, start: datetime, end: datetime, scope: Scope) -> tuple[Decimal, Decimal]:
+    """What the drawers were short of, and what they were over by. The first is below zero where only corrections are in it."""
+    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    r = (await db.execute(text(f"SELECT COALESCE(SUM(c.short), 0) AS short, COALESCE(SUM(c.over), 0) AS over "
+                               f"{_shifts(scope, params, (await _vat_sql(db))['expense'])}"), params)).one()
+    return D(r.short), D(r.over)
+
+
+async def shifts_behind(db: AsyncSession, date_from: date, date_to: date, scope: Scope, page: int, size: int) -> dict:
+    """The shifts the shortage line of the profit report adds up, the newest first: what each closed short of, and what
+    changed it later. `total_value` is of all of them."""
+    start, end = day_range(date_from, date_to)
+    params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
+    behind = _shifts(scope, params, (await _vat_sql(db))["expense"]) + " AND c.short <> 0"
+    of = (await db.execute(text(f"SELECT COUNT(*) AS n, COALESCE(SUM(c.short), 0) AS value {behind}"), params)).one()
+    rows = (await db.execute(text(f"""
+        SELECT x.*, w.name AS branch, u.full_name AS cashier, s.started_at, s.closed_at
+          FROM (SELECT c.* {behind} ORDER BY c.at DESC, c.id LIMIT :lim OFFSET :off) x
+          LEFT JOIN shifts s ON s.tenant_id = :tid AND s.id = x.shift_id
+          LEFT JOIN warehouses w ON w.tenant_id = :tid AND w.id = x.warehouse_id
+          LEFT JOIN users u ON u.tenant_id = :tid AND u.id = s.cashier_id
+         ORDER BY x.at DESC, x.id"""), {**params, "lim": size, "off": (page - 1) * size})).mappings().all()
+    return {"items": [{**dict(r), "value": money(r["short"])} for r in rows],
+            "total": of.n, "total_value": money(of.value), "page": page, "pages": max(1, -(-of.n // size))}
 
 
 async def stock_movements_behind(db: AsyncSession, line: str, date_from: date, date_to: date, scope: Scope, page: int, size: int) -> dict:
@@ -325,13 +388,13 @@ async def profit_report(db: AsyncSession, date_from: date, date_to: date, scope:
 
 
 def _expense_lines(lines: list[tuple[str, str | None, Decimal]], losses: dict[str, Decimal], stock: dict) -> list[dict]:
-    """The report's expenses, the largest first. A line of what the stock lost names itself (`stock`), to open what is
-    behind it, and says how many products in it have no known cost: it is there for them even at 0.00."""
-    out = [(v, {"note": k, "note_en": en, "amount": money(v), "stock": None, "without_cost": 0}) for k, en, v in lines]
-    for key, (name, name_en, _) in STOCK_LINES.items():
-        value, bare = losses[key], stock[key][1]
+    """The report's expenses, the largest first. One of OWN_LINES names itself (`opens`), to open what is behind it, and
+    says how many products in it have no known cost: it is there for them even at 0.00."""
+    out = [(v, {"note": k, "note_en": en, "amount": money(v), "opens": None, "without_cost": 0}) for k, en, v in lines]
+    for key, (name, name_en, _) in OWN_LINES.items():
+        value, bare = losses[key], stock.get(key, (ZERO, 0))[1]
         if value or bare:
-            out.append((value, {"note": name, "note_en": name_en, "amount": money(value), "stock": key, "without_cost": bare}))
+            out.append((value, {"note": name, "note_en": name_en, "amount": money(value), "opens": key, "without_cost": bare}))
     return [line for _, line in sorted(out, key=lambda x: -x[0])]
 
 
@@ -356,15 +419,15 @@ async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from:
     expense_lines: dict[str, Decimal] = {}
     english: dict[str, str | None] = {}
     roles = {r.id: r.role for r in (await db.execute(text("SELECT id, role FROM acc_accounts WHERE tenant_id = :t AND role IS NOT NULL"), {"t": tenant_id})).all()}
-    of_stock = {role: key for key, (_, _, role) in STOCK_LINES.items()}
-    losses = dict.fromkeys(STOCK_LINES, ZERO)
+    own = {role: key for key, (_, _, role) in OWN_LINES.items()}
+    losses = dict.fromkeys(OWN_LINES, ZERO)
     for wh in targets:
         stmt = await acc_reports.income_statement(db, tenant_id, date_from, date_to, wh)
         for key in totals:
             totals[key] += D(str(stmt[key]["total"]))
         for key in ("operating_expenses", "other_expenses"):
             for line in stmt[key]["lines"]:
-                if lost := of_stock.get(roles.get(line["id"])):
+                if lost := own.get(roles.get(line["id"])):
                     losses[lost] += D(str(line["amount"]))
                     continue
                 expense_lines[line["name"]] = expense_lines.get(line["name"], ZERO) + D(str(line["amount"]))
@@ -397,13 +460,19 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     - expenses: approved expenses dated in the period (payroll's approved salaries expense
       included), without their VAT, plus the drawers' expense rows. Deposits and withdrawals by hand
       are the shop's own money moving: only one with a category is other income (or an expense).
+    - what the drawers were short of, and over by (other income), by _shifts. What a cashier who left is owed back of a
+      shortage is an expense, and is on that line instead of its own.
       Expenses and drawer rows are separate records (an expense is paid from a safe or wallet, a drawer row from the drawer), so
       nothing is counted twice. A branch report leaves out expenses with no branch.
     - what the stock lost and what counts found over the record (_stock_results), by the ledger's rules, dated when they
       happened. A product that gets its first cost later gives it to its old movements: here they count on their day,
       in the ledger on the day the cost was found.
-    Not included (the ledger has them): shift shortages and surpluses, other income put in a safe and
-    wallet resets entered by hand."""
+    Not included (the ledger has them): other income put in a safe and wallet resets entered by hand.
+
+    What a shortage took off a salary is not taken off the shortage: the salaries line is what was paid, already less by it.
+    So the shop's net is the ledger's, and until the whole salary is counted here a branch's isn't: salaries have no
+    branch, and there the deduction is on none of its lines. Salaries are dated the first of their month (today, once it is
+    closed), and in the ledger the day they are approved."""
     start, end = day_range(date_from, date_to)
     v = await _vat_sql(db)
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
@@ -426,8 +495,10 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         SELECT COALESCE(fc.name, 'مصروفات أخرى') AS note, SUM({v['expense']}) AS total
         FROM expenses e LEFT JOIN financial_categories fc ON fc.id = e.category_id
         WHERE e.tenant_id = :tid AND e.status = 'approved' AND e.date >= :df AND e.date <= :dt{scope.sql('e.warehouse_id', params)}
+          AND e.correction_id IS NULL
         GROUP BY 1
     """), params)).all()
+    short, over = await _shift_differences(db, start, end, scope)
     params = {"tid": bound_tenant_id(), "start": start, "end": end}
     drawer_rows = (await db.execute(text(f"""
         SELECT CAST(dt.type AS text) AS kind, COALESCE(fc.name, NULLIF(dt.note, ''), 'مصروف من الدرج') AS note,
@@ -444,13 +515,13 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
     detail: dict[str, Decimal] = {}
     for r in expense_rows:
         detail[r.note] = detail.get(r.note, ZERO) + D(r.total)
-    other_income = D(docs.delivery) + stock["surplus"][0]
+    other_income = D(docs.delivery) + stock["surplus"][0] + over
     for r in drawer_rows:
         if r.kind == "deposit":
             other_income += D(r.total)
         else:
             detail[r.note] = detail.get(r.note, ZERO) + D(r.total)
-    losses = {k: stock[k][0] for k in STOCK_LINES}
+    losses = {"loss": stock["loss"][0], "transfer_loss": stock["transfer_loss"][0], "shift_shortage": short}
     expenses = sum(detail.values(), ZERO) + sum(losses.values(), ZERO)
 
     net_revenue = D(docs.sales) - D(docs.returned)

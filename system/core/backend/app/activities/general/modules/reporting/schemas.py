@@ -29,6 +29,29 @@ class StockBehind(BaseModel):
     stocktake_number: int | None
 
 
+class ShiftBehind(BaseModel):
+    """What a shift adds to the shortage line of the profit report (`value`, below zero where it was corrected), and why
+    (`kind`: closed, late_sale, never_taken, owed). `ref`: the invoice, the customer, or who is owed."""
+    id: uuid.UUID
+    shift_id: uuid.UUID | None
+    kind: str
+    at: datetime
+    value: str
+    ref: str | None
+    branch: str | None
+    cashier: str | None
+    started_at: datetime | None
+    closed_at: datetime | None
+
+
+class ShiftBehindPage(BaseModel):
+    items: list[ShiftBehind]
+    total: int
+    total_value: str
+    page: int
+    pages: int
+
+
 class StockBehindPage(BaseModel):
     items: list[StockBehind]
     total: int

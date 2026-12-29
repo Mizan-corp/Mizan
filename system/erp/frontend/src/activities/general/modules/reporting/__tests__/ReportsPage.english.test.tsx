@@ -27,12 +27,17 @@ const API: Record<string, unknown> = {
   "/reports/profit": { from_date: "2026-12-01", to_date: "2026-12-28", source: "ledger", ledger_start: "2026-12-10", total_revenue: "1000.00", total_returns: "100.00", net_revenue: "900.00",
     total_cogs: "500.00", gross_profit: "400.00", total_expenses: "50.00", other_income: "10.00", net_profit: "360.00", gross_margin: 44.4, net_margin: 40,
     stock_surplus: { amount: "4.00", without_cost: 0 },
-    expenses_detail: [{ note: "إيجارات", note_en: "Rent", amount: "30.00", stock: null, without_cost: 0 }, { note: "بضاعة ضاعت في النقل", note_en: "Goods lost in transfer", amount: "20.00", stock: "transfer_loss", without_cost: 2 }], uncosted: { products: 2, sales: "30.00" } },
+    expenses_detail: [{ note: "عجز الورديات", note_en: "Shift shortages", amount: "50.00", opens: "shift_shortage", without_cost: 0 }, { note: "إيجارات", note_en: "Rent", amount: "30.00", opens: null, without_cost: 0 }, { note: "بضاعة ضاعت في النقل", note_en: "Goods lost in transfer", amount: "20.00", opens: "transfer_loss", without_cost: 2 }], uncosted: { products: 2, sales: "30.00" } },
   "/reports/profit/stock": { total: 2, total_value: "15.00", page: 1, pages: 1, items: [
     { id: "m1", at: "2026-12-20T10:00:00Z", product_id: "p1", name: "كابل", name_en: "Cable", unit: "قطعة", branch: "Main branch", kind: "adjustment_out", ref_type: "transfer_lost", qty: "-3.000", value: "15.00",
       note: "ضاع أو اتكسر في التحويل", by_name: "Ahmed", transfer_id: "t1", transfer_number: "TR-7", stocktake_id: null, stocktake_number: null },
     { id: "m2", at: "2026-12-19T10:00:00Z", product_id: "p2", name: "Case", name_en: null, unit: "قطعة", branch: "Main branch", kind: "damage", ref_type: null, qty: "-1.000", value: null,
       note: "dropped", by_name: null, transfer_id: null, transfer_number: null, stocktake_id: null, stocktake_number: null }] },
+  "/reports/profit/shifts": { total: 4, total_value: "70.00", page: 1, pages: 1, items: [
+    { id: "s1", shift_id: "s", kind: "closed", at: "2026-12-19T18:00:00Z", value: "120.00", ref: null, branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
+    { id: "s2", shift_id: "s", kind: "late_sale", at: "2026-12-20T10:00:00Z", value: "20.00", ref: "INV-9", branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
+    { id: "s3", shift_id: "s", kind: "never_taken", at: "2026-12-21T10:00:00Z", value: "-80.00", ref: "Hany", branch: "Main branch", cashier: "Karim", started_at: "2026-12-19T08:00:00Z", closed_at: "2026-12-19T18:00:00Z" },
+    { id: "s4", shift_id: null, kind: "owed", at: "2026-12-22T00:00:00Z", value: "10.00", ref: "Samir", branch: null, cashier: null, started_at: null, closed_at: null }] },
   "/reports/cash-flow": { from_date: "2026-12-01", to_date: "2026-12-28", source: "operations", ledger_start: null, lines: Object.keys(FLOW_LABEL).map((key) => ({ key, in: "5.00", out: "1.00", net: "4.00" })),
     total_in: "5.00", total_out: "1.00", net_cash_flow: "4.00", opening_balance: "10.00", closing_balance: "14.00", sales_by_method: { cash: "5.00", credit: "1.00", wallet: "1.00" },
     accounts: [{ code: "1101", name: "خزنة — الرئيسية", name_en: "Safe — Main", kind: "safe", opening: "10.00", in: "5.00", out: "1.00", closing: "14.00" }] },
@@ -76,6 +81,16 @@ describe("the reports page in English", () => {
     expect((await screen.findByRole("link", { name: "Transfer TR-7" })).getAttribute("href")).toContain("/inventory/transfers/t1");
     expect([screen.getByText("No cost"), screen.getByText("dropped"), screen.getByText("Damaged")]).toHaveLength(3);
     expect(screen.getByText(/The books have 20\.00 EGP and these movements 15\.00 EGP/)).toBeTruthy();
+    noArabic();
+  });
+
+  it("opens the shifts behind their shortage, and says what changed each", async () => {
+    show("profit");
+    fireEvent.click(await screen.findByRole("button", { name: "Shift shortages" }));
+    await screen.findByText(/Drawer short when counted/);
+    const said = screen.getByRole("dialog").textContent!.replace(/[\u2068\u2069]/g, "");
+    for (const words of ["Karim’s shift", "Invoice INV-9 arrived after the shift closed", "A payment from Hany was never taken", "Given back to Samir from the shortage deduction"]) expect(said).toContain(words);
+    expect(said).toMatch(/The books have 50\.00 EGP and these shifts 70\.00 EGP/);
     noArabic();
   });
 
