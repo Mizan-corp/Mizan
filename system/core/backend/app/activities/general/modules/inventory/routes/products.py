@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.fields import masker
+from app.framework.pictures import checked_picture_type
+from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import readable
@@ -52,14 +54,14 @@ async def update_category(cat_id: uuid.UUID, data: CategoryCreate, db: AsyncSess
 
 
 @router.delete("/categories/{cat_id}", status_code=204)
-async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    await product_service.delete_category(db, cat_id)
+async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    await product_service.delete_category(db, cat_id, user.id)
 
 
 @router.post("/categories/{cat_id}/image", response_model=CategoryOut)
 async def upload_category_image(cat_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    contents = await _picture(db, file)
-    return await product_service.upload_category_image(db, cat_id, contents, file.filename or "img.png", file.content_type)
+    contents, kind = await read_picture(db, file)
+    return await product_service.upload_category_image(db, cat_id, contents, file.filename or "img.png", kind)
 
 
 @router.delete("/categories/{cat_id}/image", status_code=204)
@@ -74,13 +76,13 @@ async def list_subcategories(category_id: uuid.UUID | None = None, db: AsyncSess
 
 
 @router.post("/subcategories", response_model=SubcategoryOut)
-async def create_subcategory(data: SubcategoryCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    return await product_service.create_subcategory(db, data)
+async def create_subcategory(data: SubcategoryCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    return await product_service.create_subcategory(db, data, user.id)
 
 
 @router.put("/subcategories/{sub_id}", response_model=SubcategoryOut)
-async def update_subcategory(sub_id: uuid.UUID, data: SubcategoryCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    return await product_service.update_subcategory(db, sub_id, data)
+async def update_subcategory(sub_id: uuid.UUID, data: SubcategoryCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    return await product_service.update_subcategory(db, sub_id, data, user.id)
 
 
 # ── Products ─────────────────────────────────────────────────────────────────
@@ -163,8 +165,8 @@ async def product_movements(product_id: uuid.UUID, from_date: date | None = None
 
 
 @router.delete("/subcategories/{sub_id}", status_code=204)
-async def delete_subcategory(sub_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    await product_service.delete_subcategory(db, sub_id)
+async def delete_subcategory(sub_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    await product_service.delete_subcategory(db, sub_id, user.id)
 
 
 @router.post("/products/{product_id}/move")
@@ -177,8 +179,8 @@ ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 
 
-async def _picture(db: AsyncSession, file: UploadFile) -> bytes:
-    """An uploaded picture's bytes, once its type, its size and the workspace's storage allow it."""
+async def read_picture(db: AsyncSession, file: UploadFile) -> tuple[bytes, str]:
+    """An uploaded picture and the type its bytes say it is, once its size and the workspace's storage allow it."""
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(400, "نوع الملف غير مدعوم. الأنواع المسموحة: JPEG, PNG, GIF, WebP")
     contents = await file.read()
@@ -187,13 +189,13 @@ async def _picture(db: AsyncSession, file: UploadFile) -> bytes:
     await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
     if len(contents) > MAX_UPLOAD_SIZE:
         raise HTTPException(400, "حجم الملف يتجاوز 5 ميجابايت")
-    return contents
+    return contents, checked_picture_type(contents)
 
 
 @router.post("/products/{product_id}/image")
-async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    contents = await _picture(db, file)
-    image_url = await product_service.upload_product_image(db, product_id, contents, file.filename or "img.png", file.content_type)
+async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    contents, kind = await read_picture(db, file)
+    image_url = await product_service.upload_product_image(db, product_id, contents, file.filename or "img.png", kind, user)
     return {"image_url": image_url}
 
 
@@ -240,5 +242,8 @@ async def bulk_set_reorder_level(
 ):
     """Up to 500 products at once; ids that aren't the workspace's are not counted."""
     updated = await product_service.set_reorder_level(db, data.product_ids, data.reorder_level, current_user.tenant_id)
+    if updated:
+        await audit_log(db, "product", "reorder_level", current_user.id, current_user.full_name, None,
+                        {"products": updated, "reorder_level": data.reorder_level})
     await db.commit()
     return {"ok": True, "updated_count": updated, "reorder_level": data.reorder_level}

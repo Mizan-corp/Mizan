@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm, verify_warehouse_access
+from app.framework.pictures import picture_type
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, readable
 from app.platform.auth.models.user import User
@@ -140,6 +141,7 @@ async def price_history(product_id: uuid.UUID, db: AsyncSession = Depends(get_db
 
 ALLOWED_UPLOAD_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"}
 MAX_UPLOAD_SIZE = 10 * 1024 * 1024
+NOT_AN_INVOICE = "الملف ده مش صورة ولا PDF، حتى لو اسمه كده. اختار ملف بيفتح عندك: JPEG أو PNG أو GIF أو WebP أو PDF."
 
 
 @router.post("/{po_id}/upload-invoice")
@@ -154,7 +156,10 @@ async def upload_invoice_image(po_id: uuid.UUID, file: UploadFile = File(...),
     await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
     if len(contents) > MAX_UPLOAD_SIZE:
         raise HTTPException(400, "حجم الملف يتجاوز 10 ميجابايت")
-    image_url = await purchase_service.upload_invoice_image(db, po_id, contents, file.filename or "invoice.jpg", file.content_type)
+    kind = "application/pdf" if b"%PDF-" in contents[:1024] else picture_type(contents)
+    if kind is None:
+        raise HTTPException(400, NOT_AN_INVOICE)
+    image_url = await purchase_service.upload_invoice_image(db, po_id, contents, file.filename or "invoice.jpg", kind)
     return {"invoice_image_url": image_url}
 
 

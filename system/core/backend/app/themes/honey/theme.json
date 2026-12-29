@@ -4,7 +4,7 @@
   "name_en": "Honey",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "عسلي دافئ للمطاعم والحلويات. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "عسلي دافئ للمطاعم والحلويات.",
   "palette": "honey",
   "fonts": {
     "body": "Tajawal",

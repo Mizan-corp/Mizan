@@ -6,7 +6,8 @@
   "kind": "business",
   "version": "3.1.0",
   "icon": "Contact",
-  "description": "سجل الموردين والعملاء، كشوف الحسابات التفصيلية، حدود الائتمان وسقوف المديونية، وأرصدة الذمم.",
+  "description": "العملاء والموردين: كشف حساب لكل واحد، اللي ليه واللي عليه، وحد البيع بالآجل.",
+  "description_en": "Customers and suppliers: a statement for each, what is owed either way, and how much each may buy on credit.",
   "dependencies": [
     "core"
   ],

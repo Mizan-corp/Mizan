@@ -17,6 +17,7 @@ import { useTranslation } from "@/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
+import { NOT_A_PICTURE, opensAsPicture } from "@app/lib/pictures";
 
 type Detail = "name" | "logo" | "phone" | "phone2" | "whatsapp" | "email" | "address" | "map" | "facebook" | "instagram" | "review" | "register" | "tax_number";
 type Field = "name" | "name_ar" | "name_en" | "logo_url" | "phone" | "phone2" | "whatsapp" | "greeting_ar" | "greeting_en" | "email" | "address" | "address_en"
@@ -48,7 +49,7 @@ const S = {
     upload: "ارفع الشعار", uploading: "بيترفع…", removeLogo: "شيل الشعار", logoHint: "PNG أو JPG أو WebP، لحد 5 ميجا.",
     logoElsewhere: "الشعار ده رابط من بره ميزان. ارفعه من جهازك عشان تقدر تعرضه في الموقع.",
     wearsLogo: "موقعك ماشي على مظهر مساحة العمل، فالشعار ظاهر فيه. تقدر تغيّر ده من Studio.",
-    save: "حفظ", saving: "بيتحفظ…", undo: "تراجع", saved: "اتحفظت.", error: "تعذر تحميل بيانات المحل.", uploadError: "تعذر رفع الشعار. جرّب صورة تانية.",
+    save: "حفظ", saving: "بيتحفظ…", undo: "تراجع", saved: "اتحفظت.", error: "تعذر تحميل بيانات المحل.", uploadError: "تعذر رفع الشعار. جرّب صورة تانية.", notPicture: NOT_A_PICTURE,
   },
   en: {
     onSite: "What you turn on shows at the bottom of your site's pages and in its WhatsApp and phone links. What you wrote on the site itself stays as it is.",
@@ -67,7 +68,7 @@ const S = {
     upload: "Upload the logo", uploading: "Uploading…", removeLogo: "Remove the logo", logoHint: "PNG, JPG or WebP, up to 5 MB.",
     logoElsewhere: "This logo is a link outside Mizan. Upload it from your device to be able to show it on the site.",
     wearsLogo: "Your site follows the workspace's look, so it already shows the logo. You can change that in Studio.",
-    save: "Save", saving: "Saving…", undo: "Undo", saved: "Saved.", error: "Couldn't load the business profile.", uploadError: "Couldn't upload the logo. Try another image.",
+    save: "Save", saving: "Saving…", undo: "Undo", saved: "Saved.", error: "Couldn't load the business profile.", uploadError: "Couldn't upload the logo. Try another image.", notPicture: "This file isn’t a picture, even if its name says so. Choose one that opens on your device: PNG, JPG or WebP.",
   },
 };
 
@@ -102,7 +103,12 @@ export default function BusinessProfile({ onDirty }: { onDirty?: (dirty: boolean
     onSuccess: async (data) => { setValues({}); setShow({}); setSaved(true); await refresh(data); },
   });
   const upload = useMutation({
-    mutationFn: (image: File) => { const form = new FormData(); form.append("file", image); return api.postForm<{ logo_url: string }>("/settings/upload-logo", form); },
+    mutationFn: async (image: File) => {
+      if (!(await opensAsPicture(image))) throw new Error(s.notPicture);
+      const form = new FormData();
+      form.append("file", image);
+      return api.postForm<{ logo_url: string }>("/settings/upload-logo", form);
+    },
     onSuccess: async ({ logo_url }) => { if (q.data) await refresh({ ...q.data, values: { ...q.data.values, logo_url } }); },
     onSettled: () => { if (file.current) file.current.value = ""; },
   });

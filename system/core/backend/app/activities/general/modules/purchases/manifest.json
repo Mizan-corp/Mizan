@@ -6,7 +6,8 @@
   "kind": "business",
   "version": "3.0.0",
   "icon": "Truck",
-  "description": "أوامر الشراء، استلام البضائع، سجل أسعار الموردين التاريخية، ومتابعة فواتير الشراء.",
+  "description": "طلبات الشراء واستلام البضاعة وفواتير الموردين، وأسعار كل مورد قبل كده.",
+  "description_en": "Purchase orders, receiving goods, supplier invoices, and what each supplier charged before.",
   "dependencies": [
     "core",
     "inventory"

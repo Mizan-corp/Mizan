@@ -7,7 +7,8 @@
   "version": "1.0.0",
   "icon": "Stethoscope",
   "badge": "Phase 3",
-  "description": "السجلات الطبية الإلكترونية (EMR)، حجز المواعيد والكشوفات، الروشتات الرقمية (e-Rx)، الفحوصات والتحاليل، وإدارة غرف وأسِرّة التنويم والمطالبات التأمينية.",
+  "description": "ملفات المرضى، والمواعيد والكشف، والروشتات، والتحاليل، والتأمين.",
+  "description_en": "Patient records, appointments and visits, prescriptions, lab tests, and insurance.",
   "dependencies": [
     "core",
     "inventory",

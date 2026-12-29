@@ -1,3 +1,4 @@
+import { UNREAD_AMOUNT } from "@app/lib/amount";
 import NumberBox from "./NumberBox";
 import { labelClass } from "./formStyles";
 
@@ -12,7 +13,7 @@ export default function FeeInput({ id, label, hint, value, onChange }: {
   return (
     <div>
       <label htmlFor={id} className={labelClass}>{label}</label>
-      <NumberBox id={id} required value={value} onChange={onChange} hint={hint} wrong="اكتب السعر بالأرقام، 33.50 مثلًا." className="h-9 text-xs num" />
+      <NumberBox id={id} required value={value} onChange={onChange} hint={hint} wrong={UNREAD_AMOUNT} className="h-9 text-xs num" />
     </div>
   );
 }

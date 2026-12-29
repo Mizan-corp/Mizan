@@ -41,6 +41,19 @@ describe("Website tab delivery", () => {
     expect((await within(section).findAllByText("50 ج.م")).length).toBe(2); // in its column, and under the name on a phone
   });
 
+  it("says an amount can't be read once, under its box", async () => {
+    setUILang("ar");
+    state.get.mockResolvedValue(NONE);
+    state.country.mockResolvedValue(EGYPT);
+    renderWithQuery(<WebsiteDelivery apiBase="/api" />);
+    const section = await loaded();
+    fireEvent.click(within(section).getByRole("button", { name: /منطقة توصيل/ }));
+    fireEvent.change(within(section).getByLabelText("اسم المنطقة"), { target: { value: "السويس" } });
+    fireEvent.change(within(section).getByLabelText("مصاريف التوصيل (ج.م)"), { target: { value: "33x" } });
+    expect(within(section).getAllByRole("alert").map((a) => a.textContent)).toEqual(["اكتبه بالأرقام، 33.50 مثلًا."]);
+    expect((within(section).getByRole("button", { name: "حفظ المنطقة" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("offers the country's governorates and a picked one names the zone", async () => {
     setUILang("ar");
     state.get.mockResolvedValue(NONE);

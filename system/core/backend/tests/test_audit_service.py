@@ -7,10 +7,12 @@ exactly the model-guaranteed columns, with the public log() arguments mapped
 onto them, so every audited write (product deactivate, stock ops, ...) works
 on any correctly provisioned database.
 """
+import ast
 import json
 import re
 import unittest
 import uuid
+from decimal import Decimal
 from unittest.mock import AsyncMock
 
 from app.platform.audit import service
@@ -43,22 +45,22 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         sql = self.db.execute.call_args.args[0].text
         cols = insert_columns(sql)
         assert cols <= MODEL_COLUMNS, (cols - MODEL_COLUMNS)
-        assert {'id', 'tenant_id', 'entity_type', 'entity_id', 'action_type', 'user_id', 'user_name', 'details', 'reason'} == cols
+        assert {'id', 'tenant_id', 'entity_type', 'entity_id', 'action_type', 'user_id', 'user_name', 'details', 'reason', 'branch_id'} == cols
 
     async def test_arguments_map_onto_canonical_columns(self):
         await service.log(self.db, 'product', 'deactivate', UID, 'Owner', EID, {'name': 'X'}, 'sp')
         params = self.db.execute.call_args.args[1]
-        assert params['tid'] == A and params['etype'] == 'product' and params['eid'] == EID
+        assert params['tenant_id'] == A and params['entity_type'] == 'product' and params['entity_id'] == EID
         assert uuid.UUID(params['id'])  # raw SQL bypasses the ORM default; id must be supplied
-        assert params['atype'] == 'deactivate' and params['uid'] == UID and params['uname'] == 'Owner'
-        assert json.loads(params['det']) == {'name': 'X'} and params['why'] == 'sp'
+        assert params['action_type'] == 'deactivate' and params['user_id'] == UID and params['user_name'] == 'Owner'
+        assert json.loads(params['details']) == {'name': 'X'} and params['reason'] == 'sp'
 
     async def test_empty_changes_write_null_details_not_json_null(self):
         for changes in (None, {}):
             self.db.reset_mock()
             await service.log(self.db, 'product', 'update')
             params = self.db.execute.call_args.args[1]
-            assert params['det'] is None and params['why'] is None
+            assert params['details'] is None and params['reason'] is None
 
     async def test_without_tenant_writes_model_columns_only(self):
         current_tenant_id.reset(self.t)
@@ -69,14 +71,69 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         assert cols <= MODEL_COLUMNS and 'tenant_id' not in cols
         assert 'id' in cols  # no server default on audit_log.id; omitting it breaks fresh DBs (23502)
         params = self.db.execute.call_args.args[1]
-        assert 'tid' not in params and params['atype'] == 'deactivate'
+        assert 'tenant_id' not in params and params['action_type'] == 'deactivate'
         assert uuid.UUID(params['id'])
 
     def test_model_columns_match_migration_suite(self):
         from app.db import migrations
-        src = open(migrations.__file__, encoding='utf8').read()
+        src = '\n'.join(str(step) for _, step in migrations.MIGRATIONS)
         for col in ('action_type', 'reason', 'details'):
             assert f'ADD COLUMN IF NOT EXISTS {col} text' in src, col
+        assert 'ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS branch_id uuid' in src
+
+
+class WhatChanged(unittest.TestCase):
+    def test_only_real_changes_are_kept(self):
+        changed = service.changed
+        assert changed({'price': Decimal('12.00'), 'name': 'X', 'id': A}, {'price': 12, 'name': 'X', 'id': str(A)}) == {}
+        assert changed({'limit': None}, {'limit': 0}) == {'limit': {'from': None, 'to': 0}}  # no limit isn't a limit of 0
+        assert changed({'on': None, 'note': None}, {'on': False, 'note': ''}) == {'on': {'from': None, 'to': False}}
+        assert changed({'extra': {'a': 1, 'b': 2}}, {'extra': {'a': 1, 'b': 3}}) == {'extra': {'from': {'b': 2}, 'to': {'b': 3}}}
+
+    def test_private_values_and_long_texts_stay_out(self):
+        assert service.changed({'phone': '010'}, {'phone': '011'}, private=('phone',)) == {'phone': {'hidden': True}}
+        assert service.changed({}, {'smtp_password': 'x', 'access_token': 'y'}) == {'smtp_password': {'hidden': True}, 'access_token': {'hidden': True}}
+        assert len(service.changed({'about': ''}, {'about': 'x' * 5000})['about']['to']) < 250
+
+
+def _recorded():
+    """(file, entity type, action) of every row the code writes whose two names are written out there."""
+    from app.framework.loader import APP_DIR
+
+    for path in APP_DIR.rglob('*.py'):
+        source = path.read_text(encoding='utf8')
+        if 'audit.service' not in source and 'audit import service' not in source and '_audit(' not in source:
+            continue
+        for call in ast.walk(ast.parse(source)):
+            if not isinstance(call, ast.Call) or 'hr/' in path.as_posix():
+                continue  # HR keeps its own log
+            name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, 'id', '')
+            if name in ('log', 'audit_log', '_audit'):
+                words = [a.value for a in call.args[1:4] if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                if len(words) == 2:
+                    yield path.relative_to(APP_DIR).as_posix(), *words
+
+
+def test_every_recorded_action_has_a_name_in_both_languages():
+    from app.platform.audit.actions import action_of, by_owner
+
+    calls = list(_recorded())
+    assert len(calls) > 100
+    unnamed = sorted({f'{entity}.{action} ({path})' for path, entity, action in calls if action_of(entity, action) is None})
+    assert not unnamed, f'declare them in their owner\'s audited.py: {unnamed}'
+    names = [name for actions in by_owner().values() for name in actions]
+    assert len(names) == len(set(names)), 'two owners name the same action'
+    for actions in by_owner().values():
+        for name, action in actions.items():
+            assert '.' in name and action.ar and action.en, name
+
+
+def test_every_platform_part_that_names_actions_is_read():
+    from app.framework.loader import PLATFORM_DIR
+    from app.platform.audit.actions import by_owner
+
+    folders = {str(p.parent.name) for p in PLATFORM_DIR.glob('*/audited.py')}
+    assert folders <= {owner.removeprefix('platform/') for owner in by_owner()}
 
 
 if __name__ == '__main__':

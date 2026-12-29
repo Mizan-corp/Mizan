@@ -96,6 +96,12 @@
     "component": "DashboardPage"
   },
   {
+    "path": "eta",
+    "perm": "settings",
+    "module": null,
+    "component": "EtaSetupPage"
+  },
+  {
     "path": "finance",
     "perm": "finance",
     "module": null,

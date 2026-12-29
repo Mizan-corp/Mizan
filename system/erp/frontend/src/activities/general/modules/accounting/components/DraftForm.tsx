@@ -8,7 +8,8 @@ import { money } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { AwayNote } from "@app/components/BranchNote";
 import type { Draft, PostResult } from "../api";
-import { allowedParties, emptyLine, type LineForm, lineIssues, PARTY_LABEL, postable, requiredParty, todayCairo, toPayload, totals } from "../lib";
+import { AmountInput } from "@app/components/AmountInput";
+import { allowedParties, emptyLine, type LineForm, lineIssues, losesLine, PARTY_LABEL, postable, requiredParty, todayCairo, toPayload, totals } from "../lib";
 import { AccountSelect, PartySelect, useBranches, useChart } from "./shared";
 
 function fromDraft(d: Draft): LineForm[] {
@@ -46,6 +47,7 @@ export function DraftForm({ open, draft, onClose }: { open: boolean; draft: Draf
   const choices = useMemo(() => postable(chart.rows), [chart.rows]);
   const t = totals(lines);
   const issues = lineIssues(lines, chart.byId);
+  const loses = losesLine(lines);
 
   const setLine = (key: string, patch: Partial<LineForm>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -90,7 +92,7 @@ export function DraftForm({ open, draft, onClose }: { open: boolean; draft: Draf
     <Modal open={open} onClose={onClose} title={draft ? "تعديل قيد يومية (مسودة)" : "قيد يومية جديد"} wide>
       <form
         className="flex flex-col gap-4"
-        onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(false); }}
+        onSubmit={(e) => { e.preventDefault(); if (!save.isPending && t.filled && !loses) save.mutate(false); }}
       >
         {draft && <AwayNote what="القيد ده" branches={[draft.warehouse_id, ...draft.lines.map((l) => l.warehouse_id)]} />}
         <div className="grid gap-3 sm:grid-cols-3">
@@ -155,12 +157,12 @@ export function DraftForm({ open, draft, onClose }: { open: boolean; draft: Draf
                       )}
                     </td>
                     <td className="p-2">
-                      <Input className="num text-center" inputMode="decimal" aria-label={`مدين السطر ${i + 1}`} placeholder="0.00"
-                             value={l.debit} onChange={(e) => setLine(l.key, { debit: e.target.value, ...(e.target.value ? { credit: "" } : {}) })} />
+                      <AmountInput quiet className="text-center" aria-label={`مدين السطر ${i + 1}`} placeholder="0.00"
+                                   value={l.debit} onChange={(debit) => setLine(l.key, { debit, ...(debit ? { credit: "" } : {}) })} />
                     </td>
                     <td className="p-2">
-                      <Input className="num text-center" inputMode="decimal" aria-label={`دائن السطر ${i + 1}`} placeholder="0.00"
-                             value={l.credit} onChange={(e) => setLine(l.key, { credit: e.target.value, ...(e.target.value ? { debit: "" } : {}) })} />
+                      <AmountInput quiet className="text-center" aria-label={`دائن السطر ${i + 1}`} placeholder="0.00"
+                                   value={l.credit} onChange={(credit) => setLine(l.key, { credit, ...(credit ? { debit: "" } : {}) })} />
                     </td>
                     <td className="p-2">
                       <button type="button" aria-label="حذف السطر" className="rounded p-1 text-destructive hover:bg-elevated disabled:opacity-40"
@@ -201,7 +203,7 @@ export function DraftForm({ open, draft, onClose }: { open: boolean; draft: Draf
         )}
         {save.isError && <ErrorBox message={(save.error as Error).message} />}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="outline" disabled={save.isPending || !t.filled}>
+          <Button type="submit" variant="outline" disabled={save.isPending || !t.filled || loses}>
             {save.isPending && !save.variables ? <Spinner /> : "حفظ كمسودة"}
           </Button>
           <Button type="button" disabled={save.isPending || issues.length > 0} onClick={() => save.mutate(true)}>

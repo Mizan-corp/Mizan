@@ -15,6 +15,7 @@ import { ImagePlus, Trash2, X } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { Button } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
+import { NOT_A_PICTURE, opensAsPicture } from "@app/lib/pictures";
 import "../inventoryStrings";
 import { imageSrc } from "../lib";
 
@@ -79,7 +80,9 @@ export function ProductPictureField({ id, current, file, onFile, name, hint, pen
                  if (!f) return;
                  const why = pictureProblem(f);
                  setProblem(why);
-                 if (!why) onFile(f);
+                 if (why) return;
+                 onFile(f);
+                 void opensAsPicture(f).then((opens) => { if (!opens) { setProblem(NOT_A_PICTURE); onFile(null); } });
                }} />
         <div className="flex flex-wrap gap-2">
           <Button id={id} type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={() => input.current?.click()}>

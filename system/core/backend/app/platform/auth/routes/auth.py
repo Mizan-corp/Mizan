@@ -2,7 +2,7 @@ import time
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,9 +34,16 @@ def _role_ref(role: dict) -> dict:
 
 @router.post("/login")
 async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends(get_db), _=Depends(login_limiter)):
-    user = await auth_service.authenticate(db, data.username, data.password, tenant_slug=data.tenant_slug)
+    try:
+        user = await auth_service.authenticate(db, data.username, data.password, tenant_slug=data.tenant_slug)
+    except HTTPException as refused:
+        if refused.status_code == 401:
+            await auth_service.note_refused_sign_in(db, data.username, data.tenant_slug)
+        raise
     await ensure_workspace_open(db, user)
     token = auth_service.issue_token(user, key=session_key(request))
+    await auth_service.note_sign_in(db, user)
+    await db.commit()
     body = TokenResponse(
         access_token=token["access_token"],
         token_type="bearer",
@@ -139,8 +146,6 @@ async def adopt_session(request: Request, token: str | None = Depends(oauth2_sch
 async def change_password(data: UserPasswordUpdate, request: Request, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db), _=Depends(password_limiter)):
     """Ends every other session (#77) and returns a fresh token for this one."""
     if current_user.owner_account_id:
-        from fastapi import HTTPException
-
         # One password for the owner everywhere: it is changed in the owner panel (#75).
         raise HTTPException(409, "كلمة مرور حساب المالك تُغيَّر من لوحة المالك")
     from app.platform.auth.sessions import sessions_end_now

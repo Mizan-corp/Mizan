@@ -7,7 +7,8 @@
   "status": "active",
   "version": "0.1.0",
   "icon": "Blocks",
-  "description": "إدارة بيانات الموقع من أي نشاط: الطلبات الواردة من الموقع والمنتجات المنشورة وخصائص الموقع، مع تشغيل الاستوديو في تبويب مستقل (ADR-015). واجهات القراءة والكتابة الفعلية تقدمها وحدة platform/site، كل جزء بصلاحيته (site.design وsite.orders وsite.customers وsite.messages وsite.settings).",
+  "description": "موقع محلك: الطلبات والرسايل اللي جاية منه، والمنتجات اللي بتظهر فيه، وتصميمه.",
+  "description_en": "Your shop's website: the orders and messages it brings, the products it shows, and its design.",
   "dependencies": [
     "core"
   ],

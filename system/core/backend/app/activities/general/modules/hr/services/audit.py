@@ -4,7 +4,8 @@ change's own transaction, so a change and its row are saved together or not at a
 What is logged (`action_type` / `entity_type`):
 - employees: create, update (the fields that changed, before → after), stop, start;
 - attendance: a day saved by hand (create / update, before → after), a CSV import (import);
-- advances, deductions and bonuses: create, cancel, carry (advances.py, payroll.py);
+- advances, deductions and bonuses: create, cancel, carry (advances.py, payroll.py); an advance from an earlier
+  month: leave_out, settle, collect (earlier_advances.py);
 - payroll entries: update (an entry's adjustments);
 - the payroll settings (`payroll_settings`): update (before → after);
 - payroll months (`payroll_period`, entity_id = the month): calculate, submit, approve, pay, reopen.

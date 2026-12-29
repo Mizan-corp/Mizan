@@ -31,6 +31,7 @@ BASELINE = Path(__file__).with_name("structure_baseline.json")
 RESERVED = {
     "app": ("", "health", "version", "uploads"),
     "system_api": ("platform", "tenants"),
+    "integrations/eta_einvoice": ("eta",),
     "platform/archive": ("archive",),
     "platform/auth": ("auth", "account", "users"),
     "platform/billing": ("billing",),
