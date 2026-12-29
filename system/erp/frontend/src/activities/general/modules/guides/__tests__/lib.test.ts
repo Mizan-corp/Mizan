@@ -34,7 +34,7 @@ it("writes the day a guide changed: today and yesterday by name, another year wi
   const now = new Date("2026-12-29T10:00:00Z");
   expect(when("2026-12-29T08:00:00Z", now)).toBe("النهارده");
   expect(when("2026-12-28T08:00:00Z", now)).toBe("امبارح");
-  expect(when("2026-12-20T08:00:00Z", now)).toBe("20 ديسمبر");
+  expect(when("2026-12-20T08:00:00Z", now).replace(/[\u2066-\u2069]/g, "")).toBe("20 ديسمبر");
   expect(when("2025-12-20T08:00:00Z", now)).toContain("2025");
 });
 

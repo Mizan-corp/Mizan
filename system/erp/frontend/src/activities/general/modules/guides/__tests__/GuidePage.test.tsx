@@ -26,6 +26,7 @@ let site: Site, guide: Guide;
 const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
 function mount(id: string, locale: "ar" | "en" = "ar") {
   useI18nStore.setState({ locale });
+  document.documentElement.lang = locale;
   renderWithQuery(
     <MemoryRouter initialEntries={[`/c/shop/guides/${id}`]}>
       <Where /><Link to="/c/shop/customers">العملاء</Link>
@@ -59,7 +60,7 @@ beforeEach(() => {
   calls.post.mockImplementation((path: string, data: GuideIn) => (path === "/guides/preview" ? Promise.resolve({ html: `<h1>${data.title}</h1>` }) : kept(path, data)));
   calls.del.mockResolvedValue(undefined);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); useI18nStore.setState({ locale: "ar" }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
 
 describe("how it looks on the website", () => {
   it("is drawn beside the form from what is typed, in the language being written", async () => {

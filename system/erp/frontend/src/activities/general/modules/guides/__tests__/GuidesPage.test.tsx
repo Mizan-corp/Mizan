@@ -22,10 +22,11 @@ const answer = (items: GuideCard[], more: Partial<Guides> = {}): Guides =>
 
 function mount(locale: "ar" | "en" = "ar") {
   useI18nStore.setState({ locale });
+  document.documentElement.lang = locale;
   renderWithQuery(<MemoryRouter initialEntries={["/c/shop/guides"]}><GuidesPage /></MemoryRouter>);
 }
 beforeEach(() => { calls.get.mockReset(); });
-afterEach(() => { cleanup(); useI18nStore.setState({ locale: "ar" }); });
+afterEach(() => { cleanup(); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
 
 describe("the list of guides", () => {
   it("shows each with what it leads to and where it is, and opens it", async () => {
