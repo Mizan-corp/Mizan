@@ -8,6 +8,7 @@ import { D, dateTime, qty } from "@/lib/format";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
+import { unitName } from "@app/lib/unitName";
 import { useAuth } from "@/stores/auth";
 import type { Range } from "@activities/general/modules/accounting/components/shared";
 import type { BehindPage, ProfitReport, ShiftBehind, StockBehind as Movement, StockLine } from "../api";
@@ -58,7 +59,7 @@ function Behind<T extends { id: string }>({ title, amount, source, range, onClos
 const Facts = ({ of }: { of: (string | null | undefined)[] }) => <>{of.filter(Boolean).map((x) => <span key={x}> · <bdi>{x}</bdi></span>)}</>;
 
 export function StockBehind({ line, ...opened }: Opened & { line: StockLine }) {
-  const { t, tf, named, lang } = useErpText();
+  const { t, tf, en, named, lang } = useErpText();
   const cur = useCurrency();
   const { tenantTo } = useTenantNav();
   const can = useAuth((s) => s.can);
@@ -84,7 +85,7 @@ export function StockBehind({ line, ...opened }: Opened & { line: StockLine }) {
             {m.value == null
               ? <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">{t("من غير تكلفة")}</p>
               : <p className="num font-semibold">{moneyIn(m.value, cur)}</p>}
-            <p className="mt-1 text-xs text-muted"><bdi className="num" dir="ltr">{D(m.qty).gt(0) ? "+" : ""}{qty(m.qty)}</bdi> {t(m.unit)}</p>
+            <p className="mt-1 text-xs text-muted"><bdi className="num" dir="ltr">{D(m.qty).gt(0) ? "+" : ""}{qty(m.qty)}</bdi> <bdi>{unitName(m.unit, en)}</bdi></p>
           </div>
         </>;
       }} />

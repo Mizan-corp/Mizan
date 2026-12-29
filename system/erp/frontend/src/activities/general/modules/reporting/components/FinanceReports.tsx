@@ -100,7 +100,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
                           : r.label}
                         {bare(r) && <span className="block pb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">{bare(r)}</span>}
                       </td>
-                      <td className={`num p-2.5 text-end ${D(r.amount).lt(0) ? "text-destructive" : ""}`}>{moneyIn(r.amount, cur)}</td>
+                      <td className={`num whitespace-nowrap p-2.5 text-end ${D(r.amount).lt(0) ? "text-destructive" : ""}`}>{moneyIn(r.amount, cur)}</td>
                     </tr>
                   ))}
                 </tbody>
