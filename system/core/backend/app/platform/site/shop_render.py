@@ -310,7 +310,7 @@ GRID_SIZES = ("(max-width:768px) calc(40vw - 31px), (max-width:1024px) calc(26.7
 PLAIN_GRID_SIZES = ("(max-width:768px) calc(40vw - 31px), (max-width:1024px) calc(26.7vw - 36px), "
                     "(max-width:1200px) calc(20vw - 30px), 210px")
 # A category's photo: on a card of «تسوّق بالفئة», on a tile of the home page.
-CARD_PHOTO_SIZES = "(max-width:768px) calc(90vw - 58px), 312px"
+CARD_PHOTO_SIZES = "(max-width:768px) calc(45vw - 34px), 312px"
 TILE_PHOTO_SIZES = "(max-width:768px) 40vw, 260px"
 PRODUCT_SIZES = "(max-width:768px) calc(84vw - 54px), (max-width:1200px) calc(44vw - 57px), 472px"
 
@@ -325,11 +325,11 @@ def _photo(src: str, alt: str, sizes: str, box: str, after: str, narrowest: floa
     return photo_html(R._esc(src), facts, sizes=sizes, alt=alt, box=box, after=after)
 
 
-def category_plate(image, sizes: str) -> str:
+def category_plate(image, sizes: str, eager: bool = False) -> str:
     """A category's photo, or a quiet icon in its place. The name is beside it, so the photo says nothing twice."""
     if not isinstance(image, dict):
         return R._icon_svg("Package")
-    return _photo(image["src"], "", sizes, "", ' loading="lazy" decoding="async"')
+    return _photo(image["src"], "", sizes, "", f' loading="{"eager" if eager else "lazy"}" decoding="async"')
 
 
 def card_html(p: dict, lang: str, eager: bool = False, sizes: str = RAIL_SIZES) -> str:
@@ -578,8 +578,9 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
         title = str(data["scope_name"])
         if live:
             _ctx()["doc_title"] = title
-    head = f'<h2 class="mz-lst-title" dir="auto">{R._esc(title.strip())}</h2>' if title else ""
-    if isinstance(data.get("scope_image"), dict):
+    said = data.get("scope_name") and _ctx().get("route_said")  # the band over it has the name and the photo
+    head = f'<h2 class="mz-lst-title" dir="auto">{R._esc(title.strip())}</h2>' if title and not said else ""
+    if isinstance(data.get("scope_image"), dict) and not said:
         head = (f'<div class="mz-lst-head"><span class="mz-cat-plate">{category_plate(data["scope_image"], "112px")}</span>'
                 f'{head}</div>')
     pills = ""

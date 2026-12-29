@@ -58,20 +58,27 @@ def _category_of(card) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
+def category_row(node) -> dict | None:
+    """{card id: category id} when this node is a row of such cards and nothing else."""
+    kids = node.get("children") or []
+    if node.get("type") != "columns" or not kids:
+        return None
+    of = {k["id"]: cid for k in kids if (cid := _category_of(k))}
+    return of if len(of) == len(kids) else None
+
+
 def category_rows(tree) -> list[dict]:
-    """Every row of such cards on the page: [{card id: category id}]."""
+    """Every row of such cards on the page."""
     out, stack = [], [tree]
     while stack:
         node = stack.pop()
         if not isinstance(node, dict):
             continue
-        kids = node.get("children") or []
-        if node.get("type") == "columns" and kids:
-            of = {k["id"]: cid for k in kids if (cid := _category_of(k))}
-            if len(of) == len(kids):
-                out.append(of)
-                continue
-        stack.extend(kids)
+        of = category_row(node)
+        if of:
+            out.append(of)
+        else:
+            stack.extend(node.get("children") or [])
     return out
 
 
@@ -144,7 +151,7 @@ async def resolve_shop(db, tree, context, params=None, *, route_kind: str | None
     from .card_runtime import product_page_published
 
     blocks: dict = {}
-    route_title = None
+    route_title = route_image = None
     if "inventory" in context.active_modules:
         for node in nodes[:MAX_SHOP_BLOCKS]:
             kind = node["type"]
@@ -163,7 +170,7 @@ async def resolve_shop(db, tree, context, params=None, *, route_kind: str | None
                     blocks[node["id"]] = await catalog.read_listing(db, context, query, per_page=per_page,
                                                                     scope_category=scope)
                     if blocks[node["id"]].get("scope_name"):
-                        route_title = blocks[node["id"]]["scope_name"]
+                        route_title, route_image = blocks[node["id"]]["scope_name"], blocks[node["id"]].get("scope_image")
                 elif kind == "product_detail":
                     if route_kind == "p" and context.route_item:
                         related = 4 if _setting(node, "related", True) is not False else 0
@@ -189,7 +196,7 @@ async def resolve_shop(db, tree, context, params=None, *, route_kind: str | None
             "promises": await promises_summary(db) if details and blocks else None,
             "policies_href": policies_href,
             "wished": [str(w) for w in wished or ()],
-            "route_title": route_title,
+            "route_title": route_title, "route_image": route_image,
             "account_href": account_href, "shop_path": shop_path, "category_path": category_path}
 
 

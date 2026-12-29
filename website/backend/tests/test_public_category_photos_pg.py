@@ -37,6 +37,9 @@ def page(*rows):
                                         for i, r in enumerate(rows)])
 
 
+LISTING = node('n_list00', 'product_listing', scope='route')
+
+
 def picture():
     from PIL import Image
 
@@ -98,7 +101,7 @@ class CategoryPhotoTests(unittest.IsolatedAsyncioTestCase):
         home = page(node('n_tiles0', 'category_tiles', limit=6))
         home['children'] += sections.build('categories', {'categories': chosen, 'title': {}}, {'languages': ['ar', 'en']})
         self.assertEqual(shop.category_rows(home), [{c['id']: str(cid) for c, cid in zip(home['children'][-1]['children'], self.cats)}])
-        for slug, tree in (('home', home), ('category', page(node('n_list00', 'product_listing', scope='route')))):
+        for slug, tree in (('home', home), ('category', page(node('n_band00', 'page_band'), LISTING))):
             await self.sql("INSERT INTO site_pages (id, tenant_id, kind, slug, titles, status, draft_tree, published_tree, is_home) VALUES"
                            " (gen_random_uuid(), :t, 'page', :s, '{\"ar\": \"الرئيسية\", \"en\": \"Home\"}', 'published', CAST(:d AS jsonb),"
                            " CAST(:d AS jsonb), :h)", s=slug, d=json.dumps(tree), h=slug == 'home')
@@ -159,7 +162,7 @@ class CategoryPhotoTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_photo_shows_on_the_home_tiles_in_the_section_and_on_the_categorys_page(self):
         plain = (await self.client.get('/')).text
-        self.assertNotIn('mz-cat-photo', plain)
+        self.assertNotIn('class="mz-cat-photo"', plain)
         self.assertNotIn('mz-cat-plate"', plain)
         self.assertEqual(plain.count('mz-cat-ic"'), 3)  # as before, while no category has a photo
         url = await self.photo(self.cats[0])
@@ -170,21 +173,32 @@ class CategoryPhotoTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([url in x for x in tiles], [name in x for x in tiles])
             self.assertEqual(len(tiles), 3)
             self.assertEqual(sum('mz-cat-plate"' in x for x in tiles), 3)  # one size for all three
-            cards = re.findall(r'<a class="mz-cat-photo" href="([^"]+)" tabindex="-1" aria-hidden="true">(.*?)</a>', home, re.S)
+            row = home[home.index('mz-cat-row"'):]
+            cards = re.findall(r'<div class="mz-cat-photo">(.*?)</div>.*?<a class="mz-button mz-button-ghost" href="([^"]+)"', row, re.S)
             self.assertEqual(len(cards), 3)
-            self.assertEqual([url in x for _, x in cards], [True, False, False])
+            self.assertEqual([url in x for x, _ in cards], [True, False, False])
             self.assertIn(f'>{name}</h3>', home)
-            category = await self.client.get(cards[0][0])
-            self.assertEqual(category.status_code, 200)
-            self.assertIn(url, re.search(r'<div class="mz-lst-head">.*?</div>', category.text, re.S)[0])
-            self.assertNotIn('mz-lst-head"', (await self.client.get(cards[1][0])).text)
+            # The category's page says its name once, in the band, with its photo; one without a photo has only the name.
+            for (_, href), photo in zip(cards, (True, False, False), strict=True):
+                got = await self.client.get(href)
+                self.assertEqual(got.status_code, 200)
+                band = re.search(r'<section class="mz-band.*?</section>', got.text, re.S)[0]
+                self.assertEqual((url in band, 'mz-band-cat' in band), (photo, photo))
+                self.assertEqual(got.text.count('<h1'), 1)
+                self.assertNotIn('class="mz-lst-title"', got.text)
+                self.assertNotIn('class="mz-lst-head"', got.text)
+        # A category page the shop took its band out of: the list says the name, with the photo.
+        await self.sql("UPDATE site_pages SET published_tree = CAST(:d AS jsonb) WHERE tenant_id = :t AND slug = 'category'", d=json.dumps(page(LISTING)))
+        bare = (await self.client.get(cards[0][1])).text
+        self.assertIn(url, re.search(r'<div class="mz-lst-head">.*?</div>', bare, re.S)[0])
+        self.assertIn('Cables</h', bare)
 
     async def test_a_photo_the_site_can_not_show_is_never_named(self):
         url = await self.photo(self.cats[0])
         await self.show(self.cats[1:])
         home = (await self.client.get('/')).text
         self.assertNotIn(url, home)
-        self.assertNotIn('mz-cat-photo', home)
+        self.assertNotIn('class="mz-cat-photo"', home)
         self.assertEqual((await self.client.get(url)).status_code, 404)
 
     async def test_a_category_follows_its_product_to_the_site(self):
