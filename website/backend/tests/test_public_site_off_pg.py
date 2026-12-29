@@ -116,8 +116,8 @@ class SiteOffTests(shop.Shop):
         await self.sql("INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, 'company_name_en', 'Papers')")
         self.assertIn('>Papers<', (await said('en'))[1])
         # A site built from sections says it in its own document.
-        await self.sql("INSERT INTO site_pages (id, tenant_id, slug, kind, titles, status, published_tree) VALUES (:i, :t, 'site', 'site', '{}', 'published', CAST(:d AS jsonb))",
-                       i=uuid.uuid4(), d=json.dumps({'schema': 2, 'identity': {'name': {'ar': 'الشفاء', 'en': 'Al Shifa'}, 'logo': {'file': other}}}))
+        await self.sql("INSERT INTO site_pages (tenant_id, kind, status, published_tree) VALUES (:t, 'site', 'published', CAST(:d AS jsonb))",
+                       d=json.dumps({'schema': 2, 'identity': {'name': {'ar': 'الشفاء', 'en': 'Al Shifa'}, 'logo': {'file': other}}}))
         self.assertEqual((await said())[1], f'<header><img src="{other}" alt=""><div dir="auto">الشفاء</div></header>')
         self.assertIn('>Al Shifa<', (await said('en'))[1])
 
