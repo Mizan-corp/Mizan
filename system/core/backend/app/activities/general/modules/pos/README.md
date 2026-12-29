@@ -146,3 +146,14 @@ and password (`verify_approver` in `service.py`):
 `/shifts/current`, `/shifts/last-drawer`, `/shifts/{id}/summary` and `/shifts/{id}/transactions`
 need `shifts` or `pos`; a shift of someone else only for managers and `supervise` holders, always
 within the branches the user reaches. Errors are in Arabic.
+
+## Two tills, one logic
+
+`hooks/useTill.ts` (in the module's screens folder) is everything the till does: the cart, scanning and the keys, holding,
+paying, selling without a connection, and a cart that survives a reload. Two looks use it, and share the open cart:
+
+- `/pos` is `PosPage.tsx`, the till every shop has.
+- `/pos/new` is `screens/TillPage.tsx`: the sale as an invoice with the payment beside it. Nothing links to it yet.
+
+`components/PaymentPanel.tsx` takes the money for any bill, not only the till's: its caller passes the bill, makes the sale in
+`save`, and says what follows. An amount is never filled in, and what was chosen is given back when it opens again.

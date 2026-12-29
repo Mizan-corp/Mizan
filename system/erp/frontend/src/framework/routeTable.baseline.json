@@ -252,6 +252,12 @@
     "component": "PosPage"
   },
   {
+    "path": "pos/new",
+    "perm": "pos",
+    "module": "pos",
+    "component": "TillPage"
+  },
+  {
     "path": "pricing",
     "perm": "",
     "module": null,

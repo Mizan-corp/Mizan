@@ -15,7 +15,7 @@ import {
   Building2,
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { printDocument, printReceipt } from "@app/lib/documents";
+import { printReceipt, printSale } from "@app/lib/documents";
 import { D, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
@@ -971,7 +971,10 @@ export default function PosPage() {
                   <Button
                     variant="outline"
                     className="tactile-btn text-xs py-1 px-2.5"
-                    onClick={() => { sound.click(); resume(b); }}
+                    onClick={() => {
+                      resume(b);
+                      toast("success", "تم استئناف الفاتورة المعلقة");
+                    }}
                   >
                     <Play size={12} />
                     استئناف
@@ -1052,7 +1055,7 @@ export default function PosPage() {
       </Modal>
 
       {/* Success Receipt Modal with Auto Print Button */}
-      <Modal open={!!saleDone} onClose={() => setSaleDone(null)} title={saleDone?.before ? t("البيعة دي اتسجّلت قبل كده") : "تم تسجيل البيع بنجاح ✓"}>
+      <Modal open={!!saleDone} onClose={() => setSaleDone(null)} title={t(saleDone?.before ? "البيعة دي اتسجّلت قبل كده" : saleDone?.status === "quotation" ? "تم حفظ عرض السعر ✓" : "تم تسجيل البيع بنجاح ✓")}>
         <div className="space-y-4 text-center py-2">
           {saleDone?.before ? (
             <AlreadyRecorded number={saleDone.invoice_number} {...saleDone.before} wallet={(id) => wallets.data?.find((w) => w.id === id)?.name} />
@@ -1061,7 +1064,7 @@ export default function PosPage() {
             <Check size={24} />
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">رقم الفاتورة المسجلة</p>
+            <p className="text-xs text-muted-foreground">{t(saleDone?.status === "quotation" ? "رقم عرض السعر" : "رقم الفاتورة المسجلة")}</p>
             <p className="num font-mono text-2xl font-black text-foreground mt-0.5 tracking-tight">
               {saleDone?.invoice_number}
             </p>
@@ -1075,7 +1078,7 @@ export default function PosPage() {
           <div className="flex gap-2 justify-center pt-2">
             <Button
               className="tactile-btn font-bold px-6 shadow"
-              onClick={() => saleDone && (saleDone.status === "quotation" ? printDocument(`/print/sale/${saleDone.id}`) : printReceipt(saleDone.id))}
+              onClick={() => saleDone && (saleDone.status === "quotation" ? printSale(saleDone.id) : printReceipt(saleDone.id))}
             >
               <Printer size={16} /> {t(saleDone?.status === "quotation" ? "طباعة عرض السعر" : "طباعة الإيصال")}
             </Button>
