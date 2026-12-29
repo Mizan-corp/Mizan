@@ -136,8 +136,8 @@ def _pictures(shop: Shop, mine: dict) -> None:
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()
 
-    signed_in = {"Authorization": f"Bearer {shop.token}"}
-    status, _, body = ask("/api/settings/upload-cover", form, **signed_in, **{"Content-Type": f"multipart/form-data; boundary={edge}"})
+    signed_in = {"Cookie": f"access_token={shop.token}"}  # a picture is asked for with the browser's cookie
+    status, _, body = ask("/api/settings/upload-cover", form, Authorization=f"Bearer {shop.token}", **{"Content-Type": f"multipart/form-data; boundary={edge}"})
     assert status == 200, f"/settings/upload-cover answered {status}: {body[:200]!r}"
     logo = {"settings.logo_url": "data:image/png;base64," + base64.b64encode(_png()).decode()}  # saved with the page «الاسم واللوجو»
     saved = shop("PUT", "/settings/values", {"values": logo})["values"]
@@ -145,7 +145,8 @@ def _pictures(shop: Shop, mine: dict) -> None:
         status, headers, body = ask(address)
         got = (status, headers.get("Content-Type"), headers.get("X-Content-Type-Options"), body[:4])
         assert got == (200, "image/png", "nosniff", b"\x89PNG"), f"{key} at its own address: {got}"
-        assert ask(address + ".gone", **signed_in)[0] == 404, f"a picture that isn't there, beside {key}, isn't a 404"
+        gone = ask(address + ".gone", **signed_in)[0], ask(address + ".gone")[0]
+        assert gone == (404, 401), f"a picture that isn't there, beside {key}, signed in and not: {gone}"
     folder = address.rpartition("/")[0]
     for at in (folder, folder + "/", "/uploads/", f"{folder}/%2e%2e/%2e%2e/%2e%2e/%2e%2e/mizan/state.json"):
         assert ask(at, **signed_in)[0] == 404, f"{at} answered {ask(at, **signed_in)[0]}"
