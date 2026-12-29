@@ -4,6 +4,8 @@ import uuid
 
 import pytest
 
+from app.activities.general.modules.inventory.models.product import Product
+from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_print_receipt import words
 from tests.test_reporting import _client, _scenario, _sql, _token
@@ -75,3 +77,37 @@ async def test_an_order_needs_the_purchases_permission():
         for path in (f"/purchases/{env['po']}/document", f"/purchases/{env['po']}/document/pdf"):
             assert (await c.get(path, params={"token": _token(env["users"]["cashier"], env["tenant_id"], scope="print")})).status_code == 403
             assert (await c.get(path, params={"token": env["print"], "lang": "fr"})).status_code == 422
+
+
+async def test_lines_stay_in_the_order_they_were_added():
+    env = await _order()
+    t, names = env["tenant_id"], ["كابل", "ماوس", "شاشة", "رامات"]
+    ids = sorted((uuid.uuid4() for _ in names), key=str, reverse=True)
+    current_tenant_id.set(t)
+    async with AsyncSessionLocal() as s:
+        s.add_all([Product(id=i, tenant_id=t, name=n, retail_price=20, wholesale_price=20, cost_price=10) for i, n in zip(ids, names, strict=True)])
+        await s.commit()
+    headers = {"Authorization": f"Bearer {_token(env['users']['manager'], t)}"}
+
+    def lines(order) -> list[dict]:
+        return [{"product_id": str(i), "qty": "1", "unit_cost": "10"} for i in order]
+
+    async with _client() as c:
+        async def said(po) -> tuple[list[str], list[str]]:
+            """The names in the order the screen has them, and the paper."""
+            r = await c.get(f"/purchases/{po}", headers=headers)
+            assert r.status_code == 200, r.text[:300]
+            page = words((await c.get(f"/purchases/{po}/document", params={"token": env["print"]})).text)
+            return [i["product_name"] for i in r.json()["items"]], sorted(names, key=page.index)
+
+        r = await c.post("/purchases", headers=headers, json={"warehouse_id": str(env["warehouse2_id"]), "items": lines(ids)})
+        assert r.status_code in (200, 201), r.text[:300]
+        po = r.json()["id"]
+        assert await said(po) == (names, names)
+        r = await c.put(f"/purchases/{po}", headers=headers, json={"items": lines(reversed(ids))})
+        assert r.status_code == 200, r.text[:300]
+        assert await said(po) == (names[::-1], names[::-1])
+        # An order from before kept no order: by name, on both.
+        await _sql(env, "UPDATE purchase_order_items SET line_no = NULL WHERE tenant_id = :t AND po_id = :id", t=t, id=uuid.UUID(po))
+        screen, paper = await said(po)
+        assert screen == paper and sorted(screen) == sorted(names)
