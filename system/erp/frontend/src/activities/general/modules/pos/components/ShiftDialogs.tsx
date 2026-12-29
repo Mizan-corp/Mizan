@@ -5,7 +5,7 @@ import type Decimal from "decimal.js";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { D, dateTime, money, moneyEGP } from "@/lib/format";
+import { D, dateTime, money, moneyEGP, signedMoney } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { closeDifference, nextDayIssue } from "../lib";
@@ -116,7 +116,7 @@ export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean })
 /** The figures of a shift: what came in and out of the drawer and how its sales were paid. */
 export function SummaryView({ s }: { s: ShiftSummary }) {
   const { t, tf } = useErpText();
-  const tiles: [string, string | number, string?][] = [
+  const tiles: [string, string | number, ("+" | "−")?][] = [
     [t("العهدة الافتتاحية"), s.initial_amount],
     [t("المبيعات"), s.sales_total, "+"],
     [t("الإيداعات"), s.deposits_total, "+"],
@@ -131,7 +131,7 @@ export function SummaryView({ s }: { s: ShiftSummary }) {
         {tiles.map(([label, value, sign]) => (
           <div key={label} className="rounded-lg border border-line p-2.5">
             <p className="text-[11px] text-muted-foreground">{label}</p>
-            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? `${sign} ` : ""}{money(value)}</p>
+            <p className="num text-sm font-semibold">{sign && D(value).gt(0) ? signedMoney(sign, value) : money(value)}</p>
           </div>
         ))}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-2.5">

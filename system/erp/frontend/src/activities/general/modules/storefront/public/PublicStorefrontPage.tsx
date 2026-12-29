@@ -735,7 +735,7 @@ export default function PublicStorefrontPage() {
                     <span className="text-xs font-bold text-foreground block">كود الخصم (Promo Code):</span>
                     {appliedCoupon ? (
                       <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-300 font-bold">
-                        <span>تم تفعيل الكود «{appliedCoupon.code}» (-{formatCurrency(appliedCoupon.discount_amount)})</span>
+                        <span>تم تفعيل الكود «{appliedCoupon.code}» ({formatCurrency(-appliedCoupon.discount_amount)})</span>
                         <button onClick={() => setAppliedCoupon(null)} className="text-destructive-ink hover:underline text-[10px]">
                           إزالة
                         </button>
@@ -769,7 +769,7 @@ export default function PublicStorefrontPage() {
                   {appliedCoupon && (
                     <div className="flex justify-between text-emerald-600 font-bold">
                       <span>خصم الكوبون:</span>
-                      <span className="num">-{formatCurrency(discountAmount)}</span>
+                      <span className="num">{formatCurrency(-discountAmount)}</span>
                     </div>
                   )}
                   {deliveryType === "delivery" && (

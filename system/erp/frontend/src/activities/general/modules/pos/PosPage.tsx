@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { printDocument, printReceipt } from "@app/lib/documents";
-import { D, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
+import { D, formatTime, money, moneyEGP, qty as fq, signedMoney } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
@@ -564,7 +564,7 @@ export default function PosPage() {
                 {vat.data?.vat_registered && cart.length > 0 && (
                   <div className="flex justify-between text-muted-foreground">
                     <span>{vat.data.prices_include_vat ? "منها ضريبة القيمة المضافة" : "ضريبة القيمة المضافة"}</span>
-                    <span className="num font-mono"><bdi dir="ltr">{vat.data.prices_include_vat ? "" : "+"}{money(vatTotals.tax)}</bdi> ج.م</span>
+                    <span className="num font-mono">{vat.data.prices_include_vat ? money(vatTotals.tax) : signedMoney("+", vatTotals.tax)} ج.م</span>
                   </div>
                 )}
                 <div className="flex items-baseline justify-between pt-1 border-t border-border/40">

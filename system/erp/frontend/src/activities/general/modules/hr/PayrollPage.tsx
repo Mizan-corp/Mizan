@@ -12,7 +12,7 @@ import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
 import { printDocument } from "@app/lib/documents";
-import { D, date as fmtDate, dayMonth, money, readAmount, readSignedAmount } from "@/lib/format";
+import { D, date as fmtDate, dayMonth, money, readAmount, readSignedAmount, signedMoney } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
@@ -696,16 +696,16 @@ function PayBasis({ whole, stale, adjustable, attendanceDays }: { whole: boolean
   );
 }
 
-const ENTRY_LINES: { key: string; label: string; en: string; sign: "+" | "-" | "" }[] = [
+const ENTRY_LINES: { key: string; label: string; en: string; sign: "+" | "−" | "" }[] = [
   { key: "base_salary", label: "الراتب الأساسي", en: "Salary", sign: "" },
   { key: "base_pay", label: "المستحق عن ساعات العمل", en: "Earned for the hours worked", sign: "" },
   { key: "overtime_pay", label: "العمل الإضافي", en: "Overtime", sign: "+" },
   { key: "bonus_payment", label: "أيام إضافية", en: "Extra days", sign: "+" },
   { key: "bonus", label: "مكافآت", en: "Bonuses", sign: "+" },
   { key: "drawer_variance", label: "فرق الدرج", en: "Drawer difference", sign: "+" },
-  { key: "lateness_deduction", label: "خصم التأخير والانصراف المبكر", en: "Lateness and early leave", sign: "-" },
-  { key: "deductions", label: "خصومات", en: "Deductions", sign: "-" },
-  { key: "advances", label: "سلف", en: "Advances", sign: "-" },
+  { key: "lateness_deduction", label: "خصم التأخير والانصراف المبكر", en: "Lateness and early leave", sign: "−" },
+  { key: "deductions", label: "خصومات", en: "Deductions", sign: "−" },
+  { key: "advances", label: "سلف", en: "Advances", sign: "−" },
   { key: "advances_carried", label: "منها يُرحَّل للشهر التالي", en: "Of which carried to next month", sign: "" },
   { key: "net_salary", label: "الصافي", en: "Net", sign: "" },
 ];
@@ -749,7 +749,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
               {ENTRY_LINES.filter((l) => d.entry[l.key] != null && shown(l.key)).map((l) => (
                 <tr key={l.key} className={`border-b border-line/60 ${l.key === "net_salary" ? "font-black" : ""}`}>
                   <td className="p-2">{paid && l.key === "base_pay" ? paidWords(paid, L) : L(l.label, l.en)}</td>
-                  <td className="num p-2 text-end"><bdi dir="ltr">{l.sign === "-" ? "−" : l.sign}{money(String(d.entry[l.key]))}</bdi> {currency}</td>
+                  <td className="num p-2 text-end">{l.sign ? signedMoney(l.sign, String(d.entry[l.key])) : money(String(d.entry[l.key]))} {currency}</td>
                 </tr>
               ))}
             </tbody>

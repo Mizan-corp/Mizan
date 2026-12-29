@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Ban, Barcode, CheckCheck, FileUp, PackageCheck, Pencil, Printer, Trash2, Undo2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, apiUrl } from "@/lib/api";
-import { D, date as fmtDate, dateTime, money, moneyEGP, qty as fq } from "@/lib/format";
+import { D, date as fmtDate, dateTime, money, moneyEGP, qty as fq, signedMoney } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, useToast } from "@/components/ui";
 import { QtyUnit } from "@app/components/QtyUnit";
@@ -211,7 +211,7 @@ export default function PurchaseOrderPage() {
                     <span className="text-[11px] text-muted">{dateTime(m.created_at)}{m.safe_name || m.wallet_name ? ` · ${m.safe_name ?? m.wallet_name}` : ""}</span>
                   </span>
                   <span className={`num shrink-0 font-bold ${m.type === "debit" ? "text-destructive" : "text-success"}`}>
-                    {m.type === "debit" ? "+" : "−"}{money(m.amount)}
+                    {signedMoney(m.type === "debit" ? "+" : "−", m.amount)}
                   </span>
                 </li>
               ))}
