@@ -82,8 +82,8 @@ class OptionOut(BaseModel):
 class SettingOut(BaseModel):
     """`max` of a text is its longest. `suggest`: words to put in an empty text with a tap, never by themselves.
     `beside`: the full name of the setting this switch is drawn next to. `needs`: that of the switch it does
-    nothing without. `missing`: said by the field while a
-    check of the first page names it."""
+    nothing without. `grant`: the permission a setting asked about each thing is about, and `not_granted` what is
+    said where it isn't given. `missing`: said by the field while a check of the first page names it."""
     name: str
     key: str
     type: Literal["boolean", "choice", "text", "long_text", "number", "image", "fact", "link"]
@@ -104,6 +104,9 @@ class SettingOut(BaseModel):
     ltr: bool | None = None
     beside: str | None = None
     needs: str | None = None
+    grant: str | None = None
+    not_granted: str | None = None
+    not_granted_en: str | None = None
     missing: str | None = None
     missing_en: str | None = None
     to: str | None = None

@@ -28,7 +28,8 @@ KEYS = {
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
                 "optional", "only", "preview", "beside", "each", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
-                "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "beside", "needs", "missing", "missing_en", "to", "also_on", "now", "now_en"},
+                "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "beside", "needs", "grant", "not_granted", "not_granted_en",
+                "missing", "missing_en", "to", "also_on", "now", "now_en"},
     "option": {"value", "label", "label_en", "help", "help_en", "mm"},
     # What a page's settings make, shown beside it: the box is the page's, each document in it a section's.
     "preview box": {"title", "title_en", "open", "open_en", "note", "note_en", "source"},
@@ -36,7 +37,7 @@ KEYS = {
     # The column of switches next to a section's fields.
     "beside": {"title", "title_en", "label", "label_en", "on", "on_en", "off", "off_en"},
 }
-TEXTS = ("title", "intro", "note", "label", "help", "unit", "open", "missing", "on", "off")
+TEXTS = ("title", "intro", "note", "label", "help", "unit", "open", "missing", "not_granted", "on", "off")
 
 OWNERS = {o.id: o for o in owners()}
 GROUPS = [(o, g) for o in owners() for g in o.declared.get("groups", [])]
@@ -117,6 +118,12 @@ def test_what_is_asked_about_each_thing_has_a_page_that_lists_it():
     wrong += [f"{at}: {s['key']}" for at, sec in asked for s in sec["settings"] if s["type"] != "number"]
     wrong += [f"{at}: {sorted(set(sec) & {'title', 'note', 'view', 'beside', 'preview', 'advanced'})}" for at, sec in asked
               if set(sec) & {"title", "note", "view", "beside", "preview", "advanced"}]
+    # One about a permission rests, and says so, beside whatever isn't given it.
+    from app.platform.permissions.access import all_permissions
+
+    about = [(_name(o, s), sec, s) for o, sec, s in SETTINGS if "grant" in s or "not_granted" in s]
+    assert about
+    wrong += [name for name, sec, s in about if "each" not in sec or "not_granted" not in s or s.get("grant") not in all_permissions()]
     assert wrong == []
 
 

@@ -34,6 +34,10 @@ export interface Setting {
   beside?: string;
   /** The full name of the switch it does nothing without. */
   needs?: string;
+  /** The permission a setting asked about each thing is about, and what is said where that thing hasn't got it. */
+  grant?: string;
+  not_granted?: string;
+  not_granted_en?: string;
   /** What an empty one costs the shop, said under its name until it's written. */
   missing?: string;
   missing_en?: string;
@@ -138,8 +142,8 @@ export interface SettingsViewProps {
   /** For a view that changes more than settings: what the page's bar has to save, or null. */
   onWork: (work: Work | null) => void;
   /** What others ask about one of the things this view lists (a page's "each"), drawn beside it: the kind, which
-   * one, and its name. */
-  about: (kind: string, which: string, name: string) => React.ReactNode;
+   * one, its name, and whether it is allowed a permission as the page stands now, saved or not. */
+  about: (kind: string, which: string, name: string, may?: (permission: string) => boolean) => React.ReactNode;
   /** What those mean, once for the whole list. */
   aboutHelp: (kind: string) => React.ReactNode;
 }

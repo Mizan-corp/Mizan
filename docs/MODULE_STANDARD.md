@@ -158,7 +158,7 @@ link (`also_on`), never as a second control.
   `"each": {"role": "roles"}` (`/settings/staff/roles`), and the asking section says `"each": "role"`. Its settings (numbers, for now) have a
   value for each, named `<owner>.<key>@<which>`: the owner's `values()` gives one for each thing it is asked about, and `save()` gets the
   changed ones by the same names. The page's view puts them where they belong with `about("role", code, name)`, and neither owner knows
-  the other.
+  the other. One about a permission names it, `"grant": "sales:discount"`, and says in `not_granted` why it rests where that isn't given.
 - **A picture** (`image`) comes to the owner's `save()` as a `data:` URL with the rest of the page: `framework.settings.picture(value)` gives its
   bytes and type, and the owner keeps it and answers with its address. `""` takes it away.
 - **A preview** beside a page: the page says so in `preview` (`title`, `open`: the button on a phone, `note` and `source`: the page the rest

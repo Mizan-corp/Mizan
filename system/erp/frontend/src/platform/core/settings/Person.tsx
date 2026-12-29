@@ -110,7 +110,7 @@ function PersonWork({ person, shop, now, about, onWork }: { person: Person; shop
       </section>
 
       {!owner && <RolePanel role={role} chosen={next.role_id} roles={roles} locked={locked} onChoose={(id) => setDraft((d) => ({ ...d, role: id === now.role_id && sameGrants(now, roles) ? undefined : id, flips: {} }))} />}
-      {!owner && <Rights person={person} shop={shop} now={now} next={next} draft={draft} role={role} locked={locked} onDraft={setDraft} limits={draft.role || !role || role.code === now.role_code ? null : about("role", now.role_code!, person.full_name)} />}
+      {!owner && <Rights person={person} shop={shop} now={now} next={next} draft={draft} role={role} locked={locked} onDraft={setDraft} limits={draft.role || !role || role.code === now.role_code ? null : about("role", now.role_code!, person.full_name, (p) => next.permissions.includes(p))} />}
       {(!owner || me) && <More shop={shop} next={next} role={role} locked={locked} onChange={change} />}
       {!owner && !now.locked && <Access person={person} sells={next.permissions.includes("pos")} me={me} />}
       {owner && !me && !now.locked && <p className={HELP}>{tf("بيانات {name} بيغيّرها هو بس.", { name: firstName(person) })}</p>}

@@ -52,7 +52,8 @@ const workOf = (code: string, more: Partial<Work> = {}): Work => {
 const say = (ar: string, en: string, key: string) => ({ [key]: ar, [`${key}_en`]: en });
 const PAGE = { id: "staff", group: "team", order: 1, icon: "Users", view: "core.staff", each: { role: "roles" }, ...say("الموظفين والصلاحيات", "Staff and permissions", "title"), ...say("مين بيدخل.", "Who signs in.", "intro") };
 const LIMIT = { page: "staff", id: "discounts", order: 1, each: "role", settings: [{ name: "sales.discount_limits", key: "discount_limits", type: "number", order: 1, min: 0, max: 100, words: "",
-  ...say("أقصى خصم", "Most off", "label"), ...say("نسبة من السعر.", "A share of the price.", "help"), ...say("%", "%", "unit") }] };
+  ...say("أقصى خصم", "Most off", "label"), ...say("نسبة من السعر.", "A share of the price.", "help"), ...say("%", "%", "unit"),
+  grant: "sales:discount", ...say("الخصم مقفول عنده", "Discounts are off for them", "not_granted") }] };
 
 let people: Person[], work: Record<string, Work>, branches: { id: string; name: string }[], sections: unknown[], shifts: unknown[], wide: boolean;
 
@@ -188,6 +189,30 @@ describe("one person", () => {
     fireEvent.click(await button("Save"));
     await screen.findByText("Saved");
     expect(saved()[0][1]).toMatchObject({ permissions: ["pos", "shifts", "sales:discount", "sales", "clinic"], warehouse_ids: ["w1", "w2"] });
+  });
+
+  it("whoever becomes a manager works in every branch: that is said too, and what is left once it is taken back", async () => {
+    await mount("/u3", "en");
+    const says = () => screen.getByText(/What changes for/).parentElement!.textContent;
+    fireEvent.click(await screen.findByRole("switch", { name: "Manager" }));
+    expect(says()).toContain("Gains: What a manager does");
+    expect(says()).toContain("Branches: all of them");
+    fireEvent.click(await button("Save"));
+    await screen.findByText("Saved");
+    fireEvent.click(await screen.findByRole("switch", { name: "Manager" }));
+    expect(says()).toContain("Loses: What a manager does");
+    expect(says()).toContain("Branches: \u2068Main shop\u2069");
+  });
+
+  it("a limit rests while what it limits isn't allowed", async () => {
+    await mount("/u3", "en");
+    const limit = await screen.findByRole("textbox", { name: "Most off: Karim Saad" }) as HTMLInputElement;
+    expect([limit.value, limit.disabled]).toEqual(["10", false]);
+    fireEvent.click(await right("Selling", "Give discounts"));
+    expect(limit.disabled).toBe(true);
+    expect(document.getElementById(limit.getAttribute("aria-describedby")!)!.textContent).toBe("Discounts are off for them");
+    fireEvent.click(await right("Selling", "Give discounts"));
+    expect(limit.disabled).toBe(false);
   });
 
   it("someone else's change meanwhile is shown before anything is saved over it", async () => {

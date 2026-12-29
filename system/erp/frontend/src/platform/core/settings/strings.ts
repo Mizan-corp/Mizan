@@ -96,6 +96,7 @@ addErpStrings({
   "شغل المدير": "What a manager does",
   "الدور: من {from} لـ{to}": "Role: from {from} to {to}",
   "الفروع: {names}": "Branches: {names}",
+  "الفروع: كل الفروع": "Branches: all of them",
   "الفروع: من غير فرع متحدد": "Branches: none chosen",
   "من غير فرع: مش هيقدر يبيع ولا يفتح وردية": "No branch: they can't sell or open a shift",
   "أدواره التانية: {names}": "Other roles: {names}",

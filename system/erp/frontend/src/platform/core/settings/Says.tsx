@@ -21,10 +21,12 @@ export function Says({ person, shop, now, next }: { person: Person; shop: Shop; 
   const branches = shop.branches.filter((b) => next.warehouse_ids.includes(b.id)).map((b) => `\u2068${b.name}\u2069`);
   const title = shop.titles.find((x) => x.id === next.position_id);
   const gains = names(diff.gains), loses = names(diff.loses);
+  // A manager, and whoever supervises, works in every branch, whatever is ticked for them.
+  const all = everywhere(next), widens = all && !everywhere(now), narrows = !all && everywhere(now);
   if (diff.manager) (next.is_manager ? gains : loses).push(t("شغل المدير"));
 
   const lines = [
-    diff.branches && (branches.length ? tf("الفروع: {names}", { names: join(branches) }) : everywhere(next) ? t("الفروع: من غير فرع متحدد") : t("من غير فرع: مش هيقدر يبيع ولا يفتح وردية")),
+    widens ? t("الفروع: كل الفروع") : (diff.branches || narrows) && (branches.length ? tf("الفروع: {names}", { names: join(branches) }) : all ? t("الفروع: من غير فرع متحدد") : t("من غير فرع: مش هيقدر يبيع ولا يفتح وردية")),
     diff.others && (next.other_role_ids.length ? tf("أدواره التانية: {names}", { names: join(next.other_role_ids.map(role)) }) : t("مش هيبقى له أدوار تانية")),
     diff.position && (title ? tf("المسمى: {name}", { name: named(title.name, title.name_en) }) : t("من غير مسمى وظيفي")),
     asleep > 0 && tf("صلاحيات لحاجات مش شغالة في محلك: {n}", { n: asleep }),

@@ -20,7 +20,7 @@ import { usePlace } from "./place";
 import { placeOf } from "./search";
 import { AskedOf, COLUMN, GoRow, SettingRow } from "./SettingRow";
 import { SettingsHome } from "./SettingsHome";
-import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue, Work } from "./types";
+import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingsViewProps, SettingValue, Work } from "./types";
 
 type Values = Record<string, SettingValue>;
 const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
@@ -185,9 +185,10 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   const values = { ...answer.values, ...draft };
   // Settings asked about each of the things a view lists stand beside each, where the view puts them.
   const asked = (kind: string) => sections.filter((s) => s.each === kind).flatMap((s) => s.settings);
-  const about = (kind: string, which: string, named: string) => asked(kind).map((s) => {
+  const about: SettingsViewProps["about"] = (kind, which, named, may) => asked(kind).map((s) => {
     const name = `${s.name}@${which}`;
-    return name in answer.values && <AskedOf key={name} setting={s} name={name} of={named} value={values[name]} onChange={(v) => set(name, v)} problem={problems[name]} lit={lit === s.name} />;
+    return name in answer.values && <AskedOf key={name} setting={s} name={name} of={named} value={values[name]} onChange={(v) => set(name, v)} problem={problems[name]} lit={lit === s.name}
+      rests={!!s.grant && may?.(s.grant) === false} />;
   });
   const aboutHelp = (kind: string) => asked(kind).map((s) => <p key={s.name} className="max-w-[62ch] text-[13px] leading-relaxed text-muted-foreground">{tx(s, "help")}</p>);
   // One function for each view, so that handing over isn't itself a change.

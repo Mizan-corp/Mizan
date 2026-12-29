@@ -95,6 +95,9 @@
           "label_en": "Highest discount",
           "help": "نسبة من سعر الصنف ومن الفاتورة كلها. صفر يعني من غير خصم خالص.",
           "help_en": "A share of an item's price and of the whole sale. Zero means no discounts at all.",
+          "grant": "sales:discount",
+          "not_granted": "الخصم مقفول عنده",
+          "not_granted_en": "Discounts are off for them",
           "words": "خصم تخفيض تنزيل نسبة حد كاشير دور discount limit maximum percent role cashier",
           "also_on": [
             "till/discount"
