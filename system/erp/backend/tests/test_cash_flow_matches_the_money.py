@@ -17,7 +17,7 @@ from app.activities.general.modules.hr.schemas import AdvanceCreate
 from app.activities.general.modules.hr.services import payroll
 from app.activities.general.modules.pos import service as pos
 from app.activities.general.modules.sales.schemas import SplitPaymentItem
-from app.activities.general.modules.sales.services import record, sales
+from app.activities.general.modules.sales.services import held, record, sales
 from app.activities.healthcare.modules.healthcare_clinic import models as clinic
 from app.activities.healthcare.modules.healthcare_clinic import router as clinic_router
 from app.db.base import AsyncSessionLocal
@@ -146,6 +146,21 @@ async def _steps(shop: Shop):
                                             db=s, tenant_id=str(env["tenant_id"]), current_user=user, _=user)
         yield "a clinic's bill, in two parts"
 
+    async def hold(act, *args, **kw):
+        return await do(act, *args, user=await shop.user(), request=uuid.uuid4(), **kw)
+
+    for way in ({"method": "cash"}, {"method": "wallet", "wallet_id": env["wallet_id"]}):
+        ticket, at = record.Source("repairs", uuid.uuid4()), {"branch": env["warehouse_id"]}
+        paid = await hold(held.take_payment, ticket, D(60), label="عربون", **at, **way)
+        yield "money taken before the bill"
+        await hold(held.correct_payment, ticket, paid.id, reason="40, not 60", amount=D(40), **way)
+        yield "a wrong one corrected"
+        await hold(held.give_back, ticket, D(15), reason="too much", work_started=False, **at)
+        yield "some of it given back"
+        await hold(record.record_sale, source=ticket, lines=[record.Line(env["product_id"], D(1), D(100))],
+                   payments=[record.Payment("cash", D(75))], **at)
+        yield "the rest used by its bill"
+
     mine = await _shift(env)
     yield BEFORE
     for where in ({"safe_id": safe}, {"wallet_id": wallet}):
@@ -153,7 +168,7 @@ async def _steps(shop: Shop):
         yield "a customer pays into a safe or a wallet"
         await _post(env, f"/customers/payments/{paid['id']}/reverse", reason="wrong customer")
         yield "and it's taken back"
-    await _post(env, f"/customers/{customer}/payments", amount="11")
+    never = await _post(env, f"/customers/{customer}/payments", amount="11")
     yield "a customer pays into the drawer"
     for kind in ("deposit", "expense", "withdrawal"):
         for where in ({}, {"payment_method": "wallet", "wallet_id": wallet}):
@@ -249,6 +264,9 @@ async def _steps(shop: Shop):
         r = await c.post(f"/shifts/{mine}/close", headers=h, json={"closing_balance": str(should - 7), "next_day_drawer": str(should - 7)})
     assert r.status_code == 200, r.text
     yield "a drawer closed short"
+    await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["users"]["accountant"], w=env["warehouse2_id"])
+    await _post(env, f"/customers/payments/{never['id']}/reverse", "accountant", never_taken=True, reason="nobody took it")  # not whose shift it was
+    yield "a payment in it that nobody took, corrected"
 
 
 async def test_what_moves_the_money_moves_the_report_by_the_same():
