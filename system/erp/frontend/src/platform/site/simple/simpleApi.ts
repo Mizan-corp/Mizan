@@ -4,6 +4,7 @@
 import { SiteApiError, siteRequestHeaders } from '../studio/sitePages';
 import type { PageNode } from '../studio/pagetree';
 import type { SiteSettingsValue } from '../studio/sitePages';
+import type { PhoneRule } from '@app/lib/phone';
 
 export type Lang = 'ar' | 'en';
 export type Role = 'home' | 'shop' | 'product' | 'category' | 'cart' | 'checkout' | 'contact' | 'services' | 'track' | 'account' | 'policies';
@@ -47,6 +48,8 @@ export type SimpleState = {
   can?: { products?: boolean; services?: boolean };
   pages?: SimplePage[];
   live?: boolean;
+  /** How the shop's country writes a phone number. */
+  phone_rule?: PhoneRule;
   state_token?: string;
 };
 
