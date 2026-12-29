@@ -19,6 +19,8 @@ vi.mock("@app/platform/site/studio/sitePages", () => ({
   createSitePagesClient: () => ({ listPages: site.listPages, getPublicAccess: site.getPublicAccess }),
 }));
 vi.mock("@app/platform/site/simple/deliveryModel", () => ({ createDeliveryClient: () => ({ get: site.delivery }) }));
+const tryOut = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api: tryOut }));
 vi.mock("./WebsitePublishedProducts", () => ({ default: () => <div data-testid="products-panel" /> }));
 // The role's permissions (ERP-GAPS G6): each part of the tab shows for its own area.
 const SITE_AREAS = ["inventory", "site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
@@ -76,6 +78,7 @@ describe("WebsitePage", () => {
   beforeEach(() => {
     vi.stubGlobal("open", state.open);
     site.getPublicAccess.mockResolvedValue({ enabled: false, host: null, url: null });
+    tryOut.get.mockResolvedValue({ offered: false });
     site.delivery.mockResolvedValue({ zones: [], pickup: { enabled: true, address: null, address_en: null } });
   });
 
@@ -100,6 +103,29 @@ describe("WebsitePage", () => {
     expect(await screen.findByText(says)).toBeTruthy();
     expect(screen.getByRole("button", { name: button })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "افتح موقعك" })).toBeNull();
+  });
+
+  it("opens the site in the new look in a tab of its own, only where it is offered", async () => {
+    live();
+    tryOut.get.mockResolvedValue({ offered: true });
+    tryOut.post.mockResolvedValue({ url: "https://shop.example/_try/pass" });
+    const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() };
+    state.open.mockReturnValueOnce(tab);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "جرّب الشكل الجديد" }));
+    await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith("https://shop.example/_try/pass"));
+    expect(tryOut.get).toHaveBeenCalledWith("/site/try-out");
+    expect([tryOut.post.mock.calls[0][0], tab.opener]).toEqual(["/site/try-out", null]);
+    tryOut.post.mockRejectedValue(new Error("409"));
+    state.open.mockReturnValueOnce(tab);
+    fireEvent.click(screen.getByRole("button", { name: "جرّب الشكل الجديد" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("التجربة ما فتحتش. حاول تاني.");
+    expect(tab.close).toHaveBeenCalled();
+    cleanup();
+    tryOut.get.mockResolvedValue({ offered: false });
+    mount();
+    await screen.findByRole("link", { name: "افتح موقعك" });
+    expect(screen.queryByRole("button", { name: "جرّب الشكل الجديد" })).toBeNull();
   });
 
   it("says delivery isn't set only while it isn't", async () => {

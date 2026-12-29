@@ -25,6 +25,7 @@ from app.activities.general.modules.inventory.stocktake.tally import (
 )
 from app.core.exceptions import BusinessError, ConflictError
 from app.platform.audit.service import log
+from app.platform.auth.models.user import User
 from app.platform.tenancy.context import bound_tenant_id
 
 # What becomes of a line when the count is approved: the first four are posted.
@@ -108,12 +109,13 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
     facts = {k: f for k, f in facts.items() if f.kind != stock.SERVICE}
     moved = await counting.moved_since(db, s.warehouse_id, {p: t.last_at for p, t in tallies.items()}) if tallies else {}
     around = await _moved_around(db, s, tallies) if tallies else {}
+    kinds = await devices.kinds(db, s.id)
     middle, out = middle_count(tallies.values()), []
     for product_id, f in facts.items():
         t, choice = tallies.get(product_id), decided.get(product_id)
         base = {"product_id": product_id, "name": f.name, "name_en": f.name_en, "code": f.code, "unit": f.unit,
                 "shelf_number": f.shelf_number, "first": not f.known, "unit_cost": f.cost, "needs_price": not f.priced,
-                "needs_cost": f.cost <= 0, "ask": None, "sold_soon_after": False, "by_person": {}, "last_at": None}
+                "needs_cost": f.cost <= 0, "ask": None, "sold_soon_after": False, "by_person": {}, "parts": [], "last_at": None}
         if t is None:
             expected = f.balance if f.known else None
             unsure = phones_out and choice != GONE_FOR_SURE
@@ -136,11 +138,12 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
             if status != SAME and choice != KEEP:
                 if looks_like_a_slip(t.counted, middle, f.unit.strip() in PIECES, x.expected):
                     ask = "slip"
-                elif x.first and len(t.by_person) > 1:
+                elif len(t.parts) > 1:
                     ask = "two_people"
         out.append({**base, "status": status, "ask": ask, "counted": t.counted, "expected": x.expected,
                     "difference": x.difference, "on_hand": x.on_hand, "sold_soon_after": bool(near and near.soon),
-                    "by_person": t.by_person, "last_at": t.last_at})
+                    "by_person": t.by_person, "last_at": t.last_at,
+                    "parts": [{"user_id": u, "kind": kinds.get((u, d)), "qty": q} for u, d, q in t.parts]})
     return [_valued(x) for x in out]
 
 
@@ -178,14 +181,16 @@ async def review(db: AsyncSession, stocktake_id: uuid.UUID, me: devices.Me | Non
         phones = await devices.awaited(db, s.id, me)
         lines = await _lines(db, s, tallies, decided, phones_out=bool(phones) or not s.phones_known)
         left = [{**r, "none_left": decided.get(r["product_id"]) in NONE} for r in await _left(db, s, list(tallies))]
-    after = await late.lines(db, s.id)
+    after = await late.lines(db, s)
     return {
         "id": s.id, "number": s.number, "status": s.status, "version": await version(db, s.id, phones),
         # Nothing here was ever counted: the whole review is «ده اللي عندك», with no word of differences.
         "first_time": all(x["first"] for x in lines) and all(x["recorded"] is None for x in left),
         "lines": _biggest_first(lines), "left": left, "totals": _totals(lines), "people": await service.people(db, s.id),
         "not_counted": s.not_counted if s.status == APPROVED else sum(1 for x in left if not x["none_left"]),
-        "phones_known": s.phones_known, "phones": phones, "late": len(after), "late_lines": after,
+        "closed_by_name": await db.scalar(select(User.full_name).where(User.id == s.closed_by)) if s.closed_by else None,
+        "closed_at": s.closed_at,
+        "phones_known": s.phones_known, "phones": phones, "late": sum(1 for x in after if not x["decision"]), "late_lines": after,
     }
 
 
@@ -213,14 +218,20 @@ async def _record(db: AsyncSession, s: Stocktake) -> list[dict]:
             "shelf_number": f.shelf_number, "first": x.first, "unit_cost": x.unit_cost, "status": status, "ask": None,
             "counted": x.counted, "expected": x.expected, "difference": x.difference, "on_hand": x.on_hand or ZERO,
             "needs_price": not f.priced, "needs_cost": f.cost <= 0, "sold_soon_after": False,
-            "by_person": t.by_person if t else {}, "last_at": t.last_at if t else None}))
+            "by_person": t.by_person if t else {}, "parts": [], "last_at": t.last_at if t else None}))
     return out
 
 
 async def decide(db: AsyncSession, stocktake_id: uuid.UUID, items, user) -> None:
-    """The owner's word on some products: the count is right, leave it as it is, or none left of it."""
-    s = await service.find(db, stocktake_id, lock="share")
+    """The owner's word on some products: the count is right, leave it as it is, or none left of it. It is about the
+    number he saw (`counted`): one that changed meanwhile is asked about again, as is one counted more later
+    (service.add_entries takes «the count is right» back)."""
+    s = await service.find(db, stocktake_id, lock="update")  # with entries on their way in waited for
     service.must_be_open(s)
+    if any(i.counted is not None for i in items):
+        now = await service.counts(db, s.id)
+        if any(i.counted is not None and (i.product_id not in now or now[i.product_id].counted != i.counted) for i in items):
+            raise ConflictError("العدد اتغيّر بعد ما فتحت المراجعة. بصّ عليه تاني.")
     wanted = {i.product_id: i.decision for i in items}
     known = set((await db.execute(select(Product.id).where(Product.id.in_(wanted)))).scalars())
     if known != set(wanted):

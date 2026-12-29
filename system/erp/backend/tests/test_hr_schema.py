@@ -129,6 +129,7 @@ async def test_payroll_runs_on_tables_made_from_the_models():
             emp = (await db.execute(text("""
                 INSERT INTO hr_employees (name, monthly_salary, shift_id, ignore_lateness) VALUES ('موظف', 2600, 'S1', true)
                 RETURNING id"""))).scalar_one()
+            await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('days_in_month', '26'), ('paid_leave_days', '4')"))  # asked before the first payroll
             await db.execute(text("INSERT INTO hr_shifts (id, name, start_time, end_time) VALUES ('S1', 'صباحي', '09:00', '17:00')"))
             await db.execute(text("""
                 INSERT INTO hr_attendance (employee_id, work_date, check_in, check_out, shift_override, edited_by)

@@ -12,7 +12,7 @@ import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
 import { printDocument, receiptParams } from "@app/lib/documents";
-import { D, date as fmtDate, dayMonth, readAmount, readSignedAmount } from "@/lib/format";
+import { D, date as fmtDate, dayMonth, latinDigits, readAmount, readSignedAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
@@ -20,15 +20,18 @@ import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
-import { ATTENDANCE_STATUS, clockOf, currentMonth, PERIOD_STATUS, ruleName } from "./lib";
+import { ATTENDANCE_STATUS, clockOf, currentMonth, type HrSettings, PERIOD_STATUS, ruleName } from "./lib";
 import { Rows } from "./components/common";
 import { dayNote, type Say, useText } from "./strings";
 
 // A month nobody calculated yet is a draft without an id (reading it creates nothing).
+type Answer = "records_attendance" | "days_in_month" | "paid_leave_days";
 interface Period {
   id: string | null; month: string; status: "draft" | "review" | "approved" | "paid"; approved_amount?: string | null;
   /** What calculating it now goes by: attendance, whole salaries, or `ask`: the shop hasn't said which. */
   basis: "attendance" | "full" | "ask";
+  /** What the shop has to say before a month is calculated. */
+  asks: Answer[];
   /** Attendance records in the month. */
   attendance_days: number;
   /** Whose salary, records, attendance or shift changed since the month was calculated: it isn't submitted or approved before it's calculated again. */
@@ -127,7 +130,7 @@ export default function PayrollPage() {
 
   const calc = useMutation({ mutationFn: () => api.post("/hr/payroll/calculate", { month }), onSuccess: () => invalidate(L("تم حساب رواتب الشهر", "The month's payroll is calculated")) });
   const answer = useMutation({
-    mutationFn: (records: boolean) => api.put("/hr/settings", { settings: { records_attendance: records } }),
+    mutationFn: (settings: Partial<HrSettings>) => api.put("/hr/settings", { settings }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hr-settings"] }); invalidate(L("حُفظت إجابتك", "Your answer is saved")); },
   });
   // A step the server refused: something may have changed since the page was read.
@@ -181,7 +184,8 @@ export default function PayrollPage() {
   const attendanceDays = period.data?.attendance_days ?? 0;
   // A whole salary isn't calculated ahead of its month (the server refuses it too).
   const early = basis === "full" && month > currentMonth();
-  const asking = status === "draft" && basis === "ask";
+  const asks = period.data?.asks ?? [];
+  const asking = status === "draft" && asks.length > 0;
   const stale = status === "draft" && rows.length > 0 && !asking && whole !== (basis === "full");
   const changes = asking || stale ? [] : period.data?.changed ?? [];
   const changed = adjustable ? changes : [];
@@ -247,7 +251,7 @@ export default function PayrollPage() {
             ) : outdated ? (
               <Button onClick={() => calc.mutate()}><Calculator size={16} /> {L("احسب تاني", "Calculate again")}</Button>
             ) : asking ? (
-              <AskAttendance onAnswer={(records) => answer.mutate(records)} />
+              <AskFirst asks={asks} noAttendance={basis === "ask"} onAnswer={(settings) => answer.mutate(settings)} />
             ) : status === "paid" ? (
               <Badge tone="success">{L("تم صرف رواتب هذا الشهر", "This month's payroll is paid")}</Badge>
             ) : entries.isSuccess && !rows.length ? early ? (
@@ -475,16 +479,17 @@ function ChangeLines({ people, cur }: { people: Changed[]; cur: string }) {
 }
 
 /** What changed after the month was calculated, and for whom, in place of the month's next step. */
-/** Not a setting the shop changed: the release did (recalculation.py). */
-const COUNTED_ONCE = "missed_punch_counted_once";
+/** Not settings the shop changed: a release did (recalculation.py). */
+const COUNTED_ONCE = "missed_punch_counted_once", AWAY_COUNTED = "days_away_counted";
 
 function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string[]; cur: string }) {
   const { L } = useText();
-  const theirs = rules.filter((k) => k !== COUNTED_ONCE);
+  const theirs = rules.filter((k) => k !== COUNTED_ONCE && k !== AWAY_COUNTED);
   return (
     <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
       <p className="font-semibold">{L("في حاجة اتغيرت بعد الحساب", "Something changed after the calculation")}</p>
       {rules.includes(COUNTED_ONCE) && <p className="py-1">{L("خصم نسيان البصمة بقى بيتحسب مرة واحدة. كان بيتحسب مرتين لما بصمة الخروج تنقص.", "The deduction for a missed punch is now taken once. A missed check-out used to take it twice.")}</p>}
+      {rules.includes(AWAY_COUNTED) && <p className="py-1">{L("الإجازة والمأمورية اللي متسجلين من غير وقت بقوا بيتحسبوا. كانوا بيتحسبوا غياب.", "A leave or an errand recorded with no time is now counted. It used to be taken for an absence.")}</p>}
       {theirs.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(theirs.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
       <ChangeLines people={people} cur={cur} />
     </div>
@@ -586,20 +591,62 @@ function EarlierRecords({ items, busy, onDecide, cur }: {
   );
 }
 
-/** A shop that never said, and has no attendance: a salary of zero or a whole one would each be a guess. */
-function AskAttendance({ onAnswer }: { onAnswer: (records: boolean) => void }) {
+/** A picked answer is outlined, so the only filled button is the one that saves. */
+const PICKED = "aria-pressed:border-primary aria-pressed:font-semibold";
+
+/** What only the shop can say, before its first month: a zero, a whole salary or a day's price would each be a guess.
+ *  Nothing is picked for it. Without attendance the salary is whole, so the other questions don't come up. */
+function AskFirst({ asks, noAttendance, onAnswer }: { asks: Answer[]; noAttendance: boolean; onAnswer: (settings: Partial<HrSettings>) => void }) {
   const { L } = useText();
+  const [records, setRecords] = useState(false);
+  const [picked, setPicked] = useState("");
+  const [typed, setTyped] = useState("");
+  const [leave, setLeave] = useState("");
+  const days = picked || typed;
+  const counted = !asks.includes("records_attendance") || records;
+  const whole = (typed: string, min: number) => /^\d{1,2}$/.test(typed.trim()) && Number(typed) >= min && Number(typed) <= 31;
+  const askDays = asks.includes("days_in_month"), askLeave = asks.includes("paid_leave_days");
+  const ready = (!askDays || whole(days, 1)) && (!askLeave || whole(leave, 0));
+  const yes = () => (askDays || askLeave ? setRecords(true) : onAnswer({ records_attendance: true }));
   return (
-    <div role="group" aria-labelledby="ask-attendance" className="flex flex-col gap-3">
-      <div>
-        <h2 id="ask-attendance" className="text-base font-semibold">{L("المحل بيسجّل حضور الموظفين؟", "Do you record attendance?")}</h2>
-        <p className="mt-1 text-sm text-muted">{L("مفيش حضور متسجل لحد دلوقتي، والمرتبات بتتحسب على أساس إجابتك. تقدر تغيّرها بعدين من إعدادات الرواتب.", "No attendance is recorded so far, and pay is worked out from your answer. You can change it later in the payroll settings.")}</p>
-      </div>
-      <div className="flex flex-wrap gap-2 max-md:flex-col">
-        <Button variant="outline" onClick={() => onAnswer(false)}>{L("لأ، كل موظف بياخد مرتبه كامل", "No, everyone gets the full salary")}</Button>
-        <Button variant="outline" onClick={() => onAnswer(true)}>{L("أيوه، المرتب بيتحسب من الحضور", "Yes, pay is worked out from it")}</Button>
-      </div>
-    </div>
+    <form className="flex flex-col gap-5" onSubmit={(e) => {
+      e.preventDefault();
+      if (ready) onAnswer({ ...(records && { records_attendance: true }), ...(askDays && { days_in_month: Number(days) }), ...(askLeave && { paid_leave_days: Number(leave) }) });
+    }}>
+      {asks.includes("records_attendance") && (
+        <div role="group" aria-labelledby="ask-attendance" className="flex flex-col gap-3">
+          <div>
+            <h2 id="ask-attendance" className="text-base font-semibold">{L("المحل بيسجّل حضور الموظفين؟", "Do you record attendance?")}</h2>
+            {noAttendance && <p className="mt-1 text-sm text-muted">{L("مفيش حضور متسجل لحد دلوقتي، والمرتبات بتتحسب على أساس إجابتك.", "No attendance is recorded so far, and pay is worked out from your answer.")}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2 max-md:flex-col">
+            <Button type="button" variant="outline" onClick={() => onAnswer({ records_attendance: false })}>{L("لأ، كل موظف بياخد مرتبه كامل", "No, everyone gets the full salary")}</Button>
+            <Button type="button" variant="outline" className={PICKED} aria-pressed={records} onClick={yes}>{L("أيوه، المرتب بيتحسب من الحضور", "Yes, pay is worked out from it")}</Button>
+          </div>
+        </div>
+      )}
+      {counted && askDays && (
+        <div role="group" aria-labelledby="ask-days">
+          <label id="ask-days" htmlFor="ask-days-box" className="text-base font-semibold">{L("المرتب بيتقسم على كام يوم في الشهر؟", "How many days is the month's salary divided by?")}</label>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {["26", "30"].map((n) => (
+              <Button key={n} type="button" variant="outline" className={`num min-w-14 ${PICKED}`} aria-pressed={picked === n} onClick={() => { setPicked(n); setTyped(""); }}>{n}</Button>
+            ))}
+            <Input id="ask-days-box" inputMode="numeric" maxLength={2} autoComplete="off" className="num w-28 max-md:h-11" placeholder={L("رقم تاني", "Another")}
+                   value={typed} onChange={(e) => { setTyped(latinDigits(e.target.value)); setPicked(""); }} />
+          </div>
+        </div>
+      )}
+      {counted && askLeave && (
+        <div>
+          <label htmlFor="ask-leave" className="text-base font-semibold">{L("كام يوم إجازة بأجر في الشهر؟", "How many paid leave days a month?")}</label>
+          <p className="mt-1 text-sm text-muted">{L("لو مفيش، اكتب 0.", "If there are none, write 0.")}</p>
+          <Input id="ask-leave" inputMode="numeric" maxLength={2} autoComplete="off" className="num mt-3 w-28 max-md:h-11" value={leave} onChange={(e) => setLeave(latinDigits(e.target.value))} />
+        </div>
+      )}
+      {counted && (askDays || askLeave) && <div><Button type="submit" disabled={!ready}>{L("حفظ", "Save")}</Button></div>}
+      <p className="text-sm text-muted">{L("تقدر تغيّر إجابتك بعدين من إعدادات الرواتب.", "You can change your answer later in Payroll settings.")}</p>
+    </form>
   );
 }
 

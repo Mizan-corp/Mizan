@@ -3,6 +3,8 @@
 Expense approved (source 'expense', event 'approve'), dated the expense's date (today if later):
     Dr the category's expense account, else other expenses (the amount less its tax_amount), Dr VAT
     input (the expense's tax_amount, ADR-014 D6) / Cr the safe or wallet it was paid from
+    what the correction of a shift's shortage owes its cashier who left (correction_id): Dr cash shortage, which the
+    correction credited, so the two leave the profit as if the payment had never been entered
 Expense cancelled: the reversing entry of the approval.
 
 Safe and wallet movements made by hand (source 'safe_movement' / 'wallet_movement'). Movements
@@ -40,7 +42,8 @@ async def on_expense_approved(db: AsyncSession, *, expense: dict, user_id=None, 
         money = await chart.money_account(db, tid, "wallet", expense["wallet_id"])
     else:
         money = await chart.money_account(db, tid, "safe", expense["safe_id"])
-    account = await chart.category_account(db, tid, expense.get("category_id"), "expense")
+    account = await (role(db, tid, "cash_shortage") if expense.get("correction_id")
+                     else chart.category_account(db, tid, expense.get("category_id"), "expense"))
     on = expense.get("date") or today()
     if isinstance(on, date) and on > today():
         on = today()

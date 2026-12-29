@@ -119,6 +119,8 @@ next. Those from earlier months are listed before the approval
 (`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
 with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
 still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
+A shift's shortage or surplus keeps its shift (`hr_advances.shift_id`): a payment of that shift found later to have never been
+taken gives back only what was deducted for it and still stands (`pos/never_taken.py`).
 
 ## Advances, deductions, bonuses (`hr_advances`)
 
@@ -203,10 +205,14 @@ printed. Without it the line says «تعديل من الإدارة» and the amo
 ## Settings (`GET` / `PUT /hr/settings`)
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
-(HR-12): `days_in_month` (26; also the reports' month), `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
-weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day),
-`paid_leave_days` (4 a month). `GET` returns them all, typed; anything else is a 422, and a bad stored
+(HR-12): `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
+weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day). `GET` returns them all, typed; anything else is a 422, and a bad stored
 value falls back to the default.
+
+Three are answers only the shop has: `records_attendance`, `days_in_month` (what the salary is divided by)
+and `paid_leave_days`. They are `null` until it gives them, and a `null` sent takes none back. `GET
+/hr/payroll/period` lists the missing ones in `asks`; the payroll page asks them, and no month is calculated
+from attendance before (`payroll.unanswered`). A calculated month keeps the days it was divided by.
 
 The deduction rules have no default: `grace_period_minutes`, `late_penalty_multiplier`,
 `missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop
@@ -214,7 +220,8 @@ sets them, and a `null` sent for one removes it. With no late rule, lateness and
 the time is paid (`credited_hours` of a day) and the payslip says it wasn't deducted; with no missed-punch
 rule, a day with one punch counts as the shift. With one, a missed check-in and a missed check-out cost the same: the
 shift counts to its start or its end, and the rule's hours are deducted once. An entry not yet approved whose day took
-them twice (`افتراض خروج مبكر` in its note) asks to be calculated again (`missed_punch_counted_once` in `changed_rules`). With a late rule, the late time isn't paid and the
+them twice (`افتراض خروج مبكر` in its note) asks to be calculated again (`missed_punch_counted_once` in `changed_rules`). A leave or an errand counts
+by its date when it has no time on it; an entry not yet approved that took one for an absence asks the same (`days_away_counted`). With a late rule, the late time isn't paid and the
 multiplier's hours are deducted on top. `default_shift_start_hour` / `default_shift_end_hour` (for an
 employee without a shift) are empty too. An employee with no shift at all (or one that can't be read) has no
 hours, and none are made up: each day attended is one day's pay (`no_shift`), with no overtime, no lateness

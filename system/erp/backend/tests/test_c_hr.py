@@ -142,7 +142,7 @@ def test_the_fixed_rules_are_settings_with_todays_values_as_defaults():
 
     defaults = effective_settings({})
     assert (defaults["weekend_day"], defaults["day_start_hour"], defaults["paid_leave_days"], defaults["days_in_month"],
-            defaults["default_shift_start_hour"], defaults["default_shift_end_hour"]) == (4, 5, 4, 26, None, None)
+            defaults["default_shift_start_hour"], defaults["default_shift_end_hour"]) == (4, 5, None, None, None, None)
     assert effective_settings({"weekend_day": "x", "paid_leave_days": "-3"})["weekend_day"] == 4
 
     emp = {"monthly_salary": "2600", "shift_schedule": ""}
@@ -150,7 +150,8 @@ def test_the_fixed_rules_are_settings_with_todays_values_as_defaults():
     leave = [{"check_in": feb(d, 9), "check_out": feb(d, 21), "status": "leave"} for d in (3, 4)]
     night = [{"check_in": feb(10, 4, 30), "check_out": feb(10, 6), "status": "present"}]
 
-    base = calculate_payroll(emp, leave + night, {}, {}, month=MONTH)
+    answered = {"days_in_month": "26", "paid_leave_days": "4"}
+    base = calculate_payroll(emp, leave + night, answered, {}, month=MONTH)
     assert _day(base, "2025-02-07")["status"] == "weekend"  # a Friday
     assert _day(base, "2025-02-08")["status"] == "absent"
     assert "إجازة مدفوعة" in _day(base, "2025-02-04")["note"]
@@ -170,7 +171,7 @@ def test_the_fixed_rules_are_settings_with_todays_values_as_defaults():
 
     # The shift chosen from the list wins over the typed schedule.
     shifts = {"77": {"id": "77", "name": "صباحي", "start_time": "07:00", "end_time": "13:00"}}
-    chosen = calculate_payroll({**emp, "shift_id": "77", "shift_schedule": "09:00-21:00"}, [], {}, shifts, month=MONTH)
+    chosen = calculate_payroll({**emp, "shift_id": "77", "shift_schedule": "09:00-21:00"}, [], answered, shifts, month=MONTH)
     assert chosen["shift_length"] == 6
 
 

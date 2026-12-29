@@ -13,7 +13,7 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   routes: [
-    { path: "finance", perm: "finance", component: lazy(() => import("./FinancePage")) },
+    { path: "finance", perm: "finance", module: "finance", component: lazy(() => import("./FinancePage")) },
   ],
   samples,
 };
