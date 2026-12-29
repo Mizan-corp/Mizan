@@ -418,7 +418,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
           FROM sales s LEFT JOIN drawer_transactions dt ON dt.ref_id = s.id AND dt.shift_id = s.shift_id AND dt.type = 'sale'
                AND COALESCE(dt.payment_method, 'cash') <> 'wallet' AND dt.cancelled_at IS NULL
          WHERE s.tenant_id = :t AND s.shift_id = :s AND s.received_at > :closed"""),
-        {"t": bound_tenant_id(), "s": shift_id, "closed": shift.closed_at})).one() if shift.closed_at else None
+        {"t": bound_tenant_id(), "s": shift_id, "closed": shift.counted_at or shift.closed_at})).one() if shift.closed_at else None
 
     return {
         "shift_id": shift_id,
@@ -439,6 +439,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "cash_in_drawer": cash_in_drawer,
         "wallet_total": wallet_sales,
         "closing_balance": shift.closing_balance,
+        "counted_at": shift.counted_at,
+        "counted_by_name": await db.scalar(sqlt("SELECT full_name FROM users WHERE id = :u"), {"u": shift.counted_by}) if shift.counted_by else None,
         "variance": variance,
         "transaction_count": tx_count.scalar_one(),
         "payment_breakdown": payment_breakdown,

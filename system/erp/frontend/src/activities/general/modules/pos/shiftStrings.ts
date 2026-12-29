@@ -98,6 +98,13 @@ addErpStrings({
   "منها خصم تقريب {amount}.": "Of that, {amount} rounded off.",
   "فواتير بيعت في هذه الوردية ووصلت بعد إغلاقها: {n}، نقديتها {cash}. حُسبت في المتوقع.":
     "Sales made in this shift that arrived after it closed: {n}, with {cash} in cash. They are counted in the expected cash.",
+  "اتقفلت من غير عدّ": "Closed without a count",
+  "لم يعدّ أحد درج هذه الوردية عند إغلاقها، ولا فرق مسجَّل حتى يُدخل المدير العدّ. الوردية التي تبقى مفتوحة أكثر من 24 ساعة تُغلق تلقائيًا.":
+    "Nobody counted this shift’s drawer when it closed, and no difference is recorded until a manager enters the count. A shift left open for more than 24 hours is closed automatically.",
+  "النقدية المعدودة": "Cash counted",
+  "تسجيل العدّ": "Record the count",
+  "سُجّل العدّ": "Count recorded",
+  "أُغلقت من غير عدّ، وعدّها {name} لاحقًا، {when}.": "It closed without a count, and {name} counted it later, {when}.",
   "كان الفرق {before}، وأصبح {now}.": "The difference was {before} and is now {now}.",
   "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. صِلها بالإنترنت أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
     "This shift’s till last connected {when} and may hold sales not sent yet. Connect it first if you can: otherwise their cash shows as a surplus until they arrive.",

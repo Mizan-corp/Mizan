@@ -93,24 +93,6 @@ async def test_a_till_away_for_longer_than_a_week(another_open):
             assert D((await _summary(c, env, new["id"]))["expected_balance"]) == 0
 
 
-async def test_a_shift_nobody_counted_stays_without_a_difference():
-    from app.platform.automation_worker.runner import auto_close_stale_shifts
-
-    env = await _env()
-    now = datetime.now(UTC)
-    await _opened(env, now - 30 * HOUR)
-    from app.platform.tenancy.context import bind_tenant, current_tenant_id
-    current_tenant_id.set(env["tid"])
-    async with AsyncSessionLocal() as s:
-        await bind_tenant(s, env["tid"])
-        await auto_close_stale_shifts(s)
-    current_tenant_id.set(None)
-    async with _client() as c:
-        assert (await _sell(c, env, now - 20 * HOUR))["shift_id"] == str(env["shift"])
-        old = await _summary(c, env)
-        assert (D(old["expected_balance"]), D(old["closing_balance"]), D(old["variance"])) == (1100, 1100, 0)
-
-
 async def test_two_at_once_are_both_counted():
     env = await _env()
     now = datetime.now(UTC)

@@ -63,6 +63,11 @@ class DrawerTxCreate(BaseModel):
     wallet_id: uuid.UUID | None = None
 
 
+class ShiftCount(BaseModel):
+    """The drawer of a shift that closed without a count."""
+    closing_balance: Decimal = Field(..., ge=0, le=MAX_MONEY)
+
+
 class DrawerTxOut(BaseModel):
     id: uuid.UUID
     shift_id: uuid.UUID
@@ -100,7 +105,9 @@ class ShiftSummary(BaseModel):
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None
-    closing_balance: Decimal | None = None
+    closing_balance: Decimal | None = None  # null in a closed shift: nobody counted it (uncounted.py)
+    counted_at: datetime | None = None  # when it was counted after the closing, and by whom
+    counted_by_name: str | None = None
     variance: Decimal | None = None
     transaction_count: int
     payment_breakdown: list = []

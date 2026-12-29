@@ -368,8 +368,8 @@ async def test_auto_close_uses_the_expected_cash():
     async with AsyncSessionLocal() as s:
         out = await auto_close_stale_shifts(s)
     assert out["items_processed"] == 1
-    shift = await _one("SELECT status, closing_balance, expected_balance, difference FROM shifts WHERE id = :id",
+    shift = await _one("SELECT status, closing_balance, expected_balance, difference, next_day_drawer FROM shifts WHERE id = :id",
                        id=env["shift_id"])
     assert shift.status == "closed"
     assert shift.expected_balance == Decimal("1070.00")  # 1000 + 100 cash - 30 expense
-    assert shift.closing_balance == Decimal("1070.00") and shift.difference == Decimal("0.00")
+    assert (shift.closing_balance, shift.difference, shift.next_day_drawer) == (None, None, None)  # nobody counted it

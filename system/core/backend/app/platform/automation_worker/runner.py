@@ -25,7 +25,8 @@ logger = logging.getLogger("mizan.automation")
 
 
 async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
-    """Finds shifts open for more than 24h and closes them with Z-Report summary."""
+    """Closes the shifts open for more than 24 hours. Nobody counted their drawers, so none gets a counted figure
+    or a difference: a manager enters the count later (pos/uncounted.py)."""
     cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=24)
     stmt = select(Shift).where(Shift.status == ShiftStatus.open, Shift.started_at <= cutoff)
     res = await db.execute(stmt)
@@ -37,7 +38,7 @@ async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
     for shift in stale_shifts:
         from app.activities.general.modules.pos.service import compute_summary
 
-        # Confirmed sales of the shift (for the note), and the cash the drawer should hold, worked
+        # Confirmed sales of the shift (for the run's log), and the cash the drawer should hold, worked
         # out exactly as a cashier's close does (pos.service.compute_summary).
         sales_stmt = select(
             func.count(Sale.id),
@@ -49,15 +50,7 @@ async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
 
         shift.status = ShiftStatus.closed
         shift.closed_at = datetime.datetime.now(datetime.timezone.utc)
-        # Nobody counted the drawer: it is closed at the expected cash, with no difference.
-        shift.closing_balance = expected
         shift.expected_balance = expected
-        shift.next_day_drawer = expected
-        shift.difference = Decimal("0")
-        shift.notes = (
-            f"إغلاق آلي بواسطة محرك الأتمتة (Z-Report Auto Cutover) — مبيعات: {sales_sum} ج.م ({sales_cnt} فاتورة)"
-            f" — النقدية المتوقعة في الدرج: {expected} ج.م"
-        )
 
         closed_count += 1
         closed_details.append(
@@ -71,7 +64,7 @@ async def auto_close_stale_shifts(db: AsyncSession) -> dict[str, Any]:
 
     await db.commit()
     return {
-        "message": f"تم إغلاق {closed_count} وردية متأخرة بنجاح وتوليد ملخص Z-Report",
+        "message": f"أُغلقت {closed_count} وردية مفتوحة منذ أكثر من 24 ساعة، من غير عدّ",
         "items_processed": closed_count,
         "details": closed_details,
     }
@@ -284,7 +277,7 @@ JOB_REGISTRY = {
     "auto_close_shifts": {
         "title": "إغلاق الورديات التلقائي منتصف الليل",
         "title_en": "Midnight Stale Shifts Auto-Close (Z-Report)",
-        "description": "إغلاق أي وردية مفتوحة لأكثر من 24 ساعة وتوليد تقرير المبيعات والرصيد الختامي آلياً",
+        "description": "إغلاق أي وردية مفتوحة لأكثر من 24 ساعة من غير عدّ الدرج، ويُدخل المدير العدّ لاحقًا",
         "cron": "0 0 * * *",
         "handler": auto_close_stale_shifts,
     },
