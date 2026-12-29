@@ -23,7 +23,8 @@ def detail_of(key: str) -> Detail | None:
     if setting["type"] == "boolean":
         choices = {value: words for on, words in ((True, ("شغال", "On")), (False, ("مقفول", "Off"))) for value in (str(on), str(on).lower())}
     unit = " %" if setting.get("unit") == "%" else ""
-    return Detail(setting["label"] + unit, (setting.get("label_en") or setting["label"]) + unit, words=choices or None)
+    return Detail(setting["label"] + unit, (setting.get("label_en") or setting["label"]) + unit, words=choices or None,
+                  number=setting["type"] == "number")
 
 
 AUDITED = {"settings.change": Action("تغيير في الإعدادات", "Changed settings", changes=True)}
