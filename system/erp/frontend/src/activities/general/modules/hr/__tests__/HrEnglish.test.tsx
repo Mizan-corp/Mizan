@@ -68,6 +68,8 @@ it("the log says each change in words, in both languages", async () => {
   document.documentElement.lang = "ar";
   const ar = (arabic: string) => arabic;
   expect(inWords({ monthly_salary: { from: "2600", to: "3000" }, shift_id: { from: "x", to: "y" }, id: "x", is_active: true }, ar)).toBe("الراتب: 2,600 ← 3,000 · الوردية اتغيّرت · نشط: أيوه");
+  // a new employee's shift didn't change, and what was left empty isn't said
+  expect(inWords({ name: "منى", emp_code: null, position: "", shift_id: null, monthly_salary: "4500" }, ar)).toBe("الاسم: منى · الراتب: 4,500");
   expect(reasonOf("كسر شاشة", (_, en) => en)).toBe("كسر شاشة");
   expect(reasonOf("سلفة مرحّلة من رواتب شهر 2026-11 (لم يغطها صافي الراتب)", (_, en) => en)).toBe("Advance carried over from the salaries of 2026-11 (the net pay didn't cover it)");
 });

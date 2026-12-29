@@ -64,7 +64,7 @@ export function AuditTab() {
                     <td className="p-3"><Badge tone="muted">{AUDIT_ACTION[r.action_type] ? L(...AUDIT_ACTION[r.action_type]!) : r.action_type}</Badge> <span className="text-xs">{AUDIT_ENTITY[r.entity_type] ? L(...AUDIT_ENTITY[r.entity_type]!) : r.entity_type}</span></td>
                     <td className="p-3 text-xs">{r.employee_name ?? "—"}</td>
                     <td className="p-3 text-xs text-muted">{[reasonOf(r.reason, L), describe(r.details, L)].filter(Boolean).join(" — ") || "—"}</td>
-                    <td className="p-3 text-xs">{r.performed_by_name ?? "—"}</td>
+                    <td className="p-3 text-xs whitespace-nowrap">{r.performed_by_name ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>

@@ -46,10 +46,11 @@ function said(key: string, value: unknown, L: Say): string {
 /** "الراتب: 2,600 ← 3,000 · المبلغ: 500" from the details the server logged. */
 export function describe(details: Record<string, unknown> | null, L: Say): string {
   return Object.entries(details ?? {}).flatMap(([key, value]) => {
-    if (key === "shift_id") return [L("الوردية اتغيّرت", "Shift changed")]; // kept by its number
+    const moved = value && typeof value === "object" && "from" in value && "to" in value ? value : null;
+    if (key === "shift_id") return moved ? [L("الوردية اتغيّرت", "Shift changed")] : []; // kept by its number
     const name = FIELD[key];
-    if (!name) return [];
-    if (value && typeof value === "object" && "from" in value && "to" in value) return [`${L(...name)}: ${said(key, value.from, L)} ${L("←", "→")} ${said(key, value.to, L)}`];
+    if (!name || (!moved && (value === null || value === ""))) return []; // left empty when it was added
+    if (moved) return [`${L(...name)}: ${said(key, moved.from, L)} ${L("←", "→")} ${said(key, moved.to, L)}`];
     return [`${L(...name)}: ${said(key, value, L)}`];
   }).join(" · ");
 }
