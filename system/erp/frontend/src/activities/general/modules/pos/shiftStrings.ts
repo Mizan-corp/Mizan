@@ -17,6 +17,15 @@ addErpStrings({
   "أُلغيت الحركة": "Movement cancelled",
   "درج الكاشير في الفرع: حركاته، توريده، تسليمه وإغلاقه":
     "The branch’s cash drawer: movements, deliveries, handover and closing",
+  "درجك في الفرع: حركاته وإغلاقه": "Your cash drawer in the branch: movements and closing",
+  "فلوس قبل الفاتورة": "Money before an invoice",
+  "اتاخد قبل الفاتورة": "Taken before the invoice",
+  "اترجع للعميل": "Given back",
+  "مدفوع قبل كده": "Paid before",
+  "النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":
+    "Its cash is in the drawer. Not sales yet: it comes off the invoice when it is made.",
+  "كل دفعة وسببها ({n})": "Each payment and its reason ({n})",
+  "اتصحّحت": "Corrected",
   "جارٍ التحميل": "Loading",
   "لا توجد وردية مفتوحة لك في هذا الفرع": "You have no open shift in this branch",
   "العهدة الافتتاحية (ج.م)": "Opening cash (EGP)",
@@ -91,7 +100,7 @@ addErpStrings({
   "السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار «مصروف».":
     "A withdrawal doesn't lower the profit. If this money was spent on the shop, choose Expense.",
   "العهدة الافتتاحية": "Opening cash",
-  "المبيعات": "Sales",
+  "مبيعات نقدي": "Cash sales",
   "الإيداعات": "Deposits",
   "المرتجعات": "Returns",
   "المصروفات": "Expenses",
@@ -128,6 +137,7 @@ addErpStrings({
   "فتحها {name} باسم الكاشير": "Opened by {name} in the cashier’s name",
   "عجز {amount}": "{amount} short",
   "زيادة {amount}": "{amount} over",
+  "فاتورة واحدة": "1 invoice",
   "المبيعات حسب طريقة الدفع": "Sales by payment method",
   "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.":
     "Only cash is in the drawer; wallets, bank and credit are not.",

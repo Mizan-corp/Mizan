@@ -98,6 +98,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "clinic:view", "clinic:manage", "clinic:billing",
         "patients", "customers",
         "repairs:view", "repairs:manage",  # the desk that takes the device in
+        "shifts:own",  # and the money, which goes into a shift of his
     ],
     "lab_tech": [
         "clinic:view", "clinic:lab",

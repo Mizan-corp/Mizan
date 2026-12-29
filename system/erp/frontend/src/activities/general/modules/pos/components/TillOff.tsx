@@ -17,7 +17,7 @@ import "../posStrings";
 
 /** Whether a shift this person can count is open, in any branch they reach. */
 function useOpenShifts() {
-  const may = useAuth((s) => s.can)("shifts");
+  const may = useAuth((s) => s.can)("shifts|shifts:own");
   const open = useQuery({
     queryKey: ["shifts", "open"],
     queryFn: () => api.get<{ id: string }[]>("/shifts", { open_only: "true", limit: 1 }),

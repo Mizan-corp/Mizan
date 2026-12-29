@@ -355,7 +355,7 @@
   },
   {
     "path": "shifts",
-    "perm": "shifts",
+    "perm": "shifts|shifts:own",
     "module": "pos",
     "component": "ShiftsPage"
   },

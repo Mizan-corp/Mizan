@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: 
 vi.mock("@/lib/api", () => ({ api, ApiError: class extends Error {}, isUnreachable: () => false, openPrintDoc: vi.fn(), signOutSession: vi.fn() }));
 const auth = vi.hoisted(() => ({ user: { id: "u1", full_name: "Hana Aly", is_manager: false }, tenant: null, perms: ["pos", "shifts"] }));
 vi.mock("@/stores/auth", () => {
-  const state = () => ({ ...auth, can: (p: string) => auth.perms.includes(p) });
+  const state = () => ({ ...auth, can: (p: string) => p.split("|").some((one) => auth.perms.includes(one)) });
   return { useAuth: Object.assign((sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()), { getState: state }) };
 });
 
@@ -25,6 +25,23 @@ const SUMMARY = {
   shift_id: "s1", initial_amount: "200", sales_total: "0", returns_total: "0", expenses_total: "0", deposits_total: "0", withdrawals_total: "0",
   revenue_delivery_total: "0", expected_balance: "200", wallet_total: null, closing_balance: null, variance: null, transaction_count: 0, payment_breakdown: [],
 };
+/** A shift that took money before there was a bill, gave some back, and corrected one that was typed wrong. */
+const HELD = {
+  held_taken_total: "500", held_back_total: "100",
+  held_breakdown: [{ method: "cash", wallet_name: null, taken: "300", back: "100" }, { method: "wallet", wallet_name: "Vodafone Cash", taken: "200", back: "0" }],
+  held_lines: [
+    { kind: "corrected", method: "cash", wallet_name: null, amount: "3000", label: "Repair MNT-0007", reason: "One zero too many", name: "Mona Ali", at: "2026-12-28T10:00:00Z" },
+    { kind: "taken", method: "cash", wallet_name: null, amount: "300", label: "Repair MNT-0007", reason: null, name: "Mona Ali", at: "2026-12-28T10:01:00Z" },
+    { kind: "back", method: "cash", wallet_name: null, amount: "100", label: "Repair MNT-0007", reason: "Cheaper part", name: "Mona Ali", at: "2026-12-28T11:00:00Z" },
+  ],
+  payment_breakdown: [{ method: "held", wallet_name: null, count: 1, total: "200" }],
+};
+const row = (id: string, type: string, held: string | null) => ({
+  id, type, amount: "300", ref_id: null, note: "Repair MNT-0007", category_id: null, payment_method: "cash", wallet_id: null,
+  created_at: "2026-12-28T10:01:00Z", cancelled_at: null, held_payment_id: held,
+});
+let summary: object;
+let rows: object[];
 let branches: { id: string; name: string; mine: boolean }[];
 let shift: typeof SHIFT | null;
 const NOTHING = { amount: null as string | null, cashier_name: null as string | null, closed_at: null as string | null };
@@ -43,12 +60,15 @@ describe("the shifts screen", () => {
     branches = [{ id: "a", name: "Main shop", mine: true }];
     shift = null;
     left = NOTHING;
+    summary = SUMMARY;
+    rows = [];
     api.get.mockReset();
     api.get.mockImplementation(async (path: string) => {
       if (path === "/stock/warehouses") return branches;
       if (path === "/shifts/current") return shift;
       if (path === "/shifts/last-drawer") return left;
-      if (path.endsWith("/summary")) return SUMMARY;
+      if (path.endsWith("/summary")) return summary;
+      if (path.endsWith("/transactions")) return rows;
       return [];
     });
     api.post.mockReset();
@@ -164,8 +184,50 @@ describe("the shifts screen", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
+  it("gives who may only open and close his own shift just that, and asks for nothing he may not read", async () => {
+    auth.perms = ["repairs:manage", "shifts:own"];
+    await mount("ar");
+    fireEvent.click(await screen.findByRole("button", { name: "فتح الوردية" }));
+    await screen.findByText("وردية مفتوحة");
+    await screen.findByText("النقدية المتوقعة في الدرج");
+    for (const name of ["توريد إلى خزنة", "تسليم العهدة", "إضافة", "ابدأ البيع"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByRole("button", { name: "تقرير الوردية" })).toBeTruthy();
+    const asked = api.get.mock.calls.map(([path]) => path);
+    expect(asked).not.toContain("/wallets");
+    expect(asked).not.toContain("/financial-categories");
+    fireEvent.click(screen.getByRole("button", { name: "إغلاق الوردية" }));
+    await screen.findByLabelText("النقدية المعدودة في الدرج *");
+  });
+
+  it("says what was taken before a bill, by method, with each payment and its reason", async () => {
+    shift = SHIFT;
+    summary = { ...SUMMARY, ...HELD };
+    await mount("ar");
+    const box = within(await screen.findByRole("region", { name: "فلوس قبل الفاتورة" }));
+    expect(box.getByText("اتاخد قبل الفاتورة: نقدي").parentElement!.textContent).toContain("300.00");
+    expect(box.getByText("اترجع للعميل: نقدي").parentElement!.textContent).toContain("100.00");
+    expect(box.getByText("اتاخد قبل الفاتورة: Vodafone Cash").parentElement!.textContent).toContain("200.00");
+    expect(box.queryByText("اترجع للعميل: Vodafone Cash")).toBeNull();
+    fireEvent.click(box.getByText("كل دفعة وسببها (3)"));
+    for (const words of ["Cheaper part", "One zero too many", "اتصحّحت"]) expect(box.getByText(new RegExp(words))).toBeTruthy();
+    expect(screen.getByText("مدفوع قبل كده")).toBeTruthy();
+  });
+
+  it("offers no cancelling of money taken before a bill: it is corrected where it was taken", async () => {
+    shift = SHIFT;
+    auth.perms = ["shifts", "supervise"];
+    rows = [row("t1", "deposit", "h1"), row("t2", "withdrawal", "h1"), row("t3", "deposit", null)];
+    await mount("ar");
+    await screen.findByText("إيداع", { selector: "span" });
+    expect(screen.getByText("اتاخد قبل الفاتورة")).toBeTruthy();
+    expect(screen.getByText("اترجع للعميل")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^إلغاء الحركة/ })).toHaveLength(1);
+  });
+
   it("is all in English for an English reader, its closing dialog too", async () => {
     shift = SHIFT;
+    summary = { ...SUMMARY, ...HELD };
+    rows = [row("t1", "deposit", "h1"), row("t2", "withdrawal", "h1")];
     await mount("en");
     await screen.findByText("Cash expected in the drawer");
     fireEvent.click(screen.getByRole("button", { name: "Close the shift" }));

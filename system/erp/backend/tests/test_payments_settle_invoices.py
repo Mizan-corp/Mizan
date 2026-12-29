@@ -39,7 +39,7 @@ async def _credit(env, price, qty="1", **kw):
 
 async def _pay(env, amount, *, into_drawer=False, **kw):
     """Money taken on the Customers screen: into the safe, or into the cashier's open drawer."""
-    body = {"amount": str(amount), **({} if into_drawer else {"safe_id": str(env["safe_id"])}), **kw}
+    body = {"amount": str(amount), **({"warehouse_id": str(env["warehouse_id"])} if into_drawer else {"safe_id": str(env["safe_id"])}), **kw}
     async with _client() as c:
         return await c.post(f"/customers/{env['customer_id']}/payments", json=body, headers=env["h"]["cashier"])
 
