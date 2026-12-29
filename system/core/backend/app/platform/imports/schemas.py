@@ -48,6 +48,22 @@ class Limits(BaseModel):
     bytes: int
 
 
+class NumberExample(BaseModel):
+    """A number of the file as written, and what it is with each mark opening the decimals."""
+    line: int
+    text: str
+    dot: str
+    comma: str
+
+
+class NumberQuestion(Label):
+    """A column whose numbers can be read two ways ("1,500": 1500 or 1.5). The person says which mark opens the
+    decimals, for the whole column; until then nothing is imported."""
+    count: int
+    examples: list[NumberExample]
+    answer: Literal["dot", "comma"] | None
+
+
 class SampleRow(BaseModel):
     """`values` has the fields named by `preview_columns`."""
     line: int
@@ -88,6 +104,7 @@ class _File(BaseModel):
     option_defs: list[OptionOut]
     limits: Limits
     problems: list[Message]
+    numbers: list[NumberQuestion]
     preview_columns: list[Label]
     issues: list[Issue]
     error_file: str | None  # base64 .xlsx of the rows to fix
