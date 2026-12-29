@@ -15,13 +15,13 @@ from app.platform.printing.sheet import Html, Shop, amount, code, h, quantity, t
 
 WORDS = {
     "ar": {"title": "إيصال المرتب", "for": "الموظف", "code": "الكود", "monthly": "المرتب الشهري", "item": "البند", "earned": "المستحق",
-           "off": "المخصوم", "net": "الصافي", "payer": "اللي سلّم المرتب", "receiver": "اللي استلمه", "open": "لسه ماتعتمدش",
+           "off": "المخصوم", "net": "الصافي", "payer": "اللي سلّم المرتب", "receiver": "اللي استلمه", "open": "لسه ما اتعتمدش",
            "approved": "اتعتمد", "paid": "اتصرف",
            "base": "المرتب", "overtime": "وقت إضافي", "extra_days": "أيام زيادة", "bonus": "مكافأة", "drawer": "فرق الدرج",
            "late": "تأخير وانصراف بدري", "deduction": "خصم", "advance": "سلفة", "carried": "باقي السلف، بيتخصم الشهر الجاي",
            "bonus_changed": "تعديل على المكافآت", "deduction_changed": "تعديل على الخصم", "changed": "تعديل من الإدارة",
-           "uncovered": "خصم المرتب ماغطّاهوش", "rest": "فرق عن الصافي المتسجل", "rest_why": "تفاصيل الشهر ده مش محفوظة كلها", "from_month": "باقي سلفة من مرتب {month}",
-           "till": "فرق درج الوردية", "not_deducted": "التأخير والانصراف بدري {time} الشهر ده، وماتخصمش عنهم حاجة."},
+           "uncovered": "خصم المرتب ما غطّاهوش", "rest": "فرق عن الصافي المتسجل", "rest_why": "تفاصيل الشهر ده مش محفوظة كلها", "from_month": "باقي سلفة من مرتب {month}",
+           "till": "فرق درج الوردية", "not_deducted": "التأخير والانصراف بدري {time} الشهر ده، وما اتخصمش عنهم حاجة."},
     "en": {"title": "Payslip", "for": "Employee", "code": "Code", "monthly": "Monthly salary", "item": "Item", "earned": "Earned",
            "off": "Deducted", "net": "Net pay", "payer": "Paid by", "receiver": "Received by", "open": "Not approved yet",
            "approved": "Approved", "paid": "Paid",

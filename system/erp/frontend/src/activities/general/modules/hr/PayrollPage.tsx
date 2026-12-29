@@ -335,7 +335,7 @@ export default function PayrollPage() {
               <label htmlFor="adj-notes" className="mb-1 block text-xs font-semibold text-muted">{L("ملاحظات", "Notes")}</label>
               <Input id="adj-notes" maxLength={1000} aria-describedby="adj-notes-hint" value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value, wrote: true })} />
               <p id="adj-notes-hint" className="mt-1 text-xs text-muted">{adjusting.notes && !adjusting.wrote && !adjusting.entry.notes_on_slip
-                ? L("الملاحظة دي قديمة ومابتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.", "This is an older note and isn't printed on the payslip. If you change it, it will be.")
+                ? L("الملاحظة دي قديمة وما بتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.", "This is an older note and isn't printed on the payslip. If you change it, it will be.")
                 : L("بتتطبع في إيصال المرتب جنب المبلغ اللي غيّرته.", "Printed on the payslip, beside the amount you changed.")}</p>
             </div>
             {adjust.isError && <ErrorBox message={(adjust.error as Error).message} />}

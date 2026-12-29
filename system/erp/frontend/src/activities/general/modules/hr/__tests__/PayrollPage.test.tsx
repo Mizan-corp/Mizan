@@ -524,7 +524,7 @@ describe("a month whose books are closed", () => {
 describe("the note beside a changed salary", () => {
   beforeEach(reset);
   afterEach(cleanup);
-  const printed = "بتتطبع في إيصال المرتب جنب المبلغ اللي غيّرته.", old = "الملاحظة دي قديمة ومابتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.";
+  const printed = "بتتطبع في إيصال المرتب جنب المبلغ اللي غيّرته.", old = "الملاحظة دي قديمة وما بتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.";
   const change = async () => {
     fireEvent.click((await screen.findAllByRole("button", { name: /^تعديل راتب محمد/ }))[0]);
     return (await screen.findByLabelText("ملاحظات")) as HTMLInputElement;

@@ -104,7 +104,7 @@ def test_a_slip_says_when_its_month_was_approved_and_paid():
     who = {"name": "منى"}
     for given, said, void in (({}, "", True), ({"approved": at}, "اتعتمد 1 ديسمبر 2026", False), ({"approved": at, "paid": at}, "اتصرف 1 ديسمبر 2026", False)):
         page = _said(slip.slip(_shop(), who, MONTH, pay, RECORDS, **given))
-        assert said in page and ("لسه ماتعتمدش" in page) is void
+        assert said in page and ("لسه ما اتعتمدش" in page) is void
 
 
 @pytest.mark.parametrize("change, records, net, arabic, english", [
@@ -116,7 +116,7 @@ def test_a_slip_says_when_its_month_was_approved_and_paid():
 ])
 def test_the_net_is_said_in_words(change, records, net, arabic, english):
     pay = {**COUNTED, **change}
-    for lang, words, uncovered in (("ar", arabic, "خصم المرتب ماغطّاهوش"), ("en", english, "Deductions the pay couldn't cover")):
+    for lang, words, uncovered in (("ar", arabic, "خصم المرتب ما غطّاهوش"), ("en", english, "Deductions the pay couldn't cover")):
         assert _sum(slip.lines(pay, records, "", lang)) == D(str(pay["net_salary"]))
         for width in (None, "80mm", "58mm"):
             said = _said(slip.slip(_shop(lang), {"name": "منى"}, MONTH, pay, records, width=width))

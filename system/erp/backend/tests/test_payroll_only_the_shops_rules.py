@@ -266,7 +266,7 @@ async def test_the_payslip_says_it_was_not_deducted():
         assert "غير محددة" in slip and "1 يوم × " in slip and "أجر اليوم" in slip
         assert "ساعات المناوبة" not in slip and "الساعات المطلوبة" not in slip and "لم تُخصم" not in slip
         assert "ساعات المناوبة" in await payslips.employee_report(db, late_emp, MONTH)
-        assert "وماتخصمش عنهم حاجة" in await payslips.employee_report(db, late_emp, MONTH, "ticket")
+        assert "وما اتخصمش عنهم حاجة" in await payslips.employee_report(db, late_emp, MONTH, "ticket")
 
 
 async def test_the_run_names_who_has_no_shift_until_there_is_one():
