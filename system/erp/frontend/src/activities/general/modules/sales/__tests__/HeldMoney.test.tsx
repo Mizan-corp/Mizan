@@ -78,4 +78,14 @@ describe("money paid with no invoice yet", () => {
     fireEvent.click(screen.getByRole("button", { name: "مرتجع كامل" }));
     expect(await screen.findByText(/والمدفوع قبل كده يبقى محفوظًا للعميل/)).toBeTruthy();
   });
+
+  it("a return says before it is made that the cash comes out of the drawer, or of the safe it went into", async () => {
+    for (const [locale, open, words] of [["ar", "مرتجع كامل", /أو من الخزنة لو كان دخلها/], ["en", "Return all", /or from the safe if it went into one/]] as const) {
+      await show(<SalesPage />, locale);
+      fireEvent.click(await screen.findByText("INV-000012"));
+      fireEvent.click(await screen.findByRole("button", { name: open }));
+      expect(await screen.findByText(words)).toBeTruthy();
+      cleanup();
+    }
+  });
 });

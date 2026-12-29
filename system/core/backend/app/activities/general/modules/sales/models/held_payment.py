@@ -24,6 +24,8 @@ class HeldPayment(TenantScoped, Base):
         Index("ix_held_payments_record", "tenant_id", "module", "record"),
         CheckConstraint("amount > 0", name="ck_held_payments_amount"),
         CheckConstraint("(method = 'wallet') = (wallet_id IS NOT NULL)", name="ck_held_payments_wallet"),
+        CheckConstraint("method <> 'wallet' OR safe_id IS NULL", name="ck_held_payments_one_place"),
+        CheckConstraint("shift_id IS NOT NULL OR safe_id IS NOT NULL OR wallet_id IS NOT NULL", name="ck_held_payments_somewhere"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
@@ -33,8 +35,11 @@ class HeldPayment(TenantScoped, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     method: Mapped[str] = mapped_column(String(16), nullable=False)
     wallet_id: Mapped[uuid.UUID | None] = _ref("payment_wallets.id")
+    # The safe that took the cash, or the bank account that took the rest. Cash with none is in the shift's drawer.
+    safe_id: Mapped[uuid.UUID | None] = _ref("safes.id")
     warehouse_id: Mapped[uuid.UUID] = _ref("warehouses.id", required=True)
-    shift_id: Mapped[uuid.UUID] = _ref("shifts.id", required=True, index=True)
+    # None: taken into a named account with no shift open.
+    shift_id: Mapped[uuid.UUID | None] = _ref("shifts.id", index=True)
     customer_id: Mapped[uuid.UUID | None] = _ref("customers.id", index=True, ondelete="SET NULL")
     # Who paid, when there is no customer record.
     name: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -56,6 +61,8 @@ class HeldUse(TenantScoped, Base):
         Index("uq_held_uses_request", "tenant_id", "payment_id", "request", unique=True, postgresql_where=text("request IS NOT NULL")),
         CheckConstraint("kind IN ('back', 'account', 'sale')", name="ck_held_uses_kind"),
         CheckConstraint("amount > 0 OR (kind = 'sale' AND amount < 0)", name="ck_held_uses_amount"),
+        CheckConstraint("method IS NULL AND wallet_id IS NULL AND safe_id IS NULL OR kind = 'back' AND method IS NOT NULL",
+                        name="ck_held_uses_elsewhere"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
@@ -65,6 +72,10 @@ class HeldUse(TenantScoped, Base):
     request: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     sale_id: Mapped[uuid.UUID | None] = _ref("sales.id", index=True)
     customer_payment_id: Mapped[uuid.UUID | None] = _ref("customer_payments.id")
+    # Given back from another place than the one it went into, by choice: how, and which wallet or safe. None: the same way.
+    method: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    wallet_id: Mapped[uuid.UUID | None] = _ref("payment_wallets.id")
+    safe_id: Mapped[uuid.UUID | None] = _ref("safes.id")
     warehouse_id: Mapped[uuid.UUID | None] = _ref("warehouses.id")
     shift_id: Mapped[uuid.UUID | None] = _ref("shifts.id", index=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)

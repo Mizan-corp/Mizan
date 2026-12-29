@@ -157,9 +157,7 @@ export const REFUSALS: Record<string, string> = {
   // Money taken before an invoice (sales/services/held.py)
   "المبلغ غير صحيح": "This amount isn't valid.",
   "المبلغ لازم يكون أكبر من صفر": "The amount must be more than zero.",
-  "طريقة الدفع كاش أو محفظة أو بنك": "Pay by cash, wallet or bank.",
-  "اختار المحفظة اللي استلمت المبلغ": "Choose the wallet that received the money.",
-  "المحفظة بتتحدد مع الدفع بالمحفظة بس": "A wallet is only chosen for a wallet payment.",
+  "طريقة الدفع كاش أو محفظة أو بنك أو كارت": "Pay by cash, wallet, bank or card.",
   "الدفعة غير موجودة": "This payment wasn't found.",
   "الدفعة دي اتصحّحت قبل كده": "This payment was already corrected.",
   "اللي استلم الدفعة هو اللي يصحّحها": "Only the person who took this payment can correct it.",
@@ -173,6 +171,7 @@ export const REFUSALS: Record<string, string> = {
   "اكتب السبب": "Write the reason.",
   "الفلوس دي بتاعة عميل تاني": "This money belongs to another customer.",
   "رد الفلوس دي محتاج حد معاه صلاحية المرتجعات": "Giving this money back needs someone who can make returns.",
+  "الدفعة دي اتاخدت من غير وردية، فتصحيحها محتاج حد معاه صلاحية المرتجعات": "This payment was taken without a shift, so correcting it needs someone who can make returns.",
 
   // A copy installed on the shop's own devices
   "انتهى ترخيص ميزان على هذا الجهاز. البيانات متاحة للعرض فقط. جدّد الاشتراك من لوحة المالك أو أدخل مفتاح ترخيص جديد.": "Mizan's licence on this device has ended, so it is read-only. Renew from the owner panel, or enter a new licence key.",

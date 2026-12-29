@@ -36,6 +36,12 @@ const HELD = {
   ],
   payment_breakdown: [{ method: "held", wallet_name: null, count: 1, total: "200" }],
 };
+/** A shift some of whose money went into a safe and a bank account somebody named. */
+const NAMED = {
+  payment_breakdown: [{ method: "cash", wallet_name: null, safe_name: null, count: 2, total: "90" }, { method: "cash", wallet_name: null, safe_name: "Office safe", count: 1, total: "30" },
+    { method: "card", wallet_name: null, safe_name: "CIB", count: 1, total: "50" }],
+  elsewhere: [{ method: "cash", safe_name: "Office safe", amount: "30" }, { method: "card", safe_name: "CIB", amount: "50" }], elsewhere_total: "80",
+};
 const row = (id: string, type: string, held: string | null) => ({
   id, type, amount: "300", ref_id: null, note: "Repair MNT-0007", category_id: null, payment_method: "cash", wallet_id: null,
   created_at: "2026-12-28T10:01:00Z", cancelled_at: null, held_payment_id: held,
@@ -211,6 +217,34 @@ describe("the shifts screen", () => {
     fireEvent.click(box.getByText("كل دفعة وسببها (3)"));
     for (const words of ["Cheaper part", "One zero too many", "اتصحّحت"]) expect(box.getByText(new RegExp(words))).toBeTruthy();
     expect(screen.getByText("مدفوع قبل كده")).toBeTruthy();
+  });
+
+  it("says what went into other safes and accounts, and that the drawer is without it", async () => {
+    shift = SHIFT;
+    summary = { ...SUMMARY, ...NAMED };
+    await mount("ar");
+    const box = within(await screen.findByRole("region", { name: "حسابات وخزن تانية (مش في الدرج)" }));
+    expect(box.getByText("كاش دخل خزنة تانية — Office safe").parentElement!.textContent).toContain("30.00");
+    expect(box.getByText("كارت — CIB").parentElement!.textContent).toContain("50.00");
+    expect(document.body.textContent).toMatch(/المتوقع هو الدرج بس، من غير .*80\.00.* دخلت حسابات وخزن تانية\./);
+    expect(document.body.textContent).toContain("النقدي وحده في الدرج، إلا اللي دخل خزنة تانية");
+    cleanup();
+    summary = { ...SUMMARY, ...HELD, held_breakdown: [{ method: "cash", wallet_name: null, safe_name: "Office safe", taken: "500", back: "0" }] };
+    await mount("ar");
+    expect((await screen.findByRole("region", { name: "فلوس قبل الفاتورة" })).textContent).toContain("النقدي منه في الدرج، إلا اللي دخل خزنة تانية");
+  });
+
+  it("says nothing of other accounts when none was named, and is in English when it does", async () => {
+    shift = SHIFT;
+    summary = { ...SUMMARY, ...HELD, elsewhere: [], elsewhere_total: "0" };
+    await mount("ar");
+    await screen.findByText("النقدية المتوقعة في الدرج");
+    expect(document.body.textContent).not.toContain("تانية");
+    cleanup();
+    summary = { ...SUMMARY, ...NAMED };
+    await mount("en");
+    await screen.findByRole("region", { name: "Other accounts and safes (not in the drawer)" });
+    expect(document.body.textContent).not.toMatch(/[\u0600-\u06ff]/);
   });
 
   it("offers no cancelling of money taken before a bill: it is corrected where it was taken", async () => {

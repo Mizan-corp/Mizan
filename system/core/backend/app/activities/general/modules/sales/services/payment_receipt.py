@@ -26,10 +26,11 @@ WORDS = {
 
 async def payment_receipt(db: AsyncSession, payment_id: uuid.UUID, lang: str) -> str:
     p = (await db.execute(text("""
-        SELECT p.*, COALESCE(p.name, c.name) AS customer, COALESCE(p.phone, c.phone) AS customer_phone, w.name AS wallet, b.name AS branch,
+        SELECT p.*, COALESCE(p.name, c.name) AS customer, COALESCE(p.phone, c.phone) AS customer_phone, COALESCE(w.name, f.name) AS account, b.name AS branch,
                u.full_name AS taker,
                (SELECT COALESCE(SUM(x.amount), 0) FROM held_uses x WHERE x.tenant_id = :tid AND x.payment_id = p.id AND x.kind = 'back') AS back
         FROM held_payments p LEFT JOIN customers c ON c.id = p.customer_id LEFT JOIN payment_wallets w ON w.id = p.wallet_id
+        LEFT JOIN safes f ON f.id = p.safe_id
         LEFT JOIN warehouses b ON b.id = p.warehouse_id LEFT JOIN users u ON u.id = p.created_by
         WHERE p.tenant_id = :tid AND p.id = :id"""), {"tid": bound_tenant_id(), "id": payment_id})).mappings().one()
     w, sale, shop, width = WORDS[lang], SALE_WORDS[lang], await shop_on_paper(db, lang, black=True), await roll_width(db)
@@ -41,5 +42,5 @@ async def payment_receipt(db: AsyncSession, payment_id: uuid.UUID, lang: str) ->
         shop, w["title"], "", receipt.heading(shop, (await receipt_words(db, lang))[0]),
         receipt.about(w["title"], under=under, void=w["wrong"] if p["cancelled_at"] else ""),
         Html(f'<ul class="items"><li><b dir="auto">{label}</b></li></ul>'),
-        receipt.sums(shop, [], way(sale["paid"], p["method"], p["wallet"]), p["amount"], [(w["back"], dec(p["back"]))] if p["back"] else []),
+        receipt.sums(shop, [], way(sale["paid"], p["method"], p["account"]), p["amount"], [(w["back"], dec(p["back"]))] if p["back"] else []),
         receipt.foot(w["foot"], "", width), width=width)
