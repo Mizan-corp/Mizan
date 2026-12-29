@@ -66,8 +66,16 @@ async def offered(db: AsyncSession) -> list[site_records.RecordSource]:
     return [s for s in await sources(db) if await s.search(db, "", 1)]
 
 
+async def _can_be_asked(db: AsyncSession) -> bool:
+    """Whether a visitor has a way to ask for a service on the live site: it is the same way for all of them. A site
+    that isn't live yet is missing nothing."""
+    from app.platform.site.service_ask import live_pages, way
+
+    return not await live_pages(db) or await way(db, "", "ar") is not None
+
+
 async def site(db: AsyncSession) -> dict:
-    return {"languages": await languages(db),
+    return {"languages": await languages(db), "services_have_button": await _can_be_asked(db),
             "sources": [{"id": s.id, "kind": s.kind, "name": s.many[0], "name_en": s.many[1]} for s in await offered(db)]}
 
 

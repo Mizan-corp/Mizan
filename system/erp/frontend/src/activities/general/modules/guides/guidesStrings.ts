@@ -63,6 +63,8 @@ addErpStrings({
   "الدليل محتاج خدمة أو منتج في آخره عشان يتنشر.": "The guide needs a service or product at its end to be published.",
   "في آخر الدليل": "At the end of the guide",
   "بيظهر بسعره وزرار الطلب، والزبون بيوصله من الدليل على طول.": "It appears with its price and a button, one tap from the guide.",
+  "موقعك مفيهوش نموذج طلب ولا واتساب ولا تليفون، فالخدمة هتظهر من غير زرار.": "Your website has no request form, WhatsApp or phone, so the service will appear without a button.",
+  "ضيف رقمك": "Add your number",
   "اختار خدمة أو منتج": "Choose a service or product",
   "غيّره": "Change it",
   "خدمة": "Service",

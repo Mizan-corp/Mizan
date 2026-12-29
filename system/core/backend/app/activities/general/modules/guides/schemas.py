@@ -93,6 +93,7 @@ class SiteOut(BaseModel):
     """What the form needs to know of the website: its languages, the main one first, and what it shows that a
     guide can lead to (nothing when the shop has none)."""
     languages: list[Literal["ar", "en"]]
+    services_have_button: bool  # false on a live website with no request form, WhatsApp or phone
     sources: list[SourceOut]
 
 

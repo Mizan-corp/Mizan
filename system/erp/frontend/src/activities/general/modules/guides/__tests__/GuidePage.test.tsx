@@ -8,6 +8,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeo
 
 import { useI18nStore } from "@/i18n";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/stores/auth";
 import { arabicShown } from "@app/testing/arabicShown";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
 import type { Guide, GuideIn, PreviewIn, Site } from "../api";
@@ -16,7 +17,7 @@ import GuidePage from "../screens/GuidePage";
 configure({ asyncUtilTimeout: 5000 });
 
 const service = { source: "helpdesk.services", id: "s1", kind: "service", name: "تنظيف داخلي", name_en: "Inside cleaning", price: "من 350 ج.م", price_en: "From 350 EGP", photo: null, on_site: true };
-const SITE: Site = { languages: ["ar", "en"], sources: [{ id: "helpdesk.services", kind: "service", name: "خدمات", name_en: "Services" }] };
+const SITE: Site = { languages: ["ar", "en"], sources: [{ id: "helpdesk.services", kind: "service", name: "خدمات", name_en: "Services" }], services_have_button: true };
 const GUIDE: Guide = {
   id: "g1", version: 3, title: "اللابتوب بيسخن ليه؟", title_en: "", body: "<p>من التراب.</p>", body_en: "", photo_url: null, published: true,
   changed_at: "2026-12-20T08:00:00Z", published_at: "2026-12-20T08:00:00Z", address: "https://shop.example/guides/x", record: service,
@@ -48,7 +49,7 @@ const seen = (): PreviewIn | undefined => calls.post.mock.calls.filter(([path]) 
 const narrow = () => vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
 
 beforeEach(() => {
-  site = SITE; guide = GUIDE;
+  site = SITE; guide = GUIDE; useAuth.setState({ can: () => false });
   for (const call of Object.values(calls)) call.mockReset();
   calls.get.mockImplementation(async (path: string) =>
     path === "/guides/site" ? site : path === "/guides/records" ? { items: [service, { ...service, id: "s2", name: "تغيير بطارية" }] } : guide);
@@ -138,8 +139,34 @@ describe("writing a new guide", () => {
     expect(screen.getByText("ناقص عشان يتنشر: العنوان، والكلام")).toBeTruthy();
   });
 
+  it("says before and after choosing that a service will have no button, with the way to add a number", async () => {
+    const line = /^موقعك مفيهوش نموذج طلب ولا واتساب ولا تليفون، فالخدمة هتظهر من غير زرار\./, promise = /وزرار الطلب/;
+    site = { ...SITE, services_have_button: false };
+    useAuth.setState({ can: (perm: string) => perm === "settings" });
+    mount("new");
+    expect(await screen.findByText(line)).toBeTruthy();
+    expect(screen.queryByText(promise)).toBeNull();
+    expect(screen.getByRole("link", { name: "ضيف رقمك" }).getAttribute("href")).toBe("/c/shop/settings/shop?at=settings.whatsapp");
+    press("اختار خدمة أو منتج");
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: /تنظيف داخلي/ }));
+    expect(await screen.findByText("خدمة · من 350 ج.م")).toBeTruthy();
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it("has no way there for whoever can't open the settings, and says nothing of a product", async () => {
+    site = { ...SITE, services_have_button: false };
+    mount("g1");
+    expect(await screen.findByText(/^موقعك مفيهوش نموذج طلب/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "ضيف رقمك" })).toBeNull();
+    cleanup();
+    guide = { ...GUIDE, record: { ...service, source: "inventory.products", kind: "product" } };
+    mount("g1");
+    expect(await screen.findByText("منتج · من 350 ج.م")).toBeTruthy();
+    expect(screen.queryByText(/^موقعك مفيهوش نموذج طلب/)).toBeNull();
+  });
+
   it("asks a shop with nothing to lead to for a title and a text only", async () => {
-    site = { languages: ["ar"], sources: [] };
+    site = { languages: ["ar"], sources: [], services_have_button: true };
     mount("new");
     await screen.findByText("ناقص عشان يتنشر: العنوان، والكلام");
     expect(screen.queryByText("في آخر الدليل")).toBeNull();

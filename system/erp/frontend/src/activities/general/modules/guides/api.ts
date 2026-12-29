@@ -13,7 +13,8 @@ export type Guide = GuideCard & { version: number; body: string; body_en: string
 export type Show = "all" | "published" | "drafts";
 export type Guides = { items: GuideCard[]; counts: Record<Show, number>; address: string | null };
 export type Source = { id: string; kind: string; name: string; name_en: string };
-export type Site = { languages: ("ar" | "en")[]; sources: Source[] };
+/** `services_have_button`: false when the live website has no request form, WhatsApp or phone to ask for a service on. */
+export type Site = { languages: ("ar" | "en")[]; sources: Source[]; services_have_button: boolean };
 /** Someone saved the guide after this form was opened. */
 export type Changed = { version: number; changed_by: string | null; changed_at: string };
 export type GuideIn = {
@@ -32,7 +33,8 @@ export const useGuide = (id: string | null) =>
   // The form holds what is typed: it is read once, not again each time the window is looked at.
   useQuery({ queryKey: [KEY, "one", id], queryFn: () => api.get<Guide>(`/guides/${id}`), enabled: !!id, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
 
-export const useSite = () => useQuery({ queryKey: [KEY, "site"], queryFn: () => api.get<Site>("/guides/site") });
+// Asked again each time the form opens: the shop may have just added its number in the settings.
+export const useSite = () => useQuery({ queryKey: [KEY, "site"], queryFn: () => api.get<Site>("/guides/site"), staleTime: 0 });
 
 export const useRecords = (source: string, q: string) =>
   useQuery({ queryKey: [KEY, "records", source, q], queryFn: () => api.get<{ items: GuideRecord[] }>("/guides/records", { source, q: q || undefined }), enabled: !!source });

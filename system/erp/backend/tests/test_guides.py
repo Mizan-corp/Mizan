@@ -232,8 +232,50 @@ async def test_a_shop_with_nothing_to_lead_to_publishes_with_a_title_and_a_text(
     h = shop["headers"]["owner"]
     async with _client() as c:
         assert (await c.post("/guides", json=_guide(published=True), headers=h)).status_code == 201
-        assert (await c.get("/guides/site", headers=h)).json() == {"languages": ["ar"], "sources": []}
+        assert (await c.get("/guides/site", headers=h)).json() == {"languages": ["ar"], "services_have_button": True, "sources": []}
         assert (await c.get("/guides", headers=h)).json()["counts"] == {"all": 1, "published": 1, "drafts": 0}
+
+
+async def test_the_form_knows_when_a_service_will_have_no_button(shops, monkeypatch):
+    from app.core.config import settings
+    from app.db.base import AsyncSessionLocal
+    from app.platform.settings import business_profile
+    from app.platform.tenancy.context import bind_tenant, current_tenant_id
+
+    monkeypatch.setattr(settings, "PUBLIC_SITE_HOST", "{slug}-gui.example")
+    shop = await shops()
+    h, record = shop["headers"]["owner"], {"source": "helpdesk.services", "id": shop["service"]}
+    slug = f"gui-{shop['id'].hex[:8]}"
+
+    async def change(*what):
+        current_tenant_id.set(None)
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, shop["id"])
+            for do in what:
+                await (do(s) if callable(do) else s.execute(text(do), {"t": shop["id"], "s": slug, "h": f"{slug}-gui.example"}))
+            await s.commit()
+        current_tenant_id.set(None)
+
+    async with _client() as c:
+        async def known() -> bool:
+            """What the form is told, which is what its page then does."""
+            told = (await c.get("/guides/site", headers=h)).json()["services_have_button"]
+            page = (await c.post("/guides/preview", json={"language": "ar", "title": "س", "body": TEXT, "record": record}, headers=h)).json()["html"]
+            assert "تنظيف داخلي" in page and (not live or ("mz-button-primary" in page.partition("mz-mp-record")[2]) == told)
+            return told
+
+        live = False
+        assert await known() is True  # no website yet: nothing is missing from it
+        live = True
+        await change("INSERT INTO site_pages (id, tenant_id, slug, titles, status, published_tree, is_home) VALUES"
+                     " (gen_random_uuid(), :t, 'home', CAST('{\"ar\": \"الرئيسية\"}' AS jsonb), 'published', CAST('{\"id\": \"n_1\", \"type\": \"section\"}' AS jsonb), true)",
+                     "INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled, allow_connected_data, theme)"
+                     " VALUES (:t, :h, :s, 'home', true, true, CAST('{}' AS jsonb))")
+        assert await known() is False
+        await change(lambda s: business_profile.save(s, {"whatsapp": "01012345678"}))
+        assert await known() is False  # written, and not shown on the website
+        await change(lambda s: business_profile.show(s, {"whatsapp": True}))
+        assert await known() is True
 
 
 async def test_the_list_filters_searches_and_puts_the_newest_change_first(shops):

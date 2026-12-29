@@ -211,7 +211,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
           </Field>
         </Panel>
 
-        {(site.sources.length > 0 || form.record) && <LeadsTo record={form.record} wrong={wrong("record")} canChoose={site.sources.length > 0} onChoose={() => setOpen("record")} />}
+        {(site.sources.length > 0 || form.record) && <LeadsTo record={form.record} site={site} wrong={wrong("record")} onChoose={() => setOpen("record")} />}
 
         {saved && (
           <Panel>
