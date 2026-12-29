@@ -11,6 +11,7 @@ addErpStrings({
   "المدير يكتب كلمة مروره": "The manager types their password",
   "اختار اللي هيستلم": "Choose who takes it over",
   "إلغاء الحركة": "Cancel the movement",
+  "رجوع": "Back",
   "فُتحت الوردية": "Shift opened",
   "سُجِّلت الحركة": "Movement recorded",
   "أُلغيت الحركة": "Movement cancelled",
@@ -21,6 +22,10 @@ addErpStrings({
   "العهدة الافتتاحية (ج.م)": "Opening cash (EGP)",
   "النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.":
     "The cash in the drawer now. Leave it at 0 if the drawer is empty.",
+  "وردية {name} اللي اتقفلت {when} سابت {amount} في الدرج. عِدّه، ولو مختلف اكتب اللي لقيته.":
+    "{name}’s shift, closed {when}, left {amount} in the drawer. Count it, and write what you find if it differs.",
+  "الوردية اللي اتقفلت {when} سابت {amount} في الدرج. عِدّه، ولو مختلف اكتب اللي لقيته.":
+    "The shift closed {when} left {amount} in the drawer. Count it, and write what you find if it differs.",
   "فتح الوردية": "Open the shift",
   "وردية مفتوحة": "Shift open",
   "منذ {when}": "Since {when}",

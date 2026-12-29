@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 
 # Bounds of the columns (Numeric(12,3) quantities, Numeric(12,2) money): larger values were a 500.
@@ -121,8 +121,16 @@ class ConfirmQuotationRequest(BaseModel):
 
 
 class PartialReturnItem(BaseModel):
-    product_id: uuid.UUID
+    """Part of one line (`line_id`), or of a product, from whichever lines sold it."""
+    line_id: uuid.UUID | None = None
+    product_id: uuid.UUID | None = None
     qty: Quantity
+
+    @model_validator(mode="after")
+    def names_what(self):
+        if self.line_id is None and self.product_id is None:
+            raise ValueError("line_id or product_id is required")
+        return self
 
 
 class PartialReturnRequest(BaseModel):
@@ -143,6 +151,9 @@ class SaleItemOut(BaseModel):
     tax_rate: Decimal = Decimal("0")
     tax_amount: Decimal = Decimal("0")
     net_amount: Decimal | None = None
+    # A few words under the line's name, and the price before it was lowered (a module's sale).
+    note: str | None = None
+    list_price: Decimal | None = None
     extra: dict = Field(default_factory=dict)
     model_config = {"from_attributes": True}
 
@@ -177,12 +188,20 @@ class SaleOut(BaseModel):
     order_number: str | None = None
     delivery_fee: Decimal = Decimal("0")
     delivery_tax: Decimal = Decimal("0")
+    # The module's record it is the invoice of (services/record.py), and how far it took the customer past his
+    # credit limit when the work was already done.
+    from_module: str | None = None
+    from_record: uuid.UUID | None = None
+    from_part: str | None = None
+    over_credit_limit: Decimal | None = None
     # A return document points to the sale it returns; a sale shows how much has been returned.
     return_of: uuid.UUID | None = None
     returns_total: Decimal | None = None
     created_at: datetime
     # When it reached the server: later than created_at for a sale made without a connection.
     received_at: datetime | None = None
+    # When it was written, if it was a quotation or a draft first: created_at is when it was confirmed.
+    drafted_at: datetime | None = None
     items: list[SaleItemOut] = []
     model_config = {"from_attributes": True}
 

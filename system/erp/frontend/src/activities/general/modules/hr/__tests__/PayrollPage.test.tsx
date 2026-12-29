@@ -33,7 +33,7 @@ let rows: object[] = ENTRIES;
 const served = async (path: string): Promise<unknown> => {
   if (path === "/hr/settings") return { records_attendance: null, days_in_month: 26, paid_leave_days: 4, grace_period_minutes: 10, late_penalty_multiplier: "2",
     missing_checkout_penalty_hours: "2", apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: true, weekend_day: 4, day_start_hour: 5,
-    default_shift_start_hour: 9, default_shift_end_hour: 21 };
+    default_shift_start_hour: "09:00", default_shift_end_hour: "21:00" };
   if (path === "/hr/payroll") return rows;
   if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, changed: [], changed_rules: [], earlier_records: [], ...period };
   if (path === "/hr/payroll/1/breakdown") return { employee: ENTRIES[0].emp_name, month: "2026-11", period_status: status, breakdown: DAYS, entry: rows[0] };
@@ -247,6 +247,11 @@ describe("a month something changed in after it was calculated", () => {
     expect(said).toContain("إعدادات الرواتب: مضاعف خصم التأخير، خصم نسيان البصمة (ساعات)كريم حسن"); // named once each
     expect(said).toContain("كريم حسن: الوردية كانت 09:00-17:00 وبقت مش محددة، إعدادات التأخير بتاعته، تاريخ التعيين");
     cleanup();
+    period = { changed_rules: ["missed_punch_counted_once"] }; // ours, not the shop's: its settings are as they were
+    show();
+    expect((await box()).textContent).toContain("خصم نسيان البصمة بقى بيتحسب مرة واحدة");
+    expect((await box()).textContent).not.toContain("إعدادات الرواتب");
+    cleanup();
     period = { changed_rules: ["weekend_day"] };
     show();
     expect((await box()).textContent).toContain("يوم العطلة الأسبوعية");
@@ -441,5 +446,28 @@ describe("the page in English", () => {
     expect(screen.queryByLabelText("Working days in a month")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/settings", { settings: { records_attendance: false } }));
+  });
+});
+
+describe("a month whose books are closed", () => {
+  beforeEach(reset);
+  afterEach(cleanup);
+  const said = "شهر 2026-11 مغلق، فالمرتبات هتتسجل مصروف بتاريخ النهارده، باسم «مرتبات نوفمبر 2026».";
+
+  it("says before the approval that its salaries are an expense of today", async () => {
+    period = { month_closed: true, expense_title: "مرتبات نوفمبر 2026" };
+    show();
+    fireEvent.change(await screen.findByLabelText("الشهر"), { target: { value: "2026-11" } });
+    await screen.findByText(said);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "اعتماد" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/payroll/period/approve?month=2026-11", undefined));
+  });
+
+  it("says nothing about an open month", async () => {
+    period = { month_closed: false, expense_title: "مرتبات نوفمبر 2026" };
+    show();
+    await screen.findByRole("button", { name: "اعتماد" });
+    expect(screen.queryByText(/مغلق/)).toBeNull();
   });
 });

@@ -120,10 +120,8 @@ def check(bench: dict) -> list[str]:
               starting_amount=s.get("from", 0), currency=CURRENCY, price_kind=s["price_kind"], icon=s["icon"])
     from app.platform.settings import business_profile
     for field, value in bench["profile"].items():
-        try:
-            business_profile.clean(field, value, "eg", "en")
-        except business_profile.ProfileError as e:
-            problems.append(f"profile {field}: {e}")
+        if business_profile.clean(field, value, "eg") is None:
+            problems.append(f"profile {field}: «{value}» can't be saved")
     problems += _unique("brand", brands)
     problems += _unique("spec key", [s["key"] for s in bench["specs"]])
     problems += _unique("spec name", [s["name"] for s in bench["specs"]])
@@ -151,9 +149,10 @@ async def seed(db: AsyncSession, name: str, *, password: str | None = None, slug
     await db.commit()
     for module, values in bench["settings"].items():
         await registry.save_settings(db, module, values)
-    # Every detail of its business profile shown, for the bench site's footer and WhatsApp links (PLAN E1-07).
+    # Its whole business profile shown, for the bench site's footer and WhatsApp links (PLAN E1-07).
     from app.platform.settings import business_profile
-    await business_profile.save(db, tenant.id, bench["profile"], {d: True for d in business_profile.DETAILS})
+    await business_profile.save(db, bench["profile"])
+    await business_profile.show(db, {d: True for d, fields in business_profile.DETAILS.items() if bench["profile"].keys() & set(fields)})
     await db.commit()
     products = sum(len(c["products"]) for c in bench["categories"])
     return {"bench": name, "workspace": tenant.slug, "username": admin.username, "created": created,

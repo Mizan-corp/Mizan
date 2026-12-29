@@ -18,7 +18,7 @@ import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { ListFilters, ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { ListFilters, ListRow, ListRows, PickMark, ResponsiveList } from "@/components/app/list";
 import { Money, SearchField, TablePagination, TableShell } from "@/components/app/shared";
 import { Badge as KitBadge } from "@/components/kit/badge";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -34,11 +34,10 @@ import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@a
 import { NO_QUANTITY, imageSrc, readAmount, productsText, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
-import { PickMark } from "@activities/general/modules/inventory/components/PickMark";
 import { Shortage } from "@activities/general/modules/inventory/components/Shortage";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import {
-  BackorderSwitch, KindSelect, LeadDaysField, NeverCountSwitch, OpeningQtyField, leadDaysBody, leadDaysProblem, type ProductKind,
+  BackorderSwitch, KindSelect, LeadDaysField, NeverCountSwitch, OpeningQtyField, ReorderPointField, leadDaysBody, leadDaysProblem, type ProductKind,
 } from "@activities/general/modules/inventory/components/ProductSwitches";
 import {
   BrandField, CatalogSettings, GalleryField, SpecsField, saveProductSpecs, specDraft, uploadExtraImage, useProductSpecs, useSpecs,
@@ -60,7 +59,7 @@ interface Product extends ProductRow {
 }
 type Status = "active" | "inactive";
 const PAGE = 25;
-const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", kind: "stocked" as ProductKind, never_count: false, opening_qty: "", opening_warehouse_id: "", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", description_en: "", warranty: "", warranty_en: "", lead_days_min: "", lead_days_max: "", brand_id: "", compare_at_price: "" };
+const EMPTY_FORM = { name: "", name_en: "", slug: "", barcode: "", unit: "قطعة", kind: "stocked" as ProductKind, never_count: false, opening_qty: "", opening_warehouse_id: "", reorder_point: "", allow_backorder: false, retail_price: "", wholesale_price: "", cost_price: "", category_id: "", subcategory_id: "", tax_code: "standard" as TaxCode, description: "", description_en: "", warranty: "", warranty_en: "", lead_days_min: "", lead_days_max: "", brand_id: "", compare_at_price: "" };
 
 export default function ProductsPage() {
   const qc = useQueryClient();
@@ -116,6 +115,10 @@ export default function ProductsPage() {
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
   const opening = readAmount(form.opening_qty);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
+  // The quantity in all branches that needs an order; empty is no point (0), and a product nobody counts has none.
+  const counted = form.kind === "stocked" && !form.never_count;
+  const reorderPoint = readAmount(form.reorder_point);
+  const pointProblem = counted && !!form.reorder_point.trim() && !reorderPoint;
   // What is typed in the prices: Arabic or English digits. A price that can't be read stops the save.
   const price = (raw: string) => readAmount(raw, 2);
   const badPrices = ([["retail_price", "سعر التجزئة"], ["wholesale_price", "سعر الجملة"], ["cost_price", "التكلفة"], ["compare_at_price", "السعر قبل الخصم"]] as const)
@@ -153,7 +156,7 @@ export default function ProductsPage() {
     setForm({
       name: p.name, name_en: p.name_en ?? "", slug: p.slug ?? "", barcode: p.barcode ?? "", unit: p.unit, description: p.description ?? "", description_en: p.description_en ?? "",
       retail_price: p.retail_price, wholesale_price: p.wholesale_price, kind: p.kind ?? "stocked", never_count: p.never_count === true,
-      opening_qty: "", opening_warehouse_id: "",
+      opening_qty: "", opening_warehouse_id: "", reorder_point: Number(p.reorder_point) > 0 ? String(Number(p.reorder_point)) : "",
       allow_backorder: p.allow_backorder === true,
       cost_price: Number(p.cost_price) > 0 ? p.cost_price! : "", category_id: p.category_id ?? "", subcategory_id: p.subcategory_id ?? "", tax_code: p.tax_code ?? "standard",
       brand_id: p.brand_id ?? "", compare_at_price: p.compare_at_price ?? "",
@@ -191,6 +194,7 @@ export default function ProductsPage() {
       const cost = price(form.cost_price), before = price(form.compare_at_price);
       if (cost) body.cost_price = cost.toString();
       if (asksQty && opening) Object.assign(body, { opening_qty: opening.toString(), opening_warehouse_id: openingBranch });
+      if (counted) body.reorder_point = reorderPoint?.toString() ?? "0";
       if (form.brand_id) body.brand_id = form.brand_id;
       else if (editing?.id) body.clear_brand = true;
       if (before?.gt(0)) body.compare_at_price = before.toString();
@@ -557,6 +561,9 @@ export default function ProductsPage() {
                 <OpeningQtyField id="f-product-opening_qty" qty={form.opening_qty} warehouseId={openingBranch} warehouses={warehouses}
                                  onChange={(q, w) => setForm({ ...form, opening_qty: q, opening_warehouse_id: w })} />
               ) : undefined,
+              reorder_point: counted ? (
+                <ReorderPointField id="f-product-reorder_point" value={form.reorder_point} onChange={(v) => setForm({ ...form, reorder_point: v })} />
+              ) : undefined,
               image: <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />,
               // A service never runs out: it isn't sold out of stock, and doesn't wait for any.
               allow_backorder: form.kind === "service" ? undefined : (
@@ -601,7 +608,7 @@ export default function ProductsPage() {
           <Button
             type="submit"
             className="h-11 w-full font-bold"
-            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem || badPrices.length > 0}
+            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem || pointProblem || badPrices.length > 0}
           >
             {save.isPending ? <Spinner /> : t("حفظ الصنف")}
           </Button>

@@ -1,7 +1,8 @@
 // Stocktaking in English (lib/erpStrings): Arabic first, as the key.
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
-import { D } from "@/lib/format";
+import { D, dateTime, formatTime } from "@/lib/format";
 import type { Stocktake } from "./api";
+import type { PhoneKind } from "./phone";
 
 addErpStrings({
   "الجرد": "Stocktake",
@@ -69,8 +70,12 @@ addErpStrings({
   "خلّصت عد؟": "Done counting?", "أيوه، خلّصت": "Yes, I’m done",
   "لسه ما اتعدّش: {items}. ينفع تكمّل في يوم تاني.": "Not counted yet: {items}. You can go on another day.",
   "تمام. صاحب المحل هيراجع.": "Done. The owner will review it.",
-  "ما اتسجلوش": "Not recorded", "شيلهم من هنا": "Clear these",
+  "ما اتحسبوش": "Not counted in", "شيلهم من هنا": "Clear these",
   "الجرد ده اتقفل. اللي اتعدّ بعد كده محفوظ في المحضر، بس مش محسوب.": "This count is closed. What was counted after that is kept in its record but doesn’t change the stock.",
+  "حد تاني": "someone else",
+  "على الجهاز ده عدّ لسه ما اتبعتش: {who} ({n}). هيتبعت لوحده لما حساب {who} يتفتح على الجهاز ده.": "This device holds counts that weren’t sent: {who} ({n}). They’re sent by themselves once {who} signs in on this device.",
+  "الحساب ده مفتوح على جهاز تاني في نفس الجرد: {phone}. اللي بيتعدّ على الاتنين بيتجمع، فما تعدّوش نفس المكان مرتين.": "This account is open on another device in the same count: {phone}. What both count is added up, so don’t count the same place twice.",
+  "اتطلب يتعدّ من الأول قبل ما عدّك يوصل، فما اتحسبش. عِدّه تاني.": "A recount was asked for before your count arrived, so it doesn’t count. Count it again.",
   "اللي بتعدّه": "Counting", "من غير كود": "No code",
 
   // The review
@@ -83,9 +88,22 @@ addErpStrings({
   "ناقص سعر أو تكلفة: {items}": "Without a price or a cost: {items}", "ينفع بعد الاعتماد.": "This can wait until after you approve.",
   "من غير سعر: {items}. مفيش بيع على الكاشير لحد ما تكتبه.": "Without a price: {items}. No sale at the till until you write it.",
   "من غير تكلفة: {items}. القيمة مش محسوبة لسه.": "Without a cost: {items}. The value isn’t counted yet.",
-  "{who}: لسه ما قالش «خلّصت»": "{who} hasn’t said “I’m done”",
-  "آخر عدّة وصلت {when}. ممكن يكون لسه فيه حاجة على موبايله.": "Their last count arrived {when}. Their phone may still hold some.",
-  "خلّص خلاص": "They’re done",
+  "جهاز لسه ما خلّصش عد": "A phone hasn’t finished counting", "أجهزة لسه ما خلّصتش عد": "Some phones haven’t finished counting",
+  "اللي لسه عليها مش داخل في الأرقام دي. لو اعتمدت من غيرها، الرصيد ممكن يطلع ناقص. الأحسن تفتح الجرد وهي متوصلة بالنت وتدوس «خلّصت».": "What is still on them isn’t in these numbers. Approve without them and your stock may come out short. Better to open the count there, online, and tap “I’m done”.",
+  "آخر اتصال {when}": "Last heard from {when}", "عليه {n} ما اتبعتش": "{n} counts not sent", "لسه ما وصلش منه حاجة": "Nothing from it has arrived",
+  "قلت مفيش منهم، وفيه جهاز لسه ما خلّصش": "You said none left, and a phone hasn’t finished",
+  "ممكن يكونوا معدودين عليه. مش هيتصفّر غير اللي تأكّده هنا، واحد واحد.": "They may be counted on it. Only the ones you confirm here, one by one, go to zero.",
+  "مش معروف لو فيه جهاز لسه ما خلّصش": "There may be a phone that hasn’t finished",
+  "الجرد ده بدأ قبل ما السيستم يعرف الأجهزة اللي بتعدّ. اسأل كل اللي عدّوا: يفتحوا الجرد وهم متوصلين بالنت لحد ما يبان «محفوظ»، وبعدها اعتمد.": "This count started before the system knew which phones are counting. Ask everyone who counted to open it online until it says “Saved”, then approve.",
+  "الجرد ده بدأ قبل ما السيستم يعرف الأجهزة اللي بتعدّ. حدّث الصفحة وبصّ عليه، وبعدها اعتمد.": "This count started before the system knew which phones are counting. Refresh the page, look at it, then approve.",
+  "قلت مفيش منهم، وممكن يكون فيه جهاز لسه ما خلّصش": "You said none left, and a phone may not have finished",
+  "هوافق من غير أي عدّ لسه ما وصلش": "I approve without any count that hasn’t arrived", "أجهزة ما خلّصتش": "Phones not finished", "مش معروف": "Not known",
+  "فعلاً مفيش": "Really none", "هوافق من غير اللي عليه": "I approve without what’s on it", "هوافق من غير اللي عليهم": "I approve without what’s on them",
+  "اللي هيوصل بعد كده مش هيغيّر الرصيد.": "What arrives later won’t change the stock.",
+  "اللي عدّيته على الجهاز ده لسه ما وصلش. استنى النت واعتمد تاني.": "What you counted on this device hasn’t arrived yet. Wait for the connection and approve again.",
+  "وصل جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.": "Something new arrived since you opened the review. Look at it and approve again.",
+  "فيه جهاز لسه ما خلّصش عد. حدّث الصفحة وشوف مين، وبعدها اعتمد.": "A phone hasn’t finished counting. Refresh the page to see whose, then approve.",
+  "، ": ", ", "{who} ({phone})": "{who} ({phone})", "آيفون": "iPhone", "آيباد": "iPad", "موبايل أندرويد": "Android phone", "تابلت أندرويد": "Android tablet", "كمبيوتر": "computer", "جهاز": "device",
   "اللي عندك": "What you have", "اتعدّوا لأول مرة": "Counted for the first time", "التكلفة": "Cost", "الإجمالي": "Total", "من غير تكلفة لسه": "No cost yet",
   "التكلفة {cost}": "Cost {cost}", "شوف الـ{n} كلهم": "See all {n}",
   "الفرق، الأكبر الأول": "Differences, biggest first", "مفيش ولا فرق. كل اللي اتجرد قبل كده مطابق.": "No differences. Everything counted before matches.",
@@ -123,7 +141,10 @@ addErpStrings({
   "{items}، القيمة {value}.": "{items}, worth {value}.",
   "رصيد {items} اتظبط على اللي عدّيتوه، ناقص اللي اتباع بعد العد.": "Stock of {items} is now what you counted, less what sold after the count.",
   "اللي اتغيّر": "What changed", "مفيش فرق": "No differences", "كل اللي اتجرد قبل كده طلع مطابق.": "Everything counted before matched.",
-  "اللي اتجرد": "What", "اتعتمد": "Approved", "رصيد أول المدة": "Opening stock", "ما اتعدّش": "Not counted", "اتعدّ متأخر": "Counted too late",
+  "اللي اتجرد": "What", "اتعتمد": "Approved", "رصيد أول المدة": "Opening stock", "ما اتعدّش": "Not counted", "وصل متأخر: {items}": "Arrived late: {items}",
+  "وصل بعد ما الجرد اتقفل": "Arrived after the count was closed", "اتعتمد من غير اللي على": "Approved without",
+  "محفوظ هنا وما غيّرش الرصيد. لو الكمية موجودة فعلاً، اجرد الصنف تاني.": "Kept here, and stock didn’t change. If the quantity is really there, count the product again.",
+  "ما كانش معدود": "Wasn’t counted", "كان معدود {n}": "Was counted {n}", "باللي وصل": "with what arrived",
   "اطبع المحضر": "Print the record", "كمّل الباقي": "Go on with the rest", "اتجرد {n} من {of} صنف في المحل.": "{n} of the shop’s {of} products are counted.",
   "اجرد {what}": "Count {what}", "كمّل {what}": "Finish {what}", "مش دلوقتي": "Not now", "الجرد ده اتلغى. الرصيد ما اتغيّرش.": "This count was cancelled. Stock didn’t change.",
 
@@ -157,5 +178,9 @@ export function useWords() {
   const title = (s: Pick<Stocktake, "scope" | "shelf" | "category_name" | "category_name_en">): string =>
     s.scope === "category" ? x.named(s.category_name ?? "", s.category_name_en) : s.scope === "shelf" ? shelf(s.shelf)
       : x.t(s.scope === "uncounted" ? "اللي لسه ما اتجردش" : "كل المحل");
-  return { ...x, items, money, worth, name, names, shelf, title, unit };
+  const KINDS: { [k in PhoneKind]: string } = { iphone: "آيفون", ipad: "آيباد", android: "موبايل أندرويد", android_tablet: "تابلت أندرويد", computer: "كمبيوتر", unknown: "جهاز" };
+  const phone = (kind: PhoneKind): string => x.t(KINDS[kind] ?? "جهاز");
+  /** The time, and the day too when it isn't today. */
+  const when = (at: string): string => (new Date(at).toDateString() === new Date().toDateString() ? formatTime(at) : dateTime(at));
+  return { ...x, phone, when, items, money, worth, name, names, shelf, title, unit };
 }

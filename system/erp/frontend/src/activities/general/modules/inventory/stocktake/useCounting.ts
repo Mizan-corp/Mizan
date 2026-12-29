@@ -1,13 +1,13 @@
 // The counting screen's data: the products with what is counted of them, and what a scan or a number does.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConnection } from "@app/lib/connection";
 import { useAuth } from "@/stores/auth";
-import { KEYS, keepProducts, type NewProduct, type Products, useProducts } from "./api";
-import { keep, loadQueue, sendQueue, useQueue } from "./queue";
+import { KEYS, keepProducts, type NewProduct, type Products, sayHere, useProducts } from "./api";
+import { heldOfOthers, keep, loadQueue, sendQueue, useQueue } from "./queue";
 import { type Counted, view, withSent } from "./tally";
 
-const SOON = 400, AGAIN = 10_000;
+const SOON = 400, AGAIN = 10_000, STILL_HERE = 30_000;
 
 /** Sends what waits on this device: shortly after each entry, and again until it gets through. */
 export function useSender(): { waiting: number; send: () => Promise<void>; made: Map<string, string> } {
@@ -40,20 +40,44 @@ export function useSender(): { waiting: number; send: () => Promise<void>; made:
   return { waiting, send: go, made };
 }
 
+/** Says that the count is open on this phone and how much it holds, so nobody approves without knowing of it. */
+function useHere(stocktake: string, me: string) {
+  const client = useQueryClient();
+  const loaded = useQueue((q) => q.loaded), reachable = useConnection((s) => s.reachable);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!loaded || !me) return;
+    const say = async () => {
+      const { entries } = useQueue.getState(), first = !opened.current;
+      const mine = entries.filter((e) => e.stocktake_id === stocktake && e.user_id === me && !e.refused).length;
+      try {
+        await sayHere(stocktake, first, mine, heldOfOthers(entries, me, stocktake).map(({ user_id, waiting }) => ({ user_id, waiting })));
+        opened.current = true;
+        if (first) void client.invalidateQueries({ queryKey: KEYS.one(stocktake), exact: true });
+      } catch { /* no connection, or the count is gone: the page says so itself */ }
+    };
+    void say();
+    const again = setInterval(say, STILL_HERE);
+    return () => clearInterval(again);
+  }, [stocktake, me, loaded, reachable, client]);
+}
+
 export function useCounting(stocktake: string) {
-  const me = useAuth((s) => s.user?.id ?? "");
+  const me = useAuth((s) => s.user?.id ?? ""), name = useAuth((s) => s.user?.full_name);
+  useHere(stocktake, me);
   const query = useProducts(stocktake);
   const sender = useSender();
   const entries = useQueue((q) => q.entries);
   const mine = useMemo(() => entries.filter((e) => e.stocktake_id === stocktake), [entries, stocktake]);
   const products = useMemo(() => view(query.data?.products ?? [], mine, sender.made), [query.data, mine, sender.made]);
 
-  const count = (p: Pick<Counted, "id" | "round">, op: "add" | "set", qty: string, product?: NewProduct) => {
+  const count = (p: Pick<Counted, "id" | "round" | "elsewhere">, op: "add" | "set", qty: string, product?: NewProduct) => {
     // More of a product named here a moment ago, and maybe not sent yet: it goes with its name again.
     const named = product ?? mine.find((e) => e.product_id === p.id && e.product)?.product;
-    keep({ stocktake_id: stocktake, user_id: me, product_id: p.id, op, qty, round: p.round, product: named });
+    const elsewhere = op === "set" && p.elsewhere ? p.elsewhere[me] ?? "0" : undefined;
+    keep({ stocktake_id: stocktake, user_id: me, user_name: name, product_id: p.id, op, qty, round: p.round, product: named, elsewhere });
   };
   /** The product an id stands for now: one named here gets its own once the server has it. */
   const find = (id: string | null) => (id ? products.get(sender.made.get(id) ?? id) ?? products.get(id) : undefined);
-  return { me, query, products, count, find, refused: mine.filter((e) => e.refused && e.user_id === me), ...sender };
+  return { me, query, products, count, find, refused: mine.filter((e) => e.refused && e.user_id === me), held: heldOfOthers(entries, me, stocktake), ...sender };
 }

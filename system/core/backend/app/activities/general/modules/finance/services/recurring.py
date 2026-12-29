@@ -54,16 +54,34 @@ async def create_due(db: AsyncSession, today: date) -> int:
         if not due:
             break
         for row in due:
-            cols = ", ".join(COPIED)
-            await db.execute(text(f"""
-                INSERT INTO expenses (id, tenant_id, {cols}, date, status, is_recurring, recurred_from)
-                SELECT :new_id, e.tenant_id, {cols}, :next_date, 'draft', true, e.id FROM expenses e
-                WHERE e.id = :id AND e.tenant_id = :t
-            """), {"new_id": uuid.uuid4(), "next_date": row.next_date, "id": row.id, "t": tid})
-            await db.execute(text("UPDATE expenses SET recurred_at = now() WHERE id = :id AND tenant_id = :t"),
-                             {"id": row.id, "t": tid})
+            await _make_next(db, tid, row)
             made += 1
     return made
+
+
+async def _make_next(db: AsyncSession, tid, row) -> None:
+    cols = ", ".join(COPIED)
+    await db.execute(text(f"""
+        INSERT INTO expenses (id, tenant_id, {cols}, date, status, is_recurring, recurred_from)
+        SELECT :new_id, e.tenant_id, {cols}, :next_date, 'draft', true, e.id FROM expenses e
+        WHERE e.id = :id AND e.tenant_id = :t
+    """), {"new_id": uuid.uuid4(), "next_date": row.next_date, "id": row.id, "t": tid})
+    await db.execute(text("UPDATE expenses SET recurred_at = now() WHERE id = :id AND tenant_id = :t"),
+                     {"id": row.id, "t": tid})
+
+
+async def keep_series(db: AsyncSession, expense_id: uuid.UUID) -> None:
+    """Before an expense's date changes: its next occurrence, counted from the date it has now, if it isn't made yet."""
+    from app.platform.tenancy.context import bound_tenant_id
+
+    tid = bound_tenant_id()
+    row = (await db.execute(text(f"""
+        SELECT e.id, {NEXT_DATE} AS next_date FROM expenses e
+        WHERE e.id = :id AND e.tenant_id = :t AND e.is_recurring AND e.recurred_at IS NULL
+          AND (e.recurring_end_date IS NULL OR {NEXT_DATE} <= e.recurring_end_date)
+    """), {"id": expense_id, "t": tid})).first()
+    if row:
+        await _make_next(db, tid, row)
 
 
 async def run_all(db: AsyncSession) -> dict:

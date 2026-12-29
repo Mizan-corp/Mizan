@@ -184,14 +184,17 @@ async def _shop_of_cart(db: AsyncSession, host: str, slug: str, page_path: str, 
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
 
 
-async def _take_out(db: AsyncSession, tid, token: str, products: list[str]) -> None:
-    """Take `products` out of the visitor's open cart, in one statement: a double press takes them once."""
+async def _lower(db: AsyncSession, tid, token: str, most: dict[str, int]) -> None:
+    """Leave at most so many of each product in the visitor's open cart, and take out a product left with 0.
+    A quantity never goes up. The cart is held meanwhile, so a double press changes nothing more."""
     await bind_tenant(db, tid)
-    await db.execute(text(
-        "UPDATE site_carts SET updated_at = now(), items = jsonb_path_query_array("
-        "items, '$[*] ? (!(@.p == $out[*]))', jsonb_build_object('out', to_jsonb(CAST(:products AS text[]))))"
-        " WHERE tenant_id = :t AND token_hash = :h AND status = 'open'"
-    ), {"products": products, "t": tid, "h": _token_hash(token)})
+    cart = (await db.execute(text(
+        "SELECT id, items FROM site_carts WHERE tenant_id = :t AND token_hash = :h AND status = 'open' FOR UPDATE"
+    ), {"t": tid, "h": _token_hash(token)})).first()
+    if cart is not None:
+        items = [{**line, "q": min(int(line["q"]), most.get(line["p"], int(line["q"])))} for line in cart.items]
+        await db.execute(text("UPDATE site_carts SET items = CAST(:items AS jsonb), updated_at = now() WHERE tenant_id = :t AND id = :id"),
+                         {"items": json.dumps([line for line in items if line["q"] > 0]), "t": tid, "id": cart.id})
     await db.commit()
 
 
@@ -518,8 +521,10 @@ async def cart_set(slug: str, page_path: str, request: Request,
     """Set a cart line's exact quantity; 0 removes the line."""
     return await _mutate(slug, page_path, "set", request, db)
 _CART_COUNT = "x-mizan-cart"  # how many pieces the cart holds after a change
-# `without`: go on without these products, the ones the form said can't be ordered.
-_CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery", "updates", "without"}
+# The two ways on when the form said what can't be ordered: `left`, with as many as there are of each product
+# (0: without it), and `without`, without these products.
+_CHECKOUT_KEYS = {"name", "phone", "address", "notes", "delivery", "updates", "left", "without"}
+_LEFT = re.compile(r"[0-9a-f-]{36}:[0-9]{1,3}(,[0-9a-f-]{36}:[0-9]{1,3}){0,49}")
 _WITHOUT = re.compile(r"[0-9a-f-]{36}(,[0-9a-f-]{36}){0,49}")
 
 
@@ -541,7 +546,8 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     A refusal, whatever its reason, goes back to the form with what the visitor
     typed. A line the shop can't sell now (hidden, its price removed, sold out,
     more than there is: cart_lines.py) is never dropped in silence: the form says
-    which and why, and `without` orders the rest.
+    which, why and how many are left; `left` orders what there is, `without` leaves
+    those products out.
     """
     host = _public_host(request)
     _workspace_gate(host, slug)
@@ -604,9 +610,11 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     address = (values.get("address") or "").strip()[:_TEXT_MAX]
     notes = (values.get("notes") or "").strip()[:_TEXT_MAX]
 
-    without = values.get("without")
-    if without is not None and not _WITHOUT.fullmatch(without):
+    left, without = values.get("left"), values.get("without")
+    if left is not None and not _LEFT.fullmatch(left) or without is not None and not _WITHOUT.fullmatch(without):
         raise HTTPException(400, "Invalid checkout submission")
+    most = {p: int(n) for p, _, n in (x.partition(":") for x in left.split(","))} if left else {}
+    most.update(dict.fromkeys(without.split(",") if without else (), 0))
 
     token = request.cookies.get(_CART_COOKIE)
     if not isinstance(token, str) or not _CART_TOKEN_RE.fullmatch(token):
@@ -641,10 +649,10 @@ async def cart_checkout(slug: str, page_path: str, request: Request,
     if token is None:
         return await refuse("empty")
 
-    if without is not None:
-        await _take_out(db, row.tid, token, without.split(","))
+    if most:
+        await _lower(db, row.tid, token, most)
         if not (name or phone or address or notes):
-            return back  # said before anything was typed: the form as it was, without them
+            return back  # said before anything was typed: the form as it was, with what is left
 
     # Name and phone are required (the merchant calls to confirm, matching the COD flow); the
     # phone must fit the model's column whole: a silently truncated phone number is a wrong number.

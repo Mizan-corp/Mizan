@@ -8,13 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, must_read, readable
-from app.dependencies import allowed_after_end, decides_after_end, require_perm, verify_warehouse_access
+from app.dependencies import allowed_after_end, decides_after_end, require_open_period, require_perm, verify_warehouse_access
 from app.activities.general.modules.pos.models import DrawerTransaction, Shift, ShiftStatus
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos.schemas import (
     CloseWithManagerRequest,
     DrawerTxCreate,
     DrawerTxOut,
+    LeftInDrawer,
     RevenueDeliveryRequest,
     ShiftClose,
     ShiftCount,
@@ -25,6 +26,7 @@ from app.activities.general.modules.pos.schemas import (
     TransferDrawerRequest,
 )
 from app.activities.general.modules.pos import service as shift_service, stopped_till, uncounted
+from app.activities.general.modules.pos.left_in_drawer import left_in_drawer
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -73,16 +75,10 @@ async def stopped_cashiers(ids: list[uuid.UUID] = Query(max_length=50), db: Asyn
 
 # ── Last drawer amount ─────────────────────────────────────────────────────────
 
-@router.get("/last-drawer")
+@router.get("/last-drawer", response_model=LeftInDrawer)
 async def last_drawer_amount(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     await verify_warehouse_access(db, current_user, warehouse_id)
-    result = await db.execute(
-        select(Shift.next_day_drawer)  # nothing after a shift nobody counted, not what an older one left
-        .where(Shift.status == ShiftStatus.closed, Shift.warehouse_id == warehouse_id)
-        .order_by(Shift.closed_at.desc()).limit(1)
-    )
-    val = result.scalar_one_or_none()
-    return {"amount": float(val) if val is not None else 0.0}
+    return await left_in_drawer(db, warehouse_id, current_user.id)
 
 
 # ── Current shift ──────────────────────────────────────────────────────────────
@@ -237,9 +233,9 @@ async def list_shifts(
 
 @router.delete("/transactions/{tx_id}", status_code=204)
 async def delete_drawer_transaction(tx_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                                    current_user: User = Depends(require_perm("shifts", "supervise"))):
+                                    current_user: User = Depends(require_perm("shifts", "supervise")), _=Depends(require_open_period)):
     """Cancel a drawer row entered by hand: those who approve at the counter (`supervise`, or a
-    manager with `shifts`: can_approve), in a branch they reach."""
+    manager with `shifts`: can_approve), in a branch they reach. Refused in a closed month."""
     if not shift_service.can_approve(current_user):
         raise HTTPException(status_code=403, detail="إلغاء حركات الدرج للمشرف أو المدير فقط")
     tx = await db.get(DrawerTransaction, tx_id)

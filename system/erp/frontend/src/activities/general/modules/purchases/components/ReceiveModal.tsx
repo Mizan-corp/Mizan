@@ -9,6 +9,9 @@ import { moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
+import { QtyUnit } from "@app/components/QtyUnit";
+import { TwoReadings } from "@app/components/TwoReadings";
+import { readsTwoWays } from "@app/lib/quantity";
 import { useVat } from "@app/lib/vat";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
@@ -78,8 +81,11 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
               {rows.map((r, i) => (
                 <tr key={r.item_id} className="border-b border-line/60 last:border-0">
                   <td className="p-2 font-semibold">{r.product_name}</td>
-                  <td className="num p-2 text-xs text-muted">{r.remaining} {r.unit}</td>
-                  <td className="p-2"><Input className="num w-24" inputMode="decimal" aria-label={`الكمية المستلمة من ${r.product_name}`} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} /></td>
+                  <td className="num p-2 text-xs text-muted"><QtyUnit qty={r.remaining} unit={r.unit} /></td>
+                  <td className="p-2"><Input className="num w-24" inputMode="decimal" aria-label={`الكمية المستلمة من ${r.product_name}`} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })}
+                                                aria-invalid={readsTwoWays(r.qty, r.unit) || undefined} />
+                    {readsTwoWays(r.qty, r.unit) && <TwoReadings typed={r.qty} unit={r.unit} className="mt-1.5 w-24 flex-col items-stretch" onPick={(qty) => set(i, { qty })} />}
+                  </td>
                   <td className="p-2"><Input className="num w-28" inputMode="decimal" aria-label={`تكلفة ${r.product_name}`} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} /></td>
                   <td className="p-2"><Input className="code w-28" dir="ltr" maxLength={64} aria-label={`تشغيلة ${r.product_name}`} value={r.batch_number} onChange={(e) => set(i, { batch_number: e.target.value })} /></td>
                   <td className="p-2"><Input type="date" className="w-40" aria-label={`صلاحية ${r.product_name}`} value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} /></td>

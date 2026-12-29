@@ -2,9 +2,9 @@
 // tested: the workspace's POS settings, a cart line's price (the product's, or another one for
 // those allowed), whether a sale can be paid without a shift, and the drawer's rows.
 import Decimal from "decimal.js";
-import { D } from "@/lib/format";
+import { D, readAmount } from "@/lib/format";
 import { countForm } from "@app/lib/countForm";
-import { parseNumber } from "../inventory/lib";
+import { normalUnit, twoReadings } from "@app/lib/quantity";
 import { readMoney, UNREAD } from "./money";
 
 export type Can = (perm: string) => boolean;
@@ -23,10 +23,6 @@ export interface PosSettings {
 /** Until the settings are read, and settings.json's own default. */
 const FRACTIONAL_UNITS = "كيلو، كيلوجرام، كجم، كغ، جرام، جم، طن، متر، م، سم، متر مربع، م2، متر مكعب، م3، لتر، ل، مل، ياردة، قدم، "
   + "kg، g، ton، m، cm، m2، m3، l، ml، meter، metre، liter، litre";
-
-/** A unit as written by different people: «كيلو جرام» and «كيلوجرام», «م²» and «م2». */
-export const normalUnit = (unit: string): string => unit.trim().toLowerCase()
-  .replace(/[\u064B-\u0652\u0640.\s]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/²/g, "2").replace(/³/g, "3");
 
 const on = (v: unknown, fallback: boolean): boolean => {
   if (v === undefined || v === null || v === "") return fallback;
@@ -57,11 +53,13 @@ export const canOverridePrice = (s: Pick<PosSettings, "allowPriceOverride">, can
 export const soldInFractions = (p: { unit: string; extra?: Record<string, unknown> }, units: string[]): boolean =>
   units.includes(normalUnit(p.unit ?? "")) || !!p.extra?.scale_code;
 
-export type QtyIssue = "invalid" | "whole";
+/** `two`: «1,500» of what is sold in fractions, which may be 1.5 (TwoReadings asks). */
+export type QtyIssue = "invalid" | "whole" | "two";
 
 /** A typed quantity, exact: up to three decimals (Arabic digits too), whole for what is sold whole. */
 export function readQty(text: string, fractions: boolean): { qty: string } | { issue: QtyIssue } {
-  const v = parseNumber(text);
+  if (fractions && twoReadings(text)) return { issue: "two" };
+  const v = readAmount(text);
   if (!v || v.lte(0) || v.gt(999_999_999)) return { issue: "invalid" };
   return fractions || v.isInteger() ? { qty: v.toString() } : { issue: "whole" };
 }
@@ -99,7 +97,7 @@ export function readDiscount(text: string, kind: Discount["kind"]): { discount: 
   const percent = /[%٪]/.test(text);
   const bare = text.replace(/[%٪]/g, "").trim();
   if (!bare) return { discount: null };
-  const v = parseNumber(bare, 2);
+  const v = readAmount(bare, 2);
   const as = percent ? "percent" : kind;
   if (!v || (as === "percent" && v.gt(100))) return { issue: "invalid" };
   return { discount: v.isZero() ? null : { kind: as, value: v.toString() } };

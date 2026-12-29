@@ -5,7 +5,7 @@
  * someone, and tapping it opens the record, where all its actions are.
  */
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
+import { Check, MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Spinner } from '@/components/kit/spinner'
@@ -157,5 +157,14 @@ export function ListFilters({ search, active, children }: { search: React.ReactN
       </Button>
       <div className={cn('w-full grid-cols-2 items-end gap-3 md:flex md:w-auto md:flex-wrap', open ? 'grid' : 'hidden')}>{children}</div>
     </div>
+  )
+}
+
+/** The tick at the start of a phone's row while records are being chosen; the row itself says it is pressed. */
+export function PickMark({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center rounded-md border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background')}>
+      {on && <Check className="size-4" />}
+    </span>
   )
 }
