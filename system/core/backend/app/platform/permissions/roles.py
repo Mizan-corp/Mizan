@@ -59,7 +59,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         # Returns at the counter, refunded from the cashier's own open shift; cancelling a sale,
         # other prices and selling below stock are the manager's (SAL-1, SAL-7). Discounts up to the
         # role's maximum, which is none until the shop sets one.
-        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount",
+        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "sales:discount", "operations:receive",
     ],
     "storekeeper": [
         "inventory", "inventory:count", "operations", "purchases", "archive",

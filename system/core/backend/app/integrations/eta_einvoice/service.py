@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.framework import tenant_secrets
+from app.integrations.eta_einvoice import codes
+from app.integrations.eta_einvoice.messages import EtaError
 from app.platform.audit.service import log as audit
 from app.platform.settings import vat
 from app.platform.tenancy.clock import today
@@ -25,41 +27,6 @@ LONGEST = {"trade_name": 200, "code": 50, "governate": 100, "region_city": 100, 
            "name": 64, "serial": 100, "client_id": 200, "client_secret": 500}
 BRANCH_FIELDS = ("code", "governate", "region_city", "street", "building_number")
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-
-FIELDS = {
-    "trade_name": ("الاسم التجاري", "the trade name"), "activity_code": ("كود النشاط", "the activity code"),
-    "code": ("كود الفرع", "the branch code"), "governate": ("المحافظة", "the governorate"),
-    "region_city": ("المدينة أو الحي", "the city or district"), "street": ("الشارع", "the street"),
-    "building_number": ("رقم المبنى", "the building number"), "name": ("اسم نقطة البيع", "the till's name"),
-    "serial": ("الرقم المسلسل", "the serial number"), "client_id": ("Client ID", "the client ID"),
-    "client_secret": ("Client Secret", "the client secret"), "expires_on": ("تاريخ الانتهاء", "the end date"),
-}
-PROBLEMS = {
-    "empty": ("اكتب {what}", "Write {what}"),
-    "long": ("{what}: {n} حرف كحد أقصى", "{what}: at most {n} characters"),
-    "activity_code": ("كود النشاط من 4 أرقام، زي المكتوب في بياناتك على موقع الضرائب",
-                      "The activity code is 4 digits, as in your details on the tax authority's site"),
-    "ended": ("تاريخ انتهاء البيانات دي فات. هات بيانات جديدة من موقع الضرائب",
-              "These details have already ended. Get new ones from the tax authority's site"),
-    "code_taken": ("الكود ده متسجل لفرع تاني عندك", "Another of your branches already has this code"),
-    "serial_taken": ("الرقم المسلسل ده متسجل لنقطة بيع تانية عندك", "Another of your tills already has this serial number"),
-    "branch": ("الفرع مش موجود", "The branch wasn't found"),
-    "till": ("نقطة البيع مش موجودة", "The till wasn't found"),
-    "no_key": ("مش هينفع نحفظ بيانات الربط دلوقتي: سيرفر ميزان لسه مش متجهز لحفظها مشفّرة. كلّم الدعم",
-               "The connection can't be saved yet: Mizan's server isn't set up to keep it encrypted. Contact support"),
-}
-
-
-class EtaError(ValueError):
-    """What the shop entered can't be kept, in the screen's language, with the HTTP status that says it."""
-
-    def __init__(self, problem: str, lang: str = "ar", *, field: str | None = None, status: int = 422, **words):
-        en = lang == "en"
-        what = FIELDS[field][en] if field else ""
-        said = PROBLEMS[problem][en].format(what=what, **words)
-        self.status = status
-        super().__init__(said[:1].upper() + said[1:])
-
 
 def on_for(slug: str | None) -> bool:
     names = {x.strip().lower() for x in settings.ETA_WORKSPACES.split(",") if x.strip()}
@@ -203,14 +170,16 @@ async def setup(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
     with_till = {t["warehouse_id"] for t in tills if t["active"]}
     profile = {"trade_name": p.trade_name if p else None, "activity_code": p.activity_code if p else None,
                "start_date": p.start_date.isoformat() if p and p.start_date else None}
+    coded = await codes.missing(db, tenant_id)
     without_till = [b["id"] for b in selling if b["id"] not in with_till]
     steps = [
         {"id": "tax_number", "done": bool(tax_number), "missing": []},
         {"id": "profile", "done": all(profile.values()), "missing": [k for k, v in profile.items() if not v]},
         {"id": "branches", "done": bool(selling) and not unregistered, "missing": unregistered},
+        {"id": "codes", "done": bool(coded["products"]) and not (coded["without"] or coded["units"] or coded["delivery"]), "missing": []},
         {"id": "tills", "done": bool(selling) and not without_till, "missing": without_till},
         {"id": "connection", "done": connection["state"] == "saved", "missing": []},
     ]
     return {"environment": environment, "sending": False, "ready": all(s["done"] for s in steps), "steps": steps,
-            "tax_number": vat.format_tax_number(tax_number), "profile": profile, "branches": branches, "tills": tills,
-            "connection": connection}
+            "tax_number": vat.format_tax_number(tax_number), "profile": profile, "branches": branches, "codes": coded,
+            "tills": tills, "connection": connection}

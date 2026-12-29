@@ -23,8 +23,11 @@ import { Empty, ErrorBox, Select, useToast } from "@/components/ui";
 import { ListFilters, ListRow, ListRows, ListSummary, PickMark, ResponsiveList, RowAction } from "@/components/app/list";
 import { Money, SearchField } from "@/components/app/shared";
 import { api, openPrintDoc } from "@/lib/api";
-import { dateTime, moneyEGP, qty as fq } from "@/lib/format";
+import { dateTime, moneyEGP, qty as fq, readAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
+import { useScrollRow } from "@/lib/useScrollRow";
 import { cn } from "@/lib/utils";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { useTenantNav } from "@app/lib/tenant";
@@ -78,6 +81,7 @@ const tabClass = (on: boolean) => cn("flex items-center gap-1.5 rounded-lg px-3.
 
 export default function InventoryPage() {
   const [tab, setTab] = useState<"valuation" | "low" | "uncounted" | "movements">("valuation");
+  const tabRow = useScrollRow<HTMLDivElement>(tab);
   // Opened from the figure at the top: on a phone the list is below all of them.
   const [jump, setJump] = useState(0);
   const { t, tf, en } = useErpText();
@@ -144,7 +148,7 @@ export default function InventoryPage() {
               className={cn(buttonVariants({ size: "sm" }), "h-9 gap-1.5 text-xs font-semibold max-md:h-11 max-md:text-sm")}
             >
               <SlidersHorizontal className="size-3.5" />
-              {t("العمليات المخزنية")}
+              {t("طلبات المخزون والسجل")}
               <ArrowUpRight className="size-3 opacity-70 max-md:hidden" />
             </Link>
           </>
@@ -225,12 +229,13 @@ export default function InventoryPage() {
 
       {/* Central View Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3 max-md:block max-md:border-0 max-md:pb-0">
-        <div className="flex flex-wrap items-center gap-1.5 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none]">
+        <div ref={tabRow} className="flex flex-wrap items-center gap-1.5 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none]">
           <button
             onClick={() => {
               sound.click();
               setTab("valuation");
             }}
+            aria-pressed={tab === "valuation"}
             className={tabClass(tab === "valuation")}
           >
             {t("الأرصدة والتقييم التفصيلي")}
@@ -241,6 +246,7 @@ export default function InventoryPage() {
               sound.click();
               setTab("low");
             }}
+            aria-pressed={tab === "low"}
             className={tabClass(tab === "low")}
           >
             <span>{t("نواقص المخزون")}</span>
@@ -261,6 +267,7 @@ export default function InventoryPage() {
               setJump(0);
               setTab("uncounted");
             }}
+            aria-pressed={tab === "uncounted"}
             className={tabClass(tab === "uncounted")}
           >
             <span>{t("لسه ما اتجردش")}</span>
@@ -277,20 +284,12 @@ export default function InventoryPage() {
               sound.click();
               setTab("movements");
             }}
+            aria-pressed={tab === "movements"}
             className={tabClass(tab === "movements")}
           >
             {t("سجل حركات المخزون")}
           </button>
         </div>
-
-        {/* Info strip about Operations unification */}
-        <p className="text-[11px] text-muted-foreground hidden sm:block">
-          لتحويل البضائع بين الفروع أو تسجيل محاضر الجرد، استخدم{" "}
-          <Link to={tenantTo("/operations")} className="font-semibold text-primary underline underline-offset-2">
-            شاشة العمليات المخزنية
-          </Link>
-          .
-        </p>
       </div>
 
       {/* Tab Panels */}
@@ -331,6 +330,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkReorderVal, setBulkReorderVal] = useState("5");
+  const bulkReorderWrong = amountProblem(bulkReorderVal, { places: 0 });
   const [openId, setOpenId] = useState<string | null>(null);
   const stopPicking = () => { setSelectedIds([]); setPicking(false); };
   const toggle = (id: string) => setSelectedIds(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
@@ -354,7 +354,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
     mutationFn: () =>
       api.post<{ ok: boolean; updated_count: number }>("/products/bulk-reorder-level", {
         product_ids: selectedIds,
-        reorder_level: Number(bulkReorderVal), // 0: no reorder point
+        reorder_level: readAmount(bulkReorderVal, 0)?.toNumber(), // 0: no reorder point
       }),
     onSuccess: (data) => {
       sound.success();
@@ -443,22 +443,24 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           </div>
           <div className={cn("flex flex-wrap items-center gap-2", !selectedIds.length && "hidden")}>
             <label htmlFor="bulk-reorder-input" className="text-muted-foreground font-medium">{t("حد إعادة الطلب الجديد:")}</label>
-            <input
+            <AmountInput
               id="bulk-reorder-input"
-              type="number"
-              min="0"
+              quiet
+              places={0}
               value={bulkReorderVal}
-              onChange={(e) => setBulkReorderVal(e.target.value)}
-              className="num h-8 w-16 rounded-md border border-line bg-background px-2 text-center text-xs font-bold max-md:h-11 max-md:text-sm"
+              onChange={setBulkReorderVal}
+              aria-describedby={bulkReorderWrong ? "bulk-reorder-wrong" : undefined}
+              className="h-8 w-16 px-2 text-center text-xs font-bold max-md:text-sm"
             />
             <Button
               size="sm"
-              disabled={bulkSetReorder.isPending || !/^\d+$/.test(bulkReorderVal.trim())}
+              disabled={bulkSetReorder.isPending || !readAmount(bulkReorderVal, 0)}
               onClick={() => bulkSetReorder.mutate()}
               className="h-8 gap-1.5 font-bold"
             >
               {bulkSetReorder.isPending ? t("جارٍ الحفظ…") : t("تطبيق حد إعادة الطلب للمحدد")}
             </Button>
+            {bulkReorderWrong && <p id="bulk-reorder-wrong" role="alert" className="basis-full text-destructive-ink">{t(bulkReorderWrong)}</p>}
           </div>
         </div>
       )}

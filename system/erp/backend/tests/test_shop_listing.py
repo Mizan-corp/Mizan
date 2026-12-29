@@ -143,6 +143,7 @@ async def test_the_listing_filters_counts_sorts_and_pages():
     names = [i["name"] for i in out["items"]]
     assert out["total"] == 4 and "منتج مش على الموقع" not in names
     facets = out["facets"]
+    assert facets["out_of_stock"] is False and out["in_scope"] == 4
     assert {(b["name"], b["count"]) for b in facets["brands"]} == {("HP", 1), ("Dell", 1)}
     assert {(c["name"], c["count"]) for c in facets["categories"]} == {("لابتوبات", 2), ("شاشات", 1)}
     assert (Decimal(facets["price"]["min"]), Decimal(facets["price"]["max"])) == (Decimal("265"), Decimal("30000"))
@@ -155,6 +156,7 @@ async def test_the_listing_filters_counts_sorts_and_pages():
     await _sql(env, "UPDATE products SET stock_status = 'tracked' WHERE id = :p", p=env["dell"])
     out = await _read(env, catalog.read_listing, _q())
     assert next(i for i in out["items"] if i["id"] == str(env["dell"]))["availability"] == "out_of_stock"
+    assert out["facets"]["out_of_stock"] is True
     # «خبّي غير المتوفر» hides only what cannot be ordered.
     hidden = await _read(env, catalog.read_listing, _q(stock="1"))
     assert str(env["dell"]) not in [i["id"] for i in hidden["items"]] and hidden["total"] == 3

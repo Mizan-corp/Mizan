@@ -557,8 +557,8 @@ platform module that owns the site API), fixing the previously dead
 /storefront link. vitest: WebsitePage 6/6; full frontend suite unchanged
 (303 passed, 1 skipped, 1 pre-existing treerender fail).
 PENDING: orders surface ownership disambiguation (which orders belong
-here vs the legacy commerce storefront module is unresolved — the old
-StorefrontAdminPage/backend stay untouched; the Website tab's orders
+here vs the legacy commerce storefront module is unresolved — its old
+backend stays untouched, and its page, which nothing opened, is gone; the Website tab's orders
 surface shipped with real status transitions on fixture data);
 cross-module richer surfaces beyond Help Desk names-only (each needs its
 own new consent wording).

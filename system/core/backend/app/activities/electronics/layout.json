@@ -40,9 +40,10 @@
           "label_en": "Stock and stocktaking"
         },
         {
-          "screen": "inventory.operations",
-          "label": "التحويلات والتسويات والهالك",
-          "label_en": "Transfers, adjustments and waste"
+          "screen": "inventory.transfers"
+        },
+        {
+          "screen": "inventory.operations"
         },
         {
           "screen": "inventory.purchases",
@@ -207,14 +208,15 @@
               "label_en": "Stock and stocktaking"
             },
             {
+              "screen": "inventory.transfers"
+            },
+            {
               "screen": "inventory.products",
               "label": "المنتجات والباركود",
               "label_en": "Products and barcodes"
             },
             {
-              "screen": "inventory.operations",
-              "label": "التحويلات والتسويات والهالك",
-              "label_en": "Transfers, adjustments and waste"
+              "screen": "inventory.operations"
             },
             {
               "screen": "inventory.purchases",

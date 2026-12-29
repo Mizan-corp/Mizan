@@ -16,6 +16,8 @@ export interface Employee {
   shift_id: string | null;
   shift_name?: string | null;
   hire_date: string | null;
+  /** The last day a stopped employee worked; null when nobody wrote it. */
+  left_on: string | null;
   is_active: boolean;
   ignore_lateness: boolean | null;
   max_lateness_before_overtime_cancellation: number | null;

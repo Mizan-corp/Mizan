@@ -1,4 +1,5 @@
 // HR: labels and the screens' logic that isn't drawing (tested in __tests__/lib.test.ts).
+import { readAmount } from "@/lib/format";
 
 export const ATTENDANCE_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
   present: { label: "حاضر", en: "Present", tone: "success" },
@@ -8,6 +9,7 @@ export const ATTENDANCE_STATUS: Record<string, { label: string; en: string; tone
   excuse: { label: "عذر", en: "Excused", tone: "warning" },
   weekend: { label: "عطلة أسبوعية", en: "Weekly day off", tone: "muted" },
   "pre-hire": { label: "قبل التعيين", en: "Before the start date", tone: "muted" },
+  left: { label: "بعد آخر يوم شغل", en: "After the last day", tone: "muted" },
 };
 
 export const PERIOD_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
@@ -94,7 +96,6 @@ export function settingsPayload(form: SettingsForm): Partial<HrSettings> | null 
   const out: Record<string, number | boolean | string | null> = form.records_attendance === "yes" ? { records_attendance: true } : {};
   for (const s of NUMBER_SETTINGS) {
     const raw = String(form[s.key] ?? "").trim();
-    const v = Number(raw);
     if (!raw && s.rule) {
       out[s.key] = null;
       continue;
@@ -103,9 +104,9 @@ export function settingsPayload(form: SettingsForm): Partial<HrSettings> | null 
       out[s.key] = raw;
       continue;
     }
-    if (!raw || !Number.isFinite(v) || v < (s.min ?? 0) || v > (s.max ?? 0)) return null;
-    if (!s.step && !Number.isInteger(v)) return null;
-    out[s.key] = s.step ? raw : v;
+    const v = readAmount(raw, s.step ? 2 : 0);
+    if (!v || v.lt(s.min ?? 0) || v.gt(s.max ?? 0)) return null;
+    out[s.key] = s.step ? v.toString() : v.toNumber();
   }
   if ((out.default_shift_start_hour === null) !== (out.default_shift_end_hour === null)) return null;
   const weekend = Number(form.weekend_day);
@@ -127,6 +128,15 @@ export function shiftHours(start: string, end: string): number {
 /** "YYYY-MM" of today in Egypt (the server's months). */
 export function currentMonth(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
+}
+
+/** "YYYY-MM-DD" of today in Egypt, and the last day of a month ("YYYY-MM"). */
+export function today(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+export function lastDayOf(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}`;
 }
 
 /** "08:30" of a stored check-in/out (wall-clock time marked UTC: the zone is ignored). */

@@ -28,7 +28,7 @@ AUDITED = {
     "customer.activate": Action("تشغيل عميل[: {record}]", "Turned a customer back on[: {record}]"),
     "customer.delete": Action("حذف عميل[: {record}]", "Deleted a customer[: {record}]"),
     "customer_payment.create": Action("تحصيل من[ {record}| عميل]", "Took a payment from [{record}|a customer]", shows="amount", kind=MONEY, routine=True),
-    "customer_payment.reverse": Action("إلغاء تحصيل من[ {record}| عميل]", "Reversed a payment from [{record}|a customer]", shows="amount",
+    "customer_payment.reverse": Action("إلغاء تحصيل من[ {record}| عميل]", "Cancelled a payment from [{record}|a customer]", shows="amount",
                                        reason="reason", look=CANCELLED, kind=MONEY),
     "customer_adjustment.create": Action("تعديل رصيد[ {record}| عميل]", "Changed [{record}’s|a customer’s] balance",
                                          shows=("balance_before", "balance_after"), kind=MONEY),
