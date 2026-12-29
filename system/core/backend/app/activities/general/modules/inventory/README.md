@@ -114,7 +114,7 @@ Documents copy it onto their lines when they are made; changing it never changes
 
 ## Screens (phase C, INV-9)
 The inventory tabs (`InventoryHeader`): balances and valuation (`/inventory`), products (`/products`),
-categories (`/inventory/categories`), transfers (`/inventory/transfers`), adjustments (`/inventory/adjustments`),
+categories (`/inventory/categories`), adjustments and transfers (`/inventory/adjustments`),
 collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, `settings`).
 - **Products:** filter by category and active / stopped (`GET /products?status=active|inactive|all`;
   stopped ones only for `inventory`, 403 otherwise). A product may have no category
@@ -130,7 +130,7 @@ collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, 
   each with `is_active`. Add (audited), edit, stop (`PUT is_active=false`: refused while it holds
   stock or an open shift) and bring back; bringing one back counts against the plan's branches like
   adding one (403 past the limit).
-- **Transfers** (`transfers/` in the ERP): the list starts with what waits for this person (a decision, goods to receive, a
+- **Transfers** (a tab of their own, `/inventory/transfers`; `transfers/` in the ERP): the list starts with what waits for this person (a decision, goods to receive, a
   branch's request), then what is on the way, then the past. In the menu and the tabs from the second place on (the screen's
   `needs: "branches"`). Someone who works in both places, with nobody else to receive, moves goods in one tap.
 - **Adjustments:** adjustment in / out, damage (reason required), opening stock (with
