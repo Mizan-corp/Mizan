@@ -121,6 +121,17 @@ async def test_what_someone_does_changed_on_their_page(shop):  # noqa: F811
     assert _plain(english) == "Changed what سيد does" and english["change"]["was"]["text"] == "Cashier"
 
 
+async def test_a_role_s_highest_discount_says_whose_and_what_it_was(shop):  # noqa: F811
+    mine = (await shop.do("POST", "/authz/access/roles", {"name": "بياع الجملة", "grants": ["pos", "sales:discount"]}))[0]
+    for code, name in (("cashier", "كاشير"), (mine["code"], "بياع الجملة")):
+        await shop.do("PUT", "/settings/values", {"values": {f"sales.discount_limits@{code}": 5}})
+        row = (await _page(shop, kind="main"))["items"][0]
+        assert (_plain(row), row["change"]["name"]) == ("تغيير في الإعدادات", f"أقصى خصم % ({name})")
+        assert (row["change"]["was"]["text"], row["change"]["now"]["text"]) == ("0", "5")
+    names = [r["change"]["name"] for r in (await _page(shop, kind="main", lang="en"))["items"][:2]]
+    assert names == ["Highest discount % (بياع الجملة)", "Highest discount % (Cashier)"]
+
+
 async def test_worth_a_look(shop):  # noqa: F811
     product, shift, sales = await _sales(shop)
     counts = {"warehouse_id": shop.wh, "items": [{"product_id": product["id"], "qty": "44"}]}  # 46 are recorded

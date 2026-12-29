@@ -26,7 +26,7 @@ from app.platform.audit.actions import Action, Declared, Detail
 from app.platform.permissions import rights
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import Branches, readable
-from app.platform.permissions.roles import ROLE_LABELS, role_name_en
+from app.platform.permissions.roles import ROLE_LABELS, ROLE_LABELS_EN, role_name_en
 from app.platform.tenancy.clock import day_bounds
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -344,6 +344,8 @@ class _Row:
             if not detail or (key in said and not actions.is_change(value)):
                 continue
             name = _of(detail, self.words.lang)
+            if role := key.partition("@")[2]:
+                name += f" ({self.names['roles'].get(role) or self.words.say('دور اتحذف', 'a deleted role')})"
             if detail.lines is not None:
                 for line in value if isinstance(value, list) else []:
                     change = line.get(detail.lines) if detail.lines else line
@@ -432,6 +434,11 @@ async def _names(db: AsyncSession, rows: list[dict], lang: str) -> dict:
         found = await db.execute(text(f"SELECT CAST(id AS text) AS id, CAST({column} AS text) AS name FROM {table} "  # noqa: S608
                                       "WHERE tenant_id = :t AND CAST(id AS text) = ANY(:ids)"), {"t": tid, "ids": sorted(ids)})
         records |= {(table, r.id): r.name for r in found}
+    roles = dict(ROLE_LABELS_EN if lang == "en" else ROLE_LABELS)
+    if codes := {code for row in rows for key in row["details"] if (code := key.partition("@")[2]) and code not in roles}:
+        for r in (await db.execute(text("SELECT code, name, name_en, tenant_id FROM sys_roles WHERE tenant_id = :t AND code = ANY(:codes)"),
+                                   {"t": tid, "codes": sorted(codes)})).mappings():
+            roles[r["code"]] = lang == "en" and role_name_en(r) or r["name"]
     people = {}
     if who := {r["user_id"] for r in rows if r["user_id"]}:
         for r in await db.execute(text("""
@@ -443,7 +450,7 @@ async def _names(db: AsyncSession, rows: list[dict], lang: str) -> dict:
     if where := {r["branch_id"] for r in rows if r["branch_id"]}:
         branches = dict((await db.execute(text("SELECT id, name FROM warehouses WHERE tenant_id = :t AND id = ANY(:ids)"),
                                           {"t": tid, "ids": list(where)})).tuples().all())
-    return {"records": records, "people": people, "branches": branches}
+    return {"records": records, "people": people, "branches": branches, "roles": roles}
 
 
 _OWN_ROLE = re.compile(r"^(.+)-[0-9a-f]{8}$")  # a role edited for one person: `<standard role>-<their id's start>`
