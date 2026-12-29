@@ -99,6 +99,16 @@ describe("the list", () => {
     show("/inventory/transfers/new");
     expect(await screen.findByText("انت مضاف على مكان واحد بس. اطلب من المدير يضيفك على المكان التاني.")).toBeTruthy();
   });
+  it.each([
+    ["in two steps", ["sent", "received"], ["منى بعت البضاعة", "منى استلم الكل"]],
+    ["in one", ["moved"], ["منى نقل البضاعة واستلمها"]],
+  ] as const)("names who did each step when one person sent and received %s", async (_, kinds, said) => {
+    one = transfer({ status: "received", may: { receive: false, take_back: false, decide: false }, lines: [line({ arrived: "10", on_the_way: "0" })],
+      events: kinds.map((kind) => ({ kind, at: "2026-12-28T10:00:00Z", by: "منى", quantities: { l1: "10" }, responsible: null, note: null })) });
+    show("/inventory/transfers/t1");
+    const steps = (await screen.findByRole("heading", { name: "مين عمل إيه" })).closest("section")!.querySelectorAll("li");
+    expect([...steps].map((li) => li.lastElementChild!.textContent!.replace(/[\u2068\u2069]/g, ""))).toEqual(said);
+  });
   it("is one tap away from the page the old form was on, for who has only the stock permission", async () => {
     grant("inventory");
     show("/inventory/adjustments");

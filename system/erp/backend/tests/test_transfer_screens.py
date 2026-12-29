@@ -1,6 +1,7 @@
 """What the transfers' screens read besides the transfer itself: its messages, its printed note, what a branch can
 send, where a product is, and the menu's item, which comes with the second place."""
 import json
+import re
 
 import pytest
 
@@ -67,6 +68,30 @@ async def test_the_note_that_goes_with_the_goods(env):
         await _sql(env, "UPDATE sys_roles SET grants = CAST(:g AS jsonb) WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",
                    g=json.dumps(["pos"]), u=env["users"]["cashier"])
         assert (await note()).status_code == 403
+
+
+async def test_the_note_names_who_sent_and_everyone_who_received(env):
+    async with _client() as c:
+        async def signed(t, who="manager"):
+            """The names over the note's sender and receiver, on A4 and on the roll."""
+            token = (await c.post("/auth/print-token", headers=env["h"][who], json={})).json()["token"]
+            a4, roll = [(await c.get(f"{URL}/print/{t['id']}", params={"token": token, "paper": p})).text for p in ("A4", "80mm")]
+            names = [re.search(label + r'<b dir="auto">([^<]*)</b>', a4)[1] for label in ("اللي بعت", "اللي استلم في الفرع")]
+            for label, name in zip(("اللي بعت", "اللي استلم في الفرع"), names, strict=True):
+                assert (f"{label}: <bdi>{name}</bdi>" if name != "&nbsp;" else f"{label}</p>") in roll
+            return names
+
+        boss, clerk, keeper = [(await _sql(env, "SELECT full_name FROM users WHERE id = :u", u=env["users"][w]))[0][0] for w in ("manager", "cashier", "storekeeper")]
+        t = await _send(c, env, {env["product"]: 4})
+        assert await signed(t) == [keeper, "&nbsp;"]  # on the way: left for a pen
+        t = await _receive(c, env, t, 1, who="cashier", more_coming=True)
+        t = await _receive(c, env, t, who="manager")
+        assert await signed(t) == [keeper, f"{clerk}، {boss}"]
+        # The same person at both ends is named at both, in one step or in two.
+        t = await _send(c, env, {env["product"]: 1}, who="manager", arrived=True)
+        assert await signed(t) == [boss, boss] and [(e["kind"], e["by"]) for e in t["events"]] == [("moved", boss)]
+        t = await _receive(c, env, await _send(c, env, {env["product"]: 1}, who="manager"), who="manager")
+        assert await signed(t) == [boss, boss] and [(e["kind"], e["by"]) for e in t["events"]] == [("sent", boss), ("received", boss)]
 
 
 async def test_what_a_branch_can_send_and_where_a_product_is(env):

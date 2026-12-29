@@ -41,7 +41,8 @@ def note(shop: Shop, t: dict, width: str | None) -> str:
     # Nobody received it yet: the column is left for a pen.
     lines = [(name(x), qty(x["sent"], x), qty(x["arrived"] + x["extra"], x) if received else "") for x in t["lines"]]
     carrier = t["carrier"] or ""
-    by = next((e["by"] for e in reversed(t["events"]) if e["kind"] in ("received", "part", "short", "moved")), "")
+    # Everyone who received some of it, once each; who sent it is one of them when the same person did both.
+    by = (", " if en else "، ").join(dict.fromkeys(e["by"] for e in t["events"] if e["kind"] in ("received", "part", "short", "moved") and e["by"]))
     signs = [(w["sender"], t["sent_by"]), *([(w["carrier"], carrier)] if carrier else []), (w["receiver"], by)]
     void = w["cancelled"] if t["status"] == "cancelled" else ""
     asked = Html(f'{h(w["request"])} {code(t["request_number"])}') if t["request_number"] else ""
