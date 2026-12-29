@@ -77,6 +77,43 @@ async def test_the_bill_and_the_cash_are_the_visits_branchs():
         assert float(cash.amount) == bill["patient_amount"]
 
 
+async def test_reception_takes_money_into_the_visits_branch_or_where_it_says():
+    async with _client() as c:
+        env = await _two_branches(c)
+        desk, tid = env["h"]["desk_old"], env["tenant_id"]
+        me = (await _ok(c.get("/auth/me", headers=desk)))["id"]
+        await _works_in(env, me, env["new"])  # one person, two branches, and a drawer open in the older only
+        older = await _ok(c.post("/shifts/open", headers=desk, json={"warehouse_id": env["old"], "initial_amount": "0"}))
+        visit = await _booked(c, env, "desk_old", warehouse_id=env["new"])
+        take = lambda **body: c.post(f"/clinic/day/{visit['id']}/collect", headers=desk, json=body)  # noqa: E731
+        told = lambda: c.get("/clinic/drawer", headers=desk, params={"warehouse_id": env["new"]})  # noqa: E731
+        assert await _ok(told()) == {"branch": "المعادي", "open": False}
+        refused = await take(amount=100)
+        assert refused.status_code == 400 and "المعادي" in refused.json()["detail"]
+        for table in ("sales", "clinic_invoices", "drawer_transactions"):
+            assert (await _sql(f"SELECT count(*) FROM {table} WHERE tenant_id = :t", t=tid))[0][0] == 0, table
+
+        safe, wallet = str(uuid.uuid4()), str(uuid.uuid4())
+        await _sql("INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active) VALUES (:i, :t, 'الخزنة', 'permanent', 0, true)", i=safe, t=tid)
+        await _sql("INSERT INTO payment_wallets (id, tenant_id, name, type, balance, is_active) VALUES (:i, :t, 'فودافون كاش', 'vodafone', 0, true)", i=wallet, t=tid)
+        assert (await take(amount=100, safe_id=safe, wallet_id=wallet)).status_code == 400  # one place, not two
+        assert (await _ok(take(amount=100, safe_id=safe)))["left"] == "150.00"
+        newer = await _ok(c.post("/shifts/open", headers=desk, json={"warehouse_id": env["new"], "initial_amount": "0"}))
+        assert await _ok(told()) == {"branch": "المعادي", "open": True}
+        assert (await _ok(take(amount=100)))["left"] == "50.00"
+        assert (await _ok(take(amount=50, wallet_id=wallet)))["left"] == "0.00"
+
+        assert [float((await _sql(f"SELECT balance FROM {t} WHERE id = :i", i=i))[0][0]) for t, i in (("safes", safe), ("payment_wallets", wallet))] == [100, 50]
+        held = [float((await _ok(c.get(f"/shifts/{s['id']}/summary", headers=desk)))["expected_balance"]) for s in (older, newer)]
+        assert held == [0, 100]
+        [sale] = await _sql("SELECT id, warehouse_id, paid_amount FROM sales WHERE tenant_id = :t", t=tid)
+        assert (str(sale.warehouse_id), float(sale.paid_amount)) == (env["new"], 250)
+        lines = await _sql("SELECT method, amount, safe_id, wallet_id FROM sale_payments WHERE sale_id = :s ORDER BY created_at", s=sale.id)
+        assert [(m, float(a), s and str(s), w and str(w)) for m, a, s, w in lines] == [("cash", 100, safe, None), ("cash", 100, None, None), ("wallet", 50, None, wallet)]
+        logged = await _sql("SELECT DISTINCT branch_id FROM audit_log WHERE tenant_id = :t AND action_type = 'pay_invoice'", t=tid)
+        assert [str(b) for b, in logged] == [env["new"]]
+
+
 async def test_a_finished_visits_own_bill_is_in_its_branch_too():
     async with _client() as c:
         env = await _two_branches(c)
@@ -179,6 +216,7 @@ async def test_what_is_from_before_branches_is_found_and_takes_the_branch_it_is_
         pay = f"/clinic/invoices/{bill['id']}/pay"
         refused = await c.post(pay, headers=manager, json={"amount": 50})
         assert refused.status_code == 400 and "اختار الفرع" in refused.json()["detail"]
+        await _ok(c.post("/shifts/open", headers=manager, json={"warehouse_id": env["new"], "initial_amount": "0"}))
         paid = await _ok(c.post(pay, headers=manager, json={"amount": 50, "warehouse_id": env["new"]}))
         assert paid["warehouse_id"] == env["new"]
         await _ok(c.post(pay, headers=manager, json={"amount": 50, "warehouse_id": env["old"]}))  # it keeps the first

@@ -10,8 +10,10 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.contacts.service import _own_drawer as own_drawer
+from app.activities.general.modules.finance.services import payments
 from app.activities.general.modules.inventory.models.product import Category, Product
-from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleMode, SaleStatus
 from app.activities.general.modules.sales.services.sales import _add_payment as add_sale_payment
 from app.activities.healthcare.modules.clinic import branches
@@ -55,9 +57,13 @@ async def of_visit(db: AsyncSession, user: User, appt: ClinicAppointment) -> Cli
     return inv
 
 
-async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, method: str, branch: uuid.UUID | None = None) -> None:
+async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, method: str, branch: uuid.UUID | None = None, *,
+              safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> None:
     """Money for a bill, up to what is left on it. The bill is locked, so two presses can't both take the same rest.
+    Into the safe or the wallet named, else cash into the user's own open drawer in the bill's branch: with none open there it is refused.
     `branch`: the one named, for a bill from before branches were kept."""
+    if safe_id or wallet_id:
+        method = payments.method_of(safe_id, wallet_id)
     await db.refresh(inv, with_for_update=True)
     await branches.of(db, user, inv, branch)
     remaining = round(inv.patient_amount - inv.paid_amount, 2)
@@ -73,9 +79,10 @@ async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, m
         inv.paid_at = datetime.now(UTC)
     else:
         inv.status = "partial"
-    await _record(db, str(inv.tenant_id), inv, Decimal(str(round(amount, 2))), method, user)
+    await _record(db, str(inv.tenant_id), inv, Decimal(str(round(amount, 2))), method, user, safe_id, wallet_id)
     await audit_log(db, "clinic_invoice", "pay_invoice", user.id, user.full_name, None,
-                    {"invoice_ref": inv.invoice_ref, "amount": amount, "status": inv.status},
+                    {"invoice_ref": inv.invoice_ref, "amount": amount, "status": inv.status,
+                     "safe_id": str(safe_id) if safe_id else None, "wallet_id": str(wallet_id) if wallet_id else None},
                     f"تحصيل وسداد مبلغ {amount} لفاتورة {inv.invoice_ref} ({inv.status})",
                     branch_id=inv.warehouse_id)
 
@@ -137,9 +144,11 @@ async def _record(
     amount: Decimal,
     method: str,
     current_user: User,
+    safe_id: uuid.UUID | None = None,
+    wallet_id: uuid.UUID | None = None,
 ) -> Sale | None:
     """A clinic invoice is one sale (the patient's share), made at its first payment; every payment
-    is a payment line on it, and cash goes into the cashier's open drawer as at the POS (ADR-014 D4)."""
+    is a payment line on it, and the money goes where the payment says (ADR-014 D4)."""
     try:
         t_uuid = uuid.UUID(str(tenant_id))
     except Exception:
@@ -151,27 +160,23 @@ async def _record(
         inv.sale_id = sale.id
     sale.paid_amount = (sale.paid_amount or Decimal("0")) + amount
     sale.last_paid_at = datetime.now(UTC)
-    payment_id = await add_sale_payment(db, sale.id, method, amount)
-    shift = None
-    if method == "cash":
-        shift = (await db.execute(
-            select(Shift).where(
-                Shift.warehouse_id == sale.warehouse_id, Shift.cashier_id == current_user.id,
-                Shift.status == ShiftStatus.open,
-            ).order_by(Shift.started_at.desc()).limit(1)
-        )).scalar_one_or_none()
-        if shift:
-            db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.sale, amount=amount, ref_id=sale.id,
-                                     created_by=current_user.id, note=f"سداد فاتورة {inv.invoice_ref}"))
-            if not sale.shift_id:
-                sale.shift_id = shift.id
+    payment_id = await add_sale_payment(db, sale.id, method, amount, wallet_id=wallet_id, safe_id=safe_id)
+    shift, note = None, f"سداد فاتورة {inv.invoice_ref}"
+    if safe_id or wallet_id:
+        await payments.money_in(db, amount, safe_id=safe_id, wallet_id=wallet_id, ref_type="sale", ref_id=sale.id, note=note, user_id=current_user.id)
+    elif method == "cash":
+        shift = await own_drawer(db, current_user, inv.warehouse_id)
+        db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.sale, amount=amount, ref_id=sale.id, created_by=current_user.id, note=note))
+        if not sale.shift_id:
+            sale.shift_id = shift.id
     # The ledger posts the invoice (once) and this payment, in this transaction (ADR-014 D3).
     await db.flush()
     await notify("clinic.invoice_paid", db, user_id=current_user.id, invoice={
         "id": uuid.UUID(str(inv.id)), "tenant_id": t_uuid, "invoice_ref": inv.invoice_ref, "patient_name": inv.patient_name,
         "patient_amount": Decimal(str(inv.patient_amount or 0)), "insurance_amount": Decimal(str(inv.insurance_amount or 0)),
         "paid_before": Decimal(str(inv.paid_amount or 0)) - amount, "warehouse_id": sale.warehouse_id,
-    }, payment={"id": payment_id, "amount": amount, "method": method, "shift_id": shift.id if shift else None})
+    }, payment={"id": payment_id, "amount": amount, "method": method, "shift_id": shift.id if shift else None,
+                "safe_id": safe_id, "wallet_id": wallet_id})
     return sale
 
 

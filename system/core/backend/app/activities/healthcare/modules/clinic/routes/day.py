@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.scheduling import service as scheduling
 from app.activities.healthcare.modules.clinic import billing, bookings, branches, visits
 from app.activities.healthcare.modules.clinic import scheduling as sched
@@ -37,6 +38,7 @@ class Line(BaseModel):
 
 class DayRow(BaseModel):
     id: str
+    warehouse_id: uuid.UUID | None = Field(description="The visit's branch. None: from before branches were kept")
     patient_id: str
     name: str
     phone: str
@@ -87,7 +89,7 @@ async def clinic_day(on: str | None = Query(None, alias="date"), warehouse_id: u
     on, rows = await features.of_workspace(db), []
     for a, phone, percent in found:
         booking, start = here.get(bookings.id_of(a.id)), bookings.moment(a.appointment_date, a.time_slot)
-        rows.append(DayRow(id=a.id, patient_id=a.patient_id, name=a.patient_name, phone=phone, doctor_user_id=a.doctor_user_id, doctor_name=a.doctor_name,
+        rows.append(DayRow(id=a.id, warehouse_id=a.warehouse_id, patient_id=a.patient_id, name=a.patient_name, phone=phone, doctor_user_id=a.doctor_user_id, doctor_name=a.doctor_name,
                            department=a.department, status=a.status, waits=on.has("clinic.waiting_list", a.warehouse_id), at=f"{start:%H:%M}" if start else a.time_slot,
                            since=_local(scheduling.since(booking)) if booking else None, **(_owed(a, bills.get(a.id), percent) if money else {"fee": None})))
     doctors = {(r.doctor_user_id or r.doctor_name): DayDoctor(user_id=r.doctor_user_id, name=r.doctor_name) for r in rows}
@@ -158,6 +160,14 @@ class Collect(BaseModel):
     fee: Decimal | None = Field(None, ge=0, max_digits=10, decimal_places=2, description="The price of the visit, when none was agreed before")
     amount: Decimal = Field(ge=0, max_digits=10, decimal_places=2, description="What is taken now. 0: nothing, only the next appointment")
     next: When | None = Field(None, description="The next appointment, with the same doctor")
+    safe_id: uuid.UUID | None = Field(None, description="The safe or the bank account it went into. With no wallet either: the user's own open drawer")
+    wallet_id: uuid.UUID | None = None
+    warehouse_id: uuid.UUID | None = Field(None, description="The branch of the page, for a visit from before branches were kept")
+
+
+class Drawer(BaseModel):
+    branch: str
+    open: bool = Field(description="The user has a shift open in this branch: cash goes into its drawer")
 
 
 class Collected(BaseModel):
@@ -165,10 +175,23 @@ class Collected(BaseModel):
     next_id: str | None
 
 
+@router.get("/drawer", response_model=Drawer)
+async def drawer(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(require_clinic_billing)):
+    """Where cash taken now would go, so the window says it first. Asked of the clinic: a desk takes money without the shifts' own permission."""
+    branch = await branches.said(db, user, warehouse_id)
+    try:
+        await billing.own_drawer(db, user, branch)
+    except HTTPException:
+        found = False
+    else:
+        found = True
+    return Drawer(branch=await db.scalar(select(Warehouse.name).where(Warehouse.id == branch)) or "", open=found)
+
+
 @router.post("/day/{appt_id}/collect", response_model=Collected)
 async def collect(appt_id: str, payload: Collect, db: AsyncSession = Depends(get_db), user: User = Depends(require_clinic_billing)):
-    """Take cash for a visit and book the next one. All of it or none: a time that was just taken takes no money either. Cards and
-    wallets come with the shared payment (step 7): a clinic's bill can't reach a wallet's balance."""
+    """Take what is left for a visit and book the next one. All of it or none: a time that was just taken takes no money either. Cash goes into
+    the user's own open drawer in the visit's branch; with none open there, the safe or the wallet it went into is named."""
     appt = (await db.execute(select(ClinicAppointment).where(
         ClinicAppointment.id == appt_id, ClinicAppointment.tenant_id == user.tenant_id).with_for_update())).scalar_one_or_none()
     if appt is None:
@@ -190,6 +213,6 @@ async def collect(appt_id: str, payload: Collect, db: AsyncSession = Depends(get
     if payload.amount > 0:
         if bill is None:
             raise HTTPException(status_code=400, detail="الكشف ده مجاني، مفيش فلوس تتحصّل.")
-        await billing.pay(db, user, bill, float(payload.amount), "cash")
+        await billing.pay(db, user, bill, float(payload.amount), "cash", payload.warehouse_id, safe_id=payload.safe_id, wallet_id=payload.wallet_id)
     await db.commit()
     return Collected(left=_money(bill.patient_amount - bill.paid_amount) if bill else Decimal("0.00"), next_id=after.id if after else None)

@@ -214,6 +214,9 @@ class InvoiceCreate(InBranch):
 class InvoicePayRequest(InBranch):
     amount: float
     payment_method: str = "cash"
+    # Where the money went. Cash with neither goes into the user's own open drawer in the bill's branch.
+    safe_id: uuid.UUID | None = None
+    wallet_id: uuid.UUID | None = None
 
 
 class ClaimCreate(BaseModel):
@@ -1701,7 +1704,8 @@ async def pay_invoice(
     if not inv:
         raise HTTPException(status_code=404, detail="الفاتورة غير موجودة")
     await branches.must_change_in(db, current_user, inv.warehouse_id, missing="الفاتورة غير موجودة", what="الفاتورة دي")
-    await billing.pay(db, current_user, inv, payload.amount, payload.payment_method or "cash", payload.warehouse_id)
+    await billing.pay(db, current_user, inv, payload.amount, payload.payment_method or "cash", payload.warehouse_id,
+                      safe_id=payload.safe_id, wallet_id=payload.wallet_id)
     await db.commit()
     await db.refresh(inv)
     return inv

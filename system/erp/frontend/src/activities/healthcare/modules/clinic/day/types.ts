@@ -4,6 +4,8 @@ import type { AppointmentStatus } from "../types";
 export interface DayRow {
   id: string;
   patient_id: string;
+  /** The visit's branch; null for one from before branches were kept. */
+  warehouse_id: string | null;
   name: string;
   phone: string;
   doctor_user_id: string | null;

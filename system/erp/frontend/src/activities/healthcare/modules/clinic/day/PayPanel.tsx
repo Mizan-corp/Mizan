@@ -4,17 +4,20 @@ import { Button, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import { D, parseNumber } from "@/lib/format";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import MoneyTo, { useMoneyTo } from "../components/MoneyTo";
 import PickTime from "./PickTime";
 import type { DayRow, When } from "./types";
 import { useChange } from "./useDay";
 import { hour, useSay } from "./words";
 
-type Sent = { fee?: string; amount: string; next: When | null };
+type Sent = { fee?: string; amount: string; next: When | null; safe_id?: string | null; wallet_id?: string | null; warehouse_id?: string | null };
 
 /** What a finished visit still owes, taken with the next appointment in one press. The price is asked only when nobody said it. */
-export default function PayPanel({ row, today, onDone }: { row: DayRow; today: string; onDone: () => void }) {
+/** `branch`: the page's, for a visit from before branches were kept. */
+export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; branch: string | null; today: string; onDone: () => void }) {
   const { L } = useSay();
   const cur = useCurrency();
+  const to = useMoneyTo(row.warehouse_id ?? branch);
   const [fee, setFee] = useState("");
   const [part, setPart] = useState<string | null>(null);
   const [back, setBack] = useState(false);
@@ -25,7 +28,7 @@ export default function PayPanel({ row, today, onDone }: { row: DayRow; today: s
   const left = unpriced ? (price && insurer ? price.minus(insurer) : price) : D(row.left);
   const taking = part === null ? left : parseNumber(part, 2);
   const tooMuch = !!taking && !!left && taking.gt(left);
-  const ready = !!left && !!taking && !tooMuch && (taking.gt(0) || left.eq(0) || !!next);
+  const ready = !!left && !!taking && !tooMuch && (taking.gt(0) ? to.ready : left.eq(0) || !!next);
   const collect = useChange<Sent, { left: string }>(
     (sent) => api.post(`/clinic/day/${row.id}/collect`, sent),
     (sent, got) => {
@@ -36,7 +39,8 @@ export default function PayPanel({ row, today, onDone }: { row: DayRow; today: s
   );
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (ready && !collect.isPending) collect.mutate({ ...(price && { fee: price.toFixed(2) }), amount: taking.toFixed(2), next });
+    if (ready && !collect.isPending) collect.mutate({ ...(price && { fee: price.toFixed(2) }), amount: taking.toFixed(2), next,
+      ...(taking.gt(0) && to.fields), ...(!row.warehouse_id && { warehouse_id: branch }) });
   };
   const line = (what: string, amount: string, quiet = false) => (
     <div key={what} className={`flex items-baseline justify-between gap-4 border-b border-line px-4 py-3 ${quiet ? "text-muted" : ""}`}>
@@ -87,8 +91,9 @@ export default function PayPanel({ row, today, onDone }: { row: DayRow; today: s
           : <Button type="button" variant="outline" className="mt-2 h-11" onClick={() => setBack(true)}>{L("احجز معاد", "Book one")}</Button>}
       </div>
       <div className="border-t border-line p-4">
+        {taking?.gt(0) && <div className="mb-3"><MoneyTo id="day-to" to={to} /></div>}
         <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={!ready || collect.isPending}>
-          {taking?.gt(0) ? L(`حصّل ${moneyIn(taking, cur)} كاش`, `Take ${moneyIn(taking, cur)} in cash`) : next ? "" : L("تمام", "Done")}
+          {taking?.gt(0) ? (to.asks ? L(`حصّل ${moneyIn(taking, cur)}`, `Take ${moneyIn(taking, cur)}`) : L(`حصّل ${moneyIn(taking, cur)} كاش`, `Take ${moneyIn(taking, cur)} in cash`)) : next ? "" : L("تمام", "Done")}
           {next && (taking?.gt(0) ? L(` واحجز ${next.time}`, ` and book ${next.time}`) : L(`احجز ${next.time}`, `Book ${next.time}`))}
         </Button>
       </div>

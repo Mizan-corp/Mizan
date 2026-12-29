@@ -14,13 +14,15 @@ import type { DayRow } from "./types";
 
 const NOW = "2026-12-28T11:10:00+02:00";
 const person = (id: string, name: string, status: DayRow["status"], at: string, more: Partial<DayRow> = {}): DayRow => ({
-  id, patient_id: `p-${id}`, name, phone: "01005550142", doctor_user_id: "d1", doctor_name: "د. سارة نبيل", department: "باطنة", status, waits: true, at,
+  id, warehouse_id: "b1", patient_id: `p-${id}`, name, phone: "01005550142", doctor_user_id: "d1", doctor_name: "د. سارة نبيل", department: "باطنة", status, waits: true, at,
   since: null, fee: "300.00", lines: [], insurer: null, insured: null, total: null, paid: null, left: null, ...more });
 let rows: DayRow[];
+let drawer: { branch: string; open: boolean };
 
 const as = (...permissions: string[]) => useAuth.setState({ user: { id: "u1", full_name: "منى صلاح", permissions } as unknown as User });
 beforeEach(() => {
   localStorage.setItem("mizan.branch", "b1");
+  drawer = { branch: "فرع المعادي", open: true };
   as("clinic:view", "clinic:manage", "clinic:billing");
   rows = [
     person("huda", "هدى محمود", "in_consultation", "10:40", { since: "2026-12-28T10:58:00+02:00" }),
@@ -35,7 +37,8 @@ beforeEach(() => {
     : url === "/clinic/day" ? { date: "2026-12-28", now: NOW, waits: rows.every((r) => r.waits), doctors: [{ user_id: "d1", name: "د. سارة نبيل" }, { user_id: "d2", name: "د. مي فؤاد" }], rows }
       : url === "/clinic/schedule/slots" ? { has_roster: true, slots: ["10:00", "10:20"].map((time, i) => ({ time, minutes: 20, available: i === 1, department_id: "", room_id: null, room_name: null })) }
         : url === "/clinic/patients" ? { items: [{ id: "p9", full_name: "ليلى كريم", phone: "01001234567" }], total: 1, page: 1, pages: 1 }
-          : url === "/settings" ? { currency: "ج.م" } : []));
+          : url === "/clinic/drawer" ? drawer : url === "/safes" ? [{ id: "s1", name: "الخزنة الرئيسية", safe_type: "permanent" }]
+            : url === "/wallets" ? [{ id: "w1", name: "فودافون كاش" }] : url === "/settings" ? { currency: "ج.م" } : []));
   post.mockResolvedValue({ left: "0.00", next_id: null });
 });
 afterEach(() => { cleanup(); get.mockReset(); post.mockReset(); localStorage.clear(); useAuth.setState({ user: null }); });
@@ -75,6 +78,29 @@ it("takes what is left and books the next visit in one press, with no time picke
   await waitFor(() => expect(screen.queryByRole("region", { name: "نادية حسن" })).toBeNull());
 });
 
+it("names the drawer before the money is taken, and with none open there asks where it went", async () => {
+  const { unmount } = renderWithQuery(<ClinicDayPage />);
+  const open = async () => { fireEvent.click(await screen.findByRole("button", { name: "حصّل 150.00 ج.م" })); return within(screen.getByRole("region", { name: "نادية حسن" })); };
+  let panel = await open();
+  expect((await panel.findByText(/الكاش هيدخل/)).textContent).toBe("الكاش هيدخل درج ورديتك المفتوحة في فرع المعادي.");
+  expect(get).toHaveBeenCalledWith("/clinic/drawer", { warehouse_id: "b1" }); // the visit's branch
+  expect(panel.queryByLabelText("استلمت الفلوس في")).toBeNull();
+  unmount();
+
+  drawer = { branch: "فرع المعادي", open: false };
+  renderWithQuery(<ClinicDayPage />);
+  panel = await open();
+  const where = await panel.findByLabelText("استلمت الفلوس في");
+  // A desk that can't open a shift isn't sent to one.
+  expect(panel.getByText(/مفيش وردية/).textContent).toBe("مفيش وردية مفتوحة ليك في فرع المعادي. اختار الخزنة أو المحفظة اللي استلمت المبلغ.");
+  const send = () => panel.getByRole<HTMLButtonElement>("button", { name: "حصّل 150.00 ج.م" });
+  expect([send().disabled, panel.queryByRole("button", { name: /كاش/ })]).toEqual([true, null]);
+  await within(where).findByRole("option", { name: "فودافون كاش" });
+  fireEvent.change(where, { target: { value: "wallet:w1" } });
+  fireEvent.click(send());
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/nadia/collect", { amount: "150.00", next: null, safe_id: null, wallet_id: "w1" }));
+});
+
 it("takes only the patient's part when an insurer pays the rest of a price written now", async () => {
   rows = [person("ahmed", "أحمد سمير", "completed", "", { fee: null, insured: "15" })];
   renderWithQuery(<ClinicDayPage />);
@@ -82,6 +108,7 @@ it("takes only the patient's part when an insurer pays the rest of a price writt
   const panel = within(screen.getByRole("region", { name: "أحمد سمير" }));
   fireEvent.change(panel.getByLabelText("سعر الكشف"), { target: { value: "33.30" } });
   expect(panel.getByText("على شركة التأمين 5.00 ج.م")).toBeTruthy();
+  await panel.findByText(/الكاش هيدخل/);
   fireEvent.click(panel.getByRole("button", { name: "حصّل 28.30 ج.م كاش" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/ahmed/collect", { fee: "33.30", amount: "28.30", next: null }));
 });
@@ -98,6 +125,7 @@ it("asks the price when nobody wrote it, and takes a part", async () => {
   fireEvent.change(panel.getByLabelText("المدفوع دلوقتي"), { target: { value: "400" } });
   expect([send().disabled, panel.getByRole("alert").textContent]).toEqual([true, "أكتر من الباقي."]);
   fireEvent.change(panel.getByLabelText("المدفوع دلوقتي"), { target: { value: "100" } });
+  await panel.findByText(/الكاش هيدخل/);
   fireEvent.click(send());
   await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/ahmed/collect", { fee: "300.00", amount: "100.00", next: null }));
 });

@@ -22,6 +22,13 @@ async def _status(c, env, i: str, *statuses: str) -> None:
         assert r.status_code == 200, r.text
 
 
+async def _safe(env) -> str:
+    """Where a desk with no shift of its own puts what it takes."""
+    safe = str(uuid.uuid4())
+    await _sql("INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active) VALUES (:i, :t, 'الخزنة', 'permanent', 0, true)", i=safe, t=env["tenant_id"])
+    return safe
+
+
 async def test_someone_who_walks_in_waits_at_once_with_a_name_and_a_phone():
     async with _client() as c:
         env = await _env()
@@ -79,7 +86,8 @@ async def test_the_payment_and_the_next_appointment_are_one_step():
         i = (await _walk_in(c, env)).json()["id"]
         await _status(c, env, i, "in_consultation", "completed")
         later = (clock.today() + timedelta(days=14)).isoformat()
-        take = lambda **body: c.post(f"/clinic/day/{i}/collect", headers=h, json=body)  # noqa: E731
+        safe = await _safe(env)
+        take = lambda **body: c.post(f"/clinic/day/{i}/collect", headers=h, json={"safe_id": safe, **body})  # noqa: E731
         assert (await take(amount=100)).status_code == 400  # nobody said the price
         # The time was taken meanwhile: no money is taken, and the price isn't kept.
         other = await _patient(c, env, "عمر شريف")
@@ -121,7 +129,9 @@ async def test_an_insured_patient_with_no_price_yet_pays_only_his_part():
         await _status(c, env, made, "in_consultation", "completed")
         row = (await _day(c, env["h"]["reception"]))["ليلى كريم"]
         assert (row["fee"], row["left"], float(row["insured"])) == (None, None, 15.0)
-        pay = lambda amount: c.post(f"/clinic/day/{made}/collect", headers=env["h"]["reception"], json={"fee": "33.30", "amount": amount})  # noqa: E731
+        safe = await _safe(env)
+        pay = lambda amount: c.post(f"/clinic/day/{made}/collect", headers=env["h"]["reception"],  # noqa: E731
+                                    json={"fee": "33.30", "amount": amount, "safe_id": safe})
         assert (await pay("33.30")).status_code == 400  # 15% is 4.995: a half piaster goes up, to the insurer
         done = await pay("28.30")
         assert (done.status_code, float(done.json()["left"])) == (200, 0.0)

@@ -378,11 +378,16 @@ async def test_invoice_paid_in_parts_is_one_sale_with_payment_lines():
             "charges": [{"description": "كشف", "amount": 300.0}], "copay_percent": 0.0,
         })).json()
 
+        safe = str(uuid.uuid4())  # nobody has a shift open here
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active) VALUES (:i, :t, 'الخزنة', 'permanent', 0, true)"),
+                                  {"i": safe, "t": env["tenant_id"]})
+            await session.commit()
         for bad in (0, 301):
             r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"],
                              json={"amount": bad, "payment_method": "cash"})
             assert r.status_code == 400, r.text
-        r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 100, "payment_method": "cash"})
+        r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 100, "payment_method": "cash", "safe_id": safe})
         assert r.status_code == 200 and r.json()["status"] == "partial"
         r = await c.post(f"/clinic/invoices/{inv['id']}/pay", headers=env["doc_headers"], json={"amount": 200, "payment_method": "card"})
         assert r.status_code == 200 and r.json()["status"] == "paid"

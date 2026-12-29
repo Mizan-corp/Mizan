@@ -136,7 +136,7 @@ export default function ClinicDayPage() {
         </div>
         {open && (
           <Beside title={open.name} onClose={close}>
-            {paying ? <PayPanel key={open.id} row={open} today={data.date} onDone={close} /> : <PersonPanel key={open.id} row={open} today={data.date} mayBook={perms.manage} onDone={close} />}
+            {paying ? <PayPanel key={open.id} row={open} branch={branchId} today={data.date} onDone={close} /> : <PersonPanel key={open.id} row={open} today={data.date} mayBook={perms.manage} onDone={close} />}
           </Beside>
         )}
       </div>
