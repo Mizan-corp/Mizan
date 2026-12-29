@@ -131,6 +131,14 @@ describe("the inventory page", () => {
     }
   });
 
+  it("asks the server for a state, among all the products and from the first page", async () => {
+    mount(<InventoryPage />);
+    await screen.findByText("ماوس");
+    fireEvent.change(screen.getByLabelText("الحالة"), { target: { value: "out_of_stock" } });
+    const branch = state.get.mock.calls.find(([url]) => url === "/stock/valuation")![1].warehouse_id;
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith("/products", expect.objectContaining({ stock_state: "out_of_stock", warehouse_id: branch, page: 1 })));
+  });
+
   it("shows no quantity and no value where the branch hasn't counted", async () => {
     mount(<InventoryPage />);
     const cells = (await screen.findByText("كابل شحن")).closest("tr")!.querySelectorAll("td");

@@ -33,7 +33,7 @@ let rows: object[] = ENTRIES;
 const served = async (path: string): Promise<unknown> => {
   if (path === "/hr/settings") return { records_attendance: null, days_in_month: 26, paid_leave_days: 4, grace_period_minutes: 10, late_penalty_multiplier: "2",
     missing_checkout_penalty_hours: "2", apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: true, weekend_day: 4, day_start_hour: 5,
-    default_shift_start_hour: 9, default_shift_end_hour: 21 };
+    default_shift_start_hour: "09:00", default_shift_end_hour: "21:00" };
   if (path === "/hr/payroll") return rows;
   if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, changed: [], changed_rules: [], earlier_records: [], ...period };
   if (path === "/hr/payroll/1/breakdown") return { employee: ENTRIES[0].emp_name, month: "2026-11", period_status: status, breakdown: DAYS, entry: rows[0] };

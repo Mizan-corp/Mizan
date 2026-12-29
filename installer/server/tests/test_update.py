@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -252,23 +253,79 @@ def test_there_is_an_overall_limit(tmp_path, monkeypatch):
         watch(tmp_path, monkeypatch, 30, [session(1)], OVERALL=0.3)
 
 
-def test_a_program_folder_in_use_changes_nothing(tmp_path, fakes, monkeypatch):
+# ── Files another program still has open (Windows) ─────────────────────────────────────────
+
+
+def in_use(monkeypatch, name: str, folder: Path, times: float) -> list[Path]:
+    """`os.replace` or `shutil.rmtree` refuses `folder` that many times, as Windows does while a file in it is open."""
+    module = os if name == "replace" else shutil
+    real, refused = getattr(module, name), []
+
+    def locked(path, *args, **kwargs):
+        if Path(path) == folder and len(refused) < times:
+            refused.append(folder)
+            if kwargs.get("ignore_errors"):
+                return None
+            raise PermissionError(5, "Access is denied")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(module, name, locked)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    return refused
+
+
+def staged_update(tmp_path: Path) -> tuple[Config, Path]:
     cfg = make_cfg(tmp_path)
     archive = tmp_path / "p.zip"
     archive.write_bytes(payload_zip("1.1.0"))
-    staged = update.stage(cfg, archive, {"version": "1.1.0"})
-    real_replace = os.replace
+    return cfg, update.stage(cfg, archive, {"version": "1.1.0"})
 
-    def locked(src, dst):
-        if Path(src) == cfg.install:
-            raise PermissionError("in use")
-        return real_replace(src, dst)
 
-    monkeypatch.setattr(os, "replace", locked)
+def test_a_program_folder_in_use_changes_nothing(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+    monkeypatch.setattr(update, "LET_GO", 0.05)
+    in_use(monkeypatch, "replace", cfg.install, float("inf"))
     assert update.apply(cfg, staged, tmp_path / "b.dump") is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0"
     assert fakes["migrate"] == 0 and fakes["service"][-1] == "start"
-    assert "Close Mizan windows" in fakes["records"][-1]["error"]
+    error = fakes["records"][-1]["error"]
+    assert "Nothing was changed" in error and "Mizan 1.0.0 is still installed" in error
+    assert "Access is denied" not in error  # the log has it
+
+
+def test_files_let_go_of_a_moment_later_dont_stop_the_update(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+    refused = in_use(monkeypatch, "replace", cfg.install, 3)
+    assert update.apply(cfg, staged, tmp_path / "b.dump") is True
+    assert len(refused) == 3 and (cfg.install / "VERSION").read_text() == "1.1.0"
+    log = (cfg.data / "logs" / "update.log").read_text(encoding="utf-8")
+    assert log.count("trying again") == 1  # said once, not every second
+
+
+def test_what_an_earlier_update_left_in_use_doesnt_leave_the_shop_stopped(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+    left = tmp_path / "program.previous"
+    left.mkdir()
+    monkeypatch.setattr(update, "LET_GO", 0.05)
+    in_use(monkeypatch, "rmtree", left, float("inf"))
+    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert (cfg.install / "VERSION").read_text() == "1.0.0" and fakes["service"][-1] == "start"
+
+
+@pytest.mark.parametrize("times", [3, float("inf")], ids=["let go later", "never let go"])
+def test_the_old_version_comes_back_over_files_still_in_use(tmp_path, fakes, monkeypatch, times):
+    import mizan_server.engine as engine
+
+    cfg, staged = staged_update(tmp_path)
+    monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: False)
+    if times != 3:
+        monkeypatch.setattr(update, "LET_GO", 0.05)
+    in_use(monkeypatch, "rmtree", cfg.install, times)
+    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert (cfg.install / "VERSION").read_text() == "1.0.0"
+    assert (cfg.install / "server" / f"mizan-server{EXE}").read_text() == "old"
+    assert fakes["restored"] and fakes["service"][-1] == "start"
+    assert "didn't answer" in fakes["records"][-1]["error"]
 
 
 def test_version_order():

@@ -68,6 +68,20 @@ async def test_each_step_is_ticked_by_the_shop_itself(made):  # noqa: F811
         assert _done(await steps()) == ["product", "printer", "sale", "website"] and not (await steps())["show"]
 
 
+async def test_a_shop_that_repairs_takes_in_its_first_device(made):  # noqa: F811
+    tid, h = await _new(made, sector="electronics", demo_data=True)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        async def steps():
+            return (await c.get("/platform/first-steps", headers=h)).json()
+
+        assert [s["id"] for s in (await steps())["steps"]] == ["product", "printer", "sale", "repair", "website"]
+        assert _done(await steps()) == [], "a sample ticket is no device of the shop's"
+        r = await c.post("/repairs/tickets", headers=h, json={"customer_name": "منى", "customer_phone": "01000000009",
+                                                              "device_label": "لابتوب", "fault": "مش بيفتح"})
+        assert r.status_code in (200, 201), r.text
+        assert _done(await steps()) == ["repair"]
+
+
 async def test_samples_tick_nothing_and_hiding_is_for_everyone(made, monkeypatch):  # noqa: F811
     tid, h = await _new(made, demo_data=True)
     clerk = uuid.uuid4()

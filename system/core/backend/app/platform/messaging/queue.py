@@ -14,6 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.framework import samples
 from app.framework.messages import LANGS, Message, Messages, Ready, source_of, sources
 from app.platform.messaging import consent, providers
 from app.platform.messaging.models import OPEN, CustomerMessage
@@ -35,13 +36,13 @@ SHOWN = 200  # the most the list of waiting messages holds
 async def written(db: AsyncSession, source: Messages, ready: dict[uuid.UUID, Ready]) -> dict[uuid.UUID, dict]:
     """The messages ready to send about each record, in both languages, as the screens show them."""
     country = await countries.workspace_country(db)
-    answers = await consent.of(db, [r.phone for r in ready.values()])
+    answers, sample = await consent.of(db, [r.phone for r in ready.values()]), await samples.among(db, ready)
     out = {}
-    for record_id, r in ready.items():
-        number = consent.key(r.phone, country)
+    for record_id, r in ready.items():  # nobody is written to from a sample: its number may be somebody's
+        number = None if str(record_id) in sample else consent.key(r.phone, country)
         said = [m for m in (source.get(i) for i in r.says) if m is not None]
         out[record_id] = {
-            "whatsapp": number[1:] if number else None, "lang": r.lang, "suggested": said[0].id if said else None,
+            "whatsapp": number[1:] if number else None, "sample": str(record_id) in sample, "lang": r.lang, "suggested": said[0].id if said else None,
             "consent": answers.get(r.phone),
             "items": [{"id": m.id, "name": m.name, "name_en": m.name_en, "text": m.text("ar", r.values),
                        "text_en": m.text("en", r.values)} for m in said]}
@@ -90,6 +91,8 @@ async def offer(db: AsyncSession, record: str, row) -> None:
 
 
 async def _offer(db: AsyncSession, record: str, record_id: uuid.UUID) -> None:
+    if await samples.among(db, [record_id]):
+        return
     source = await source_of(db, record)
     ready = (await source.ready(db, [record_id])).get(record_id) if source else None
     message = source.get(ready.says[0]) if ready and ready.says else None
@@ -134,6 +137,8 @@ async def waiting(db: AsyncSession, allowed: list[Messages], record_id: uuid.UUI
     rows = (await db.execute(select(M).where(
         M.tenant_id == bound_tenant_id(), M.status == "waiting", M.expires_at > datetime.now(UTC),
         M.record.in_([s.record for s in allowed]), *([M.record_id == record_id] if record_id else [])).order_by(M.created_at, M.id).limit(SHOWN))).scalars().all()
+    sample = await samples.among(db, [r.record_id for r in rows])
+    rows = [r for r in rows if str(r.record_id) not in sample]
     if not rows:
         return []
     country, found = await countries.workspace_country(db), []

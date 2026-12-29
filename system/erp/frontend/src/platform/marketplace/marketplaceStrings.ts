@@ -6,6 +6,7 @@ addErpStrings({
   "شغّل اللي محلك محتاجه، ووقّف اللي مش بتستخدمه.": "Turn on what your shop needs, and turn off what you don’t use.",
   "نشاطك:": "Your business:",
   "({n} شغّالة)": "({n} on)",
+  "{n} شغّالة": "{n} on",
   "حدّث القايمة": "Refresh the list",
   "المطعم شغّال عندك": "The restaurant is on",
   "رتّب الصالة والطاولات، أو تابع الطلبات على شاشة المطبخ.": "Arrange the hall and its tables, or follow orders on the kitchen screen.",
@@ -38,24 +39,24 @@ addErpStrings({
   "الوحدات وقفت، وبياناتها محفوظة.": "The modules are off, and their data is kept.",
   "إزالة وحدة «{name}»": "Remove “{name}”",
   "هتتشال معاها كمان، لأنها بتعتمد عليها:": "These are removed with it, because they depend on it:",
-  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت الوحدة تاني هتلاقيه زي ما هو.":
-    "No data is deleted. Everything you recorded is kept, and is there as it was if you install the module again.",
-  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت أي وحدة منهم تاني هتلاقي بياناتها زي ما هي.":
-    "No data is deleted. Everything you recorded is kept, and each module has its data as it was if you install it again.",
+  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو شغّلت الوحدة تاني هتلاقيه زي ما هو.":
+    "No data is deleted. Everything you recorded is kept, and is there as it was if you turn the module on again.",
+  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو شغّلت أي وحدة منهم تاني هتلاقي بياناتها زي ما هي.":
+    "No data is deleted. Everything you recorded is kept, and each module has its data as it was if you turn it on again.",
   "بيانات {names} بتفضل محفوظة ومش بتتمسح.": "The data of {names} is kept and never deleted.",
   "الأدوار دي مش هتشوفها: {names}": "These roles will no longer see this: {names}",
-  "بياناتها محفوظة. ثبّتها وهتلاقيها زي ما هي.": "Its data is kept. Install it and it is there as it was.",
+  "بياناتها محفوظة. شغّلها وهتلاقيها زي ما هي.": "Its data is kept. Turn it on and it is there as it was.",
   "نعمل إيه في بيانات {names}؟": "What should happen to the data of {names}?",
   "نحتفظ بيها {days} يوم": "Keep it for {days} days",
-  "مخفية. لو ثبّت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.":
-    "Hidden. Install the module again before then and it comes back as it was; after that it is deleted.",
+  "مخفية. لو شغّلت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.":
+    "Hidden. Turn the module on again before then and it comes back as it was; after that it is deleted.",
   "نمسحها دلوقتي": "Delete it now",
   "بعد ما ناخد نسخة تقدر تنزّلها من «وحدات وقّفتها».": "After taking a copy you can download from “Modules you turned off”.",
   "للتأكيد اكتب": "To confirm, type",
   "مسح": "delete",
   "إزالة الوحدة": "Remove the module",
   "وحدات وقّفتها": "Modules you turned off",
-  "بياناتها محفوظة لحد {date}. ثبّتها قبلها وهتلاقيها زي ما هي.": "Its data is kept until {date}. Install it before then and it is there as it was.",
+  "بياناتها محفوظة لحد {date}. شغّلها قبلها وهتلاقيها زي ما هي.": "Its data is kept until {date}. Turn it on before then and it is there as it was.",
   "بياناتها اتمسحت": "Its data is deleted",
   "تنزيل النسخة": "Download the copy",
   "إزالة الوحدات": "Remove the modules",

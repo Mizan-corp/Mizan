@@ -39,6 +39,12 @@ describe("the first steps of a new shop", () => {
     expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
   });
 
+  it("asks a shop that repairs for its first device", async () => {
+    open(status(["product", "printer", "sale"], { steps: [...ORDER.slice(0, 3), "repair" as const, ORDER[3]].map((id) => ({ id, done: ["product", "printer", "sale"].includes(id) })) }));
+    expect(await screen.findByText("استلم أول جهاز")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "استلم جهاز" }).getAttribute("href")).toMatch(/\/repairs\?new=1$/);
+  });
+
   it("goes away when hidden", async () => {
     open(status([]));
     fireEvent.click(await screen.findByRole("button", { name: "اخفيها" }));

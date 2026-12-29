@@ -9,6 +9,9 @@ import { Blocks, Circle, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { Badge } from "@/components/kit/badge";
 import { api, ApiError } from "@/lib/api";
+import { readSignedAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { Button, Card, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { iconFor } from "@app/lib/nav";
 
@@ -21,6 +24,9 @@ interface Entity {
 interface Definition { module: { id: string; name: string; icon?: string; version: string; developer: string }; entity: Entity; title?: string }
 interface RecordRow { id: string; data: Record<string, unknown>; created_at: string | null }
 interface Page { items: RecordRow[]; total: number; page: number; pages: number; labels: Record<string, string> }
+
+/** What its number boxes take: money to the piastre, a number as it is. */
+const rule = (f: Field) => ({ places: f.type === "money" ? 2 : 20, minus: true });
 
 const money = new Intl.NumberFormat("ar-EG-u-nu-latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -66,8 +72,12 @@ function RecordForm({ base, entity, initial, labels, onDone }: {
   const sections = entity.form?.sections?.length
     ? entity.form.sections
     : [{ id: "main", label: undefined, fields: entity.fields.map((f) => f.key) }];
+  const numbers = entity.fields.filter((f) => f.type === "number" || f.type === "money");
+  const unread = numbers.some((f) => amountProblem(String(values[f.key] ?? ""), rule(f)));
+  const read = () => ({ ...values, ...Object.fromEntries(numbers.filter((f) => f.key in values).map((f) =>
+    [f.key, readSignedAmount(String(values[f.key] ?? ""), rule(f).places)?.toString() ?? null])) });
   const save = useMutation({
-    mutationFn: () => (initial ? api.put(`${base}/records/${initial.id}`, values) : api.post(`${base}/records`, values)),
+    mutationFn: () => (initial ? api.put(`${base}/records/${initial.id}`, read()) : api.post(`${base}/records`, read())),
     onSuccess: () => {
       toast("success", initial ? "تم الحفظ" : "تمت الإضافة");
       qc.invalidateQueries({ queryKey: ["community-records", base] });
@@ -96,8 +106,7 @@ function RecordForm({ base, entity, initial, labels, onDone }: {
         return <Input id={id} type="date" value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value || null)} />;
       case "number":
       case "money":
-        return <Input id={id} type="number" step={f.type === "money" ? "0.01" : "any"} dir="ltr" value={String(v ?? "")}
-                      onChange={(e) => set(f.key, e.target.value === "" ? null : e.target.value)} />;
+        return <AmountInput id={id} dir="ltr" {...rule(f)} value={String(v ?? "")} onChange={(typed) => set(f.key, typed || null)} />;
       default:
         return <Input id={id} value={String(v ?? "")} onChange={(e) => set(f.key, e.target.value)} />;
     }
@@ -124,7 +133,7 @@ function RecordForm({ base, entity, initial, labels, onDone }: {
         </fieldset>
       ))}
       <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending}>{save.isPending ? <Spinner /> : "حفظ"}</Button>
+        <Button type="submit" disabled={save.isPending || unread}>{save.isPending ? <Spinner /> : "حفظ"}</Button>
         <Button type="button" variant="outline" onClick={onDone}>إلغاء</Button>
       </div>
     </form>
