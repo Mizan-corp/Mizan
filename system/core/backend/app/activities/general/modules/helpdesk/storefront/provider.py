@@ -69,8 +69,14 @@ CONTRACT_V1 = {'schema': 'mizan.collection.experimental.v0', 'module': 'helpdesk
                'key': 'item_key',
                'fields': {'name': {'type': 'text', 'semantic': 'plain_text', 'nullable': False, 'max_length': 200},
                           'description': {'type': 'text', 'semantic': 'plain_text', 'nullable': True, 'max_length': 200},
-                          'starting_price': {'type': 'text', 'semantic': 'plain_text', 'nullable': True, 'max_length': 40}},
+                          'starting_price': {'type': 'text', 'semantic': 'plain_text', 'nullable': True, 'max_length': 40},
+                          'price_kind': {'type': 'text', 'semantic': 'plain_text', 'nullable': True, 'max_length': 16}},
                'max_items': 24}
+
+
+def shown_kind(kind, amount):
+    """How a price is said: from `amount`, exactly `amount`, or `quote`. A price nobody typed isn't "from 0"."""
+    return 'quote' if kind == 'starting_at' and not amount else kind
 
 
 def price_text(amount, currency, language):
@@ -84,13 +90,19 @@ def price_text(amount, currency, language):
         return plain
 
 
+async def offered(db, context: SourceContext):
+    """What the owner agreed to show: the chosen services and which of their fields."""
+    if current_tenant_id.get() != context.tenant_id or 'helpdesk' not in context.active_modules:
+        raise SourceUnavailable('Helpdesk website source unavailable.')
+    return service_policy(await db.scalar(select(StoreSetting.value).where(
+        StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY)))
+
+
 def helpdesk_providers(db):
+    from .prices import price_provider  # it reads this file's consent
+
     async def read(context: SourceContext, limit: int, only=None):
-        if current_tenant_id.get() != context.tenant_id or 'helpdesk' not in context.active_modules:
-            raise SourceUnavailable('Helpdesk website source unavailable.')
-        raw = await db.scalar(select(StoreSetting.value).where(
-            StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
-        policy = service_policy(raw)
+        policy = await offered(db, context)
         selected = policy['offerings']
         if only is not None:
             selected = [i for i in selected if str(i) in only]
@@ -103,7 +115,7 @@ def helpdesk_providers(db):
         if policy['show_description']:
             columns += [HelpdeskOffering.description, HelpdeskOffering.description_en]
         if policy['show_starting_price']:
-            columns += [HelpdeskOffering.starting_amount, HelpdeskOffering.currency]
+            columns += [HelpdeskOffering.starting_amount, HelpdeskOffering.currency, HelpdeskOffering.price_kind]
         rows = (await db.execute(
             select(*columns)
             .where(HelpdeskOffering.tenant_id == context.tenant_id,
@@ -119,7 +131,7 @@ def helpdesk_providers(db):
                 name = name_en
             if not isinstance(name, str) or not name.strip() or len(name) > 200:
                 raise SourceUnavailable('Selected service text exceeds reviewed bound.')
-            item = {'item_key': str(key), 'name': name, 'description': None, 'starting_price': None}
+            item = {'item_key': str(key), 'name': name, 'description': None, 'starting_price': None, 'price_kind': None}
             pos = 3
             if policy['show_description']:
                 description, description_en = row[pos], row[pos + 1]; pos += 2
@@ -130,13 +142,17 @@ def helpdesk_providers(db):
                     raise SourceUnavailable('Selected service description exceeds reviewed bound.')
                 item['description'] = description
             if policy['show_starting_price']:
-                amount, currency = row[pos], row[pos + 1]
+                amount, currency, kind = row[pos:pos + 3]
                 if amount is None or not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
                     raise SourceUnavailable('Selected service price exceeds reviewed bound.')
-                item['starting_price'] = price_text(amount, currency, context.language)
+                item['price_kind'] = kind = shown_kind(kind, amount)
+                if kind == 'fixed' and not amount:
+                    item['starting_price'] = 'Free' if context.language == 'en' else 'مجانًا'
+                elif kind != 'quote':
+                    item['starting_price'] = price_text(amount, currency, context.language)
             result.append(item)
         return result
 
     async def pick(context: SourceContext, keys):
         return await read(context, len(keys), frozenset(keys))
-    return (CollectionProvider(CONTRACT_V1, read, pick=pick),)
+    return (CollectionProvider(CONTRACT_V1, read, pick=pick), price_provider(db))

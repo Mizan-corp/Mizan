@@ -1,0 +1,14 @@
+{#- What a customer sees of a repair: allwirya.live's ticket, with its stages. This one is always marked as an example;
+    a visitor's own ticket comes with tracking (PLAN M3-09). -#}
+{% from "partials/status_rail.html" import status_rail with context %}
+{% macro example_ticket(stages, code=none, device=none) -%}
+{% set now = [2, (stages | length) - 1] | min %}
+<div class="mz-ticket mz-surface-paper">
+<p class="mz-ticket-stamp">{{ ui("example") }}</p>
+<p class="mz-ticket-kind">{{ ui("repair_ticket") }}</p>
+{%- if code is shown %}<p class="mz-ticket-line"><span>{{ ui("ticket_code") }}</span> <bdi class="mz-ticket-code" dir="ltr">{{ code | tx }}</bdi></p>{% endif %}
+{%- if device is shown %}<p class="mz-ticket-line"><span>{{ ui("device") }}</span> <bdi>{{ device | tx }}</bdi></p>{% endif %}
+<div class="mz-ticket-stages">{{ status_rail(stages, now) }}
+<p class="mz-ticket-now" aria-hidden="true">{{ ui("stage_of", n=now + 1, all=stages | length) }}: <b>{{ stages[now].label | tx }}</b></p></div>
+</div>
+{%- endmacro %}

@@ -735,7 +735,7 @@ PAGE_ICONS = ("Wrench", "Laptop", "Smartphone", "ShieldCheck", "Truck", "Check",
               "Cpu", "BatteryCharging", "Camera", "Home", "Mail", "MapPin", "ArrowRight", "Sparkles",
               "Clock", "CreditCard", "Package", "Heart", "ShoppingBag", "BookOpen", "Stethoscope",
               "HardDriveDownload", "MemoryStick", "MonitorCog", "Network", "Globe", "Building2",
-              "MessageCircle", "Banknote", "Search", "Phone")
+              "MessageCircle", "Banknote", "Search", "Phone", "Fan", "KeyRound", "Keyboard", "Monitor", "PlugZap")
 
 
 def _choices(*values):

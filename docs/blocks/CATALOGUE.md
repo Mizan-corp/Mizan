@@ -487,13 +487,15 @@ Runtime: none
 Motion: hover `lift` / ring; entrance `rise`
 
 ### `bento`: Feature tiles
-Where: pages · Today: **new**
+Where: pages · Today: **built** `feature-tiles` (7/5 with a tall first tile)
 Variants: `feature-tiles` (AW home repair section: 12-column grid, 7/5 with a tall first tile)
-Content: heading; `tiles` list 2–6 {`kind` choice (`photo-cta`, `highlight-list`, `record-example`),
-`title` text, `text` rich_text, `media` media?, `items` list ≤ 6 {text}, `link` link, `record`?}.
-`record-example` draws a `status-tracker` in `example` mode with sample data.
-Data: static; tile records from `helpdesk.services` (`pick`; AW's slug slots become picks)
-Settings: layout preset (`7-5`, `6-6`, `8-4`), surface
+Content: heading; `tiles` list 1–4 {`kind` choice (`photo`, `list`, `example`), `icon`, `badge` text?, `title`
+text, `text` rich_text?, `photo` media?, `points` list ≤ 7 {text}, `code` and `device` text?, `link` link?};
+`service_link`. A list shows its services with their prices, or its points; an example is a repair ticket with
+the points as its stages, and always says «مثال».
+Data: `helpdesk.service_prices`: each tile's services (`pick`; AW's slug slots become picks) and the row of small
+tiles below (`query` or `pick`)
+Settings: surface, spacing; later a layout preset (`6-6`, `8-4`)
 Runtime: `motion` (pointer effects)
 Motion: pointer `tilt` (AW rotateX −py × 4°, rotateY px × 5°, 600 ms), `spotlight` (AW 24 rem radial);
 desktop and fine pointers only
@@ -742,7 +744,9 @@ Motion: hover ring / `zoom` (ZY 1.04 / 800 ms); JZ video plays in view
 
 ### `service-menu`: Services
 Where: pages, templates (core of `service-list`) · Today: **block** `services_catalog` (published Help Desk
-offerings, name always, description and starting price when consented); **simple** `services`
+offerings, name always, description and starting price when consented); **simple** `services`; **built**
+`compact-priced` (with a dark bar over the cards and two buttons under them) and `spot-tiles`, from
+`helpdesk.service_prices`
 Variants: `grid` (AW services: cards with price, duration, button) · `grid-flagship` (AW: first item large on
 a photo) · `spotlight-band` (AW data recovery: one category as a full-bleed ink band with tips) ·
 `compact-priced` (AW home on phones: 2 columns with price rule) · `spot-tiles` (AW home on desktop: small
