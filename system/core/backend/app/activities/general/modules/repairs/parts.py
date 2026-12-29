@@ -14,9 +14,10 @@ from app.activities.general.modules.inventory.services import ahead
 from app.activities.general.modules.repairs.models import RepairPart, RepairTicket
 from app.activities.general.modules.sales.services import record as sales
 from app.activities.general.modules.sales.services.discounts import cents
-from app.framework.activation import get_active_modules
+from app.framework import features
 
 RECORD = "repair_ticket"
+FEATURE = "repairs.parts_invoice"
 STILL_ON = "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون."
 NOT_BILLED = "العميل وافق على السعر ولسه مفيش فاتورة للإصلاح ده. من غيرها فلوسه مش هتبان في الدرج ولا في المبيعات."
 NOT_BILLED_EN = "The customer agreed to the price and this repair has no invoice yet. Without one, its money shows neither in the drawer nor in the sales."
@@ -72,10 +73,10 @@ def gone_unbilled(ticket: RepairTicket, reason: str | None = None, user=None) ->
 
 async def check_billed(db: AsyncSession, ticket: RepairTicket, price, reason: str | None) -> bool:
     """Before a ticket is done: whether it goes without the invoice of the price its customer agreed to. Never so in a
-    shop that has no sales to make one in."""
+    shop that makes no invoices here."""
     if price is None or price.decision != "approved" or await invoice_of(db, ticket) is not None:
         return False
-    if not {"inventory", "sales"} <= set(await get_active_modules(db)):
+    if not (await features.of_workspace(db)).has(FEATURE):
         return False
     if not reason:
         raise NotBilled

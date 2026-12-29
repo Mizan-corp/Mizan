@@ -67,7 +67,7 @@ export default function TicketPage() {
   useEffect(() => { void load(); }, [load]);
   // Read again whenever the ticket changes: its price and stage decide what can be billed.
   const readBill = useCallback(() => {
-    if (billable) void api.bill(ticketId).then(setBill).catch(() => setBill((b) => b ?? "failed"));
+    if (billable) void api.bill(ticketId).then(setBill).catch((err) => setBill((b) => (err instanceof SiteApiError && err.isNotFound ? null : b ?? "failed")));
   }, [api, billable, ticketId]);
   useEffect(() => { if (detail?.item) readBill(); }, [detail?.item, readBill]);
 

@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import bill, messages, receipt, service
-from app.activities.general.modules.repairs.parts import NOT_BILLED_EN, NotBilled
+from app.activities.general.modules.repairs.parts import FEATURE, NOT_BILLED_EN, NotBilled
 from app.activities.general.modules.repairs.schemas import (
     BillOut,
     CancelIn,
@@ -32,6 +32,7 @@ from app.activities.general.modules.sales.services.record import AlreadyBilled
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_perm
 from app.framework.activation import get_active_modules, require_module
+from app.framework.features import require_feature
 from app.platform.auth.models.user import User
 from app.platform.messaging import queue
 from app.platform.messaging.consent import ConsentIn, ConsentOut
@@ -209,7 +210,7 @@ async def ticket_invoice(ticket_id: uuid.UUID, lang: Annotated[str | None, Query
                          db: AsyncSession = Depends(get_db), user: User = Depends(_print_user)):
     """The ticket's invoice, for whoever works on tickets: sales' own address asks for a sales permission, which who
     billed the repair may not have."""
-    if not {"inventory", "sales"} <= set(await get_active_modules(db)):
+    if "sales" not in await get_active_modules(db):  # its own page: an invoice made is read after the feature is off too
         raise HTTPException(403, PRINT_ERRORS[403])
     ticket = await service.own_ticket(db, ticket_id, user)
     return HTMLResponse(await bill.printed(db, ticket, lang), headers={"Cache-Control": "private, no-store"})
@@ -218,8 +219,7 @@ async def ticket_invoice(ticket_id: uuid.UUID, lang: Annotated[str | None, Query
 _ON = [Depends(require_module("repairs"))]
 router = APIRouter(tags=["Repairs"])
 router.include_router(tickets, prefix="/repairs/tickets", dependencies=_ON)
-router.include_router(bills, prefix="/repairs/tickets", dependencies=[
-    *_ON, Depends(require_module("inventory")), Depends(require_module("sales"))])
+router.include_router(bills, prefix="/repairs/tickets", dependencies=[*_ON, Depends(require_feature(FEATURE))])
 router.include_router(documents, prefix="/repairs/tickets")
 router.include_router(settings, prefix="/repairs/settings", dependencies=_ON)
 # The paths before the module: a tab opened before the release still calls them. They go with the

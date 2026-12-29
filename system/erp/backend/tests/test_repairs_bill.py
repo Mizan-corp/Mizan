@@ -211,25 +211,25 @@ async def test_the_invoice_is_the_approved_price_and_everything_agrees():
     await _books_agree(env)
 
 
+async def _printed(desk, **params):
+    async with _client() as c:
+        token = (await c.post("/auth/print-token", json={}, headers=_auth(desk.env[desk.who], desk.env["tenant_id"]))).json()["token"]
+        return await c.get(f"/repairs/tickets{desk.ticket}/invoice/print", params={"token": token, **params}, headers={"accept": "text/html"})
+
+
 async def test_whoever_bills_a_repair_prints_its_invoice_on_the_paper_repairs_print_on():
     env = await _shop()
     desk = await Desk(env).book("342")
-
-    async def printed(**params):
-        async with _client() as c:
-            token = (await c.post("/auth/print-token", json={}, headers=_auth(env[desk.who], env["tenant_id"]))).json()["token"]
-            return await c.get(f"/repairs/tickets{desk.ticket}/invoice/print", params={"token": token, **params}, headers={"accept": "text/html"})
-
-    assert (await printed()).status_code == 404  # nothing billed yet
+    assert (await _printed(desk)).status_code == 404  # nothing billed yet
     await desk.add()
     number = (await desk.ok("POST", f"{desk.ticket}/invoice", **desk.bill()))["bill"]["invoice"]["number"]
-    roll = await printed()
+    roll = await _printed(desk)
     assert (roll.status_code, number in roll.text, "80mm" in roll.text) == (200, True, True), roll.text[:500]
     await _sql(env, "INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, 'repairs.receipt', '{\"paper\": \"A4\"}')", t=env["tenant_id"])
-    sheet = await printed(lang="en")
+    sheet = await _printed(desk, lang="en")
     assert (sheet.status_code, number in sheet.text, "size:A4" in sheet.text, 'lang="en"' in sheet.text) == (200, True, True, True), sheet.text[:500]
     await _sql(env, "UPDATE tenants SET active_modules = active_modules - 'sales' WHERE id = :t", t=env["tenant_id"])
-    assert (await printed()).status_code == 403
+    assert (await _printed(desk)).status_code == 403
 
 
 async def test_labour_is_offered_neither_by_the_till_nor_by_the_site():
@@ -385,7 +385,7 @@ async def test_a_part_taken_off_after_a_return_does_not_come_back_twice():
 
 
 async def test_a_shop_with_only_repairs_works_as_before_the_update():
-    """`repairs` came to need stock and sales in an update. A shop that never had them does nothing and loses nothing: its
+    """Parts and invoice need stock and sales. A shop that never had them does nothing and loses nothing: its
     open tickets go on to the end, new ones are booked, its menu and its list of modules stay as they were."""
     env = await _shop()
     old = await Desk(env).book("342", approved=False)
@@ -412,8 +412,23 @@ async def test_a_shop_with_only_repairs_works_as_before_the_update():
     assert (await new.ok("POST", f"{new.ticket}/cancel"))["item"]["stage"] == "cancelled"
     # What it doesn't have isn't there for it, as for any module that is off.
     for method, path, body in (("GET", "bill", {}), ("POST", "parts", new.part()), ("POST", "invoice", new.bill())):
-        assert (await new.call(method, f"{new.ticket}/{path}", **body)).status_code in (403, 404)
+        r = await new.call(method, f"{new.ticket}/{path}", **body)
+        assert (r.status_code, r.json().get("code")) == (404, "feature_off"), r.text
     assert (await _sql(env, "SELECT active_modules FROM tenants WHERE id = :t", t=env["tenant_id"]))[0][0] == ["core", "repairs"]
+
+
+async def test_a_shop_that_turned_parts_and_invoice_off_isnt_asked_for_one_and_still_reads_those_it_made():
+    env = await _shop()
+    billed, later = await Desk(env).book("342"), await Desk(env).book("200")
+    number = (await billed.ok("POST", f"{billed.ticket}/invoice", **billed.bill()))["bill"]["invoice"]["number"]
+    await _sql(env, "INSERT INTO workspace_choices (tenant_id, name, place_id, value, source) VALUES (:t, 'repairs.parts_invoice', :t, 'off', 'hand')",
+               t=env["tenant_id"])
+
+    assert (await later.call("GET", f"{later.ticket}/bill")).json()["code"] == "feature_off"
+    await later.ready()
+    assert (await later.ok("POST", f"{later.ticket}/stage", stage="delivered"))["item"]["stage"] == "delivered"
+    page = await _printed(billed)
+    assert (page.status_code, number in page.text) == (200, True), page.text[:300]
 
 
 # ── A repair for nothing ─────────────────────────────────────────────────────────────────────────

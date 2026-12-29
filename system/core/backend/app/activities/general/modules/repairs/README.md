@@ -37,12 +37,11 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   activity log keep why, who and when, and `GET /repairs/tickets?unbilled=true` lists them until they are billed. Making it needs
   `repairs:bill` besides `repairs:manage` (managers by default), so a technician puts parts on and takes no money. A repair for nothing says
   why, needs `repairs:price`, and its zero invoice isn't counted as a sale nor in the plan's limit. The page's «القطع
-  والفاتورة» card (`BillCard.tsx`) does all of this, and isn't there when stock or sales are off. `/repairs/tickets/{id}/invoice/print`
+  والفاتورة» card (`BillCard.tsx`) does all of this, and isn't there when the feature is off. `/repairs/tickets/{id}/invoice/print`
   is the invoice on the paper the intake receipt prints on, for whoever works on tickets.
-- **What it needs.** Tickets need only `core`. Parts and invoice need `inventory` and `sales`, so the manifest lists them
-  and turning the module on brings them, which the modules page says. A shop that had only repairs before keeps working:
-  the addresses of `bills` in `router.py` aren't there for it. When features exist (redesign `scale/DESIGN.md`), the need
-  moves from the manifest to a "parts and invoice" feature, and those addresses go under it.
+- **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
+  needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
+  Off, the addresses of `bills` in `router.py` answer 404 `feature_off`, and nobody is asked about an invoice at handover.
 - **Intake receipt** (`receipt.py`): `/repairs/tickets/{id}/receipt?lang=`, opened with a print token
   (platform/printing/README.md). It prints the ticket, every visible field that isn't sensitive (never
   the device's password, whoever prints), the shop's own conditions, and the tracking page's address

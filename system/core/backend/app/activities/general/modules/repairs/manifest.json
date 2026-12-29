@@ -10,10 +10,21 @@
   "description": "استلام أجهزة العملاء للصيانة ومتابعتها بمراحل نشاطك لحد التسليم، بكود لكل تذكرة. يشتغل لوحده من غير موقع، ولو عندك موقع العميل يتابع جهازه منه.",
   "description_en": "Take in customers' devices for repair and follow them through your own stages to handover, with a code for each ticket. Works without a website; if you have one, customers follow their device there.",
   "dependencies": [
-    "core",
-    "contacts",
-    "inventory",
-    "sales"
+    "core"
+  ],
+  "features": [
+    {
+      "id": "parts_invoice",
+      "name": "قطع الغيار وفاتورة الصيانة",
+      "name_en": "Parts and invoice",
+      "opens": "القطع بتخرج من المخزون وهي على التذكرة، وفاتورة الإصلاح بتتعمل وتتحصّل من التذكرة نفسها.",
+      "opens_en": "Parts leave stock from the ticket, and the repair is invoiced and paid for there.",
+      "default": "on",
+      "needs": ["inventory", "sales"],
+      "open_work": true,
+      "stays": "الفواتير اللي اتعملت تفضل في المبيعات، وسبب التسليم من غير فاتورة يفضل على التذكرة.",
+      "stays_en": "Invoices already made stay in Sales, and why a device went without one stays on its ticket."
+    }
   ],
   "permissions": [
     {
@@ -35,6 +46,7 @@
       "id": "repairs:bill",
       "name": "عمل فاتورة الصيانة وتحصيلها",
       "name_en": "Invoice a repair and take its money",
+      "feature": "parts_invoice",
       "roles": [
         "manager"
       ]

@@ -60,6 +60,7 @@ Measured on master `ae68b907c`:
   doesn't list them. One list can't disagree with another, and a new kind of contribution (ADR-022 D10) needs no new list.
 - **`per`** is `company` (when left out) or `branch`.
 - **`needs`** names modules or features. A company feature can't need a branch one: there would be no answer to "on where?".
+  The module's code may import what a feature needs (ADR-022 D5): it runs only where the feature is on, or where what the feature left is settled.
 - **`stays`** says in the shop's words what can still be read when the feature is off (D5), or is `false`. The page shows it before saving.
 - **An option of a variation is a folder:** `options/<variation>/<option>/option.json` with its name and picture, and its code beside it. The
   manifest names only the variation and its default, so a new specialty edits no file. Another module may add one from its own folder,
