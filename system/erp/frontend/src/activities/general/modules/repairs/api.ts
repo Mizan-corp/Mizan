@@ -4,7 +4,6 @@ import type { PhoneRule } from "@app/lib/phone";
 import { SiteApiError, siteRequestHeaders } from "@app/platform/site/studio/sitePages";
 import type { OpenedMessage, ReadyMessages } from "@app/components/CustomerMessages";
 import type { Consent } from "@app/components/MessageConsent";
-import { getUILang } from "@app/platform/site/studio/uiStrings";
 import type { FieldDef } from "@app/lib/workspace";
 import type { Stage, StageHistory, StageMove } from "@app/framework/stages";
 
@@ -195,8 +194,8 @@ export type BilledResult = WriteResult & {
 
 /** `code`: which refusal it is, when the screen does something about it. */
 export class RepairsError extends SiteApiError {
-  constructor(status: number, detail: string, readonly code?: string) {
-    super(status, detail);
+  constructor(status: number, detail: string, readonly code?: string, detailEn = "") {
+    super(status, detail, detailEn);
   }
 }
 
@@ -209,15 +208,15 @@ async function request<T>(baseUrl: string, method: string, path: string, body?: 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    let detail = "", code: string | undefined;
+    let detail = "", detailEn = "", code: string | undefined;
     try {
       const data: unknown = await response.json();
       const { detail: ar, detail_en: en, code: which } = (data ?? {}) as { detail?: unknown; detail_en?: unknown; code?: string };
       code = which;
-      const said = getUILang() === "en" && typeof en === "string" ? en : ar;
-      if (typeof said === "string") detail = said;
+      if (typeof ar === "string") detail = ar;
+      if (typeof en === "string") detailEn = en;
     } catch { /* non-JSON error body: keep the generic message */ }
-    throw new RepairsError(response.status, detail, code);
+    throw new RepairsError(response.status, detail, code, detailEn);
   }
   return (await response.json()) as T;
 }
