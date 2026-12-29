@@ -8,6 +8,7 @@ from contextlib import contextmanager
 import pytest
 from sqlalchemy import event, text
 
+from app.catalog import canonical_module
 from app.db.base import AsyncSessionLocal, engine
 from app.framework.loader import APP_DIR
 from app.platform.automation_worker.runner import JOB_REGISTRY, run_job
@@ -18,7 +19,7 @@ from tests.test_ready_sales_pos import _client, _env, _sql
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 
-CLINIC = "healthcare_clinic"
+CLINIC = canonical_module("healthcare_clinic")
 # All that a scheduled job may delete, and none of it is what a shop recorded. A job that deletes anything else fails here: ask first.
 GOES = {
     "automation_job_logs": "the jobs' own runs, after 30 days",

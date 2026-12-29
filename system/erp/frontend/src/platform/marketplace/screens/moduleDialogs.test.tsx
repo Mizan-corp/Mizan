@@ -143,7 +143,7 @@ describe("turning a module off", () => {
     const { name, name_en } = named(id);
     fireEvent.click(toggle(useI18nStore.getState().locale === "en" ? name_en : name));
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText(/محفوظ|kept/);
+    await within(dialog).findAllByText(/محفوظ|kept/);
     return dialog;
   };
 
