@@ -19,9 +19,9 @@ async def tell_changed_roles(db: AsyncSession) -> None:
         GROUP BY r.tenant_id"""), {"has": ["shifts", "shifts:own"], "type": OWN_SHIFT_NOTICE})).all()
     for shop in shops:
         await notify_people(
-            db, "users", tenant_id=shop.tenant_id, type=OWN_SHIFT_NOTICE, link="/users",
+            db, "users", tenant_id=shop.tenant_id, type=OWN_SHIFT_NOTICE, link="/settings/staff",
             title=("اللي بيستلم فلوس محتاج وردية باسمه", "Whoever takes money needs a shift of their own"),
             body=(f"موظف الاستقبال بقى يقدر يفتح ويقفل ورديته بنفسه. الأدوار اللي عدّلتها سيبناها زي ما هي: {'، '.join(shop.names)}. "
-                  "لو أصحابها بيستلموا فلوس، ادّيهم صلاحية «فتح وإغلاق ورديته هو فقط».",
+                  "لو أصحابها بيستلموا فلوس، ادّيهم صلاحية «يفتح ورديته ويقفلها بس، من غير حركات الدرج».",
                   f"Receptionists can now open and close their own shift. The roles you changed stay as they were: {', '.join(shop.names_en)}. "
-                  "If those people take money, give them “Open and close their own shift”."))
+                  "If those people take money, give them “Only open and close their own shift, no other drawer movements”."))

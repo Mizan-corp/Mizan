@@ -546,6 +546,6 @@ async def test_the_standard_reception_role_has_it_and_a_changed_one_is_told_abou
             await tell_changed_roles(s)
         await s.commit()
     told = await _sql(env, "SELECT DISTINCT body, body_en FROM notifications WHERE type = :t", t=OWN_SHIFT_NOTICE)
-    assert len(told) == 1 and "زميل" in told[0].body and "Open and close their own shift" in told[0].body_en
+    assert len(told) == 1 and "زميل" in told[0].body and "Only open and close their own shift" in told[0].body_en
     grants = await _one(env, "SELECT r.grants FROM sys_roles r WHERE r.tenant_id = :t AND r.grants ? 'repairs:manage'", t=env["tenant_id"])
     assert grants == ["repairs:manage"], "his role stays as it was"

@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import settings
+from app.core.exceptions import Refusal
 from app.core.origins import SessionCORSMiddleware, cors_allows
 from app.platform.tenancy.context import install_tenancy_events
 from app.db.base import Base, engine
@@ -233,6 +234,10 @@ def create_app(
     @app.exception_handler(ModuleOff)
     async def module_is_off(request: Request, exc: ModuleOff):
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "detail_en": exc.en})
+
+    @app.exception_handler(Refusal)
+    async def refused_in_both_languages(request: Request, exc: Refusal):
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "detail_en": exc.en, **({"field": exc.field} if exc.field else {})})
 
     @app.exception_handler(DBAPIError)
     async def database_refused_input(request: Request, exc: DBAPIError):

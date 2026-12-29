@@ -30,6 +30,7 @@
     "clinic:all_patients",
     "clinic:privacy"
   ],
+  "brings_roles": ["doctor", "nurse", "receptionist", "lab_tech", "pharmacist"],
   "permissions": [
     {
       "id": "clinic",

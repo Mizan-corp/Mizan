@@ -25,18 +25,21 @@
   "permissions": [
     {
       "id": "pos",
-      "name": "نقطة البيع",
-      "name_en": "Point of sale"
+      "name": "يبيع على الكاشير",
+      "name_en": "Sell at the till",
+      "area": "selling"
     },
     {
       "id": "shifts",
-      "name": "الورديات والدرج",
-      "name_en": "Shifts and cash drawer"
+      "name": "يفتح ورديته ويقفلها، ويسجّل دخول وخروج فلوس من الدرج",
+      "name_en": "Open and close their shift, and record cash put in or taken out",
+      "area": "selling"
     },
     {
       "id": "shifts:own",
-      "name": "فتح وإغلاق ورديته هو فقط",
-      "name_en": "Open and close their own shift"
+      "name": "يفتح ورديته ويقفلها بس، من غير حركات الدرج",
+      "name_en": "Only open and close their own shift, no other drawer movements",
+      "area": "selling"
     }
   ],
   "screens": [

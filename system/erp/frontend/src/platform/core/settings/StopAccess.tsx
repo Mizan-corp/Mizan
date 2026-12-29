@@ -6,7 +6,7 @@ import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Modal, Spinner } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
-import "./usersStrings";
+import "./strings";
 
 interface OpenShift { id: string; cashier_name?: string | null; warehouse_id: string | null; started_at: string; till_seen_at?: string | null }
 
