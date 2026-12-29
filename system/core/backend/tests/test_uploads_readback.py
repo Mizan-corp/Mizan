@@ -177,7 +177,7 @@ class Tests(Stored, unittest.IsolatedAsyncioTestCase):
         self.assertIn("uploads_readback", src)
 
 
-class OnInstalledServer(Stored, unittest.IsolatedAsyncioTestCase):
+class InstalledServer(Stored):
     """The same files at their own address, /uploads/…, on a shop's own server: there every other address is the app's page,
     and no nginx stands before it as on the cloud."""
 
@@ -212,6 +212,8 @@ class OnInstalledServer(Stored, unittest.IsolatedAsyncioTestCase):
         headers = {k.decode().lower(): v.decode() for k, v in sent[0]["headers"]}
         return sent[0]["status"], headers, b"".join(m.get("body", b"") for m in sent[1:])
 
+
+class OnInstalledServer(InstalledServer, unittest.IsolatedAsyncioTestCase):
     async def test_the_logo_and_the_sign_in_cover_are_drawn_before_sign_in(self):
         """With the app's page for an answer, the menu showed a letter where the logo should be."""
         for rel in (LOGO_PATH, COVER_PATH):
