@@ -11,9 +11,11 @@ import { D, formatTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { asCode, useBarcodeReader } from "@app/lib/barcodeReader";
 import { useConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { parseNumber } from "../lib";
 import { APPROVE, type NewProduct, sayDone, useStocktake } from "./api";
@@ -285,10 +287,12 @@ function Typed({ p, mine, onSave, onClose }: { p: Counted; mine: string | undefi
   const { t, name, unit } = useWords();
   const [text, setText] = useState(mine ? num(mine).replace(/,/g, "") : "");
   const [error, setError] = useState("");
+  const twoWays = readsTwoWays(text, p.unit);
   const save = (e?: FormEvent) => {
     e?.preventDefault();
-    const qty = parseNumber(text);
+    const qty = readQuantity(text, p.unit);
     if (looksLikeBarcode(text)) { setText(""); return setError(t("ده باركود، مش عدد.")); }
+    if (twoWays) return; // asked under the box
     if (!qty) return setError(t("اكتب عدد، زي 12 أو 2.5."));
     onSave(qty.toString());
   };
@@ -297,7 +301,8 @@ function Typed({ p, mine, onSave, onClose }: { p: Counted; mine: string | undefi
       <form onSubmit={save} noValidate>
         <label htmlFor="st-qty" className="mb-1.5 block font-medium">{t("كل اللي عدّيته منه")}{unit(p) && <> (<bdi>{unit(p)}</bdi>)</>}</label>
         <Input id="st-qty" dir="ltr" inputMode="decimal" autoComplete="off" className="h-[72px] text-center text-4xl font-bold tabular-nums md:text-4xl" value={text} onFocus={(e) => e.target.select()}
-          onChange={(e) => { setText(e.target.value); setError(""); }} aria-invalid={!!error || undefined} aria-describedby="st-qty-h" />
+          onChange={(e) => { setText(e.target.value); setError(""); }} aria-invalid={!!error || twoWays || undefined} aria-describedby="st-qty-h" />
+        {twoWays && <TwoReadings className="mt-2" typed={text} unit={p.unit ?? ""} onPick={setText} />}
         <p id="st-qty-h" role={error ? "alert" : undefined} className={cn("mt-2 text-[14px]", error ? "text-destructive-ink" : "text-muted-foreground")}>{error || t("الرقم ده بيحل محل اللي مسحته. ينفع كسور، زي 2.5.")}</p>
       </form>
     </Box>
@@ -314,6 +319,8 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
   const [qty, setQty] = useState("1");
   const [error, setError] = useState<{ at: "name" | "qty"; say: string } | null>(null);
   const nameField = useRef<HTMLInputElement>(null), qtyField = useRef<HTMLInputElement>(null);
+  /** The product he has whose barcode this is, while «1,500» of it is asked about. */
+  const [asked, setAsked] = useState<Counted | null>(null);
   const same = text.trim().length < 3 ? [] : search(products.values(), text, 2);
   const wrong = (at: "name" | "qty", say: string) => { setError({ at, say }); (at === "name" ? nameField : qtyField).current?.focus(); };
   /** The reader typed the next product into this field: count that one, once this one has its name. */
@@ -323,6 +330,14 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
     if (looksLikeBarcode(qty)) return wrong("qty", t("ده باركود، مش عدد.")) ?? null;
     const n = parseNumber(qty);
     return n ? n.toString() : wrong("qty", t("اكتب عدد، زي 12 أو 2.5.")) ?? null;
+  };
+  const known = (p: Counted, typed = qty) => {
+    if (!code) return onKnown(p, "1"); // only opens it: its number is typed there
+    if (looksLikeBarcode(typed)) return wrong("qty", t("ده باركود، مش عدد."));
+    if (readsTwoWays(typed, p.unit)) { setError(null); return setAsked(p); }
+    const n = readQuantity(typed, p.unit);
+    if (!n) return wrong("qty", t("اكتب عدد، زي 12 أو 2.5."));
+    onKnown(p, n.toString());
   };
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -352,13 +367,14 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
             }} />
         </label>
         <label className="grid gap-1.5 text-sm font-medium">{t("العدد")}
-          <Input ref={qtyField} autoFocus={!!first} dir="ltr" inputMode="decimal" autoComplete="off" enterKeyHint="done" className={cn(FIELD, "text-center tabular-nums")} value={qty} onFocus={(e) => e.target.select()} aria-invalid={error?.at === "qty" || undefined} aria-describedby="st-new-e" onChange={(e) => { setQty(e.target.value); setError(null); }} />
+          <Input ref={qtyField} autoFocus={!!first} dir="ltr" inputMode="decimal" autoComplete="off" enterKeyHint="done" className={cn(FIELD, "text-center tabular-nums")} value={qty} onFocus={(e) => e.target.select()} aria-invalid={error?.at === "qty" || undefined} aria-describedby="st-new-e" onChange={(e) => { setQty(e.target.value); setError(null); setAsked(null); }} />
         </label>
       </div>
       <p id="st-new-e" role="alert" className="mt-1.5 text-[14px] text-destructive-ink empty:hidden">{error?.say}</p>
+      {asked && <TwoReadings className="mt-1.5" typed={qty} unit={asked.unit ?? ""} onPick={(n) => known(asked, n)} />}
       {same.length > 0 && (
         <ul className="mt-2 overflow-hidden rounded-lg border border-line">{same.map((p) => (
-          <li key={p.id} className="border-line [&+&]:border-t"><button type="button" className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-start text-sm hover:bg-background" onClick={() => onKnown(p, parseNumber(qty)?.toString() ?? "1")}>
+          <li key={p.id} className="border-line [&+&]:border-t"><button type="button" className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-start text-sm hover:bg-background" onClick={() => known(p)}>
             <span className="min-w-0 flex-1 truncate">{t("عندك")}: <b className="font-semibold" lang={lang(name(p))}>{name(p)}</b></span><span className="shrink-0 font-medium text-primary">{t(code ? "ده باركوده" : "عِدّه")}</span></button></li>
         ))}</ul>
       )}
