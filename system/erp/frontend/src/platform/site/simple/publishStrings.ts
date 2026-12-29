@@ -44,6 +44,8 @@ export const PUBLISH_STRINGS:Record<string,string>={
  'تقدر تنشر من غيرها. اللي ليه صلاحية الخدمات يقدر يظهرها.':'You can publish without them. Someone who manages the services can show them.',
  'خدمات مش ظاهرة في الموقع: {n}':'Services not shown on the site: {n}','خدماتك التانية ظاهرة. لو ضغطت، كلها هتظهر.':'Your other services show. Press to show them all.',
  'الظاهر منها دلوقتي أساميها بس. لو ضغطت، كل خدماتك هتظهر بوصفها وأسعارها.':'Only names show now. Press to show all your services with their descriptions and prices.',
+ 'مش عايز أعرضها':'Leave them off the site','خدماتك مش هتظهر في الموقع':'Your services stay off the site','زي ما اخترت. تقدر تعرضها في أي وقت.':'As you chose. You can show them any time.',
+ 'زي ما اخترت. صفحة «الخدمات» لسه موجودة، شيلها من القائمة لو مش عايزها.':'As you chose. The “Services” page is still there: take it off the menu if you don’t want it.',
  'كل خدماتك بقت على الموقع.':'All your services are on the site now.',
  'خدماتك في الدعم الفني: {n}. هتظهر للناس بأساميها ووصفها وأسعارها.':'Your services in Help Desk: {n}. Visitors will see their names, descriptions and prices.',
  'ضيف خدمة واحدة على الأقل':'Add at least one service','صفحة الخدمات فاضية. ضيف خدمة وسعرها، وارجع هنا.':'The services page is empty. Add a service and its price, then come back here.',

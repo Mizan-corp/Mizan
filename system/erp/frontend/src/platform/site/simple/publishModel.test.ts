@@ -64,6 +64,9 @@ describe('each checklist item',()=>{
   expect(itemView(item({id:'services',ok:false,module:false,catalog:false,fix:{kind:'erp',path:'/modules'}}))).toMatchObject({title:'«مكتب الخدمات والدعم» مقفول',tone:'warn',action:'افتح الوحدات'});
   expect(itemView(item({id:'services',ok:false,catalog:true,existing:2,fix:null}))).toMatchObject({title:'مفيش خدمات ظاهرة في الموقع',tone:'warn',action:''});
   expect(itemView(item({id:'services',ok:false,catalog:true,count:1,existing:3,left:2,fix:{kind:'action',action:'services'}}))).toMatchObject({title:'خدمات مش ظاهرة في الموقع: 2',tone:'warn',action:'اعرضها في الموقع'});
+  // The owner doesn't want them there: said as his choice, with the way back.
+  expect(itemView(item({id:'services',ok:true,off:true,catalog:true,existing:2,fix:{kind:'action',action:'services'}}))).toMatchObject({title:'خدماتك مش هتظهر في الموقع',tone:'ok',action:'اعرضها في الموقع',detail:'زي ما اخترت. تقدر تعرضها في أي وقت.'});
+  expect(itemView(item({id:'services',ok:true,off:true,page_left:true,catalog:false,existing:2,fix:{kind:'erp',path:'/settings/services'}}))).toMatchObject({action:'افتح الإعدادات',detail:'زي ما اخترت. صفحة «الخدمات» لسه موجودة، شيلها من القائمة لو مش عايزها.'});
   // A site built without services: the tap says what will show.
   expect(itemView(item({id:'services',level:'must',ok:false,catalog:true,existing:2,agree:true,fix:{kind:'action',action:'services'}})).detail).toBe('خدماتك في الدعم الفني: 2. هتظهر للناس بأساميها ووصفها وأسعارها.');
   // No service at all: add one. Some, added after the site was built: one tap shows them.

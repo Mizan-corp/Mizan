@@ -288,6 +288,36 @@ class Checklist(Base):
         self.assertEqual((items['services']['level'], items['services']['ok']), ('must', False))
         self.assertNotIn('products', items)
 
+    def test_the_owner_can_leave_his_services_off_the_site_and_publish(self):
+        owner = SimpleNamespace(effective_permissions=frozenset(('helpdesk:manage', 'settings')))
+        for catalogue, services, fix in ((True, 2, 'services'), (True, 0, '/helpdesk'), (False, 2, '/settings/services')):
+            snap = snapshot([page('home')], modules=('helpdesk',))
+            snap.helpdesk_catalog_on, snap.offerings = catalogue, [uuid.uuid4() for _ in range(services)]
+            item = pub._services_item(snap, owner)
+            self.assertEqual((item['level'], item['ok'], item['may_hide']), ('must', False, True))
+            snap.services_off = True
+            item = pub._services_item(snap, owner)
+            self.assertEqual((item['level'], item['ok'], item['off'], item['page_left']), ('can_wait', True, True, False))
+            self.assertIn(fix, item['fix'].values(), 'he can still change his mind')
+            snap.pages.append(page('services'))
+            self.assertTrue(pub._services_item(snap, owner)['page_left'])
+        # Once some show, what he said before no longer counts.
+        snap.helpdesk_catalog_on, on = True, uuid.uuid4()
+        snap.offerings = [on]
+        snap.h_row = SimpleNamespace(value=json.dumps({'schema': 'mizan.helpdesk-website-services.experimental.v1', 'offerings': [str(on)],
+                                                       'show_description': True, 'show_starting_price': True}))
+        self.assertNotIn('off', pub._services_item(snap, owner))
+
+    async def test_prices_and_photos_are_spoken_of_only_with_a_product_on_the_site(self):
+        from app.activities.general.modules.inventory.storefront import cards, simple as switches
+        gone = str(uuid.uuid4())
+        records = SimpleNamespace(publication={'products': [gone]}, recorded_schema=next(iter(cards.LINKED)),
+                                  policy={'products': [], 'show_price': True, 'show_image': True, 'currency': 'EGP'})
+        with patch.object(switches, 'load_records', AsyncMock(return_value=records)), \
+             patch.object(switches, 'active_filing', AsyncMock(return_value={})):
+            items = await pub._products_item(AsyncMock(), snapshot([page('home')]))
+        self.assertEqual([(i['id'], i['reason']) for i in items], [('products', 'none_on_site')])
+
     def test_services_stop_the_publish_only_where_this_user_can_answer(self):
         agreed = SimpleNamespace(value=json.dumps({'schema': 'mizan.helpdesk-website-services.experimental.v1', 'offerings': [],
                                                    'show_description': True, 'show_starting_price': True}))
