@@ -30,6 +30,7 @@ TITLES = {
     "discount_amount": "خصم الفاتورة", "net_total": "الصافي", "paid_amount": "المدفوع", "is_credit": "آجل",
     "payment_method": "طريقة الدفع", "cashier": "الكاشير", "status": "الحالة", "warehouse": "الفرع", "qty": "الكمية",
     "on_the_way": "في الطريق لفرع تاني", "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
+    "account_state": "حالة الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
     "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
@@ -37,7 +38,8 @@ TITLES = {
 STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock": "وصل لحد الطلب", "out_of_stock": "نفد الرصيد",
             "out_here": "خلص في الفرع ده", "uncounted": "لسه ما اتجردش", "confirmed": "مؤكدة", "returned": "مرتجع", "draft": "مسودة", "approved": "معتمد", "rejected": "مرفوض",
             "cancelled": "ملغى", "received": "مستلم", "partial": "مستلم جزئيًا", "pending": "قيد الانتظار",
-            "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة"}
+            "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة",
+            "over_limit": "تجاوز السقف", "owes": "عليه مستحق", "in_credit": "ليه عندك", "settled": "خالص"}
 METHODS = {"cash": "نقدي", "card": "بطاقة", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
            "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام"}
 SOURCES = {"till": "المحل", "website": "الموقع", "phone": "التليفون"}
@@ -64,7 +66,7 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
     else:
         val = getattr(val, "value", val)
         text_val = str(val)
-        if key in ("status", "stock_status"):
+        if key in ("status", "stock_status", "account_state"):
             text_val = STATUSES.get(text_val, text_val)
         elif key == "payment_method":
             text_val = METHODS.get(text_val, text_val)

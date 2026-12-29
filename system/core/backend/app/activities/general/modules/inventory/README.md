@@ -93,6 +93,9 @@ Documents copy it onto their lines when they are made; changing it never changes
 - Costs (`cost_price`, `avg_cost`, and the items' `cost_price` and `avg_cost` in collections) only to `inventory`,
   `purchases` or `reports` (`COST_PERMISSIONS`); for the others they are `null`. The till's scan
   (`/pos/scan/{code}`) follows the same rule.
+- `current_qty` is what the branch has. For the till (`for_sale=true`, `/pos/scan`, `/pos/offline`) it is what can be sold:
+  what an activity's batches hold that is expired or quarantined (the hook `inventory.not_for_sale`) is left out and
+  given beside it, in `expired_qty` and `held_qty`.
 - A product's movement log (`/products/{id}/movements`, with costs) needs `inventory`; its dates are
   `from_date` / `to_date` (`YYYY-MM-DD`, `to_date` included whole).
 
