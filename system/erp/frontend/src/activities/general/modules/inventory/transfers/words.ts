@@ -60,6 +60,10 @@ addErpStrings({
   "شطبه: ضاع أو اتكسر": "wrote it off as lost or broken", "زوّده على اللي اتبعت": "added it to what was sent", "قال إن الزيادة غلط في العد": "said the extra was miscounted",
   "المسؤول: {who}": "Responsible: {who}",
 
+  // Before a count
+  "فيه بضاعة جاية للفرع ده": "Goods are on their way to this branch", "{items} من {place}": "{items} from {place}",
+  "لو وصلت، استلمها الأول. لو لسه، ما تعدّهاش.": "If they have arrived, receive them first. If not, don’t count them.", "استلمها": "Receive them",
+
   // Boxes
   "مش بيتباع لحد ما يوصل": "can’t be sold until it arrives", "كل اللي نعرفه عندك": "All we know you have", "كل اللي عندك": "All you have",
   "تلغي التحويل؟": "Cancel the transfer?", "ترجّع الباقي؟": "Take back the rest?",
