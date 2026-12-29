@@ -108,7 +108,7 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
         if allowed is None:
             allowed = await checks.negative_stock_allowed(db, actor)
         if not allowed:
-            raise BusinessError(f"المخزون غير كافي لـ {name} (المتاح {_qty(balance)})")
+            raise BusinessError(f"المخزون غير كافي لـ {name} (المتاح {await stock.for_sale_words(db, item.product_id, warehouse_id, balance)})")
         await _audit(db, actor, "product", "inventory_discrepancy", item.product_id, {
             "product_name": name, "warehouse_id": str(warehouse_id), "balance_before": float(balance),
             "sold_qty": float(item.qty), "deficit": float(item.qty - balance),

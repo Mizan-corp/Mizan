@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from sqlalchemy import case, func, not_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.pharmacy.modules.batches.models import NO_BATCH, Lot, LotMovement
@@ -20,6 +20,11 @@ SELLABLE_OUT = ("sale", "transfer_out")  # these never take expired or quarantin
 
 def _kind(movement_type) -> str:
     return str(movement_type).split(".")[-1]
+
+
+def _for_sale(today: date):
+    """The batches a sale or a transfer may take from."""
+    return (Lot.status == "active") & or_(Lot.expiry_date.is_(None), Lot.expiry_date >= today)
 
 
 def lot_out(lot: Lot, qty: Decimal) -> dict:
@@ -68,7 +73,7 @@ async def take(db: AsyncSession, movement, lot: dict | None = None) -> list[dict
     if lot and lot.get("batch_number"):
         q = q.where(Lot.batch_number == lot["batch_number"])
     if kind in SELLABLE_OUT:
-        q = q.where(Lot.status == "active").where((Lot.expiry_date.is_(None)) | (Lot.expiry_date >= today))
+        q = q.where(_for_sale(today))
     lots = (await db.execute(q.order_by(Lot.expiry_date.asc().nulls_last(), Lot.received_at).with_for_update())).scalars().all()
     taken: list[dict] = []
     for row in lots:
@@ -85,6 +90,21 @@ async def take(db: AsyncSession, movement, lot: dict | None = None) -> list[dict
             raise HTTPException(409, f"لا توجد تشغيلات صالحة (غير منتهية) كافية من «{name}»: الناقص {need.normalize():f}")
         raise HTTPException(409, f"الكمية أكبر من رصيد التشغيلات المتاح من «{name}»")
     return taken
+
+
+async def not_for_sale(db: AsyncSession, product_ids: list | None = None, warehouse_id=None) -> dict:
+    """What the branches have that `take` never sells: {(product, branch): {"expired": 3, "held": 0}}. An expired
+    batch that is quarantined too is expired."""
+    today = date.today()
+    expired = Lot.expiry_date < today
+    q = (select(Lot.product_id, Lot.warehouse_id, func.sum(case((expired, Lot.qty), else_=0)), func.sum(case((expired, 0), else_=Lot.qty)))
+         .where(Lot.tenant_id == bound_tenant_id(), Lot.qty > 0, not_(_for_sale(today))).group_by(Lot.product_id, Lot.warehouse_id))
+    if product_ids is not None:
+        q = q.where(Lot.product_id.in_(product_ids))
+    if warehouse_id is not None:
+        q = q.where(Lot.warehouse_id == warehouse_id)
+    return {(product, branch): {"expired": Decimal(str(out)), "held": Decimal(str(held))}
+            for product, branch, out, held in (await db.execute(q)).all()}
 
 
 async def expiring(db: AsyncSession, within_days: int, branches: Branches) -> list[dict]:

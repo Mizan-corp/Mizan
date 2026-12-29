@@ -57,6 +57,8 @@ describe("stock as of the last sync", () => {
     expect(refusal(c, [{ product: c.products[0], qty: 5 }], [])).toBeNull();
     expect(refusal(c, [{ product: c.products[0], qty: 4 }], [sold("a", "2")])).toEqual({ name: "Item a", available: "3" });
     expect(refusal(c, [{ product: c.products[1], qty: 99 }], [])).toBeNull();
+    const drug = product("a", { expired_qty: "3.000", held_qty: "1.5" });
+    expect(refusal(catalogue([drug]), [{ product: drug, qty: 6 }], [])).toEqual({ name: "Item a", available: "5، و3 منتهيين، و1.5 محجوز" });
     expect(refusal({ ...c, stock_checked: false }, [{ product: c.products[0], qty: 99 }], [])).toBeNull();
   });
 

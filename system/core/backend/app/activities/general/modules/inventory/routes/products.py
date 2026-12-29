@@ -96,15 +96,17 @@ async def list_products(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=500),
     ids: list[uuid.UUID] | None = Query(None, max_length=100),
+    for_sale: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(can_read),
 ):
     """A page of the products with their stock and the total ({items, total, page, pages}): the
-    active ones; stopped ones (`status` inactive or all) only for `inventory`. `ids` keeps to those named."""
+    active ones; stopped ones (`status` inactive or all) only for `inventory`. `ids` keeps to those named. With
+    `for_sale`, a branch's `current_qty` is what the till can sell: `expired_qty` and `held_qty` are left out of it."""
     if status != "active" and not can(current_user, "inventory"):
         raise HTTPException(403, "عرض الأصناف الموقوفة يتطلب صلاحية المخزون")
     return await product_service.list_products(
-        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status, ids
+        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status, ids, for_sale
     )
 
 

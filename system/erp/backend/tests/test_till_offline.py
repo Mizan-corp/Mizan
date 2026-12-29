@@ -2,12 +2,15 @@
 prices of its last sync is taken at them. Nothing else about prices is trusted (SAL-1)."""
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import text
 
+from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.pos import offline
+from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_ready_sales_pos import _body, _client, _env, _setting, _sql
 
@@ -56,6 +59,59 @@ async def test_the_till_gets_its_branchs_products_with_stock_codes_and_no_costs(
         # Another branch's stock is not this cashier's to read.
         r = await c.get("/pos/offline", params={"warehouse_id": str(env["wh3"])}, headers=env["h"]["cashier"])
         assert r.status_code == 403
+
+
+async def test_expired_and_held_packs_are_said_apart_from_what_can_be_sold():
+    """A pharmacy's till counted expired packs as available, and only the sale's refusal said otherwise."""
+    env = await _env(stock=Decimal("12"))
+    async with AsyncSessionLocal() as s:
+        await s.execute(text("UPDATE tenants SET sector = 'pharmacy' WHERE id = :t"), {"t": env["tid"]})
+        await s.commit()
+    await _sql(env, "INSERT INTO product_barcodes (id, tenant_id, product_id, barcode, is_primary) VALUES (:i, :t, :p, '622998', false)",
+               i=uuid.uuid4(), t=env["tid"], p=env["product"])
+    today = date.today()
+    for batch, expiry, qty, status in (("LAST-DAY", today, 8, "active"), ("EXPIRED", today - timedelta(days=1), 3, "active"),
+                                       ("HELD", today + timedelta(days=90), 1, "quarantined")):
+        await _sql(env, "INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty, status) "
+                        "VALUES (:i, :t, :p, :w, :b, :e, :q, :s)", i=uuid.uuid4(), t=env["tid"], p=env["product"], w=env["wh"],
+                   b=batch, e=expiry, q=qty, s=status)
+    h, here = env["h"]["cashier"], {"warehouse_id": str(env["wh"])}
+
+    def said(p: dict, stock) -> tuple:
+        return Decimal(stock), Decimal(p["expired_qty"]), Decimal(p["held_qty"])
+
+    async with _client() as c:
+        kept = (await _sync(c, env))["products"][0]
+        assert said(kept, kept["current_qty"]) == (8, 3, 1)
+        listed = (await c.get("/products", params={**here, "for_sale": "true"}, headers=h)).json()["items"][0]
+        assert said(listed, listed["current_qty"]) == (8, 3, 1)
+        scanned = (await c.get("/pos/scan/622998", params=here, headers=h)).json()
+        assert said(scanned["product"], scanned["available"]) == (8, 3, 1)
+        # The products page goes on showing what is on the shelf.
+        shelf = (await c.get("/products", params=here, headers=h)).json()["items"][0]
+        assert Decimal(shelf["current_qty"]) == 12 and "expired_qty" not in shelf
+        refused = await c.post("/sales", json=_body(env, qty="13"), headers=h)
+        assert refused.status_code == 400 and "(المتاح 8، و3 منتهيين، وواحد محجوز)" in refused.json()["detail"], refused.text
+        assert (await c.post("/sales", json=_body(env, qty="9"), headers=h)).status_code == 409
+        # Selling below the stock may be allowed: never from these packs, so the device refuses it for everyone too.
+        await _setting(env, "inventory", prevent_negative_stock=False)
+        for qty in ("9", "13"):
+            assert (await c.post("/sales", json=_body(env, qty=qty), headers=h)).status_code == 409
+        # Nor what is in no batch, counted or not; a service has none to be in.
+        ids = {"stocked": uuid.uuid4(), "service": uuid.uuid4()}
+        async with AsyncSessionLocal() as s:
+            s.add_all(Product(id=pid, tenant_id=env["tid"], name=kind, kind=kind, retail_price=Decimal("100")) for kind, pid in ids.items())
+            await s.commit()
+        cat = await _sync(c, env)
+        assert cat["stock_checked"] is True
+        assert {p["name"]: (p["tracked"], Decimal(p["current_qty"])) for p in cat["products"] if p["name"] in ids} \
+            == {"stocked": (True, 0), "service": (False, 0)}
+        for kind, answer in (("stocked", 409), ("service", 200)):
+            r = await c.post("/sales", json=_body({**env, "product": ids[kind]}), headers=h)
+            assert r.status_code == answer, r.text
+        assert (await c.post("/sales", json=_body(env, qty="8"), headers=h)).status_code == 200
+        kept = next(p for p in (await _sync(c, env))["products"] if p["id"] == str(env["product"]))
+        assert said(kept, kept["current_qty"]) == (0, 3, 1)
 
 
 async def test_a_sale_made_at_the_last_syncs_price_is_taken_after_the_price_changed():

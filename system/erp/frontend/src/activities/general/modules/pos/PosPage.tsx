@@ -76,7 +76,7 @@ import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, s
 import { useNoPrice } from "./noPrice";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, hasPrice, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
+  canOverridePrice, type Discount, discountOf, forSale, hasPrice, itemCount, lineAmount, linePrice, listedPrice, notForSale, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
 } from "./lib";
 import { readMoney, UNREAD } from "./money";
 
@@ -86,8 +86,10 @@ interface Product {
   retail_price: string; wholesale_price: string; image_url: string | null;
   /** VAT code (ADR-014 D6); the rates come from /settings/vat. */
   tax_code?: TaxCode;
-  /** The branch's stock (from /products with warehouse_id); undefined when not known. */
+  /** What the branch can sell (from /products with warehouse_id); undefined when not known. */
   current_qty?: string | number | null;
+  /** What the branch has beside that and can't sell. */
+  expired_qty?: string | number | null; held_qty?: string | number | null;
   /** Values of the activity's product fields (a drug's scientific name, prescription flags…). */
   extra?: Record<string, unknown>;
 }
@@ -244,6 +246,7 @@ export default function PosPage() {
       () => api.get<{ items: Product[] }>("/products", {
         search: asked || undefined,
         warehouse_id: warehouseId || undefined,
+        for_sale: "true",
         page: 1,
         page_size: 40,
         is_active: "true",
@@ -267,7 +270,11 @@ export default function PosPage() {
   function checkStock(p: Product, qty: Decimal, available?: string | number | null) {
     const stock = available ?? p.current_qty;
     if (stock == null || qty.lte(stock)) return true;
-    toast("warning", D(stock).gt(0) ? `المتاح من «${p.name}» ${fq(stock)} ${p.unit} فقط في هذا الفرع` : `«${p.name}» غير متوفر في مخزون هذا الفرع`);
+    const cut = notForSale(p, tf);
+    toast("warning", D(stock).gt(0)
+      ? tf("المتاح من «{name}» في هذا الفرع: {n}", { name: p.name, n: forSale(`${fq(stock)} ${p.unit}`, p, tf) })
+      : cut ? tf("«{name}» مفيش منه حاجة تتباع في هذا الفرع: {n}", { name: p.name, n: cut })
+      : tf("«{name}» غير متوفر في مخزون هذا الفرع", { name: p.name }));
     return false;
   }
 

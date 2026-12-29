@@ -19,6 +19,13 @@ addErpStrings({
   "في مبلغ مش مفهوم": "An amount can’t be read",
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",
+  // What a branch has of a product and can't sell
+  "المتاح من «{name}» في هذا الفرع: {n}": "“{name}” available in this branch: {n}",
+  "«{name}» مفيش منه حاجة تتباع في هذا الفرع: {n}": "None of “{name}” can be sold in this branch: {n}",
+  "«{name}» غير متوفر في مخزون هذا الفرع": "“{name}” is out of stock in this branch",
+  "، و": ", and ",
+  "واحد منتهي": "1 expired", "اتنين منتهيين": "2 expired", "{n} منتهيين": "{n} expired", "{n} منتهي": "{n} expired",
+  "واحد محجوز": "1 on hold", "اتنين محجوزين": "2 on hold", "{n} محجوزين": "{n} on hold", "{n} محجوز": "{n} on hold",
   "صنف واحد": "1 product",
   "صنفين": "2 products",
   "{n} أصناف": "{n} products",
