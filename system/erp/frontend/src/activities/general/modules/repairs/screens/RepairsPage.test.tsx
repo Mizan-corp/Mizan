@@ -41,8 +41,10 @@ vi.mock("../api", async (original) => ({
 
 import { MemoryRouter } from "react-router-dom";
 import RepairsPage from "./RepairsPage";
-import { setUILang } from "@app/platform/site/studio/uiStrings";
+import { useI18nStore } from "@/i18n";
+import { getUILang } from "@app/platform/site/studio/uiStrings";
 
+const EGYPT = { cc: "20", trunk: "0", length: 10, starts: ["10", "11", "12", "15"], wrong: { ar: "اكتب رقم التليفون كامل، زي 01012345678.", en: "Enter the whole phone number, like 01012345678." } };
 type Kind = "open" | "active" | "waiting" | "done" | "cancelled";
 const stage = (id: string, name: string, kind: Kind, name_en: string | null = null) => ({ id, name, name_en, kind, hidden: false });
 // The site's standard repair ticket stages (the old ladder).
@@ -319,7 +321,8 @@ describe("RepairsPage", () => {
   });
 
   it("names the stages in English on an English screen", async () => {
-    setUILang("en");
+    useI18nStore.setState({ locale: "en" }); // the Studio was last used in Arabic
+    expect(getUILang()).toBe("ar");
     try {
       state.list.mockResolvedValue({ items: [row], stages: STAGES });
       render(<MemoryRouter><RepairsPage /></MemoryRouter>);
@@ -327,7 +330,7 @@ describe("RepairsPage", () => {
       expect(within(screen.getByRole("table")).getByText("Waiting for parts")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Repairing" })).toBeTruthy();
     } finally {
-      setUILang("ar");
+      useI18nStore.setState({ locale: "ar" });
     }
   });
 
@@ -451,5 +454,44 @@ describe("RepairsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "احفظ الإيصال" }));
     await waitFor(() => expect(state.saveReceiptSettings).toHaveBeenCalledWith({ terms: "الاستلام خلال 30 يوم", terms_en: "", paper: "A5" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("checks the phone while it is typed, before a ticket is booked with it", async () => {
+    state.list.mockResolvedValue({ items: [], stages: STAGES, phone: EGYPT });
+    render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "تذكرة جديدة" }));
+    const phone = screen.getByLabelText("رقم التليفون");
+    const book = screen.getByRole<HTMLButtonElement>("button", { name: "إنشاء التذكرة" });
+    fireEvent.change(screen.getByLabelText("اسم العميل"), { target: { value: "منى" } });
+    fireEvent.change(screen.getByLabelText("الجهاز"), { target: { value: "iPhone 13" } });
+    fireEvent.change(phone, { target: { value: "abc" } }); // letters are told at once
+    expect(screen.getByRole("alert").textContent).toContain("01012345678");
+    fireEvent.change(phone, { target: { value: "0101234567" } }); // a digit missing, when the box is left
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.blur(phone);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(book.disabled).toBe(true);
+    fireEvent.change(phone, { target: { value: "0227351234" } });
+    expect(screen.getByText("ده رقم أرضي، فمش هينفع تبعتله على واتساب.")).toBeTruthy();
+    expect(book.disabled).toBe(false);
+    fireEvent.change(phone, { target: { value: "٠١٠١٢٣٤٥٦٧٨" } });
+    expect([screen.queryByRole("alert"), book.disabled]).toEqual([null, false]);
+  });
+
+  it("lists each ticket in two lines where the table doesn't fit, with nothing to press but the ticket", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+    try {
+      const price = { id: "p", amount: "300.00", currency: "EGP", note: null, state: "asked", set_by: null, set_at: "", answered_via: null, answered_by: null, answered_at: null };
+      state.list.mockResolvedValue({ items: [{ ...row, price }, cancelledRow], stages: STAGES });
+      render(<MemoryRouter><RepairsPage /></MemoryRouter>);
+      const [first, second] = await screen.findAllByRole("listitem");
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(within(first).getAllByRole("button")).toHaveLength(1);
+      expect(within(first).getByRole("button").getAttribute("aria-label")).toBe("HP EliteBook 840 · أحمد سمير · MNT-7K3Q9X2M");
+      for (const text of ["300", "أحمد سمير · مستني رد العميل", "بانتظار قطع غيار"]) expect(first.textContent).toContain(text);
+      expect(second.textContent).toContain("ملغي");
+    } finally {
+      width.mockRestore();
+    }
   });
 });

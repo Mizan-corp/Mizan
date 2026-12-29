@@ -9,6 +9,9 @@ variant, content and order never depend on it. Its stylesheet is one file, `/_m/
   `default` surface;
 - each other surface (`paper`, `soft`, `ink`, `brand`) maps the same colour roles again, so a section put
   on it, its cards and its buttons all read there (`tokens.site_surfaces`).
+
+An owner's own colours, families and motion go on top (`customised`, PLAN M1-12). That stylesheet is the
+site's alone, so the page carries it instead of linking the file.
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ from pathlib import Path
 from app.framework.manifest import theme_problems
 
 from . import typefaces
-from .tokens import site_surfaces
+from .tokens import HEX, PHOTO_COVER, SEEDS, beside_photo, over_photo, reseeded, site_surfaces
 
 THEMES_DIR = Path(__file__).resolve().parents[2] / "themes" / "site"
 FIRST = "classic"  # what a new site wears, and any site whose theme is gone
@@ -68,14 +71,28 @@ def known(theme_id) -> str:
     return theme_id if isinstance(theme_id, str) and theme_id in themes() else FIRST
 
 
-def faces(theme_id: str) -> str:
+def faces(theme: dict) -> str:
     """The theme's @font-face rules, inline on the page so its text starts loading with it."""
-    kind = themes()[theme_id]["type"]
+    kind = theme["type"]
     return typefaces.css(kind["arabic"], kind["latin"])
 
 
-def personality(theme_id: str) -> str:
-    return themes()[theme_id]["motion"]["personality"]
+def customised(theme_id: str, overrides: dict | None, workspace: dict | None = None, still: bool = False) -> dict:
+    """The theme with the owner's own choices on top (ADR-021 D8): four colours, two families, motion.
+    `workspace`: its colours, for a site that follows them; one the owner picked for the site wins.
+    `still`: «قلّل الحركة لكل الزوار». A theme updated later changes under them. An owner who chose
+    nothing gets the theme itself, the same object."""
+    theme, own = themes()[theme_id], overrides if isinstance(overrides, dict) else {}
+    picked = {**((workspace or {}) if own.get("workspace_colors") is True else {}),
+              **{k: v for k, v in own.items() if v is not None}}
+    seeds = {k: picked[k] for k in SEEDS if isinstance(picked.get(k), str) and HEX.fullmatch(picked[k])}
+    families = {k: own[k] for k in ("arabic", "latin") if own.get(k) in typefaces.for_script(k)}
+    motion = {"personality": "none", "smooth_scroll": False} if still else {
+        **({"personality": own["motion"]} if own.get("motion") in _DURATIONS else {}),
+        **({"smooth_scroll": own["smooth_scroll"]} if isinstance(own.get("smooth_scroll"), bool) else {})}
+    out = {**theme, "colors": reseeded(theme["colors"], seeds), "type": {**theme["type"], **families},
+           "motion": {**theme["motion"], **motion}}
+    return theme if out == theme else out
 
 
 def motion_of(personality: str, slot: str, presets: tuple[str, ...]) -> str:
@@ -88,10 +105,15 @@ def motion_of(personality: str, slot: str, presets: tuple[str, ...]) -> str:
     return presets[0]
 
 
-def preloads(theme_id: str, lang: str) -> list[str]:
+def preloads(theme: dict, lang: str) -> list[str]:
     """The font files the top of a page in `lang` needs."""
-    kind = themes()[theme_id]["type"]
+    kind = theme["type"]
     return typefaces.first_view(kind["arabic"], kind["latin"], lang, kind["heading_weight"])
+
+
+def light_surfaces(theme: dict) -> frozenset[str]:
+    """The surfaces that put a photo beside the words, not behind them."""
+    return frozenset(name for name, roles in site_surfaces(theme["colors"]).items() if beside_photo(roles["bg"]))
 
 
 def _roles(roles: dict[str, str]) -> str:
@@ -99,7 +121,8 @@ def _roles(roles: dict[str, str]) -> str:
 
 
 def stylesheet(theme: dict) -> str:
-    """The theme's CSS: its tokens on :root, and the colour roles again for each other surface."""
+    """The theme's CSS: its tokens on :root, the colour roles again for each other surface, and what changes in
+    each where the words lie over a photo."""
     surfaces = site_surfaces(theme["colors"])
     ink, brand = surfaces["ink"], surfaces["brand"]
     tokens = {
@@ -110,7 +133,7 @@ def stylesheet(theme: dict) -> str:
         "font": typefaces.stack(theme["type"]["arabic"], theme["type"]["latin"]),
         "heading-weight": str(theme["type"]["heading_weight"]), "tracking": _TRACKING[theme["type"]["tracking"]],
         "shadow-paper": _SHADOWS[theme["depth"]["shadow"]][0], "shadow-raised": _SHADOWS[theme["depth"]["shadow"]][1],
-        "texture": _TEXTURES[theme["depth"]["texture"]],
+        "texture": _TEXTURES[theme["depth"]["texture"]], "photo-cover": f"{PHOTO_COVER:.0%}",
         **dict(zip(("dur-fast", "dur-base", "dur-sheet"), _DURATIONS[theme["motion"]["personality"]])),
         "motion": "0" if theme["motion"]["personality"] == "none" else "1",
         "ease": "cubic-bezier(.16,1,.3,1)",
@@ -118,4 +141,5 @@ def stylesheet(theme: dict) -> str:
     rules = [":root{" + _roles({**surfaces["default"], **tokens}) + "}"]
     rules += [f".mz-surface-{name}{{{_roles(surfaces[name])};background:var(--mz-bg);color:var(--mz-fg)}}"
               for name in surfaces if name != "default"]
+    rules += [f".mz-surface-{name}>.mz-over-photo{{{_roles(over_photo(roles))}}}" for name, roles in surfaces.items() if over_photo(roles)]
     return "\n".join(rules) + "\n"

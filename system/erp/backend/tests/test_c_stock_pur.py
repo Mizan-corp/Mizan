@@ -362,6 +362,31 @@ async def test_a_partly_received_order_returns_at_most_what_arrived():
     assert D(str(inventory)) == D("0.00")
 
 
+async def test_goods_returned_to_a_supplier_are_not_money_paid_to_him():
+    """The cash flow without the ledger counted what a return takes off his account as a payment."""
+    from app.platform.tenancy.clock import today
+
+    got = []
+    for accounting in (True, False):
+        env = await _env(accounting=accounting)
+        h, safe = env["h"]["manager"], str(env["safe"])
+        async with _client() as c:
+            po = await _order(c, env, [{"product_id": str(env["product"]), "qty": 10, "unit_cost": 50}])
+            for path, body in (
+                    (f"/purchases/{po}/receive", {"amount_paid": 200, "safe_id": safe}),
+                    (f"/purchases/{po}/returns", {"items": [{"product_id": str(env["product"]), "qty": 4}]}),
+                    (f"/purchases/{po}/returns", {"items": [{"product_id": str(env["product"]), "qty": 2}], "refund_amount": 30, "safe_id": safe}),
+                    (f"/suppliers/{env['supplier']}/transactions", {"amount": 50, "type": "credit", "safe_id": safe})):
+                r = await c.post(path, headers=h, json=body)
+                assert r.status_code in (200, 201), f"{path}: {r.text}"
+            r = await c.get("/reports/cash-flow", headers=h, params={"from_date": today().isoformat(), "to_date": today().isoformat()})
+            assert r.status_code == 200, r.text
+        # 500 of goods, 250 paid, 300 sent back of which he paid 30: he owes us 20.
+        assert D(str(await _scalar(env, "SELECT balance FROM suppliers WHERE id = :s", s=env["supplier"]))) == D("-20")
+        got.append((r.json()["source"], r.json()["total_in"], r.json()["total_out"]))
+    assert got == [("ledger", "30.00", "250.00"), ("operations", "30.00", "250.00")]
+
+
 async def test_drafts_are_cancelled_deleted_and_edited_and_received_orders_are_not():
     env = await _env()
     async with _client() as c:

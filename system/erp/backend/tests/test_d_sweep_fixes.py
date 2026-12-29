@@ -10,7 +10,7 @@
 - GET /billing/subscription (Mizan's invoices to the workspace) and the WhatsApp message log
   (customers' phone numbers) needed a sign-in only; wipe-demo checked the role's name.
 - The restaurant demo data had fixed primary keys: every workspace but the first got
-  a 500 on that screen.
+  a 500 on that screen (it is no longer written by reading one: test_restaurant_only_real_facts).
 - A batch's trace and a product's stock breakdown answered 200 for an unknown id.
 - The clinic: an invoice or claim for an unknown patient, and a patient field longer than its
   column, were 500s.
@@ -117,15 +117,20 @@ async def test_the_customer_picker_shows_balances_only_to_who_works_with_custome
     assert picker == [{"id": full[0]["id"], "name": "عميل مدين", "phone": "01000000000", "is_active": True}]
 
 
-async def test_the_receipt_printer_settings_need_the_pos_and_its_test_print_works():
+async def test_the_roll_is_the_counter_s_to_change_and_the_words_on_it_are_not():
     tid = await _workspace()
     cashier, clerk = await _user(tid, "cashier"), await _user(tid, "cashier", ["payroll"])
     async with _client() as c:
-        assert (await c.get("/modules/pos_hardware/config", headers=clerk)).status_code == 403
-        assert (await c.put("/modules/pos_hardware/config", headers=clerk, json={"footer_note": "x"})).status_code == 403
-        assert (await c.put("/modules/pos_hardware/config", headers=cashier, json={"footer_note": "شكرًا"})).status_code == 200
-        r = await c.post("/modules/pos_hardware/test-print", headers=cashier, json={"paper_width": "58mm"})
-        assert r.status_code == 200 and r.json()["paper_width"] == "58mm" and "cashier" in r.json()["html"]
+        paper = "/sales/receipt/paper"
+        assert (await c.get(paper, headers=clerk)).status_code == 403
+        assert (await c.put(paper, headers=clerk, json={"width": "58mm"})).status_code == 403
+        r = await c.get(paper, headers=cashier, params={"width": "58mm"})
+        assert r.status_code == 200 and r.json()["width"] == "58mm" and "cashier" in r.json()["html"]
+        assert (await c.get(paper, headers=cashier)).json()["width"] == "80mm", "looking changes nothing"
+        assert (await c.put(paper, headers=cashier, json={"width": "58mm"})).json() == {"width": "58mm"}
+        assert (await c.get(paper, headers=cashier)).json()["width"] == "58mm"
+        r = await c.put("/settings/values", headers=cashier, json={"values": {"sales.footer_note": "شكرًا"}})
+        assert r.status_code == 403
 
 
 async def test_subscription_message_log_and_wipe_demo_need_a_permission():
@@ -140,15 +145,6 @@ async def test_subscription_message_log_and_wipe_demo_need_a_permission():
                              json={"recipient_phone": "01000000000"})).status_code == 403
         assert (await c.get("/integrations/whatsapp/messages", headers=admin)).status_code == 200
         assert (await c.post("/platform/wipe-demo", headers=named_manager)).status_code == 403
-
-
-async def test_restaurant_demo_data_reaches_every_workspace():
-    async with _client() as c:
-        for _ in range(2):
-            tid = await _workspace()
-            admin = await _user(tid, "admin")
-            r = await c.get("/modules/restaurant/recipes", headers=admin)
-            assert r.status_code == 200 and r.json(), r.text
 
 
 async def test_unknown_ids_are_a_404():
@@ -196,6 +192,6 @@ async def test_what_the_database_refuses_is_a_4xx_not_a_500():
         r = await c.post(f"/unchecked-position/{uuid.uuid4()}", headers=admin)
         assert r.status_code == 400 and r.json()["detail"] == "أحد المعرّفات المرسلة غير موجود", r.text
         r = await c.post("/modules/restaurant/waste", headers=admin, json={
-            "item_name": "x" * 200, "qty": 1, "estimated_cost": 1, "reason": "spoiled"})
+            "item_name": "x" * 200, "qty": 1, "unit": "كجم", "estimated_cost": 1, "reason": "spoiled"})
         assert r.status_code == 400 and "أطول من المسموح" in r.json()["detail"], r.text
         assert "SQL" not in r.text and "INSERT" not in r.text

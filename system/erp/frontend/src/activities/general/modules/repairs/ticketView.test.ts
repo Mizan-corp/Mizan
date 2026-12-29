@@ -8,6 +8,16 @@ describe("typedAmount", () => {
     for (const [typed, amount] of [["1850", "1850"], [" 1,850.5 ", "1850.5"], ["١٨٥٠", "1850"], ["١٬٨٥٠٫٥٠", "1850.50"], ["۲۵۰", "250"]]) {
       expect(typedAmount(typed), typed).toBe(amount);
     }
+    // A comma is the decimal point unless it groups thousands: «33,5» was saved as 335, and asked of the customer.
+    for (const [typed, amount] of [["33,5", "33.5"], ["٣٣,٥", "33.5"], ["٣٣٬٥", "33.5"], ["1850,50", "1850.50"], ["1,850", "1850"],
+      ["1,234,567.89", "1234567.89"]]) {
+      expect(typedAmount(typed), typed).toBe(amount);
+    }
+    // No group of thousands starts with 0, so this comma is the decimal point: never 500.
+    for (const [typed, amount] of [["0,50", "0.50"], ["٠٫٥", "0.5"], ["0,500", null], ["0,500.00", null], ["00,500", null], ["012,500", null]]) {
+      expect(typedAmount(typed!), typed!).toBe(amount);
+    }
+    for (const typed of ["1,2,3", "12,34,567", "1,8500", "1.850,5"]) expect(typedAmount(typed), typed).toBeNull();
     for (const typed of ["", "0", "0.00", "-5", "10.555", "abc", "12345678901", "1.2.3"]) expect(typedAmount(typed), typed).toBeNull();
   });
 });

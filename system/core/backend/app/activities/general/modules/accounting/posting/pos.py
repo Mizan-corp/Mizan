@@ -12,6 +12,7 @@ Revenue delivered to a safe (source 'drawer_tx', event 'revenue_delivery'):
     Dr the safe / Cr the drawer
 Shift closed with a difference (source 'shift', event 'close'):
     short: Dr cash shortage / Cr drawer;  over: Dr drawer / Cr cash surplus
+A sale that arrived after its shift closed (source 'sale', event 'shift_difference'): the change of that difference
 """
 from decimal import Decimal
 
@@ -89,3 +90,15 @@ async def on_shift_closed(db: AsyncSession, *, shift, user_id=None, **_) -> None
         memo = "زيادة الدرج عند إغلاق الوردية"
     await post(db, tid, "shift", shift.id, "close", today(), lines, memo=memo, warehouse_id=shift.warehouse_id,
                user_id=user_id or shift.closed_by)
+
+
+async def on_shift_recounted(db: AsyncSession, *, shift, sale, was, **_) -> None:
+    """A sale that arrived after its shift closed: the surplus it left at the closing is taken back, and what is
+    beyond that is a shortage."""
+    now, tid = Decimal(str(shift.difference)), tenant_of(shift)
+    zero = Decimal("0")
+    await post(db, tid, "sale", sale.id, "shift_difference", today(), [
+        dr(await role(db, tid, "cash_surplus"), max(was, zero) - max(now, zero)),
+        dr(await role(db, tid, "cash_shortage"), max(-now, zero) - max(-was, zero)),
+        cr(await drawer_account(db, tid, shift.warehouse_id), was - now),
+    ], memo=f"تعديل فرق وردية مغلقة لوصول الفاتورة {sale.invoice_number}", warehouse_id=shift.warehouse_id, user_id=sale.created_by)

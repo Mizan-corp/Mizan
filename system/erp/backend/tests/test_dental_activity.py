@@ -128,7 +128,7 @@ async def test_a_dental_clinic_books_30_minutes_in_its_one_department(fresh_engi
 
         # A doctor without a roster: an appointment lasts 30 minutes, so 10:15 overlaps 10:00.
         pid = await _patient(c, env, "مريض الأسنان")
-        book = {"patient_id": pid, "doctor_user_id": doc_b, "department_id": deps[0]["id"], "appointment_date": MONDAY}
+        book = {"patient_id": pid, "doctor_user_id": doc_b, "department_id": deps[0]["id"], "appointment_date": MONDAY, "consultation_fee": 250}
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:00"}, headers=h["reception"])).status_code == 200
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:15"}, headers=h["reception"])).status_code == 409
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:30"}, headers=h["reception"])).status_code == 200
@@ -287,7 +287,7 @@ async def test_a_clinic_without_the_variant_keeps_15_minutes(fresh_engine):
         assert "healthcare_clinic" not in (await c.get("/settings/workspace-profile", headers=h["reception"])).json()["settings"]
         pid = await _patient(c, env, "مريض الباطنة")
         book = {"patient_id": pid, "doctor_user_id": str(env["users"]["doc_b"].id), "department_id": deps[0]["id"],
-                "appointment_date": MONDAY}
+                "appointment_date": MONDAY, "consultation_fee": 250}
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:00"}, headers=h["reception"])).status_code == 200
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "10:15"}, headers=h["reception"])).status_code == 200
 

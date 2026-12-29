@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-24",
-  "nav_items": [
-    {
-      "label": "المؤشرات والذكاء السريري (BI)",
-      "path": "/clinic/analytics",
-      "icon": "BarChart3"
-    }
-  ],
   "settings_schema": [
     {
       "key": "analytics_auto_notify",

@@ -76,6 +76,22 @@ addErpStrings({
   "{n} صلاحية": "{n} permissions",
   "صلاحية واحدة": "1 permission",
   "حفظ الأدوار": "Save roles",
+  // Stopping access
+  "وقّف دخوله": "Stop access",
+  "رجّع دخوله": "Let back in",
+  "إيقاف دخول {name}": "Stop {name}’s access",
+  "دخول {name} اتوقف": "{name}’s access is stopped",
+  "هيخرج من كل الأجهزة على طول ومش هيقدر يدخل تاني. اسمه وفواتيره وكل اللي عمله بيفضلوا زي ما هم، وتقدر ترجّع دخوله في أي وقت.":
+    "They are signed out of every device at once and can’t sign in again. Their name, their sales and everything they did stay as they are, and you can let them back in at any time.",
+  "عنده وردية مفتوحة من {when}، وهتفضل مفتوحة لحد ما مدير يعدّ الدرج ويقفلها.":
+    "They have a shift open since {when}. It stays open until a manager counts the drawer and closes it.",
+  "لو عنده وردية مفتوحة، هتفضل مفتوحة لحد ما مدير يعدّ الدرج ويقفلها.":
+    "If they have a shift open, it stays open until a manager counts the drawer and closes it.",
+  "عدّ الدرج واقفل الوردية": "Count the drawer and close the shift",
+  "لو كان بيبيع والنت مقطوع، ممكن يكون على جهازه فواتير لسه ما اتبعتتش، وبعد الإيقاف مش هتتبعت إلا لما ترجّع دخوله ويدخل من نفس الجهاز. وصّل الجهاز بالنت الأول وهو لسه داخل، واستنى لحد ما تتبعت.":
+    "If they were selling with no internet, their device may still hold sales that haven’t been sent, and once stopped those are sent only if you let them back in and they sign in on that same device. Connect the device first, while they are still signed in, and wait until they are sent.",
+  "بعدين": "Later",
+  "رجوع": "Back",
   // New password
   "كلمة مرور جديدة — {name}": "New password — {name}",
   "كلمة المرور الجديدة": "The new password",

@@ -85,7 +85,7 @@ describe("the sidebar's trial card", () => {
   });
 
   it("gives way to the banner in the last week: the date is said once", async () => {
-    await renderShell({ ends_at: new Date(Date.now() + 3 * 86_400_000).toISOString() }, "تنتهي التجربة المجانية بعد 3 أيام");
+    await renderShell({ ends_at: new Date(Date.now() + 3 * 86_400_000).toISOString(), days_left: 3 }, "تنتهي التجربة المجانية خلال 3 أيام");
     expect(screen.queryAllByText("فعّل خطتك")).toEqual([]);
   });
 

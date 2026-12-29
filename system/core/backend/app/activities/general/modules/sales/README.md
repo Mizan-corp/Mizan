@@ -74,6 +74,10 @@ The POS sends `local_id`, a UUID made on the device and kept across retries and 
 (`system/erp/frontend/src/lib/offline.ts`). It is stored in `sales.local_id`, unique per (workspace,
 cashier); a sale sent again returns the sale already recorded.
 
+`created_at` is when a sale was made, `received_at` when it reached the server: the same, except for one
+made without a connection (`services/sold_at.py`). Its stock, payments, drawer and wallet rows and its ledger
+entry are dated when it was made, so it counts in that day's reports. Its number follows the order of arrival.
+
 ## Numbers
 Per workspace (`app/platform/archive/numbering.py`): `INV-000001` invoices, `RET-` returns, `QUO-`
 quotations, `DRF-` drafts (a draft gets its invoice number only when it is confirmed).
@@ -102,6 +106,10 @@ quotations, `DRF-` drafts (a draft gets its invoice number only when it is confi
 ## Cancel and return
 `sales:cancel` (manager, admin) cancels; `sales:return` (cashier, manager, admin) returns, refunding
 cash from the user's own open shift in the sale's branch — never another cashier's.
+
+A return is dated today, whatever month the sale is of. A sale of a closed month is returned, never cancelled
+(nor its website order taken back a step): cancelling would change that month's reports. While this month is
+closed, all three are refused.
 
 ## Audit
 Every write logs its audit row inside its own transaction: create, draft, draft update

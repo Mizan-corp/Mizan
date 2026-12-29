@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from admin_api.common import days_until, get_tenant, invoice_out, iso, record
+from admin_api.common import get_tenant, invoice_out, iso, record
 from admin_api.routers.activity import recent_activity
 from app.framework.activation import set_active_modules
 from app.catalog import canonical_activity, canonical_modules, family_of
@@ -50,7 +50,7 @@ router = APIRouter(prefix="/admoon", tags=["admin: workspaces"])
 def _trial_days_left(t: Tenant) -> int | None:
     if t.plan != "trial" or not t.trial_ends_at:
         return None
-    return days_until(t.trial_ends_at)
+    return clock.days_left(t.trial_ends_at)
 
 
 def _summary(t: Tenant) -> dict:
@@ -64,6 +64,7 @@ def _summary(t: Tenant) -> dict:
         "monthly_price_egp": monthly_price(t.plan),
         # When its paid or free time ends; None on a trial, and on a plan given before plans had an end.
         "paid_until": iso(t.paid_until) if t.plan != "trial" else None,
+        "paid_days_left": clock.days_left(t.paid_until) if t.plan != "trial" and t.paid_until else None,
         "trial_ends_at": iso(t.trial_ends_at),
         "trial_days_left": _trial_days_left(t),
         "created_at": iso(t.created_at),
@@ -339,11 +340,8 @@ async def update_workspace(
         changes["name"] = [t.name, data.name.strip()]
         t.name = data.name.strip()
     if data.slug and data.slug != t.slug:
-        from app.platform.tenancy.service import change_slug, check_new_slug
+        from app.platform.tenancy.service import change_slug
 
-        await check_new_slug(db, data.slug, exclude=t.id)
-        if await db.scalar(select(Tenant.id).where(Tenant.slug == data.slug, Tenant.id != t.id)):
-            raise HTTPException(status_code=409, detail="Another workspace already uses this URL name")
         changes["slug"] = [t.slug, data.slug]
         await change_slug(db, t, data.slug)
     await db.commit()
@@ -537,8 +535,10 @@ async def delete_workspace(
     t = await get_tenant(db, tenant_id)
     if confirm != (t.slug or str(t.id)):
         raise HTTPException(status_code=400, detail="Type the workspace's URL name exactly to confirm deletion")
+    from app.platform.tenancy.addresses import delete_workspace as delete_row
+
     name, slug = t.name, t.slug
-    await db.delete(t)
+    await delete_row(db, t)
     await db.commit()
     from app.framework.files import purge_workspace
 

@@ -355,6 +355,11 @@ async def test_a_full_cycle_with_the_clock_moving(inbox):
 
     async with client() as c:
         admin = await Admin().start(c)
+
+        async def due() -> tuple:
+            attention = (await c.get("/admoon/overview", headers=admin.h)).json()["attention"]
+            return next((x["kind"], x["days"]) for x in attention if x.get("tenant_id") == str(tid))
+
         await admin.pay(tid)
         assert await _can_write(tid) and len(mine()) == 1                       # the receipt
         await _days_pass(tid, 20)
@@ -369,8 +374,10 @@ async def test_a_full_cycle_with_the_clock_moving(inbox):
         assert str(tid) in str(listed)                                          # the team sees it is due too
         await _days_pass(tid, 5.9)
         assert await _can_write(tid)                                            # until the last hour
+        assert await due() == ("paid_ending", 1)                                # its last day, not day 0
         await _days_pass(tid, 0.2)
         assert not await _can_write(tid)                                        # read-only from the end itself,
+        assert await due() == ("paid_ended", 0)
         await _nightly()
         await _nightly()
         assert (await _tenant(tid)).status == "expired" and len(mine()) == 3    # told once

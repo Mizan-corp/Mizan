@@ -24,9 +24,9 @@ Create modules with `python manage.py module new <activity> <id> "<name>"`. Acti
 from developers use the same layout (ADR-010 D2).
 
 A new activity passes the route sweep from day one (`docs/SECURITY_STANDARDS.md` §7): every route
-of its modules checks a permission its manifest declares. The two modules on the sweep's `PROTOTYPES`
-list (`restaurant`, `kitchen_display`) are the only exception, nothing joins that list, and no activity
-that runs one may be offered at signup.
+of its modules checks a permission its manifest declares. The sweep's `PROTOTYPES` list is empty and
+nothing joins it. `restaurant` stays off sign-up (`"offered": false`) until a shop can create its tables,
+recipes and kitchen orders.
 
 Removing one (ADR-023): its old id goes in `catalog/legacy_ids.json` with the activity its workspaces
 move to, its modules' ids in `removed_modules` there, and a migration moves the workspaces and takes

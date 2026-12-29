@@ -1,8 +1,9 @@
 # printing
 
 What every printed document shares, and the ones that haven't moved to their module yet (/print/… and
-/print/pdf/…: `router.py` re-exports `routes/`: purchases, shifts, inventory, dispatch, archive).
-A module builds and serves its own documents (sales: `services/invoices.py`, `receipts.py`). The template engine and paper profiles: `engine.py`,
+/print/pdf/…: `router.py` re-exports `routes/`: shifts, inventory, dispatch, archive).
+A module builds and serves its own documents (sales: `services/invoices.py`, `receipts.py`; purchases: `printing.py`).
+The template engine and paper profiles: `engine.py`,
 `config.json`.
 
 ## Opening a document
@@ -18,7 +19,7 @@ Each document needs its permission and a branch the user works in (a manager, `s
 |---|---|---|
 | `/sales/{id}/document` (sales; also `/print/sale/{id}`) | `sales`, `pos` or `accounting:view` | the sale's |
 | `/sales/{id}/receipt` (sales; also `/print/receipt/{id}`) | as the sale's document | the sale's |
-| `/print/purchase/{id}` | `purchases` | the order's |
+| `/purchases/{id}/document` (purchases; also `/print/purchase/{id}`) | `purchases` | the order's |
 | `/print/shift/{id}` | the shift's own cashier, or a manager / `supervise` | the shift's |
 | `/print/dispatch/{doc_number}` | `operations` or `inventory` | a branch the goods left or reached |
 | `/print/handover/{doc_number}` | one of the two cashiers, or a manager / `supervise` | the shift's |
@@ -38,16 +39,17 @@ with its fonts inside the page (`typefaces.py`) and the total in words (`amount_
   pages and keeps its last line, the total and the foot together. The page's script tells which it is; for a
   PDF, `html_to_pdf` does.
 - The logo the shop uploaded goes inside the page, at the size it prints: a PDF can't read `/uploads/…`.
+- A sheet laid out another way (the repairs' intake receipt, two copies on one A4) starts from `BASE` and `heading`, and
+  is put together with `style`, `shell` and `when_ready`.
 - WeasyPrint draws the PDFs: no logical properties (the CSS writes START and END, replaced by each language's
   sides), no `margin-top: auto`, and a number that must keep its order goes through `code()`.
 - The shift, dispatch, hand-over, archive and stock sheets still use `wrap()` and `top_band()`.
 
 ## Receipt rolls (`roll.py`)
-A workspace has one roll width, 80 or 58 mm: the till's printer setting (F10). Every receipt prints on it, a
+A workspace has one roll width, 80 or 58 mm (Settings › Receipts, or F10 at the till). Every receipt prints on it, a
 module's own included: `roll_width(db)` reads it, `set_roll_width(db, …)` changes it for all of them, and
 `roll_page(width)` is the head of a page that measures itself, sets `@page` to the roll's width and its own
-length, and opens the print dialog. `sheet_page(size, margin)` does the same for a sheet. Don't keep another
-width, or another way to size a page.
+length, and opens the print dialog. Don't keep another width, or another way to size a page.
 
 The parts of a receipt are in `receipt.py`, as a sheet's are in `sheet.py`: `heading`, `about`, `items`, `sums`,
 `foot` and `page`. The print head knows black or nothing, so there are no greys and no hairlines, the logo goes in as

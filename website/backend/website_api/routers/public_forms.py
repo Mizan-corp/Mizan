@@ -44,7 +44,7 @@ from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from .. import ratelimit
 from ..limits import TooMany, until_next
 from .public_pages import (_SECTION_HEADERS, _SLUG_RE, _activation, _not_found, _page_languages, _public_host,
-                           _workspace_gate, _workspace_label, section_page)
+                           _workspace_gate, _workspace_label, section_page, wants_json)
 
 router = APIRouter(tags=["Public site forms"])
 
@@ -104,22 +104,17 @@ def _enabled_fields(form_node: dict) -> list[str]:
     return fields
 
 
-def _wants_json(request: Request) -> bool:
-    accept = request.headers.get("accept", "")
-    return "application/json" in accept and "text/html" not in accept
-
-
 def _form_content(tree, section_id: str) -> dict | None:
-    """The content of this page's `form` section, in its type's current shape."""
+    """The content of this page's section of that id, in its type's current shape, when it is one a visitor posts."""
     from app.platform.site.documents import is_schema2
     from app.platform.site.sections import registry
     from app.platform.site.sections.validate import upgrade_section
 
     if not is_schema2(tree):
         return None
-    found = next((s for s in tree.get("sections") or []
-                  if isinstance(s, dict) and s.get("id") == section_id and s.get("type") == "form"), None)
-    return None if found is None else upgrade_section(registry().types["form"], found).get("content") or {}
+    found = next((s for s in tree.get("sections") or [] if isinstance(s, dict) and s.get("id") == section_id), None)
+    kind = registry().types.get(found.get("type")) if found else None
+    return upgrade_section(kind, found).get("content") or {} if kind and "sent" in kind.states else None
 
 
 async def _section_form(db: AsyncSession, request: Request, row, posted, slug: str, page_path: str, section_id: str,
@@ -141,7 +136,7 @@ async def _section_form(db: AsyncSession, request: Request, row, posted, slug: s
     here = f"/site/{slug}" + ("" if page.is_home else f"/{page_path}") + (f"?lang={lang}" if lang else "")
     payload, state = form_posts.read(content, {k: posted.get(k) for k in keys}, country=getattr(row, "country", None))
     if state.errors:
-        if _wants_json(request):
+        if wants_json(request):
             return JSONResponse({"errors": dict(state.errors)}, 422)
         if _workspace_label(_public_host(request)) == slug:
             # The form posts to its route's own address; the page's links are the shop's clean ones.
@@ -154,7 +149,7 @@ async def _section_form(db: AsyncSession, request: Request, row, posted, slug: s
     db.add(submission)
     await arrivals.tell(db, row.tid, "message", submission)
     await db.commit()
-    if _wants_json(request):
+    if wants_json(request):
         return JSONResponse({"sent": True})
     # The message that says so has the focus, wherever on the page it is.
     return RedirectResponse(f"{here}{'&' if lang else '?'}form_sent={section_id}#{section_id}-sent", status_code=303)
@@ -201,7 +196,7 @@ async def submit_form(slug: str, page_path: str, node_id: str, request: Request,
     # no signal back about what was rejected.
     sent_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_sent={node_id}{lang_suffix}", status_code=303)
-    if in_section and _wants_json(request):
+    if in_section and wants_json(request):
         sent_redirect = JSONResponse({"sent": True})
     error_redirect = RedirectResponse(
         f"/site/{slug}/{page_path}?form_error={node_id}{lang_suffix}", status_code=303)

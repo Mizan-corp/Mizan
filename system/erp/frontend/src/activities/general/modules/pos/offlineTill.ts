@@ -21,6 +21,8 @@ export interface Catalogue {
   at: string; warehouse_id: string; stock_checked: boolean;
   scale: { prefixes: string[]; item_digits: number; value: "weight" | "price" } | null;
   products: KeptProduct[];
+  /** The server's clock less this device's at the sync, in ms: a till's clock is often wrong. */
+  clock_off?: number;
 }
 
 const PAGE = 40;
@@ -28,7 +30,9 @@ const key = (warehouseId: string) => deviceKey(`till:${warehouseId}`);
 let loaded: { key: string; catalogue: Catalogue } | null = null;
 
 export async function syncCatalogue(warehouseId: string): Promise<Catalogue> {
+  const asked = Date.now();
   const catalogue = await api.get<Catalogue>("/pos/offline", { warehouse_id: warehouseId }, { timeoutMs: 30_000 });
+  catalogue.clock_off = Date.parse(catalogue.at) - Math.round((asked + Date.now()) / 2);
   noteConnection(true);
   loaded = { key: key(warehouseId), catalogue };
   await kvSet(loaded.key, catalogue);
@@ -41,6 +45,9 @@ export async function keptCatalogue(warehouseId: string): Promise<Catalogue | nu
   if (catalogue) loaded = { key: key(warehouseId), catalogue };
   return catalogue ?? null;
 }
+
+/** The time now by the server's clock, as of the last sync. */
+export const tillTime = (c: Catalogue | null) => new Date(Date.now() + (c?.clock_off ?? 0)).toISOString();
 
 /** The branch's stock of a product less what was sold since on this device and not sent yet; null
  * when its stock isn't tracked. */
@@ -93,7 +100,7 @@ export function offerFor(c: Catalogue | null, productId: string) {
   return p && c ? { at: c.at, retail: p.retail_price, wholesale: p.wholesale_price, sig: p.offer_sig } : undefined;
 }
 
-const NO_PRICE = "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.";
+export const NO_PRICE = "«{name}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر، وهيتباع أول ما الاتصال يرجع.";
 
 interface SoldLine { product: { id: string; name: string }; qty: Decimal.Value; price?: string }
 

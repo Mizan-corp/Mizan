@@ -1,24 +1,9 @@
 // Inventory: logic the screens share, kept free of React so it is tested on its own.
 import Decimal from "decimal.js";
-import { D } from "@/lib/format";
+import { D, parseNumber } from "@/lib/format";
 import type { Category, CollectionItem, Subcategory, LowStockRow } from "./api";
 
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-
-/** A quantity or amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point.
- * null: not a number, negative, or more decimals than `places`. "" is null too (nothing typed). */
-export function parseNumber(raw: string | null | undefined, places = 3): Decimal | null {
-  let s = (raw ?? "").trim();
-  if (!s) return null;
-  s = s.replace(/[٠-٩]/g, (c) => String(ARABIC_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(PERSIAN_DIGITS.indexOf(c)));
-  s = s.replace(/٬/g, "").replace(/\s/g, "").replace(/٫/g, ".");
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
-  else s = s.replace(/,/g, ".");
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const v = D(s);
-  return v.decimalPlaces() > places ? null : v;
-}
+export { parseNumber };
 
 /** How each stock movement reads, and whether it brings stock in. */
 export const MOVEMENT_LABEL: Record<string, { label: string; inbound: boolean }> = {
@@ -105,11 +90,14 @@ export function imageSrc(url: string | null | undefined, apiUrl: (path: string) 
   return /^https?:\/\//.test(url) ? url : apiUrl(url);
 }
 
+/** The same marks as the server's address_key.MARKS. */
+const MARKS = /[\u0300-\u036f\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u200c-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+
 /** A product page's public address segment, normalized the way the server saves and resolves it
- *  (services/products.clean_slug, storefront/cards._public_slug_key): lowercase, letters and digits
+ *  (services/address_key.py): marks on a letter (a shadda) dropped, lowercase, letters and digits
  *  only with Arabic kept, one dash between words, at most 120 characters. "" when nothing is left. */
 export function publicAddressKey(value: string | null | undefined): string {
-  const text = (value ?? "").normalize("NFKC").trim().toLowerCase();
+  const text = (value ?? "").normalize("NFKC").replace(MARKS, "").trim().toLowerCase();
   return text.replace(/[^0-9a-z\u0621-\u064a]+/g, "-").replace(/^-+|-+$/g, "")
     .replace(/-{2,}/g, "-").slice(0, 120).replace(/^-+|-+$/g, "");
 }

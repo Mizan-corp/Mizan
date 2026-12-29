@@ -1,8 +1,10 @@
 """A stocktake while it is open: entries from several devices, at the same time, sent again or late."""
 import asyncio
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 from sqlalchemy.exc import DBAPIError
@@ -182,3 +184,19 @@ async def test_a_first_count_can_hold_no_difference():
     with pytest.raises(DBAPIError):
         await _exec(env, "INSERT INTO stocktake_lines (stocktake_id, product_id, tenant_id, first, expected) "
                          "VALUES (:s, :p, :t, true, 0)", s=st, p=env["product"])
+
+
+async def test_a_shops_own_role_gets_only_counting_and_only_when_it_could_correct_stock():
+    from app.activities.general.modules.inventory import stocktake
+
+    file = Path(stocktake.__file__).parents[1] / "migrations/20261228_01_stocktakes.sql"
+    grant = "UPDATE sys_roles" + file.read_text().split("UPDATE sys_roles")[1]
+    env = await _env()
+    before = {"stock": ["inventory", "pos"], "sells": ["pos", "sales"], "moves": ["operations"], "counts": ["inventory", "inventory:count"]}
+    for code, grants in before.items():
+        await _exec(env, "INSERT INTO sys_roles (id, tenant_id, code, name, name_en, is_system, is_clinical, grants) "
+                         "VALUES (gen_random_uuid(), :t, :c, :c, :c, false, false, CAST(:g AS jsonb))", c=code, g=json.dumps(grants))
+    for _ in range(2):
+        await _exec(env, grant)
+        after = {r["code"]: r["grants"] for r in await _rows(env, "SELECT code, grants FROM sys_roles WHERE tenant_id = :t", t=env["tenant_id"])}
+        assert {k: after[k] for k in before} == {**before, "stock": ["inventory", "pos", "inventory:count"]}

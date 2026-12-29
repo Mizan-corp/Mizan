@@ -5,6 +5,7 @@ import { Input } from "@/components/kit/input";
 import { useDialogMutation } from "../useClinicActions";
 import type { PatientRef } from "../types";
 import { ClinicModal, ModalActions } from "./ClinicModal";
+import DoctorSelect, { useSignedInDoctor } from "./DoctorSelect";
 import PatientPicker from "./PatientPicker";
 import { labelClass } from "./formStyles";
 import { localToday } from "../dates";
@@ -12,14 +13,15 @@ import { localToday } from "../dates";
 // Issues an e-prescription to the pharmacy queue (POST /clinic/prescriptions, clinic:doctor).
 export default function PrescriptionDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const me = useSignedInDoctor();
   const [form, setForm] = useState({
-    doctor_name: "د. هشام الشناوي",
+    doctor_user_id: me,
     issue_date: localToday(),
     medication_name: "",
-    dosage: "500mg",
-    frequency: "قرص كل 12 ساعة",
-    duration_days: "14",
-    instructions: "يؤخذ بعد الأكل مع كوب ماء كامل",
+    dosage: "",
+    frequency: "",
+    duration_days: "",
+    instructions: "",
   });
   const [picked, setPicked] = useState<PatientRef | null>(patient ?? null);
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
@@ -31,12 +33,12 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
       () => api.post("/clinic/prescriptions", {
         patient_id: picked.id,
         patient_name: picked.full_name,
-        doctor_name: form.doctor_name,
+        doctor_user_id: form.doctor_user_id,
         issue_date: form.issue_date,
         medication_name: form.medication_name,
         dosage: form.dosage,
         frequency: form.frequency,
-        duration_days: parseInt(form.duration_days) || 14,
+        duration_days: Number(form.duration_days),
         instructions: form.instructions,
       }),
       "تم إصدار الروشتة الطبية وتوجيهها للصيدلية",
@@ -47,9 +49,10 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
   };
 
   return (
-    <ClinicModal title="إصدار روشتة طبية رقمية (e-Prescription)" icon={<Pill className="size-5 text-primary" />} onClose={onClose}>
+    <ClinicModal title="إصدار روشتة طبية رقمية" icon={<Pill className="size-5 text-primary" />} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3.5 text-xs">
         <PatientPicker id="rx-patient" value={picked} onChange={setPicked} />
+        <DoctorSelect id="rx-doctor" value={form.doctor_user_id} onChange={(doctor_user_id) => set({ doctor_user_id })} />
 
         <div>
           <label className={labelClass}>اسم الدواء والمادة الفعالة *</label>
@@ -59,22 +62,22 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
 
         <div className="grid grid-cols-3 gap-2">
           <div>
-            <label className={labelClass}>الجرعة</label>
-            <Input value={form.dosage} onChange={(e) => set({ dosage: e.target.value })} className="h-9 text-xs" />
+            <label htmlFor="rx-dosage" className={labelClass}>الجرعة *</label>
+            <Input id="rx-dosage" required placeholder="مثال: 500mg" value={form.dosage} onChange={(e) => set({ dosage: e.target.value })} className="h-9 text-xs" />
           </div>
           <div>
-            <label className={labelClass}>التكرار</label>
-            <Input value={form.frequency} onChange={(e) => set({ frequency: e.target.value })} className="h-9 text-xs" />
+            <label htmlFor="rx-frequency" className={labelClass}>التكرار *</label>
+            <Input id="rx-frequency" required placeholder="مثال: كل 12 ساعة" value={form.frequency} onChange={(e) => set({ frequency: e.target.value })} className="h-9 text-xs" />
           </div>
           <div>
-            <label className={labelClass}>المدة (أيام)</label>
-            <Input type="number" value={form.duration_days} onChange={(e) => set({ duration_days: e.target.value })} className="h-9 text-xs font-mono" />
+            <label htmlFor="rx-days" className={labelClass}>المدة (أيام) *</label>
+            <Input id="rx-days" type="number" required min={1} step={1} value={form.duration_days} onChange={(e) => set({ duration_days: e.target.value })} className="h-9 text-xs font-mono" />
           </div>
         </div>
 
         <div>
           <label className={labelClass}>تعليمات الصيدلي والمريض</label>
-          <Input value={form.instructions} onChange={(e) => set({ instructions: e.target.value })} className="h-9 text-xs" />
+          <Input placeholder="مثال: بعد الأكل" value={form.instructions} onChange={(e) => set({ instructions: e.target.value })} className="h-9 text-xs" />
         </div>
 
         <ModalActions busy={busy} onCancel={onClose} submitLabel="إصدار وإرسال للصيدلية" />

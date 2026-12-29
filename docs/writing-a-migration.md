@@ -26,6 +26,13 @@ One that needs Python is a `.sql` file with a single line, naming an `async def 
 One file per owner: a file that creates, alters or drops another owner's table is refused. A change to `sales` and `shifts` is
 one file in `sales` and one in `pos`. Reading another owner's table is fine.
 
+**Rows that move to another module** are the one exception. The module that gives them copies them, in a file of its own:
+- The receiver is in its manifest's `dependencies`, so the receiver's tables are made first.
+- Only `INSERT … SELECT` into the other's tables, with `tenant_id` set, the old row's id kept and `ON CONFLICT (id) DO NOTHING`. It never
+  calls the other module's code, which will change when the file can't.
+- The old tables are dropped a release later, after copying again and only when every row has its copy: a migration runs while the old
+  code still serves, and may be followed by a rollback.
+
 ## Which runs first
 By date, then number, whatever the module. On the same date and number, a module's dependencies (its `manifest.json`) go first.
 So when `sales` needs a column that `inventory` adds the same day, `01` in both is enough: `sales` depends on `inventory`.

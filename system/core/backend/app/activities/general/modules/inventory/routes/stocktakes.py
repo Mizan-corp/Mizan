@@ -18,7 +18,8 @@ from app.db.base import get_db
 from app.dependencies import get_print_user, require_open_period, require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
-from app.platform.printing.routes import PrintRoute, get_settings, guard, not_found
+from app.platform.printing.routes import PrintRoute, guard, not_found
+from app.platform.printing.sheet import shop_on_paper
 
 router = APIRouter(prefix="/inventory/stocktakes", tags=["stocktakes"])
 COUNT = "inventory:count"
@@ -147,6 +148,5 @@ async def print_record(stocktake_id: uuid.UUID, lang: Literal["ar", "en"] = "ar"
     if found is None or found.status != APPROVED:
         raise not_found("الجرد")
     await guard(db, user, (APPROVE,), [found.warehouse_id])
-    page = printing.record((await get_settings(db)).get("store_name", ""), await overview.one(db, found.id),
-                           await approval.review(db, found.id), lang)
+    page = printing.record(await shop_on_paper(db, lang), await overview.one(db, found.id), await approval.review(db, found.id))
     return HTMLResponse(page, headers={"Cache-Control": "private, no-store"})

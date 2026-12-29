@@ -90,6 +90,7 @@ def _to_a_user(s, uid) -> dict:
         "PUT /permissions/{user_id}": ("PUT", f"/permissions/{uid}", {"permissions": ["pos"], "is_manager": False}),
         "PUT /authz/access/users/{user_id}/roles": ("PUT", f"/authz/access/users/{uid}/roles", {"role_ids": [s.roles["cashier"]]}),
         "PUT /authz/access/users/{user_id}/position": ("PUT", f"/authz/access/users/{uid}/position", {"position_id": s.position}),
+        "PUT /users/{user_id}/access": ("PUT", f"/users/{uid}/access", {"active": False}),
     }
 
 

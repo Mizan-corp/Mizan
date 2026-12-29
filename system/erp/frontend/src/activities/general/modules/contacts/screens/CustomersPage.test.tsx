@@ -134,13 +134,13 @@ describe("collecting a payment", () => {
     useI18nStore.getState().setLocale("en");
     try {
       mount();
-      fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));
+      fireEvent.click((await row("أحمد")).getByRole("button", { name: /Collect payment/ }));
       const pay = await screen.findByRole("dialog");
       await waitFor(() => expect(within(pay).getAllByRole("option", { name: /left/ })).toHaveLength(2));
       expect(arabicShown(pay, ["أحمد"]).filter((x) => !x.includes("أحمد"))).toEqual([]);
       fireEvent.keyDown(window, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
+      fireEvent.click((await row("أحمد")).getByRole("button", { name: /Statement/ }));
       const statement = await screen.findByRole("dialog");
       await within(statement).findByRole("table");
       expect(statement.textContent).toMatch(/Paid off Balance from before Mizan .*INV-1 .*stays as credit/);

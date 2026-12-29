@@ -157,7 +157,7 @@ _KINDS = {"invoices": ("confirmed", "returned", "cancelled"), "quotations": ("qu
 _ORDERS = table("storefront_orders", column("id"), column("order_number"), column("customer_name"))
 
 
-async def _filters(db: AsyncSession, user: User, *, from_date=None, to_date=None, cashier_id=None, warehouse_id=None,
+async def sale_filters(db: AsyncSession, user: User, *, from_date=None, to_date=None, cashier_id=None, warehouse_id=None,
                    status=None, kind=None, source=None, product_search=None, search=None) -> list:
     """The WHERE clauses of a sales list or summary (Sale joined to Customer). Days are the
     workspace's (Africa/Cairo), the last one whole; branches are the user's (SAL-6)."""
@@ -256,7 +256,7 @@ async def list_sales(
         limit = page_size
     if page is not None:
         offset = (page - 1) * limit
-    where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
+    where = await sale_filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
                            warehouse_id=warehouse_id, status=status, kind=kind, source=source, product_search=product_search,
                            search=search)
     q = (_listing(where).options(selectinload(Sale.items))
@@ -282,7 +282,7 @@ async def page_sales(
 ):
     """One page of the sales screen with the number of documents the filter matches: every
     filter (the tab, dates, search) is applied on the server before paging (SAL-11)."""
-    where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
+    where = await sale_filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
                            warehouse_id=warehouse_id, status=status, kind=kind, source=source, product_search=product_search,
                            search=search)
     from app.activities.general.modules.contacts.models.party import Customer
@@ -312,7 +312,7 @@ async def sales_summary(
     owed on the credit invoices listed (after their returns and payments)."""
     from app.activities.general.modules.contacts.models.party import Customer
 
-    where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
+    where = await sale_filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
                            warehouse_id=warehouse_id, source=source, search=search)
     value = func.coalesce(Sale.net_total, 0) - func.coalesce(Sale.tax_amount, 0)
     delivery = Sale.delivery_fee - Sale.delivery_tax
@@ -521,8 +521,8 @@ async def update_sale(sale_id: uuid.UUID, data: UpdateSale, db: AsyncSession = D
 
 @router.put("/{sale_id}/cancel")
 async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                      current_user: User = Depends(require_perm("sales:cancel"))):
-    """Cancel a confirmed sale (managers: `sales:cancel`, SAL-7)."""
+                      current_user: User = Depends(require_perm("sales:cancel")), _=Depends(require_open_period)):
+    """Cancel a confirmed sale (managers: `sales:cancel`, SAL-7). One of a closed month is returned instead."""
     await _sale_in_reach(db, sale_id, current_user)
     sale = await sale_service.cancel_sale(db, sale_id, current_user.id, actor=current_user)
     return {"detail": "تم إلغاء الفاتورة", "invoice_number": sale.invoice_number}
@@ -530,7 +530,7 @@ async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/{sale_id}/return")
 async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                      current_user: User = Depends(require_perm("sales:return"))):
+                      current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """Full return of a confirmed sale; cash comes out of the user's own open shift (SAL-7)."""
     await _sale_in_reach(db, sale_id, current_user)
     return await sale_service.return_sale(db, sale_id, current_user.id, actor=current_user)
@@ -538,7 +538,7 @@ async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/{sale_id}/partial-return")
 async def partial_return(sale_id: uuid.UUID, data: PartialReturnRequest, db: AsyncSession = Depends(get_db),
-                         current_user: User = Depends(require_perm("sales:return"))):
+                         current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """مرتجع جزئي — body: {items:[{product_id,qty}], shift_id?}"""
     await _sale_in_reach(db, sale_id, current_user)
     return await sale_service.partial_return_sale(db, sale_id, data.model_dump(), current_user.id, actor=current_user)

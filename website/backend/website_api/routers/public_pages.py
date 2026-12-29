@@ -683,64 +683,42 @@ def _money(amount, currency, lang):
 
 
 async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None):
-    """The visitor route's live cart: lines re-validated and re-priced through
-    the inventory storefront's consent-checked route reader, under the public
-    audience. A product that stops being exposable (or loses its public price)
-    drops out of the render silently - the same answer consent revocation gets
-    everywhere else. Synthetic scope (allow_data False) and an absent/invalid
-    cookie both render the block's empty state; lines from different
-    currencies never merge into one total."""
-    from decimal import Decimal, InvalidOperation
+    """The visitor route's live cart (cart_lines.py): `lines` re-priced as the shop sells them now, and
+    `unavailable`, the ones it can't (hidden, its price removed, sold out), which the block lists as
+    such and the total leaves out. A line asking for more than there is stays in `lines`, marked
+    `too_many`; `can_order` leaves it out, as the checkout does. `count` is what the cart's number says on every page. Synthetic scope (allow_data
+    False) and an absent/invalid cookie both render the block's empty state."""
+    from decimal import Decimal
+    from .. import cart_lines
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
-    lines = []
-    total = Decimal("0")
+    lines, unavailable = [], []
+    total = left_out = Decimal("0")
     currency = None
     if allow_data and isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
         row = (await db.execute(text(
             "SELECT items FROM site_carts WHERE tenant_id = :tid AND token_hash = :h AND status = 'open'"
         ), {"tid": bound_tenant_id(), "h": _token_hash(cookie_token)})).first()
-        items = row.items if row is not None and isinstance(row.items, list) else []
-        from app.activities.general.modules.inventory.storefront import cards as inventory_cards
-        for i in items[:50]:
-            if not isinstance(i, dict) or not isinstance(i.get("p"), str) or not isinstance(i.get("q"), int):
+        for line in await cart_lines.read(db, ctx.tenant_id, ctx.language, ctx.active_modules,
+                                          row.items if row is not None else None, image=True):
+            shown = {"id": line["id"], "name": line["name"] or "", "qty": line["qty"], "image": line["image"]}
+            if line["problem"] not in (None, cart_lines.TOO_MANY):
+                unavailable.append({**shown, "problem": line["problem"]})
                 continue
-            qty = max(0, min(i["q"], 999))
-            if qty == 0:
-                continue
-            line_ctx = SourceContext(ctx.tenant_id, ctx.language, ctx.active_modules,
-                                     audience="public", route_item=i["p"])
-            try:
-                # The line's photo when photos are on (the storefront cart shows it); a photo
-                # that cannot be shown never costs the line.
-                item = await inventory_cards.read_route_item(db, line_ctx, i["p"], ("name", "price", "image"))
-            except (SourceUnavailable, ProjectionInvalid):
-                try:
-                    item = await inventory_cards.read_route_item(db, line_ctx, i["p"], ("name", "price"))
-                except SourceUnavailable:
-                    item = None
-            if item is None or not isinstance(item.get("price"), dict):
-                continue
-            try:
-                unit = Decimal(str(item["price"].get("amount")))
-            except (InvalidOperation, TypeError):
-                continue
-            cur = item["price"].get("currency")
-            if not isinstance(cur, str):
-                continue
-            if currency is None:
-                currency = cur
-            if cur != currency:
-                continue
-            line_total = unit * qty
+            currency = line["currency"]
+            line_total = line["unit"] * line["qty"]
             total += line_total
-            lines.append({"id": i["p"], "name": item.get("name") or "", "qty": qty,
-                          "unit": _money(unit, cur, ctx.language),
-                          "total": _money(line_total, cur, ctx.language),
-                          "image": (item.get("image") or {}).get("src") if isinstance(item.get("image"), dict) else None})
-    return {"lines": lines, "total": _money(total, currency, ctx.language) if currency else "",
+            left_out += line_total if line["problem"] else 0
+            lines.append({**shown, "unit": _money(line["unit"], currency, ctx.language),
+                          "total": _money(line_total, currency, ctx.language),
+                          **({"problem": line["problem"]} if line["problem"] else {})})
+    return {"lines": lines, "unavailable": unavailable, "count": sum(x["qty"] for x in lines + unavailable),
+            "total": _money(total, currency, ctx.language) if currency else "",
             "set_base": set_base, "error": error,
-            # The raw subtotal and currency, for the checkout's delivery fees (ADR-020 P2-D4).
-            "subtotal": str(total), "currency": currency}
+            # The raw subtotal and currency, for the delivery fees (ADR-020 P2-D4).
+            "subtotal": str(total), "currency": currency,
+            # What the checkout can order now: its summary, fees and total.
+            "can_order": {"lines": [x for x in lines if not x.get("problem")], "subtotal": str(total - left_out),
+                          "total": _money(total - left_out, currency, ctx.language) if currency else ""}}
 
 
 def _cart_lines(cart) -> list[tuple[str, int]]:
@@ -1135,26 +1113,30 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         from app.platform.site.delivery import checkout_options, order_lead, zone_fee
         basket = cart_data if cart_data and "subtotal" in cart_data else (
             await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {})
+        # What the shop can't sell now is said on the form, before the order is sent as after it was refused.
+        can_order = basket.get("can_order") or {}
+        checkout = {**checkout, "blocked": [*(basket.get("unavailable") or []),
+                                            *(x for x in basket.get("lines") or [] if x.get("problem"))],
+                    "can_go_on": bool(can_order.get("lines"))}
         # Each zone's days are this cart's window: lines sold without stock add their preparation time.
-        options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(basket)))
+        options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(can_order)))
         if options is not None:
             from decimal import Decimal
-            subtotal = Decimal(str(basket.get("subtotal") or "0"))
+            subtotal = Decimal(can_order.get("subtotal") or "0")
             currency = basket.get("currency") or "EGP"
             for zone in options["zones"]:
                 zone["charge"] = str(zone_fee(zone, subtotal))
             checkout = {**checkout, "delivery": {**options, "subtotal": str(subtotal), "currency": currency,
-                                                 "has_lines": bool(basket.get("lines"))}}
+                                                 "has_lines": bool(can_order.get("lines"))}}
         if not checkout.get("ordered"):
             # Who asks whether they may write to the customer about the order.
             from app.platform.settings.shop_name import shop_of
             from app.platform.site.render import site_brand
             checkout = {**checkout, "updates": {"shop": site_brand(settings_value, lang) or (await shop_of(db, lang))["name"]}}
     from app.platform.site.render import storefront_of as _storefront_of
-    if checkout is not None and cart_error and cart_allow_data and _find_cart(tree, "checkout") is not None:
+    if checkout is not None and (cart_error or checkout.get("draft")):
         # A refused checkout comes back filled with what the visitor sent (sf7 trial).
-        from .public_cart import checkout_draft
-        checkout = {**checkout, "draft": await checkout_draft(db, tenant_id, cart_cookie, cart_error)}
+        checkout = {**checkout, "draft": checkout.get("draft") if cart_allow_data else None}
     if checkout is not None and _find_cart(tree, "checkout") is not None:
         # After the order, its confirmation (ADR-020 P2-D3): only for the browser whose cart placed
         # it or the holder of its token, on every site. Without it the block confirms nothing, so
@@ -1165,8 +1147,7 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
                 db, cart_cookie, ordered, ctx.language, checkout.get("order_token"))}
         if _storefront_of(settings_value) is not None:
             # The storefront checkout's summary aside.
-            basket = await _visitor_cart(db, ctx, cart_cookie, cart_set_base, cart_allow_data) if cart_set_base else {}
-            checkout = {**checkout, "summary": {"lines": basket.get("lines") or [], "total": basket.get("total") or ""}}
+            checkout = {**checkout, "summary": {"lines": can_order.get("lines") or [], "total": can_order.get("total") or ""}}
     if cart_data is not None and cart_data.get("lines") and _storefront_of(settings_value) is not None:
         from app.platform.site.delivery import checkout_options, order_lead
         options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(cart_data)))
@@ -1253,8 +1234,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     if storefront_of(settings_value) is not None and cart_allow_data:
         # The storefront's cart badge (ADR-020 D4): what the cart page draws when it read the
         # cart, else the quantity stored with the visitor's cart token (one indexed read).
-        if cart_data and isinstance(cart_data.get("lines"), list):
-            cart_count = sum(line.get("qty", 0) for line in cart_data["lines"] if isinstance(line, dict))
+        if cart_data and isinstance(cart_data.get("count"), int):
+            cart_count = cart_data["count"]
         else:
             cart_count = await _cart_quantity(db, cart_cookie)
     home_slug = getattr(page, "home_slug", None)
@@ -1334,17 +1315,16 @@ async def _order_confirmation(db, cookie_token, ordered: str, language: str,
 
 
 async def _cart_quantity(db, cookie_token) -> int | None:
-    """How many items the visitor's open cart holds, as stored (no re-pricing). The cart page
-    re-validates the lines; the badge only needs the count."""
+    """How many items the visitor's open cart holds, as stored (no re-pricing): what the cart page
+    lists, the ones the shop can't sell now included."""
+    from ..cart_lines import stored
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
     if not isinstance(cookie_token, str) or not _CART_TOKEN_RE.fullmatch(cookie_token):
         return None
     row = (await db.execute(text(
         "SELECT items FROM site_carts WHERE tenant_id = :tid AND token_hash = :h AND status = 'open'"
     ), {"tid": bound_tenant_id(), "h": _token_hash(cookie_token)})).first()
-    items = row.items if row is not None and isinstance(row.items, list) else []
-    return sum(max(0, min(i["q"], 999)) for i in items[:50]
-               if isinstance(i, dict) and isinstance(i.get("p"), str) and isinstance(i.get("q"), int))
+    return sum(qty for _, qty in stored(row.items if row is not None else None))
 
 
 async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
@@ -1558,6 +1538,18 @@ async def _unknown_address(slug: str, request: Request, db: AsyncSession) -> HTM
     return await _site_not_found(db, host, slug, request)
 
 
+def wants_json(request: Request) -> bool:
+    """Whether the runtime sent this post, and not the browser on its own."""
+    accept = request.headers.get("accept", "")
+    return "application/json" in accept and "text/html" not in accept
+
+
+def _cart_said(request: Request) -> str | None:
+    """What the cart's redirect says of an add, as one of the words the page knows."""
+    query = getattr(request, "query_params", None) or {}
+    return "added" if query.get("cart_added") else query.get("cart_error")
+
+
 async def section_page(db: AsyncSession, request: Request, row, page, slug: str, page_path: str, *, lang: str | None,
                        canonical_host: str | None = None, at_root: bool = False, indexable: bool = False,
                        forms: dict | None = None) -> str:
@@ -1578,7 +1570,8 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
         canonical=f"https://{canonical_host}{path}" if canonical_host else None,
         contacts=contacts(details, _whatsapp_href(theme)), details=details,
         served=await _served_paths(db, host, slug, row.tid), allow_data=bool(row.allow_data), indexable=indexable,
-        here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}",
+        here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}", cart_base=f"/cart/{slug}/{page_path}",
+        cart_said=_cart_said(request),
         country=getattr(row, "country", None), forms=forms,
         counts={"cart": await _cart_quantity(db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
 
@@ -1863,6 +1856,15 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             checkout_href = await _function_page_path(db, host, slug, row.tid, "checkout")
             if checkout_href == f"/{page_path}":
                 checkout_href = None  # the checkout form is on this very page
+        # The checkout names what it can't order and leads back to the cart to change it.
+        checkout_cart, checkout_typed = None, {}
+        if row.allow_data and _find_cart(page.published_tree, "checkout") is not None:
+            from .. import checkout_cookie
+            from .public_cart import DRAFT_LIMITS
+            checkout_typed = checkout_cookie.read(request, DRAFT_LIMITS)
+            checkout_cart = await _function_page_path(db, host, slug, row.tid, "cart")
+            if checkout_cart == f"/{page_path}":
+                checkout_cart = None  # the cart is on this very page
         cart_added = None
         cart_href = None
         added_q = request.query_params.get("cart_added")
@@ -1906,7 +1908,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                 checkout={"post_base": f"/cart/{slug}/{page_path}/checkout",
                           "ordered": request.query_params.get("ordered"),
                           "order_token": request.query_params.get("t"),
-                          "prefill": checkout_prefill},
+                          "prefill": checkout_prefill, "cart_href": checkout_cart,
+                          **({"draft": checkout_typed} if checkout_typed else {})},
                 track=track,
                 account=account,
                 services=services_data,

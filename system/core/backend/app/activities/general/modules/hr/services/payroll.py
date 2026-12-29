@@ -10,6 +10,7 @@ keep money consistent with the ledger.
   the next month as an open advance (`hr_advances.carried_from_period_id`), made when the month is
   approved and cancelled when it is reopened; the ledger recovers only what was deducted, so the
   employee's advance balance stays open for the rest.
+- A shop that doesn't record attendance pays whole salaries (pay_basis, full_salary.py).
 """
 import asyncio
 import json
@@ -23,9 +24,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.framework.events import notify
+from app.activities.general.modules.hr.services import full_salary
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
 from app.activities.general.modules.hr.services.payroll_engine import effective_settings
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 LOCKED_STATUSES = ("approved", "paid")
@@ -108,6 +111,34 @@ async def hr_settings(db: AsyncSession) -> dict:
     return effective_settings(await load_hr_settings(db))
 
 
+ASK_FIRST = "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها."
+NOT_STARTED = "الشهر ده لسه مابدأش"
+
+
+async def pay_basis(db: AsyncSession, stored: dict) -> str:
+    """What the shop's months are calculated from: `attendance`, or `full` (it doesn't record any, so
+    salaries are paid whole). The setting says it. Until it does, a shop with attendance goes on being
+    calculated from it, and one that never had any is asked (`ask`): zero for everyone, or a full
+    month, would each be a guess."""
+    said = effective_settings(stored)["records_attendance"]
+    if said is not None:
+        return "attendance" if said else "full"
+    any_day = await db.scalar(text("SELECT EXISTS (SELECT 1 FROM hr_attendance WHERE tenant_id = :tid)"),
+                              {"tid": bound_tenant_id()})
+    return "attendance" if any_day else "ask"
+
+
+async def month_basis(db: AsyncSession, stored: dict, month: str) -> str:
+    """The basis to calculate `month` with; refused while the shop hasn't said, and a whole salary isn't
+    calculated for a month that hasn't started."""
+    basis = await pay_basis(db, stored)
+    if basis == "ask":
+        raise BusinessError(ASK_FIRST)
+    if basis == "full" and month > month_of(clock.now().date()):
+        raise BusinessError(NOT_STARTED)
+    return basis
+
+
 async def load_shifts_map(db: AsyncSession) -> dict:
     shifts_rows = await db.execute(
         text("SELECT id, name, start_time, end_time FROM hr_shifts WHERE tenant_id = :tid"), {"tid": bound_tenant_id()}
@@ -124,9 +155,14 @@ EMPLOYEE_COLUMNS = (
 )
 
 
-async def load_active_employees(db: AsyncSession, employee_id=None) -> list[dict]:
+async def load_month_employees(db: AsyncSession, month: str, basis: str, employee_id=None) -> list[dict]:
+    """Who is paid for `month`: the active employees. With whole salaries, not those hired after it
+    (attendance pays them nothing by itself)."""
     emp_q = f"SELECT {', '.join(EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND is_active=TRUE"
     params = {"tid": bound_tenant_id()}
+    if basis == "full":
+        emp_q += " AND (hire_date IS NULL OR hire_date < :end)"
+        params["end"] = month_range(month)[1]
     if employee_id:
         emp_q += " AND id=:eid"
         params["eid"] = employee_id
@@ -217,24 +253,6 @@ async def load_advances_for_month(db: AsyncSession, employee_id, month: str) -> 
     return (await load_hr_records_for_month(db, employee_id, month))["advance"]
 
 
-async def calculate_employee_payroll(
-    emp: dict,
-    attendances: list[dict],
-    settings: dict,
-    shifts_map: dict,
-    advance,
-    month: str,
-    bonus=0,
-    deduction=0,
-) -> dict:
-    """Run payroll engine for a single employee."""
-    return await asyncio.get_running_loop().run_in_executor(
-        None,
-        partial(calc_engine, emp, attendances, settings, shifts_map, bonus=bonus, deduction=deduction,
-                advance=advance, month=month),
-    )
-
-
 def _d(value) -> Decimal:
     return Decimal(str(value or 0))
 
@@ -318,21 +336,25 @@ async def save_payroll_entry(db: AsyncSession, period_id, employee_id, result: d
     return net
 
 
-def _run_engine(employees: list[dict], attendance: dict, records: dict, settings: dict, shifts_map: dict,
+def _run_engine(employees: list[dict], attendance: dict | None, records: dict, settings: dict, shifts_map: dict,
                 month: str) -> list[dict]:
+    """Each employee's result; `attendance` is None in a shop that doesn't record it."""
     out = []
     for emp in employees:
         rec = records.get(emp["id"]) or _no_records()
+        if attendance is None:
+            out.append(full_salary.calculate(emp, month, **rec))
+            continue
         out.append(calc_engine(emp, attendance.get(emp["id"], []), settings, shifts_map, bonus=rec["bonus"],
                                deduction=rec["deduction"], advance=rec["advance"], month=month))
     return out
 
 
 async def calculate_month(db: AsyncSession, month: str, employees: list[dict], settings: dict, shifts_map: dict,
-                          employee_id=None) -> list[dict]:
-    """The engine's result for each employee, from the month's attendance and HR records loaded in
-    bulk (two queries for the whole workspace, HR-13), run off the event loop in one go."""
-    attendance = await load_attendance_by_employee(db, month, employee_id)
+                          employee_id=None, *, basis: str) -> list[dict]:
+    """The result for each employee, from the month's attendance (unless salaries are paid whole) and HR
+    records loaded in bulk (two queries for the whole workspace, HR-13), run off the event loop in one go."""
+    attendance = await load_attendance_by_employee(db, month, employee_id) if basis == "attendance" else None
     records = await load_hr_records_by_employee(db, month, employee_id)
     return await asyncio.get_running_loop().run_in_executor(
         None, partial(_run_engine, employees, attendance, records, settings, shifts_map, month))
@@ -355,10 +377,17 @@ async def calculate_payroll_month(
         raise BusinessError("تم اعتماد رواتب هذا الشهر — لا يمكن إعادة الحساب إلا بعد إعادة فتح الشهر")
 
     settings = await load_hr_settings(db)
+    basis = await month_basis(db, settings, month)
     shifts_map = await load_shifts_map(db)
     employee_id = _uuid(employee_id)
-    employees = await load_active_employees(db, employee_id)
-    computed = await calculate_month(db, month, employees, settings, shifts_map, employee_id)
+    employees = await load_month_employees(db, month, basis, employee_id)
+    computed = await calculate_month(db, month, employees, settings, shifts_map, employee_id, basis=basis)
+    if basis == "full":  # whoever turned out to join after this month has no pay in it
+        await db.execute(text("""
+            DELETE FROM hr_payroll_entries pe USING hr_employees e
+            WHERE pe.tenant_id = :tid AND pe.period_id = :p AND e.id = pe.employee_id
+              AND (CAST(:eid AS uuid) IS NULL OR e.id = :eid) AND e.hire_date >= :end
+        """), {"tid": bound_tenant_id(), "p": period["id"], "eid": employee_id, "end": month_range(month)[1]})
     variances = dict((await db.execute(
         text("SELECT employee_id, drawer_variance FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p"),
         {"tid": bound_tenant_id(), "p": period["id"]},
@@ -376,7 +405,7 @@ async def calculate_payroll_month(
     if rows:
         await db.execute(UPSERT_ENTRY, rows)
     await audit(db, "calculate", "payroll_period", month, current_user_id, "حساب الرواتب",
-                {"month": month, "employees": len(rows), "employee_id": str(employee_id) if employee_id else None,
+                {"month": month, "basis": basis, "employees": len(rows), "employee_id": str(employee_id) if employee_id else None,
                  "total": str(sum((p["net"] for p in rows), Decimal("0")))})
 
     await db.commit()
@@ -685,7 +714,7 @@ async def get_daily_breakdown(db: AsyncSession, payroll_id) -> dict:
     money_keys = ("base_salary", "base_pay", "lateness_deduction", "overtime_pay", "bonus_payment", "bonus", "deductions",
                   "advances", "advances_carried", "drawer_variance", "net_salary", "hourly_rate")
     return {"employee": row["employee"], "month": row["month"], "period_status": row["period_status"],
-            "breakdown": row["daily_breakdown"],
+            "breakdown": row["daily_breakdown"], "without_attendance": full_salary.worked(row["daily_breakdown"]),
             "entry": {**{k: str(row[k]) if row[k] is not None else None for k in money_keys},
                       **{k: row[k] for k in ("working_days", "absent_days", "vacation_days", "lateness_minutes",
                                              "early_leave_minutes", "missing_scan_minutes", "bonus_days", "notes")},

@@ -73,18 +73,16 @@ export const sectorLabel = (s: string, name?: string | null) => SECTOR_MAP[s] ??
 
 export function trialState(daysLeft: number | null | undefined): { text: string; tone: Tone } {
   if (daysLeft == null) return { text: "فترة تجريبية", tone: "info" };
-  if (daysLeft < 0) return { text: `انتهت التجربة منذ ${days(daysLeft, true)}`, tone: "bad" };
-  if (daysLeft === 0) return { text: "التجربة تنتهي اليوم", tone: "warn" };
+  if (daysLeft <= 0) return { text: daysLeft ? `انتهت التجربة منذ ${days(daysLeft, true)}` : "انتهت التجربة", tone: "bad" };
+  if (daysLeft === 1) return { text: "آخر يوم في التجربة", tone: "warn" };
   return { text: `متبقٍ ${days(daysLeft)} من التجربة`, tone: daysLeft <= 3 ? "warn" : "info" };
 }
 
 /** A paid plan's period (#66): read-only the moment it ends; a week of warning before. */
-export function paidState(paidUntil: string | null | undefined): { text: string; tone: Tone; ended: boolean } | null {
-  if (!paidUntil) return null;
-  // Days on the calendar, as the reminder emails and the ERP's banner count them.
-  const left = Math.round((new Date(paidUntil).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
-  if (new Date(paidUntil).getTime() <= Date.now()) return { text: "انتهى الاشتراك — للقراءة فقط", tone: "bad", ended: true };
-  if (left <= 7) return { text: left <= 0 ? "ينتهي الاشتراك اليوم" : `ينتهي الاشتراك خلال ${days(left, true)}`, tone: "warn", ended: false };
+export function paidState(daysLeft: number | null | undefined): { text: string; tone: Tone; ended: boolean } | null {
+  if (daysLeft == null) return null;
+  if (daysLeft <= 0) return { text: "انتهى الاشتراك — للقراءة فقط", tone: "bad", ended: true };
+  if (daysLeft <= 7) return { text: daysLeft === 1 ? "آخر يوم في الاشتراك" : `ينتهي الاشتراك خلال ${days(daysLeft, true)}`, tone: "warn", ended: false };
   return null;
 }
 

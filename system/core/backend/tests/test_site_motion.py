@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.platform.site import themes  # noqa: E402
 from app.platform.site.assemble import PageRender, render_page  # noqa: E402
+from app.platform.site.gallery import example_data  # noqa: E402
 from app.platform.site.sections import registry  # noqa: E402
 from app.platform.site.sections.declare import MOTION_SLOTS  # noqa: E402
 
@@ -27,7 +28,7 @@ def draw(theme, *chosen):
         s = copy.deepcopy(TYPES[type_id].fixtures[1])
         s.update(id=f's_motion{n:04d}', variant=variant, variant_phone=None, motion=motion)
         sections.append(s)
-    return render_page({'schema': 2, 'kind': 'page', 'sections': sections}, PageRender(lang='ar', languages=('ar', 'en')), types=TYPES,
+    return render_page({'schema': 2, 'kind': 'page', 'sections': sections}, PageRender(lang='ar', languages=('ar', 'en'), data=example_data(sections, 'ar')), types=TYPES,
                        title={'ar': 'ص'}, site={'theme': {'id': theme}})
 
 

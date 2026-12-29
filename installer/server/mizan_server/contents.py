@@ -10,9 +10,11 @@ from __future__ import annotations
 def contents() -> dict[str, list[str]]:
     from fastapi.routing import APIRoute
 
+    from app.db.base import Base
     from app.framework import hooks, tracking, variants
     from app.framework.events import _listeners
     from app.framework.loader import manifest_index, registry
+    from app.models.registry import load_all_models
     from app.platform.automation_worker.runner import JOB_REGISTRY
     from app.platform.printing.engine import print_engine
     from app.platform.site.runtime_files import stylesheets
@@ -20,6 +22,7 @@ def contents() -> dict[str, list[str]]:
     from system_api.router import api_routers
 
     api_routers()  # refuses a build with no module routes
+    load_all_models()
     types = section_types()
     templates = print_engine.list_templates()
     return {
@@ -34,5 +37,6 @@ def contents() -> dict[str, list[str]]:
         "styles": sorted(stylesheets()),
         "templates": sorted(f"{module} {template}" for module, found in templates.items() for template in found),
         "jobs": sorted(JOB_REGISTRY),
+        "tables": sorted(Base.metadata.tables),
         "errors": sorted([*registry.errors, *types.errors]),
     }

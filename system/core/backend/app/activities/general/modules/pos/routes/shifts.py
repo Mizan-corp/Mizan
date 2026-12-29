@@ -16,12 +16,13 @@ from app.activities.general.modules.pos.schemas import (
     DrawerTxOut,
     RevenueDeliveryRequest,
     ShiftClose,
+    ShiftCount,
     ShiftOpen,
     ShiftOut,
     ShiftSummary,
     TransferDrawerRequest,
 )
-from app.activities.general.modules.pos import service as shift_service
+from app.activities.general.modules.pos import service as shift_service, uncounted
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -47,7 +48,7 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
     await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=datetime.min.replace(tzinfo=UTC))
     await verify_warehouse_access(db, current_user, data.warehouse_id)
-    shift = await shift_service.open_shift(db, current_user.id, data.warehouse_id, data.initial_amount, data.supervisor_id)
+    shift = await shift_service.open_shift(db, current_user.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at)
     out = ShiftOut.model_validate(shift)
     out.cashier_name = current_user.full_name
     return out
@@ -59,9 +60,8 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
 async def last_drawer_amount(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     await verify_warehouse_access(db, current_user, warehouse_id)
     result = await db.execute(
-        select(Shift.next_day_drawer)
-        .where(Shift.status == ShiftStatus.closed, Shift.next_day_drawer.isnot(None),
-               Shift.warehouse_id == warehouse_id)
+        select(Shift.next_day_drawer)  # nothing after a shift nobody counted, not what an older one left
+        .where(Shift.status == ShiftStatus.closed, Shift.warehouse_id == warehouse_id)
         .order_by(Shift.closed_at.desc()).limit(1)
     )
     val = result.scalar_one_or_none()
@@ -100,6 +100,13 @@ async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = 
     if shift:
         await verify_warehouse_access(db, current_user, shift.warehouse_id)
     return await shift_service.close_shift(db, shift_id, data.closing_balance, data.next_day_drawer, data.notes, current_user.id)
+
+
+@router.post("/{shift_id}/count", response_model=ShiftOut)
+async def count_shift(shift_id: uuid.UUID, data: ShiftCount, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts", "supervise"))):
+    """The count of a shift that closed without one, entered by a manager."""
+    await verify_warehouse_access(db, current_user, (await _shift(db, shift_id)).warehouse_id)
+    return await uncounted.enter_count(db, shift_id, data.closing_balance, current_user)
 
 
 @router.post("/{shift_id}/close-with-manager")
@@ -194,6 +201,8 @@ async def list_shifts(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     warehouse_id: uuid.UUID | None = None,
+    cashier_id: uuid.UUID | None = None,
+    open_only: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm("shifts")),
 ):
@@ -202,6 +211,10 @@ async def list_shifts(
     q = select(Shift, User.full_name).outerjoin(User, User.id == Shift.cashier_id)
     if warehouse_id:
         q = q.where(Shift.warehouse_id == warehouse_id)
+    if cashier_id:
+        q = q.where(Shift.cashier_id == cashier_id)
+    if open_only:
+        q = q.where(Shift.status == ShiftStatus.open)
     q = q.order_by(Shift.started_at.desc()).limit(limit).offset(offset)
     out = []
     for shift, cashier_name in (await db.execute(q)).all():

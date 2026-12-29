@@ -137,6 +137,13 @@ class PublicUploadTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ctx.exception.status_code, 404)
             m.assert_awaited_once()
 
+    async def test_a_categorys_own_photo_follows_the_category_not_a_product(self):
+        owner = f"category-{uuid.uuid4()}"
+        for shown in (True, False):
+            with patch.object(up, "_shop_photo_public", new=AsyncMock(return_value=shown)) as m:
+                self.assertIs(await up._product_image_public(AsyncMock(), str(TID), owner, "/uploads/x.png"), shown)
+            m.assert_awaited_once()
+
     async def test_product_image_with_consent_is_served(self):
         with patch.object(up, "_product_image_public", new=AsyncMock(return_value=True)):
             db = db_for(row=(str(uuid.uuid4()),))

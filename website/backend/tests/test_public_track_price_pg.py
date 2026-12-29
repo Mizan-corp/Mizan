@@ -137,7 +137,7 @@ class TrackPriceTests(unittest.IsolatedAsyncioTestCase):
         notes = await self.sql("SELECT n.title, n.title_en, n.body, n.link, u.full_name FROM notifications n"
                                " LEFT JOIN users u ON u.id = n.user_id WHERE n.tenant_id = :t")
         self.assertEqual([n['full_name'] for n in notes], [f'desk-{self.slug}'])  # not the till's
-        self.assertEqual(notes[0]['title_en'], 'The customer approved the repair price (MNT-7K3Q9X2M)')
+        self.assertEqual(notes[0]['title_en'], 'The customer approved the repair price (\u2068MNT-7K3Q9X2M\u2069)')
         self.assertIn('1,850 ج.م', notes[0]['body'])
         self.assertEqual(notes[0]['link'], f'/repairs/tickets/{self.ticket}')
 

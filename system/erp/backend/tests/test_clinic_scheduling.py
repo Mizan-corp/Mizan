@@ -91,7 +91,7 @@ async def test_roster_filters_doctors_and_offers_its_slots():
         assert tuesday == {"slots": [], "has_roster": True}
 
         pid = await _patient(c, env, "مريض الجدول")
-        book = {"patient_id": pid, "doctor_user_id": doc_a, "department_id": im["id"], "appointment_date": MONDAY}
+        book = {"patient_id": pid, "doctor_user_id": doc_a, "department_id": im["id"], "appointment_date": MONDAY, "consultation_fee": 250}
         # Outside the roster, or not at a slot start: refused.
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "11:00"}, headers=h["reception"])).status_code == 400
         assert (await c.post("/clinic/appointments", json={**book, "time_slot": "09:10"}, headers=h["reception"])).status_code == 400
@@ -116,7 +116,7 @@ async def test_overlapping_appointments_are_refused():
         p2 = await _patient(c, env, "مريض ثان")
 
         # Unrostered doctors: the same doctor at an overlapping time (15 minutes by default) is refused.
-        base = {"department_id": im["id"], "appointment_date": MONDAY}
+        base = {"department_id": im["id"], "appointment_date": MONDAY, "consultation_fee": 250}
         assert (await c.post("/clinic/appointments", json={**base, "patient_id": p1, "doctor_user_id": doc_b, "time_slot": "12:00"},
                              headers=h["reception"])).status_code == 200
         r = await c.post("/clinic/appointments", json={**base, "patient_id": p2, "doctor_user_id": doc_b, "time_slot": "12:10 PM"},

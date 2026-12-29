@@ -110,6 +110,9 @@ class PublicCartPageTests(unittest.IsolatedAsyncioTestCase):
         lookup = patch.object(pp, "_function_page_path", new=AsyncMock(return_value=None))
         lookup.start()
         self.addCleanup(lookup.stop)
+        stock = patch('app.activities.general.modules.inventory.storefront.stock.stock_state', new=AsyncMock(return_value=(None, False)))
+        stock.start()
+        self.addCleanup(stock.stop)
 
     def tearDown(self):
         settings.PUBLIC_SITE_HOST = self._saved_host
@@ -133,20 +136,25 @@ class PublicCartPageTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f'value="{PRODUCT_A}"', html)
         self.assertNotIn("Your cart is empty.", html)
 
-    async def test_unexposable_or_unpriced_lines_drop_out_silently(self):
+    async def test_unexposable_or_unpriced_lines_are_listed_as_not_available(self):
         items = [{"p": PRODUCT_A, "q": 2}, {"p": PRODUCT_B, "q": 1}, {"p": PRODUCT_B, "q": 3}]
         db = db_scripted(ok_script(cart=cart_row(items)))
         reader = AsyncMock(side_effect=[
             {"name": "Lens", "price": price("12.50"), "image": None, "description": None},
             None,  # unexposable
-            {"name": "NoPrice", "price": None, "image": None, "description": None},  # price hidden
+            {"name": "NoPrice", "price": None, "image": None, "description": None},
         ])
-        with patch(_MODULES, new=AsyncMock(return_value=[])), patch(_CARDS, new=reader):
+        names = AsyncMock(return_value={PRODUCT_B: "Hidden"})
+        with patch(_MODULES, new=AsyncMock(return_value=[])), patch(_CARDS, new=reader), \
+                patch('app.activities.general.modules.inventory.storefront.cards.names_for_cart', new=names):
             res = await pp.public_page("site", "home", make_request(cookie=TOKEN), db)
         html = res.body.decode()
         self.assertIn("Lens", html)
-        self.assertNotIn("NoPrice", html)
-        self.assertIn('<span class="mz-cart-grand">25 EGP</span>', html)
+        self.assertIn("Not available now · No longer in the shop", html)
+        self.assertIn("Not available now · Has no price right now", html)
+        self.assertEqual(names.await_args.args[-1], [PRODUCT_B])
+        self.assertIn('<span class="mz-cart-grand">25 EGP</span>', html)  # the total leaves them out
+        self.assertEqual(html.count('<form class="mz-cart-rmform"'), 3)
 
     async def test_no_cookie_renders_empty_state_without_cart_read(self):
         db = db_scripted(ok_script())
@@ -182,7 +190,7 @@ class PublicCartPageTests(unittest.IsolatedAsyncioTestCase):
             res = await pp.public_page("site", "home", make_request(cookie=TOKEN), db)
         html = res.body.decode()
         self.assertIn("Lens", html)
-        self.assertNotIn("Book", html)
+        self.assertIn("Not available now", html)
         self.assertIn("12.50 EGP", html)
         self.assertNotIn("USD", html)
 

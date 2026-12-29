@@ -123,26 +123,12 @@ A list is a table where the table fits and two lines a record where it doesn't
 | The owner panel, the admin panel | Mizan's own tokens (the admin panel is English, LTR) |
 | The website and the developer platform | The warm editorial brand palette directly (`#651E2C`, `#FAF6F0`, `#E7D6C1`…); the developer platform is English (LTR) by default with Arabic on request |
 
-## 7. Known debt: module palettes that are not tokens
+## 7. Module colours that are not tokens, on purpose
 
-Section 1 says tokens, never colours. Two things under `system/erp/frontend/src/activities` still
-break that rule, on purpose, and are listed here so the next reader knows it was decided rather
-than missed.
+Section 1 says tokens, never colours. Two screens under `system/erp/frontend/src/activities` name colours
+directly, and are listed here so the next reader knows it was decided rather than missed.
 
-**The facility-management module carries its own palette.** It is a standalone healthcare app with
-its own shell and eleven screens, and it names a slate and a navy directly instead of using tokens:
-about 1,000 slate literals (`#0F172A`, `#334155`, `#64748B`, `#CBD5E1`, `#E2E8F0`, `#F8FAFC`,
-`#F1F5F9`, `#475569`, `#94A3B8`) and about 230 navy (`#1E3A8A`, `#1E40AF`, `#2563EB`). Mapping them
-to theme tokens re-hues every screen in the module, which is a design decision for a module the
-workspace does not currently run, not a mechanical sweep. Files:
-
-- `healthcare/modules/facility_management/FacilityManagementPage.tsx`
-- `healthcare/modules/facility_management/components/AppShell.tsx`
-- `healthcare/modules/facility_management/screens/Screen01_Dashboard.tsx` … `Screen11_FacilitySettings.tsx` (eleven screens)
-- `healthcare/modules/healthcare_clinic/components/StandaloneModuleView.tsx` (one link)
-- `general/modules/finance/components/CategoriesVendorsWorkspace.tsx` (the navy in the category colour list, see below)
-
-**Not debt, on purpose.** The finance category swatches
+The finance category swatches
 (`general/modules/finance/components/CategoriesVendorsWorkspace.tsx`) are colour values a user picks
 and the app stores per category, so they are data, not styling. The kitchen display
 (`restaurant/modules/kitchen_display/KitchenDisplayPage.tsx`) is a deliberately dark screen with red,

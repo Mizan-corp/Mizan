@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.accounting.posting import site_orders
 from app.activities.general.modules.accounting.posting.common import payment_account, role, shift_warehouse, tenant_of
 from app.activities.general.modules.accounting.services.posting import cr, dr, post, reverse_source, today
+from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 
 
@@ -77,7 +78,9 @@ async def on_sale_confirmed(db: AsyncSession, *, sale, user_id=None, **_) -> Non
     cost = await _cost(db, sale.id)
     if cost > 0:
         lines += [dr(await role(db, tid, "cogs"), cost), cr(await role(db, tid, "inventory"), cost)]
-    await post(db, tid, "sale", sale.id, "confirm", today(), lines, memo=f"فاتورة مبيعات {sale.invoice_number}",
+    # One made without a connection is entered on the day it was made (sales/services/sold_at.py).
+    on = local_date(sale.sold_offline_at) if sale.sold_offline_at else today()
+    await post(db, tid, "sale", sale.id, "confirm", on, lines, memo=f"فاتورة مبيعات {sale.invoice_number}",
                warehouse_id=sale.warehouse_id, user_id=user_id or sale.created_by)
 
 

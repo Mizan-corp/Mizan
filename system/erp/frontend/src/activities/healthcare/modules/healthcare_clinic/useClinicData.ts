@@ -90,17 +90,6 @@ export function useClinicData(
   const invoices = invoicesQuery.data ?? [];
   const claims = claimsQuery.data ?? [];
 
-  const occupied = beds.filter((b) => b.status === "occupied").length;
-  const summary: ClinicSummary = summaryQuery.data || {
-    total_registered_patients: patientsPage?.total ?? 0,
-    today_appointments_count: appointmentsPage?.total ?? 0,
-    waiting_queue_count: appointments.filter((a) => a.status === "waiting" || a.status === "in_consultation").length,
-    total_beds: beds.length,
-    occupied_beds: occupied,
-    bed_occupancy_percent: Math.round((occupied / (beds.length || 1)) * 100),
-    pending_lab_orders_count: labOrders.filter((l) => l.status !== "reported").length,
-  };
-
   return {
     queries: {
       summary: summaryQuery,
@@ -113,7 +102,8 @@ export function useClinicData(
       invoices: invoicesQuery,
       claims: claimsQuery,
     },
-    summary,
+    /** Undefined until the server answers: a card then shows no figure instead of a zero. */
+    summary: summaryQuery.data as ClinicSummary | undefined,
     patients,
     appointments,
     patientsTotal: patientsPage?.total ?? 0,

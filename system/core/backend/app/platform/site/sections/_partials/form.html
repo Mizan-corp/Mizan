@@ -13,7 +13,7 @@
 {%- else %}
 <label class="mz-field-label" for="{{ f.id }}">{{ f.label }}{% if f.optional %} <span class="mz-field-optional">({{ form.say("optional") }})</span>{% endif %}</label>
 {%- if f.kind == "long_text" %}
-<textarea class="mz-input" rows="5" maxlength="{{ f.max }}"{{ rules }}>
+<textarea class="mz-input" rows="5"{% for k, v in f.input.items() %} {{ k }}="{{ v }}"{% endfor %} maxlength="{{ f.max }}"{{ rules }}>
 {{ f.value }}</textarea>
 {%- elif f.kind == "choice" %}
 <select class="mz-input"{{ rules }}><option value="">{{ form.say("choose") }}</option>

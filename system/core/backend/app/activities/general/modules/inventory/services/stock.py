@@ -660,34 +660,40 @@ async def check_low_stock_and_notify(
 ):
     """
     After a sale: when a product just sold is low now (LOW_STOCK), an in-app notification for those who
-    keep the stock (`inventory`) and, where set up, an email to the managers. Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
+    keep the stock (`inventory`) and, where set up, an email to the managers. Nothing about a product they were
+    told of already today, by a sale before or by the bell's scan (told_items). Nothing when the workspace switched `enable_reorder_alerts` off (INV-10).
     """
     from datetime import timedelta
 
-    from app.platform.notifications.write import claim_alert, count, notify_people
+    from app.framework.settings import counted
+    from app.platform.notifications.write import claim_alert, count, isolated, notify_people, told_items
 
     if not await reorder_alerts_enabled(db):
         return
 
-    low_stock_items = await low_stock_products(db, limit=500, among=product_ids)
+    told = await told_items(db, tenant_id, "low_stock")
+    low_stock_items = [p for p in await low_stock_products(db, limit=500, among=product_ids) if str(p.id) not in told]
     if not low_stock_items:
         return
 
     if not await claim_alert(db, tenant_id, "low_stock", timedelta(hours=4)):
         return
 
-    sample_str = "، ".join([f"{p.name} (رصيد: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
-    sample_en = ", ".join([f"{p.name_en or p.name} (in stock: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
+    n = len(low_stock_items)
+    sample_str = "، ".join([f"{isolated(p.name)} (فاضل {_qty_text(p.qty)})" for p in low_stock_items[:3]])
+    sample_en = ", ".join([f"{isolated(p.name_en or p.name)} (in stock: {_qty_text(p.qty)})" for p in low_stock_items[:3]])
     await notify_people(
         db, "inventory",
         tenant_id=tenant_id,
         type="low_stock",
         severity="warning",
-        title=("تنبيه: أصناف وصلت لحد إعادة الطلب أو نفدت", "Products at their reorder point or out of stock"),
-        body=(f"وصلت {len(low_stock_items)} منتجات لحد إعادة الطلب أو نفدت: {sample_str}. يُرجى مراجعة المخزون وتوريد كميات جديدة.",
-              f"{count(len(low_stock_items), 'product')} reached their reorder point or ran out: {sample_en}. Check the stock and order more."),
+        title=("أصناف قرّبت تخلص أو خلصت", "Products at their reorder point or out of stock"),
+        body=(f"{counted(n, 'صنف واحد', 'صنفين', 'أصناف', 'صنف')} عند حد الطلب أو أقل"
+              f"{'، منها' if n > 3 else ''}: {sample_str}. راجع المخزن واطلب كمية جديدة.",
+              f"{count(n, 'product')} at or below the reorder point{', including' if n > 3 else ''}: {sample_en}. "
+              "Check the stock and order more."),
         link="/inventory",
-        data={"count": len(low_stock_items), "items": [str(p.id) for p in low_stock_items]},
+        data={"count": n, "items": [str(p.id) for p in low_stock_items]},
     )
     await db.commit()
 

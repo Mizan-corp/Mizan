@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useParams, Navigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams, Navigate } from "react-router-dom";
 import { api, ApiError, isUnreachable } from "@/lib/api";
 import { storedTenant, useAuth, type TenantInfo } from "@/stores/auth";
 import { noteConnection } from "@app/lib/connection";
+import { leaveFor } from "@app/lib/movedAddress";
 import { useModulesStore } from "@app/stores/modules";
 import Shell from "@app/components/AppShell";
 import LoginPage from "@app/platform/core/screens/LoginPage";
@@ -13,7 +14,7 @@ import { appUrl } from "@/lib/urls";
 
 /** The workspace at this address; with no connection, the one this device was last open on, so a till
  * reopens and goes on selling. */
-async function resolveWorkspace(slug: string): Promise<TenantInfo & { active_modules?: string[] }> {
+async function resolveWorkspace(slug: string): Promise<TenantInfo & { active_modules?: string[]; moved?: boolean }> {
   try {
     return await api.get(`/tenants/resolve/${slug}`, undefined, { timeoutMs: 10_000 });
   } catch (e) {
@@ -28,6 +29,8 @@ export default function TenantScopeLayout() {
   const params = useParams<{ tenantSlug: string }>();
   // On a workspace's own address the slug comes from the host (ADR-008).
   const tenantSlug = HOST_WORKSPACE ?? params.tenantSlug;
+  const navigate = useNavigate();
+  const location = useLocation();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,12 +62,23 @@ export default function TenantScopeLayout() {
     }
 
     let isMounted = true;
+    let left = false;
     async function resolveTenant() {
       try {
         setLoading(true);
         setError(null);
         const resolved = await resolveWorkspace(tenantSlug!);
         if (!isMounted) return;
+        if (resolved.moved) { // an address the shop had before
+          if (!HOST_WORKSPACE) {
+            navigate(location.pathname.replace(`/${tenantSlug}`, `/${resolved.slug}`) + location.search + location.hash, { replace: true });
+          } else if (await leaveFor(resolved.slug!)) {
+            left = true;
+            return;
+          } else {
+            resolved.slug = tenantSlug; // it stays: on this device it is still the shop of this address
+          }
+        }
 
         setTenant(resolved); // applies the workspace's theme too (ADR-010 D3)
         if (resolved.active_modules && Array.isArray(resolved.active_modules)) {
@@ -81,7 +95,7 @@ export default function TenantScopeLayout() {
             : "تعذر التحقق من بيانات المنشأة — حاول مجدداً"
         );
       } finally {
-        if (isMounted) setLoading(false);
+        if (isMounted && !left) setLoading(false);
       }
     }
 

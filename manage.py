@@ -774,6 +774,9 @@ def _test_backend() -> None:
     for app in ("system", "website", "owner", "admin"):
         step(f"Backend tests ({APPS[app].base}/backend/tests)")
         run([python_bin(), "-m", "pytest", "-q", "--no-header"], cwd=APPS[app].backend, env=_backend_env())
+    step("Modules' own tests (<module>/tests)")
+    run([python_bin(), "-m", "pytest", "-c", "pytest.ini", "--import-mode=importlib", "-p", "tests.conftest",
+         str(SHARED_BACKEND / "app"), "-q", "--no-header"], cwd=APPS["system"].backend, env=_backend_env())
     step("Installed-server engine tests (installer/server/tests)")
     run([python_bin(), "-m", "pytest", "-q", "--no-header"], cwd=ROOT / "installer" / "server")
     step("SDK tests (sdk/python/tests)")

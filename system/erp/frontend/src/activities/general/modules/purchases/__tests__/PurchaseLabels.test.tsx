@@ -7,7 +7,7 @@ import { render } from "@testing-library/react";
 
 const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), print: vi.fn(), can: vi.fn((_: string) => true) }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: calls.get, post: calls.post } }));
-vi.mock("@app/lib/documents", () => ({ printDocument: calls.print }));
+vi.mock("@app/lib/documents", () => ({ printDocument: calls.print, receiptParams: () => ({ lang: "ar" }) }));
 vi.mock("@/stores/auth", async (original) => {
   const real = await original<typeof import("@/stores/auth")>();
   const state = { ...real.useAuth.getState(), can: calls.can };
@@ -62,4 +62,10 @@ it("isn't offered to who only reads purchases", async () => {
   show(ORDER);
   await screen.findByText("GRN-1");
   expect(screen.queryByRole("button", { name: "ملصقات الباركود" })).toBeNull();
+});
+
+it("prints the order itself, in the language of the screen", async () => {
+  show(ORDER);
+  fireEvent.click(await screen.findByRole("button", { name: "طباعة الأمر" }));
+  expect(calls.print).toHaveBeenLastCalledWith("/purchases/o1/document", { lang: "ar" });
 });

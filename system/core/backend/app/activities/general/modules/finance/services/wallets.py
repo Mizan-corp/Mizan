@@ -1,5 +1,6 @@
 """Wallet service — all wallet balance changes go through here."""
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -15,8 +16,9 @@ async def record_wallet_tx(
     ref_id: uuid.UUID = None,
     note: str = None,
     created_by: uuid.UUID = None,
+    at: datetime | None = None,
 ):
-    """Record a wallet transaction and update balance atomically."""
+    """Record a wallet transaction (now, or `at`) and update balance atomically."""
     if amount < 0:
         # Lock the wallet row to prevent concurrent overdraft
         row = await db.execute(text(
@@ -28,10 +30,10 @@ async def record_wallet_tx(
             raise BusinessError(f"رصيد المحفظة غير كافٍ ({current} ج.م متاح، المطلوب {abs(amount)} ج.م)")
 
     await db.execute(text("""
-        INSERT INTO wallet_transactions (wallet_id, amount, tx_type, ref_id, note, created_by)
-        VALUES (:wid, :amt, :type, :ref, :note, :uid)
+        INSERT INTO wallet_transactions (wallet_id, amount, tx_type, ref_id, note, created_by, created_at)
+        VALUES (:wid, :amt, :type, :ref, :note, :uid, COALESCE(CAST(:at AS timestamptz), now()))
     """), {"wid": wallet_id, "amt": amount, "type": tx_type,
-           "ref": ref_id, "note": note, "uid": created_by})
+           "ref": ref_id, "note": note, "uid": created_by, "at": at})
     await db.execute(text(
         "UPDATE payment_wallets SET balance = balance + :amt WHERE id = :wid"
     ), {"amt": amount, "wid": wallet_id})

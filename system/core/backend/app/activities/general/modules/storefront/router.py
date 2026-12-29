@@ -20,6 +20,7 @@ from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.activities.general.modules.inventory.models.product import Category, Product, Subcategory
+from app.platform.tenancy.addresses import moved_workspace
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.activities.general.modules.storefront.models import (
@@ -50,6 +51,7 @@ async def _resolve_tenant_by_slug(db: AsyncSession, slug_or_id: str) -> Tenant:
         except ValueError:
             pass
 
+    tenant = tenant or await moved_workspace(db, slug_or_id)
     if not tenant:
         raise HTTPException(status_code=404, detail=_STORE_NOT_FOUND)
     return tenant
@@ -470,16 +472,17 @@ async def storefront_checkout(
 
     # Trigger In-App Notification for Merchant ERP
     try:
-        from app.platform.notifications.write import notify_people
+        from app.platform.notifications.write import isolated, notify_people
 
+        number, customer = isolated(order_number), isolated(order.customer_name)
         await notify_people(
             db, "sales",
             tenant_id=tenant.id,
             type="storefront_order",
             severity="info",
-            title=(f"طلب متجر إلكتروني جديد ({order_number})", f"New online shop order ({order_number})"),
-            body=(f"قام العميل «{order.customer_name}» بإرسال طلب جديد بقيمة {total_amount} ج.م بانتظار التجهيز.",
-                  f"{order.customer_name} placed a new order worth {total_amount} EGP, waiting to be prepared."),
+            title=(f"طلب جديد من المتجر ({number})", f"New online shop order ({number})"),
+            body=(f"من {customer}، بإجمالي {isolated(f'{total_amount} ج.م')}، ومستني التجهيز.",
+                  f"{customer} placed a new order worth {isolated(f'{total_amount} EGP')}, waiting to be prepared."),
             link="/storefront",
             data={
                 "order_number": order_number,

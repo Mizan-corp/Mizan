@@ -10,6 +10,7 @@ system/core/backend/tests/test_stock_guard_rules.py; DB is mocked like
 test_public_cart.py, with the stock read itself patched so the balance is an
 explicit number.
 """
+import json
 import os
 import sys
 import types
@@ -171,6 +172,20 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=price")
         db.commit.assert_not_awaited()
 
+    async def test_the_runtime_gets_the_count_or_the_reason(self):
+        asks = make_request(form=GOOD_ADD)
+        asks.headers["accept"] = "application/json"
+        p1, p2, p3 = self.patches(available=3)
+        with p1, p2, p3:
+            res = await pc.cart_add("site", "shop", asks, db_scripted(add_script() + [None]))
+        self.assertEqual((res.status_code, json.loads(res.body)), (200, {"count": 1}))
+        self.assertIn(pc._CART_COOKIE, res.headers["set-cookie"])
+        p1, p2, p3 = self.patches(available=0)
+        with p1, p2, p3:
+            res = await pc.cart_add("site", "shop", asks, db_scripted(add_script()))
+        self.assertEqual((res.status_code, json.loads(res.body)), (409, {"error": "stock"}))
+        self.assertNotIn("set-cookie", res.headers)
+
     async def test_the_refusal_carries_the_language_back(self):
         db = db_scripted(add_script())
         p1, p2, p3 = self.patches(available=0)
@@ -204,7 +219,7 @@ class StockGuardAddTests(unittest.IsolatedAsyncioTestCase):
         p1, p2, p3 = self.patches(available=2)
         with p1, p2, p3:
             res = await pc.cart_set("site", "shop", make_request(form=form, cookie=TOKEN), db)
-        self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=stock")
+        self.assertEqual(res.headers["location"], "/site/site/shop?cart_error=cart_stock")
         db.commit.assert_not_awaited()
 
     async def test_removing_a_line_is_never_refused(self):
@@ -354,7 +369,7 @@ class StockGuardCheckoutTests(unittest.IsolatedAsyncioTestCase):
         with p1, p2, p3, p4, p5:
             res = await pc.cart_checkout("site", "home", make_request(form=GOOD_FORM, cookie=TOKEN), db)
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=checkout_stock")
+        self.assertEqual(res.headers["location"], "/site/site/home?cart_error=checkout_items")
         # The claim is rolled back, so the cart stays open and nothing is created.
         db.rollback.assert_awaited()
         db.commit.assert_not_awaited()

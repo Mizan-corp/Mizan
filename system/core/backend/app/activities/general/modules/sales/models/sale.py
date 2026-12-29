@@ -74,7 +74,16 @@ class Sale(TenantScoped, Base):
     # The website order this invoice came from (services/orders.py). An order has one live invoice at most.
     order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("storefront_orders.id", ondelete="SET NULL"), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # When it was made. A sale made at the till without a connection reaches the server later, at
+    # `received_at` (services/sold_at.py); documents not made at the till have none.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def sold_offline_at(self) -> datetime | None:
+        """When it was made, for a sale that reached the server later: the rows made with it carry this time.
+        None for the others."""
+        return self.created_at if self.received_at and self.received_at != self.created_at else None
 
     items: Mapped[list["SaleItem"]] = relationship(back_populates="sale", cascade="all, delete-orphan")
     __table_args__ = (UniqueConstraint("tenant_id", "invoice_number", name="uq_sales_invoice_number"),

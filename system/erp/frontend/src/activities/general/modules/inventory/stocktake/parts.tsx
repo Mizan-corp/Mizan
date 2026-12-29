@@ -1,5 +1,5 @@
 // The pieces stocktaking's screens share.
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CircleAlert, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/kit/button";
@@ -7,7 +7,6 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ki
 import { Skeleton } from "@/components/kit/skeleton";
 import { cn } from "@/lib/utils";
 import { useTenantNav } from "@app/lib/tenant";
-import { asCode } from "./tally";
 import { num, useWords } from "./words";
 
 /** Big enough for a thumb on a phone, the kit's own height on a desk. */
@@ -125,29 +124,4 @@ export function Box({ title, onClose, children, foot, tall }: { title: ReactNode
       </DialogContent>
     </Dialog>
   );
-}
-
-/** A barcode reader types a code within milliseconds and ends with Enter. This hears it wherever the
- * focus is, except in a field, which gets what is typed into it and decides for itself. */
-export function useReader(onScan: (code: string) => void, enabled = true) {
-  const hear = useRef(onScan);
-  hear.current = onScan;
-  useEffect(() => {
-    if (!enabled) return;
-    let typed = "", at = 0;
-    const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable=true]")) return;
-      const now = performance.now();
-      if (now - at > 80) typed = "";
-      at = now;
-      if (e.key === "Enter" && typed.length >= 3) {
-        e.preventDefault(); // it would press the button the focus is on
-        e.stopPropagation();
-        hear.current(asCode(typed));
-        typed = "";
-      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typed += e.key;
-    };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [enabled]);
 }

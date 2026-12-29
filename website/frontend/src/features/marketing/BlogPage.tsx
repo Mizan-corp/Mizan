@@ -23,9 +23,9 @@ export default function BlogPage() {
     { id: "all", labelAr: "كافة المقالات", labelEn: "All Essays" },
     { id: "engineering", labelAr: "هندسة النظم وPostgreSQL", labelEn: "Systems & PostgreSQL" },
     { id: "hardware", labelAr: "العتاد وأجهزة الكاشير", labelEn: "POS Hardware" },
-    { id: "accounting", labelAr: "التكامل المالي والـ ERP", labelEn: "Ledger & Financial ERP" },
+    { id: "accounting", labelAr: "إدارة الأعمال", labelEn: "Running a business" },
     { id: "retail", labelAr: "سرعة التجزئة والعمليات", labelEn: "Retail Velocity" },
-  ];
+  ].filter((c) => c.id === "all" || BLOG_POSTS.some((p) => p.category === c.id));
 
   const filteredPosts = BLOG_POSTS.filter((post) => {
     const matchesCat = selectedCategory === "all" || post.category === selectedCategory;
@@ -46,27 +46,17 @@ export default function BlogPage() {
           <div className="mx-auto max-w-4xl text-center space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#E7D6C1] bg-white/80 px-4 py-1.5 text-xs font-semibold text-[#651E2C] shadow-xs">
               <BookOpen className="size-3.5 text-[#B86B76]" />
-              <span>{isAr ? "دفتر ميزان — المجلة الهندسية والمعرفية" : "The Mizan Journal — Systems & Engineering"}</span>
+              <span>{isAr ? "دفتر ميزان" : "Mizan Journal"}</span>
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-[#262321] leading-[1.15]">
-              {isAr ? (
-                <>
-                  أوراق هندسية، معمارية قواعد البيانات، <br />
-                  <span className="italic text-[#B86B76]">والنزاهة المحاسبية المعيارية</span>
-                </>
-              ) : (
-                <>
-                  Essays on systems architecture, <br />
-                  <span className="italic text-[#B86B76]">distributed databases, & ledger integrity</span>
-                </>
-              )}
+              {isAr ? <>ميزان <span className="text-[#B86B76]">من الداخل</span></> : <>Inside <span className="italic text-[#B86B76]">Mizan</span></>}
             </h1>
 
             <p className="mx-auto max-w-2xl text-base text-[#77716E] font-body leading-relaxed">
               {isAr
-                ? "شروحات عن عزل بيانات المنشآت في PostgreSQL، والأنظمة المعيارية."
-                : "Articles on keeping each business's data apart, and modular ERP."}
+                ? "كيف بُني، وكيف تختار منه ما يحتاجه شغلك."
+                : "How it's built, and how to pick the parts your business needs."}
             </p>
           </div>
 
@@ -77,7 +67,7 @@ export default function BlogPage() {
                 <div className="lg:col-span-7 space-y-5">
                   <div className="flex items-center gap-3">
                     <span className="rounded-full bg-[#651E2C]/10 px-3 py-1 text-[11px] font-bold text-[#651E2C]">
-                      {isAr ? featuredPost.categoryLabel : "Software Architecture"}
+                      {isAr ? featuredPost.categoryLabel : "How it is built"}
                     </span>
                     <span className="text-xs text-[#77716E] flex items-center gap-1 font-mono">
                       <Clock className="size-3.5 text-[#B86B76]" />

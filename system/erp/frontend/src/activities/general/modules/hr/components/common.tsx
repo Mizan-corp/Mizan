@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui";
 import type { Paged } from "../lib";
+import { useText } from "../strings";
 
 export interface Employee {
   id: string;
@@ -58,8 +59,9 @@ export function useShifts() {
 }
 
 export function Rows({ n = 6 }: { n?: number }) {
+  const { L } = useText();
   return (
-    <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+    <div role="status" className="flex flex-col gap-2" aria-busy="true" aria-label={L("جارٍ التحميل", "Loading")}>
       <Skeleton className="h-10 w-full" />
       {Array.from({ length: n }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
     </div>

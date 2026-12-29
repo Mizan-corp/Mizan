@@ -7,6 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,8 +15,9 @@ from app.activities.general.modules.sales.models.sale import Sale
 from app.activities.general.modules.sales.services import invoices, receipts
 from app.activities.general.modules.sales.services.papers import Paper
 from app.db.base import get_db
-from app.dependencies import get_print_user
+from app.dependencies import get_print_user, require_perm
 from app.platform.auth.models.user import User
+from app.platform.printing.roll import receipt_words, roll_width, set_roll_width
 from app.platform.printing.routes import PrintRoute, guard, not_found
 
 router = APIRouter(tags=["sales"], route_class=PrintRoute)
@@ -23,6 +25,8 @@ router = APIRouter(tags=["sales"], route_class=PrintRoute)
 # Who prints a sale: the counter (pos), sales, and the accountant opening an entry's document.
 PERMS = ("sales", "pos", "accounting:view")
 Lang = Literal["ar", "en"]
+RollWidth = Literal["80mm", "58mm"]
+COUNTER = require_perm("pos", "settings")  # who changes the paper in the printer
 
 
 async def printed_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)) -> uuid.UUID:
@@ -51,6 +55,32 @@ async def sale_document_pdf(lang: Lang = "ar", sale_id: uuid.UUID = Depends(prin
 @router.get("/sales/{sale_id}/receipt", response_class=HTMLResponse)
 async def sale_receipt(lang: Lang = "ar", sale_id: uuid.UUID = Depends(printed_sale), db: AsyncSession = Depends(get_db)):
     return HTMLResponse(await receipts.receipt(db, sale_id, lang))
+
+
+class PaperOut(BaseModel):
+    """`html`: the shop's receipt on that paper, with sample lines, to look at or to try the printer with."""
+    width: RollWidth
+    html: str
+
+
+class PaperIn(BaseModel):
+    width: RollWidth
+
+
+@router.get("/sales/receipt/paper", response_model=PaperOut)
+async def receipt_paper(width: RollWidth | None = None, lang: Lang = "ar", db: AsyncSession = Depends(get_db), user: User = Depends(COUNTER)):
+    """The receipt as it would print on a roll of `width` (the shop's own, when not given)."""
+    width = width or await roll_width(db)
+    return {"width": width, "html": await receipts.sample(db, width=width, lang=lang, notes=await receipt_words(db),
+                                                          cashier=user.full_name or user.username or "")}
+
+
+@router.put("/sales/receipt/paper", response_model=PaperIn)
+async def set_receipt_paper(data: PaperIn, db: AsyncSession = Depends(get_db), _: User = Depends(COUNTER)):
+    """The counter sets the roll it has in the printer. What the receipt says is on the settings pages."""
+    await set_roll_width(db, data.width, chosen=True)
+    await db.commit()
+    return data
 
 
 def pdf_response(content: bytes, media: str, ext: str, paper: Paper) -> Response:

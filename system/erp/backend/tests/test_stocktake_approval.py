@@ -348,7 +348,10 @@ async def test_the_record_prints_for_who_approves():
         ar, en = await page(), await page(lang="en")
         assert ar.status_code == en.status_code == 200, ar.text
         assert "محضر جرد" in ar.text and "ماوس &lt;b&gt;" in ar.text and "رصيد أول المدة" in ar.text
-        assert "Stock count record" in en.text and 'dir="ltr">-120.00' in en.text and 'dir="ltr">200.00' in en.text
+        assert "Stock count record" in en.text and 'dir="ltr">−120.00' in en.text and 'dir="ltr">200.00' in en.text
+        # Two lists, and the signatures once, in the last of them: never alone on the next page.
+        assert ar.text.count("<table class=\"lines\">") == 2 and ar.text.count("<footer") == 1
+        assert ar.text.rindex('<table class="lines">') < ar.text.index("<footer") < ar.text.rindex("</table>")
         assert (await page("storekeeper")).status_code == 403
 
 

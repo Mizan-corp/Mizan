@@ -302,10 +302,18 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
    `bench-electronics` from these sections in the `tech` theme, side by side with allwirya.live's at 390
    and 1440 in Arabic and English, with a ranked list of differences.
 4. M1-15 (motion) straight after, since "one-to-one with allwirya" includes it. Sections declare their
-   motion slots from the start, so it changes no stored content.
-5. The rest of the themes and runtime: M1-12, M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
-6. Editor: M1-26…36, then M1-44.
-7. Cut-over: M1-37…41, on the owner's date.
+   motion slots from the start, so it changes no stored content. Then `steps` and `link-cards`, which that
+   home page needs, before the owner compares the two (coordinator, 28 Dec 2026).
+5. M1-12, then **what sells on allwirya.live's home, before more polish** (coordinator, 28 Dec 2026), each
+   compared beside allwirya.live:
+   1. product rows and categories with photos: `product-rail` `compact`, `category-nav` `photo-strip`, the
+      `carousel` runtime and adding to the cart in place (the first part of M2-06 and M2-08);
+   2. services with their prices: `service-menu` (part of M3);
+   3. «اطلب أي جهاز»: the request box, whose posts land in the messages that exist today (part of M3);
+   4. the workshop's guides: `article-list` (part of M4).
+6. The rest of the runtime: M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
+7. Editor: M1-26…36, then M1-44.
+8. Cut-over: M1-37…41, on the owner's date.
 
 ### 4.10 Done when
 
@@ -336,12 +344,12 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 | Slice | What | Browser check |
 |---|---|---|
 | M2-01 | **What is on the site (G21, Q3).** A per-record flag on products and categories with an "everything" option; the 200 cap goes. | Untick a product and it leaves the listing and search. A bench with 500 products pages correctly. |
-| M2-02 | **Categories, brands, tags, product type (G11, C29),** with the ERP categories screen: image upload, English name, slug, order, featured. **`kind` (stocked or service) is a field of its own (v177), not a `product_type`:** a product type is the cut (slim, oversized) that size charts and fit rules hang on, picked by the shop; `kind` decides what the system does with the item. A service has no stock moves, reorder point or warehouse, and sells at the till, on invoices and on the site. One item has both. | Upload a category photo in the ERP. The `category-nav` photo strip shows it. |
+| M2-02 | **Categories, brands, tags, product type (G11, C29),** with the ERP categories screen: ~~image upload~~ (in, with `category-nav`), English name, slug, order, featured. **`kind` (stocked or service) is a field of its own (v177), not a `product_type`:** a product type is the cut (slim, oversized) that size charts and fit rules hang on, picked by the shop; `kind` decides what the system does with the item. A service has no stock moves, reorder point or warehouse, and sells at the till, on invoices and on the site. One item has both. | Upload a category photo in the ERP. The `category-nav` photo strip shows it. |
 | M2-03 | **Typed attributes and facets (G10, C10).** The product page also lists a product's `public` fields (G4) after its attributes: electronics' condition, warranty and box contents; fashion's "for", fabric, care and model size. A sensitive or hidden field never shows (`fields.public_values`). | Set RAM to 16 on two laptops. The shop's «RAM 16» facet shows both, with a count of 2. Fill in a piece's fabric and care: its product page shows them, in Arabic and English. |
 | M2-04 | **Stock states (G12, C39):** low-stock threshold and the warehouses that feed the site. Public pages never show a raw count. | A product with 2 left shows «باقي 2». |
 | M2-19 | **Lead time for products sold to order (G35, C39).** `lead_days_min` and `lead_days_max` per product with a shop default for «متاح بالطلب», in the ERP product form. One delivery-window function for the product page, cart, checkout and order confirmation: the zone's days, plus the lead time for lines sold to order (the longest one for a cart); the order keeps the window it promised. | A product sold to order with 2–4 days, in a zone of 1–2 days: the product page and the checkout say 3–6 days, an in-stock product in the same zone says 1–2, and a cart holding both says 3–6. Changing the zone updates the window. The order page keeps 3–6 after the lead time is edited. Phone and desktop, Arabic and English. |
 | M2-05 | **`product-listing` and the `listing` runtime.** Filters, sort, chips, count and pager modes, without reload, with state in the URL. Infinite scroll on phones with scroll restore. The no-JavaScript form path stays, and both write one address per state (fixes the `sort=new` defect below). Covers the shop, category and brand templates. | Filter, sort and page on phone and desktop; back restores the scroll position. With JavaScript off, the filters still work. (CI) |
-| M2-06 | **Product card partial, `product-rail`, `category-nav` and the `carousel` runtime.** | Rails swipe on phone and use arrows on desktop. Card hover zoom works. A card's photo morphs into the product page. |
+| M2-06 | **Product card partial, `product-rail`, `category-nav` and the `carousel` runtime.** Also the address of a link to one record (`record` target): saved today, not drawn on a visitor's page until this slice, so a button can open a product or a category. | Rails swipe on phone and use arrows on desktop. Card hover zoom works. A card's photo morphs into the product page. |
 | M2-07a | **`product-main` `split` and its parts.** Title, price, availability, spec chips, quantity, the wishlist / compare / share row, delivery estimate, payment methods, policy summary, trust badges, WhatsApp order, and related rows (C17). Covers the product template; a new shop starts with the `cart` buy box («أضف للسلة») and the `buy-bar` on phones. | The product page in Arabic and English. The buy bar on phone opens a sheet. |
 | M2-07b | **The `gallery` runtime:** thumbnails, magnifier, lightbox with pinch and swipe. | The magnifier on desktop; pinch and swipe in the lightbox on phone. |
 | M2-08 | **Cart.** The `cart` core, `cart-drawer`, the `cart` runtime, and JSON fragments from `WAPI/public_cart.py`: add without reload, badge, stepper, free-delivery progress, toasts. | Add from a card, a rail and the product page. The drawer opens and closes with animation, and the badge updates. With JavaScript off, adding works by form. (CI) |
@@ -396,7 +404,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 | M3-01 | **Services catalogue fields (G22) and presentation flags (C38),** with the ERP services form. | Set a service's price rule to «يبدأ من» and mark it flagship. The services page shows both. |
 | M3-02 | **`service-menu`, `section-nav` and `guided-picker`,** with the services template. The search index gains services. | The sticky tabs follow the scroll. The finder narrows the services. The instant filter works in Arabic. |
 | M3-03 | **`service-main` and `facts-list` (price rows).** FAQ and related services; `{price}` in the SEO title. | A service page in Arabic and English. It carries `FAQPage` JSON-LD. (CI) |
-| M3-04 | **Service requests (G23) and `request-form`.** A `WQ-` code with a token, stages, an owner alert and the WhatsApp hand-off. | Send a request on phone. The code and the secret link appear, and the ERP shows the request with an alert. |
+| M3-04 | **Service requests (G23) and `request-form`.** In M1 already (§4.9): `chat-prefill`, posting to the messages. Left: a `WQ-` code with a token, stages, an owner alert and the WhatsApp hand-off. | Send a request on phone. The code and the secret link appear, and the ERP shows the request with an alert. |
 | M3-05 | **The `electronics_repair` activity.** `activity.json`; variants for inventory, repairs, helpdesk and website; stages, fields and terms; `"offered": true`. | Sign up with it. The ERP uses its terms («جهاز في الصيانة»). |
 | M3-06 | **Repairs module, backend (G24).** The module is `repairs`, home activity `general`, usable without a website (owner, 2026-12-27); it absorbed the site's tickets, all kept, in v169. Then: tickets with stages from the variant, device fields, quotes with parts and labour lines, approvals and events. Parts come out of inventory through `apply_movement`, and delivery produces an invoice through sales. Includes repair warranty. Labour needs service items in inventory first (M2-02's `kind`, v177). The one total price and its approval are in (v178): an approval is for the exact price shown, and a changed price asks the customer again. Parts and labour lines come with the invoice. v179 drops the view that keeps the table's old name for the release before v169, with `step` and `site_maintenance_lookups`. | none |
 | M3-07 | **Repairs, ERP screens.** A list by stage, and a ticket page with intake fields and photos, quote, parts, history, print and the customer message. Done so far: the list, the ticket page, the price and the customer's answer, the printed intake receipt and the message a person sends on WhatsApp. | Open a ticket at the counter, send a quote and print the intake receipt. |
@@ -406,7 +414,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 | M3-11 | **Hours and branches (G27, C27).** Weekly hours with exceptions, the week start, "open now" and `LocalBusiness` data. `contact` and the footer read them. | Mark Friday as closed: the contact section and the footer show it. "Open now" flips at closing time. (CI, fixed clock) |
 | M3-12 | **Special-order requests (G20).** A request turns into a quote, and the quote into an order. | Ask for a device by brand and model. The owner quotes, the customer accepts, and an order appears. |
 | M3-13 | **Appointments engine and staff profiles (G25 engine, G26).** Resources, schedules and exceptions, slot search, holds, a public booking with a light customer record, and the ERP agenda. Tested on `bench-clinic`. | Book a slot on the bench clinic site: a second visitor no longer sees it, and the agenda shows it. |
-| M3-14 | **`steps` and `notice`** | The gallery, as M1-23a. |
+| M3-14 | **`notice`** (`steps` came forward to right after M1-15: allwirya.live's home page has it) | The gallery, as M1-23a. |
 
 **Done when:**
 - On `bench-electronics`, the services, service, repair, track and ticket pages match allwirya.live's
@@ -428,7 +436,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 |---|---|---|
 | M4-01 | **Content module (G28).** Articles with categories, tags, cover, author, rich body in Arabic and English, FAQ, links to records, SEO fields and scheduling, with ERP screens. Adds sitemap and RSS entries, and articles join the search index. | Write a guide with a linked product in the ERP. It appears in the sitemap. |
 | M4-02 | **`article-list` and `article-main`** (contents list, aside, related, call to action, reading time) and the blog templates. | A guide's contents list follows the scroll. An English page without English copy shows the Arabic marked `lang="ar"` and has no English alternate. |
-| M4-03a | **`link-cards` and `bento`,** with the tilt, spotlight and magnetic pointer motions. | The pointer effects run on desktop only and are off under reduced motion. |
+| M4-03a | **`bento`, and `link-cards`' `name-price-rows`** (the rest of `link-cards` came forward with `steps`), with the tilt, spotlight and magnetic pointer motions. | The pointer effects run on desktop only and are off under reduced motion. |
 | M4-03b | **`reviews` and review records (G29).** Owner-entered reviews, curated testimonials, and an aggregate rating from 3 reviews. | `AggregateRating` appears only with 3 or more reviews. (CI) |
 | M4-04a | **Visitor accounts, backend (G30, C26, Q2).** Sign-in by a one-time code over WhatsApp; email optional; no passwords. The link to the ERP customer, linking guest records on a verified phone, and claims by code and token. | none |
 | M4-04b | **The `account` core and its modes:** sign-in by code, profile (optional email), orders, tickets, requests, bookings, downloads, addresses, wishlist. | Sign in with a WhatsApp code and see a guest order placed earlier with the same phone. Claim a ticket by code and token. Sign out. |

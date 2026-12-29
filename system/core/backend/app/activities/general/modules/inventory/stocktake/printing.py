@@ -1,75 +1,78 @@
-"""An approved stocktake on paper: what was counted, what changed, and two signatures."""
+"""An approved stocktake on A4, from the shared parts of a sheet (platform/printing/sheet.py): what was
+counted, what changed, and two signatures."""
 from decimal import Decimal
 
 from app.activities.general.modules.inventory.stocktake.approval import DIFFERENCE, FIRST, GONE, PIECES
-from app.platform.printing.roll import sheet_page
-from app.platform.printing.routes import ar_num, ar_qty, fmt_dt, h
+from app.platform.printing import sheet
+from app.platform.printing.sheet import Html, Shop, h
 
 WORDS = {
     "ar": {"title": "محضر جرد", "no": "رقم", "what": "اللي اتجرد", "by": "عدّ", "ok": "اعتمد", "product": "الصنف", "expected": "المفروض",
            "counted": "العدد", "difference": "الفرق", "cost": "التكلفة", "value": "القيمة", "total": "الإجمالي", "sign_by": "توقيع اللي عدّ",
-           "sign_owner": "توقيع صاحب المحل", "same": "مطابق", "nothing": "كل اللي اتجرد قبل كده طلع مطابق.", "egp": "ج.م",
+           "sign_owner": "توقيع صاحب المحل", "same": "مطابق", "nothing": "كل اللي اتجرد قبل كده طلع مطابق.",
            "all": "كل المحل", "uncounted": "اللي لسه ما اتجردش", "shelf": "رف", DIFFERENCE: "الفرق", GONE: "مفيش منه",
            FIRST: "أول مرة يتجرد (رصيد أول المدة)"},
     "en": {"title": "Stock count record", "no": "No.", "what": "What", "by": "Counted by", "ok": "Approved by", "product": "Product",
            "expected": "Expected", "counted": "Counted", "difference": "Difference", "cost": "Cost", "value": "Value", "total": "Total",
            "sign_by": "Counted by (signature)", "sign_owner": "Owner’s signature", "same": "Matching",
-           "nothing": "Everything counted before matched.", "egp": "EGP", "all": "The whole shop", "uncounted": "Never counted before",
+           "nothing": "Everything counted before matched.", "all": "The whole shop", "uncounted": "Never counted before",
            "shelf": "Shelf", DIFFERENCE: "Differences", GONE: "None left", FIRST: "Counted for the first time (opening stock)"},
 }
-CSS = """body{font:13px/1.6 'IBM Plex Sans Arabic',system-ui,sans-serif;color:#262321;margin:0;padding:24px;background:#fff}
-main{max-width:760px;margin:auto}header{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #262321;padding-bottom:10px;margin-bottom:12px}
-h1{font-size:20px;margin:0}h2{font-size:14px;margin:20px 0 6px}p{margin:0}table{width:100%;border-collapse:collapse}thead{display:table-header-group}
-tr{break-inside:avoid}th,td{border:1px solid #C9BFB6;padding:4px 8px;text-align:start}th{font-weight:600}th.n,td.n{white-space:nowrap;text-align:end}
-tfoot td{font-weight:600}.sign{display:flex;gap:40px;margin-top:56px;break-inside:avoid}.sign span{flex:1;border-top:1px solid #262321;padding-top:6px}
-@media print{body{padding:0}}"""
+# What a sheet has no part for: a heading over each list of lines, the list's total, and the signatures. These two
+# are rows of the list: Chrome keeps a row with the one before it, but not what follows a table with its last row.
+CSS = """<style>.part{font-size:13pt;font-weight:700;margin:6mm 0 2mm;break-after:avoid}
+.lines .all,.lines .end{break-before:avoid}.lines .end td{border:0;padding:0}
+.lines .all td{border-bottom:0;font-weight:700}.lines .all td.n small{display:inline}</style>"""
+MANY = 12  # lines from which they are set closer
 
 
-def _signed(text: str, value: Decimal, sign: bool) -> str:
-    return f'<bdi dir="ltr">{"+" if sign and value > 0 else ""}{text}</bdi>'
+def _signed(text: str, value: Decimal, sign: bool) -> Html:
+    return Html(f'<bdi class="m" dir="ltr">{"−" if value < 0 else "+" if sign and value > 0 else ""}{text}</bdi>')
 
 
-def record(shop: str, s: dict, review: dict, lang: str) -> str:
+def record(shop: Shop, s: dict, review: dict) -> str:
     """`s`: the stocktake with its branch, category and people by name."""
+    lang = shop.lang
     w = WORDS[lang]
-    people = ("، " if lang == "ar" else ", ").join(f"<bdi>{h(name)}</bdi>" for name in s["counted_by"])
-    closed = fmt_dt(s["closed_at"])  # with the Arabic ص and م
-    if lang != "ar":
-        closed = closed.replace("ص", "AM").replace("م", "PM")
+
+    def named(ar: str | None, en: str | None) -> str:
+        return (lang == "en" and en) or ar or ""
 
     def number(value: Decimal | None, sign: bool = False) -> str:
-        return "" if value is None else _signed(ar_qty(value), value, sign)
+        return "" if value is None else _signed(sheet.quantity(abs(value)), value, sign)
 
     def money(value: Decimal, sign: bool = False) -> str:
-        return f'{_signed(ar_num(value), value, sign)} {w["egp"]}'
+        return _signed(f"{abs(value):,.2f}", value, sign)
 
     def unit(x: dict) -> str:
-        return "" if x["unit"].strip() in PIECES else h(x["unit"])
+        return "" if x["unit"].strip() in PIECES else f' <small>{h(x["unit"])}</small>'
 
     def cells(kind: str, x: dict) -> list[str]:
         if kind == FIRST:
             costed = x["unit_cost"] > 0
-            return [f'{number(x["on_hand"])} {unit(x)}', money(x["unit_cost"]) if costed else "", money(x["value"]) if costed else ""]
-        return [number(x["expected"]), number(x["counted"]), f'{number(x["difference"], True)} {unit(x)}', money(x["value"], True)]
+            return [number(x["on_hand"]) + unit(x), money(x["unit_cost"]) if costed else "", money(x["value"]) if costed else ""]
+        return [number(x["expected"]), number(x["counted"]), number(x["difference"], True) + unit(x), money(x["value"], True)]
 
-    def table(kind: str) -> str:
-        lines = [x for x in review["lines"] if x["status"] == kind]
-        if not lines:
-            return ""
+    def table(kind: str, end: str) -> str:
+        found = [x for x in review["lines"] if x["status"] == kind]
         heads = ("counted", "cost", "value") if kind == FIRST else ("expected", "counted", "difference", "value")
-        rows = "".join(f'<tr><td>{h((lang == "en" and x["name_en"]) or x["name"])}</td>'
-                       + "".join(f'<td class="n">{c}</td>' for c in cells(kind, x)) + "</tr>" for x in lines)
-        total = money(sum((x["value"] for x in lines), Decimal(0)), kind != FIRST)
-        return (f'<h2>{w[kind]}</h2><table><thead><tr><th>{w["product"]}</th>{"".join(f'<th class="n">{w[c]}</th>' for c in heads)}</tr></thead>'
-                f'<tbody>{rows}</tbody><tfoot><tr><td colspan="{len(heads)}">{w["total"]} ({len(lines)})</td><td class="n">{total}</td></tr></tfoot></table>')
+        rows = "".join(f'<tr><td class="ix">{at}</td><td class="nm"><b dir="auto">{h(named(x["name"], x["name_en"]))}</b></td>'
+                       + "".join(f'<td class="n">{c}</td>' for c in cells(kind, x)) + "</tr>" for at, x in enumerate(found, 1))
+        total = money(sum((x["value"] for x in found), Decimal(0)), kind != FIRST)
+        return (f'<h2 class="part">{h(w[kind])}</h2><table class="lines"><thead><tr><th class="ix">#</th><th>{h(w["product"])}</th>'
+                + "".join(f'<th class="n">{h(w[c])}</th>' for c in heads) + f"</tr></thead><tbody>{rows}"
+                f'<tr class="all"><td></td><td colspan="{len(heads)}">{h(w["total"])}</td><td class="n">{total} <small>{h(sheet.currency(shop))}</small></td></tr>'
+                + (f'<tr class="end"><td colspan="{len(heads) + 2}">{end}</td></tr>' if end else "") + "</tbody></table>")
 
-    what = {"category": h((lang == "en" and s["category_name_en"]) or s["category_name"]),
-            "shelf": f'{w["shelf"]} {h(s["shelf"])}'}.get(s["scope"]) or w[s["scope"]]
-    tables = table(DIFFERENCE) + table(GONE) + table(FIRST) or f'<p>{w["nothing"]}</p>'
-    same = f'<p>{w["same"]}: {review["totals"]["same"]}</p>' if review["totals"]["same"] else ""
-    return f"""<!doctype html><html lang="{lang}" dir="{'rtl' if lang == 'ar' else 'ltr'}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{w['title']} {s['number']}</title><style>{CSS}</style>{sheet_page('A4', 12)}</head><body><main>
-<header><div><h1>{w['title']}</h1><p>{h(shop)} · {h(s['warehouse_name'])}</p></div><p>{w['no']} {s['number']}<br>{closed}</p></header>
-<p>{w['what']}: {what}</p><p>{w['by']}: {people}</p>
-<p>{w['ok']}: {h(s['closed_by_name'])}</p>{tables}{same}
-<div class="sign"><span>{w['sign_by']}</span><span>{w['sign_owner']}</span></div></main></body></html>"""
+    what = {"category": named(s["category_name"], s["category_name_en"]), "shelf": f'{w["shelf"]} {s["shelf"]}'}.get(s["scope"]) or w[s["scope"]]
+    people = Html((", " if lang == "en" else "، ").join(f"<bdi>{h(name)}</bdi>" for name in s["counted_by"]))
+    same = f'<p>{h(w["same"])}: {review["totals"]["same"]}</p>' if review["totals"]["same"] else ""
+    end = f'{same}<footer class="foot"><p class="sign">{h(w["sign_by"])}</p><p class="sign">{h(w["sign_owner"])}</p></footer>'
+    kinds = [k for k in (DIFFERENCE, GONE, FIRST) if any(x["status"] == k for x in review["lines"])]
+    return sheet.page(
+        shop, w["title"], str(s["number"]), CSS,
+        sheet.heading(shop, w["title"], under=(Html(f'{h(w["no"])} <b>{s["number"]}</b>'), sheet.moment(s["closed_at"], lang))),
+        sheet.party(w["what"], what, (s["warehouse_name"],),
+                    (w["by"], people, Html(f'{h(w["ok"])}: <bdi>{h(s["closed_by_name"])}</bdi>'))),
+        *(table(k, end if k == kinds[-1] else "") for k in kinds), "" if kinds else f'<p>{h(w["nothing"])}</p>{end}',
+        many=len(review["lines"]) > MANY, dialog=True)

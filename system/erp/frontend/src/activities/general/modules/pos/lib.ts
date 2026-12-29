@@ -3,7 +3,9 @@
 // those allowed), whether a sale can be paid without a shift, and the drawer's rows.
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
+import { countForm } from "@app/lib/countForm";
 import { parseNumber } from "../inventory/lib";
+import { readMoney, UNREAD } from "./money";
 
 export type Can = (perm: string) => boolean;
 
@@ -89,6 +91,9 @@ export function discountOf(d: Discount | null | undefined, amount: Decimal): Dec
   return Decimal.min(cents(d.kind === "percent" ? amount.times(d.value).div(100) : D(d.value)), cents(amount));
 }
 
+/** A discount in pounds above what it comes off: refused, not cut down to all of it. */
+export const tooMuch = (d: Discount | null | undefined, amount: Decimal): boolean => d?.kind === "amount" && D(d.value).gt(cents(amount));
+
 /** A typed discount: «10%» or «10٪» is a percentage whatever `kind` is chosen; empty or 0 is none. */
 export function readDiscount(text: string, kind: Discount["kind"]): { discount: Discount | null } | { issue: "invalid" } {
   const percent = /[%٪]/.test(text);
@@ -122,6 +127,17 @@ export interface Line<P extends PricedProduct = PricedProduct> { product: P; qty
 /** The product's price: wholesale in wholesale mode when it has one, else retail. */
 export function listedPrice(p: PricedProduct, mode: "retail" | "wholesale"): Decimal {
   return mode === "wholesale" && D(p.wholesale_price || "0").gt(0) ? D(p.wholesale_price) : D(p.retail_price || "0");
+}
+
+/** Whether anyone has priced it: 0 is how a price that was never set is stored, and the server doesn't sell it. */
+export const hasPrice = (p: PricedProduct, mode: "retail" | "wholesale"): boolean => cents(listedPrice(p, mode)).gt(0);
+
+/** The lines the server would refuse because they charge nothing: `unpriced`, whose product has no price, and
+ * `free`, put at 0 by hand. */
+export function chargingNothing<P extends PricedProduct & { name: string }>(cart: Line<P>[], mode: "retail" | "wholesale", override: boolean) {
+  const nothing = cart.filter((l) => cents(linePrice(l, mode, override)).lte(0));
+  const names = (priced: boolean) => nothing.filter((l) => hasPrice(l.product, mode) === priced).map((l) => l.product.name);
+  return { unpriced: names(false), free: names(true) };
 }
 
 /** The price a line is sold at: the one typed (when allowed) or the product's. */
@@ -158,15 +174,6 @@ export function paymentGate(hasShift: boolean | undefined, requireActiveShift: b
   if (hasShift) return { canPay: true, cashAllowed: true, message: null };
   if (requireActiveShift) return { canPay: false, cashAllowed: false, message: SHIFT_REQUIRED };
   return { canPay: true, cashAllowed: false, message: CASH_NEEDS_SHIFT };
-}
-
-/** What is typed in an amount box, as a number can be read from it at every key: Arabic digits become Latin,
- * and what isn't part of an amount is left out. */
-export function typedAmount(raw: string): string {
-  const s = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
-    .replace(/٫/g, ".").replace(/[^\d.]/g, "");
-  const [whole, ...rest] = s.split(".");
-  return rest.length ? `${whole || "0"}.${rest.join("").slice(0, 2)}` : whole;
 }
 
 /** A gap below this between the total and what was received is rounding: the server's own number too
@@ -247,16 +254,19 @@ export const canCancelTx = (tx: DrawerTx, shiftOpen: boolean, approver: boolean)
 
 /** The count against what the drawer should hold: shortage (−), surplus (+) or none. */
 export function closeDifference(counted: string, expected: string | number): { value: Decimal; label: string } | null {
-  if (counted.trim() === "" || !Number.isFinite(Number(counted))) return null;
-  const value = D(counted).minus(D(expected));
+  const value = readMoney(counted).amount?.minus(D(expected));
+  if (!value) return null;
   return { value, label: value.isZero() ? "مطابق" : value.lt(0) ? "عجز" : "زيادة" };
 }
 
 /** What stays for the next shift: between zero and the count (POS-5). */
 export function nextDayIssue(counted: string, keep: string): string | null {
-  if (keep.trim() === "") return null;
-  const k = Number(keep);
-  if (!Number.isFinite(k) || k < 0) return "المبلغ المتروك في الدرج غير صحيح";
-  if (Number.isFinite(Number(counted)) && k > Number(counted)) return "المبلغ المتروك أكبر من الرصيد المعدود";
-  return null;
+  const { amount, unread } = readMoney(keep);
+  if (unread) return UNREAD;
+  const count = readMoney(counted).amount;
+  return amount && count && amount.gt(count) ? "المبلغ المتروك أكبر من الرصيد المعدود" : null;
 }
+
+const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"];
+/** How many products a cart has: «صنف واحد», «3 أصناف», «11 صنف». */
+export const itemCount = (n: number, tf: (ar: string, vars: { n: number }) => string) => tf(ITEMS[countForm(n)], { n });

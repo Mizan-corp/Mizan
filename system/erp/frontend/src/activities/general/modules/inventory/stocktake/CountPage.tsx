@@ -11,14 +11,15 @@ import { formatTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
+import { asCode, useBarcodeReader } from "@app/lib/barcodeReader";
 import { useConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
 import { useTenantNav } from "@app/lib/tenant";
 import { parseNumber } from "../lib";
 import { APPROVE, type NewProduct, sayDone, useStocktake } from "./api";
-import { Box, Failed, FOOT, Head, Num, PAGE, Panel, PAD, TAP, useReader, Waiting } from "./parts";
+import { Box, Failed, FOOT, Head, Num, PAGE, Panel, PAD, TAP, Waiting } from "./parts";
 import { forgetRefused, useQueue } from "./queue";
-import { asCode, byCode, type Counted, isCounted, looksLikeBarcode, search, total } from "./tally";
+import { byCode, type Counted, isCounted, looksLikeBarcode, search, total } from "./tally";
 import { useCounting } from "./useCounting";
 import { num, useWords } from "./words";
 
@@ -74,7 +75,11 @@ export default function CountPage() {
     if (!text.trim()) return;
     if (all.length) { setQuery(text); setBox("search"); } else setAdding({ code: null, name: text.trim() });
   };
-  useReader(scan, !!c.query.data && box !== "finish");
+  useBarcodeReader((code, sure) => {
+    if (sure || byCode(c.products.values(), code)) return scan(code);
+    sound.error();
+    toast("error", t("الباركود ما اتقراش كله. امسحه تاني."));
+  }, { enabled: !!c.query.data && box !== "finish" });
 
   const add = (text: string, qty: string, code: string | null) => {
     const product: NewProduct = { id: newLocalId(), name: text, barcode: code, same_as: null };

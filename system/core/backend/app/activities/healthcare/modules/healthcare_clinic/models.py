@@ -23,10 +23,10 @@ class ClinicPatient(TenantScoped, Base):
     phone: Mapped[str] = mapped_column(String(32))
     gender: Mapped[str] = mapped_column(String(16))  # ذكر / أنثى
     date_of_birth: Mapped[str] = mapped_column(String(32))
-    blood_group: Mapped[str] = mapped_column(String(8), default="A+")
-    allergies: Mapped[str] = mapped_column(String(256), default="لا توجد حساسيات مسجلة")
-    chronic_conditions: Mapped[str] = mapped_column(String(256), default="لا توجد أمراض مزمنة")
-    insurance_provider: Mapped[str] = mapped_column(String(128), default="نقدي / غير مؤمن")
+    blood_group: Mapped[str] = mapped_column(String(8), default="")  # empty = nobody recorded it
+    allergies: Mapped[str] = mapped_column(String(256), default="")
+    chronic_conditions: Mapped[str] = mapped_column(String(256), default="")
+    insurance_provider: Mapped[str] = mapped_column(String(128), default="")
     insurance_policy_no: Mapped[str] = mapped_column(String(64), default="N/A")
     copay_percent: Mapped[float] = mapped_column(Float, default=0.0)
     created_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -93,7 +93,7 @@ class ClinicAppointment(TenantScoped, Base):
     time_slot: Mapped[str] = mapped_column(String(32))  # "HH:MM" (24h) since #36; older rows may hold "10:30 AM"
     queue_number: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(32), default="scheduled")  # scheduled, waiting, in_consultation, completed, cancelled, no_show
-    consultation_fee: Mapped[float] = mapped_column(Float, default=250.0)
+    consultation_fee: Mapped[float] = mapped_column(Float)  # 0 = a free visit
     chief_complaint: Mapped[str] = mapped_column(String(256), default="")
     cancellation_reason: Mapped[str | None] = mapped_column(String(256), nullable=True)
     rescheduled_from: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -148,7 +148,7 @@ class ClinicPrescription(TenantScoped, Base):
     medication_name: Mapped[str] = mapped_column(String(128))
     dosage: Mapped[str] = mapped_column(String(64))  # e.g. 500mg
     frequency: Mapped[str] = mapped_column(String(64))  # 3 مرات يومياً بعد الأكل
-    duration_days: Mapped[int] = mapped_column(Integer, default=7)
+    duration_days: Mapped[int] = mapped_column(Integer)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     instructions: Mapped[str] = mapped_column(String(256), default="")
     status: Mapped[str] = mapped_column(String(32), default="pending")  # pending, dispensed
@@ -173,12 +173,12 @@ class ClinicLabOrder(TenantScoped, Base):
     test_name: Mapped[str] = mapped_column(String(128))  # CBC, صورة دم كاملة, أشعة سينية الصدر
     category: Mapped[str] = mapped_column(String(64))  # مختبر / أشعة
     specimen_barcode: Mapped[str] = mapped_column(String(64), index=True)
-    reference_range: Mapped[str] = mapped_column(String(128), default="Normal")
+    reference_range: Mapped[str] = mapped_column(String(128), default="")
     result_value: Mapped[str] = mapped_column(String(128), default="قيد التحليل")
     numeric_value: Mapped[float | None] = mapped_column(Float, nullable=True)
     unit: Mapped[str] = mapped_column(String(32), default="")
     is_critical: Mapped[bool] = mapped_column(Boolean, default=False)
-    test_fee: Mapped[float] = mapped_column(Float, default=150.0)
+    test_fee: Mapped[float] = mapped_column(Float)  # 0 = a free test
     status: Mapped[str] = mapped_column(String(32), default="ordered")  # ordered, collected, reported
     collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_signed_off: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -199,7 +199,7 @@ class ClinicInpatientBed(TenantScoped, Base):
     ward_name: Mapped[str] = mapped_column(String(64), index=True)  # العناية المركزة (ICU)، جناح الجراحة، قسم الباطنة
     room_number: Mapped[str] = mapped_column(String(32))
     bed_type: Mapped[str] = mapped_column(String(32))  # عادي، عناية حثيثة، عزل طبي
-    daily_rate: Mapped[float] = mapped_column(Float, default=1200.0)
+    daily_rate: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(32), default="available")  # available, occupied, cleaning, maintenance
     current_patient_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("clinic_patients.id", ondelete="SET NULL"), nullable=True, index=True)
     current_patient_name: Mapped[str] = mapped_column(String(128), default="")

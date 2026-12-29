@@ -1,13 +1,17 @@
 // Reporting's dashboard widgets (manifest "widgets"): today's revenue, this month, the 14-day trend.
 import { ArrowDownRight, ArrowUpRight, CalendarRange, Receipt, TrendingUp } from "lucide-react";
-import { Money, Num } from "@/components/app/shared";
+import { Money } from "@/components/app/shared";
 import { Skeleton } from "@/components/kit/skeleton";
 import { formatNumber, pound } from "@/lib/format";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
+import { countForm, type CountForms } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
 import { useDailySales, useMonthlySales, useSalesTrend } from "./api";
 import { changeFromYesterday, changeText } from "./lib";
 import "./widgetStrings";
+
+const INVOICES: CountForms = ["فاتورة واحدة", "فاتورتين", "{n} فواتير", "{n} فاتورة"];
+const SALES: CountForms = ["عملية بيع واحدة الشهر ده", "عمليتين بيع الشهر ده", "{n} عمليات بيع الشهر ده", "{n} عملية بيع الشهر ده"];
 
 /** Today against yesterday, with its sign and direction; "No comparison" when yesterday was nothing
  * or below zero (sf10: a full return showed «200.0% عن أمس»). */
@@ -29,7 +33,7 @@ function YesterdayChange({ today, yesterday }: { today: number; yesterday: numbe
 }
 
 export function SalesToday() {
-  const { t, en } = useErpText();
+  const { t, tf } = useErpText();
   const daily = useDailySales();
   const trend = useSalesTrend(14);
   const total = Number(daily.data?.total_sales ?? 0);
@@ -44,7 +48,7 @@ export function SalesToday() {
       footer={
         <>
           {!trend.isLoading && !trend.isError && <YesterdayChange today={total} yesterday={yesterday} />}
-          <span className="whitespace-nowrap"><strong className="num text-foreground">{count}</strong> {en && count === 1 ? "invoice" : t("فواتير")}</span>
+          <span className="whitespace-nowrap"><strong className="text-foreground">{tf(INVOICES[countForm(count)], { n: formatNumber(count) })}</strong></span>
           <span className="whitespace-nowrap">{t("متوسط:")} <strong className="num text-foreground"><Money value={count > 0 ? total / count : 0} /></strong></span>
         </>
       }
@@ -64,14 +68,15 @@ export function SalesToday() {
 }
 
 export function SalesMonth() {
-  const { t, en } = useErpText();
+  const { t, tf } = useErpText();
   const monthly = useMonthlySales();
+  const sales = monthly.data?.invoice_count ?? 0;
   return (
     <KpiCard
       label={t("مبيعات الشهر الحالي")}
       sample={monthly.data?.has_samples}
       icon={CalendarRange}
-      footer={<span><Num value={monthly.data?.invoice_count ?? 0} /> {en && monthly.data?.invoice_count === 1 ? "sale this month" : t("عملية بيع مسجلة هذا الشهر")}</span>}
+      footer={<span>{tf(SALES[countForm(sales)], { n: formatNumber(sales) })}</span>}
     >
       {monthly.isLoading ? (
         <Skeleton className="h-8 w-32" />

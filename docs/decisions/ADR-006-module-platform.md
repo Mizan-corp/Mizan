@@ -148,6 +148,14 @@ modules/general/pos/
    - plus a security check: typing `delete`
    - then the owner chooses: **delete the data** (immediately, after a backup), or **keep it
      hidden for 30 days** (reinstalling restores it).
+
+   **Amended 2026-12-28.** The typed word and the choice are only for modules whose data can be deleted (an activity's
+   own, such as the clinic). The word is in the user's language: «مسح» or `delete`. The data of a `general` module
+   (inventory, sales, repairs…) is never deleted, so turning one off is a plain yes, and the screen says «إيقاف» (turn
+   off), not «إزالة» (remove). When modules of both kinds go together, the word and the choice are asked for, and cover
+   only the data that can be deleted. Turning a module on names what comes on with it first.
+   The modules page lists what the shop has and what it can add from an activity open for sign-up (`offered`), or its
+   own. What a family may add is unchanged; the server sends the answer as `listed`.
 5. **Changing activity** is possible through a **guided conversion**:
    - variants swapped, data mapped
    - **approved by the Mizan team**, since the price may differ
@@ -556,7 +564,8 @@ POS's `pharmacy` variant (dispensing is a sale), and fields are fully customisab
   Clinic dispensing goes through the same stock path.
 - **Composition** (`framework/composition.py`): new workspaces start with `general`'s defaults
   plus the activity's; modules can be added from `general`, the activity, its family, or another
-  activity's module with a variant for it. Removal: preview, typed `delete`, keep 30 days
+  activity's module with a variant for it. Removal: preview, typed `delete` (only where data can be
+  deleted; D2, amended 2026-12-28), keep 30 days
   (reinstall restores; nightly purge) or delete now after an export stored with the record
   (v64). Core ERP data is never deleted; modules the activity's variants `use` can't be removed.
   "Apply preset" is retired.

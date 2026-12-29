@@ -104,6 +104,19 @@ UI = {
     "toast_saved": {"ar": "أُضيف إلى المفضلة", "en": "Saved"},
     "toast_removed": {"ar": "تم الحذف", "en": "Removed"},
     "toast_error": {"ar": "حصلت مشكلة، حاول تاني", "en": "Something went wrong, please try again"},
+    "previous": {"ar": "السابق", "en": "Previous"},
+    "next": {"ar": "التالي", "en": "Next"},
+    "see_all": {"ar": "عرض الكل", "en": "View all"},
+    "from_price": {"ar": "تبدأ من {price}", "en": "From {price}"},
+    "in_stock": {"ar": "متوفر", "en": "In stock"},
+    "on_order": {"ar": "متاح بالطلب", "en": "Available to order"},
+    "out_of_stock": {"ar": "غير متوفر حاليًا", "en": "Out of stock"},
+    "add_to_cart": {"ar": "أضف للسلة: {name}", "en": "Add to cart: {name}"},
+    "ask_price": {"ar": "اسأل عن السعر", "en": "Ask for the price"},
+    "ask_price_of": {"ar": "عايز أعرف سعر: {name}", "en": "How much is: {name}"},
+    "cart_stock": {"ar": "الكمية المطلوبة أكتر من المتاح في المخزن.",
+                   "en": "The requested quantity is more than we have in stock."},
+    "cart_price": {"ar": "المنتج ده لسه من غير سعر. كلّمنا نقولك سعره.", "en": "This product has no price yet. Contact us for it."},
     "out_of_5": {"ar": "التقييم {value} من 5", "en": "Rated {value} out of 5"},
 }
 _TAG = re.compile(r"<[^>]*>")
@@ -224,7 +237,9 @@ def environment() -> SandboxedEnvironment:
                        other_languages=_page_call("other_languages"), is_current=_page_call("is_current"),
                        parent=_page_call("parent"), lit_tab=_page_call("lit_tab"),
                        crumbs=_page_call("crumbs"), shop_details=_page_call("shop_details"),
-                       shop_facts=_page_call("shop_facts"), form_view=_page_call("form_view"))
+                       shop_facts=_page_call("shop_facts"), form_view=_page_call("form_view"),
+                       shop_path=_page_call("internal"), cart_address=_page_call("cart_address"),
+                       product_name=_page_call("product_name"), product_count=_page_call("product_count"))
     return env
 
 
@@ -281,10 +296,20 @@ class PageRender:
     drawers: frozenset[str] = frozenset()
     # The theme's motion personality (`none`, `calm`, `lively`): what a section left on «زي الثيم» plays.
     personality: str = "calm"
+    # The surfaces so light under this theme that a photo goes beside the words on them, not behind.
+    light_surfaces: frozenset[str] = frozenset()
+    # «قلّل الحركة لكل الزوار»: nothing moves, whatever a section asks for.
+    still: bool = False
+    # The workspace's own colours by seed ({"primary": "#0097D1"}), for a site that follows them.
+    workspace: Mapping[str, str] | None = None
     prefixed: bool = False
     # Where this page's forms post (`/forms/<site>/<page>`; None: nowhere, in a preview), the workspace's
     # country, whose phone rule they follow, and what became of a post: section id → form_posts.State.
     form_base: str | None = None
+    # Where a product is put in the cart (None: nowhere).
+    cart_base: str | None = None
+    # What became of the visitor's last add, when the page came back from it: `added`, `stock` or `price`.
+    cart_said: str | None = None
     country: str | None = None
     forms: Mapping[str, form_posts.State] = field(default_factory=dict)
     css: list[str] = field(default_factory=list)
@@ -549,6 +574,18 @@ class PageRender:
                 out.append({**fact, "links": links})
         return out
 
+    def cart_address(self) -> str | None:
+        """Where a card's button adds to the cart, on a site whose cart a visitor can open."""
+        return f"{self.cart_base}/add?lang={self.lang}" if self.cart_base and self.action("cart") else None
+
+    def product_name(self, name: str) -> Markup:
+        from .shop_render import name_html
+        return Markup(name_html(name, self.lang))  # noqa: S704 (escaped there, its Latin runs kept whole)
+
+    def product_count(self, n) -> str:
+        from .shop_render import _count_text
+        return _count_text(int(n), self.lang)
+
     def form_address(self, sid: str) -> str | None:
         return f"{self.form_base}/{sid}?lang={self.lang}" if self.form_base else None
 
@@ -695,6 +732,8 @@ _RUNTIME_MOTION = ("entrance", "scroll", "pointer")
 
 def _motion(s: _Section, page: PageRender) -> dict[str, str]:
     """What moves in this section (D9): slot → preset, or `none`. A choice this variant doesn't allow is the theme's."""
+    if page.still:
+        return dict.fromkeys(s.variant.motion.slots, "none")
     stored = s.section.get("motion") if isinstance(s.section.get("motion"), dict) else {}
     out = {}
     for slot, presets in s.variant.motion.slots.items():
@@ -764,6 +803,15 @@ _DOCUMENT = (
     '{footer}{phone}{overlays}</body>\n</html>\n')
 
 
+def _cart_said(page: PageRender) -> str:
+    """What became of an add to the cart, on the page a browser without script came back to."""
+    words = {"added": "toast_added", "stock": "cart_stock", "price": "cart_price"}.get(page.cart_said or "")
+    to = page.action("cart")
+    if not words or to is None:
+        return ""
+    return str(Markup('<p class="mz-wrap mz-said" role="status">{} <a href="{}">{}</a></p>').format(page.ui(words), to["href"], to["label"]))
+
+
 def _logo_sizes(facts) -> str:
     """The logo's drawn width: 2.25rem high (`.mz-brand img`), as wide as its proportions make it."""
     if not facts or not facts.get("height"):
@@ -821,8 +869,11 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     markup drawn before each section, from the stored section; no section then holds the h1."""
     site = site if isinstance(site, dict) else {}
     groups = groups or {}
-    theme = themes.known((site.get("theme") or {}).get("id") if isinstance(site.get("theme"), dict) else None)
-    page.personality = themes.personality(theme)
+    chosen = site["theme"] if isinstance(site.get("theme"), dict) else {}
+    theme_id = themes.known(chosen.get("id"))
+    page.still = chosen.get("reduce_motion") is True
+    theme = themes.customised(theme_id, chosen.get("overrides"), page.workspace, page.still)
+    page.personality, page.light_surfaces = theme["motion"]["personality"], themes.light_surfaces(theme)
     sections = [s for s in (_prepare(x, types, page) for x in doc.get("sections") or []) if s]
     owner = None
     if caption is None and doc.get("kind") == "template":
@@ -840,8 +891,10 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     page.share_url = page.address(canonical, page.lang) if canonical else ""
     site_name = page.plain(identity.get("name"))
     h1_owner = owner if owner is not None and _draws_title(owner.type, owner.variant, owner.section, page) else None
-    main = "".join((caption(s.section) if caption else "") + draw_section(s, page, has_h1=s is h1_owner)
-                   for s in sections)
+    drawn = {id(s): draw_section(s, page, has_h1=s is h1_owner) for s in sections}
+    if h1_owner is not None and not drawn[id(h1_owner)]:  # it had no records to show
+        h1_owner = None
+    main = _cart_said(page) + "".join((caption(s.section) if caption else "") + drawn[id(s)] for s in sections)
     h1 = "" if h1_owner is not None else str(Markup('<h1 class="mz-sr">{}</h1>').format(page_title))
     drawers = [_prepare(x, types, page) for x in (groups.get("overlays") or {}).get("sections") or []]
     page.drawers = frozenset(s.variant.id for s in drawers if s and s.type.id == "nav-drawer")
@@ -881,13 +934,16 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
     # Critical CSS stays inline: the font faces, so the fonts start loading with the page.
     fonts = "".join(f'<link rel="preload" as="font" type="font/woff2" href="{url}" crossorigin>\n'
                     for url in themes.preloads(theme, page.lang))
-    styles = fonts + "<style>" + themes.faces(theme) + "</style>\n" + "".join(
-        str(Markup('<link rel="stylesheet" href="{}">\n').format(url))
-        for url in [stylesheet_url("base"), stylesheet_url(f"theme-{theme}"), *page.css] if url)
+    def linked(*urls):
+        return "".join(str(Markup('<link rel="stylesheet" href="{}">\n').format(url)) for url in urls if url)
+    # A theme as it ships is one file every shop shares; with the owner's own on top it is this site's alone.
+    own = "" if theme is themes.themes()[theme_id] else "<style>" + themes.stylesheet(theme) + "</style>\n"
+    styles = (fonts + "<style>" + themes.faces(theme) + "</style>\n" + linked(stylesheet_url("base"))
+              + (own or linked(stylesheet_url(f"theme-{theme_id}"))) + linked(*page.css))
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
-        head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme,
+        head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme_id,
         skip=escape(page.ui("skip")), header=header, h1=h1, main=main, **parts)
 
 
@@ -966,6 +1022,17 @@ async def media_facts(db, tenant_id, files) -> dict[str, dict]:
             for r in rows}
 
 
+async def workspace_seeds(db, site) -> dict[str, str]:
+    """The workspace's colours as a theme's seeds, for a site that follows them (D8); {} for the rest."""
+    theme = site.get("theme") if isinstance(site, dict) else None
+    if not isinstance(theme, dict) or (theme.get("overrides") or {}).get("workspace_colors") is not True:
+        return {}
+    from .service import workspace_theme_base
+    light = ((await workspace_theme_base(db)).get("colors") or {}).get("light") or {}
+    return {seed: light[token] for seed, token in (("primary", "primary"), ("ink", "dark"), ("background", "background"))
+            if light.get(token)}
+
+
 def has_data_bindings(doc) -> bool:
     """Whether a schema-2 document reads ERP records anywhere."""
     return is_schema2(doc) and any(isinstance(s, dict) and s.get("data") for s in doc.get("sections") or [])
@@ -978,13 +1045,14 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
                       here: str | None = None, prefixed: bool = False,
                       counts: Mapping[str, int] | None = None, details: Mapping | None = None,
-                      form_base: str | None = None, country: str | None = None,
+                      form_base: str | None = None, cart_base: str | None = None, cart_said: str | None = None,
+                      country: str | None = None,
                       forms: Mapping[str, form_posts.State] | None = None) -> str:
     """A published schema-2 page for an anonymous visitor: the site document, the groups and the
     page map as published, the page drawn in the requested language when the site has it.
     `served`: the page paths a visitor can open on this host; links to other pages are not drawn.
     `counts`: the visitor's own numbers for the header's badges ({"cart": 2}). `details`: what the
-    shop shows of its business profile, where the site has none of its own. `form_base`, `country` and
+    shop shows of its business profile, where the site has none of its own. `form_base`, `cart_base`, `cart_said`, `country` and
     `forms`: see PageRender."""
     from sqlalchemy import text
 
@@ -1009,7 +1077,9 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     types = registry().available(await get_active_modules(db))
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
-                      counts=dict(counts or {}), form_base=form_base, country=country, forms=dict(forms or {}),
+                      counts=dict(counts or {}), form_base=form_base, cart_base=cart_base, cart_said=cart_said,
+                      country=country,
+                      forms=dict(forms or {}),
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree
     bound = [d for d in (doc, *groups.values()) if has_data_bindings(d)]
@@ -1022,6 +1092,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
         for row in (r for slots in page.data.values() for rows in slots.values() for r in rows if r["href"]):
             row["href"] = page.internal(row["href"])
     page.media = await media_facts(db, tenant_id, media_files(doc, site, *groups.values(), page.data))
+    page.workspace = await workspace_seeds(db, site)
     home = page.internal("/") if has_home else None
     return render_page(doc, page, types=types, title=titles, site=site, groups=groups, canonical=canonical, home=home,
                        indexable=indexable)

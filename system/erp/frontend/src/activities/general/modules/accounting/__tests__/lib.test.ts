@@ -150,6 +150,8 @@ describe("months, fiscal years and sources", () => {
 
 describe("export", () => {
   it("writes CSV with 2-decimal numbers and quotes where needed", () => {
+    // Text a spreadsheet would run as a formula; a negative amount stays a number.
+    expect(toCsv(["=1+1", "@x"], [["+201000000031", "-5.00"], ["-خصم", -5]])).toBe("'=1+1,'@x\r\n'+201000000031,-5.00\r\n'-خصم,-5.00");
     expect(toCsv(["الحساب", "مدين"], [["نقدية, رئيسية", 10], ['قال "نعم"', null]])).toBe(
       'الحساب,مدين\r\n"نقدية, رئيسية",10.00\r\n"قال ""نعم""",',
     );

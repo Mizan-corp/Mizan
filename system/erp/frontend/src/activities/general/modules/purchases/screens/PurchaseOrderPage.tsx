@@ -7,10 +7,11 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Ban, Barcode, CheckCheck, FileUp, PackageCheck, Pencil, Printer, Trash2, Undo2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { api, apiUrl, openPrintDoc } from "@/lib/api";
+import { api, apiUrl } from "@/lib/api";
 import { D, date as fmtDate, dateTime, money, moneyEGP, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, useToast } from "@/components/ui";
+import { printDocument, receiptParams } from "@app/lib/documents";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { imageSrc } from "@activities/general/modules/inventory/lib";
@@ -96,7 +97,7 @@ export default function PurchaseOrderPage() {
         subtitle={`${po.supplier_name ?? "شراء نقدي"} · ${po.warehouse_name ?? ""} · أنشأه ${po.created_by_name ?? "—"} في ${fmtDate(po.created_at)}`}
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={() => openPrintDoc(`/print/purchase/${po.id}`).catch((e) => toast("error", (e as Error).message))}>
+            <Button variant="outline" size="sm" onClick={() => printDocument(`/purchases/${po.id}/document`, receiptParams())}>
               <Printer className="size-4" /> طباعة الأمر
             </Button>
             {canBuy && can.edit && <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil className="size-4" /> تعديل</Button>}

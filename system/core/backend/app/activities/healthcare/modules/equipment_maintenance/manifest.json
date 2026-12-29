@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-20",
-  "nav_items": [
-    {
-      "label": "الأجهزة الطبية والمعايرة الحيوية",
-      "path": "/clinic/equipment_maintenance",
-      "icon": "Activity"
-    }
-  ],
   "settings_schema": [
     {
       "key": "equipment_maintenance_auto_notify",

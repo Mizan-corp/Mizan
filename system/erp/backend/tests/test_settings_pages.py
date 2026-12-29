@@ -169,15 +169,8 @@ async def test_todays_screens_are_in_the_list_until_their_pages_are():
     async with _client() as c:
         await _modules(env, "inventory", "pos", "repairs")
         got = await _pages(c, env)
-        await _modules(env, "inventory")
-        fewer = await _pages(c, env)
     # Staff is there too, for whoever holds `users`; this manager doesn't.
     assert {p["id"]: p["to"] for p in got["pages"] if "to" in p} == {"branches": "/inventory/warehouses", "modules": "/modules"}
-
-    def links(answer):
-        return {s["name"]: s["to"] for panel in answer["sections"] if panel["page"] == "receipts" for s in panel["settings"] if s["type"] == "link"}
-    assert links(got) == {"pos.receipt_words": "/pos", "repairs.receipt_terms": "/repairs"}
-    assert links(fewer) == {}
 
 
 async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish():
@@ -239,3 +232,82 @@ async def test_a_workspace_sees_only_its_own():
     async with _client() as c:
         await _put(c, a, inventory__prevent_negative_stock=False)
         assert (await _pages(c, b))["values"]["inventory.prevent_negative_stock"] is True
+
+
+async def _preview(c, env, section, who="manager", lang="ar", **values):
+    return await c.post("/settings/preview", headers=env["h"][who], json={
+        "section": section, "lang": lang, "values": {k.replace("__", "."): v for k, v in values.items()}})
+
+
+async def test_a_preview_shows_what_is_typed_and_saves_nothing():
+    env = await _env()
+    async with _client() as c:
+        await _modules(env, "inventory", "pos", "sales", "finance", "contacts", "repairs")
+        sale = await _preview(c, env, "receipts/sale", printing__roll_width="58mm", sales__footer_note="الاستبدال <خلال> أسبوع")
+        assert sale.status_code == 200, sale.text
+        assert (sale.json()["width"], sale.json()["height"]) == (58, None)
+        assert "الاستبدال &lt;خلال&gt; أسبوع" in sale.json()["html"] and "<script" not in sale.json()["html"]
+        # The repair's roll is the same one; a sheet is its own.
+        for paper, size in (("roll", (80, None)), ("A5", (148, 210)), ("A4", (210, 297))):
+            r = (await _preview(c, env, "receipts/repairs", lang="en", repairs__paper=paper, repairs__terms="شروط", repairs__terms_en="Pick up in a month")).json()
+            assert (r["width"], r["height"]) == size
+            assert "Pick up in a month" in r["html"] and "SAMPLE" in r["html"] and "<script" not in r["html"], paper
+        # Two copies on one A4 while the conditions leave room for both, with no script to work it out.
+        for lines, fit in ((8, "one"), (14, "one tight"), (15, "")):
+            r = (await _preview(c, env, "receipts/repairs", repairs__paper="A4", repairs__terms="\n".join(["شرط"] * lines))).json()
+            assert f'<div class="{fit}"><main class="copies">' in r["html"], lines
+        values = (await _pages(c, env))["values"]
+        assert values["sales.footer_note"] == "" and values["repairs.terms"] == "" and values["repairs.paper"] == "roll"
+        # A value that couldn't be saved, one from another page, a section without a preview, a stranger, a module that is off.
+        assert "repairs.paper" in (await _preview(c, env, "receipts/repairs", repairs__paper="A3")).json()["problems"]
+        assert (await _preview(c, env, "receipts/sale", pos__require_active_shift=False)).status_code == 403
+        assert (await _preview(c, env, "receipts/printer")).status_code == 403
+        assert (await _preview(c, env, "receipts/sale", "cashier")).status_code == 403
+        await _modules(env, "inventory", "sales", "finance")
+        assert (await _preview(c, env, "receipts/repairs")).status_code == 403
+
+
+async def test_the_receipts_page_is_saved_as_one():
+    env = await _env()
+    async with _client() as c:
+        await _modules(env, "inventory", "sales", "finance", "repairs")
+        long = "شرط " * 700
+        saved = await _put(c, env, printing__roll_width="58mm", sales__header_note="  أهلًا  ", repairs__paper="roll", repairs__terms=long)
+        assert saved.status_code == 200, saved.text
+        now = saved.json()["values"]
+        assert (now["printing.roll_width"], now["sales.header_note"], now["repairs.paper"], now["repairs.terms"]) == ("58mm", "أهلًا", "roll", long.strip())
+        own = (await c.get("/repairs/settings/receipt", headers=env["h"]["manager"])).json()
+        assert own["paper"] == "58mm", "the intake receipt's own dialog sees the shop's one roll"
+        assert (await _put(c, env, repairs__paper="A5")).json()["values"]["printing.roll_width"] == "58mm"
+        # All or none: the words are refused, so the width stays.
+        refused = await _put(c, env, printing__roll_width="80mm", repairs__terms="x" * 3001)
+        assert refused.status_code == 422 and list(refused.json()["problems"]) == ["repairs.terms"]
+        assert (await _pages(c, env))["values"]["printing.roll_width"] == "58mm"
+        # Emptied, the line at the top is gone; put back to its default, it is ours again.
+        assert (await _put(c, env, sales__header_note="")).json()["values"]["sales.header_note"] == ""
+        assert (await _put(c, env, sales__header_note=None)).json()["values"]["sales.header_note"].startswith("أهلاً وسهلاً")
+
+
+async def test_a_shop_without_an_address_says_so_once():
+    env = await _env()
+
+    async def shop(c) -> dict:
+        return next(x for x in (await _pages(c, env))["checks"] if x["page"] == "shop")
+
+    async def none(c, value, page="shop", who="manager"):
+        return (await c.put("/settings/none", headers=env["h"][who], json={"page": page, "none": value})).status_code
+
+    async with _client() as c:
+        assert (await shop(c))["none"] == "مفيش عنوان للمحل"
+        assert await none(c, True, who="cashier") == 403
+        assert await none(c, True, page="stock") == 403, "nothing there asks"
+        assert await none(c, True) == 200
+        left = await shop(c)
+        assert (left["done"], left["title"], left["none"]) == (False, "اكتب تليفون المحل", ""), "it still has a phone to write"
+        assert await none(c, True) == 403, "not offered any more"
+        assert await none(c, False) == 200, "a slip is undone"
+        assert (await shop(c))["none_en"] == "The shop has no address"
+        await none(c, True)
+        await _exec(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (:i, :t, 'store_phone', :v)", i=uuid.uuid4(), v="01000000000")
+        done = await _pages(c, env)
+    assert next(x for x in done["checks"] if x["page"] == "shop")["done"] and "ناقص" not in done["now"]["shop"]["ar"]

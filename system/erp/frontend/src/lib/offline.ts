@@ -229,9 +229,10 @@ export async function sendSales(sales: QueuedSale[], io: SendIo): Promise<Sendin
       try {
         if (sale.in_shift && !shifts.has(wh)) shifts.set(wh, await io.currentShift(wh));
         const open = sale.in_shift ? shifts.get(wh) : undefined;
-        // Its shift may have closed since: it goes into the one open now. If the server already has it,
-        // it is found by its local_id and stays where it was recorded.
-        const { id: saleId, invoice_number } = await io.post({ ...withAge(sale), ...(open && { shift_id: open.id }) });
+        // It says when and in which shift it was sold; a shift opened on this device got its id since.
+        // If the server already has it, it is found by its local_id and stays as it was recorded.
+        const { id: saleId, invoice_number } = await io.post({
+          created_at: sale.savedAt, ...withAge(sale), shift_id: sale.payload.shift_id ?? open?.id ?? null });
         count(sale, "sent");
         await io.change(id, (s) => (s.unfinished ? { ...s, status: "recorded", recorded: { id: saleId, invoice_number }, error: undefined } : undefined));
       } catch (e) {

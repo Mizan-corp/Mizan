@@ -1,4 +1,5 @@
--- Stocktaking (inventory/stocktake).
+-- Stocktaking (inventory/stocktake): people count a branch together on their phones and the owner approves.
+-- Entries are only ever added; the device makes their id, so one sent twice is kept once.
 SET LOCAL lock_timeout = '3s';
 CREATE TABLE IF NOT EXISTS stocktakes (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -109,3 +110,7 @@ DROP POLICY IF EXISTS tenant_isolation ON stocktake_products;
 CREATE POLICY tenant_isolation ON stocktake_products
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on');
+-- A role the shop made or changed gets nothing it couldn't already do: one with `inventory` could correct stock
+-- by hand, so it may count. Approving a count is never added.
+UPDATE sys_roles SET grants = grants || '["inventory:count"]'::jsonb
+ WHERE tenant_id IS NOT NULL AND grants @> '["inventory"]'::jsonb AND NOT grants @> '["inventory:count"]'::jsonb;

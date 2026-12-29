@@ -68,6 +68,18 @@ class MovedAddressResolverTests(unittest.IsolatedAsyncioTestCase):
             out = await c.moved_route_item_slug(db, self.ctx, slug)
         return out, canonical, db
 
+    async def test_the_address_a_shadda_had_split_moves_to_the_whole_word(self):
+        out, _, _ = await self.moved('كابل-اتعد-ش', [product(MOUSE, 'كابل اتعدّش')], current='كابل-اتعدش')
+        self.assertEqual(out, 'كابل-اتعدش')
+
+    def test_names_that_differ_only_in_marks_both_keep_a_page(self):
+        rows = [product(MOUSE, 'عدة'), product(OTHER, 'عدّة'), product(THIRD, 'حقيبة')]
+        self.assertEqual(c._segments(rows, None), {str(MOUSE): 'عدة', str(OTHER): 'عد-ة', str(THIRD): 'حقيبة'})
+        # Two written the same are still nobody's.
+        self.assertEqual(c._segments([product(MOUSE, 'عدّة'), product(OTHER, 'عدّة')], None), {})
+        self.assertEqual(c._segments([product(MOUSE, 'عدة', 'عدة'), product(OTHER, 'عدّة')], None),
+                         {str(MOUSE): 'عدة', str(OTHER): 'عد-ة'})
+
     async def test_the_arabic_name_address_moves_to_the_products_own_address(self):
         rows = [product(MOUSE, 'ماوس لوجيتك B100 سلك', 'logitech-b100-wired-mouse'),
                 product(OTHER, 'ماوس لوجيتك M90 سلك')]

@@ -19,6 +19,10 @@ describe("parseNumber", () => {
     expect(parseNumber("١٢٫٥")?.toString()).toBe("12.5");
     expect(parseNumber("۳")?.toString()).toBe("3");
     expect(parseNumber("1,250")?.toString()).toBe("1250");
+    expect(parseNumber("١٬٢٥٠")?.toString()).toBe("1250");
+  });
+  it.each(["0,500", "٠,٥٠٠", "٠٬٥٠٠", "٠٫٥٠٠", "0.500", "00,500"])("half typed as %s is half, not 500", (typed) => {
+    expect(parseNumber(typed)?.toString()).toBe("0.5");
   });
   it("refuses what isn't a quantity", () => {
     expect(parseNumber("")).toBeNull();

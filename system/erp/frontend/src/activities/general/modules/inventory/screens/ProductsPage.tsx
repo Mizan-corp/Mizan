@@ -13,14 +13,17 @@ import { useState } from "react";
 import { BilingualField } from "@app/framework/BilingualField";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Barcode, FileSpreadsheet, ImageOff, Plus, Tags } from "lucide-react";
+import { Barcode, Check, FileSpreadsheet, ImageOff, ListChecks, Plus, Tags } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
-import { SearchField, TablePagination, TableShell } from "@/components/app/shared";
+import { cn } from "@/lib/utils";
+import { ListFilters, ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { Money, SearchField, TablePagination, TableShell } from "@/components/app/shared";
 import { Badge as KitBadge } from "@/components/kit/badge";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
@@ -31,6 +34,7 @@ import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@a
 import { NO_QUANTITY, imageSrc, parseNumber, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
+import { Shortage } from "@activities/general/modules/inventory/components/Shortage";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import {
   BackorderSwitch, KindSelect, LeadDaysField, NeverCountSwitch, OpeningQtyField, leadDaysBody, leadDaysProblem, type ProductKind,
@@ -39,6 +43,7 @@ import {
   BrandField, CatalogSettings, GalleryField, SpecsField, saveProductSpecs, specDraft, uploadExtraImage, useProductSpecs, useSpecs,
   type SpecDraft,
 } from "@activities/general/modules/inventory/components/ProductCatalog";
+import { PriceBox } from "@activities/general/modules/inventory/components/PriceBox";
 import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
 import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/modules/inventory/components/ProductAddress";
 import {
@@ -90,6 +95,9 @@ export default function ProductsPage() {
   const onSiteIds = new Set(siteState?.on_site ?? []);
   const [onSite, setOnSite] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  // A phone's list shows its ticks only after «اختيار» in the «…».
+  const [picking, setPicking] = useState(false);
+  const stopPicking = () => { setPicking(false); setSelected([]); };
   const [siteSettings, setSiteSettings] = useState(false);
   const [labels, setLabels] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -105,8 +113,16 @@ export default function ProductsPage() {
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
   const opening = parseNumber(form.opening_qty);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
-  const noCost = asksQty && !!opening?.gt(0) && !parseNumber(form.cost_price)?.gt(0);
+  // What is typed in the prices: Arabic or English digits. A price that can't be read stops the save.
+  const price = (raw: string) => parseNumber(raw, 2);
+  const badPrices = ([["retail_price", "سعر التجزئة"], ["wholesale_price", "سعر الجملة"], ["cost_price", "التكلفة"], ["compare_at_price", "السعر قبل الخصم"]] as const)
+    .filter(([k]) => form[k].trim() && !price(form[k]));
+  // 0 is stored as "no price yet", and the sale refuses it (sales/services/checks.py).
+  const noPrice = !!price(form.retail_price)?.isZero();
+  const wholesaleOnly = noPrice && !!price(form.wholesale_price)?.gt(0);
+  const noCost = asksQty && !!opening?.gt(0) && !price(form.cost_price)?.gt(0);
   const noQuantity = (p: Product) => t(NO_QUANTITY[p.kind === "service" ? "service" : p.never_count ? "never_count" : "uncounted"]);
+  /** Sold past zero: how much is missing. */
   const cats = useCategories();
   const subs = useSubcategories();
   const subName = new Map((subs.data ?? []).map((s) => [s.id, named(s.name, s.name_en)]));
@@ -163,17 +179,18 @@ export default function ProductsPage() {
         // The product's own warranty line on its website page; "" clears it on an edit.
         warranty: form.warranty.trim() || (editing?.id ? "" : null),
         warranty_en: form.warranty_en.trim() || (editing?.id ? "" : null),
-        retail_price: form.retail_price, wholesale_price: form.wholesale_price || "0", kind: form.kind, never_count: form.never_count,
+        retail_price: price(form.retail_price)?.toString(), wholesale_price: price(form.wholesale_price)?.toString() ?? "0", kind: form.kind, never_count: form.never_count,
         allow_backorder: form.allow_backorder,
         category_id: form.category_id || null,
         subcategory_id: form.subcategory_id || null, tax_code: form.tax_code,
         extra: cleanExtra(extra),
       };
-      if (form.cost_price !== "") body.cost_price = form.cost_price;
+      const cost = price(form.cost_price), before = price(form.compare_at_price);
+      if (cost) body.cost_price = cost.toString();
       if (asksQty && opening) Object.assign(body, { opening_qty: opening.toString(), opening_warehouse_id: openingBranch });
       if (form.brand_id) body.brand_id = form.brand_id;
       else if (editing?.id) body.clear_brand = true;
-      if (form.compare_at_price !== "" && Number(form.compare_at_price) > 0) body.compare_at_price = form.compare_at_price;
+      if (before?.gt(0)) body.compare_at_price = before.toString();
       else if (editing?.id) body.clear_compare_at = true;
       Object.assign(body, leadDaysBody(form.lead_days_min, form.lead_days_max, !!editing?.id));
       // The pair is always sent whole: clearing one clears the other, so a product can never keep a
@@ -234,7 +251,7 @@ export default function ProductsPage() {
         ? L(`اتعرض في الموقع: ${out.changed.length} صنف`, `Put on the site: ${out.changed.length} products`)
         : L(`اتشال من الموقع: ${out.changed.length} صنف`, `Taken off the site: ${out.changed.length} products`));
       if (skipped) toast("error", L(`${skipped} صنف موقوف ومش هيظهر في الموقع`, `${skipped} inactive products cannot show on the site`));
-      setSelected([]);
+      stopPicking();
       qc.invalidateQueries({ queryKey: SITE_SWITCHES_KEY });
     },
     onError: (e) => toast("error", (e as Error).message),
@@ -263,22 +280,27 @@ export default function ProductsPage() {
   // Ticks only make sense where the switches apply, and only for active products.
   const ticks = status === "active";
   const pageIds = (list.data?.items ?? []).map((p) => p.id);
+  const allPicked = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
   const totalPages = list.data?.pages ?? 1;
   const total = list.data?.total ?? 0;
   const filtered = !!search || !!categoryId || !!soldNoCost;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 max-md:gap-4">
       <InventoryHeader
         title={t("الأصناف")}
         subtitle={status === "active"
           ? L(`${total} صنف نشط`, total === 1 ? "1 active product" : `${total} active products`)
           : L(`${total} صنف موقوف`, total === 1 ? "1 inactive product" : `${total} inactive products`)}
         actions={<>
-          <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet size={16} /> {L("استيراد من Excel", "Import from Excel")}</Button>
-          <Button variant="outline" onClick={() => setCatalog(true)}><Tags size={16} /> {L("الماركات والمواصفات", "Brands and specs")}</Button>
-          <Button className="max-sm:order-first" onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
+          <ExcelActions list="products" params={{ search: search || undefined, status, category_id: categoryId || undefined, ids: soldNoCost ? soldNoCost.split(",") : undefined }} onImport={() => setImporting(true)}
+                        more={[
+                          { icon: Tags, label: L("الماركات والمواصفات", "Brands and specs"), run: () => setCatalog(true) },
+                          ...(ticks && total ? [{ icon: ListChecks, label: L("اختيار", "Select"), run: () => setPicking(true), phoneOnly: true }] : []),
+                        ]} />
+          <Button className="max-md:h-11" onClick={openNew}><Plus size={16} /> {t("صنف جديد")}</Button>
         </>}
       />
       <ImportDialog open={importing} onClose={() => setImporting(false)} path="/products/import" entity="products"
@@ -293,29 +315,32 @@ export default function ProductsPage() {
         </Modal>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-64 flex-1">
-          <SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("ابحث بالاسم أو الكود أو الباركود…")} />
-        </div>
-        <Select className="w-44" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }} aria-label={t("التصنيف")}>
+      <ListFilters active={(categoryId ? 1 : 0) + (status === "active" ? 0 : 1)}
+                   search={<SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("ابحث بالاسم أو الكود أو الباركود…")} />}>
+        <Select className="max-md:h-11 md:w-44" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }} aria-label={t("التصنيف")}>
           <option value="">{t("كل التصنيفات")}</option>
           {(cats.data ?? []).map((c) => <option key={c.id} value={c.id} lang={lang(named(c.name, c.name_en))}>{named(c.name, c.name_en)}</option>)}
         </Select>
-        <Select className="w-36" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(1); setSelected([]); }} aria-label={t("الحالة")}>
+        <Select className="max-md:h-11 md:w-36" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(1); stopPicking(); }} aria-label={t("الحالة")}>
           <option value="active">{t("النشطة")}</option>
           <option value="inactive">{t("الموقوفة")}</option>
         </Select>
-      </div>
+      </ListFilters>
 
-      {ticks && selected.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs shadow-sm">
+      {ticks && (selected.length > 0 || picking) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs shadow-sm max-md:sticky max-md:top-16 max-md:z-20 max-md:border-border max-md:bg-card max-md:text-sm max-md:[&_button]:min-h-11">
           <div className="flex items-center gap-2">
             <span className="font-bold text-primary">{L(`تم تحديد ${selected.length} صنف`, `${selected.length} selected`)}</span>
-            <button type="button" onClick={() => setSelected([])} className="text-[11px] text-muted-foreground underline hover:text-foreground">
+            {picking && !allPicked && (
+              <button type="button" onClick={() => setSelected(Array.from(new Set([...selected, ...pageIds])))} className="px-2 underline underline-offset-4 md:hidden">
+                {L("اختيار الكل", "Select all")}
+              </button>
+            )}
+            <button type="button" onClick={stopPicking} className="text-[11px] text-muted-foreground underline hover:text-foreground max-md:px-2 max-md:text-sm max-md:underline-offset-4">
               {L("إلغاء التحديد", "Clear selection")}
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={cn("flex flex-wrap items-center gap-2", !selected.length && "hidden")}>
             <Button size="sm" variant="outline" onClick={() => setLabels(true)}>
               <Barcode className="size-4" /> {t("ملصقات الباركود")}
             </Button>
@@ -357,86 +382,101 @@ export default function ProductsPage() {
           ) : undefined}
         />
       ) : (
-        <TableShell>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {ticks && (
-                  <TableHead className="w-10 text-center">
-                    <input type="checkbox" aria-label={L("تحديد كل أصناف الصفحة", "Select every product on this page")}
-                           checked={pageIds.length > 0 && pageIds.every((id) => selected.includes(id))}
-                           onChange={(e) => setSelected(e.target.checked
-                             ? Array.from(new Set([...selected, ...pageIds]))
-                             : selected.filter((id) => !pageIds.includes(id)))}
-                           className="size-4 cursor-pointer rounded border-border accent-primary" />
-                  </TableHead>
-                )}
-                <TableHead className="hidden sm:table-cell">{t("الكود")}</TableHead>
-                <TableHead>{t("الاسم")}</TableHead>
-                <TableHead className="hidden md:table-cell">{t("التصنيف")}</TableHead>
-                <TableHead className="hidden sm:table-cell text-end">{t("تجزئة")}</TableHead>
-                <TableHead className="hidden sm:table-cell text-end">{t("جملة")}</TableHead>
-                <TableHead className="hidden lg:table-cell text-end">{t("الرصيد")}</TableHead>
-                <TableHead className="hidden sm:table-cell">{t("الحالة")}</TableHead>
-                {siteState && (
-                  <TableHead className="whitespace-nowrap">
-                    <span className="sm:hidden">{L("في الموقع", "On site")}</span>
-                    <span className="hidden sm:inline">{L("يظهر في الموقع", "On the site")}</span>
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.data!.items.map((p) => { const name = named(p.name, p.name_en); return (
-                <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpenId(p.id)}>
+        <ResponsiveList tableFrom={700} table={
+          <TableShell>
+            <Table>
+              <TableHeader>
+                <TableRow>
                   {ticks && (
-                    <TableCell className="w-10 text-center" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" aria-label={L(`تحديد ${p.name}`, `Select ${name}`)} checked={selected.includes(p.id)}
-                             onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id))}
+                    <TableHead className="w-10 text-center">
+                      <input type="checkbox" aria-label={L("تحديد كل أصناف الصفحة", "Select every product on this page")}
+                             checked={allPicked}
+                             onChange={(e) => setSelected(e.target.checked
+                               ? Array.from(new Set([...selected, ...pageIds]))
+                               : selected.filter((id) => !pageIds.includes(id)))}
                              className="size-4 cursor-pointer rounded border-border accent-primary" />
-                    </TableCell>
+                    </TableHead>
                   )}
-                  <TableCell className="num hidden sm:table-cell text-xs text-muted-foreground" dir="ltr">{p.code ?? "—"}</TableCell>
-                  {/* The whole name on up to two lines, never cut to a few letters: on a phone it is
-                      the row's only text, with its picture and price; the rest opens in the card. */}
-                  <TableCell className="w-full max-w-0 whitespace-normal font-medium">
-                    <div className="flex items-center gap-3">
-                      <ProductThumb src={imageSrc(p.image_url, apiUrl)} />
-                      <div className="min-w-0 flex-1">
-                        <span className="line-clamp-2 break-words leading-snug" title={name} lang={lang(name)}>{name}</span>
-                        <SampleTag show={p.is_demo} className="mt-0.5" />
-                        <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground lg:hidden">
-                          <span className="num sm:hidden">{money(p.retail_price)}</span>
-                          {p.current_qty == null && <span>{noQuantity(p)}</span>}
-                        </span>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell text-muted-foreground">{((cat) => <span lang={lang(cat)}>{cat}</span>)(
-                    (p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—")}</TableCell>
-                  <TableCell className="num hidden sm:table-cell text-end font-semibold">{money(p.retail_price)}</TableCell>
-                  <TableCell className="num hidden sm:table-cell text-end">{money(p.wholesale_price)}</TableCell>
-                  <TableCell className="num hidden lg:table-cell text-end">{p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></>
-                    : <span className="text-xs text-muted-foreground">{noQuantity(p)}</span>}</TableCell>
-                  <TableCell className="hidden sm:table-cell">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? L("نشط", "Active") : L("موقوف", "Inactive")}</KitBadge>
-                    </div>
-                  </TableCell>
+                  <TableHead>{t("الكود")}</TableHead>
+                  <TableHead>{t("الاسم")}</TableHead>
+                  <TableHead className="hidden md:table-cell">{t("التصنيف")}</TableHead>
+                  <TableHead className="text-end">{t("تجزئة")}</TableHead>
+                  <TableHead className="text-end">{t("جملة")}</TableHead>
+                  <TableHead className="hidden lg:table-cell text-end">{t("الرصيد")}</TableHead>
+                  <TableHead>{t("الحالة")}</TableHead>
                   {siteState && (
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      {p.is_active
-                        ? <RowSiteSwitch id={`site-row-${p.id}`} name={name} checked={onSiteIds.has(p.id)}
-                                         disabled={rowSite.isPending && rowSite.variables?.id === p.id}
-                                         onChange={(on) => rowSite.mutate({ id: p.id, on })} />
-                        : <span className="text-muted-foreground">—</span>}
-                    </TableCell>
+                    <TableHead className="whitespace-nowrap">{L("يظهر في الموقع", "On the site")}</TableHead>
                   )}
                 </TableRow>
-              ); })}
-            </TableBody>
-          </Table>
-        </TableShell>
+              </TableHeader>
+              <TableBody>
+                {list.data!.items.map((p) => { const name = named(p.name, p.name_en); return (
+                  <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpenId(p.id)}>
+                    {ticks && (
+                      <TableCell className="w-10 text-center" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" aria-label={L(`تحديد ${p.name}`, `Select ${name}`)} checked={selected.includes(p.id)}
+                               onChange={() => toggle(p.id)}
+                               className="size-4 cursor-pointer rounded border-border accent-primary" />
+                      </TableCell>
+                    )}
+                    <TableCell className="num text-xs text-muted-foreground" dir="ltr">{p.code ?? "—"}</TableCell>
+                    {/* The whole name on up to two lines, never cut to a few letters. */}
+                    <TableCell className="w-full max-w-0 whitespace-normal font-medium">
+                      <div className="flex items-center gap-3">
+                        <ProductThumb src={imageSrc(p.image_url, apiUrl)} />
+                        <div className="min-w-0 flex-1">
+                          <span className="line-clamp-2 break-words leading-snug" title={name} lang={lang(name)}>{name}</span>
+                          <SampleTag show={p.is_demo} className="mt-0.5" />
+                          <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground lg:hidden">
+                            {p.current_qty == null ? <span>{noQuantity(p)}</span>
+                              : Number(p.current_qty) < 0 && <Shortage qty={p.current_qty} />}
+                          </span>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell text-muted-foreground">{((cat) => <span lang={lang(cat)}>{cat}</span>)(
+                      (p.subcategory_id && subName.get(p.subcategory_id)) ?? (p.category_id ? catName.get(p.category_id) : null) ?? "—")}</TableCell>
+                    <TableCell className="num text-end font-semibold">{money(p.retail_price)}</TableCell>
+                    <TableCell className="num text-end">{money(p.wholesale_price)}</TableCell>
+                    <TableCell className="num hidden lg:table-cell text-end">{Number(p.current_qty) < 0 ? <Shortage qty={p.current_qty} /> : p.current_qty != null ? <>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></>
+                      : <span className="text-xs text-muted-foreground">{noQuantity(p)}</span>}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <KitBadge variant={p.is_active ? "success" : "secondary"}>{p.is_active ? L("نشط", "Active") : L("موقوف", "Inactive")}</KitBadge>
+                      </div>
+                    </TableCell>
+                    {siteState && (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        {p.is_active
+                          ? <RowSiteSwitch id={`site-row-${p.id}`} name={name} checked={onSiteIds.has(p.id)}
+                                           disabled={rowSite.isPending && rowSite.variables?.id === p.id}
+                                           onChange={(on) => rowSite.mutate({ id: p.id, on })} />
+                          : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ); })}
+              </TableBody>
+            </Table>
+          </TableShell>
+        }>
+          <ListRows label={t("الأصناف")}>
+            {list.data!.items.map((p) => {
+              const name = named(p.name, p.name_en), picked = selected.includes(p.id), short = Number(p.current_qty ?? 0) < 0;
+              return (
+                <ListRow key={p.id} title={<span lang={lang(name)}>{name}</span>} wholeName openLabel={p.code ? `${name} · ${p.code}` : name}
+                         onOpen={() => (picking ? toggle(p.id) : setOpenId(p.id))} pressed={picking ? picked : undefined}
+                         lead={picking
+                           ? <span aria-hidden className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", picked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background")}>{picked && <Check className="size-4" />}</span>
+                           : <ProductThumb src={imageSrc(p.image_url, apiUrl)} />}
+                         amount={<Money value={Number(p.retail_price)} />}
+                         details={[p.is_demo && <SampleTag show />,
+                                   p.current_qty == null ? noQuantity(p) : short ? <Shortage qty={p.current_qty} /> : <bdi>{fq(p.current_qty)} <span lang={lang(p.unit)}>{p.unit}</span></bdi>]}
+                         aside={onSiteIds.has(p.id) && L("على الموقع", "On the site")} />
+              );
+            })}
+          </ListRows>
+        </ResponsiveList>
       )}
 
       <TablePagination page={page} pages={totalPages} onPage={(p) => setPage(p)} pageSize={PAGE} onPageSize={() => setPage(1)} />
@@ -444,13 +484,16 @@ export default function ProductsPage() {
       <CatalogSettings open={catalog} onClose={() => setCatalog(false)} />
 
       <LabelsDialog items={labels ? selected.map((id) => ({ id, copies: 1 })) : null} onClose={() => setLabels(false)} />
-      <ProductDetailModal productId={openId} onClose={() => setOpenId(null)} onEdit={(p) => openEdit(p as Product)} />
+      <ProductDetailModal productId={openId} onClose={() => setOpenId(null)} onEdit={(p) => openEdit(p as Product)}
+                          site={siteState && openId && (
+                            <ProductSiteSwitch id="opened-on-site" checked={onSiteIds.has(openId)} onChange={(on) => !rowSite.isPending && rowSite.mutate({ id: openId, on })} />
+                          )} />
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? t("تعديل صنف") : t("صنف جديد")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!save.isPending && form.name && form.retail_price && !missing.length && !daysProblem && !qtyProblem) save.mutate();
+            if (!save.isPending && form.name && form.retail_price && !missing.length && !daysProblem && !qtyProblem && !badPrices.length) save.mutate();
           }}
           className="flex flex-col gap-3"
         >
@@ -488,13 +531,13 @@ export default function ProductsPage() {
               ),
               warranty: <Input id="f-product-warranty" maxLength={160} placeholder={t("مثلاً: ضمان سنتين من الوكيل")} value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
-              retail_price: <Input id="f-product-retail_price" className="num" inputMode="decimal" value={form.retail_price} onChange={(e) => setForm({ ...form, retail_price: e.target.value })} />,
-              wholesale_price: <Input id="f-product-wholesale_price" className="num" inputMode="decimal" value={form.wholesale_price} onChange={(e) => setForm({ ...form, wholesale_price: e.target.value })} />,
+              retail_price: (
+                <PriceBox id="f-product-retail_price" value={form.retail_price} onChange={(v) => setForm({ ...form, retail_price: v })} note={!noPrice ? null
+                  : wholesaleOnly ? t("هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.") : t("مش هيتباع لحد ما تكتب له سعر.")} />
+              ),
+              wholesale_price: <PriceBox id="f-product-wholesale_price" value={form.wholesale_price} onChange={(v) => setForm({ ...form, wholesale_price: v })} />,
               cost_price: (
-                <div className="flex flex-col gap-1">
-                  <Input id="f-product-cost_price" className="num" inputMode="decimal" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} />
-                  {noCost && <p className="text-xs text-muted-foreground">{t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.")}</p>}
-                </div>
+                <PriceBox id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.") : null} />
               ),
               tax_code: (
                 <Select id="f-product-tax_code" value={form.tax_code} onChange={(e) => setForm({ ...form, tax_code: e.target.value as TaxCode })}>
@@ -522,10 +565,7 @@ export default function ProductsPage() {
                                     onChange={(lo, hi) => setForm({ ...form, lead_days_min: lo, lead_days_max: hi })} />
               ),
               brand_id: <BrandField id="f-product-brand_id" value={form.brand_id} onChange={(v) => setForm({ ...form, brand_id: v })} />,
-              compare_at_price: (
-                <Input id="f-product-compare_at_price" className="num" inputMode="decimal" value={form.compare_at_price}
-                       placeholder={t("سعرك قبل الخصم")} onChange={(e) => setForm({ ...form, compare_at_price: e.target.value })} />
-              ),
+              compare_at_price: <PriceBox id="f-product-compare_at_price" value={form.compare_at_price} onChange={(v) => setForm({ ...form, compare_at_price: v })} placeholder={t("سعرك قبل الخصم")} />,
               specs: <SpecsField specs={specs.data ?? []} draft={specsDraft} onChange={setSpecsDraft} onManage={() => setCatalog(true)} />,
               gallery: <GalleryField productId={editing?.id} pending={gallery} onPending={setGallery} />,
               // The category is the filing, the subcategory refines it. Both lists are real: a
@@ -552,12 +592,13 @@ export default function ProductsPage() {
               ),
             }}
           />
+          {badPrices.length > 0 && <p className="text-xs text-destructive-ink">{tf("راجع الأرقام في: {fields}", { fields: badPrices.map(([, label]) => t(label)).join(t("، ")) })}</p>}
           {missing.length > 0 && <p className="text-xs text-muted-foreground">{tf("حقول مطلوبة: {fields}", { fields: missing.join(t("، ")) })}</p>}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
           <Button
             type="submit"
             className="h-11 w-full font-bold"
-            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem}
+            disabled={save.isPending || !form.name || !form.retail_price || missing.length > 0 || !!daysProblem || qtyProblem || badPrices.length > 0}
           >
             {save.isPending ? <Spinner /> : t("حفظ الصنف")}
           </Button>

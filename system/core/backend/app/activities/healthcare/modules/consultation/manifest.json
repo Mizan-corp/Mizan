@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-06",
-  "nav_items": [
-    {
-      "label": "الكشف الطبي ومسار الاستشارة",
-      "path": "/clinic/consultation",
-      "icon": "Stethoscope"
-    }
-  ],
   "settings_schema": [
     {
       "key": "consultation_auto_notify",

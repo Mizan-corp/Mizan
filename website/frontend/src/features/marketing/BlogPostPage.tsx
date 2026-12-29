@@ -151,7 +151,7 @@ export default function BlogPostPage() {
                         <span>{copiedCode ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ الشفرة" : "Copy"}</span>
                       </button>
                     </div>
-                    <pre className="p-4 text-xs font-mono text-[#FAF6F0] overflow-x-auto leading-relaxed">
+                    <pre dir="ltr" className="p-4 text-xs font-mono text-[#FAF6F0] overflow-x-auto leading-relaxed">
                       <code>{sec.codeBlock.code}</code>
                     </pre>
                   </div>
@@ -162,7 +162,7 @@ export default function BlogPostPage() {
             {/* Conclusion */}
             <div className="rounded-2xl border border-[#E7D6C1] bg-white p-6 sm:p-8 space-y-2 text-[#77716E]">
               <h3 className="font-display text-lg font-normal text-[#262321]">
-                {isAr ? "الخلاصة المعمارية" : "Architectural Takeaway"}
+                {isAr ? "الخلاصة" : "In short"}
               </h3>
               <p className="text-xs sm:text-sm leading-relaxed">
                 {post.content.conclusion}
@@ -180,8 +180,8 @@ export default function BlogPostPage() {
               <p className="text-xs text-[#B86B76] font-mono">{post.author.role}</p>
               <p className="text-xs text-[#77716E] pt-1 leading-relaxed">
                 {isAr
-                  ? "مقالات عن طريقة بناء ميزان: عزل البيانات في PostgreSQL، ونقطة البيع، والوحدات."
-                  : "Articles on how Mizan is built: data isolation in PostgreSQL, the point of sale, and its modules."}
+                  ? "مقالات عن طريقة بناء ميزان: عزل البيانات في PostgreSQL، والوحدات."
+                  : "Articles on how Mizan is built: data isolation in PostgreSQL, and its modules."}
               </p>
             </div>
           </div>

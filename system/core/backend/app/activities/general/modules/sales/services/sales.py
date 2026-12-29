@@ -2,19 +2,21 @@ import uuid
 from datetime import UTC
 from decimal import Decimal
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BusinessError
+from app.platform.tenancy.clock import local_date
 from app.platform.tenancy.context import bound_tenant_id
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleStatus
-from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
+from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.recount import recount
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.framework.events import notify
 from app.framework.hooks import emit
 from app.activities.general.modules.inventory.services import stock
-from app.activities.general.modules.sales.services import checks
+from app.activities.general.modules.sales.services import checks, sold_at
 
 
 async def _sale_event(db, event: str, sale, lines, **extra) -> list:
@@ -138,13 +140,13 @@ async def _apply_vat(db, sale: Sale, items, amounts=None, inclusive: bool | None
         sale.net_total = sum((t.gross for t in taxes), Decimal("0"))
 
 
-async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None) -> uuid.UUID:
-    """One line of how a sale was paid (or, on a return document, refunded). Returns its id."""
+async def _add_payment(db, sale_id, method: str, amount: Decimal, wallet_id=None, safe_id=None, at=None) -> uuid.UUID:
+    """One line of how a sale was paid (or, on a return document, refunded), now or `at`. Returns its id."""
     payment_id = uuid.uuid4()
     await db.execute(text(
-        "INSERT INTO sale_payments (id, sale_id, method, amount, wallet_id, safe_id) "
-        "VALUES (:id, :sid, :m, :amt, :wid, :safe)"
-    ), {"id": payment_id, "sid": sale_id, "m": method, "amt": amount, "wid": wallet_id, "safe": safe_id})
+        "INSERT INTO sale_payments (id, sale_id, method, amount, wallet_id, safe_id, created_at) "
+        "VALUES (:id, :sid, :m, :amt, :wid, :safe, COALESCE(CAST(:at AS timestamptz), now()))"
+    ), {"id": payment_id, "sid": sale_id, "m": method, "amt": amount, "wid": wallet_id, "safe": safe_id, "at": at})
     return payment_id
 
 
@@ -243,19 +245,20 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
             raise BusinessError("يجب اختيار المحفظة")
         if method == "credit" and not sale.customer_id:
             raise BusinessError("البيع الآجل يتطلب اختيار عميل")
-        await _add_payment(db, sale.id, method, amount, wallet_id)
+        await _add_payment(db, sale.id, method, amount, wallet_id, at=sale.sold_offline_at)
         if method == "cash":
             paid += amount
             if shift_id:
                 db.add(DrawerTransaction(
                     shift_id=shift_id, type=DrawerTxType.sale, amount=amount, ref_id=sale.id, created_by=user_id,
                     note=f"قسط نقدي - {sale.invoice_number}" if len(lines) > 1 else None,
+                    **({"created_at": sale.sold_offline_at} if sale.sold_offline_at else {}),
                 ))
         elif method == "wallet":
             paid += amount
             from app.activities.general.modules.finance.services.wallets import record_wallet_tx
             await record_wallet_tx(db, wallet_id, amount, "sale", sale.id,
-                                   f"{'قسط محفظة' if len(lines) > 1 else 'بيع'} - {sale.invoice_number}", user_id)
+                                   f"{'قسط محفظة' if len(lines) > 1 else 'بيع'} - {sale.invoice_number}", user_id, at=sale.sold_offline_at)
         elif method == "credit":
             await _check_credit_limit(db, sale.customer_id, amount)
             await _change_customer_balance(db, sale.customer_id, amount)
@@ -667,11 +670,14 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     checks.totals(sorted_items, data.discount_amount)
     shift_id = await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=checks.cash_involved(
         payments=payments, is_credit=data.is_credit, paid_amount=data.paid_amount, wallet_id=data.wallet_id,
-        payment_method=data.payment_method))
+        payment_method=data.payment_method), sold_at=data.created_at)
     if data.is_credit or any(p.method == "credit" for p in payments or []):
         await _lock_account(db, data.customer_id)
+    received = await db.scalar(select(func.now()))
 
     sale = Sale(
+        created_at=await sold_at.sold_time(db, data.created_at, data.shift_id or shift_id, received) or received,
+        received_at=received,
         tenant_id=tid,
         local_id=local_id,
         customer_id=data.customer_id,
@@ -687,10 +693,8 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
         status=SaleStatus.confirmed,
         created_by=cashier_id,
     )
-    # Set here only for a sale made offline and sent later (one made now gets its time when it is saved):
-    # its stock leaves at that time, and a count made in between keeps its number.
-    sold_at = sale.created_at
-    allow_neg = await _check_stock(db, sorted_items, data.warehouse_id, actor, sold_at)
+    # Made offline and sent later: its stock leaves at the time it was made, and a count made in between keeps its number.
+    allow_neg = await _check_stock(db, sorted_items, data.warehouse_id, actor, sale.sold_offline_at)
     sale.invoice_number = await _invoice_number(db)
     if getattr(data, "extra", None):
         from app.framework.fields import clean_extra
@@ -722,7 +726,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     # The activity's sale rules (ADR-006 phase 4): e.g. a pharmacy's prescription checks.
     await emit("pos.before_confirm", db, sale=sale, lines=sale_items)
     for si in sale_items:
-        await _take_stock(db, si, data.warehouse_id, sale.id, cashier_id, allow_negative=allow_neg, sold_at=sold_at)
+        await _take_stock(db, si, data.warehouse_id, sale.id, cashier_id, allow_negative=allow_neg, sold_at=sale.sold_offline_at)
     await emit("pos.after_confirm", db, sale=sale, lines=sale_items)
 
     net_total = gross_total - total_discount - Decimal(str(data.discount_amount))
@@ -732,6 +736,8 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     paid = {"payments": getattr(data, "payments", None), "paid_amount": getattr(data, "paid_amount", None)}
     await _accept_gap(db, sale, sale_items, **paid)
     await _record_payments(db, sale, cashier_id, **paid)
+    if shift_id and await db.scalar(select(Shift.status).where(Shift.id == shift_id)) == ShiftStatus.closed:
+        await recount(db, sale)
 
     # Auto-archive within the same transaction
     from app.platform.archive.models import ArchivedDocument, DocType
@@ -740,7 +746,9 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
                             metadata_={"items_count": len(data.items), "mode": str(data.sale_mode)}))
 
     await _audit(db, actor, "sale", "create", sale.id, {"invoice_number": sale.invoice_number, "total": float(sale.total),
-                                                        "net_total": float(sale.net_total)}, f"فاتورة {sale.invoice_number}")
+                                                        "net_total": float(sale.net_total),
+                                                        **({"till_time": data.created_at.isoformat()} if data.created_at else {})},
+                 f"فاتورة {sale.invoice_number}")
     _hooks = await _sale_event(db, "sale.confirmed", sale, sale_items)
     await db.commit()
     _send(_hooks)
@@ -1040,6 +1048,12 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         raise BusinessError("هذه فاتورة طلب من الموقع: أرجِع الطلب خطوة من «طلبات الموقع» فتُلغى فاتورته معه")
     if sale.returns_total and Decimal(str(sale.returns_total)) > 0:
         raise BusinessError("تم إرجاع أجزاء من هذه الفاتورة مسبقاً — لا يمكن إلغاء الفاتورة")
+    from app.activities.general.modules.finance.services.periods import is_closed
+
+    sold_on = local_date(sale.created_at)
+    if await is_closed(db, bound_tenant_id(), sold_on):  # cancelling would take it out of that month's reports
+        raise BusinessError(f"الفاتورة {sale.invoice_number} من شهر {sold_on:%Y-%m}، وهو مغلق، فمش هتتلغي. "
+                            "اعمل لها مرتجع، وهيتسجل بتاريخ النهارده.")
 
     closed_msg = ("لا يمكن إلغاء فاتورة تابعة لوردية مغلقة. يرجى استخدام مرتجع المبيعات بدلاً من الإلغاء "
                   "للحفاظ على السجل المالي للوردية")

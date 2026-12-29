@@ -5,6 +5,7 @@ import { Input } from "@/components/kit/input";
 import { useDialogMutation } from "../useClinicActions";
 import type { PatientRef } from "../types";
 import { ClinicModal, ModalActions } from "./ClinicModal";
+import DoctorSelect, { useSignedInDoctor } from "./DoctorSelect";
 import PatientPicker from "./PatientPicker";
 import { labelClass } from "./formStyles";
 import { localToday } from "../dates";
@@ -13,8 +14,9 @@ import { VITALS, readVital, type VitalKey } from "../vitals";
 // Documents a clinical encounter (POST /clinic/encounters, clinic:doctor + access to the patient).
 export default function EncounterDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const me = useSignedInDoctor();
   const [form, setForm] = useState({
-    doctor_name: "د. هشام الشناوي",
+    doctor_user_id: me,
     department: "",
     encounter_date: localToday(),
     bp_systolic: "",
@@ -42,7 +44,7 @@ export default function EncounterDialog({ patient, onClose }: { patient?: Patien
       () => api.post("/clinic/encounters", {
         patient_id: picked.id,
         patient_name: picked.full_name,
-        doctor_name: form.doctor_name,
+        doctor_user_id: form.doctor_user_id,
         department: form.department,
         encounter_date: form.encounter_date,
         ...vitals,
@@ -59,15 +61,13 @@ export default function EncounterDialog({ patient, onClose }: { patient?: Patien
   };
 
   return (
-    <ClinicModal title="توثيق كشف سريري وتشخيص طبي (EMR)" icon={<HeartPulse className="size-5 text-primary" />} onClose={onClose} size="lg" scroll>
+    <ClinicModal title="توثيق كشف سريري وتشخيص طبي" icon={<HeartPulse className="size-5 text-primary" />} onClose={onClose} size="lg" scroll>
       <form onSubmit={submit} className="space-y-3.5 text-xs">
         <PatientPicker id="encounter-patient" value={picked} onChange={setPicked} />
 
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={labelClass}>الطبيب الفاحص *</label>
-            <Input required value={form.doctor_name} onChange={(e) => set({ doctor_name: e.target.value })} className="h-9 text-xs" />
-          </div>
+          <DoctorSelect id="encounter-doctor" label="الطبيب الفاحص *" value={form.doctor_user_id}
+            onChange={(doctor_user_id) => set({ doctor_user_id })} />
           <div>
             <label className={labelClass}>العيادة</label>
             <Input value={form.department} onChange={(e) => set({ department: e.target.value })} className="h-9 text-xs" />

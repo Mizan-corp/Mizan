@@ -34,7 +34,7 @@ export function printSale(saleId: string): Promise<void> {
 }
 
 /** Download a file (an export, a PDF); a failure is a toast. */
-export function downloadFile(path: string, params?: Params, filename?: string): Promise<void> {
+export function downloadFile(path: string, params?: Parameters<typeof downloadExport>[1], filename?: string): Promise<void> {
   return downloadExport(path, params, filename).catch(showDocumentError);
 }
 

@@ -4,6 +4,9 @@ The till then sells at the prices of its last sync. A price may change before th
 server, and the goods are already gone; so every price is handed out signed with the time it was
 given (an "offer"), and a sale made at it within OFFER_DAYS is taken at it. Nothing the till says about
 prices is trusted without that signature (SAL-1).
+
+What it made then reaches the server later, with the till's own time (its clock, corrected by the server's
+at the last sync). `within` says whether such a time can be true.
 """
 import base64
 import hashlib
@@ -19,6 +22,21 @@ from app.core import keys
 from app.platform.tenancy.context import bound_tenant_id
 
 OFFER_DAYS = 7
+# Something sent within LATE of being made is dated by the server.
+LATE = timedelta(minutes=1)
+# How far a till's corrected clock may still be off: a time this close outside a limit is moved to it.
+SLACK = timedelta(minutes=5)
+# A till syncs every 5 minutes while it is on screen. Not heard from for this long, it may hold sales it couldn't send.
+AWAY = timedelta(minutes=10)
+
+
+def within(claimed: datetime | None, first: datetime | None, now: datetime) -> datetime | None:
+    """The till's time for something made without a connection, when it can be true: not in the future, not
+    before `first` and not older than the prices the till may still sell at. None: it is dated now."""
+    first = max(filter(None, (first, now - timedelta(days=OFFER_DAYS))))
+    if claimed is None or now - claimed <= LATE or claimed < first - SLACK:
+        return None
+    return max(claimed, first)
 
 
 def _sign(product_id, retail: Decimal, wholesale: Decimal, at: str) -> str:
@@ -93,3 +111,20 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
                       "current_qty": str(r["current_qty"]),
                       "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at)} for r in rows],
     }
+
+
+async def till_seen(db: AsyncSession, user, warehouse_id: uuid.UUID, at: str) -> None:
+    """The till of the user's open shift synced now: whoever closes the shift from another device is told when it
+    last did (`away_since`). A shift a sale is holding right now is skipped, not waited for."""
+    await db.execute(text("""
+        UPDATE shifts SET till_seen_at = :at WHERE id = (
+            SELECT id FROM shifts WHERE tenant_id = :t AND cashier_id = :u AND warehouse_id = :w AND status = 'open'
+               FOR UPDATE SKIP LOCKED)"""),
+        {"at": datetime.fromisoformat(at), "t": bound_tenant_id(), "u": user.id, "w": warehouse_id})
+    await db.commit()
+
+
+def away_since(shift) -> datetime | None:
+    """When the till of an open shift was last heard from, if that is too long ago to be sure it sent everything."""
+    seen = shift.till_seen_at
+    return seen if shift.closed_at is None and seen and datetime.now(UTC) - seen > AWAY else None

@@ -27,6 +27,8 @@ and forms post. A module upgrades what is already on the page and never draws wh
 | `motion` | What moves in a section: entrances, photos tied to the scroll, and what follows the pointer. See below. |
 | `overlay` | Everything that opens over the page: drawers, sheets, full-screen panels, the menu, the lightbox, dropdowns and toasts. See below. |
 | `forms` | A visitor's form: checked field by field, sent without leaving the page. See below. |
+| `carousel` | The arrows of a list that scrolls sideways (`[data-mz-carousel]`): each shows only where there is more to see, and moves four fifths of what is in view. |
+| `cart` | Adding to the cart from a card (`form[data-mz-add]`) without leaving the page: the count, a tick and a message; what the server refuses is said in the page's words (`data-mz-cart`). Without it the form posts and the page says it. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
 
 A module is a file in `src/modules/` exporting `init(runtime)` (`src/runtime.ts`); its name must be
@@ -77,8 +79,10 @@ the page back with each problem at its field (`site/form_posts.py`). The module 
   the browser and the server accept the same things. `src/fields.ts` runs them.
 - A field is checked when it is left with something in it, and all of them on send. A problem is tied to its field with
   `aria-invalid` and `aria-describedby`; on send a `role="alert"` line says there is one, and the first gets the focus.
+  A field left by pressing a button is checked after the press, so the button doesn't move away from under it.
 - It posts to the form's own address asking for JSON: `{sent: true}`, or 422 with `{errors: {field: problem}}`. Offline,
   or after too many tries, it says so and keeps every word.
+- A WhatsApp link beside the form takes along what was typed in the field `data-mz-carry` names.
 - Once sent, the thanks takes the form's place and the focus, and `runtime.emit('form-sent', { id })` tells other modules.
 
 ## Building and serving

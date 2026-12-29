@@ -149,9 +149,7 @@ async def test_ones_own_notifications_behave_as_before():
         assert items[own]["is_read"] is True and counts["unread"] == 0
         assert (await c.delete(f"/notifications/{own}", headers=ali)).status_code == 200
         assert own not in (await _view(c, ali))[1]
-    async with AsyncSessionLocal() as s:
-        await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
-        assert await s.scalar(text("SELECT count(*) FROM notifications WHERE id = :i"), {"i": own}) == 0
+        assert (await c.delete(f"/notifications/{own}", headers=ali)).status_code == 404
 
 
 async def test_a_users_notification_state_is_row_level_secured():

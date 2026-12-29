@@ -2,7 +2,7 @@
 
 A notification's title and body were written once, in Arabic, when it was created, so the ERP's
 English screen showed them in Arabic. `notifications` now has `title_en` and `body_en` (nullable:
-the rows written before keep their Arabic only), and the 21 places that write a notification (the
+the rows written before keep their Arabic only), and the 22 places that write a notification (the
 ERP's modules, the nightly jobs, the system scan and the admin app) all go through one helper,
 `app/platform/notifications/write.add_notification`, giving each text as an (Arabic, English) pair.
 The English holds no Arabic words of its own; the shop's data in it (a customer's name, a product
@@ -31,6 +31,7 @@ ARRIVALS = APP + "platform/site/arrivals.py"
 WRITERS = {
     APP + "activities/general/modules/accounting/services/nightly.py": 1,   # the books and balances differ
     APP + "activities/general/modules/inventory/services/stock.py": 1,      # low stock after a sale
+    APP + "activities/general/modules/pos/recount.py": 1,                   # a closed shift's difference changed
     APP + "activities/general/modules/repairs/service.py": 1,               # a customer answered a repair's price
     APP + "activities/general/modules/storefront/router.py": 1,             # a legacy storefront order
     CLINIC + "router.py": 1,                                                # emergency access to a record
@@ -97,10 +98,10 @@ def test_a_notification_is_only_made_by_the_helper():
     assert made == []
 
 
-def test_the_scan_finds_the_21_places_that_notify():
+def test_the_scan_finds_the_22_places_that_notify():
     found = Counter(where.rsplit(":", 1)[0] for where, *_ in _calls())
     assert dict(found) == WRITERS
-    assert sum(WRITERS.values()) == 21
+    assert sum(WRITERS.values()) == 22
 
 
 def test_each_notification_gives_its_arabic_and_its_english():
@@ -135,6 +136,7 @@ def test_only_a_change_of_activity_goes_to_everyone():
 def test_the_helper_writes_both_languages():
     import uuid
 
+    from app.framework.settings import counted
     from app.platform.notifications.write import add_notification, count
 
     class Session:
@@ -151,6 +153,8 @@ def test_the_helper_writes_both_languages():
     sent = add_notification(db, tenant_id=tid, title=("عنوان", None), body=("نص", ""))
     assert sent.title_en is None and sent.body_en is None  # sent by hand without English: shown as written
     assert (count(1, "product"), count(3, "product"), count(2, "day")) == ("1 product", "3 products", "2 days")
+    assert [counted(n, "منتج واحد", "منتجان", "منتجات", "منتجًا") for n in (1, 2, 3, 10, 11, 100, 103)] == [
+        "منتج واحد", "منتجان", "3 منتجات", "10 منتجات", "11 منتجًا", "100 منتجًا", "103 منتجات"]
 
 
 def test_notifications_have_nullable_english_columns_from_v170():

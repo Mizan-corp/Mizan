@@ -1,0 +1,16 @@
+{#- allwirya.live's categories: a category's photo, name and how many products it holds. One without a photo gets an icon. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% set below = {"h1": "h2", "h2": "h3"} %}
+{% set rows = s.data.get("categories") or [] %}
+{%- if rows %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "h3") }}
+{%- if c.strip_title is shown %}{% set tag = below[h.title] if c.title is shown else h.title %}<{{ tag }} class="mz-cn-title">{{ c.strip_title | tx }}</{{ tag }}>{% endif %}
+<ul class="mz-cn-strip mz-strip-track" style="--mz-n:{{ [[rows | length, 5] | max, 8] | min }}">
+{%- for x in rows %}
+<li><a class="mz-cn-item mz-tap" href="{{ x.href }}"><span class="mz-cn-photo mz-plate">{% if x.image %}{{ image({"kind": "image", "file": x.image.src}, decorative=True, sizes="(min-width:1024px) 12vw,(min-width:640px) 8rem,4.5rem") }}{% else %}{{ icon("Package") }}{% endif %}</span>
+<span class="mz-cn-name">{{ x.name }}</span>{% if s.settings.count %}<span class="mz-cn-count">{{ product_count(x.count) }}</span>{% endif %}</a></li>
+{%- endfor %}
+</ul>
+</div>
+{%- endif %}

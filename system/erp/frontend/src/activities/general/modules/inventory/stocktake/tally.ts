@@ -1,6 +1,7 @@
 // What the counting screen shows: what the server has, and on top of it what this device hasn't sent yet.
 // The same rule as the server's tally.py: a scan adds, a typed number replaces this person's own.
 import { D } from "@/lib/format";
+import { asCode } from "@app/lib/barcodeReader";
 import type { CountedProduct, NewProduct, Products, Sent } from "./api";
 import type { Pending } from "./queue";
 
@@ -51,9 +52,6 @@ export function withSent(data: Products, sent: Pending[], answer: Sent): Product
 export const total = (p: CountedProduct): string => Object.values(p.counted).reduce((sum, q) => sum.plus(q), D(0)).toString();
 export const isCounted = (p: CountedProduct): boolean => Object.keys(p.counted).length > 0;
 
-const DIGITS = "٠١٢٣٤٥٦٧٨٩";
-/** A code as it was printed, whatever keyboard layout the reader typed it through. */
-export const asCode = (text: string): string => text.trim().replace(/[٠-٩]/g, (c) => String(DIGITS.indexOf(c)));
 export const looksLikeBarcode = (text: string): boolean => /^\d{8,}$/.test(asCode(text));
 
 export function byCode(products: Iterable<Counted>, text: string): Counted | undefined {

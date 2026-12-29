@@ -1,11 +1,14 @@
-{#- The photo across the page, the words over its foot; each path is its first button. -#}
+{#- The photo across the page, the words over its foot; each path is its first button. On a light surface the photo is
+    beside the words, or above them on a phone: a light layer over a photo looks like a mist. -#}
 {% from "partials/hero.html" import hero_eyebrow, hero_lead, hero_title with context %}
 {% from "partials/link.html" import link_to with context %}
-<div class="mz-band mz-hero-stage{% if s.settings.height == "screen" %} mz-hero-stage--screen{% endif %}">
-{%- if media_file(c.photo) %}<div class="mz-hero-photo" data-mz-photo>{{ image(c.photo, eager=True) }}</div>{% endif %}
-<div class="mz-wrap mz-hero mz-hero--banner">
+{% set photo = media_file(c.photo) %}
+{% set beside = photo and s.settings.surface in P.light_surfaces %}
+<div class="mz-band mz-hero-stage{% if beside %} mz-hero-stage--beside{% elif photo %} mz-over-photo{% endif %}{% if s.settings.height == "screen" %} mz-hero-stage--screen{% endif %}">
+{%- if photo %}<div class="mz-hero-photo" data-mz-photo>{{ image(c.photo, eager=True, sizes="(min-width:1024px) 50vw,100vw" if beside else "100vw") }}</div>{% endif %}
+<div class="mz-hero-over"><div class="mz-wrap mz-hero mz-hero--banner">
 {{ hero_eyebrow(c) }}
 {{ hero_title(c, h.title, ids.title) }}
 {{ hero_lead(c) }}
 {%- if c.cards %}<p class="mz-actions">{% for k in c.cards %}{% if k.actions %}{{ link_to(k.actions[0].link, i=k.actions[0].icon) }}{% endif %}{% endfor %}</p>{% endif %}
-</div></div>
+</div></div></div>

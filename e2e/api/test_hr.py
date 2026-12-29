@@ -128,6 +128,9 @@ def test_hr_import_csv_and_no_device_sync(owner_api):
 def test_payroll_full_flow(owner_api, reg, safe):
     e = _employee(owner_api, reg)
     month = _future_month()
+    # From attendance, said out loud: a shop that never recorded any is asked first, and with whole
+    # salaries a month that hasn't started isn't calculated.
+    owner_api.ok(owner_api.put("/hr/settings", json={"settings": {"records_attendance": True}}))
 
     calc = owner_api.ok(owner_api.post("/hr/payroll/calculate", json={"month": month}))
     assert calc["month"] == month
