@@ -82,7 +82,8 @@ mizan-server update            # uses the last check-in's offer;  --check asks M
 It verifies the offer and refuses while a till shift is open (`--force` to override), downloads
 the release payload and checks its SHA-256, backs up the database, then unpacks the release
 under `<data>/updates/<version>` and lets *that* version's `mizan-server apply-update` do the
-switch: stop the service, move the program folder to `<program>.previous`, copy the new one in
+switch: stop the service, move the program folder to `<program>.previous` (trying again for two minutes
+while Windows says a file in it is in use, then leaving the old version as it was), copy the new one in
 (keeping the desktop app), run the migrations, start and wait for it to answer. Any failure
 restores the previous folder (and the database backup if migrations had started) and starts
 the old version again. Migrations may take as long as they work; they count as hung, and are
