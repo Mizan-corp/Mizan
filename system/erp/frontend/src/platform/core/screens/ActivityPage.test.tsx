@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+// «مين عمل إيه»: what it asks the server for, what a line and its sheet say, and that a value that
+// wasn't kept is said to be missing.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { arabicShown } from "@app/testing/arabicShown";
+import { daysFrom, today } from "@/lib/format";
+import type { Activity, ActivityFilters } from "../api";
+
+const api = vi.hoisted(() => ({ get: vi.fn() }));
+const downloadFile = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), api, downloadFile }));
+
+import ActivityPage from "./ActivityPage";
+import { useI18nStore } from "@/i18n";
+
+const money = (text: string) => ({ text, money: true, bad: false });
+const words = (text: string, bad = false) => ({ text, money: false, bad });
+const NOW = new Date().toISOString();
+const row = (over: Partial<Activity>): Activity => ({ id: "a", at: NOW, who: "Sara", role: "Cashier", what: "Edited product “Ruler”", change: null, branch: "Maadi",
+  details: [], old: false, reason: null, open: null, ...over });
+const PRICE = row({ id: "p", change: { name: "Selling price", was: money("15"), now: money("12") },
+  details: [{ name: "Selling price", was: money("15"), now: money("12"), hidden: false }, { name: "Notes", was: null, now: null, hidden: true }],
+  reason: "Season sale", open: { to: "/products?open=7", name: "Open the product" } });
+const SHORT = row({ id: "s", who: null, role: null, what: "Closed a shift", change: { name: null, was: null, now: words("Short 5.00", true) } });
+const OLD = row({ id: "o", what: "Edited supplier “Nile”", old: true, details: [{ name: "Credit limit", was: null, now: money("900"), hidden: false }] });
+const FILTERS: ActivityFilters = { kinds: [{ id: "sales", name: "Sales" }, { id: "money", name: "Money" }], look: ["discounts", "sales below price", "shortages"],
+  people: [{ id: "u1", name: "Sara" }], branches: [{ id: "b1", name: "Maadi" }, { id: "b2", name: "Nasr City" }] };
+
+let items: Activity[] = [], total = 0, filters = FILTERS;
+let at = "";
+function Address() { const l = useLocation(); at = l.pathname + l.search; return null; }
+
+async function mount(path = "/audit", locale: "ar" | "en" = "en") {
+  useI18nStore.getState().setLocale(locale);
+  api.get.mockImplementation(async (p: string) => (p === "/audit/activity/filters" ? filters : { items, total: total || items.length, page: 1, page_size: 50 }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><ActivityPage /><Address /></MemoryRouter></QueryClientProvider>);
+  await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(document.querySelectorAll('[aria-busy="true"]').length).toBe(0));
+}
+const asked = () => api.get.mock.calls.filter(([p]) => p === "/audit/activity").at(-1)![1];
+const choose = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+/** The line as a wide screen shows it. */
+const line = (what: string) => screen.getAllByText(what).map((e) => e.closest("tr")).find(Boolean) as HTMLElement;
+
+beforeEach(() => { items = [PRICE, SHORT, OLD]; total = 0; filters = FILTERS; });
+afterEach(() => { cleanup(); useI18nStore.getState().setLocale("ar"); localStorage.clear(); vi.clearAllMocks(); });
+
+describe("«مين عمل إيه»", () => {
+  it("lists the last 7 days, with what each line was and is", async () => {
+    await mount();
+    expect(asked()).toMatchObject({ lang: "en", page: 1, page_size: 50, from_date: daysFrom(today(), -6), to_date: today() });
+    expect(line("Edited product “Ruler”").textContent).toMatch(/Selling price.*15.*12/);
+    expect(within(line("Closed a shift")).getByText("Not known who")).toBeTruthy();
+    expect(within(line("Closed a shift")).getByText("Short 5.00").className).toContain("destructive");
+    expect(arabicShown()).toEqual([]);
+  });
+
+  it("filters on the server, and keeps the choices in the address", async () => {
+    await mount("/audit?page=3");
+    expect(asked().page).toBe(3);
+    choose("Who", "u1");
+    await waitFor(() => expect(asked()).toMatchObject({ who: "u1", page: 1 }));
+    choose("Branch", "b2");
+    choose("Kind", "look");
+    await waitFor(() => expect(asked()).toMatchObject({ who: "u1", branch: "b2", kind: "look" }));
+    expect(at).toBe("/audit?who=u1&branch=b2&kind=look");
+    expect(screen.getByText("Discounts, sales below price, and shortages.")).toBeTruthy();
+    choose("When", "1");
+    await waitFor(() => expect(asked()).toMatchObject({ from_date: today(1), to_date: today(1) }));
+    choose("When", "x");
+    await waitFor(() => expect(asked()).toMatchObject({ from_date: daysFrom(today(), -6), to_date: today() }));
+    expect(screen.getByLabelText("From")).toBeTruthy();
+  });
+
+  it("downloads what it shows", async () => {
+    await mount("/audit?kind=money&when=30");
+    fireEvent.click(screen.getByRole("button", { name: "Download Excel" }));
+    expect(downloadFile).toHaveBeenCalledWith("/audit/activity/export", expect.objectContaining({ kind: "money", from_date: today(29), to_date: today() }), expect.any(String));
+  });
+
+  it("opens a line: every value, a private one without what it is, the reason, and the record", async () => {
+    await mount();
+    fireEvent.click(line("Edited product “Ruler”"));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByText("Cashier")).toBeTruthy();
+    expect(within(sheet).getByRole("columnheader", { name: "Was" })).toBeTruthy();
+    expect(within(sheet).getByRole("row", { name: /Notes/ }).textContent).toBe("NotesChanged");
+    expect(within(sheet).getByText("Season sale")).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: /Open the product/ }).getAttribute("href")).toContain("/products?open=7");
+  });
+
+  it("says an old value isn’t there", async () => {
+    await mount();
+    fireEvent.click(line("Edited supplier “Nile”"));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByText(/The old value isn’t here/)).toBeTruthy();
+    expect(within(sheet).queryByRole("columnheader", { name: "Was" })).toBeNull();
+  });
+
+  it("offers no branch to who reads one", async () => {
+    filters = { ...FILTERS, branches: FILTERS.branches.slice(0, 1) };
+    await mount();
+    await screen.findByRole("option", { name: "Sara" });
+    expect(screen.queryByLabelText("Branch")).toBeNull();
+  });
+
+  it("tells nothing yet from nothing with these choices", async () => {
+    items = [];
+    await mount("/audit", "ar");
+    fireEvent.click(await screen.findByRole("button", { name: "آخر 30 يوم" }));
+    fireEvent.click(await screen.findByRole("button", { name: "امسح الاختيارات" }));
+    await waitFor(() => expect(at).toBe("/audit"));
+  });
+});
