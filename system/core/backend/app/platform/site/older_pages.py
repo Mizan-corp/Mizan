@@ -176,10 +176,11 @@ class _Reader:
             self.lost_title()
             self.title, self.title_text = self.words(found[0], "text"), self.html(found[1:]) or None
             return
+        title = self.title
         try:
             self.section(columns, found, kinds)
         except NoSection:
-            said = self.title or next((self.words(n, "text") or self.words(n, "title") for n in found
+            said = title or self.title or next((self.words(n, "text") or self.words(n, "title") for n in found
                                        if self.words(n, "text") or self.words(n, "title")), None)
             self.missing.append(said or next((NAMES[k] for k in kinds if k in NAMES), NAMES["other"]))
             self.title = self.title_text = None
