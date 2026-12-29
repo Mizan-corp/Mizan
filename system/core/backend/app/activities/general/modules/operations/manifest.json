@@ -19,11 +19,6 @@
       "name_en": "Stock operations"
     },
     {
-      "id": "operations:receive",
-      "name": "استلام البضاعة المحوّلة للفرع",
-      "name_en": "Receive goods sent to the branch"
-    },
-    {
       "id": "operations:cancel",
       "name": "إلغاء أذون الصرف (إرجاع البضاعة إلى المصدر)",
       "name_en": "Cancel dispatches (stock goes back to the source)"

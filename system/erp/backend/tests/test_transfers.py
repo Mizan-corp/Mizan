@@ -76,6 +76,9 @@ async def env():
     """10 of a product at cost 60 in A, 20 in B; the books are open. The storekeeper works in A, the cashier in both."""
     env = await _shop(accounting=True)
     await _open_books(env)
+    # Declared, and the standard cashier's, with the screen that receives.
+    await _sql(env, """UPDATE sys_roles SET grants = grants || '["operations:receive"]'::jsonb
+        WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)""", u=env["users"]["cashier"])
     return env
 
 
