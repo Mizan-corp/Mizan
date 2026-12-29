@@ -7,7 +7,7 @@ import { api, downloadExport } from "@/lib/api";
 import { date as fmtDate } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
-import { printDocument, showDocumentError } from "@app/lib/documents";
+import { printDocument, receiptParams, showDocumentError } from "@app/lib/documents";
 import { pageCount } from "../../finance/lib";
 import { ATTENDANCE_STATUS, clockOf, currentMonth, type Paged } from "../lib";
 import { useText } from "../strings";
@@ -18,7 +18,7 @@ interface Attendance {
   status: string; edited: boolean | null; edit_reason: string | null; notes: string | null; shift_override: string | null;
   excuse_no_late: boolean | null; excuse_no_early: boolean | null; excuse_allow_overtime: boolean | null;
 }
-interface ImportResult { added: number; updated: number; skipped: number; total: number; errors: string[] }
+interface ImportResult { saved: boolean; added: number; updated: number; skipped: number; total: number; errors: string[] }
 
 const PAGE_SIZE = 50;
 const NO_REASON = "تعديل يدوي"; // what the server writes when no reason was given
@@ -35,7 +35,7 @@ export function AttendanceTab() {
   const [page, setPage] = useState(1);
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<ImportResult | null>(null);
+  const [result, setResult] = useState<(ImportResult & { of: File }) | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
   const employees = useEmployeeOptions();
@@ -63,14 +63,20 @@ export function AttendanceTab() {
     onError: () => sound.error(),
   });
   const upload = useMutation({
-    mutationFn: (f: File) => {
-      const data = new FormData();
-      data.append("file", f);
-      return api.postForm<ImportResult>(`/hr/attendance/import-csv?lang=${en ? "en" : "ar"}`, data);
+    // Read first: a file with a row that can't be imported is saved only once whoever chose it has seen which.
+    mutationFn: async ({ of, seen }: { of: File; seen: boolean }) => {
+      const send = (check: boolean) => {
+        const data = new FormData();
+        data.append("file", of);
+        return api.postForm<ImportResult>(`/hr/attendance/import-csv?lang=${en ? "en" : "ar"}${check ? "&check=true" : ""}`, data);
+      };
+      const read = seen ? null : await send(true);
+      return { ...(read?.errors.length ? read : await send(false)), of };
     },
     onSuccess: (r) => {
-      sound.success();
       setResult(r);
+      if (!r.saved) return;
+      sound.success();
       qc.invalidateQueries({ queryKey: ["hr-attendance"] });
       qc.invalidateQueries({ queryKey: ["payroll-period"] });
     },
@@ -87,7 +93,8 @@ export function AttendanceTab() {
 
   /** What the file did, without the counts that are 0. */
   const imported = (r: ImportResult): string => {
-    const counts = ([[r.added, "اتضافت", "added"], [r.updated, "اتحدّثت", "updated"], [r.skipped, "اتسابت", "left out"]] as const).filter(([n]) => n > 0);
+    const counts = (r.saved ? [[r.added, "اتضافت", "added"], [r.updated, "اتحدّثت", "updated"], [r.skipped, "اتسابت", "left out"]] as const
+      : [[r.added, "هتتضاف", "to add"], [r.updated, "هتتحدّث", "to update"], [r.skipped, "هتتساب", "to leave out"]] as const).filter(([n]) => n > 0);
     if (!counts.length) return L("الملف مفيهوش أيام.", "The file has no days in it.");
     return L(`أيام ${counts.map(([n, ar]) => `${ar}: ${n}`).join("، و")}.`, `Days ${counts.map(([n, , en]) => `${en}: ${n}`).join(", ")}.`);
   };
@@ -115,7 +122,7 @@ export function AttendanceTab() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={!month} onClick={() => printDocument("/hr/attendance/report", { month })}>
+          <Button variant="outline" disabled={!month} onClick={() => printDocument("/hr/attendance/report", { month, ...receiptParams() })}>
             <FileText className="size-4" /> {L("تقرير الحضور", "Attendance report")}
           </Button>
           <Button variant="outline" onClick={() => { setResult(null); setImporting(true); }}><Upload className="size-4" /> {L("استيراد ملف البصمة", "Import the attendance file")}</Button>
@@ -243,7 +250,7 @@ export function AttendanceTab() {
               "The fingerprint device's file as it is, or an Excel or CSV file with the employee's code or name, the date, and the check-in and check-out times. Days recorded by hand, and those of an approved month, stay as they are.")}
           </p>
           <input ref={file} type="file" hidden accept=".csv,.txt,.xlsx,.xls" aria-label={L("ملف الحضور", "Attendance file")}
-                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setResult(null); upload.mutate(f); } }} />
+                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setResult(null); upload.mutate({ of: f, seen: false }); } }} />
           <div className="flex flex-wrap gap-2">
             <Button className="h-11" disabled={upload.isPending} onClick={() => file.current?.click()}>
               {upload.isPending ? <Spinner /> : <Upload className="size-4" />} {L("اختار الملف", "Choose the file")}
@@ -254,10 +261,14 @@ export function AttendanceTab() {
           </div>
           {upload.isError && <ErrorBox message={(upload.error as Error).message} />}
           {result && (
-            <div className="rounded-xl border border-line bg-elevated/40 p-3 text-sm">
-              <p className="font-semibold">{imported(result)}</p>
+            <div role="status" className="rounded-xl border border-line bg-elevated/40 p-3 text-sm">
+              <p className="font-semibold">{result.saved ? imported(result) : L("في سطور مش هتدخل. لسه ما اتحفظش حاجة.", "Some rows can't be imported. Nothing is saved yet.")}</p>
               {!!result.errors.length && (
                 <ul className="mt-2 list-disc ps-5 text-xs text-danger">{result.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+              )}
+              {!result.saved && <p className="mt-3">{imported(result)}</p>}
+              {!result.saved && result.added + result.updated > 0 && (
+                <Button className="mt-3 h-11" disabled={upload.isPending} onClick={() => upload.mutate({ of: result.of, seen: true })}>{L("استورد الباقي", "Import the rest")}</Button>
               )}
             </div>
           )}

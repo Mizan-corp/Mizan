@@ -300,8 +300,8 @@ export function EmployeesTab() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!report.month}
-                      onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "detailed" })}>
-                <FileText className="size-4" /> {L("التقرير التفصيلي", "Detailed report")}
+                      onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "detailed", ...receiptParams() })}>
+                <FileText className="size-4" /> {L("تقرير المرتب بالتفصيل", "Detailed salary report")}
               </Button>
               <Button variant="outline" disabled={!report.month}
                       onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "ticket", ...receiptParams() })}>

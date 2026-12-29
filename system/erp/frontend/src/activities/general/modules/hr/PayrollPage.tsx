@@ -207,8 +207,8 @@ export default function PayrollPage() {
         <div className="flex items-center gap-2 max-md:*:h-11">
           <Input type="month" className="num w-44" value={month} aria-label={L("الشهر", "Month")}
                  onChange={(e) => { setMonth(e.target.value); [calc, decide, submit, approve, reopen].forEach((m) => m.reset()); }} />
-          <Button variant="outline" disabled={!month || asking} onClick={() => printDocument("/hr/payroll/report/monthly", { month })}>
-            <FileText size={16} /> {L("تقرير الشهر", "Month's report")}
+          <Button variant="outline" disabled={!month || asking} onClick={() => printDocument("/hr/payroll/report/monthly", { month, ...receiptParams() })}>
+            <FileText size={16} /> {L("تقرير المرتبات", "Payroll report")}
           </Button>
         </div>
       </div>

@@ -402,10 +402,10 @@ async def test_the_reports_say_how_it_was_calculated_and_show_no_attendance():
         await _says(db, False)
         month = await payslips.monthly_report(db, MONTH)
         assert month.count("من غير حضور") == 1 and "14 يوم من 28" in month and "3,900.00" in month
-        assert "أيام العمل الفعلي" not in month
+        assert "حضور" not in month.replace("من غير حضور", "")
         detailed = await payslips.employee_report(db, ws["emps"][1], MONTH)
         assert "2,600.00 × 14 ÷ 28" in detailed and "1,300.00" in detailed
-        for counted in ("ساعات المناوبة", "أيام العمل الفعلي", "خصم التأخير", "تفاصيل الحضور"):
+        for counted in ("ساعات الوردية", "أيام الشغل في الشهر", "خصم التأخير", "أيام الشهر"):
             assert counted not in detailed
 
         # Nothing deducted: no heading over nothing. No code given: the paper doesn't print our own id.

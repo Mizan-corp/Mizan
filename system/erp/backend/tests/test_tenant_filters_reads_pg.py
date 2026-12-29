@@ -322,7 +322,7 @@ async def r_payroll_inputs(s, w):
 async def r_payslips(s, w):
     from app.activities.general.modules.hr.services import payslips
 
-    return [await payslips._stored_entries(s, w.month), await payslips.currency(s)]
+    return [await payslips._stored_entries(s, w.month)]
 
 
 @read

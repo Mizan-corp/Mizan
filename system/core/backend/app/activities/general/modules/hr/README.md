@@ -150,8 +150,10 @@ title is one more alias there.
   belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
 - `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
 - A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
-- A row with a date or time that can't be read is left out and said, never saved as a missed punch. A missing column
-  refuses the file by its name.
+- A row with a date or time that can't be read is left out and said, never saved as a missed punch: a time in words («تسعة») is one.
+  A dash, an empty cell, a status or a word for a day off (`NO_TIME`) is no time. A missing column refuses the file by its name.
+- `check=true` answers the same and saves nothing (`saved: false`). The screen asks that first, and saves a file with rows left out
+  only once whoever chose it has seen them.
 
 ## Performance (HR-13)
 
@@ -189,10 +191,17 @@ engine counts the minutes of both (`parse_shift` gives minutes after midnight). 
 `/hr/payroll/report/monthly`, `/hr/payroll/report/employee/{id}` (`report_type=detailed|ticket`)
 and `/hr/attendance/report` render from the stored entries and their daily breakdown; an approved or
 paid month only from them. A month not calculated yet is previewed with the engine. Every text is
-HTML-escaped (`printing.routes.h`). Amounts carry the workspace's currency (store settings
-`currency`, an ISO code shown by its Arabic short name; the Egyptian pound when unset); the
-attendance report marks the workspace's weekend day; a payslip shows the advance carried to the
-next month.
+HTML-escaped (`printing.sheet.h`). Amounts carry the workspace's currency (store settings
+`currency`, an ISO code shown by its Arabic short name; the Egyptian pound when unset).
+
+All of them are the shop's papers, in `lang` (`ar` or `en`), from the shared parts in `printing/sheet.py`. `services/papers.py` draws
+the three on A4; `services/day_notes.py` says in English what the engine writes on a day in Arabic.
+
+- **The month's payroll** lies on A4's side. Each row adds up to its net, and a column is there only when someone has it. What isn't in
+  any column (an old month, a pay that couldn't cover its deductions) has one of its own.
+- **An employee's salary in detail** has the payslip's lines, each with how it was worked out («207 ساعة و20 دقيقة × 28.8462»). That is
+  printed only when it comes to the stored amount. Then what the month was priced by, and its days on a page of their own.
+- **The month's attendance** has each employee's days together, with what they came to. The weekly day off is marked.
 
 The payslip (`report_type=ticket`, `services/slip.py`) is one of the shop's papers: built from `printing/sheet.py` on A4 and
 `receipt.py` on the roll, by the shop's paper setting (or `paper=A4|80mm`), in `lang`. A line for each earning and deduction with its
