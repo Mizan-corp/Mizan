@@ -72,6 +72,10 @@ def module_url(name: str) -> str | None:
     return f"{PREFIX}{found[0]}/{name}.js" if found and name in found[1] else None
 
 
+# Only some visitors get it (core decides in the browser), so no page fetches it ahead.
+_NOT_AHEAD = {"smooth-scroll"}
+
+
 def scripts(wanted=()) -> str:
     """The tags that start the runtime: core as a module script, and a preload for each other
     module the page names that the runtime holds (core imports them). Empty without a runtime."""
@@ -79,7 +83,7 @@ def scripts(wanted=()) -> str:
     if core is None:
         return ""
     tags = [f'<script type="module" src="{core}"></script>']
-    for name in sorted(set(wanted) - {"core"}):
+    for name in sorted(set(wanted) - {"core"} - _NOT_AHEAD):
         url = module_url(name)
         if url:
             tags.append(f'<link rel="modulepreload" href="{url}">')

@@ -9,6 +9,11 @@ import type { Runtime, RuntimeModule } from './runtime';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
+/** Modules only some visitors get. */
+const FOR: Record<string, string> = {
+  'smooth-scroll': '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)',
+};
+
 /** A page's window, with the constructors it carries (ResizeObserver, CustomEvent). */
 export type Win = Window & typeof globalThis;
 
@@ -129,7 +134,7 @@ const TOP_MS = 1100;
  * content focused for a keyboard. At once with reduced motion or in a theme without any; the visitor's
  * own wheel, touch or key stops it.
  */
-export function backToTop(win: Win): void {
+export function backToTop(win: Win, runtime?: Pick<Runtime, 'glide'>): void {
   const doc = win.document;
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -141,6 +146,10 @@ export function backToTop(win: Win): void {
       || win.getComputedStyle(doc.documentElement).getPropertyValue('--mz-motion').trim() === '0';
     if (still || typeof win.requestAnimationFrame !== 'function') {
       win.scrollTo(0, 0);
+      return;
+    }
+    if (runtime?.glide) {
+      runtime.glide(0, TOP_MS);
       return;
     }
     const from = win.scrollY;
@@ -190,13 +199,13 @@ export function boot(win: Win, base: string, built: readonly string[],
   const runtime: Runtime = { root, ...events(win.document), haptic: haptics(win) };
   const now = [pageState(win), scrollDirection(win)];
   backLinks(win);
-  backToTop(win);
+  backToTop(win, runtime);
   win.document.addEventListener('click', (event) => {
     if ((event.target as Element | null)?.closest?.('[data-mz-haptic]')) runtime.haptic();
   });
   const started = new Set<string>();
   const start = () => {
-    const names = wanted(win.document, built).filter((name) => !started.has(name));
+    const names = wanted(win.document, built).filter((name) => !started.has(name) && (!FOR[name] || win.matchMedia?.(FOR[name]).matches));
     names.forEach((name) => started.add(name));
     return load(names, base, runtime, importer);
   };
