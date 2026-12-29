@@ -19,7 +19,7 @@ type Photo = { file: string; kind: string; focal?: [number, number]; alt?: Words
 type Item = Record<string, unknown> & { id: string };
 export type Props = { name: string; field: Field; value: unknown; onChange: (next: unknown) => void; path: string };
 
-const LANGUAGE: Record<Lang, string> = { ar: 'عربي', en: 'English' };
+export const LANGUAGE: Record<Lang, string> = { ar: 'عربي', en: 'English' };
 
 export function useLabel(name: string, field: Field): string {
   const { ui } = useContext(FormContext);
@@ -124,7 +124,7 @@ export function ChoiceField({ name, field, value, onChange }: Props) {
   );
 }
 
-function BoolField({ name, field, value, onChange }: Props) {
+export function BoolField({ name, field, value, onChange }: Props) {
   return (
     <label className="se-check">
       <input type="checkbox" checked={(value ?? field.default) === true} onChange={(e) => onChange(e.target.checked)} />

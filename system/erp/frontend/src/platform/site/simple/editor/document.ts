@@ -25,7 +25,16 @@ export type SectionType = {
   id: string; version: number; name: Words; group: string; module: string | null;
   content: Fields; settings: Fields; variants: Variant[]; presets: Preset[]; allowed_in: string[];
 };
-export type Registry = { schema: 2; types: SectionType[]; motion: Record<string, Words>; icons: Record<string, string> };
+/** What belongs to the whole site (site/site_document.py): one document, drafted and published like the pages. */
+export type SiteSheet = {
+  schema: 2; theme: { id: string; overrides?: Record<string, unknown>; reduce_motion?: boolean }; identity: Record<string, unknown>;
+  languages: { list: Lang[]; default: Lang }; search_engines?: boolean; menus?: Record<string, { name?: Words; items: unknown[] }>;
+};
+export type SiteOffer = {
+  themes: { id: string; name: Words; says: Words; colors: Record<string, string | null> }[];
+  typefaces: { id: string; name: string; scripts: string[] }[]; identity: Fields; menu: Field;
+};
+export type Registry = { schema: 2; types: SectionType[]; motion: Record<string, Words>; icons: Record<string, string>; site: SiteOffer };
 
 export const isSectionsPage = (tree: unknown): tree is SiteDocument =>
   !!tree && typeof tree === 'object' && (tree as { schema?: unknown }).schema === 2 && Array.isArray((tree as { sections?: unknown }).sections);

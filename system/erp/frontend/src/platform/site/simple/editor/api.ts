@@ -8,6 +8,8 @@ export type EditorPage = PageSummary & { kind?: string; template?: string | null
 export type PageDetail = EditorPage & { draft_tree: unknown; published_tree: unknown; edit_token: string };
 /** A page's preview is at `<base>/<its id>?lang=ar`, for this many minutes. */
 export type Preview = { base: string; minutes: number };
+/** What «انشر» would do now: nothing is written. */
+export type PublishCheck = { documents: { id: string }[]; problems: Problem[]; search_engines: boolean };
 export type Published = { result: 'published' | 'nothing_to_publish'; documents: { id: string }[]; can_wait?: Problem[] };
 
 /** A refusal that names the fields it is about. */
@@ -47,6 +49,7 @@ export function createEditorClient(baseUrl: string, fetchImpl: FetchLike = (inpu
     },
     page: (id: string) => call<PageDetail>('GET', `/site/pages/${id}`),
     save: (id: string, tree: unknown, token: string) => call<PageDetail>('PUT', `/site/pages/${id}/draft`, { tree, expected_token: token }),
+    check: () => call<PublishCheck>('GET', '/site/publish'),
     publish: () => call<Published>('POST', '/site/publish'),
     preview: () => call<Preview>('POST', '/site/preview'),
   };

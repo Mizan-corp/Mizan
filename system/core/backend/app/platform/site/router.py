@@ -125,6 +125,32 @@ async def publish(page_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     return _detail(await service.publish(db, page_id, user.id))
 
 
+class DocumentRef(BaseModel):
+    id: str
+    kind: str
+    template: str | None
+    slug: str | None
+
+
+class PublishProblem(BaseModel):
+    document: DocumentRef
+    path: str
+    message: str
+    level: str
+
+
+class PublishCheck(BaseModel):
+    documents: list[DocumentRef]
+    problems: list[PublishProblem]
+    search_engines: bool
+
+
+@site_router.get("/publish", response_model=PublishCheck)
+async def check_publish(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
+    """The checklist before «انشر» (ADR-021 D11). Writes nothing."""
+    return await service.publish_check(db)
+
+
 @site_router.post("/publish")
 async def publish_site(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
     """«انشر»: every changed schema-2 document and the site document in one transaction (ADR-021 D7)."""

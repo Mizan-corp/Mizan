@@ -117,7 +117,10 @@ class EditorPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(200, ready.status_code, ready.text[:300])
         self.assertIn('أسئلة بتتكرر', ready.text)
         self.assertNotIn('من المسودة', ready.text)
-        for wrong in ({}, {'section': 's_banner0001', 'variant': 'nope'}, {'section': 's_other', 'variant': 'icon-text-buttons'},
+        other = await self.client.get(at, params={'theme': 'classic'})
+        self.assertIn('من المسودة', other.text)
+        self.assertNotIn('mz-theme-tech', other.text)
+        for wrong in ({}, {'theme': 'nope'}, {'section': 's_banner0001', 'variant': 'nope'}, {'section': 's_other', 'variant': 'icon-text-buttons'},
                       {'type': 'faq', 'preset': 'nope'}, {'type': 'nope', 'preset': 'questions'}):
             self.assertEqual(404, (await self.client.get(at, params=wrong)).status_code, wrong)
 

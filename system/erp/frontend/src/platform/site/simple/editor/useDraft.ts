@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SiteApiError } from '../../studio/sitePages';
 import { EditorError, type EditorClient } from './api';
-import { isSectionsPage, type SiteDocument } from './document';
+import { isSectionsPage, type SiteDocument, type SiteSheet } from './document';
 import type { Problem } from './problems';
 
 const PAUSE_MS = 350;
@@ -11,20 +11,22 @@ const SAME_EDIT_MS = 1200; // typing in one field is one step back, not one per 
 const STEPS = 100;
 
 export type SaveState = 'saved' | 'saving' | 'failed' | 'elsewhere';
+type Held = SiteDocument | SiteSheet;
 export type Draft = {
-  doc: SiteDocument | null; loading: 'loading' | 'ready' | 'failed' | 'older'; save: SaveState; refused: Problem[]; version: number;
-  edit: (next: SiteDocument, field?: string) => void; undo?: () => void; redo?: () => void; retry: () => void; reload: () => void; settle: () => Promise<boolean>;
+  /** The document being edited: a page or a part of every page, or what belongs to the whole site. */
+  doc: SiteDocument | null; sheet: SiteSheet | null; loading: 'loading' | 'ready' | 'failed' | 'older'; save: SaveState; refused: Problem[]; version: number;
+  edit: (next: Held, field?: string) => void; undo?: () => void; redo?: () => void; retry: () => void; reload: () => void; settle: () => Promise<boolean>;
 };
 
 export function useDraft(client: EditorClient, pageId: string | null): Draft {
-  const [held, setDoc] = useState<SiteDocument | null>(null);
+  const [held, setDoc] = useState<Held | null>(null);
   const [of, setOf] = useState<string | null>(null); // the page `held` is
   const [loading, setLoading] = useState<Draft['loading']>('loading');
   const [save, setSave] = useState<SaveState>('saved');
   const [refused, setRefused] = useState<Problem[]>([]);
   const [version, setVersion] = useState(0);
-  const [steps, setSteps] = useState<{ back: SiteDocument[]; ahead: SiteDocument[] }>({ back: [], ahead: [] });
-  const work = useRef({ page: '', token: '', doc: null as SiteDocument | null, dirty: false, running: false, timer: 0, field: '', at: 0 });
+  const [steps, setSteps] = useState<{ back: Held[]; ahead: Held[] }>({ back: [], ahead: [] });
+  const work = useRef({ page: '', token: '', doc: null as Held | null, dirty: false, running: false, timer: 0, field: '', at: 0 });
 
   const run = useCallback(async () => {
     const w = work.current;
@@ -52,7 +54,7 @@ export function useDraft(client: EditorClient, pageId: string | null): Draft {
     if (w.dirty) void run();
   }, [client]);
 
-  const put = useCallback((next: SiteDocument) => {
+  const put = useCallback((next: Held) => {
     const w = work.current;
     w.doc = next;
     w.dirty = true;
@@ -75,10 +77,10 @@ export function useDraft(client: EditorClient, pageId: string | null): Draft {
       const page = await client.page(pageId);
       if (w.page !== pageId) return;
       const tree = page.draft_tree ?? page.published_tree;
-      if (!isSectionsPage(tree)) return setLoading('older');
+      if (!isSectionsPage(tree) && page.kind !== 'site') return setLoading('older');
       w.token = page.edit_token;
-      w.doc = tree;
-      setDoc(tree);
+      w.doc = tree as Held;
+      setDoc(tree as Held);
       setOf(pageId);
       setLoading('ready');
     } catch {
@@ -95,7 +97,7 @@ export function useDraft(client: EditorClient, pageId: string | null): Draft {
     return () => window.removeEventListener('beforeunload', stay);
   }, []);
 
-  const edit = useCallback((next: SiteDocument, field = '') => {
+  const edit = useCallback((next: Held, field = '') => {
     const w = work.current, was = w.doc;
     if (!was || next === was) return;
     const now = Date.now(), same = field !== '' && field === w.field && now - w.at < SAME_EDIT_MS;
@@ -125,9 +127,9 @@ export function useDraft(client: EditorClient, pageId: string | null): Draft {
     setSteps(from === 'back' ? { back: rest, ahead: [...steps.ahead, was] } : { back: [...steps.back, was], ahead: rest });
     put(to);
   };
-  const doc = of === pageId ? held : null;
+  const now = of === pageId ? held : null, doc = isSectionsPage(now) ? now : null;
   return {
-    doc, loading: loading === 'ready' && !doc ? 'loading' : loading, save, refused, version, edit, settle, retry: () => void run(), reload: () => void load(),
+    doc, sheet: now && !doc ? (now as SiteSheet) : null, loading: loading === 'ready' && !now ? 'loading' : loading, save, refused, version, edit, settle, retry: () => void run(), reload: () => void load(),
     undo: steps.back.length ? () => step('back') : undefined, redo: steps.ahead.length ? () => step('ahead') : undefined,
   };
 }

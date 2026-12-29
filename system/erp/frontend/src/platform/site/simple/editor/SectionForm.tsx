@@ -81,7 +81,7 @@ const shownIn = (section: Section, languages: Lang[]): string => {
   return seen.length === 1 ? seen[0]! : '';
 };
 
-function Choice({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (value: string) => void }) {
+export function Choice({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (value: string) => void }) {
   return (
     <div className="se-field" role="group" aria-label={label}>
       <span className="se-label">{label}</span>

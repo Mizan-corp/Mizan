@@ -358,6 +358,38 @@ def _document_ref(page: SitePage) -> dict:
     return {"id": str(page.id), "kind": page.kind, "template": page.template, "slug": page.slug}
 
 
+async def _site_changes(db: AsyncSession, *, locked: bool = False) -> tuple[list[SitePage], list[SitePage], list[dict]]:
+    """(every document of the site, those «انشر» would publish, what is missing in them), each problem with its document,
+    in the languages of the site document as it will be published."""
+    query = select(SitePage).where(SitePage.status != "archived").order_by(SitePage.created_at, SitePage.id)
+    if locked:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    rows = list((await db.execute(query)).scalars().all())
+    changed = [p for p in rows if (p.kind != "page" or is_schema2(p.draft_tree)) and p.draft_tree is not None
+               and (p.draft_tree != p.published_tree or (p.titles or {}) != (p.published_titles or {}))]
+    site = next((p for p in rows if p.kind == SITE_KIND), None)
+    languages = languages_of(site.draft_tree) if site is not None else None
+    types = await _section_types(db) if changed else {}
+    found: list[dict] = []
+    for page in changed:
+        _, problems = await document_check(db, page.draft_tree, kind=page.kind, template=page.template,
+                                           page_id=page.id, publish=True, types=types,
+                                           languages=languages or tuple(page.titles or {}))
+        found += [{"document": _document_ref(page), "path": p.path, "message": p.message, "level": p.level}
+                  for p in problems]
+    return rows, changed, found
+
+
+async def publish_check(db: AsyncSession) -> dict:
+    """What «انشر» would do now, with nothing written: the documents it would publish, what stops it and what can wait,
+    and whether search engines may show the site."""
+    rows, changed, found = await _site_changes(db)
+    site = next((p.draft_tree for p in rows if p.kind == SITE_KIND), None)
+    return {"documents": [_document_ref(p) for p in changed],
+            "problems": sorted(found, key=lambda p: p["level"] == "can_wait")[:100],
+            "search_engines": bool(isinstance(site, dict) and site.get("search_engines"))}
+
+
 async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_name: str | None = None) -> dict:
     """«انشر» for a schema-2 site (ADR-021 D7): every changed page, template, group and the site
     document in one transaction, one revision each and one audit row.
@@ -370,24 +402,10 @@ async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_
     from app.platform.audit import service as audit
     from app.platform.site import page_access
 
-    rows = (await db.execute(
-        select(SitePage).where(SitePage.status != "archived").order_by(SitePage.created_at, SitePage.id)
-        .with_for_update().execution_options(populate_existing=True))).scalars().all()
-    changed = [p for p in rows if (p.kind != "page" or is_schema2(p.draft_tree)) and p.draft_tree is not None
-               and (p.draft_tree != p.published_tree or (p.titles or {}) != (p.published_titles or {}))]
+    _, changed, found = await _site_changes(db, locked=True)
     if not changed:
         await db.rollback()
         return {"result": "nothing_to_publish", "documents": []}
-    site = next((p for p in rows if p.kind == SITE_KIND), None)
-    languages = languages_of(site.draft_tree) if site is not None else None
-    types = await _section_types(db)
-    found = []
-    for page in changed:
-        _, problems = await document_check(db, page.draft_tree, kind=page.kind, template=page.template,
-                                           page_id=page.id, publish=True, types=types,
-                                           languages=languages or tuple(page.titles or {}))
-        found += [{"document": _document_ref(page), "path": p.path, "message": p.message, "level": p.level}
-                  for p in problems]
     blocking = [p for p in found if p["level"] != "can_wait"]
     if blocking:
         await db.rollback()

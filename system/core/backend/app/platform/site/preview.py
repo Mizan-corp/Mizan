@@ -18,7 +18,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import passes, service
+from . import passes, service, themes
 
 PURPOSE = "preview"
 SECONDS = 60 * 60
@@ -60,14 +60,21 @@ async def drafts(db: AsyncSession, page_id: uuid.UUID) -> tuple[SimpleNamespace,
 
 
 async def sample(db: AsyncSession, page: SimpleNamespace, rows: list[SimpleNamespace], *, section: str | None = None,
-                 variant: str | None = None, kind: str | None = None, preset: str | None = None) -> list[SimpleNamespace] | None:
+                 variant: str | None = None, kind: str | None = None, preset: str | None = None, theme: str | None = None) -> list[SimpleNamespace] | None:
     """The site's documents with one section alone on the page, for the editor's pictures: a section of the draft in another
-    layout, or a ready-made one before it is added. Changes `page`; None when there is no such section or layout."""
+    layout, or a ready-made one before it is added; or the page as it is, in another theme. Changes `page`; None when there
+    is no such section, layout or theme."""
     from app.framework.activation import get_active_modules
 
     from .sections import registry
     from .sections.validate import switch_variant
 
+    if theme:
+        site = next((r for r in rows if r.kind == "site"), None)
+        if site is None or theme not in themes.themes():
+            return None
+        site.published_tree = {**site.published_tree, "theme": {**(site.published_tree.get("theme") or {}), "id": theme}}
+        return rows
     types = registry().available(await get_active_modules(db))
     one = None
     if section:

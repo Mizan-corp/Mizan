@@ -27,9 +27,10 @@ def headers(editor: str) -> dict[str, str]:
 
 @router.get("/site/{slug}/_preview/{value}/{page_id}/section", response_class=HTMLResponse, include_in_schema=False)
 async def preview_section(slug: str, value: str, page_id: uuid.UUID, request: Request, lang: str | None = None, section: str | None = None,
-                          variant: str | None = None, type: str | None = None, preset: str | None = None, db: AsyncSession = Depends(get_db)):
-    """One section alone, as the editor's picture of a layout or of a section to add."""
-    return await _draw(slug, value, page_id, request, lang, db, {"section": section, "variant": variant, "kind": type, "preset": preset})
+                          variant: str | None = None, type: str | None = None, preset: str | None = None, theme: str | None = None,
+                          db: AsyncSession = Depends(get_db)):
+    """The editor's pictures: one section alone, in a layout of it or ready to add, or the page in another theme."""
+    return await _draw(slug, value, page_id, request, lang, db, {"section": section, "variant": variant, "kind": type, "preset": preset, "theme": theme})
 
 
 @router.get("/site/{slug}/_preview/{value}/{page_id}", response_class=HTMLResponse, include_in_schema=False)

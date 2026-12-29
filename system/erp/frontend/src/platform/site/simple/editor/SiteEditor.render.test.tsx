@@ -41,6 +41,14 @@ const REGISTRY = {
   }],
 } as unknown as Registry;
 
+(REGISTRY as { site: unknown }).site = {
+  themes: [{ id: 'classic', name: { ar: 'الأساسي' }, says: {}, colors: { primary: '#0E7490', ink: null, background: null, accent: null } }, { id: 'tech', name: { ar: 'تقني داكن' }, says: {}, colors: { primary: '#00A8E8' } }],
+  typefaces: [{ id: 'cairo', name: 'Cairo', scripts: ['arabic', 'latin'] }, { id: 'exo-2', name: 'Exo 2', scripts: ['latin'] }],
+  identity: { 'x-order': ['name'], properties: { name: { 'x-kind': 'text', 'x-max': 60, ...label('اسم الموقع') } } },
+  menu: { 'x-kind': 'list', maxItems: 12, 'x-order': ['link'], ...label('اللينكات'), items: { properties: { id: {}, link: { 'x-kind': 'link', 'x-words': 40, ...label('اللينك') } } } },
+};
+const SHEET = { schema: 2, theme: { id: 'classic', overrides: {} }, identity: { name: { ar: 'محل' } }, languages: { list: ['ar', 'en'], default: 'ar' }, search_engines: false, menus: { main: { items: [] } } };
+
 const PAGE = (): SiteDocument => ({
   schema: 2, kind: 'page', template: null,
   sections: [
@@ -68,13 +76,14 @@ beforeEach(() => {
     create: vi.fn(async (made: { slug?: string }) => ({ ...page('fresh'), ...made, id: 'fresh', edit_token: 't1' })),
     rename: vi.fn(async (id: string) => page(id)), address: vi.fn(async (_id: string, slug: string) => ({ slug })), hide: vi.fn(async (_id: string, hidden: boolean) => ({ hidden })),
     makeHome: vi.fn(async (id: string) => page(id)), remove: vi.fn(async (id: string) => page(id)), bringBack: vi.fn(async (id: string) => page(id)),
-    site: async () => ({ ...page('site'), draft_tree: { languages: { list: ['ar', 'en'] } }, published_tree: null, edit_token: 't' }),
-    page: async (id: string) => ({ ...page(id), draft_tree: id === 'home' ? stored : id === 'header' ? { ...stored, kind: 'group', template: 'header', sections: [{ ...PAGE().sections[0]!, id: 's_header', content: { title: { ar: 'شريط العروض' } } }] } : { ...stored, sections: [] }, published_tree: null, edit_token: `t${token}` }),
+    site: async () => ({ ...page('site'), draft_tree: SHEET, published_tree: null, edit_token: 't' }),
+    page: async (id: string) => ({ ...page(id), ...(id === 'site' ? { kind: 'site' } : {}), draft_tree: id === 'site' ? SHEET : id === 'home' ? stored : id === 'header' ? { ...stored, kind: 'group', template: 'header', sections: [{ ...PAGE().sections[0]!, id: 's_header', content: { title: { ar: 'شريط العروض' } } }] } : { ...stored, sections: [] }, published_tree: null, edit_token: `t${token}` }),
     save: vi.fn(async (id: string, tree: unknown, was: string) => {
       if (was !== `t${token}`) throw new EditorError(409, '', []);
       token += 1; saves.push(tree as SiteDocument); stored = tree as SiteDocument;
       return { ...page(id), draft_tree: tree, published_tree: null, edit_token: `t${token}` };
     }),
+    check: vi.fn(async () => ({ documents: [{ id: 'home' }], problems: [], search_engines: false })),
     publish: vi.fn(async () => ({ result: 'published' as const, documents: [] })),
     preview: async () => ({ base: 'https://shop-c.example/_preview/pass', minutes: 60 }),
   } as unknown as EditorClient;
@@ -209,6 +218,32 @@ describe('the section editor', () => {
     await waitFor(() => expect(client.create).toHaveBeenCalledWith({ kind: 'group', template: 'footer', titles: { ar: 'آخر الموقع', en: 'footer' }, tree: { schema: 2, kind: 'group', template: 'footer', sections: [] } }));
   });
 
+  it('changes the look, the colours, the menu, the languages and Google for the whole site', async () => {
+    await open();
+    fireEvent.change(screen.getByRole('combobox', { name: 'الصفحة' }), { target: { value: 'site' } });
+    const form = await screen.findByRole('complementary', { name: 'القسم اللي اخترته' });
+    await within(form).findByRole('heading', { name: 'شكل الموقع' });
+    const kept = () => saves.at(-1) as unknown as typeof SHEET;
+    expect(form.querySelectorAll('iframe')[1]!.getAttribute('src')).toBe('https://shop-c.example/_preview/pass/home/section?lang=ar&theme=tech&v=0');
+    fireEvent.click(within(form).getByRole('button', { name: /تقني داكن/ }));
+    fireEvent.change(within(form).getByLabelText('اللون الأساسي'), { target: { value: '#112233' } });
+    fireEvent.click(within(within(form).getByRole('group', { name: 'خط العربي' })).getByRole('button', { name: 'Cairo' }));
+    expect(within(within(form).getByRole('group', { name: 'خط العربي' })).queryByRole('button', { name: 'Exo 2' })).toBeNull();
+    await saved();
+    await screen.findByText('محفوظ');
+    expect(kept().theme).toEqual({ id: 'tech', overrides: { primary: '#112233', arabic: 'cairo' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'رجّعه زي الشكل' }));
+    fireEvent.click(screen.getByRole('button', { name: 'الظهور في جوجل' }));
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'يظهر في جوجل' }));
+    fireEvent.click(screen.getByRole('button', { name: 'القوايم' }));
+    expect(within(form).getByRole('heading', { name: 'لينكات آخر الموقع' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'اللغات' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'الإنجليزي بس' }));
+    await waitFor(() => expect(kept()).toMatchObject({ theme: { overrides: { arabic: 'cairo' } }, search_engines: true, languages: { list: ['en'], default: 'en' } }), { timeout: 3000 });
+    expect(kept().theme.overrides).toEqual({ arabic: 'cairo' });
+    expect(kept().identity).toEqual(SHEET.identity);
+  });
+
   it('makes a page as another one is, with an address of its own', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'الصفحات: جديدة، اسم، إخفاء' }));
@@ -307,19 +342,27 @@ describe('the section editor', () => {
     expect(await screen.findByRole('button', { name: /الأسئلة أسئلة الناس/ })).toBeTruthy();
   });
 
-  it('publishes what was typed a moment ago, or opens the field that is missing', async () => {
+  it('lists what is missing and what can wait before publishing, and publishes what was typed a moment ago', async () => {
     const form = await pick();
     fireEvent.change(box(form, 'العنوان عربي'), { target: { value: 'آخر كلمة' } });
-    vi.mocked(client.publish).mockRejectedValueOnce(new EditorError(422, '', [{ document: { id: 'home', kind: 'page', slug: 'home' }, path: 'sections.0.content.title.en', message: 'is empty in this language', level: 'must' }]));
+    const missing = { document: { id: 'home', kind: 'page', slug: 'home' }, path: 'sections.0.content.title.en', message: 'is empty in this language', level: 'must' };
+    const waits = { document: { id: 'site', kind: 'site', slug: null }, path: 'identity.name.en', message: 'is empty in this language', level: 'can_wait' } as const;
+    vi.mocked(client.check).mockResolvedValueOnce({ documents: [{ id: 'home' }], problems: [missing, waits as never], search_engines: true });
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
     const dialog = document.querySelector('dialog')!;
-    fireEvent.click(within(dialog).getByText('انشر'));
-    fireEvent.click(await within(dialog).findByText('مش مكتوب باللغة دي', undefined, { timeout: 3000 }));
+    const [first] = await within(dialog).findAllByText('مش مكتوب باللغة دي', undefined, { timeout: 3000 });
     expect(last().content.title).toEqual({ ar: 'آخر كلمة', en: 'Questions' });
+    expect(within(dialog).getByText('ممكن تستنى')).toBeTruthy();
+    expect(within(dialog).getByText('الموقع كله · الاسم واللوجو · English')).toBeTruthy();
+    expect(within(dialog).queryByText('انشر')).toBeNull();
+    expect(within(dialog).queryByText('موقعك مش ظاهر في جوجل.')).toBeNull();
+    fireEvent.click(first!);
     expect(document.querySelector('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
-    fireEvent.click(within(document.querySelector('dialog')!).getByText('انشر'));
+    fireEvent.click(await within(document.querySelector('dialog')!).findByText('انشر'));
     expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();
+    fireEvent.click(within(document.querySelector('dialog')!).getByText('غيّرها'));
+    expect(await screen.findByRole('checkbox', { name: 'يظهر في جوجل' })).toBeTruthy();
   });
 
   it('resizes a pane from the keyboard and remembers it', async () => {
