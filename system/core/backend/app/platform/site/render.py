@@ -757,6 +757,9 @@ def _checkout_error(error, lang: str) -> tuple[str | None, str]:
     return None, ""
 
 
+# In place of every way to order a medicine sold by prescription (inventory/storefront/medicines.py).
+BY_PRESCRIPTION = ("بيتصرف بروشتة من الصيدلية", "Sold at the pharmacy, with a prescription")
+
 # What the shop can't sell now, in the cart and on the checkout; only on pages that say it.
 _BLOCKED_CSS = (".mz-cart-line-out .mz-cart-name{opacity:.7}.mz-cart-line:has(.mz-cart-out) .mz-button{margin:0}"
                 # Above the storefront checkout's summary too, which a phone draws before the form.
@@ -774,6 +777,7 @@ _BLOCKED_CSS = (".mz-cart-line-out .mz-cart-name{opacity:.7}.mz-cart-line:has(.m
 _BLOCKED_WHY = {
     "gone": ("مبقاش معروض في المتجر", "No longer in the shop"),
     "price": ("من غير سعر دلوقتي", "Has no price right now"),
+    "prescription": BY_PRESCRIPTION,
     "sold_out": ("خلص من عندنا", "Sold out"),
     "too_many": ("طلبت {n}، والمتاح {left} بس", "You asked for {n}, and only {left} left"),
 }
@@ -866,6 +870,8 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
         message = ("المنتج ده لسه من غير سعر. كلّمنا نقولك سعره." if lang == "ar"
                    else "This product has no price yet. Contact us for it.")
         return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
+    if error == "prescription" and code == "stock":
+        return f'<p class="mz-form-error" role="alert">{_esc(BY_PRESCRIPTION[0 if lang == "ar" else 1])}</p>'
     if error != code:
         return ""
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
@@ -1759,6 +1765,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # carried only its Arabic label. Read it with the per-field fallback the
         # renderer already uses for an image source or a link.
         product = _content_ref(node, lang, "product")
+        if s.get("by_prescription"):  # set on the finished page (mark_prescriptions), never by an editor
+            return f'<p class="mz-addcart mz-rx{align_cls}">{_esc(BY_PRESCRIPTION[0 if lang == "ar" else 1])}</p>'
         if cart_add_base and isinstance(product, str) and 1 <= len(product) <= 80:
             # lang rides the action URL so the post-add redirect returns the
             # visitor to the same language (same contract as the cart endpoints).

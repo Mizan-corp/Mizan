@@ -19,11 +19,11 @@ def _no_price(r) -> bool:
 
 async def _drawn(db, context, c, rows, category=None) -> list[dict]:
     """`rows` as cards. `offer`: what a visitor can do with one: put it in the cart, ask for the price nobody set
-    (a product without one is never sold), or nothing while it is out of stock."""
+    (a product without one is never sold), read that it needs a prescription ("rx"), or nothing while it is out of stock."""
     out = []
     for r, card in zip(rows, await catalog._cards(db, context, c, rows), strict=True):
         name, path = (category or {}).get(r.category_id, (None, None))
-        offer = "none" if card["availability"] == OUT_OF_STOCK else "ask" if _no_price(r) else "add"
+        offer = "rx" if r.by_prescription else "none" if card["availability"] == OUT_OF_STOCK else "ask" if _no_price(r) else "add"
         out.append({"item_key": card["id"], "name": card["name"][:200], "price": None if _no_price(r) else card["price"],
                     "compare_at": card["compare_at"], "image": card["image"], "stock": card["availability"],
                     "offer": offer, "category": name, "category_path": path})

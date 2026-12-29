@@ -11,6 +11,7 @@ from app.platform.tenancy.context import current_tenant_id
 from app.framework.files import WorkspaceFile
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
+from app.activities.general.modules.inventory.storefront.medicines import on_site, prescription_only
 
 SETTING_KEY = 'inventory_website_cards_v0'
 SCHEMA = 'mizan.inventory-website-cards.experimental.v0'
@@ -219,7 +220,7 @@ async def read_cards(db, context, limit, products=None, link_page=False):
         columns.append(Product.retail_price)
     if policy['show_image']:
         columns.append(Product.image_url)
-    rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(selected)).order_by(Product.id).limit(limit if products is None else len(selected)))).all()
+    rows = (await db.execute(select(*columns).where(Product.tenant_id == context.tenant_id, on_site(), Product.id.in_(selected)).order_by(Product.id).limit(limit if products is None else len(selected)))).all()
     if products is not None:
         # Picked products show in the order they were picked: the order the Simple Studio's
         # gallery previewed them in (owner trial round 6), not their ids' order.
@@ -310,7 +311,7 @@ async def read_catalogue_page(db, context, per_page, page=None, link_page=False,
     if policy['show_image']:
         columns.append(Product.image_url)
     from sqlalchemy import func, or_
-    where = [Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue)]
+    where = [Product.tenant_id == context.tenant_id, on_site(), Product.id.in_(catalogue)]
     if isinstance(query, str) and query.strip():
         needle = '%' + query.strip()[:80].replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
         where.append(or_(Product.name.ilike(needle, escape='\\'), Product.name_en.ilike(needle, escape='\\')))
@@ -388,7 +389,7 @@ async def read_category_products(db, context, category_id, limit):
     filed = (Product.category_id == category_uuid) | (Product.subcategory_id == category_uuid)
     rows = (await db.execute(
         select(*columns)
-        .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        .where(Product.tenant_id == context.tenant_id, on_site(),
                Product.id.in_(consented), filed)
         .order_by(Product.id).limit(limit))).all()
     out = []
@@ -503,7 +504,7 @@ async def read_route_item(db, context, item_key, fields):
         raise SourceUnavailable('Invalid bound record identity.') from None
     if str(product_id) != item_key:
         raise SourceUnavailable('Invalid bound record identity.')
-    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'names', 'price', 'priced', 'image', 'description', 'availability'}:
+    if not isinstance(fields, (list, tuple)) or not fields or len(fields) > 6 or set(fields) - {'id', 'name', 'names', 'price', 'priced', 'image', 'description', 'availability', 'prescription'}:
         raise SourceUnavailable('Invalid bound field selection.')
     raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id, StoreSetting.key == SETTING_KEY))
@@ -559,7 +560,7 @@ async def _read_item_row(db, context, product_id, fields, consent):
     if 'description' in fields and consent['show_description']:
         columns += [Product.description, Product.description_en]
     row = (await db.execute(select(*columns).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.tenant_id == context.tenant_id, on_site(),
         Product.id == product_id))).first()
     if row is None:
         return None
@@ -577,6 +578,9 @@ async def _read_item_row(db, context, product_id, fields, consent):
         # Whether it can be ordered at all, for the cart: never the price itself.
         item['priced'] = bool(await db.scalar(select(Product.retail_price > 0).where(
             Product.tenant_id == context.tenant_id, Product.id == product_id)))
+    if 'prescription' in fields:
+        # Shown, and never ordered (medicines.py).
+        item['prescription'] = str(product_id) in await prescription_only(db, context.tenant_id, [product_id])
     if 'availability' in fields and consent.get('show_availability'):
         item['availability'] = await _availability(db, context, product_id)
     if 'id' in fields:
@@ -638,7 +642,7 @@ async def resolve_route_item_slug(db, context, slug):
     if not consent['products']:
         return None
     rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.tenant_id == context.tenant_id, on_site(),
         Product.id.in_(consent['products'])))).all()
     return next((pid for pid, key in _segments(rows, None).items() if key == wanted), None)
 
@@ -672,7 +676,7 @@ async def public_slug_for_item(db, context, item_key):
     if not consent['products']:
         return None
     rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.tenant_id == context.tenant_id, on_site(),
         Product.id.in_(consent['products'])))).all()
     return _segments(rows, [item_key]).get(item_key)
 
@@ -704,7 +708,7 @@ async def moved_route_item_slug(db, context, slug):
     if not consent['products']:
         return None
     rows = (await db.execute(select(Product.id, Product.name, Product.slug, Product.previous_slugs).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.tenant_id == context.tenant_id, on_site(),
         Product.id.in_(consent['products'])))).all()
     if any(_public_slug_key(r.slug if r.slug else r.name) == wanted for r in rows) \
             or wanted in _segments(rows, None).values():
@@ -829,7 +833,7 @@ async def _consented_rows(db, context):
     if not consent['products']:
         return []
     return (await db.execute(select(Product.id, Product.name, Product.slug, Product.updated_at).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        Product.tenant_id == context.tenant_id, on_site(),
         Product.id.in_(consent['products'])))).all()
 
 
@@ -887,7 +891,7 @@ async def probe_route_items(db, context, limit=24):
         return []
     rows = (await db.execute(
         select(Product.id)
-        .where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
+        .where(Product.tenant_id == context.tenant_id, on_site(),
                Product.id.in_(consent['products']))
         .order_by(Product.id).limit(limit))).all()
     return [str(row[0]) for row in rows]
@@ -993,7 +997,7 @@ async def public_category_addresses(db, context):
     changed = {}
     for ids in (Product.category_id, Product.subcategory_id):
         for cid, at in (await db.execute(select(ids, func.max(Product.updated_at)).where(
-                Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(products),
+                Product.tenant_id == context.tenant_id, on_site(), Product.id.in_(products),
                 ids.in_([UUID(x) for x in addresses.by_id])).group_by(ids))).all():
             changed[addresses.by_id[str(cid)]] = at
     return sorted(changed.items())
@@ -1030,7 +1034,7 @@ async def site_categories(db, context, limit=12):
     if not published or not catalogue:
         return []
     filled = set((await db.execute(select(Product.category_id).where(
-        Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(catalogue),
+        Product.tenant_id == context.tenant_id, on_site(), Product.id.in_(catalogue),
         Product.category_id.in_(published)).distinct())).scalars().all())
     rows = (await db.execute(select(Category.id, Category.name, Category.name_en).where(
         Category.tenant_id == context.tenant_id, Category.id.in_(filled))
