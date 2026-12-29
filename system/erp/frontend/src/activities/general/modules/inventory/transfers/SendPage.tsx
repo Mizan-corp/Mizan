@@ -16,7 +16,7 @@ import { newLocalId } from "@app/lib/offline";
 import { useTenantNav } from "@app/lib/tenant";
 import { saveCount } from "../api";
 import { parseNumber } from "../lib";
-import { Box, Failed, FOOT, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
+import { Box, Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
 import { Alert, FIELD, PICK, QUIET } from "./parts";
@@ -35,12 +35,14 @@ export default function SendPage() {
   const ask = asks.data?.find((a) => a.id === request) ?? null;
   const asked = useQuery({
     queryKey: ["products", "asked", request ?? one], enabled: !!ask || !!one,
-    queryFn: () => api.get<{ items: Product[] }>("/products", { ids: ask ? (ask.metadata.items ?? []).map((i) => i.product_id).slice(0, 100) : [one!], page_size: 100 }).then((r) => r.items),
+    queryFn: () => api.get<{ items: Product[] }>(`/products?${(ask ? (ask.metadata.items ?? []).map((i) => i.product_id).slice(0, 100) : [one!]).map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`, { page_size: 100 }).then((r) => r.items),
   });
   const failed = [branches, ...(request ? [asks] : []), ...(ask || one ? [asked] : []), ...(back ? [returned] : [])].find((q) => q.isError);
   if (failed) return <Failed title={t("التحويل ما فتحش")} message={(failed.error as Error).message} onRetry={() => { void branches.refetch(); void asks.refetch(); if (back) void returned.refetch(); }} />;
   if (!branches.data || (request && (!asks.data || (ask && !asked.data))) || (one && !asked.data) || (back && !returned.data)) return <Waiting boxes={["h-12", "h-24", "h-64"]} />;
 
+  // Sent or cancelled meanwhile: what is on the page must not leave as an ordinary transfer.
+  if (request && !ask) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<Truck className="size-8" aria-hidden />} title={t("الطلب ده مبقاش مستني تجهيز.")} text={t("ممكن يكون اتبعت أو اتلغى.")}><GoTo to={HOME}>{t("ارجع للتحويلات")}</GoTo></Notice></>;
   const mine = branches.data.filter((b) => b.mine);
   const source = ask && branches.data.find((b) => b.id === ask.metadata.from_id);
   if (source && !source.mine) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<Truck className="size-8" aria-hidden />} title={ask.doc_number} text={words.tf("الطلب ده بيجهّزه اللي شغال في {place}.", { place: words.place(source) })} /></>;
@@ -89,7 +91,7 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
       toast("success", tf(arrived ? "اتنقلت لـ{place}." : "اتبعتت. {place} هيستلمها.", { place: place(target) }));
       navigate(tenantTo(HOME));
     },
-    onError: (e: Error) => { toast("error", e.message); void stock.refetch(); },
+    onError: (e: Error) => { toast("error", e.message); void stock.refetch(); if (start.ask) void qc.invalidateQueries({ queryKey: ["operations"] }); },
   });
 
   const have = (p: Product) => { const s = of(p.id); return s ? (s.counted ? tf("المتاح {n}", { n: much(s.free, p) }) : t("لسه ما اتجردش هنا")) : "…"; };

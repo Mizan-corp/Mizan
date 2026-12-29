@@ -34,6 +34,7 @@ addErpStrings({
   "العدد ده محتاج موافقة المدير.": "This count needs a manager’s approval.",
   "التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.": "A transfer is between two places. Add another branch or store first.",
 
+  "الطلب ده مبقاش مستني تجهيز.": "This request no longer waits to be prepared.", "ممكن يكون اتبعت أو اتلغى.": "It may have been sent or cancelled.",
   "الطلب ده بيجهّزه اللي شغال في {place}.": "Whoever works in {place} prepares this request.",
 
   // Receiving

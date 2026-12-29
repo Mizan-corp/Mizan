@@ -39,7 +39,7 @@ beforeEach(() => {
     if (path === "/operations/") return { items: asks };
     if (path === "/stock/warehouses") return places;
     if (path.startsWith("/products/barcode/")) return { id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" };
-    if (path === "/products") return { items: [{ id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" }] };
+    if (path === "/products" || path.startsWith("/products?ids=")) return { items: [{ id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" }] };
     if (path === "/inventory/transfers/t1") return one;
     throw new Error(path);
   });
@@ -111,6 +111,22 @@ describe("sending", () => {
     show("/inventory/transfers/new?request=r1");
     expect(await screen.findByRole("button", { name: "اكتب فيه كام" })).toBeTruthy();
     expect((screen.getByRole("button", { name: "ابعتها" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("asks for a request's products one by one, not as one name", async () => {
+    asks = [{ ...ask, metadata: { ...ask.metadata, items: [{ product_id: "p1", name: "ماوس", qty: 3 }, { product_id: "p2", name: "كيبورد", qty: 1 }] } }];
+    show("/inventory/transfers/new?request=r1");
+    await waitFor(() => expect(get.mock.calls.map(([p]) => p)).toContain("/products?ids=p1&ids=p2"));
+  });
+  it("never sends a request's goods as an ordinary transfer once the request is gone", async () => {
+    asks = [{ ...ask, metadata: { ...ask.metadata, items: [{ product_id: "p1", name: "ماوس", qty: 3 }] } }];
+    show("/inventory/transfers/new?request=r1");
+    const send = await screen.findByRole("button", { name: "ابعتها" });
+    await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false));
+    post.mockImplementation(async (path: string) => { if (path.endsWith("/stock")) return stock; asks = []; throw new Error("الطلب ده اتلغى"); });
+    fireEvent.click(send);
+    expect(await screen.findByText("الطلب ده مبقاش مستني تجهيز.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ابعتها" })).toBeNull();
+    expect(sent("/inventory/transfers")).toBeUndefined();
   });
   it("makes one line of two of a product scanned before the first answered", async () => {
     show("/inventory/transfers/new");
