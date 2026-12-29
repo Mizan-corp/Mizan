@@ -109,6 +109,22 @@ async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Deci
     return payment
 
 
+async def receive_held(db: AsyncSession, customer_id: uuid.UUID, amount: Decimal, user, *, note: str) -> CustomerPayment:
+    """Money already taken for a record of his (sales/services/held.py) that he leaves on his account: a receipt
+    that moves no cash, since it came in when it was taken."""
+    customer = (await db.execute(select(Customer).where(Customer.id == customer_id).with_for_update())).scalar_one_or_none()
+    if not customer:
+        raise NotFoundError(CUSTOMER_NOT_FOUND)
+    payment = CustomerPayment(customer_id=customer_id, amount=amount, note=note, created_by=user.id, method="held")
+    db.add(payment)
+    customer.balance = (customer.balance or 0) - amount
+    await db.flush()
+    await audit_log(db, "customer_payment", "create", user.id, user.full_name, payment.id,
+                    {"customer_id": str(customer_id), "amount": float(amount), "method": "held"}, f"دفعة من {customer.name}")
+    await notify("customer_payment.received", db, payment=payment, user_id=user.id)
+    return payment
+
+
 async def adjust_balance(db: AsyncSession, customer_id: uuid.UUID, new_balance: Decimal, note: str | None, user) -> dict:
     """Set a customer's balance by recording an adjustment for the difference: the opening balance
     when the customer has no history yet, a correction otherwise. Nothing is overwritten silently."""
@@ -237,6 +253,8 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
         raise HTTPException(409, ALREADY_REVERSED)
     if drawer is not None and not closed:
         raise HTTPException(409, "استُلمت هذه الدفعة في درج وردية: ألغِ حركة الدرج من شاشة الوردية")
+    if paid.method == "held":
+        raise HTTPException(409, "الفلوس دي كانت مدفوعة قبل الفاتورة واتحطت على حسابه، فمش بتتلغي من هنا")
     choose = closed and not paid.wallet_id
     if not choose and (safe_id or shift_id):
         raise HTTPException(400, "الدفعة دي بترجع من المكان اللي دخلته")

@@ -39,6 +39,9 @@ Documents copy it onto their lines when they are made; changing it never changes
 - **Opening stock** is not posted while the ledger has no opening entry (the opening entry takes the
   stock in at average cost, ADR-014 D10); entered after it, it posts Dr inventory / Cr opening balance
   equity.
+- **Goods that leave before their invoice** (`services/ahead.py`): a part put on a repair (`leave`, and `come_back` when
+  it is taken off). The movement is a `sale` named after its record, and the invoice takes that movement
+  (`put_on_sale`) instead of moving the goods again. Until then they are off the shelf and still the shop's in the books.
 - **Goods and services:** `products.kind` is `stocked` or `service`. A service has no movement, no balance,
   no count and no line in any stock report. (`product_type` is something else: a garment's cut.)
 - **Counted, per branch** (`warehouse_product_status`, v177): `tracked` means the branch knows its balance,

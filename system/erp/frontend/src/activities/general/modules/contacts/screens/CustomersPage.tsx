@@ -38,6 +38,7 @@ import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
 import { inCredit } from "@app/lib/customerBalance";
 import { useErpText } from "@app/lib/erpStrings";
+import { unbroken } from "@app/lib/unbroken";
 import { ReversePaymentDialog } from "../components/ReversePaymentDialog";
 import "../contactsStrings";
 
@@ -115,8 +116,6 @@ function settledText({ t, tf, en }: ReturnType<typeof useErpText>, settled: Sett
   return [shown.length && tf("سدّدت {debts}", { debts: shown.join(en ? ", " : "، ") }),
           left > 0 && tf("يبقى رصيداً له {left}", { left: moneyEGP(left) })].filter(Boolean).join(" · ");
 }
-/** An invoice number stays on one line. */
-const unbroken = (text: string) => text.split(/([A-Z]+-\d+)/).map((part, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{part}</span> : part));
 /** A name of either language inside a sentence of the other. */
 const isolated = (name: string | undefined) => (name ? `\u2068${name}\u2069` : "");
 /** An amount as it is typed: the server sends it as a number or a string. */

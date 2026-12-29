@@ -755,7 +755,7 @@ function Settings({ w, staff }: { w: WorkspaceT; staff: number }) {
           {staff} {staff === 1 ? "مستخدم" : "مستخدمين"} في مساحة العمل. تُدار الحسابات والصلاحيات من داخل النظام.
         </p>
         {w.deployment_mode === "cloud_saas" && (
-          <Button size="sm" busy={opening === w.id} disabled={w.status === "suspended"} onClick={() => open(w, "/users")}>
+          <Button size="sm" busy={opening === w.id} disabled={w.status === "suspended"} onClick={() => open(w, "/settings/staff")}>
             إدارة الموظفين
           </Button>
         )}

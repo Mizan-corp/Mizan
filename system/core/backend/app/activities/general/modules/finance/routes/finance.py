@@ -164,7 +164,7 @@ async def financial_ledger(
         LEFT JOIN users u ON dt.created_by = u.id
         WHERE dt.tenant_id = :tid AND dt.created_at >= :start AND dt.created_at < :end
         AND dt.type IN ('expense', 'deposit', 'withdrawal')
-        AND dt.cancelled_at IS NULL
+        AND dt.cancelled_at IS NULL AND dt.held_payment_id IS NULL
     """
     params = {'tid': bound_tenant_id(), 'start': start, 'end': end}
     if branches is not None:

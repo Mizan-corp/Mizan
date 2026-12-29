@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.platform.tenancy.context import TenantScoped
@@ -100,6 +101,11 @@ class Sale(TenantScoped, Base):
         """When it was made, for a sale that reached the server later: the rows made with it carry this time.
         None for the others."""
         return self.created_at if self.received_at and self.received_at != self.created_at else None
+
+    @hybrid_property
+    def nothing_paid(self):
+        """Work a module billed at zero (a repair for free): an invoice that keeps its costs, and no sale to count."""
+        return (self.from_module != None) & (self.net_total == 0)  # noqa: E711  (SQL and Python alike)
 
     items: Mapped[list["SaleItem"]] = relationship(back_populates="sale", cascade="all, delete-orphan")
     __table_args__ = (UniqueConstraint("tenant_id", "invoice_number", name="uq_sales_invoice_number"),

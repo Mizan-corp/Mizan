@@ -20,7 +20,7 @@ const definition: ModuleDefinition = {
   },
   routes: [
     { path: "pos", perm: "pos", module: "pos", component: lazy(() => import("./PosPage")), off: off("TillOff") },
-    { path: "shifts", perm: "shifts", module: "pos", component: lazy(() => import("./screens/ShiftsPage")), off: off("ShiftsOff") },
+    { path: "shifts", perm: "shifts|shifts:own", module: "pos", component: lazy(() => import("./screens/ShiftsPage")), off: off("ShiftsOff") },
   ],
   openWork: off("SavedHere"),
 };

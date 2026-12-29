@@ -14,7 +14,7 @@ import { todayCairo } from "../lib";
 import { AccountingHeader, ExportButtons, Money, SkeletonRows, useAccountingState } from "../components/shared";
 
 const SECTION: Record<string, string> = {
-  customers: "العملاء", suppliers: "الموردون", safes: "الخزائن والبنوك", wallets: "المحافظ", drawers: "أدراج الكاشير",
+  customers: "العملاء", customer_deposits: "فلوس مدفوعة قبل الفاتورة", suppliers: "الموردون", safes: "الخزائن والبنوك", wallets: "المحافظ", drawers: "أدراج الكاشير",
   inventory: "المخزون", equity: "رصيد أول المدة",
 };
 

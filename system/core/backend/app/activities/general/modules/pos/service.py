@@ -357,10 +357,11 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     live = (DrawerTransaction.shift_id == shift_id, DrawerTransaction.cancelled_at.is_(None))
     tx_count = await db.execute(select(func.count()).where(*live))
 
-    # Aggregate the shift's drawer transactions by type (for display totals); cancelled rows don't count.
+    # Aggregate the shift's drawer transactions by type (for display totals); cancelled rows don't count. What was
+    # taken before a bill has lines of its own below.
     rows = await db.execute(
         select(DrawerTransaction.type, func.sum(DrawerTransaction.amount).label("total"))
-        .where(*live)
+        .where(*live, DrawerTransaction.held_payment_id.is_(None))
         .group_by(DrawerTransaction.type)
     )
     totals: dict[str, Decimal] = {}
@@ -407,8 +408,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
           FROM sales s WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
     """), {"tid": shift.tenant_id, "sid": shift_id})).one()
 
-    # What came in other than cash or on credit (wallets, bank, cheques).
-    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if p["method"] not in ("cash", "credit")),
+    # What came in other than cash or on credit (wallets, bank, cheques). What was paid before the bill came in then.
+    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if p["method"] not in ("cash", "credit", "held")),
                        Decimal("0"))
 
     # Wallet deposits/expenses from drawer transactions
@@ -422,6 +423,26 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         GROUP BY dt.payment_method, pw.name, pw.type, dt.type
     """), {"tid": shift.tenant_id, "sid": shift_id})
     wallet_tx_breakdown = [dict(r._mapping) for r in wallet_tx_rows.fetchall()]
+
+    # Money taken before there is a bill, and given back (sales/services/held.py), each with its reason.
+    held_lines = [dict(r._mapping) for r in (await db.execute(sqlt("""
+        SELECT CASE WHEN h.cancelled_at IS NULL THEN 'taken' ELSE 'corrected' END AS kind, h.method, w.name AS wallet_name, h.amount,
+               h.label, h.cancel_reason AS reason, COALESCE(h.name, c.name) AS name, h.created_at AS at
+          FROM held_payments h LEFT JOIN payment_wallets w ON w.id = h.wallet_id LEFT JOIN customers c ON c.id = h.customer_id
+         WHERE h.tenant_id = :tid AND h.shift_id = :sid
+        UNION ALL
+        SELECT 'back', h.method, w.name, u.amount, h.label, u.reason, COALESCE(h.name, c.name), u.created_at
+          FROM held_uses u JOIN held_payments h ON h.id = u.payment_id
+          LEFT JOIN payment_wallets w ON w.id = h.wallet_id LEFT JOIN customers c ON c.id = h.customer_id
+         WHERE u.tenant_id = :tid AND u.shift_id = :sid AND u.kind = 'back'
+        ORDER BY at
+    """), {"tid": shift.tenant_id, "sid": shift_id})).fetchall()]
+    held_by: dict[tuple, dict] = {}
+    for line in held_lines:
+        if line["kind"] != "corrected":
+            way = held_by.setdefault((line["method"], line["wallet_name"]), {
+                "method": line["method"], "wallet_name": line["wallet_name"], "taken": Decimal("0"), "back": Decimal("0")})
+            way[line["kind"]] += line["amount"]
 
     # ── Cash-only expected balance ─────────────────────────────────────────
     # Only transactions with payment_method != 'wallet' affect the physical drawer.
@@ -493,6 +514,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "transaction_count": tx_count.scalar_one(),
         "payment_breakdown": payment_breakdown,
         "wallet_tx_breakdown": wallet_tx_breakdown,
+        "held_taken_total": sum((w["taken"] for w in held_by.values()), Decimal("0")),
+        "held_back_total": sum((w["back"] for w in held_by.values()), Decimal("0")),
+        "held_breakdown": list(held_by.values()),
+        "held_lines": held_lines,
     }
 
 
@@ -882,6 +907,8 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         raise BusinessError("هذه العملية ملغاة بالفعل")
     if tx["ref_id"] is not None:
         raise BusinessError("هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها")
+    if tx["held_payment_id"] is not None:
+        raise BusinessError("دي فلوس مدفوعة قبل الفاتورة. صحّحها أو ردّها من الشغل اللي اتدفعت عليه، مش من هنا")
 
     if tx["type"] == "withdrawal" and tx.get("customer_payment_id"):
         raise BusinessError("الفلوس دي رجعت لعميل من كشف حسابه، ودينه رجع عليه. لو رجّعها للدرج، سجّلها دفعة جديدة منه")

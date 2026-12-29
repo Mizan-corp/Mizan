@@ -50,7 +50,7 @@ def make_request(**over):
         id=uuid.uuid4(), tenant_id=TID, tracking_code="MNT-0123ABCD",
         customer_name="عميل", customer_phone="01001234567", device_label="HP EliteBook",
         fault="لا يعمل", step=0, stage="received", public_note=None, internal_note="داخلي",
-        cancelled_at=None, created_at=None, updated_at=None, extra={},
+        cancelled_at=None, created_at=None, updated_at=None, unbilled_at=None, extra={},
     )
     for k, v in over.items():
         setattr(r, k, v)
@@ -328,6 +328,8 @@ class ElectronicsStageTests(Workspace):
         self.assertEqual(ctx.exception.status_code, 409)
 
 
+# The ticket's parts and invoice have their own rules, against the database: erp/backend/tests/test_repairs_bill.py.
+@patch.object(service.parts, "check_closing", AsyncMock())
 class CancelTests(Workspace):
     async def test_cancel_moves_to_the_cancelled_stage_and_is_idempotent(self):
         request = make_request(stage="repairing", step=3)
