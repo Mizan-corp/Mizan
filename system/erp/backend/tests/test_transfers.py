@@ -192,7 +192,7 @@ async def test_who_may_do_what(env):
 
 async def test_who_reads_and_who_changes_follow_the_one_rule_of_branches(env):
     async def paper(c, who):
-        docs = (await c.get("/operations", params={"doc_type": "dispatch_order"}, headers=env["h"][who])).json()
+        docs = (await c.get("/operations/", params={"doc_type": "dispatch_order"}, headers=env["h"][who])).json()
         return [d["doc_number"] for d in docs["items"]]
 
     async with _client() as c:
