@@ -24,3 +24,12 @@ it("shows a sentence written for the user as it is", async () => {
   refuse([...RAW, { type: "value_error", msg: "Value error, الوصف أطول من 5000 حرف", loc: ["body", "description"] }]);
   expect((await said()).message).toBe("الوصف أطول من 5000 حرف");
 });
+
+it("says of a number the server can't read how to write it, in the page's language", async () => {
+  const unread = [{ type: "decimal_parsing", msg: "اكتب المبلغ أو الكمية بالأرقام، 33.50 مثلًا.", msg_en: "Write the amount or quantity in digits, for example 33.50." }];
+  refuse(unread);
+  expect((await said()).message).toBe(unread[0].msg);
+  document.documentElement.lang = "en";
+  refuse(unread);
+  expect((await said()).message).toBe(unread[0].msg_en);
+});

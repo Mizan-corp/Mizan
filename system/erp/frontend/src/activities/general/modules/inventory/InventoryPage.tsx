@@ -23,7 +23,9 @@ import { Empty, ErrorBox, Select, useToast } from "@/components/ui";
 import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction } from "@/components/app/list";
 import { Money, SearchField } from "@/components/app/shared";
 import { api, openPrintDoc } from "@/lib/api";
-import { dateTime, moneyEGP, qty as fq } from "@/lib/format";
+import { dateTime, moneyEGP, qty as fq, readAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { ExcelActions } from "@app/components/ExcelActions";
@@ -332,6 +334,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkReorderVal, setBulkReorderVal] = useState("5");
+  const bulkReorderWrong = amountProblem(bulkReorderVal, { places: 0 });
   const [openId, setOpenId] = useState<string | null>(null);
   const stopPicking = () => { setSelectedIds([]); setPicking(false); };
   const toggle = (id: string) => setSelectedIds(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
@@ -354,7 +357,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
     mutationFn: () =>
       api.post<{ ok: boolean; updated_count: number }>("/products/bulk-reorder-level", {
         product_ids: selectedIds,
-        reorder_level: Number(bulkReorderVal), // 0: no reorder point
+        reorder_level: readAmount(bulkReorderVal, 0)?.toNumber(), // 0: no reorder point
       }),
     onSuccess: (data) => {
       sound.success();
@@ -449,22 +452,24 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           </div>
           <div className={cn("flex flex-wrap items-center gap-2", !selectedIds.length && "hidden")}>
             <label htmlFor="bulk-reorder-input" className="text-muted-foreground font-medium">{t("حد إعادة الطلب الجديد:")}</label>
-            <input
+            <AmountInput
               id="bulk-reorder-input"
-              type="number"
-              min="0"
+              quiet
+              places={0}
               value={bulkReorderVal}
-              onChange={(e) => setBulkReorderVal(e.target.value)}
-              className="num h-8 w-16 rounded-md border border-line bg-background px-2 text-center text-xs font-bold max-md:h-11 max-md:text-sm"
+              onChange={setBulkReorderVal}
+              aria-describedby={bulkReorderWrong ? "bulk-reorder-wrong" : undefined}
+              className="h-8 w-16 px-2 text-center text-xs font-bold max-md:text-sm"
             />
             <Button
               size="sm"
-              disabled={bulkSetReorder.isPending || !/^\d+$/.test(bulkReorderVal.trim())}
+              disabled={bulkSetReorder.isPending || !readAmount(bulkReorderVal, 0)}
               onClick={() => bulkSetReorder.mutate()}
               className="h-8 gap-1.5 font-bold"
             >
               {bulkSetReorder.isPending ? t("جارٍ الحفظ…") : t("تطبيق حد إعادة الطلب للمحدد")}
             </Button>
+            {bulkReorderWrong && <p id="bulk-reorder-wrong" role="alert" className="basis-full text-destructive-ink">{t(bulkReorderWrong)}</p>}
           </div>
         </div>
       )}

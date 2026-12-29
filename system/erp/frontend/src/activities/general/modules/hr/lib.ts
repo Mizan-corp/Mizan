@@ -1,4 +1,5 @@
 // HR: labels and the screens' logic that isn't drawing (tested in __tests__/lib.test.ts).
+import { readAmount } from "@/lib/format";
 
 export const ATTENDANCE_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
   present: { label: "حاضر", en: "Present", tone: "success" },
@@ -93,14 +94,13 @@ export function settingsPayload(form: SettingsForm): Partial<HrSettings> | null 
   const out: Record<string, number | boolean | string | null> = form.records_attendance === "yes" ? { records_attendance: true } : {};
   for (const s of NUMBER_SETTINGS) {
     const raw = String(form[s.key] ?? "").trim();
-    const v = Number(raw);
     if (!raw && s.rule) {
       out[s.key] = null;
       continue;
     }
-    if (!raw || !Number.isFinite(v) || v < s.min || v > s.max) return null;
-    if (!s.step && !Number.isInteger(v)) return null;
-    out[s.key] = s.step ? raw : v;
+    const v = readAmount(raw, s.step ? 2 : 0);
+    if (!v || v.lt(s.min) || v.gt(s.max)) return null;
+    out[s.key] = s.step ? v.toString() : v.toNumber();
   }
   if ((out.default_shift_start_hour === null) !== (out.default_shift_end_hour === null)) return null;
   const weekend = Number(form.weekend_day);

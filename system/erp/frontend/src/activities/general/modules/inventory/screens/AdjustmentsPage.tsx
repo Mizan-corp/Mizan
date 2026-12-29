@@ -10,6 +10,7 @@ import { dateTime, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
 import { Button, Card, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
+import { AmountInput } from "@app/components/AmountInput";
 import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ProductPicker } from "../components/ProductPicker";
@@ -149,12 +150,12 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="adj-qty" className="mb-1 block text-xs font-semibold text-muted">{f.type === "count" ? t("الموجود") : "الكمية"} *</label>
-          <Input id="adj-qty" className="num" inputMode="decimal" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+          <AmountInput id="adj-qty" places={3} positive={f.type !== "count"} value={f.qty} onChange={(qty) => setF({ ...f, qty })} />
         </div>
         {(inbound || f.type === "count") && (
           <div>
             <label htmlFor="adj-cost" className="mb-1 block text-xs font-semibold text-muted">تكلفة الوحدة (فارغة: متوسط التكلفة)</label>
-            <Input id="adj-cost" className="num" inputMode="decimal" value={f.unit_cost} onChange={(e) => setF({ ...f, unit_cost: e.target.value })} />
+            <AmountInput id="adj-cost" value={f.unit_cost} onChange={(unit_cost) => setF({ ...f, unit_cost })} />
           </div>
         )}
         {inbound && (
@@ -245,7 +246,7 @@ function TransferForm() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="tr-qty" className="mb-1 block text-xs font-semibold text-muted">الكمية *</label>
-              <Input id="tr-qty" className="num" inputMode="decimal" value={qtyText} onChange={(e) => setQty(e.target.value)} />
+              <AmountInput id="tr-qty" places={3} positive value={qtyText} onChange={setQty} />
             </div>
             <div>
               <label htmlFor="tr-note" className="mb-1 block text-xs font-semibold text-muted">ملاحظة</label>
