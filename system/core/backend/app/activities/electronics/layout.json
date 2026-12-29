@@ -31,8 +31,8 @@
       "items": [
         {
           "screen": "inventory.products",
-          "label": "المنتجات والضمان والباركود",
-          "label_en": "Products, warranty and barcodes"
+          "label": "المنتجات والباركود",
+          "label_en": "Products and barcodes"
         },
         {
           "screen": "inventory.inventory",
@@ -63,8 +63,8 @@
         },
         {
           "screen": "helpdesk.catalog",
-          "label": "خدمات الصيانة وطلبات الخدمة",
-          "label_en": "Repair services and service requests"
+          "label": "الخدمات",
+          "label_en": "Services"
         },
         {
           "screen": "website.pages",
@@ -141,6 +141,9 @@
     }
   ],
   "dashboard": [
+    "repairs.ready",
+    "repairs.answer",
+    "repairs.workshop",
     "reporting.sales_today",
     "reporting.sales_month",
     "pos.shift_status",

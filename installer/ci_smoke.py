@@ -11,7 +11,8 @@ for this run, then:
    sales, then the shop's own work (walk.py);
 2. LAN: the one-file `dist/MizanSetup-*` headless install (unpacks its embedded
    payload), run, HTTPS health, sign-in, products and sales, the tills' certificate download;
-3. on that server: a restore over a database a newer version changed, then an update;
+3. on that server: a restore over a database a newer version changed, the scheduled jobs it missed
+   while it was off (each once), then an update;
 4. the version shops download today, installed, worked with, updated to this build and walked again.
 No background service is registered; everything lives in a temporary folder.
 
@@ -32,6 +33,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
@@ -110,9 +112,9 @@ def wait_healthy(base: str, proc: subprocess.Popen, log: Path, timeout: float = 
     raise SystemExit(f"{base} didn't become healthy:\n{log.read_text(encoding="utf-8", errors='replace')[-3000:]}")
 
 
-def check_contents(server: Path) -> None:
+def check_contents(server: Path) -> list[str]:
     """The built server against the checkout it was built from. 1.0.2 had every module's manifest and none
-    of their routes, and passed everything else here."""
+    of their routes, and passed everything else here. Returns the build's scheduled jobs."""
     def ask(cmd: list[str]) -> dict:
         r = subprocess.run([*cmd, "contents"], cwd=HERE / "server", text=True, encoding="utf-8", errors="replace", capture_output=True)
         lines = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
@@ -130,6 +132,7 @@ def check_contents(server: Path) -> None:
         if not expected and what != "errors":
             raise SystemExit(f"contents: the checkout has no {what}: this check is looking in the wrong place")
     print("✔ contents: " + ", ".join(f"{len(v)} {k}" for k, v in built.items()), flush=True)
+    return built["jobs"]
 
 
 def check_modules(name: str, base: str, token: str) -> None:
@@ -311,6 +314,30 @@ def running(install_dir: Path, env: dict, base: str, home: Path, log: str) -> It
         subprocess.run([str(install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}"), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
 
 
+@contextlib.contextmanager
+def file_in_use(install_dir: Path, home: Path, seconds: float = 8) -> Iterator[None]:
+    """Windows: a program file another program has open when the update comes to move the folder, and for a while after."""
+    if not WINDOWS:
+        yield
+        return
+    log, over = home / "logs" / "update.log", threading.Event()
+
+    def hold() -> None:
+        with open(install_dir / "VERSION", encoding="utf-8"):
+            while not over.wait(0.5):
+                if log.exists() and "trying again" in log.read_text(encoding="utf-8", errors="replace"):
+                    over.wait(seconds)
+                    return
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        yield
+    finally:
+        over.set()
+        holder.join()
+
+
 def check_published_update(tmp: Path) -> None:
     """A shop that installed the published version, tried it on the sample data, made some of it its own and sold."""
     install_dir, home, base = published(tmp), tmp / "from-published", "http://127.0.0.1:47902"
@@ -327,9 +354,12 @@ def check_published_update(tmp: Path) -> None:
         mine = before(shop)
         sells(shop, mine)
         close_shift(shop)
-    newer, last, said = update_to_newer(env, home, install_dir, tmp)
+    with file_in_use(install_dir, home):
+        newer, last, said = update_to_newer(env, home, install_dir, tmp)
     if not last.get("ok"):
         raise SystemExit(f"{was} → this build: {last.get('error')}\n{said}")
+    if WINDOWS and "trying again" not in (home / "logs" / "update.log").read_text(encoding="utf-8", errors="replace"):
+        raise SystemExit(f"{was} → this build: a file was in use, and the update didn't wait for it\n{said}")
     with running(install_dir, env, base, home, "run-from-published.log"):
         walk(f"{was} updated to this build", Shop(base, PASSWORD, UNVERIFIED), mine)
     print(f"✔ {was} → {newer}: updated, and walked", flush=True)
@@ -375,6 +405,59 @@ def check_restore(env: dict, home: Path, install_dir: Path) -> None:
     if left != "no table|0|t":
         raise SystemExit(f"restore: the database isn't what the backup held: {left}")
     print("✔ restore: the database is what the backup held", flush=True)
+
+
+def check_jobs(env: dict, base: str, home: Path, install_dir: Path, jobs: list[str]) -> None:
+    """A shop's computer that was off for days: on again, the server runs what it missed, each job once. A restart
+    runs none of it again."""
+    print("\n▸ scheduled jobs: after days off", flush=True)
+    server = install_dir / "server" / f"mizan-server{EXE}"
+    due = set(jobs) - {"enforce_subscription_expiry", "owner_billing_reminders"}  # Mizan Cloud's own
+    psql(home, install_dir, """
+        UPDATE tenants SET created_at = now() - interval '40 days';
+        INSERT INTO expenses (tenant_id, amount, description, date, status, is_recurring, recurring_interval)
+            SELECT id, 100, 'Rent', current_date - 35, 'draft', true, 'monthly' FROM tenants;
+        INSERT INTO shifts (tenant_id, cashier_id, warehouse_id, status, initial_amount, started_at)
+            SELECT t.id, (SELECT id FROM users LIMIT 1), (SELECT id FROM warehouses LIMIT 1), 'open', 0, now() - interval '2 days' FROM tenants t;
+        INSERT INTO automation_job_logs (id, job_name, status, duration_ms, items_processed, message)
+            VALUES (gen_random_uuid(), 'recurring_expenses', 'running', 0, 0, 'switched off in the middle');""")
+
+    def runs() -> dict[str, list[str]]:
+        found: dict[str, list[str]] = {}
+        for line in psql(home, install_dir, "SELECT job_name, status FROM automation_job_logs ORDER BY start_time").splitlines():
+            name, status = line.split("|")
+            found.setdefault(name, []).append(status)
+        return found
+
+    for start in ("on again", "restarted"):
+        log = home / f"run-jobs-{start.split()[0]}.log"
+        with open(log, "w") as out:
+            proc = subprocess.Popen([str(server), "run"], env=env, stdout=out, stderr=subprocess.STDOUT)
+        try:
+            wait_healthy(base, proc, log)
+            if start == "restarted":
+                time.sleep(30)  # it looks 10 seconds after it starts
+            for _ in range(60):
+                found = runs()
+                if due <= {n for n, statuses in found.items() if "running" not in statuses}:
+                    break
+                time.sleep(2)
+            expected = {n: ["failed", "success"] if n == "recurring_expenses" else ["success"] for n in due}
+            found["community_webhooks"] = found.get("community_webhooks", [])[:1]  # hourly: its next one may come meanwhile
+            if found != expected:
+                raise SystemExit(f"scheduled jobs, {start}: {found}\nnot {expected}\n"
+                                 f"{log.read_text(encoding='utf-8', errors='replace')[-3000:]}")
+            left = psql(home, install_dir, "SELECT (SELECT count(*) FROM expenses WHERE description = 'Rent'), "
+                                           "(SELECT count(*) FROM shifts WHERE status = 'open')")
+            if left != "2|0":
+                raise SystemExit(f"scheduled jobs, {start}: expenses and open shifts are {left}, not 2|0")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    print(f"✔ scheduled jobs: {len(due)} ran once each after days off, none again after a restart", flush=True)
 
 
 def contents_of_database(home: Path, install_dir: Path) -> dict[str, str]:
@@ -435,7 +518,8 @@ def check_failed_update(tmp: Path) -> None:
         raise SystemExit("failed update: the service didn't restart")
     signed_in()
     after_restart = contents_of_database(home, install_dir)
-    quiet = {n: h for n, h in after_restart.items() if before.get(n) == h}
+    # The scheduled jobs' log neither: an hourly one may come during the update.
+    quiet = {n: h for n, h in after_restart.items() if before.get(n) == h and n not in ("automation_job_logs", "automation_schedules")}
     if missing := {"the schema", "schema_migrations", "products", "tenants", "warehouses", "safes"} - set(quiet):
         raise SystemExit(f"failed update: a restart alone changed {sorted(missing)}")
 
@@ -478,7 +562,7 @@ def main() -> int:
         return 0
 
     server = BUILD / "payload" / "server" / f"mizan-server{EXE}"
-    check_contents(server)
+    jobs = check_contents(server)
 
     # 1. Single device, from the payload folder.
     home = tmp / "desktop"
@@ -506,6 +590,7 @@ def main() -> int:
     check("LAN (MizanSetup)", [str(setup), "--elevated-install", str(options), str(progress)],
           env, "https://127.0.0.1:8543", home, install_dir / "server" / f"mizan-server{EXE}", lan=True)
     check_restore(env, home, install_dir)
+    check_jobs(env, "https://127.0.0.1:8543", home, install_dir, jobs)
     check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp)
     check_published_update(tmp)
 

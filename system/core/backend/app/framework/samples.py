@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.platform.tenancy.context import TenantScoped
+from app.platform.tenancy.context import TenantScoped, bound_tenant_id
 
 # Where a workspace's settings and screens name records by id; a module adds its own (Samples.mentions).
 _MENTIONS = ("SELECT value FROM store_settings WHERE tenant_id = :t",
@@ -131,6 +131,13 @@ async def mark(db: AsyncSession, tid: uuid.UUID, table: str, ids: list) -> None:
         ON CONFLICT (tenant_id, table_name, record_id) DO UPDATE SET state = EXCLUDED.state
     """), {"t": tid, "table": table, "ids": [str(i) for i in ids],
            "system": ["id", "tenant_id", "created_at", "updated_at", "is_demo", *tables()[table].system]})  # noqa: S608
+
+
+async def among(db: AsyncSession, ids) -> set[str]:
+    """Which of these records are samples (ids as text), for a table whose rows don't say it themselves (`is_demo`)."""
+    ids = [str(i) for i in ids if i]
+    return await ids_of(db, "SELECT record_id FROM sample_records WHERE tenant_id = :t AND record_id = ANY(:ids)",
+                        t=bound_tenant_id(), ids=ids) if ids else set()
 
 
 async def mark_flagged(db: AsyncSession, tid: uuid.UUID) -> None:

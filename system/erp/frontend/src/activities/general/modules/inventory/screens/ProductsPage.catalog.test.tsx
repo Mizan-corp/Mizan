@@ -42,7 +42,7 @@ const RAM = { id: "00000000-0000-4000-8000-0000000000a1", key: "ram", name: "ا�
 const SCREEN = { id: "00000000-0000-4000-8000-0000000000a2", key: "screen", name: "الشاشة", name_en: "Screen", unit: null, on_card: false, position: 2, products: 1 };
 const row = { id: P1, name: "لابتوب", code: "C1", barcode: null, unit: "قطعة", retail_price: "21000.00", wholesale_price: "0.00",
   cost_price: null, company: null, category_id: null, subcategory_id: null, is_active: true, current_qty: null, image_url: null,
-  brand_id: BRAND, compare_at_price: "23000.00" };
+  brand_id: BRAND, compare_at_price: "23000.00", reorder_point: "7.000" };
 state.row = row;
 
 function serve() {
@@ -62,6 +62,19 @@ function mount() {
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+it("shows a product's own reorder point, and clears it", async () => {
+  serve();
+  state.put.mockResolvedValue(row);
+  mount();
+  fireEvent.click((await screen.findAllByText("لابتوب"))[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "عدّل من الكارت" }));
+  const point = () => document.getElementById("f-product-reorder_point") as HTMLInputElement;
+  await waitFor(() => expect(point()?.value).toBe("7"));
+  fireEvent.change(point(), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "حفظ الصنف" }));
+  await waitFor(() => expect(state.put).toHaveBeenCalledWith(`/products/${P1}`, expect.objectContaining({ reorder_point: "0" })));
+});
 
 describe("the product form's website part", () => {
   it("sends the brand, the previous price and the specs of a new product once it exists", async () => {
