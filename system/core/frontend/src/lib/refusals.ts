@@ -142,6 +142,8 @@ export const REFUSALS: Record<string, string> = {
   "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة.": "This stage changes when you record the customer's answer to the price. Record it under “Price” on the ticket.",
   "مراحل الصيانة هنا مفيهاش مرحلة إلغاء": "The repair stages here have no cancelled stage.",
   "اكتب الجهاز": "Write what the device is.",
+  "التذكرة خلصت، فمش هينفع تنقلها لفرع تاني": "The ticket is over, so it can't go to another branch.",
+  "الفرع ده مش موجود أو موقوف. اختار فرع تاني.": "This branch isn't there, or it was stopped. Choose another.",
   "اكتب اسم العميل": "Write the customer's name.",
   "القطعة دي مش على التذكرة": "This part isn't on the ticket.",
   "«{}» لسه من غير سعر. حط له سعر من المنتجات الأول.": "“{}” has no price yet. Give it a price in Products first.",

@@ -9,10 +9,11 @@ from fastapi import HTTPException
 from sqlalchemy import ColumnElement, and_, false, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.repairs import branch as B
 from app.activities.general.modules.repairs import parts
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairPrice, RepairTicket
-from app.activities.general.modules.repairs.schemas import CancelIn, CustomerIn, PriceAnswerIn, PriceIn, StageMoveIn, TicketIn
+from app.activities.general.modules.repairs.schemas import BranchMoveIn, CancelIn, CustomerIn, PriceAnswerIn, PriceIn, StageMoveIn, TicketIn
 from app.framework import fields as F
 from app.framework import stages as S
 from app.framework import variants
@@ -29,6 +30,7 @@ NOT_FOUND = "التذكرة غير موجودة"
 NO_CANCEL = "مراحل الصيانة هنا مفيهاش مرحلة إلغاء"
 NO_DEVICE = "اكتب الجهاز"
 NO_NAME = "اكتب اسم العميل"
+BRANCH_CLOSED = "التذكرة خلصت، فمش هينفع تنقلها لفرع تاني"
 PRICE_CLOSED = "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه"
 PRICE_CHANGED = "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول."
 PRICE_ANSWER_FIRST = "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة."
@@ -81,12 +83,13 @@ def step_of(stages: list[dict], stage_id: str) -> int:
     return max(0, min(int(public), len(LADDER)) - 1)
 
 
-def out(t: RepairTicket, stages: list[dict], mask, price: RepairPrice | None = None) -> dict:
+def out(t: RepairTicket, stages: list[dict], mask, price: RepairPrice | None, branches: dict[uuid.UUID, str]) -> dict:
     stage = t.stage or "received"
     return {
         "id": str(t.id), "tracking_code": t.tracking_code, "customer_name": t.customer_name,
         "customer_phone": t.customer_phone, "device_label": t.device_label, "fault": t.fault,
         "stage": stage, "step": t.step, "step_key": stage, "extra": mask(t.extra) or {},
+        "branch": {"id": t.warehouse_id, "name": branches[t.warehouse_id]} if t.warehouse_id in branches else None,
         "price": P.out(price), "unbilled": t.unbilled_at and {"reason": t.unbilled_reason, "by": t.unbilled_by_name, "at": t.unbilled_at.isoformat()},
         "moves": S.moves_from(stages, stage), "public_note": t.public_note, "internal_note": t.internal_note,
         "cancelled": t.cancelled_at is not None,
@@ -116,13 +119,14 @@ async def _price(db: AsyncSession, t: RepairTicket) -> RepairPrice | None:
 
 async def _answer(db: AsyncSession, t: RepairTicket, stages: list[dict], user) -> dict:
     price = await _price(db, t)
-    return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, user), price)}
+    return {"ok": True, "item": out(t, stages, await F.masker(db, RECORD, user), price, B.names(await B.of_shop(db)))}
 
 
-async def _page(db: AsyncSession, stages: list[dict], fields: list[dict]) -> dict:
+async def _page(db: AsyncSession, stages: list[dict], fields: list[dict], branches: list) -> dict:
     country = await countries.workspace_country(db)
     return {"phone": {**phone.rules(country), "wrong": phone.uncallable(country)},
-            "stages": [{**S.stage_out(s), "notify": s["notify"]} for s in stages], "fields": fields, "label_from": await label_from(db, fields)}
+            "stages": [{**S.stage_out(s), "notify": s["notify"]} for s in stages], "fields": fields, "label_from": await label_from(db, fields),
+            "branches": B.active(branches)}
 
 
 async def own_ticket(db: AsyncSession, ticket_id: uuid.UUID, user, *, lock: bool = False) -> RepairTicket:
@@ -158,7 +162,7 @@ async def open_tickets(db: AsyncSession, user) -> dict[str, int]:
 
 
 async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | None, search: str | None, unbilled: bool = False,
-                       page: int, page_size: int) -> dict:
+                       branch: uuid.UUID | None = None, page: int, page_size: int) -> dict:
     stages, fields = await stages_of(db), await fields_of(db)
     stmt = select(RepairTicket).where(RepairTicket.tenant_id == _tenant(user))
     if stage and stage != "all":
@@ -169,6 +173,8 @@ async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | 
         stmt = stmt.where((await _open(db, stages))[now])
     if unbilled:
         stmt = stmt.where(RepairTicket.unbilled_at.is_not(None))
+    if branch:
+        stmt = stmt.where(RepairTicket.warehouse_id == branch)
     if search and search.strip():
         like = f"%{search.strip()}%"
         stmt = stmt.where(or_(
@@ -180,15 +186,17 @@ async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | 
     rows = (await db.execute(stmt.offset((page - 1) * page_size).limit(page_size))).scalars().all()
     mask = await F.masker(db, RECORD, user)
     prices = await P.current(db, _tenant(user), [t.id for t in rows])
-    return {"items": [out(t, stages, mask, prices.get(t.id)) for t in rows], **await _page(db, stages, fields)}
+    branches = await B.of_shop(db)
+    names = B.names(branches)
+    return {"items": [out(t, stages, mask, prices.get(t.id), names) for t in rows], **await _page(db, stages, fields, branches)}
 
 
 async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     ticket = await own_ticket(db, ticket_id, user)
     stages, fields = await stages_of(db), await fields_of(db)
-    prices = await P.of_ticket(db, ticket.tenant_id, ticket.id)
-    return {"item": out(ticket, stages, await F.masker(db, RECORD, user), prices[0] if prices else None),
-            "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), **await _page(db, stages, fields)}
+    prices, branches = await P.of_ticket(db, ticket.tenant_id, ticket.id), await B.of_shop(db)
+    return {"item": out(ticket, stages, await F.masker(db, RECORD, user), prices[0] if prices else None, B.names(branches)),
+            "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), **await _page(db, stages, fields, branches)}
 
 
 async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:
@@ -203,7 +211,7 @@ async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:
     ticket = RepairTicket(
         tenant_id=_tenant(user), tracking_code=new_code(), customer_name=name, customer_phone=number, device_label=label, fault=data.fault,
         public_note=data.public_note, internal_note=data.internal_note, stage=first,
-        step=step_of(stages, first), extra=extra)
+        step=step_of(stages, first), extra=extra, warehouse_id=await B.for_new(db, data.warehouse_id, user))
     db.add(ticket)
     if data.messages_ok is not None:
         await db.flush()
@@ -234,8 +242,27 @@ async def correct_customer(db: AsyncSession, ticket_id: uuid.UUID, data: Custome
         return await _answer(db, ticket, stages, user)
     ticket.customer_name, ticket.customer_phone = name, number
     await consent.renumber(db, (RECORD, ticket.id), was["customer_phone"], number)
-    await audit_log(db, RECORD, "update", user.id, user.full_name, ticket.id,
+    await audit_log(db, RECORD, "correct_customer", user.id, user.full_name, ticket.id,
                     {k: {"old": was[k], "new": now[k]} for k in now if was[k] != now[k]}, ticket.tracking_code)
+    return await _written(db, ticket, stages, user)
+
+
+async def move_branch(db: AsyncSession, ticket_id: uuid.UUID, data: BranchMoveIn, user) -> dict:
+    """The device is sent to another branch, or its branch is put right. Any branch of the shop: it goes where others work.
+    The activity log keeps who moved it, from where and to where. Its parts and its invoice stay in their own branch."""
+    ticket = await own_ticket(db, ticket_id, user, lock=True)
+    stages = await stages_of(db)
+    if closed(ticket, stages):
+        raise HTTPException(status_code=409, detail=BRANCH_CLOSED)
+    if ticket.warehouse_id == data.warehouse_id:
+        return await _answer(db, ticket, stages, user)
+    branches = {b.id: b for b in await B.of_shop(db)}
+    to, was = branches.get(data.warehouse_id), branches.get(ticket.warehouse_id)
+    if to is None or not to.is_active:
+        raise HTTPException(status_code=422, detail=B.NOT_A_BRANCH)
+    ticket.warehouse_id = to.id
+    await audit_log(db, RECORD, "change_branch", user.id, user.full_name, ticket.id,
+                    {"branch": {"from": was and was.name, "to": to.name}}, ticket.tracking_code)
     return await _written(db, ticket, stages, user)
 
 
@@ -284,8 +311,8 @@ async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], s
     parts.gone_unbilled(ticket)
     if to["kind"] == "done" and await parts.check_billed(db, ticket, await _price(db, ticket), unbilled_reason):
         parts.gone_unbilled(ticket, unbilled_reason, user)
-        await audit_log(db, RECORD, "update", user.id, user.full_name, ticket.id,
-                        {"invoice": {"old": None, "new": f"من غير فاتورة: {unbilled_reason}"}}, ticket.tracking_code)
+        await audit_log(db, RECORD, "hand_over_unbilled", user.id, user.full_name, ticket.id,
+                        {"unbilled_reason": unbilled_reason}, ticket.tracking_code)
     ticket.stage = stage
     if to["kind"] == "cancelled":
         ticket.cancelled_at = datetime.now(UTC)
@@ -403,7 +430,7 @@ async def answer_from_site(db: AsyncSession, price_id: uuid.UUID, answer: str) -
 async def ticket_history(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     ticket = await own_ticket(db, ticket_id, user)
     since = await S.history_start(db, RECORD)
-    return {"items": await S.history(db, RECORD, ticket.id, stages=await stages_of(db)),
+    return {"items": await S.history(db, RECORD, ticket.id, stages=await stages_of(db)), "branches": await B.moves(db, RECORD, ticket.id),
             "since": since.isoformat() if since else None,
             "older": bool(since and ticket.created_at and ticket.created_at < since),
             "time_zone": await countries.workspace_time_zone(db)}

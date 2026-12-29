@@ -10,6 +10,7 @@ from app.activities.general.modules.repairs import bill, messages, receipt, serv
 from app.activities.general.modules.repairs.parts import FEATURE, NOT_BILLED_EN, NotBilled
 from app.activities.general.modules.repairs.schemas import (
     BillOut,
+    BranchMoveIn,
     CancelIn,
     CustomerIn,
     HistoryOut,
@@ -49,10 +50,10 @@ tickets = APIRouter()
 async def list_tickets(stage: Annotated[str | None, Query(max_length=32)] = None,
                        now: Literal["ready", "answer", "workshop"] | None = None,
                        search: Annotated[str | None, Query(max_length=128)] = None, unbilled: bool = False,
-                       page: Annotated[int, Query(ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+                       branch: uuid.UUID | None = None, page: Annotated[int, Query(ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=200)] = 50,
                        db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
     """`unbilled`: only those handed over without the invoice of their agreed price."""
-    return await service.list_tickets(db, user, stage=stage, now=now, search=search, unbilled=unbilled, page=page, page_size=page_size)
+    return await service.list_tickets(db, user, stage=stage, now=now, search=search, unbilled=unbilled, branch=branch, page=page, page_size=page_size)
 
 
 @tickets.post("", response_model=TicketWriteOut)
@@ -88,6 +89,12 @@ async def cancel_ticket(ticket_id: uuid.UUID, data: CancelIn | None = None, db: 
     return await service.cancel_ticket(db, ticket_id, data, user)
 
 
+@tickets.post("/{ticket_id}/branch", response_model=TicketWriteOut)
+async def move_branch(ticket_id: uuid.UUID, data: BranchMoveIn, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_perm(MANAGE))):
+    return await service.move_branch(db, ticket_id, data, user)
+
+
 @tickets.post("/{ticket_id}/customer", response_model=TicketWriteOut)
 async def correct_customer(ticket_id: uuid.UUID, data: CustomerIn, db: AsyncSession = Depends(get_db),
                            user: User = Depends(require_perm(MANAGE))):
@@ -109,7 +116,7 @@ async def answer_price(ticket_id: uuid.UUID, data: PriceAnswerIn, db: AsyncSessi
 @tickets.get("/{ticket_id}/history", response_model=HistoryOut)
 async def ticket_history(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                          user: User = Depends(require_perm(VIEW, MANAGE))):
-    """The ticket's moves between stages, newest first: who, when, and both notes."""
+    """The ticket's moves between stages, newest first: who, when, and both notes; and between branches."""
     return await service.ticket_history(db, ticket_id, user)
 
 
