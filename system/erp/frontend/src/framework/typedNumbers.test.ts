@@ -53,6 +53,6 @@ const READ_BESIDE = [
 
 it("a screen with a number box reads it with readAmount", () => {
   const boxes = having(/inputMode=(["']|\{[^}]*["'])(decimal|numeric)/, READ_BESIDE);
-  const read = having(/\b(readAmount|readSignedAmount|parseNumber|amountProblem)\(/);
+  const read = having(/\b(readAmount|readSignedAmount|readQuantity|parseNumber|amountProblem)\(/);
   expect(boxes.filter((f) => !read.includes(f)), "read it with readAmount, or draw it with AmountInput").toEqual([]);
 });
