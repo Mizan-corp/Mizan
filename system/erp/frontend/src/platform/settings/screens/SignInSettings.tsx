@@ -40,7 +40,7 @@ const COLOR_PRESETS = [
 ];
 
 export default function SignInSettings({ onDirty }: { onDirty?: (dirty: boolean) => void }) {
-  const { t, tf, locale } = useErpText();
+  const { t, locale } = useErpText();
   const { tenantTo } = useTenantNav();
   const base = useId();
   const qc = useQueryClient();
