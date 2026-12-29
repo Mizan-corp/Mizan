@@ -44,7 +44,7 @@ function PickedProduct({ product, onClear, available }: { product: ProductRow; o
       <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
         {available === null && <span>{t(NO_QUANTITY[product.kind === "service" ? "service" : "uncounted"])}</span>}
         {available != null && <span>{t("المتاح")} <bdi><span className="num font-bold text-ink">{fq(available)}</span> <span lang={lang(unit)}>{unit}</span></bdi></span>}
-        <button type="button" className="rounded p-1 hover:bg-elevated" onClick={onClear} aria-label={t("تغيير الصنف")}><X className="size-3.5" /></button>
+        <button type="button" className="grid place-items-center rounded p-1 hover:bg-elevated max-md:-me-2 max-md:size-11" onClick={onClear} aria-label={t("تغيير الصنف")}><X className="size-3.5" /></button>
       </span>
     </div>
   );
@@ -71,7 +71,7 @@ export default function AdjustmentsPage() {
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-bold">{t("آخر حركات المخزن")}</h2>
-          <Select className="w-52" value={branch} onChange={(e) => setWid(e.target.value)} aria-label={t("المخزن")}>
+          <Select className="w-52 max-md:h-11" value={branch} onChange={(e) => setWid(e.target.value)} aria-label={t("المخزن")}>
             {(warehouses.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
         </div>
@@ -141,13 +141,13 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="adj-type" className="mb-1 block text-xs font-semibold text-muted">{t("نوع الحركة")}</label>
-          <Select id="adj-type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as HandMovement })}>
+          <Select id="adj-type" className="max-md:h-11" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as HandMovement })}>
             {types.map((m) => <option key={m.type} value={m.type}>{t(m.label)}</option>)}
           </Select>
         </div>
         <div>
           <label htmlFor="adj-wh" className="mb-1 block text-xs font-semibold text-muted">{t("المخزن")}</label>
-          <Select id="adj-wh" value={warehouseId} onChange={(e) => setF({ ...f, warehouse_id: e.target.value })}>
+          <Select id="adj-wh" className="max-md:h-11" value={warehouseId} onChange={(e) => setF({ ...f, warehouse_id: e.target.value })}>
             {(warehouses.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
         </div>
@@ -180,11 +180,11 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
           <>
             <div>
               <label htmlFor="adj-batch" className="mb-1 block text-xs font-semibold text-muted">{t("رقم التشغيلة (اختياري)")}</label>
-              <Input id="adj-batch" className="code" dir="ltr" maxLength={64} value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value })} />
+              <Input id="adj-batch" className="code max-md:h-11" dir="ltr" maxLength={64} value={f.batch} onChange={(e) => setF({ ...f, batch: e.target.value })} />
             </div>
             <div>
               <label htmlFor="adj-expiry" className="mb-1 block text-xs font-semibold text-muted">{t("تاريخ الصلاحية")}</label>
-              <Input id="adj-expiry" type="date" value={f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.value })} />
+              <Input id="adj-expiry" className="max-md:h-11" type="date" value={f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.value })} />
             </div>
           </>
         )}
@@ -193,13 +193,13 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
         <label htmlFor="adj-note" className="mb-1 block text-xs font-semibold text-muted">
           {f.type === "damage" || f.type === "adjustment_out" ? <>{t("السبب")} *</> : t("السبب (اختياري)")}
         </label>
-        <Input id="adj-note" maxLength={1000} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })}
+        <Input id="adj-note" className="max-md:h-11" maxLength={1000} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })}
                placeholder={f.type === "damage" ? t("مثال: كسر أثناء النقل") : t("مثال: فرق جرد نهاية الشهر")} />
       </div>
       {send.isError && <ErrorBox message={(send.error as Error).message} />}
       {uncounted && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «عدّ صنف واحد» واكتب الموجود.")}</p>}
       {issues.length > 0 && (f.qty || product) && <p className="text-xs text-muted">{tf("ناقص: {what}", { what: issues.map((x) => t(x)).join(t("، ")) })}</p>}
-      <Button className="h-10 w-full font-bold" disabled={issues.length > 0 || uncounted || send.isPending} onClick={() => send.mutate()}>
+      <Button className="h-10 w-full font-bold max-md:h-11" disabled={issues.length > 0 || uncounted || send.isPending} onClick={() => send.mutate()}>
         {send.isPending ? <Spinner /> : f.type === "count" ? t("احفظ الجرد") : t("تسجيل الحركة")}
       </Button>
     </Card>
@@ -246,13 +246,13 @@ function TransferForm() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="tr-from" className="mb-1 block text-xs font-semibold text-muted">{t("من فرع")}</label>
-              <Select id="tr-from" value={source} onChange={(e) => setFrom(e.target.value)}>
+              <Select id="tr-from" className="max-md:h-11" value={source} onChange={(e) => setFrom(e.target.value)}>
                 {list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </Select>
             </div>
             <div>
               <label htmlFor="tr-to" className="mb-1 block text-xs font-semibold text-muted">{t("لفرع")}</label>
-              <Select id="tr-to" value={target} onChange={(e) => setTo(e.target.value)}>
+              <Select id="tr-to" className="max-md:h-11" value={target} onChange={(e) => setTo(e.target.value)}>
                 {list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </Select>
             </div>
@@ -269,13 +269,13 @@ function TransferForm() {
             </div>
             <div>
               <label htmlFor="tr-note" className="mb-1 block text-xs font-semibold text-muted">{t("ملاحظة")}</label>
-              <Input id="tr-note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+              <Input id="tr-note" className="max-md:h-11" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
           </div>
           {available === null && product?.kind !== "service" && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.")}</p>}
           <p className="text-[11px] text-muted">{t("التحويل لا يغيّر قيمة المخزون في الدفاتر.")}</p>
           {send.isError && <ErrorBox message={(send.error as Error).message} />}
-          <Button className="h-10 w-full font-bold" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
+          <Button className="h-10 w-full font-bold max-md:h-11" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
             {send.isPending ? <Spinner /> : t("تحويل")}
           </Button>
         </>

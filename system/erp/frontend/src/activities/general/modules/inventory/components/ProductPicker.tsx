@@ -28,7 +28,7 @@ export function ProductPicker({ id, onPick, placeholder, exclude = [], showCost 
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" aria-hidden />
-      <Input id={id} className="ps-9" placeholder={placeholder ?? t("ابحث عن صنف بالاسم أو الكود أو الباركود…")} value={typed} onChange={(e) => setTyped(e.target.value)}
+      <Input id={id} className="ps-9 max-md:h-11" placeholder={placeholder ?? t("ابحث عن صنف بالاسم أو الكود أو الباركود…")} value={typed} onChange={(e) => setTyped(e.target.value)}
              aria-label={t("بحث عن صنف")} autoComplete="off" />
       {q.length > 1 && (
         <div className="mt-1 grid gap-0.5 rounded-lg border border-line bg-card p-1 shadow-sm">
@@ -40,7 +40,7 @@ export function ProductPicker({ id, onPick, placeholder, exclude = [], showCost 
             <p className="p-2 text-xs text-muted">{tf("لا يوجد صنف يطابق «{q}»", { q })}</p>
           ) : rows.map((p) => (
             <button key={p.id} type="button"
-                    className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-start text-sm hover:bg-elevated"
+                    className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-start text-sm hover:bg-elevated max-md:min-h-11"
                     onClick={() => { onPick(p); setTyped(""); setQ(""); }}>
               <span className="min-w-0 truncate font-semibold" lang={lang(named(p.name, p.name_en))}>{named(p.name, p.name_en)}</span>
               <span className="num shrink-0 text-xs text-muted" dir="ltr">
