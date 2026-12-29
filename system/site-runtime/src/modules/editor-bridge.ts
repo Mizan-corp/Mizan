@@ -4,7 +4,8 @@
  * editor's, written by the server on <html data-mz-editor>. Nothing pressed here leads anywhere or is sent.
  *
  * To the editor: `{ mz: 'preview', at: 'ready' | 'updated' }` and `{ mz: 'preview', at: 'pick', section }` (null: none).
- * From it: `{ mz: 'editor', do: 'show', section }` and `{ mz: 'editor', do: 'refresh' }`.
+ * From it: `{ mz: 'editor', do: 'show', section }` and `{ mz: 'editor', do: 'refresh', all? }`; `all` when a draft was
+ * saved while this page was opening, so what is on it may be older than anything read since.
  */
 import type { Runtime } from '../runtime';
 
@@ -18,6 +19,14 @@ function partsOf(doc: Document): Element[] {
 
 const head = (doc: Document): string =>
   [doc.documentElement.dataset.mzRuntime, doc.body.className, ...[...doc.head.querySelectorAll('link[rel=stylesheet],style')].map((el) => el.outerHTML)].join('\n');
+
+/** Whether this page already wears the look `next` came with. */
+const wears = (doc: Document, next: Document): boolean => {
+  const on = new Set([...doc.head.querySelectorAll('link[rel=stylesheet],style')].map((el) => el.outerHTML));
+  return doc.documentElement.dataset.mzRuntime === next.documentElement.dataset.mzRuntime
+    && [...next.body.classList].every((name) => doc.body.classList.contains(name))
+    && [...next.head.querySelectorAll('link[rel=stylesheet],style')].every((el) => on.has(el.outerHTML));
+};
 
 export function init(runtime: Runtime): void {
   const { root } = runtime;
@@ -61,15 +70,17 @@ export function init(runtime: Runtime): void {
   };
 
   let turn = 0;
-  const refresh = async () => {
+  const refresh = async (all: boolean) => {
     const mine = ++turn;
     await first;
     const next = await read();
     if (mine !== turn) return; // a newer draft is on its way
-    const [was, now, on] = [sent ? partsOf(sent) : [], partsOf(next), partsOf(doc)];
-    if (!sent || head(sent) !== head(next) || was.length !== on.length) return reload();
+    const [now, on] = [partsOf(next), partsOf(doc)];
+    const was = all ? on : sent ? partsOf(sent) : [];
+    if (all ? !wears(doc, next) : !sent || head(sent) !== head(next) || was.length !== on.length) return reload();
     const main = doc.querySelector('main');
     const sameParts = was.length === now.length && was.every((el, i) => el.id === now[i]?.id);
+    if (all && !sameParts) return reload();
     if (sameParts) {
       now.forEach((el, i) => {
         if (el.outerHTML !== was[i]?.outerHTML) on[i]?.replaceWith(doc.importNode(el, true));
@@ -99,7 +110,7 @@ export function init(runtime: Runtime): void {
       shown = typeof event.data.section === 'string' ? event.data.section : null;
       mark(true);
     } else if (event.data.do === 'refresh') {
-      refresh().catch(() => say({ at: 'failed' }));
+      refresh(event.data.all === true).catch(() => say({ at: 'failed' }));
     }
   });
   say({ at: 'ready' });

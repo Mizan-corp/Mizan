@@ -21,10 +21,11 @@ function Frame({ screen, src, title, room, register }: {
 }) {
   const { width } = SCREENS[screen];
   const scale = Math.min(1, room.width / width);
+  const ref = useCallback((el: HTMLIFrameElement | null) => register(screen, el), [register, screen]);
   const height = Math.max(320, screen === 'phone' ? Math.min(room.height, SCREENS.phone.height * scale) : room.height);
   return (
     <div className={`se-frame is-${screen}`} dir="ltr" style={{ width: width * scale, height }}>
-      <iframe ref={(el) => register(screen, el)} title={title} src={src} style={{ width, height: height / scale, transform: `scale(${scale})` }} />
+      <iframe ref={ref} title={title} src={src} style={{ width, height: height / scale, transform: `scale(${scale})` }} />
     </div>
   );
 }
@@ -34,11 +35,15 @@ export default function Preview({ address, pageId, lang, shown, selected, versio
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const box = useRef<HTMLDivElement | null>(null);
   const frames = useRef<Partial<Record<Screen, HTMLIFrameElement | null>>>({});
-  const register = useCallback((screen: Screen, frame: HTMLIFrameElement | null) => { frames.current[screen] = frame; }, []);
+  const opened = useRef<Partial<Record<Screen, number>>>({}); // the last draft saved when each screen began to open
+  const register = useCallback((screen: Screen, frame: HTMLIFrameElement | null) => {
+    frames.current[screen] = frame;
+    if (frame) opened.current[screen] = now.current.version;
+  }, []);
   const pick = useRef(onPick);
   pick.current = onPick;
-  const now = useRef({ selected });
-  now.current = { selected };
+  const now = useRef({ selected, version });
+  now.current = { selected, version };
 
   const { base, again } = address;
   const site = base ? new URL(base).origin : '';
@@ -49,10 +54,15 @@ export default function Preview({ address, pageId, lang, shown, selected, versio
   }, [site]);
   useEffect(() => {
     const hear = (event: MessageEvent) => {
-      const own = Object.values(frames.current).some((frame) => frame && frame.contentWindow === event.source);
-      if (!own || event.origin !== site || event.data?.mz !== 'preview') return;
+      const screen = (Object.keys(frames.current) as Screen[]).find((s) => frames.current[s]?.contentWindow === event.source);
+      if (!screen || !event.source || event.origin !== site || event.data?.mz !== 'preview') return;
       if (event.data.at === 'ready') {
         setState('ready');
+        // A draft saved while it was opening: nothing in it could hear that yet.
+        if (opened.current[screen] !== now.current.version) {
+          opened.current[screen] = now.current.version;
+          tell({ do: 'refresh', all: true }, event.source);
+        }
         if (now.current.selected) tell({ do: 'show', section: now.current.selected }, event.source);
       } else if (event.data.at === 'pick') {
         pick.current(typeof event.data.section === 'string' ? event.data.section : null);

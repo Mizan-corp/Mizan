@@ -362,6 +362,22 @@ describe('the section editor', () => {
     await waitFor(() => expect(heard).toContainEqual([{ mz: 'editor', do: 'refresh' }, 'https://shop-c.example']), { timeout: 3000 });
   });
 
+  it('puts on a draft that was saved while the page was still opening, once', async () => {
+    const form = await pick();
+    const computer = (await screen.findByTitle('المعاينة على الكمبيوتر')) as HTMLIFrameElement;
+    const heard: unknown[] = [];
+    vi.spyOn(computer.contentWindow!, 'postMessage').mockImplementation(((message: unknown) => { heard.push(message); }) as never);
+    const whole = () => heard.filter((m) => (m as { all?: boolean }).all).length;
+    const ready = () => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { mz: 'preview', at: 'ready' }, origin: 'https://shop-c.example', source: computer.contentWindow })); });
+    ready();
+    expect(whole()).toBe(0);
+    fireEvent.change(box(form, 'العنوان عربي'), { target: { value: 'عنوان' } });
+    await waitFor(() => expect(heard).toContainEqual({ mz: 'editor', do: 'refresh' }), { timeout: 3000 });
+    ready();
+    ready();
+    expect(whole()).toBe(1);
+  });
+
   it('shows the page in the language he writes in, and opens it again only when that changes', async () => {
     const form = await pick();
     const page = () => screen.getByTitle('المعاينة على الكمبيوتر') as HTMLIFrameElement;

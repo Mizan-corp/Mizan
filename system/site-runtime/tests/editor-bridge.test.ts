@@ -61,6 +61,13 @@ it('puts on a section added, moved or taken away', async () => {
   expect([...document.querySelectorAll('main > section')].map((s) => s.id)).toEqual(['s_hero', 's_faq', 's_new']);
 });
 
+it('puts on a draft saved between the page and its first reading', async () => {
+  document.querySelector('h1')!.textContent = 'كلام أقدم'; // what the server drew; `first` already read the newer one
+  ask({ do: 'refresh', all: true });
+  await flush();
+  expect(document.querySelector('h1')!.textContent).toBe('أهلاً');
+});
+
 it('listens to the editor alone', () => {
   ask({ do: 'show', section: 's_faq' }, 'https://evil.example');
   expect(document.querySelector('[data-mz-picked]')).toBeNull();
