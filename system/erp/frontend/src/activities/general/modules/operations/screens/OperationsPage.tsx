@@ -72,7 +72,7 @@ export default function OperationsPage() {
   const several = (useWarehouses().data?.length ?? 0) > 1;
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">العمليات</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">طلبات المخزون والسجل</h1>
       <div className="flex flex-wrap gap-2">
         {[
           { k: "requests", l: "الطلبات" },

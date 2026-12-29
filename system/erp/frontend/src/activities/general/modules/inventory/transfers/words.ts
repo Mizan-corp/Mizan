@@ -1,4 +1,5 @@
 // Transfers in English (lib/erpStrings): Arabic first, as the key. Numbers and names are the stocktake's.
+import { ApiError, isUnreachable } from "@/lib/api";
 import { dateTime, dayMonth, formatTime } from "@/lib/format";
 import { addErpStrings } from "@app/lib/erpStrings";
 import { num, useWords as useShared } from "../stocktake/words";
@@ -7,6 +8,8 @@ import type { Row, Status } from "./api";
 addErpStrings({
   "التحويلات": "Transfers", "البضاعة اللي بتتنقل بين فروعك.": "Goods moving between your branches.", "تحويل جديد": "New transfer",
   "التحويلات ما فتحتش": "The transfers didn’t open", "التحويل ما فتحش": "The transfer didn’t open", "ارجع للتحويلات": "Back to transfers",
+  "مفيش نت. اتأكد منه وجرّب تاني.": "There’s no internet. Check it and try again.",
+  "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني.": "The problem is on our side, not yours. Wait a minute and try again.",
 
   // The list
   "محتاج قرارك": "Needs your decision", "مستني قرار الإدارة": "Waiting for a manager’s decision",
@@ -95,7 +98,13 @@ export function useWords() {
   const own = { past: x.en ? "Past transfers" : "اللي فات", rest: x.en ? "The rest" : "الباقي", back: x.en ? "Take it back" : "رجّعه" };
   /** «28 ديسمبر، 9:40 ص»; the year too, when it isn't this one. */
   const when = (at: string): string => (new Date(at).getFullYear() === new Date().getFullYear() ? `${dayMonth(at)}${x.en ? ", " : "، "}${formatTime(at)}` : dateTime(at));
+  /** Why something didn't work: the sentence the server wrote for the person, and never an error's own words. */
+  const why = (e: unknown): string => {
+    if (isUnreachable(e)) return x.t("مفيش نت. اتأكد منه وجرّب تاني.");
+    const said = e instanceof ApiError && e.status < 500 && (e.body as { detail?: unknown } | undefined)?.detail;
+    return said ? x.t((e as ApiError).message) : x.t("المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني.");
+  };
   /** A quantity with its unit, unless it is just pieces. */
   const much = (n: string | number, p: { unit: string }): string => `${num(n)} ${x.unit(p)}`.trim();
-  return { ...x, num, place, apart, holder, own, when, much };
+  return { ...x, num, place, apart, holder, own, when, much, why };
 }

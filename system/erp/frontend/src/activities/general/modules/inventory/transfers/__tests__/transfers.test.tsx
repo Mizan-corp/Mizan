@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { useI18nStore } from "@/i18n";
 import type { Ask, Branch, Line, Row, Stock, Transfer } from "../api";
@@ -76,6 +77,17 @@ describe("the list", () => {
     expect(await screen.findByText("محتاج قرارك")).toBeTruthy();
     expect(document.body.textContent).toMatch(/ناقص 2.*ماوس.*على .*حسن/);
     expect(screen.getByText("شوف وقرّر")).toBeTruthy();
+  });
+  it.each([
+    ["a server's own error", new ApiError(500, "error", { detail: "error" }), "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني."],
+    ["an answer with no sentence in it", new ApiError(400, "فشل الطلب (400)"), "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني."],
+    ["no connection", new ApiError(0, "Failed to fetch"), "مفيش نت. اتأكد منه وجرّب تاني."],
+    ["a refusal written for the person", new ApiError(403, "مالكش صلاحية هنا", { detail: "مالكش صلاحية هنا" }), "مالكش صلاحية هنا"],
+  ])("says what to do about %s", async (_, error, words) => {
+    get.mockRejectedValue(error);
+    show("/inventory/transfers");
+    expect(await screen.findByText("التحويلات ما فتحتش")).toBeTruthy();
+    expect(screen.getByText(words)).toBeTruthy();
   });
   it("offers no new transfer to who only receives", async () => {
     grant("operations:receive");

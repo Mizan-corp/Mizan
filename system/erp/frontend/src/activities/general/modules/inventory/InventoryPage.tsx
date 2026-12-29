@@ -140,7 +140,7 @@ export default function InventoryPage() {
               className={cn(buttonVariants({ size: "sm" }), "h-9 gap-1.5 text-xs font-semibold")}
             >
               <SlidersHorizontal className="size-3.5" />
-              العمليات المخزنية
+              طلبات المخزون والسجل
               <ArrowUpRight className="size-3 opacity-70" />
             </Link>
           </>
