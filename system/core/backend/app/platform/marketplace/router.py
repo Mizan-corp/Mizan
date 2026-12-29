@@ -16,7 +16,7 @@ from app.framework.activation import (
     set_active_modules,
     with_dependencies,
 )
-from app.catalog import canonical_module
+from app.catalog import activities, canonical_module
 from app.framework.loader import registry
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
@@ -62,6 +62,7 @@ async def list_modules(
     combined = _catalog()
 
     catalog_list = []
+    from app.framework import variants
     from app.framework.composition import base_modules, coming_back, installable, listed, stopped
     from app.framework.hooks import workspace_activity
     from app.framework.screens import installed
@@ -88,8 +89,11 @@ async def list_modules(
 
     presets_list = [asdict(p) for p in BUSINESS_PRESETS.values()]
     categories = registry.get_categories()
+    # Its own name (a paint shop's isn't retail's), or a developer's activity. The general one names nobody's.
+    own = activities().get(activity or "") or variants.activity(activity)
 
     return {
+        "activity": {"name": own["name"], "name_en": own.get("name_en") or own["name"]} if own and own["id"] != "general" else None,
         "active_preset": active_preset,
         "active_modules": active_mods,
         "catalog": catalog_list,
