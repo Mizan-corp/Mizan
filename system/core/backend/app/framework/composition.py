@@ -158,18 +158,19 @@ async def off_since(db: AsyncSession, module_id: str) -> datetime | None:
                            {"t": bound_tenant_id(), "m": module_id})
 
 
+def unfinished() -> dict[str, str]:
+    """The `open_work.py` of each module that has one."""
+    from app.framework.loader import code_in, module_dirs
+
+    return {mid: dotted for mid, path in sorted(module_dirs().items()) if (dotted := code_in(path, "open_work"))}
+
+
 async def open_work(db: AsyncSession, going: list[str]) -> list[dict]:
     """What is unfinished in the modules that go, in their own words. Turning them off isn't refused for it: whoever
     does it reads this first."""
-    from app.framework.loader import code_in
-
-    out = []
-    for mid in going:
-        found = _manifests().get(mid, {})
-        dotted = code_in(Path(found["_dir"]), "open_work") if found.get("_dir") else None  # packages have no code
-        if dotted:
-            out += [{**work, "module": mid} for work in await importlib.import_module(dotted).open_work(db)]
-    return out
+    found = unfinished()
+    return [{**work, "module": mid} for mid in going if mid in found
+            for work in await importlib.import_module(found[mid]).open_work(db)]
 
 
 async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str], activity_id: str | None = None) -> dict:
