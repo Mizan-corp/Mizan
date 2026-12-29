@@ -36,8 +36,8 @@ def section(type_id, variant=None, settings=None, **content):
     return s
 
 
-def draw(*sections, lang='ar', served=None, place='page', title=None, rows=(), **page):
-    data = {s['id']: {'cards.i_shop.products': list(rows)} for s in sections if s['type'] == 'hero'}
+def draw(*sections, lang='ar', served=None, place='page', title=None, rows=(), services=(), **page):
+    data = {s['id']: {'cards.i_shop.products': list(rows), 'cards.i_repair.services': list(services)} for s in sections if s['type'] == 'hero'}
     page = PageRender(lang=lang, languages=('ar', 'en'), served=served, contacts=CONTACTS, path='/x', place=place, data=data, **page)
     html = render_page({'schema': 2, 'kind': 'page', 'sections': list(sections)}, page, types=TYPES, home='/',
                        title=title or {'ar': 'تتبع جهازك', 'en': 'Track a repair'}, site={'identity': {'name': {'ar': 'متجر'}}})
@@ -73,6 +73,22 @@ class HeroTests(unittest.TestCase):
         by_hand = draw(s)
         self.assertIn('href="/shop" aria-label="شاشة"', by_hand)
         self.assertNotIn('/uploads/t/h.webp', draw(s, rows=ROWS))  # the shop's own come first
+
+    def test_a_card_without_a_photo_shows_services_with_their_prices(self):
+        def service(name, kind, amount=None):
+            return {'key': name, 'name': name, 'icon': None, 'href': None, 'price_kind': kind, 'price': amount and {'amount': amount, 'currency': 'EGP'}}
+        three = [service('فحص', 'fixed', '0.00'), service('تنظيف', 'starting_at', '350.00'), service('بوردة', 'quote')]
+        self.assertNotIn('mz-path-services', draw(section('hero'), services=three))  # its photo is there
+        s = section('hero')
+        del s['content']['cards'][0]['photo']
+        html = draw(s, services=three)
+        self.assertRegex(html, r'<li><span>فحص</span>\s*<bdi class="mz-sv-price mz-sv-price--free">مجانًا</bdi></li>')
+        self.assertRegex(html, r'<li><span>تنظيف</span>\s*<bdi class="mz-sv-price">من 350')
+        self.assertIn('<li><span>بوردة</span><span class="mz-sv-price mz-sv-price--quote">', html)
+        self.assertNotIn('mz-path--short', html)
+        few = draw(s, services=three[:2])
+        self.assertEqual((few.count('mz-path--short'), few.count('<li><span>')), (1, 2))
+        self.assertNotIn('mz-path-services', draw(s))
 
     def test_a_card_is_dark_or_light_on_any_background(self):
         on_dark, on_light = draw(section('hero')), draw(section('hero', settings={'surface': 'default'}))

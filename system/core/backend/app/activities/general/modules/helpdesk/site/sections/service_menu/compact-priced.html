@@ -9,7 +9,7 @@
 {%- if rows %}
 {% set tag = {"h1": "h2", "h2": "h3"}[h.title] if c.title is shown else h.title %}
 <div class="mz-wrap">
-{{ section_heading(c, h.title, ids.title, "h3") }}
+{{ section_heading(c, h.title, ids.title) }}
 {{ way(c.bar, c.bar_icon, "mz-sm-bar mz-surface-ink", onward=True) }}
 <ul class="mz-sm-cards" data-mz-items>
 {%- for p in rows %}
