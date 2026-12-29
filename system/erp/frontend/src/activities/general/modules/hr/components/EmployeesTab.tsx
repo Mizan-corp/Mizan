@@ -80,7 +80,9 @@ export function EmployeesTab() {
     field?.focus({ preventScroll: true });
     field?.scrollIntoView?.({ block: "center" });
   }, [at]);
-  const closeForm = () => { setForm(null); setAt(""); };
+  const [told, setTold] = useState(false); // what is wrong with a last day is said once its box is left, or on saving
+  const refuseDay = (box: string) => { setTold(true); document.getElementById(box)?.focus(); };
+  const closeForm = () => { setForm(null); setAt(""); setTold(false); };
 
   const salaryOk = (f: Form) => !f.monthly_salary.trim() || !!readAmount(f.monthly_salary, 2);
   const latenessOk = (f: Form) => !amountProblem(f.max_lateness, LATENESS);
@@ -121,11 +123,23 @@ export function EmployeesTab() {
   const total = list.data?.total ?? 0;
   const stop = (e: Employee) => {
     setActive.reset();
+    setTold(false);
     if (e.is_active) setStopping({ emp: e, lastDay: today() });
     else setActive.mutate({ e });
   };
   const editing = form?.id ? rows.find((e) => e.id === form.id) : undefined;
   const changed = !!editing && JSON.stringify(form) !== JSON.stringify(formOf(editing));
+  // Bringing someone back takes their last day away: a change of that day alone doesn't hold it back.
+  const onlyTheDay = !!editing && !!form && JSON.stringify({ ...form, left_on: "" }) === JSON.stringify({ ...formOf(editing), left_on: "" });
+  const wrongDay = (day: string, hired: string | null): string | null => (
+    hired && day && day < hired ? L("آخر يوم شغل قبل تاريخ التعيين.", "The last day is before the start date.")
+      : day > lastDayOf(currentMonth()) ? L("آخر يوم شغل مايزيدش عن آخر الشهر ده.", "The last day can't be after the end of this month.") : null
+  );
+  /** One that was written can't be left empty; someone who never had one is saved as they were. */
+  const dayWrong = ({ left_on, hire_date }: Form): string | null => (
+    left_on === null ? null : !left_on && editing?.left_on ? L("اكتب آخر يوم شغل. لو رجع الشغل، دوس «تفعيل» فوق.", "Write the last day worked. If they are back at work, press “Bring back” above.")
+      : wrongDay(left_on, hire_date)
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -210,13 +224,17 @@ export function EmployeesTab() {
 
       <Modal open={!!form} onClose={closeForm} title={form?.id ? L(`تعديل ${form.name}`, `Edit ${form.name}`) : L("موظف جديد", "New employee")} wide>
         {form && (
-          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!save.isPending && form.name.trim() && salaryOk(form)) save.mutate(form); }}>
+          <form noValidate className="flex flex-col gap-4" onSubmit={(e) => {
+            e.preventDefault();
+            if (dayWrong(form)) return refuseDay("emp-left");
+            if (!save.isPending && form.name.trim() && salaryOk(form)) save.mutate(form);
+          }}>
             {editing && (
               <div className="flex flex-wrap gap-2 max-md:[&_button]:h-11">
                 <Button type="button" variant="outline" size="sm" disabled={changed} onClick={() => { closeForm(); setReport({ emp: editing, month: currentMonth() }); }}>
                   <FileText className="size-4" /> {L("إيصال المرتب والتقرير", "Payslip and report")}
                 </Button>
-                <Button type="button" variant="outline" size="sm" disabled={changed || setActive.isPending} onClick={() => { closeForm(); stop(editing); }}>
+                <Button type="button" variant="outline" size="sm" disabled={(changed && !onlyTheDay) || setActive.isPending} onClick={() => { closeForm(); stop(editing); }}>
                   <Power className="size-4" /> {editing.is_active ? L("إيقاف", "Stop") : L("تفعيل", "Bring back")}
                 </Button>
               </div>
@@ -246,11 +264,8 @@ export function EmployeesTab() {
                 <Input id="emp-hire" type="date" className="num" value={form.hire_date} onChange={(e) => setForm({ ...form, hire_date: e.target.value })} />
               </div>
               {form.left_on !== null && (
-                <div>
-                  <label htmlFor="emp-left" className={LABEL}>{L("آخر يوم شغل", "Last day worked")}</label>
-                  <Input id="emp-left" type="date" className="num" min={form.hire_date || undefined} max={lastDayOf(currentMonth())} value={form.left_on}
-                         onChange={(e) => setForm({ ...form, left_on: e.target.value })} />
-                </div>
+                <LastDay id="emp-left" value={form.left_on} hired={form.hire_date} wrong={told ? dayWrong(form) : null} onBlur={() => setTold(true)}
+                         onChange={(left_on) => setForm({ ...form, left_on })} />
               )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -315,12 +330,14 @@ export function EmployeesTab() {
 
       <Modal open={!!stopping} onClose={() => setStopping(null)} title={L(`إيقاف ${stopping?.emp.name ?? ""}`, `Stop ${stopping?.emp.name ?? ""}`)}>
         {stopping && (
-          <form className="flex flex-col gap-4 max-md:[&_button]:h-11 max-md:[&_input]:h-11"
-                onSubmit={(e) => { e.preventDefault(); if (stopping.lastDay && !setActive.isPending) setActive.mutate({ e: stopping.emp, lastDay: stopping.lastDay }); }}>
+          <form noValidate className="flex flex-col gap-4 max-md:[&_button]:h-11 max-md:[&_input]:h-11" onSubmit={(e) => {
+            e.preventDefault();
+            if (wrongDay(stopping.lastDay, stopping.emp.hire_date)) return refuseDay("stop-day");
+            if (stopping.lastDay && !setActive.isPending) setActive.mutate({ e: stopping.emp, lastDay: stopping.lastDay });
+          }}>
             <div>
-              <label htmlFor="stop-day" className={LABEL}>{L("آخر يوم شغل", "Last day worked")}</label>
-              <Input id="stop-day" type="date" className="num" required min={stopping.emp.hire_date ?? undefined} max={lastDayOf(currentMonth())}
-                     aria-describedby="stop-pay" value={stopping.lastDay} onChange={(e) => setStopping({ ...stopping, lastDay: e.target.value })} />
+              <LastDay id="stop-day" value={stopping.lastDay} hired={stopping.emp.hire_date} wrong={told ? wrongDay(stopping.lastDay, stopping.emp.hire_date) : null} onBlur={() => setTold(true)}
+                       about="stop-pay" onChange={(lastDay) => setStopping({ ...stopping, lastDay })} />
               <p id="stop-pay" className="mt-1.5 min-h-10 text-[13px] leading-relaxed text-muted">
                 {month.data?.basis === "full" ? L("آخر مرتب بيتحسب بالأيام لحد اليوم ده.", "Their last salary is paid by days, up to this day.")
                   : month.data?.basis === "attendance" && L("المرتبات عندك بتتحسب من الحضور، واللي اتوقف مابيدخلش في حساب الشهر. لو له أيام الشهر ده، احسب الشهر قبل ما توقفه.",
@@ -337,6 +354,21 @@ export function EmployeesTab() {
           </form>
         )}
       </Modal>
+    </div>
+  );
+}
+
+/** The last day someone worked, with what is wrong with it under its box. */
+function LastDay({ id, value, hired, wrong, about, onChange, onBlur }: {
+  id: string; value: string; hired: string | null; wrong: string | null; about?: string; onChange: (day: string) => void; onBlur: () => void;
+}) {
+  const { L } = useText();
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL}>{L("آخر يوم شغل", "Last day worked")}</label>
+      <Input id={id} type="date" className="num" min={hired || undefined} max={lastDayOf(currentMonth())} value={value} aria-invalid={!!wrong}
+             aria-describedby={[wrong && `${id}-wrong`, about].filter(Boolean).join(" ") || undefined} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
+      {wrong && <p id={`${id}-wrong`} role="alert" className="mt-1 text-xs leading-relaxed text-destructive-ink">{wrong}</p>}
     </div>
   );
 }
