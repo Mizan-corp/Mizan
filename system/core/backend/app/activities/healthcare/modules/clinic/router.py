@@ -1701,9 +1701,7 @@ async def pay_invoice(
     if not inv:
         raise HTTPException(status_code=404, detail="الفاتورة غير موجودة")
     await branches.must_change_in(db, current_user, inv.warehouse_id, missing="الفاتورة غير موجودة", what="الفاتورة دي")
-    await branches.of(db, current_user, inv, payload.warehouse_id)
-
-    await billing.pay(db, current_user, inv, payload.amount, payload.payment_method or "cash")
+    await billing.pay(db, current_user, inv, payload.amount, payload.payment_method or "cash", payload.warehouse_id)
     await db.commit()
     await db.refresh(inv)
     return inv

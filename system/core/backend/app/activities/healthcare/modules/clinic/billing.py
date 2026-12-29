@@ -55,9 +55,11 @@ async def of_visit(db: AsyncSession, user: User, appt: ClinicAppointment) -> Cli
     return inv
 
 
-async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, method: str) -> None:
-    """Money for a bill, up to what is left on it. The bill is locked, so two presses can't both take the same rest."""
+async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, method: str, branch: uuid.UUID | None = None) -> None:
+    """Money for a bill, up to what is left on it. The bill is locked, so two presses can't both take the same rest.
+    `branch`: the one named, for a bill from before branches were kept."""
     await db.refresh(inv, with_for_update=True)
+    await branches.of(db, user, inv, branch)
     remaining = round(inv.patient_amount - inv.paid_amount, 2)
     if amount <= 0:
         raise HTTPException(status_code=400, detail="المبلغ المدفوع يجب أن يكون أكبر من صفر")
