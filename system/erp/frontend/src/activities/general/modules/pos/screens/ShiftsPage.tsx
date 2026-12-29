@@ -208,8 +208,10 @@ export default function ShiftsPage() {
               <Input {...wrong("open-amount", opening.said("amount"))} autoFocus onFocus={(e) => e.currentTarget.select()} className="num h-11 font-bold" inputMode="decimal" value={openAmount}
                      aria-describedby={opening.said("amount") ? "open-amount-wrong" : "open-amount-hint"} onChange={(e) => setOpenAmount(e.target.value)} />
               <Under of="open-amount" text={opening.said("amount")} />
-              <OpeningCashSource left={leftInDrawer} />
-              <p id="open-amount-hint" className="mt-1 text-xs text-muted-foreground">{t("النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.")}</p>
+              <div id="open-amount-hint">
+                {leftInDrawer ? <OpeningCashSource left={leftInDrawer} />
+                  : <p className="mt-1 text-xs text-muted-foreground">{t("النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.")}</p>}
+              </div>
             </div>
             <Button type="submit" className="h-11 font-bold" disabled={openShift.isPending || !wid}>
               {openShift.isPending ? <Spinner /> : t("فتح الوردية")}

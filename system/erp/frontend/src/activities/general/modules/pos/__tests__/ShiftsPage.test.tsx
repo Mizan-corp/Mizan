@@ -74,6 +74,8 @@ describe("the shifts screen", () => {
     expect(document.activeElement).toBe(amount);
     expect([amount.selectionStart, amount.selectionEnd]).toEqual([0, 6]); // typing replaces it
     expect(screen.getByText(/^وردية سارة اللي اتقفلت .* سابت 419\.50 ج\.م في الدرج/)).toBeTruthy();
+    expect(document.getElementById(amount.getAttribute("aria-describedby")!)!.textContent).toMatch(/^وردية سارة/);
+    expect(screen.queryByText(/اتركها 0/)).toBeNull();
     fireEvent.change(amount, { target: { value: "400" } });
     fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "400" }));
@@ -93,6 +95,7 @@ describe("the shifts screen", () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/shifts/last-drawer", { warehouse_id: "a" }));
     expect(amount.value).toBe("0");
     expect(screen.queryByText(/سابت/)).toBeNull();
+    expect(screen.getByText(/اتركها 0/)).toBeTruthy();
   });
 
   it("offers the till only to who may sell", async () => {
