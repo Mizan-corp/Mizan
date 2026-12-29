@@ -56,6 +56,11 @@ function Value({ value, quiet, currency = true }: { value: ActivityValue; quiet?
   return <bdi className={value.bad ? "font-semibold text-destructive-ink" : /^-?[\d.]+$/.test(value.text) ? "num" : undefined}>{value.text}</bdi>;
 }
 
+/** The action's name. The server marks each thing it filled in (activity.py, _ISOLATE); a code among them is never split over two lines. */
+function What({ text }: { text: string }) {
+  return <>{text.split(/(\u2068[^\s\u2069]{1,24}\u2069)/).map((part, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{part}</span> : part))}</>;
+}
+
 function Change({ row }: { row: Activity }) {
   const { en } = useErpText(), c = row.change;
   if (!c) return null;
@@ -171,7 +176,7 @@ export default function ActivityPage() {
                       <TableCell className="w-28 whitespace-nowrap p-3 text-muted-foreground">{formatTime(r.at)}</TableCell>
                       <TableCell className={`w-44 p-3 ${r.who ? "font-medium" : "text-muted-foreground"}`}><bdi lang={lang(r.who)}>{person(r)}</bdi></TableCell>
                       <TableCell className="p-3">
-                        <button type="button" className="rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(e) => { e.stopPropagation(); setOpen(r); }}>{r.what}</button>
+                        <button type="button" className="rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(e) => { e.stopPropagation(); setOpen(r); }}><What text={r.what} /></button>
                       </TableCell>
                       <TableCell className="w-60 p-3 font-medium"><Change row={r} /></TableCell>
                       <TableCell className="w-40 p-3 text-muted-foreground"><bdi lang={lang(r.branch)}>{r.branch}</bdi></TableCell>
@@ -184,7 +189,7 @@ export default function ActivityPage() {
           {days.map(([heading, of]) => (
             <ListRows key={heading} label={title} heading={heading}>
               {of.map((r) => (
-                <ListRow key={r.id} title={r.what} onOpen={() => setOpen(r)} amount={r.change && <span className="text-sm font-medium"><Change row={r} /></span>}
+                <ListRow key={r.id} title={<What text={r.what} />} wraps onOpen={() => setOpen(r)} amount={r.change && <span className="text-sm font-medium"><Change row={r} /></span>}
                          details={[<bdi className={r.who ? "font-medium text-foreground" : ""} lang={lang(r.who)}>{person(r)}</bdi>, formatTime(r.at), r.branch && <bdi lang={lang(r.branch)}>{r.branch}</bdi>]} />
               ))}
             </ListRows>))}
@@ -212,7 +217,7 @@ function Opened({ row, person }: { row: Activity; person: string }) {
   return (
     <>
       <SheetHeader>
-        <SheetTitle className="leading-snug">{row.what}</SheetTitle>
+        <SheetTitle className="leading-snug"><What text={row.what} /></SheetTitle>
         <SheetDescription>{dayHeading(row.at)}{say("،", ",")} {formatTime(row.at)}{row.branch && <> · <bdi lang={lang(row.branch)}>{row.branch}</bdi></>}</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-5 p-4 pt-0">
