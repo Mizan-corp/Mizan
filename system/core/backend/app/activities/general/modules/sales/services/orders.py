@@ -83,7 +83,7 @@ async def on_site_order_completed(db: AsyncSession, *, order, user_id=None, ware
     await sales_service._audit(db, await checks.load_actor(db, user_id), "sale", "create", sale.id,
                                {"invoice_number": sale.invoice_number, "order": order.order_number,
                                 "net_total": str(sale.net_total)},
-                               f"فاتورة {sale.invoice_number} من طلب الموقع {order.order_number}")
+                               f"فاتورة {sale.invoice_number} من طلب الموقع {order.order_number}", sale.warehouse_id)
     hooks = await sales_service._sale_event(db, "sale.confirmed", sale, lines, user_id=user_id)
     if hooks:  # the order's own request commits; the webhooks go out after that
         event.listen(db.sync_session, "after_commit", lambda _s: sales_service._send(hooks), once=True)

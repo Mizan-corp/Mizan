@@ -10,11 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Page
 from app.dependencies import get_db, require_perm
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
 SUPPLIER_NOT_FOUND = "المورد غير موجود"
+PERSONAL = ("phone", "email", "address", "tax_id", "notes", "extra")  # the audit trail says they changed, not to what
 
 # What the party is to the workspace: a supplier of goods, the manufacturer itself, a distributor or a
 # provider of services (rent, maintenance…).
@@ -119,33 +121,38 @@ async def suppliers_summary(type: SupplierType | None = None, include_inactive: 
     return dict(row)
 
 @router.post("", status_code=201)
-async def create_supplier(data: SupplierIn, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
+async def create_supplier(data: SupplierIn, db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases"))):
     payload = data.model_dump()
     payload["extra"] = json.dumps(await _clean_extra(db, payload.get("extra")))
     r = await db.execute(text(
         "INSERT INTO suppliers (id,name,phone,email,tax_id,address,type,notes,balance,extra) VALUES (gen_random_uuid(),:name,:phone,:email,:tax_id,:address,:type,:notes,0,CAST(:extra AS jsonb)) RETURNING id,name,phone,email,tax_id,address,type,balance,notes,extra,created_at"
     ), payload)
+    row = dict(r.mappings().one())
+    await audit_log(db, "supplier", "create", user.id, user.full_name, row["id"], {"name": row["name"]})
     await db.commit()
-    return dict(r.fetchone()._mapping)
+    return row
 
 @router.put("/{sid}")
 async def update_supplier(sid: uuid.UUID, data: SupplierIn, db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases"))):
     payload = data.model_dump()
-    current = await db.scalar(text("SELECT extra FROM suppliers WHERE id=:id"), {"id": sid})
-    payload["extra"] = json.dumps(await _clean_extra(db, payload.get("extra"), current=current or {}, partial=data.extra is None))
+    before = (await db.execute(text("SELECT * FROM suppliers WHERE id=:id FOR UPDATE"), {"id": sid})).mappings().first()
+    if before is None:
+        raise HTTPException(404, SUPPLIER_NOT_FOUND)
+    extra = await _clean_extra(db, payload.get("extra"), current=before["extra"] or {}, partial=data.extra is None)
+    if changes := changed(before, {**payload, "extra": extra}, private=PERSONAL):
+        await audit_log(db, "supplier", "update", user.id, user.full_name, sid, {"supplier": before["name"], **changes})
+    payload["extra"] = json.dumps(extra)
     r = await db.execute(text(
         "UPDATE suppliers SET name=:name,phone=:phone,email=:email,tax_id=:tax_id,address=:address,type=:type,notes=:notes,extra=CAST(:extra AS jsonb) WHERE id=:id RETURNING *"
     ), {**payload, "id": sid})
+    row = r.one()
     await db.commit()
-    row = r.fetchone()
-    if not row:
-        raise HTTPException(404, SUPPLIER_NOT_FOUND)
     from app.framework.fields import masker
 
     return {**row._mapping, "extra": (await masker(db, "supplier", user))(row._mapping["extra"])}
 
 @router.delete("/{sid}", status_code=204)
-async def delete_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
+async def delete_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases"))):
     """A supplier with purchases or account movements is never deleted (ADR-014 D4): deactivate it."""
     used = await db.scalar(text("""
         SELECT EXISTS (SELECT 1 FROM purchase_orders WHERE tenant_id = :tid AND supplier_id = :id)
@@ -154,26 +161,26 @@ async def delete_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), _=
     if used:
         raise HTTPException(409, "لا يمكن حذف مورد له مشتريات أو حركات حساب. يمكنك إيقافه بدلًا من ذلك")
     # Soft-delete, as before: supplier prices and history may still refer to it.
-    r = await db.execute(text("UPDATE suppliers SET is_active=false WHERE id=:id"), {"id": sid})
-    if r.rowcount == 0:
-        raise HTTPException(404, SUPPLIER_NOT_FOUND)
-    await db.commit()
+    await _set_active(db, sid, False, user)
 
 
 @router.post("/{sid}/deactivate")
-async def deactivate_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
-    return await _set_active(db, sid, False)
+async def deactivate_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases"))):
+    return await _set_active(db, sid, False, user)
 
 
 @router.post("/{sid}/activate")
-async def activate_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("purchases"))):
-    return await _set_active(db, sid, True)
+async def activate_supplier(sid: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(require_perm("purchases"))):
+    return await _set_active(db, sid, True, user)
 
 
-async def _set_active(db: AsyncSession, sid: uuid.UUID, active: bool) -> dict:
-    r = await db.execute(text("UPDATE suppliers SET is_active=:a WHERE id=:id"), {"a": active, "id": sid})
-    if r.rowcount == 0:
+async def _set_active(db: AsyncSession, sid: uuid.UUID, active: bool, user) -> dict:
+    row = (await db.execute(text("SELECT name, is_active FROM suppliers WHERE id=:id FOR UPDATE"), {"id": sid})).first()
+    if row is None:
         raise HTTPException(404, SUPPLIER_NOT_FOUND)
+    if row.is_active != active:
+        await db.execute(text("UPDATE suppliers SET is_active=:a WHERE id=:id"), {"a": active, "id": sid})
+        await audit_log(db, "supplier", "activate" if active else "stop", user.id, user.full_name, sid, {"name": row.name})
     await db.commit()
     return {"id": str(sid), "is_active": active}
 
