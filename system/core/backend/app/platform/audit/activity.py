@@ -34,6 +34,7 @@ LOOK, MAIN = "look", "main"  # «محتاج مراجعة» and «المهم», b
 _NAME = "al.entity_type || '.' || al.action_type"
 _KINDS = (actions.SALES, actions.MONEY, actions.STOCK, actions.PEOPLE, actions.SETTINGS)
 _REASONS = (actions.DISCOUNT, actions.BELOW_PRICE, actions.CANCELLED, actions.SHORT)
+_NOTHING = "'false', '0', '', '[]', '{}'"  # a detail that is there and says no, as declared_for reads it
 _NAMED = 3  # of a list in one line; the rest are counted
 
 
@@ -72,7 +73,7 @@ class _Names:
     # CASE keeps each condition to its own action's rows: another's details may hold something else under the same name.
     def _rows(self, name: str, only: str = "") -> str:
         base, _, detail = name.partition(":")
-        return " AND ".join(filter(None, [self.among([base]), detail and f"jsonb_exists(d, '{detail}')", only and f"({only})"]))
+        return " AND ".join(filter(None, [self.among([base]), detail and f"COALESCE(d ->> '{detail}', 'false') NOT IN ({_NOTHING})", only and f"({only})"]))
 
     def _looks(self) -> dict[str, str]:
         return {n: f"WHEN {self._rows(n, w.action.when)} THEN true" for n, w in actions.declared().items() if w.action.look}
