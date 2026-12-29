@@ -115,6 +115,26 @@ async def is_counted(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid
     return here is not None and here.counted
 
 
+async def not_for_sale(db: AsyncSession, product_ids: list[uuid.UUID] | None = None, warehouse_id: uuid.UUID | None = None,
+                       activity_id: str | None = None) -> dict[tuple[uuid.UUID, uuid.UUID], dict[str, Decimal]] | None:
+    """What the balances count and can't be sold: {(product, branch): {"expired": 3, "held": 0}}. An activity that
+    keeps batches answers (the hook `inventory.not_for_sale`), and there nobody sells past what they hold. None
+    elsewhere."""
+    from app.framework.hooks import emit
+
+    answers = await emit("inventory.not_for_sale", db, activity_id=activity_id, product_ids=product_ids, warehouse_id=warehouse_id)
+    return answers[0] if answers else None
+
+
+async def for_sale_words(db: AsyncSession, product_id: uuid.UUID, warehouse_id: uuid.UUID, balance: Decimal) -> str:
+    """What can be sold of a balance: «المتاح 8 علب، و3 علب صلاحيتها منتهية»."""
+    from app.framework.units import stock_words
+
+    cut = (await not_for_sale(db, [product_id], warehouse_id) or {}).get((product_id, warehouse_id), {})
+    unit = await db.scalar(text("SELECT unit FROM products WHERE id = :p"), {"p": product_id})
+    return stock_words(balance - sum(cut.values()), unit or "", cut)
+
+
 async def mark_known(db: AsyncSession, product_id: uuid.UUID, warehouse_ids: list[uuid.UUID]) -> None:
     """The product's balance is known in these branches from now on."""
     await db.execute(text("""

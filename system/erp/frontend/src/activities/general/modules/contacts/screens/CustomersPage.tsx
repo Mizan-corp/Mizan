@@ -35,6 +35,7 @@ import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
+import { inCredit } from "@app/lib/customerBalance";
 import { useErpText } from "@app/lib/erpStrings";
 import "../contactsStrings";
 
@@ -126,7 +127,7 @@ function accountState(c: Customer): { word: string; tone: "destructive" | "due" 
   const balance = D(c.balance || "0"), limit = D(c.credit_limit || "0");
   if (limit.gt(0) && balance.gt(limit)) return { word: "تجاوز السقف", tone: "destructive" };
   if (balance.gt(0)) return { word: "عليه مستحق", tone: "due" };
-  if (balance.lt(0)) return { word: "له رصيد", tone: "info" };
+  if (balance.lt(0)) return { word: "ليه عندك", tone: "info" };
   return { word: "خالص", tone: "success" };
 }
 
@@ -337,7 +338,7 @@ export default function CustomersPage() {
     : l.type !== "invoice" || l.remaining === null ? ""
     : l.remaining > 0 ? tf("متبقي عليها {due}", { due: moneyEGP(l.remaining) }) : t("لم يبق عليها شيء"));
   const balanceAfter = (l: LedgerLine) => (l.balance < 0
-    ? <span className="text-success-ink">{tf("له {amount}", { amount: moneyEGP(-l.balance) })}</span> : <Money value={l.balance} />);
+    ? <span className="text-success-ink">{inCredit(l.balance, tf)}</span> : <Money value={l.balance} />);
 
   const customers = list.data ?? [];
   const s = summary.data;
@@ -358,7 +359,9 @@ export default function CustomersPage() {
   };
   const owes = (c: Customer) => D(c.balance || "0").gt(0);
   const canPay = (c: Customer) => can("customers") && c.is_active;
-  const balance = (c: Customer) => <Money value={Number(c.balance || 0)} className={owes(c) ? "text-destructive-ink" : "text-muted-foreground"} />;
+  /** No minus for a customer in credit: the word beside it says whose the money is. */
+  const balance = (c: Customer) => (
+    <Money value={Math.abs(Number(c.balance || 0))} className={owes(c) ? "text-destructive-ink" : D(c.balance || "0").lt(0) ? "text-success-ink" : "text-muted-foreground"} />);
   const state = (c: Customer) => {
     const { word, tone } = accountState(c);
     return <StatusBadge status={word} label={t(word)} tone={tone} />;
@@ -606,8 +609,10 @@ export default function CustomersPage() {
       <Modal open={!!payFor} onClose={() => setPayFor(null)} title={tf("تحصيل دفعة — {name}", { name: isolated(payFor?.name) })}>
         <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount?.gt(0) && !tooMuch) pay.mutate(); }} className="flex flex-col gap-4">
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
-            <span className="text-muted-foreground">{owed.lt(0) ? t("له رصيد عندك:") : t("الرصيد المستحق القائم:")} </span>
-            <strong className={`text-sm font-bold ${owed.lt(0) ? "text-success-ink" : owed.gt(0) ? "text-destructive-ink" : "text-foreground"}`}><Money value={owed.abs().toNumber()} /></strong>
+            {owed.lt(0) ? <strong className="text-sm font-bold text-success-ink">{inCredit(owed, tf)}</strong> : <>
+              <span className="text-muted-foreground">{t("الرصيد المستحق القائم:")} </span>
+              <strong className={`text-sm font-bold ${owed.gt(0) ? "text-destructive-ink" : "text-foreground"}`}><Money value={owed.toNumber()} /></strong>
+            </>}
           </div>
           <div>
             <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-semibold text-foreground">{tf("المبلغ المحصّل ({egp}) *", { egp: pound() })}</label>

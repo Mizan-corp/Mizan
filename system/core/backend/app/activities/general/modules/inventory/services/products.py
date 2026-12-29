@@ -343,11 +343,13 @@ async def list_products(
     current_user: User | None = None,
     status: str = "active",
     ids: list[uuid.UUID] | None = None,
+    for_sale: bool = False,
     stock_state: StockState | None = None,
 ) -> Page:
     """One page of the products with their stock (the branch's, or the company's) and the total:
     the active ones, or (`status` inactive / all) the stopped ones too. Costs are null unless the
-    user may see them. `stock_state` keeps to one state in the branch, before the page is cut."""
+    user may see them. `for_sale`: the branch's stock is what can be sold of it, the rest beside it.
+    `stock_state` keeps to one state in the branch, before the page is cut."""
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
     from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
     if current_user and warehouse_id:
@@ -390,6 +392,13 @@ async def list_products(
             po.current_qty = balances.get(str(po.id))
             if warehouse_id:
                 po.stock_status = "tracked" if str(po.id) in balances else "untracked"
+        if warehouse_id and for_sale:
+            unsold = await stock.not_for_sale(db, product_ids, warehouse_id) or {}
+            for po in items_out:
+                cut = unsold.get((po.id, warehouse_id))
+                if cut and po.current_qty is not None:
+                    po.expired_qty, po.held_qty = cut["expired"], cut["held"]
+                    po.current_qty -= sum(cut.values())
 
     return Page(items=items_out, total=total, page=page, size=page_size, pages=pages)
 
