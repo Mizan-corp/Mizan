@@ -106,7 +106,11 @@ describe("the home's cards", () => {
 });
 
 describe("the inventory page", () => {
-  it("counts only what is low in the badge, and lists what is out here apart, with a transfer", async () => {
+  it.each([
+    ["who sends goods between branches", ["inventory", "operations"], "/inventory/transfers/new?to=w1&product=p3"],
+    ["who only has the stock", ["inventory"], "/inventory/adjustments"],
+  ])("counts only what is low in the badge, and lists what is out here apart, with a transfer for %s", async (_, permissions, to) => {
+    useAuth.setState({ user: { id: "u1", role: "manager", is_manager: true, permissions } } as never);
     mount(<InventoryPage />);
     const tab = await screen.findByRole("button", { name: /نواقص المخزون/ });
     await waitFor(() => expect(tab.textContent).toContain("2"));
@@ -116,7 +120,7 @@ describe("the inventory page", () => {
     expect(within(low).queryByText("شاشة")).toBeNull();
     const out = screen.getByRole("region", { name: "خلص في الفرع ده" });
     expect(within(out).getByText("شاشة").closest("tr")!.textContent).toContain("40");
-    expect(within(out).getByRole("link", { name: /تحويل/ }).getAttribute("href")).toContain("/inventory/transfers/new?to=w1&product=p3");
+    expect(within(out).getByRole("link", { name: /تحويل/ }).getAttribute("href")).toContain(to);
   });
 
   it.each([
