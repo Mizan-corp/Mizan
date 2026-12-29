@@ -7,10 +7,10 @@ import { CircleAlert, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Checkbox } from "@/components/kit/checkbox";
 import { useToast } from "@/components/ui";
-import { ApiError } from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
+import { PlainError, plainError } from "@app/lib/plainError";
 import { useTenantNav } from "@app/lib/tenant";
 import { movementLabel } from "../lib";
 import { approve, cancel, type Decision, decide, KEYS, type Left, type Line, type Phone, recount, type Review, useHistory, useReview, useStocktake } from "./api";
@@ -39,7 +39,7 @@ export default function ReviewPage() {
   const [without, setWithout] = useState(""); // the phones he said he approves without: another one asks again
   const s = stocktake.data, r = review.data;
 
-  if (review.isError && !r) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(review.error as Error).message} onRetry={() => { void review.refetch(); void stocktake.refetch(); }} />;
+  if (review.isError && !r) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={plainError(review.error)} onRetry={() => { void review.refetch(); void stocktake.refetch(); }} />;
   if (!r || !s) return <Waiting boxes={["h-12", "h-40", "h-96"]} />;
   if (r.status === "approved") return <Record s={s} r={r} just={just} />;
   if (r.status === "cancelled") return <div className="grid gap-4"><Head back={HOME} title={tf("جرد رقم {n}", { n: s.number })} sub={title(s)} /><Panel><p className={cn(PAD, "text-[15px]")}>{t("الجرد ده اتلغى. الرصيد ما اتغيّرش.")}</p></Panel><LateCounts r={r} /></div>;
@@ -51,7 +51,7 @@ export default function ReviewPage() {
     try {
       await step();
     } catch (e) {
-      toast("error", e instanceof ApiError || e instanceof Error ? t(e.message) : String(e));
+      toast("error", plainError(e));
       await review.refetch();
     } finally {
       setBusy(false);
@@ -66,7 +66,7 @@ export default function ReviewPage() {
   const yes = () => act(async () => {
     const mine = () => useQueue.getState().entries.filter((e) => e.stocktake_id === id && e.user_id === me && !e.refused).length;
     if (mine()) await sender.send();
-    if (mine()) throw new Error(t("اللي عدّيته على الجهاز ده لسه ما وصلش. استنى النت واعتمد تاني."));
+    if (mine()) throw new PlainError(t("اللي عدّيته على الجهاز ده لسه ما وصلش. استنى النت واعتمد تاني."));
     setBox(null);
     const next = await approve(id, r.version, r.phones.length > 0 || !r.phones_known);
     setJust(true);
@@ -224,7 +224,7 @@ function Details({ id, line: l, busy, onAgain, onChoose, onClose }: { id: string
       </dl>
       <ol className="my-4 grid gap-2.5 text-[14px]" aria-busy={events.isLoading}>
         {events.isLoading && <li className="h-5 w-2/3 animate-pulse rounded bg-muted" />}
-        {events.isError && <li className="text-destructive-ink">{(events.error as Error).message}</li>}
+        {events.isError && <li className="text-destructive-ink">{plainError(events.error)}</li>}
         {events.data?.map((e, i) => <li key={i} className="flex gap-3"><span className="w-20 shrink-0 text-muted-foreground">{formatTime(e.at)}</span><span className={cn("min-w-0", e.who === null && "font-medium text-primary")}>{say(e.what, num(e.qty), e.who)}{e.ref && <span className="text-muted-foreground"> · {tf("فاتورة {ref}", { ref: "" }).trim()} <bdi dir="ltr">{e.ref}</bdi></span>}</span></li>)}
       </ol>
       {look ? <p className="rounded-lg bg-warning/10 px-3 py-2 text-[14px] text-warning-ink">{t("البيعة حصلت بين عدّتين، فمش معروف هي قبل ولا بعد. عِدّه تاني أضمن.")}</p>

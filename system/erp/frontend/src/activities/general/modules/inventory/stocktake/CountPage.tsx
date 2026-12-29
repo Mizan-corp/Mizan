@@ -6,7 +6,6 @@ import { Check, CloudOff, Eye, Minus, Plus, ScanBarcode, Search, X } from "lucid
 import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
-import { ApiError } from "@/lib/api";
 import { D, formatTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
@@ -14,6 +13,7 @@ import { useAuth } from "@/stores/auth";
 import { asCode, useBarcodeReader } from "@app/lib/barcodeReader";
 import { useConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
+import { plainError } from "@app/lib/plainError";
 import { useTenantNav } from "@app/lib/tenant";
 import { parseNumber } from "../lib";
 import { APPROVE, type NewProduct, sayDone, useStocktake } from "./api";
@@ -113,11 +113,11 @@ export default function CountPage() {
       toast("success", t("تمام. صاحب المحل هيراجع."));
       navigate(tenantTo("/inventory/stocktakes"));
     } catch (e) {
-      toast("error", e instanceof ApiError ? e.message : String(e));
+      toast("error", plainError(e));
     }
   };
 
-  if (c.query.isError && !c.query.data) return <Failed back="/inventory/stocktakes" title={t("الجرد ما فتحش")} message={(c.query.error as Error).message} onRetry={() => { void c.query.refetch(); void stocktake.refetch(); }} />;
+  if (c.query.isError && !c.query.data) return <Failed back="/inventory/stocktakes" title={t("الجرد ما فتحش")} message={plainError(c.query.error)} onRetry={() => { void c.query.refetch(); void stocktake.refetch(); }} />;
   if (!c.query.data || !s) return <Waiting boxes={["h-12", "h-56", "h-64"]} />;
   if (s.status !== "open" && !c.waiting) return (
     <div className="grid gap-4">
