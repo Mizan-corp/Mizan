@@ -95,7 +95,7 @@ class ClinicAppointment(TenantScoped, Base):
     time_slot: Mapped[str] = mapped_column(String(32))  # "HH:MM" (24h) since #36; older rows may hold "10:30 AM"
     queue_number: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(32), default="scheduled")  # scheduled, waiting, in_consultation, completed, cancelled, no_show
-    consultation_fee: Mapped[float] = mapped_column(Float)  # 0 = a free visit
+    consultation_fee: Mapped[float | None] = mapped_column(Float)  # 0 = a free visit; None = nobody said the price yet
     chief_complaint: Mapped[str] = mapped_column(String(256), default="")
     cancellation_reason: Mapped[str | None] = mapped_column(String(256), nullable=True)
     rescheduled_from: Mapped[str | None] = mapped_column(String(64), nullable=True)

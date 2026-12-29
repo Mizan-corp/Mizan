@@ -40,6 +40,9 @@
       "label": "العيادات والتشغيل الطبي",
       "items": [
         {
+          "screen": "clinic.clinic_day"
+        },
+        {
           "screen": "clinic.clinic",
           "label_en": "Medical dashboard",
           "label": "لوحة التحكم الطبية"

@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+// Reception's day: the order people are listed in, the one button each row has, and the payment with the next appointment.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithQuery } from "@app/testing/renderWithQuery";
+
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get, post } }));
+
+import { useAuth, type User } from "@/stores/auth";
+import ClinicDayPage from "./ClinicDayPage";
+import type { DayRow } from "./types";
+
+const NOW = "2026-12-28T11:10:00+02:00";
+const person = (id: string, name: string, status: DayRow["status"], at: string, more: Partial<DayRow> = {}): DayRow => ({
+  id, patient_id: `p-${id}`, name, phone: "01005550142", doctor_user_id: "d1", doctor_name: "د. سارة نبيل", department: "باطنة", status, waits: true, at,
+  since: null, fee: "300.00", lines: [], insurer: null, insured: null, total: null, paid: null, left: null, ...more });
+let rows: DayRow[];
+
+const as = (...permissions: string[]) => useAuth.setState({ user: { id: "u1", full_name: "منى صلاح", permissions } as unknown as User });
+beforeEach(() => {
+  localStorage.setItem("mizan.branch", "b1");
+  as("clinic:view", "clinic:manage", "clinic:billing");
+  rows = [
+    person("huda", "هدى محمود", "in_consultation", "10:40", { since: "2026-12-28T10:58:00+02:00" }),
+    person("mahmoud", "محمود فتحي", "waiting", "11:00", { since: "2026-12-28T10:48:00+02:00" }),
+    person("ahmed", "أحمد سمير", "waiting", "", { since: "2026-12-28T11:00:00+02:00", doctor_user_id: "d2", doctor_name: "د. مي فؤاد", fee: null }),
+    person("mostafa", "مصطفى جمال", "scheduled", "10:50"),
+    ...["11:20", "11:40", "12:00", "13:20", "14:00"].map((at, i) => person(`s${i}`, `مريض ${i}`, "scheduled", at)),
+    person("nadia", "نادية حسن", "completed", "10:20", { since: "2026-12-28T11:05:00+02:00", lines: [{ what: "كشف باطنة", amount: "300.00" }], insurer: "0.00", total: "300.00", paid: "150.00", left: "150.00" }),
+    person("omar", "عمر شريف", "completed", "10:00", { lines: [{ what: "كشف", amount: "300.00" }], total: "300.00", paid: "300.00", left: "0.00" }),
+  ];
+  get.mockImplementation(async (url: string) => (url === "/stock/warehouses" ? [{ id: "b1", name: "المعادي", mine: true }]
+    : url === "/clinic/day" ? { date: "2026-12-28", now: NOW, waits: rows.every((r) => r.waits), doctors: [{ user_id: "d1", name: "د. سارة نبيل" }, { user_id: "d2", name: "د. مي فؤاد" }], rows }
+      : url === "/clinic/schedule/slots" ? { has_roster: true, slots: ["10:00", "10:20"].map((time, i) => ({ time, minutes: 20, available: i === 1, department_id: "", room_id: null, room_name: null })) }
+        : url === "/clinic/patients" ? { items: [{ id: "p9", full_name: "ليلى كريم", phone: "01001234567" }], total: 1, page: 1, pages: 1 }
+          : url === "/settings" ? { currency: "ج.م" } : []));
+  post.mockResolvedValue({ left: "0.00", next_id: null });
+});
+afterEach(() => { cleanup(); get.mockReset(); post.mockReset(); localStorage.clear(); useAuth.setState({ user: null }); });
+
+const row = (name: string) => within(screen.getByRole("button", { name }).closest("li")!);
+
+it("lists who owes first, then who waits, who is inside and who is still to come, each with its one next step", async () => {
+  renderWithQuery(<ClinicDayPage />);
+  await screen.findByText("محمود فتحي");
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["خلصوا الكشف وباقي الحساب 1", "في الانتظار 2", "عند الدكتور 1", "لسه ما وصلوش 4"]);
+  expect(row("محمود فتحي").getByText("بعد هدى")).toBeTruthy(); // his doctor has someone in
+  expect(row("محمود فتحي").queryByRole("button", { name: /دخّل/ })).toBeNull();
+  expect(row("أحمد سمير").getByText(/من غير معاد/)).toBeTruthy();
+  expect(row("مصطفى جمال").getByText("فات معاده 20 دقيقة")).toBeTruthy();
+  expect(screen.queryByText("مريض 4")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "كمان 2 من الساعة 13:20" }));
+  expect(screen.getByText("مريض 4")).toBeTruthy();
+  fireEvent.click(row("أحمد سمير").getByRole("button", { name: "دخّل للدكتور" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/appointments/ahmed/status", { status: "in_consultation" }));
+  fireEvent.click(row("مصطفى جمال").getByRole("button", { name: "سجّل الوصول" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/appointments/mostafa/status", { status: "waiting" }));
+});
+
+it("takes what is left and books the next visit in one press, with no time picked before someone picks it", async () => {
+  renderWithQuery(<ClinicDayPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "حصّل 150.00 ج.م" }));
+  const panel = within(screen.getByRole("region", { name: "نادية حسن" }));
+  expect(panel.getByText("−150.00 ج.م")).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: "احجز معاد" }));
+  fireEvent.click(panel.getByRole("button", { name: "بعد أسبوعين" }));
+  const time = await panel.findByRole("button", { name: "10:20" });
+  expect(panel.queryByRole("button", { name: "10:00" })).toBeNull(); // taken
+  expect(panel.getByRole("button", { name: "حصّل 150.00 ج.م كاش" })).toBeTruthy();
+  fireEvent.click(time);
+  fireEvent.click(panel.getByRole("button", { name: "حصّل 150.00 ج.م كاش واحجز 10:20" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/nadia/collect", { amount: "150.00", next: { date: "2027-01-11", time: "10:20" } }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "نادية حسن" })).toBeNull());
+});
+
+it("takes only the patient's part when an insurer pays the rest of a price written now", async () => {
+  rows = [person("ahmed", "أحمد سمير", "completed", "", { fee: null, insured: "15" })];
+  renderWithQuery(<ClinicDayPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "حصّل" }));
+  const panel = within(screen.getByRole("region", { name: "أحمد سمير" }));
+  fireEvent.change(panel.getByLabelText("سعر الكشف"), { target: { value: "33.30" } });
+  expect(panel.getByText("على شركة التأمين 5.00 ج.م")).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: "حصّل 28.30 ج.م كاش" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/ahmed/collect", { fee: "33.30", amount: "28.30", next: null }));
+});
+
+it("asks the price when nobody wrote it, and takes a part", async () => {
+  rows = [person("ahmed", "أحمد سمير", "completed", "", { fee: null })];
+  renderWithQuery(<ClinicDayPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "حصّل" }));
+  const panel = within(screen.getByRole("region", { name: "أحمد سمير" }));
+  const send = () => panel.getByRole("button", { name: /^(حصّل|تمام)/ }) as HTMLButtonElement;
+  expect(send().disabled).toBe(true);
+  fireEvent.change(panel.getByLabelText("سعر الكشف"), { target: { value: "٣٠٠" } });
+  fireEvent.click(panel.getByRole("button", { name: "جزء بس" }));
+  fireEvent.change(panel.getByLabelText("المدفوع دلوقتي"), { target: { value: "400" } });
+  expect([send().disabled, panel.getByRole("alert").textContent]).toEqual([true, "أكتر من الباقي."]);
+  fireEvent.change(panel.getByLabelText("المدفوع دلوقتي"), { target: { value: "100" } });
+  fireEvent.click(send());
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/ahmed/collect", { fee: "300.00", amount: "100.00", next: null }));
+});
+
+it("adds someone who walked in, by the file they already have", async () => {
+  renderWithQuery(<ClinicDayPage />);
+  fireEvent.click((await screen.findAllByRole("button", { name: "مريض من غير معاد" }))[0]);
+  const form = within(screen.getByRole("dialog"));
+  fireEvent.click(form.getByRole("button", { name: "ضيف للانتظار" }));
+  expect(form.getByRole("alert").textContent).toBe("ناقص: الاسم، الموبايل، الدكتور.");
+  fireEvent.change(form.getByLabelText("الاسم"), { target: { value: "ليلى" } });
+  fireEvent.click(await form.findByRole("button", { name: /ليلى كريم/ }));
+  fireEvent.click(form.getByRole("button", { name: "د. مي فؤاد" }));
+  fireEvent.click(form.getByRole("button", { name: "ضيف للانتظار" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/people", { patient_id: "p9", doctor_user_id: "d2", at: null, warehouse_id: "b1" }));
+});
+
+it("shows no money and no buttons to whoever may only look", async () => {
+  as("clinic:view");
+  rows = rows.map((r) => ({ ...r, fee: null, lines: [], total: null, paid: null, left: null }));
+  renderWithQuery(<ClinicDayPage />);
+  await screen.findByText("محمود فتحي");
+  expect(screen.queryByRole("button", { name: /حصّل|دخّل|سجّل|احجز|مريض من غير/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "خلصوا: 2" })).toBeTruthy();
+});
+
+it("sends a booking straight in to the doctor where the branch keeps no waiting list", async () => {
+  rows = rows.filter((r) => r.status === "scheduled" || r.id === "ahmed").map((r) => ({ ...r, waits: false }));
+  renderWithQuery(<ClinicDayPage />);
+  await screen.findByRole("heading", { name: /لسه ما دخلوش/ });
+  expect(screen.queryByRole("heading", { name: /في الانتظار/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "سجّل الوصول" })).toBeNull();
+  expect(screen.queryByText(/فات معاده/)).toBeNull(); // nobody writes who arrived, so nobody is late
+  fireEvent.click(within(screen.getByText("مصطفى جمال").closest("li") as HTMLElement).getByRole("button", { name: "دخّل للدكتور" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/appointments/mostafa/status", { status: "in_consultation" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "مريض من غير معاد" })[0]);
+  expect(await screen.findByRole("button", { name: "ضيف" })).toBeTruthy();
+});

@@ -1,0 +1,97 @@
+import Decimal from "decimal.js";
+import { type FormEvent, useState } from "react";
+import { Button, Input } from "@/components/ui";
+import { api } from "@/lib/api";
+import { D, parseNumber } from "@/lib/format";
+import { moneyIn, useCurrency } from "@app/lib/currency";
+import PickTime from "./PickTime";
+import type { DayRow, When } from "./types";
+import { useChange } from "./useDay";
+import { hour, useSay } from "./words";
+
+type Sent = { fee?: string; amount: string; next: When | null };
+
+/** What a finished visit still owes, taken with the next appointment in one press. The price is asked only when nobody said it. */
+export default function PayPanel({ row, today, onDone }: { row: DayRow; today: string; onDone: () => void }) {
+  const { L } = useSay();
+  const cur = useCurrency();
+  const [fee, setFee] = useState("");
+  const [part, setPart] = useState<string | null>(null);
+  const [back, setBack] = useState(false);
+  const [next, setNext] = useState<When | null>(null);
+  const unpriced = row.fee === null && !row.lines.length;
+  const price = unpriced ? parseNumber(fee, 2) : null;
+  const insurer = price && D(row.insured).gt(0) ? price.times(D(row.insured)).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP) : null;
+  const left = unpriced ? (price && insurer ? price.minus(insurer) : price) : D(row.left);
+  const taking = part === null ? left : parseNumber(part, 2);
+  const tooMuch = !!taking && !!left && taking.gt(left);
+  const ready = !!left && !!taking && !tooMuch && (taking.gt(0) || left.eq(0) || !!next);
+  const collect = useChange<Sent, { left: string }>(
+    (sent) => api.post(`/clinic/day/${row.id}/collect`, sent),
+    (sent, got) => {
+      const booked = sent.next ? L(` والمعاد الجاي ${sent.next.time}`, `, next visit at ${sent.next.time}`) : "";
+      return D(got.left).gt(0) ? L(`اتحصّل، وباقي ${moneyIn(got.left, cur)}${booked}`, `Taken, ${moneyIn(got.left, cur)} left${booked}`) : L(`اتحصّل${booked}`, `Taken${booked}`);
+    },
+    onDone,
+  );
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (ready && !collect.isPending) collect.mutate({ ...(price && { fee: price.toFixed(2) }), amount: taking.toFixed(2), next });
+  };
+  const line = (what: string, amount: string, quiet = false) => (
+    <div key={what} className={`flex items-baseline justify-between gap-4 border-b border-line px-4 py-3 ${quiet ? "text-muted" : ""}`}>
+      <dt className="min-w-0">{what}</dt><dd className="num shrink-0">{amount}</dd>
+    </div>
+  );
+
+  return (
+    <form onSubmit={submit}>
+      <p className="px-4 pb-3 text-sm text-muted">
+        {row.doctor_name}{row.since && L(` · الكشف خلص ${hour(row.since)}`, ` · ended ${hour(row.since)}`)}
+        {row.phone && <> · <a href={`tel:${row.phone}`} dir="ltr" className="num underline-offset-4 hover:underline">{row.phone}</a></>}
+      </p>
+      {unpriced ? (
+        <div className="border-y border-line px-4 py-3">
+          <label htmlFor="day-fee" className="font-semibold">{L("سعر الكشف", "Price of the visit")}</label>
+          <p className="text-sm text-muted">{L("محدش كتبه لسه. لو مجاني، اكتب 0.", "Nobody wrote it yet. If it's free, write 0.")}</p>
+          <Input id="day-fee" inputMode="decimal" autoComplete="off" value={fee} onChange={(e) => setFee(e.target.value)} className="num mt-2 h-11 w-36" />
+          {insurer && <p className="mt-2 text-sm text-muted">{L(`على شركة التأمين ${moneyIn(insurer, cur)}`, `The insurer pays ${moneyIn(insurer, cur)}`)}</p>}
+        </div>
+      ) : (
+        <dl className="border-t border-line">
+          {row.lines.length ? row.lines.map((l) => line(l.what, moneyIn(l.amount, cur))) : line(L("الكشف", "Visit"), moneyIn(row.fee, cur))}
+          {D(row.insurer).gt(0) && line(L("على شركة التأمين", "Paid by the insurer"), `−${moneyIn(row.insurer, cur)}`, true)}
+          {D(row.paid).gt(0) && line(L("اتدفع قبل كده", "Paid before"), `−${moneyIn(row.paid, cur)}`, true)}
+          <div className="flex items-baseline justify-between gap-4 border-b border-line bg-secondary px-4 py-3 text-lg font-semibold">
+            <dt>{L("الباقي", "Left")}</dt><dd className="num">{moneyIn(row.left, cur)}</dd>
+          </div>
+        </dl>
+      )}
+      <div className="px-4 py-3">
+        {part === null ? (
+          <Button type="button" variant="ghost" className="-mx-3 h-11 text-primary" disabled={!left || left.eq(0)} onClick={() => setPart("")}>{L("جزء بس", "Only a part")}</Button>
+        ) : (
+          <>
+            <label htmlFor="day-part" className="font-semibold">{L("المدفوع دلوقتي", "Paid now")}</label>
+            <div className="mt-2 flex items-center gap-2">
+              <Input id="day-part" autoFocus inputMode="decimal" autoComplete="off" value={part} onChange={(e) => setPart(e.target.value)} className="num h-11 w-36" aria-invalid={tooMuch} />
+              <Button type="button" variant="ghost" className="h-11 text-primary" onClick={() => setPart(null)}>{L("كل الباقي", "All of it")}</Button>
+            </div>
+            {tooMuch && <p role="alert" className="mt-2 text-sm text-destructive-ink">{L("أكتر من الباقي.", "That's more than what is left.")}</p>}
+          </>
+        )}
+      </div>
+      <div className="border-t border-line px-4 py-3">
+        <h3 className="font-semibold">{L("المعاد الجاي", "Next visit")}</h3>
+        {back ? <div className="mt-3"><PickTime id="day-next" doctor={row.doctor_user_id} doctorName={row.doctor_name} today={today} value={next} onPick={setNext} ahead /></div>
+          : <Button type="button" variant="outline" className="mt-2 h-11" onClick={() => setBack(true)}>{L("احجز معاد", "Book one")}</Button>}
+      </div>
+      <div className="border-t border-line p-4">
+        <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={!ready || collect.isPending}>
+          {taking?.gt(0) ? L(`حصّل ${moneyIn(taking, cur)} كاش`, `Take ${moneyIn(taking, cur)} in cash`) : next ? "" : L("تمام", "Done")}
+          {next && (taking?.gt(0) ? L(` واحجز ${next.time}`, ` and book ${next.time}`) : L(`احجز ${next.time}`, `Book ${next.time}`))}
+        </Button>
+      </div>
+    </form>
+  );
+}
