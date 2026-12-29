@@ -90,7 +90,7 @@ function Line({ r, onEnd }: { r: Row; onEnd?: (r: Row) => void }) {
   const line = <>
     <span className="min-w-0 [overflow-wrap:anywhere]">
       {from && to ? <Route from={{ id: "", name: from }} to={{ id: "", name: to }} /> : <b className="font-semibold">{t(KIND[r.doc_type])}</b>}
-      <span className="block text-[13px] text-muted-foreground">{from && to && `${t(KIND[r.doc_type])} `}<bdi dir="ltr" className="whitespace-nowrap tabular-nums">{r.doc_number}</bdi>{!!goods?.length && ` · ${items(goods.length)}`} · {when(r.created_at)}</span>
+      <span className="block text-[13px] text-muted-foreground">{from && to && `${t(KIND[r.doc_type])} `}<bdi dir="ltr" className="whitespace-nowrap tabular-nums">{r.doc_number}</bdi>{!!goods?.length && <> · <span className="whitespace-nowrap">{items(goods.length)}</span></>} · <span className="whitespace-nowrap">{when(r.created_at)}</span></span>
     </span>
     {ask ? <Asked of={refused ? "refused" : (r.status ?? "pending") as Request["status"]} mine={r.created_by === String(me)} /> : moved in STATUS && <Status of={moved} />}
   </>;
@@ -103,7 +103,7 @@ function Line({ r, onEnd }: { r: Row; onEnd?: (r: Row) => void }) {
           <DropdownMenuTrigger render={<Button variant="ghost" className="me-1 size-11 shrink-0 p-0 md:me-2 md:size-10" aria-label={`${t("أوامر تانية")}: ${r.doc_number}`} />}><Ellipsis className="size-5" aria-hidden /></DropdownMenuTrigger>
           <DropdownMenuContent align="end"><DropdownMenuItem className="min-h-11" onClick={() => onEnd(r)}>{t("الغي التحويل")}</DropdownMenuItem></DropdownMenuContent>
         </DropdownMenu>
-      ) : <span className="me-1 w-11 shrink-0 md:me-2 md:w-10" />)}
+      ) : <span className="me-2 w-10 shrink-0 max-md:hidden" />)}
     </li>
   );
 }
