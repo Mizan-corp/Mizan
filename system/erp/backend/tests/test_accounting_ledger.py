@@ -483,7 +483,7 @@ async def test_trial_balance_balances_and_entries_are_isolated_per_workspace():
     assert await _count("SELECT count(*) FROM acc_lines WHERE tenant_id = :t", t=env["tenant_id"]) == 0
 
 
-async def test_closing_needs_earlier_months_closed_and_reopening_needs_a_reason():
+async def test_closing_takes_the_earlier_months_with_it_and_reopening_needs_a_reason():
     from app.activities.general.modules.finance.routes import periods
 
     env = await _env()
@@ -497,11 +497,7 @@ async def test_closing_needs_earlier_months_closed_and_reopening_needs_a_reason(
                            [posting.dr(cash, 1), posting.cr(income, 1)])
         await s.commit()
         m2, m1 = two_back.strftime("%Y-%m"), (posting.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-        with pytest.raises(BusinessError):
-            await periods.close_period(m1, db=s, current_user=user)
-        await s.rollback()
-        await periods.close_period(m2, db=s, current_user=user)
-        await periods.close_period(m1, db=s, current_user=user)
+        assert (await periods.close_period(m1, db=s, current_user=user))["closed"] == [m2, m1]
         with pytest.raises(BusinessError):  # the later month is reopened first
             await periods.reopen_period(m2, periods.ReopenRequest(reason="تصحيح قيد"), db=s, current_user=user)
         await s.rollback()
@@ -509,4 +505,4 @@ async def test_closing_needs_earlier_months_closed_and_reopening_needs_a_reason(
         row = (await s.execute(text("SELECT status, reopen_reason, reopened_by FROM accounting_periods WHERE month = :m"),
                                {"m": m1})).one()
     assert row.status == "open" and row.reopen_reason == "تصحيح قيد" and row.reopened_by == env["cashier_id"]
-    assert await _count("SELECT count(*) FROM audit_log WHERE entity_type = 'accounting_period'") == 3  # two closed, one opened again
+    assert await _count("SELECT count(*) FROM audit_log WHERE entity_type = 'accounting_period'") == 2  # two closed at once, one opened again

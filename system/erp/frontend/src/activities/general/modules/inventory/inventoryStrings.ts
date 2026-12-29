@@ -238,6 +238,8 @@ addErpStrings({
   "سعر الجملة": "Wholesale price",
   "السعر قبل الخصم": "Price before discount",
   "متوسط التكلفة": "Average cost",
+  "دي لأمر الشراء الجديد. الأرباح محسوبة على متوسط التكلفة {average}، وبيتغيّر مع البضاعة اللي بتدخل بس.":
+    "For new purchase orders. Profit uses the average cost, {average}, which changes only as goods come in.",
   "صنف موقوف": "Inactive",
   "تعديل": "Edit",
   "إيقاف": "Deactivate",
