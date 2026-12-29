@@ -4,8 +4,7 @@
  * editor's, written by the server on <html data-mz-editor>. Nothing pressed here leads anywhere or is sent.
  *
  * To the editor: `{ mz: 'preview', at: 'ready' | 'updated' }` and `{ mz: 'preview', at: 'pick', section }` (null: none).
- * From it: `{ mz: 'editor', do: 'show', section }` and `{ mz: 'editor', do: 'refresh', all? }`; `all` when a draft was
- * saved while this page was opening, so what is on it may be older than anything read since.
+ * From it: `{ mz: 'editor', do: 'show', section }` and `{ mz: 'editor', do: 'refresh' }`.
  */
 import type { Runtime } from '../runtime';
 
@@ -42,12 +41,14 @@ export function init(runtime: Runtime): void {
 
   // What is on the page, as the server sent it: the page itself changes as it runs.
   let sent: Document | null = null;
+  // Whether `sent` is what is on the page: a draft saved while the page was opening is in the first reading and not on it.
+  let known = false;
   const read = async (): Promise<Document> => {
     const answer = await win.fetch(win.location.href, { cache: 'no-store' });
     if (!answer.ok) throw new Error(String(answer.status));
     return new win.DOMParser().parseFromString(await answer.text(), 'text/html');
   };
-  const first = read().then((page) => { sent = page; }, () => {});
+  const first = read().then((page) => { [sent, known] = [page, page.documentElement.dataset.mzDraft === root.dataset.mzDraft]; }, () => {});
 
   const reload = () => {
     win.sessionStorage.setItem('mz-preview-at', String(win.scrollY));
@@ -70,17 +71,17 @@ export function init(runtime: Runtime): void {
   };
 
   let turn = 0;
-  const refresh = async (all: boolean) => {
+  const refresh = async () => {
     const mine = ++turn;
     await first;
     const next = await read();
     if (mine !== turn) return; // a newer draft is on its way
     const [now, on] = [partsOf(next), partsOf(doc)];
-    const was = all ? on : sent ? partsOf(sent) : [];
-    if (all ? !wears(doc, next) : !sent || head(sent) !== head(next) || was.length !== on.length) return reload();
+    const was = known && sent ? partsOf(sent) : on;
+    if (known && sent ? head(sent) !== head(next) || was.length !== on.length : !wears(doc, next)) return reload();
     const main = doc.querySelector('main');
     const sameParts = was.length === now.length && was.every((el, i) => el.id === now[i]?.id);
-    if (all && !sameParts) return reload();
+    if (!known && !sameParts) return reload();
     if (sameParts) {
       now.forEach((el, i) => {
         if (el.outerHTML !== was[i]?.outerHTML) on[i]?.replaceWith(doc.importNode(el, true));
@@ -88,7 +89,7 @@ export function init(runtime: Runtime): void {
     } else if (main) {
       main.replaceChildren(...[...(next.querySelector('main')?.children ?? [])].map((el) => doc.importNode(el, true)));
     }
-    sent = next;
+    [sent, known] = [next, true];
     runtime.emit('page', { main, back: true });
     mark(false);
     say({ at: 'updated' });
@@ -110,7 +111,7 @@ export function init(runtime: Runtime): void {
       shown = typeof event.data.section === 'string' ? event.data.section : null;
       mark(true);
     } else if (event.data.do === 'refresh') {
-      refresh(event.data.all === true).catch(() => say({ at: 'failed' }));
+      refresh().catch(() => say({ at: 'failed' }));
     }
   });
   say({ at: 'ready' });

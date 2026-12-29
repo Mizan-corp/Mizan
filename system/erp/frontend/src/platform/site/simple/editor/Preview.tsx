@@ -61,7 +61,7 @@ export default function Preview({ address, pageId, lang, shown, selected, versio
         // A draft saved while it was opening: nothing in it could hear that yet.
         if (opened.current[screen] !== now.current.version) {
           opened.current[screen] = now.current.version;
-          tell({ do: 'refresh', all: true }, event.source);
+          tell({ do: 'refresh' }, event.source);
         }
         if (now.current.selected) tell({ do: 'show', section: now.current.selected }, event.source);
       } else if (event.data.at === 'pick') {

@@ -2,6 +2,7 @@
 requests on a migrated Postgres."""
 import json
 import os
+import re
 import sys
 import unittest
 import uuid
@@ -96,6 +97,15 @@ class EditorPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("script-src 'self';", policy)
         self.assertEqual(('no-store', 'noindex, nofollow'), (res.headers['cache-control'], res.headers['x-robots-tag']))
         self.assertEqual(404, (await self.client.get('/')).status_code, 'the site itself is still not published')
+
+    async def test_the_preview_says_which_drafts_it_was_drawn_from(self):
+        async def mark():
+            return re.search(r'data-mz-draft="([0-9a-f]{16})"', (await self.client.get(self.address())).text)[1]
+
+        first = await mark()
+        self.assertEqual(first, await mark())
+        await self.sql("UPDATE site_pages SET draft_tree = jsonb_set(draft_tree, '{sections,0,content,title,ar}', '\"كلام جديد\"') WHERE id = :i AND tenant_id = :t", i=self.page)
+        self.assertNotEqual(first, await mark())
 
     async def test_nothing_else_opens(self):
         for address in (self.address(uuid.uuid4()), self.address(seconds=-1), self.address(purpose='tryout-link'),

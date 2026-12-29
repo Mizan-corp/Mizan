@@ -32,6 +32,8 @@ name in `data-mz-runtime`. The page carries no inline script.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 from collections.abc import Callable, Mapping
@@ -323,6 +325,7 @@ class PageRender:
     forms: Mapping[str, form_posts.State] = field(default_factory=dict)
     # The origin of the editor that shows this page as a preview (preview.py): the page tells it what was pressed.
     editor: str | None = None
+    draft: str = ""  # which drafts that preview was drawn from, so it can tell what was saved since
     css: list[str] = field(default_factory=list)
     runtime: set[str] = field(default_factory=set)
 
@@ -963,7 +966,7 @@ def render_page(doc: dict, page: PageRender, *, types: Mapping[str, SectionType]
             page.runtime.add("smooth-scroll")
     runtime = f' data-mz-runtime="{escape(" ".join(sorted(page.runtime)))}"' if page.runtime else ""
     if page.editor:
-        runtime += f' data-mz-editor="{escape(page.editor)}"'
+        runtime += f' data-mz-editor="{escape(page.editor)}" data-mz-draft="{page.draft}"'
     return _DOCUMENT.format(
         lang=escape(page.lang), dir=direction(page.lang), runtime=runtime, title=escape(full_title),
         head="".join(head), styles=styles, scripts=scripts(page.runtime), theme=theme_id,
@@ -1097,6 +1100,12 @@ def has_data_bindings(doc) -> bool:
 
 # ---- A visitor's page -------------------------------------------------------------------------
 
+def _mark(rows) -> str:
+    """The same for the same documents, and another once any of them is changed."""
+    told = [[str(r.id), r.slug, r.titles, r.published_tree] for r in sorted(rows, key=lambda r: str(r.id))]
+    return hashlib.sha256(json.dumps(told, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
 async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: str, path: str,
                       canonical: str | None, contacts: Mapping[str, str] | None = None,
                       served: set[str] | None = None, allow_data: bool = False, indexable: bool = False,
@@ -1138,7 +1147,7 @@ async def public_html(db, *, tenant_id, page_row, lang: str | None, link_base: s
     page = PageRender(lang=chosen, languages=languages, link_base=link_base, path=path, here=here, pages=pages,
                       served=frozenset(served), contacts=dict(contacts or {}), prefixed=prefixed, details=details,
                       counts=dict(counts or {}), form_base=form_base, cart_base=cart_base, cart_said=cart_said,
-                      country=country, editor=editor,
+                      country=country, editor=editor, draft=_mark(rows) if editor else "",
                       forms=dict(forms or {}),
                       place=place_of(page_row.slug, page_row.slug == home_slug))
     doc = page_row.published_tree

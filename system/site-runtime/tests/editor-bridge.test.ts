@@ -62,8 +62,13 @@ it('puts on a section added, moved or taken away', async () => {
 });
 
 it('puts on a draft saved between the page and its first reading', async () => {
-  document.querySelector('h1')!.textContent = 'كلام أقدم'; // what the server drew; `first` already read the newer one
-  ask({ do: 'refresh', all: true });
+  document.documentElement.dataset.mzDraft = 'a';
+  document.querySelector('h1')!.textContent = 'كلام أقدم';
+  served = served.replace('<html ', '<html data-mz-draft="b" ');
+  init({ root: document.documentElement, emit } as unknown as Runtime);
+  delete document.documentElement.dataset.mzDraft;
+  await new Promise((done) => setTimeout(done));
+  ask({ do: 'refresh' });
   await flush();
   expect(document.querySelector('h1')!.textContent).toBe('أهلاً');
 });
