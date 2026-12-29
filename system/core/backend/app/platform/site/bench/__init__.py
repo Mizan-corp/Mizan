@@ -117,7 +117,7 @@ def check(bench: dict) -> list[str]:
     for s in bench["services"]:
         valid(OfferingCreate, f"service {s['name']}", name=s["name"], name_en=s["name_en"],
               description=s["description"], description_en=s["description_en"],
-              starting_amount=s["from"], currency=CURRENCY)
+              starting_amount=s.get("from", 0), currency=CURRENCY, price_kind=s["price_kind"], icon=s["icon"])
     from app.platform.settings import business_profile
     for field, value in bench["profile"].items():
         if business_profile.clean(field, value, "eg") is None:
@@ -287,10 +287,11 @@ async def _catalogue(db: AsyncSession, bench: dict, admin) -> None:
     for s in bench["services"]:
         row = await db.scalar(select(HelpdeskOffering).where(HelpdeskOffering.name == s["name"]))
         if row is None:
-            row = HelpdeskOffering(name=s["name"], starting_amount=Decimal(s["from"]), currency=CURRENCY)
+            row = HelpdeskOffering(name=s["name"], starting_amount=Decimal(0), currency=CURRENCY)
             db.add(row)
         row.name_en, row.description, row.description_en = s["name_en"], s["description"], s["description_en"]
-        row.starting_amount, row.currency, row.is_active = Decimal(s["from"]), CURRENCY, True
+        row.starting_amount, row.currency, row.is_active = Decimal(s.get("from", 0)), CURRENCY, True
+        row.price_kind, row.icon = s["price_kind"], s["icon"]
     await db.flush()
 
 

@@ -40,6 +40,7 @@ export function SettingsTab() {
       toast("success", L("حُفظت إعدادات الرواتب", "Payroll settings saved"));
       setForm(settingsForm(s));
       qc.setQueryData(["hr-settings"], s);
+      qc.invalidateQueries({ queryKey: ["payroll-period"] });
     },
     onError: () => sound.error(),
   });

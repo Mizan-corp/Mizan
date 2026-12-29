@@ -4,6 +4,7 @@ like any other, once, with its delivery apart from the goods, and its stock take
 The order of these tests: 2 x 114 (VAT 14% inside) + 50 (exempt) + 57 delivery (VAT inside) = 335. Goods without
 VAT 250, delivery 50, VAT 28 + 7. The 3 units cost 60 each."""
 import asyncio
+import json
 import uuid
 from decimal import Decimal as D
 
@@ -395,3 +396,129 @@ async def test_the_database_refuses_a_second_live_invoice():
                    status=SaleStatus.confirmed, order_id=oid))
         with pytest.raises(IntegrityError):
             await s.flush()
+
+
+# ── Sales turned off ────────────────────────────────────────────
+
+async def _modules(env, *, without=()) -> None:
+    kept = [m for m in ("sales", "pos", "shifts", "inventory", "finance", "contacts", "purchases", "website", "accounting") if m not in without]
+    await _sql(env, "UPDATE tenants SET active_modules = CAST(:m AS jsonb) WHERE id = :t", m=json.dumps(kept), t=env["tenant_id"])
+
+
+async def _as_it_stands(env, oid) -> tuple:
+    """All a refused move must leave as it was: the order, its history, the goods, the invoice and the books."""
+    (order,) = await _sql(env, "SELECT status, payment_status FROM storefront_orders WHERE id = :o", o=oid)
+    (moves,) = await _sql(env, "SELECT count(*) AS n FROM record_stage_events WHERE record_id = :o", o=oid)
+    return (dict(order), moves["n"], await _stock(env), [(s.id, s.status) for s in await _sales(env)], len(await _entries(env)))
+
+
+@pytest.mark.parametrize("stage", ["pending", "confirmed"])
+async def test_with_sales_off_an_order_is_not_completed_and_nothing_changes(stage):
+    """It answered 200 and showed "paid", with no invoice (r695)."""
+    env = await _shop()
+    oid = await _order(env)
+    if stage != "pending":
+        await _move(env, oid, stage)
+    before = await _as_it_stands(env, oid)
+    await _modules(env, without=["sales"])
+    refused = await _move(env, oid, "completed", expect=409)
+    assert "«إدارة المبيعات والفوترة»" in refused["detail"] and "«الوحدات» في الإعدادات" in refused["detail"], refused
+    assert "“Sales & Invoicing”" in refused["detail_en"] and "Settings › Modules" in refused["detail_en"], refused
+    assert await _as_it_stands(env, oid) == before and before[0]["payment_status"] == "unpaid"
+
+    await _modules(env)
+    await _move(env, oid, "completed")
+    assert [s.order_id for s in await _sales(env)] == [oid]
+
+
+@pytest.mark.parametrize("accounting", [True, False])
+async def test_with_sales_off_a_completed_order_is_not_taken_back(accounting):
+    """Its invoice would stay, and the goods come back if it is then cancelled. Accounting listens to this too, and
+    its answer isn't enough."""
+    env = await _shop()
+    oid, _sale = await _completed(env)
+    before = await _as_it_stands(env, oid)
+    await _modules(env, without=["sales"] if accounting else ["sales", "accounting"])
+    await _move(env, oid, "out_for_delivery", expect=409, note="رجعت")
+    assert await _as_it_stands(env, oid) == before
+
+    await _modules(env)
+    await _move(env, oid, "out_for_delivery", note="رجعت")
+    assert [s.status for s in await _sales(env)] == ["cancelled"]
+
+
+async def test_the_rest_of_an_orders_way_needs_no_sales():
+    env = await _shop()
+    await _modules(env, without=["sales"])
+    oid = await _order(env)
+    await _move(env, oid, "confirmed")
+    await _move(env, oid, "cancelled", note="العميل لغى")
+
+
+# ── Completed without an invoice, before that was refused ───────
+
+async def _lost(env, monkeypatch) -> uuid.UUID:
+    """An order completed while Sales was off, as it went before: its event reached nobody."""
+    from app.framework import events
+
+    oid = await _order(env)
+    await _move(env, oid, "confirmed")
+    with monkeypatch.context() as m:
+        m.setattr(events, "_listeners", lambda: {})
+        await _move(env, oid, "completed")
+    assert await _sales(env) == []
+    return oid
+
+
+async def test_the_owner_sees_those_orders_and_makes_each_invoice(monkeypatch):
+    env = await _shop()
+    oid, other = await _lost(env, monkeypatch), await _lost(env, monkeypatch)
+    await _order(env)  # still open: not one of them
+    stock = await _stock(env)
+    listed = await _call(env, "GET", "/sales/orders-without-invoice")
+    assert {(r["id"], r["total_amount"]) for r in listed} == {(str(oid), "335.00"), (str(other), "335.00")}
+    assert all(r["order_number"] and r["completed_at"] for r in listed) and await _sales(env) == []  # reading makes none
+
+    made = await _call(env, "POST", f"/sales/orders-without-invoice/{oid}")
+    (sale,) = await _sales(env)
+    assert (sale.order_id, sale.net_total, sale.source, made["invoice_number"]) == (oid, D("335"), "website", sale.invoice_number)
+    assert await _stock(env) == stock and (await _balances(env))["cod_receivable"] == D("335")
+    assert [r["id"] for r in await _call(env, "GET", "/sales/orders-without-invoice")] == [str(other)]
+
+    await _call(env, "POST", f"/sales/orders-without-invoice/{oid}", expect=409)  # it has one now
+    assert len(await _sales(env)) == 1
+
+
+async def test_a_sale_the_shop_recorded_itself_leaves_the_list_and_can_come_back(monkeypatch):
+    env = await _shop()
+    oid = await _lost(env, monkeypatch)
+    path = f"/sales/orders-without-invoice/{oid}"
+    said = await _call(env, "POST", f"{path}/by-hand")
+    assert said["by_hand_by"] and said["by_hand_at"]
+    assert await _call(env, "POST", f"{path}/by-hand") == said  # pressed twice: said once
+    assert [r["by_hand_at"] for r in await _call(env, "GET", "/sales/orders-without-invoice")] == [said["by_hand_at"]]
+    await _call(env, "POST", path, expect=409)                  # so it isn't sold twice
+    assert await _sales(env) == []
+
+    assert (await _call(env, "DELETE", f"{path}/by-hand"))["by_hand_at"] is None
+    trail = await _sql(env, "SELECT action_type, user_id, user_name, reason FROM audit_log WHERE entity_type = 'site_order' ORDER BY created_at")
+    assert [r["action_type"] for r in trail] == ["sale_by_hand", "sale_by_hand_undone"]
+    assert all(r["user_id"] and r["user_name"] and "طلب الموقع" in r["reason"] for r in trail)
+    await _call(env, "POST", path)
+    assert len(await _sales(env)) == 1
+
+
+async def test_an_open_order_gets_no_invoice_that_way():
+    env = await _shop()
+    oid = await _order(env)
+    await _move(env, oid, "confirmed")
+    await _call(env, "POST", f"/sales/orders-without-invoice/{oid}", expect=409)
+    await _call(env, "POST", f"/sales/orders-without-invoice/{uuid.uuid4()}", expect=404)
+    assert await _sales(env) == []
+
+
+async def test_an_order_completed_before_the_release_is_not_one_of_them():
+    """The books have it already, and no invoice is made for it (ADR-022 D4)."""
+    env = await _shop()
+    await _completed_before(env)
+    assert await _call(env, "GET", "/sales/orders-without-invoice") == []

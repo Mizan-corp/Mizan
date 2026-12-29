@@ -65,6 +65,17 @@ export const NUMBER_SETTINGS: { key: keyof HrSettings; label: string; hint: stri
   { key: "default_shift_end_hour", label: "نهاية الوردية الافتراضية (ساعة)", hint: "تُكتب مع بدايتها", en: ["Default shift ends at (hour)", "Goes with its start"], min: 0, max: 23, rule: true },
 ];
 
+const OTHER_RULES: Record<string, [ar: string, en: string]> = {
+  records_attendance: ["تسجيل الحضور", "Recording attendance"], overtime_enabled: ["احتساب العمل الإضافي", "Counting overtime"],
+  weekend_paid: ["العطلة الأسبوعية مدفوعة", "Paid weekly day off"], weekend_day: ["يوم العطلة الأسبوعية", "Weekly day off"],
+  apply_missing_checkout_penalty: ["خصم نسيان البصمة (ساعات)", "Deduction for a missed punch (hours)"],
+};
+/** A payroll rule as the settings screen names it. */
+export const ruleName = (key: string, L: (ar: string, en: string) => string): string => {
+  const s = NUMBER_SETTINGS.find((x) => x.key === key);
+  return s ? L(s.label, s.en[0]) : OTHER_RULES[key] ? L(...OTHER_RULES[key]) : key;
+};
+
 export type SettingsForm = Record<string, string | boolean>;
 
 /** The saved settings as the form shows them. A missed punch costs hours only when the shop turned that on. */
