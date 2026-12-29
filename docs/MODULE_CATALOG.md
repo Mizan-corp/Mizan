@@ -49,7 +49,7 @@ Turns on: `healthcare_clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. A
 
 ## Repair & electronics shop (`electronics`, commerce)
 
-بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل وضمان
+بيع لابتوبات وموبايلات وإكسسوارات، وصيانة أجهزة بكود متابعة للعميل
 
 Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `repairs`, `helpdesk`, `website`, `site`. Adapts: `helpdesk`, `inventory`, `repairs`.
 
