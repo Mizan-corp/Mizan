@@ -39,10 +39,10 @@ addErpStrings({
   "الوحدات وقفت، وبياناتها محفوظة.": "The modules are off, and their data is kept.",
   "إزالة وحدة «{name}»": "Remove “{name}”",
   "هتتشال معاها كمان، لأنها بتعتمد عليها:": "These are removed with it, because they depend on it:",
-  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت الوحدة تاني هتلاقيه زي ما هو.":
-    "No data is deleted. Everything you recorded is kept, and is there as it was if you install the module again.",
-  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت أي وحدة منهم تاني هتلاقي بياناتها زي ما هي.":
-    "No data is deleted. Everything you recorded is kept, and each module has its data as it was if you install it again.",
+  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو شغّلت الوحدة تاني هتلاقيه زي ما هو.":
+    "No data is deleted. Everything you recorded is kept, and is there as it was if you turn the module on again.",
+  "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو شغّلت أي وحدة منهم تاني هتلاقي بياناتها زي ما هي.":
+    "No data is deleted. Everything you recorded is kept, and each module has its data as it was if you turn it on again.",
   "بيانات {names} بتفضل محفوظة ومش بتتمسح.": "The data of {names} is kept and never deleted.",
   "الأدوار دي مش هتشوفها: {names}": "These roles will no longer see this: {names}",
   "بياناتها محفوظة. ثبّتها وهتلاقيها زي ما هي.": "Its data is kept. Install it and it is there as it was.",
