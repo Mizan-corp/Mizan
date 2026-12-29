@@ -1,6 +1,6 @@
 // The pieces the transfers' screens share; the panels, the head and the boxes are the stocktake's.
-import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { buttonVariants } from "@/components/kit/button";
 import { cn } from "@/lib/utils";
 import { TAP } from "../stocktake/parts";
@@ -35,7 +35,14 @@ export const QUIET = cn(buttonVariants({ variant: "ghost" }), TAP, "text-primary
 
 export const FIELD = "h-12 text-base md:h-10 md:text-sm";
 export const QTY = "h-12 w-20 text-center text-base tabular-nums md:h-10 md:w-20 md:text-sm";
-export const PICK = "h-12 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:h-10 md:text-sm";
+export const PICK = "h-12 w-full appearance-none rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:h-10 md:text-sm";
+
+/** A list to choose from, with an arrow as far from its edge as the text is from the other. */
+export function Pick({ className, children, ...rest }: ComponentProps<"select">) {
+  return (
+    <span className="relative block font-normal"><select className={cn(PICK, "pe-10", className)} {...rest}>{children}</select><ChevronDown className="pointer-events-none absolute inset-y-0 end-3 my-auto size-4 text-muted-foreground" aria-hidden /></span>
+  );
+}
 
 /** Were these goods in the count the branch made after they were sent? Only a person there knows. */
 export function InCount({ at, answer, onAnswer }: { at: string; answer: boolean | undefined; onAnswer: (yes: boolean) => void }) {

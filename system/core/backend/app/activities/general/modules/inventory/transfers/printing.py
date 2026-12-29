@@ -15,7 +15,8 @@ WORDS = {
            "batch": "Batch", "sender": "Sent by", "carrier": "Carried by", "receiver": "Received at the branch by",
            "cancelled": "Cancelled", "request": "Request"},
 }
-_SHEET = """<style>.lines .hand{border-inline-start:.2mm solid #b5b5b5;width:26mm}.signs{display:flex;gap:6mm;padding-top:10mm;break-inside:avoid}
+_SHEET = """<style>.lines .hand{border-inline-start:.2mm solid #b5b5b5;width:26mm}.lines>*>tr>.n:not(.hand){padding-inline-end:3mm}
+.signs{display:flex;gap:6mm;padding-top:10mm;break-inside:avoid}
 .signs .sign{flex:1;width:auto;margin-top:16mm}.signs .sign b{display:block;font-weight:600}.note{margin-top:5mm;white-space:pre-line}</style>"""
 _ROLL = """.sent{width:100%;border-collapse:collapse;margin:2mm 0}.sent th,.sent td{padding:1.2mm 0;text-align:center;vertical-align:top}
 .sent th:first-child,.sent td:first-child{text-align:start;font-weight:600}.sent thead,.sent tbody{border-bottom:.3mm solid #000}.sent small{display:block;font-size:8.5pt;font-weight:400}

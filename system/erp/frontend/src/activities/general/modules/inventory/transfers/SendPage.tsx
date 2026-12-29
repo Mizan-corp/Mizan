@@ -19,7 +19,7 @@ import { parseNumber } from "../lib";
 import { Box, Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
-import { Alert, FIELD, PICK, QUIET } from "./parts";
+import { Alert, FIELD, PICK, Pick, QUIET } from "./parts";
 import { useWords } from "./words";
 
 interface Start { from: string; to: string; items: Item[]; ask: Ask | null }
@@ -106,10 +106,10 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
       <Panel><div className={cn(PAD, "grid gap-3 md:grid-cols-2")}>
         <label className="grid gap-1.5 text-sm font-medium"><span>{t("من")}</span>
           {sources.length === 1 ? fixed(source)
-            : <select className={cn(PICK, "font-normal")} value={from} onChange={(e) => flip(e.target.value)}>{sources.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</label>
+            : <Pick value={from} onChange={(e) => flip(e.target.value)}>{sources.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Pick>}</label>
         <label className="grid gap-1.5 text-sm font-medium"><span>{t("إلى")}</span>
           {targets.length === 1 ? fixed(target)
-            : <select className={cn(PICK, "font-normal")} value={to} onChange={(e) => setTo(e.target.value)}>{targets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</label>
+            : <Pick value={to} onChange={(e) => setTo(e.target.value)}>{targets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Pick>}</label>
       </div></Panel>
       {!target.mine && !target.others_receive && <Alert>{t("محدش في الفرع ده يقدر يأكد الاستلام. اللي بيدير الفرعين يقدر.")}</Alert>}
       <Goods of={goods} title={t("البضاعة")} have={have} bad={over} under={(i, set) => {
