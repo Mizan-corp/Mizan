@@ -9,6 +9,7 @@ export const ATTENDANCE_STATUS: Record<string, { label: string; en: string; tone
   excuse: { label: "عذر", en: "Excused", tone: "warning" },
   weekend: { label: "عطلة أسبوعية", en: "Weekly day off", tone: "muted" },
   "pre-hire": { label: "قبل التعيين", en: "Before the start date", tone: "muted" },
+  left: { label: "بعد آخر يوم شغل", en: "After the last day", tone: "muted" },
 };
 
 export const PERIOD_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
@@ -127,6 +128,15 @@ export function shiftHours(start: string, end: string): number {
 /** "YYYY-MM" of today in Egypt (the server's months). */
 export function currentMonth(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
+}
+
+/** "YYYY-MM-DD" of today in Egypt, and the last day of a month ("YYYY-MM"). */
+export function today(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+export function lastDayOf(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}`;
 }
 
 /** "08:30" of a stored check-in/out (wall-clock time marked UTC: the zone is ignored). */
