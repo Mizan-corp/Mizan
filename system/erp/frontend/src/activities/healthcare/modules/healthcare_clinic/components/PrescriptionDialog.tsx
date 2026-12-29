@@ -52,6 +52,12 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
     <ClinicModal title="إصدار روشتة طبية رقمية" icon={<Pill className="size-5 text-primary" />} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3.5 text-xs">
         <PatientPicker id="rx-patient" value={picked} onChange={setPicked} />
+        {typeof picked?.allergies === "string" && (
+          <div className="rounded-md border border-border px-3 py-2">
+            <p className="text-sm font-semibold">{picked.allergies.trim() ? `الحساسية المكتوبة في ملفه: ${picked.allergies}` : "ما اتسألش عن الحساسية"}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">التنبيه بيقارن الكلام المكتوب بس، والقرار للدكتور.</p>
+          </div>
+        )}
         <DoctorSelect id="rx-doctor" value={form.doctor_user_id} onChange={(doctor_user_id) => set({ doctor_user_id })} />
 
         <div>

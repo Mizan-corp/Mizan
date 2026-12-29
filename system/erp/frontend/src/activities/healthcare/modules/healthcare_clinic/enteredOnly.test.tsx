@@ -71,6 +71,19 @@ describe("the clinic's forms", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it("show the patient's allergy as it was written beside the medicine, or that nobody asked", async () => {
+    signIn("d1", "clinic:doctor");
+    show(<PrescriptionDialog patient={{ ...PATIENT, allergies: "لا توجد حساسية إلا البنسلين" }} onClose={close} />);
+    expect(screen.getByText("الحساسية المكتوبة في ملفه: لا توجد حساسية إلا البنسلين")).toBeTruthy();
+    expect(screen.getByText("التنبيه بيقارن الكلام المكتوب بس، والقرار للدكتور.")).toBeTruthy();
+    cleanup();
+    show(<PrescriptionDialog patient={{ ...PATIENT, allergies: "" }} onClose={close} />);
+    expect(screen.getByText("ما اتسألش عن الحساسية")).toBeTruthy();
+    cleanup();
+    show(<PrescriptionDialog patient={{ ...PATIENT, allergies: null }} onClose={close} />); // he doesn't read this file: no "nobody asked"
+    expect(screen.queryByText(/الحساسية/)).toBeNull();
+  });
+
   it("send a lab test's price as typed, in the shop's currency, and 0 for a free one", async () => {
     signIn("d1", "clinic:doctor");
     show(<LabOrderDialog patient={PATIENT} onClose={close} />);
