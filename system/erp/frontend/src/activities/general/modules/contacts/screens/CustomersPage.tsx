@@ -22,7 +22,9 @@ import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction,
 import { Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagination, TableShell } from "@/components/app/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { api } from "@/lib/api";
-import { D, date, dateTime, money, moneyEGP, pound } from "@/lib/format";
+import { D, date, dateTime, money, moneyEGP, pound, readAmount, readSignedAmount } from "@/lib/format";
+import { useBranch } from "@app/components/AppShell";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { useDebounced } from "@/lib/useDebounced";
 import { useAuth } from "@/stores/auth";
 import { Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
@@ -34,7 +36,10 @@ import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
+import { inCredit } from "@app/lib/customerBalance";
 import { useErpText } from "@app/lib/erpStrings";
+import { unbroken } from "@app/lib/unbroken";
+import { ReversePaymentDialog } from "../components/ReversePaymentDialog";
 import "../contactsStrings";
 
 interface Customer {
@@ -73,7 +78,8 @@ interface LedgerLine {
   debit: number;
   credit: number;
   balance: number;
-  can_reverse: boolean;
+  /** Whether this user may reverse it (ReversePaymentDialog). */
+  can_reverse: boolean; in_drawer: boolean; shift_closed: boolean; method: string | null;
   /** On an invoice: what is still owed on it. */
   remaining: number | null;
   /** On a payment: what it settled, oldest first, and what is left of it as the customer's credit. */
@@ -96,7 +102,7 @@ const LEDGER_LABEL: Record<LedgerLine["type"], string> = {
   invoice: "فاتورة آجلة",
   return: "مرتجع",
   payment: "دفعة",
-  payment_reversal: "عكس دفعة",
+  payment_reversal: "إلغاء دفعة",
   opening: "رصيد قديم قبل ميزان",
   adjustment: "تسوية رصيد",
 };
@@ -110,14 +116,10 @@ function settledText({ t, tf, en }: ReturnType<typeof useErpText>, settled: Sett
   return [shown.length && tf("سدّدت {debts}", { debts: shown.join(en ? ", " : "، ") }),
           left > 0 && tf("يبقى رصيداً له {left}", { left: moneyEGP(left) })].filter(Boolean).join(" · ");
 }
-/** An invoice number stays on one line. */
-const unbroken = (text: string) => text.split(/([A-Z]+-\d+)/).map((part, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{part}</span> : part));
 /** A name of either language inside a sentence of the other. */
 const isolated = (name: string | undefined) => (name ? `\u2068${name}\u2069` : "");
 /** An amount as it is typed: the server sends it as a number or a string. */
 const written = (v: number | string) => D(v).toFixed(2);
-/** The amount typed, or null while it isn't one. */
-const typed = (v: string) => (/^\d+(\.\d*)?$/.test(v.trim()) ? D(v.trim()) : null);
 
 const LEDGER_PAGE = 50;
 const emptyForm = { name: "", phone: "", email: "", tax_id: "", credit_limit: "", address: "" };
@@ -127,7 +129,7 @@ function accountState(c: Customer): { word: string; tone: "destructive" | "due" 
   const balance = D(c.balance || "0"), limit = D(c.credit_limit || "0");
   if (limit.gt(0) && balance.gt(limit)) return { word: "تجاوز السقف", tone: "destructive" };
   if (balance.gt(0)) return { word: "عليه مستحق", tone: "due" };
-  if (balance.lt(0)) return { word: "له رصيد", tone: "info" };
+  if (balance.lt(0)) return { word: "ليه عندك", tone: "info" };
   return { word: "خالص", tone: "success" };
 }
 
@@ -139,7 +141,6 @@ export default function CustomersPage() {
   const can = useAuth((s) => s.can);
   const isManager = useAuth((s) => !!s.user?.is_manager);
   const manageMoney = can("finance") || isManager;   // write-offs, stopping and removing customers
-  const canReverse = can("finance");
 
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim());
@@ -164,7 +165,6 @@ export default function CustomersPage() {
   const [balanceNote, setBalanceNote] = useState("");
   const [removing, setRemoving] = useState<Customer | null>(null);
   const [reversing, setReversing] = useState<LedgerLine | null>(null);
-  const [reverseReason, setReverseReason] = useState("");
   const [importing, setImporting] = useState(false);
 
   const include_inactive = showInactive ? "true" : undefined;
@@ -219,12 +219,12 @@ export default function CustomersPage() {
         phone: form.phone.trim() || null,
         email: form.email.trim() || null,
         tax_id: form.tax_id.trim() || null,
-        credit_limit: form.credit_limit ? D(form.credit_limit).toFixed(2) : null,
+        credit_limit: readAmount(form.credit_limit, 2)?.toFixed(2) ?? null,
         address: form.address.trim() || null,
         extra: cleanExtra(extra),
       };
       // A new customer without a limit typed gets the workspace's default credit limit (contacts setting).
-      if (formFor === "new" && !form.credit_limit) delete body.credit_limit;
+      if (formFor === "new" && !form.credit_limit.trim()) delete body.credit_limit;
       return formFor === "new" ? api.post("/customers", body) : api.put(`/customers/${(formFor as Customer).id}`, body);
     },
     onSuccess: () => {
@@ -241,10 +241,18 @@ export default function CustomersPage() {
     queryFn: () => api.get<OpenInvoice[]>(`/customers/${payFor!.id}/open-invoices`),
     enabled: !!payFor,
   });
+  // Cash goes into the user's own drawer in the branch he works in, never into one he has open elsewhere.
+  const { branchId, branchName } = useBranch();
+  const shift = useQuery({
+    queryKey: ["shift", "current", branchId],
+    queryFn: () => api.get<{ id: string } | null>("/shifts/current", { warehouse_id: branchId! }),
+    enabled: !!payFor && !!branchId, retry: false, staleTime: 0,
+  });
+  const noDrawer = !branchId || (!shift.isPending && !shift.data);
   const pay = useMutation({
     mutationFn: () =>
       api.post<{ settled: Settled[]; left: number }>(`/customers/${payFor!.id}/payments`, {
-        amount: D(payAmount).toFixed(2), method: "cash", ...sourceFields(paySource), sale_id: payInvoice || null, client_id: payClientId,
+        amount: readAmount(payAmount, 2)!.toFixed(2), method: "cash", ...sourceFields(paySource), warehouse_id: branchId, sale_id: payInvoice || null, client_id: payClientId,
       }),
     onSuccess: (paid) => {
       sound.success();
@@ -252,14 +260,18 @@ export default function CustomersPage() {
       qc.invalidateQueries({ queryKey: ["safes"] });
       qc.invalidateQueries({ queryKey: ["wallets"] });
       qc.invalidateQueries({ queryKey: ["customer-ledger"] });
+      qc.invalidateQueries({ queryKey: ["shift"] });
       toast("success", tf("سُجّلت الدفعة. {settled}", { settled: settledText(words, paid.settled, paid.left).replaceAll("-", "-\u2060") }));
       refreshCustomers();
     },
-    onError: () => sound.error(),
+    onError: () => {
+      sound.error();
+      qc.invalidateQueries({ queryKey: ["shift"] });  // closed since the window opened, perhaps
+    },
   });
 
   const setBalance = useMutation({
-    mutationFn: () => api.put(`/customers/${balanceFor!.id}/balance`, { balance: D(newBalance || "0").toFixed(2), note: balanceNote || null }),
+    mutationFn: () => api.put(`/customers/${balanceFor!.id}/balance`, { balance: readSignedAmount(newBalance, 2)!.toFixed(2), note: balanceNote || null }),
     onSuccess: () => {
       sound.success();
       toast("success", t("سُجّلت تسوية الرصيد"));
@@ -298,25 +310,14 @@ export default function CustomersPage() {
     },
   });
 
-  const reverse = useMutation({
-    mutationFn: () => api.post(`/customers/payments/${reversing!.id}/reverse`, { reason: reverseReason.trim() }),
-    onSuccess: () => {
-      sound.success();
-      toast("success", t("عُكست الدفعة وعاد المبلغ إلى رصيد العميل"));
-      setReversing(null);
-      qc.invalidateQueries({ queryKey: ["customer-ledger"] });
-      qc.invalidateQueries({ queryKey: ["safes"] });
-      qc.invalidateQueries({ queryKey: ["wallets"] });
-      refreshCustomers();
-    },
-    onError: () => sound.error(),
-  });
-
+  const limitOk = !form.credit_limit.trim() || !!readAmount(form.credit_limit, 2);
+  const balanceOk = !!readSignedAmount(newBalance, 2);
   // What the payment being typed will do, said before it is recorded.
-  const amount = typed(payAmount);
+  const amount = readAmount(payAmount, 2);
   const owed = D(payFor?.balance ?? 0);
   const chosen = openInvoices.data?.find((i) => i.id === payInvoice);
   const tooMuch = !!chosen && !!amount?.gt(D(chosen.due));
+  const nowhere = !paySource && !shift.data;
   const payEffect = chosen ? (tooMuch ? tf("المتبقي على هذه الفاتورة {due} فقط. لتحصيل أكثر اختر «الأقدم أولاً».", { due: moneyEGP(chosen.due) })
                                       : t("المبلغ كله لهذه الفاتورة."))
     : owed.lte(0) ? t("لا شيء عليه الآن. المبلغ كله يبقى رصيداً له يُخصم من شرائه الآجل القادم.")
@@ -336,7 +337,7 @@ export default function CustomersPage() {
     : l.type !== "invoice" || l.remaining === null ? ""
     : l.remaining > 0 ? tf("متبقي عليها {due}", { due: moneyEGP(l.remaining) }) : t("لم يبق عليها شيء"));
   const balanceAfter = (l: LedgerLine) => (l.balance < 0
-    ? <span className="text-success-ink">{tf("له {amount}", { amount: moneyEGP(-l.balance) })}</span> : <Money value={l.balance} />);
+    ? <span className="text-success-ink">{inCredit(l.balance, tf)}</span> : <Money value={l.balance} />);
 
   const customers = list.data ?? [];
   const s = summary.data;
@@ -357,7 +358,9 @@ export default function CustomersPage() {
   };
   const owes = (c: Customer) => D(c.balance || "0").gt(0);
   const canPay = (c: Customer) => can("customers") && c.is_active;
-  const balance = (c: Customer) => <Money value={Number(c.balance || 0)} className={owes(c) ? "text-destructive-ink" : "text-muted-foreground"} />;
+  /** No minus for a customer in credit: the word beside it says whose the money is. */
+  const balance = (c: Customer) => (
+    <Money value={Math.abs(Number(c.balance || 0))} className={owes(c) ? "text-destructive-ink" : D(c.balance || "0").lt(0) ? "text-success-ink" : "text-muted-foreground"} />);
   const state = (c: Customer) => {
     const { word, tone } = accountState(c);
     return <StatusBadge status={word} label={t(word)} tone={tone} />;
@@ -386,10 +389,11 @@ export default function CustomersPage() {
     </RowMenu>
   );
 
+  const reversible = !!ledger.data?.items.some((l) => l.can_reverse);
   const reverseButton = (l: LedgerLine) => (
     <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-destructive-ink max-md:h-11 max-md:text-xs"
-            onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>
-      <Undo2 className="size-3.5" /> {t("عكس")}
+            onClick={() => setReversing(l)}>
+      <Undo2 className="size-3.5" /> {t("إلغاء")}
     </Button>
   );
 
@@ -528,7 +532,7 @@ export default function CustomersPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!save.isPending && form.name.trim() && !missing.length) save.mutate();
+            if (!save.isPending && form.name.trim() && !missing.length && limitOk) save.mutate();
           }}
           className="flex flex-col gap-4"
         >
@@ -549,8 +553,8 @@ export default function CustomersPage() {
                        onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               ),
               credit_limit: (
-                <Input id="f-customer-credit_limit" className="num text-xs" inputMode="decimal" placeholder={formFor === "new" ? t("فارغ: الحد الافتراضي للمنشأة") : t("فارغ: بلا حد")} value={form.credit_limit}
-                       onChange={(e) => setForm({ ...form, credit_limit: e.target.value })} />
+                <AmountInput id="f-customer-credit_limit" className="text-xs" placeholder={formFor === "new" ? t("فارغ: الحد الافتراضي للمنشأة") : t("فارغ: بلا حد")}
+                             value={form.credit_limit} onChange={(credit_limit) => setForm({ ...form, credit_limit })} />
               ),
               email: (
                 <Input id="f-customer-email" type="email" className="text-xs" dir="ltr" maxLength={254} placeholder="name@example.com" value={form.email}
@@ -568,7 +572,8 @@ export default function CustomersPage() {
             <p className="text-[11px] text-muted-foreground">{t("لو عليه رصيد قديم قبل ميزان، يُسجَّل بعد الحفظ من زر «تسوية الرصيد».")}</p>
           )}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
-          <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || missing.length > 0}>
+          <StillNeeded items={[!form.name.trim() && "الاسم", !limitOk && "الحد الائتماني"]} />
+          <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || missing.length > 0 || !limitOk}>
             {save.isPending ? <Spinner /> : t("حفظ")}
           </Button>
         </form>
@@ -577,7 +582,7 @@ export default function CustomersPage() {
       {/* Opening balance or correction */}
       <Modal open={!!balanceFor} onClose={() => setBalanceFor(null)} title={tf("تسوية رصيد — {name}", { name: balanceFor?.name ?? "" })}>
         <form className="flex flex-col gap-4"
-              onSubmit={(e) => { e.preventDefault(); if (!setBalance.isPending && newBalance !== "") setBalance.mutate(); }}>
+              onSubmit={(e) => { e.preventDefault(); if (!setBalance.isPending && balanceOk) setBalance.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
             {t("أدخل الرصيد الصحيح للعميل. يُسجَّل الفرق تسويةً (أو «رصيد قديم قبل ميزان» لعميل بلا حركات) ويظهر في كشف الحساب، ولا يُستبدل الرصيد دون أثر. تخفيض الرصيد إعدام لدين.")}
           </p>
@@ -586,14 +591,15 @@ export default function CustomersPage() {
           </div>
           <div>
             <label htmlFor="new-balance" className="mb-1.5 block text-xs font-semibold">{t("الرصيد الصحيح (ج.م) *")}</label>
-            <Input id="new-balance" className="num text-lg font-bold" inputMode="decimal" value={newBalance} onChange={(e) => setNewBalance(e.target.value)} />
+            <AmountInput id="new-balance" className="text-lg font-bold" minus value={newBalance} onChange={setNewBalance} />
           </div>
           <div>
             <label htmlFor="balance-note" className="mb-1.5 block text-xs font-semibold">{t("السبب")}</label>
             <Input id="balance-note" maxLength={500} value={balanceNote} onChange={(e) => setBalanceNote(e.target.value)} />
           </div>
           {setBalance.isError && <ErrorBox message={(setBalance.error as Error).message} />}
-          <Button type="submit" className="w-full h-10 font-bold" disabled={setBalance.isPending || newBalance === ""}>
+          <StillNeeded items={[!balanceOk && "الرصيد الصحيح"]} />
+          <Button type="submit" className="w-full h-10 font-bold" disabled={setBalance.isPending || !balanceOk}>
             {setBalance.isPending ? <Spinner /> : t("تسجيل التسوية")}
           </Button>
         </form>
@@ -601,15 +607,17 @@ export default function CustomersPage() {
 
       {/* Collect a payment */}
       <Modal open={!!payFor} onClose={() => setPayFor(null)} title={tf("تحصيل دفعة — {name}", { name: isolated(payFor?.name) })}>
-        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount && !tooMuch) pay.mutate(); }} className="flex flex-col gap-4">
+        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount?.gt(0) && !tooMuch && !nowhere) pay.mutate(); }} className="flex flex-col gap-4">
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
-            <span className="text-muted-foreground">{owed.lt(0) ? t("له رصيد عندك:") : t("الرصيد المستحق القائم:")} </span>
-            <strong className={`text-sm font-bold ${owed.lt(0) ? "text-success-ink" : owed.gt(0) ? "text-destructive-ink" : "text-foreground"}`}><Money value={owed.abs().toNumber()} /></strong>
+            {owed.lt(0) ? <strong className="text-sm font-bold text-success-ink">{inCredit(owed, tf)}</strong> : <>
+              <span className="text-muted-foreground">{t("الرصيد المستحق القائم:")} </span>
+              <strong className={`text-sm font-bold ${owed.gt(0) ? "text-destructive-ink" : "text-foreground"}`}><Money value={owed.toNumber()} /></strong>
+            </>}
           </div>
           <div>
             <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-semibold text-foreground">{tf("المبلغ المحصّل ({egp}) *", { egp: pound() })}</label>
-            <Input id="pay-amount" autoFocus className="num text-lg font-bold max-md:h-11" inputMode="decimal" placeholder="0.00" value={payAmount}
-                   onChange={(e) => setPayAmount(e.target.value)} aria-describedby="pay-effect" aria-invalid={tooMuch || undefined} required />
+            <AmountInput id="pay-amount" autoFocus className="text-lg font-bold max-md:h-11" positive placeholder="0.00" value={payAmount}
+                   onChange={setPayAmount} aria-describedby="pay-effect" aria-invalid={tooMuch || undefined} required />
           </div>
           <div>
             {openInvoices.data?.length !== 0 && (
@@ -637,11 +645,17 @@ export default function CustomersPage() {
           </div>
           <div>
             <label htmlFor="pay-source" className="mb-1.5 block text-xs font-semibold text-foreground">{t("استُلم المبلغ في")}</label>
-            <PaySourceSelect id="pay-source" value={paySource} onChange={setPaySource} emptyLabel={t("درج ورديتي المفتوحة (نقدي)")} />
-            <p className="mt-1 text-[11px] text-muted-foreground">{t("بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.")}</p>
+            <PaySourceSelect id="pay-source" className="h-11 sm:h-9" value={paySource} onChange={setPaySource} aria-describedby="pay-drawer"
+                             emptyLabel={noDrawer ? undefined : tf("درج ورديتك في {branch}", { branch: isolated(branchName) })} />
+            <p id="pay-drawer" aria-live="polite" className={`mt-1 text-[11px] ${nowhere ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+              {paySource || !(noDrawer || shift.data) ? null : shift.data ? tf("الكاش هيدخل درج ورديتك المفتوحة في {branch}.", { branch: isolated(branchName) })
+                : shift.isSuccess ? tf("مفيش وردية مفتوحة ليك في {branch}. اختار الخزنة أو المحفظة اللي استلمت المبلغ، أو افتح وردية الأول.", { branch: isolated(branchName) })
+                : t("اختار الخزنة أو المحفظة اللي استلمت المبلغ.")}
+            </p>
           </div>
           {pay.isError && <ErrorBox message={(pay.error as Error).message} />}
-          <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !amount?.gt(0) || tooMuch}>
+          <StillNeeded items={[!amount?.gt(0) && "المبلغ المحصّل", nowhere && noDrawer && "الخزنة أو المحفظة"]} />
+          <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !amount?.gt(0) || tooMuch || nowhere}>
             {pay.isPending ? <Spinner /> : t("تأكيد تسجيل الدفعة")}
           </Button>
         </form>
@@ -678,7 +692,7 @@ export default function CustomersPage() {
                       <TableHead className="p-3 text-start">{t("مدين (+)")}</TableHead>
                       <TableHead className="p-3 text-start">{t("دائن (−)")}</TableHead>
                       <TableHead className="p-3 text-start">{t("الرصيد بعدها")}</TableHead>
-                      {canReverse && <TableHead className="p-3" />}
+                      {reversible && <TableHead className="p-3" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -693,7 +707,7 @@ export default function CustomersPage() {
                         <TableCell className="p-3 font-bold text-destructive-ink">{l.debit ? <Money value={l.debit} currency={false} /> : "—"}</TableCell>
                         <TableCell className="p-3 font-bold text-success-ink">{l.credit ? <Money value={l.credit} currency={false} /> : "—"}</TableCell>
                         <TableCell className="p-3 font-bold">{balanceAfter(l)}</TableCell>
-                        {canReverse && <TableCell className="p-3 text-end">{l.can_reverse && reverseButton(l)}</TableCell>}
+                        {reversible && <TableCell className="p-3 text-end">{l.can_reverse && reverseButton(l)}</TableCell>}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -716,9 +730,9 @@ export default function CustomersPage() {
                       <Num value={dateTime(l.date)} />
                       <span>{t("الرصيد بعدها")} <span className="font-semibold">{balanceAfter(l)}</span></span>
                     </div>
-                    {canReverse && l.can_reverse && (
+                    {l.can_reverse && (
                       <div className="text-[13px]">
-                        <RowAction onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>{t("عكس")}</RowAction>
+                        <RowAction onClick={() => setReversing(l)}>{t("إلغاء")}</RowAction>
                       </div>
                     )}
                   </li>
@@ -742,24 +756,10 @@ export default function CustomersPage() {
         )}
       </Modal>
 
-      {/* Reverse a receipt into a safe or wallet */}
-      <Modal open={!!reversing} onClose={() => setReversing(null)} title={words.en ? "Reverse a payment" : "عكس دفعة"}>
-        <form className="flex flex-col gap-4"
-              onSubmit={(e) => { e.preventDefault(); if (!reverse.isPending && reverseReason.trim().length >= 3) reverse.mutate(); }}>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            {tf("يخرج مبلغ {amount} من الخزنة أو المحفظة التي استلمته، ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.",
-                { amount: moneyEGP(reversing?.credit ?? 0) })}
-          </p>
-          <div>
-            <label htmlFor="reverse-reason" className="mb-1.5 block text-xs font-semibold">{t("السبب *")}</label>
-            <Input id="reverse-reason" autoFocus maxLength={500} value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} />
-          </div>
-          {reverse.isError && <ErrorBox message={(reverse.error as Error).message} />}
-          <Button type="submit" variant="danger" className="w-full h-10 font-bold" disabled={reverse.isPending || reverseReason.trim().length < 3}>
-            {reverse.isPending ? <Spinner /> : t("تأكيد العكس")}
-          </Button>
-        </form>
-      </Modal>
+      {reversing && (
+        <ReversePaymentDialog key={reversing.id} line={reversing} onClose={() => setReversing(null)}
+                              onDone={() => { setReversing(null); refreshCustomers(); }} />
+      )}
 
       <ConfirmDialog
         open={!!removing}

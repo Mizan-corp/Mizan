@@ -39,6 +39,8 @@ class EmployeeUpdate(BaseModel):
     shift_schedule: str | None = Field(None, max_length=64)
     shift_id: str | None = Field(None, max_length=32)
     hire_date: date_type | None = None
+    # The last day worked, of a stopped employee (services/employees.py).
+    left_on: date_type | None = None
     is_active: bool | None = None
     ignore_lateness: bool | None = None
     max_lateness_before_overtime_cancellation: int | None = Field(None, ge=0, le=1440)
@@ -74,6 +76,8 @@ class PayrollUpdate(BaseModel):
     deductions: Money = Decimal("0")
     drawer_variance: Annotated[Decimal, Field(ge=-10**9, le=10**9, max_digits=12, decimal_places=2)] = Decimal("0")
     notes: str | None = Field(None, max_length=1000)
+    # The note was written now, where the screen says it is printed on the payslip. An older app doesn't say it.
+    notes_on_slip: bool = False
 
 
 class HrRecordType(str, Enum):
@@ -99,8 +103,8 @@ class AdvanceCancel(BaseModel):
     reason: str | None = Field(None, max_length=500)
 
 
-class EarlierAdvance(BaseModel):
-    """What the month being prepared does with an advance from an earlier one."""
+class EarlierRecord(BaseModel):
+    """What the month being prepared does with a record from an earlier one."""
     state: Literal["collect", "left_out", "settled"]
     reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
@@ -111,7 +115,7 @@ class EarlierAdvance(BaseModel):
         return self
 
 
-class EarlierAdvanceDecided(BaseModel):
+class EarlierRecordDecided(BaseModel):
     id: uuid.UUID
     state: Literal["collect", "left_out", "settled"]
 
@@ -156,8 +160,8 @@ class HRSettingsValues(BaseModel):
     weekend_day: int | None = Field(None, ge=0, le=6)  # Monday 0 … Sunday 6; Friday 4
     day_start_hour: int | None = Field(None, ge=0, le=12)
     paid_leave_days: int | None = Field(None, ge=0, le=31)
-    default_shift_start_hour: int | None = Field(None, ge=0, le=23)
-    default_shift_end_hour: int | None = Field(None, ge=0, le=23)
+    default_shift_start_hour: ClockTime | None = None
+    default_shift_end_hour: ClockTime | None = None
 
 
 class HRSettingsUpdate(BaseModel):

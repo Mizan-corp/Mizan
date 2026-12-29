@@ -687,13 +687,13 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
     """The visitor route's live cart (cart_lines.py): `lines` re-priced as the shop sells them now, and
     `unavailable`, the ones it can't (hidden, its price removed, sold out), which the block lists as
     such and the total leaves out. A line asking for more than there is stays in `lines`, marked
-    `too_many`; `can_order` leaves it out, as the checkout does. `count` is what the cart's number says on every page. Synthetic scope (allow_data
+    `too_many` with how many are `left`; `can_order` has that many of it, as the checkout's button does. `count` is what the cart's number says on every page. Synthetic scope (allow_data
     False) and an absent/invalid cookie both render the block's empty state."""
     from decimal import Decimal
     from .. import cart_lines
     from .public_cart import _CART_TOKEN_RE, _token_hash  # lazy: sibling module
-    lines, unavailable = [], []
-    total = left_out = Decimal("0")
+    lines, unavailable, can_order = [], [], []
+    total = orderable = Decimal("0")
     currency = None
     if allow_data and isinstance(cookie_token, str) and _CART_TOKEN_RE.fullmatch(cookie_token):
         row = (await db.execute(text(
@@ -706,20 +706,21 @@ async def _visitor_cart(db, ctx, cookie_token, set_base, allow_data, error=None)
                 unavailable.append({**shown, "problem": line["problem"]})
                 continue
             currency = line["currency"]
-            line_total = line["unit"] * line["qty"]
+            line_total, qty = line["unit"] * line["qty"], line["left"] if line["problem"] else line["qty"]
             total += line_total
-            left_out += line_total if line["problem"] else 0
-            lines.append({**shown, "unit": _money(line["unit"], currency, ctx.language),
-                          "total": _money(line_total, currency, ctx.language),
-                          **({"problem": line["problem"]} if line["problem"] else {})})
+            orderable += line["unit"] * qty
+            shown["unit"] = _money(line["unit"], currency, ctx.language)
+            lines.append({**shown, "total": _money(line_total, currency, ctx.language),
+                          **({"problem": line["problem"], "left": qty} if line["problem"] else {})})
+            can_order.append({**shown, "qty": qty, "total": _money(line["unit"] * qty, currency, ctx.language)})
     return {"lines": lines, "unavailable": unavailable, "count": sum(x["qty"] for x in lines + unavailable),
             "total": _money(total, currency, ctx.language) if currency else "",
             "set_base": set_base, "error": error,
             # The raw subtotal and currency, for the delivery fees (ADR-020 P2-D4).
             "subtotal": str(total), "currency": currency,
             # What the checkout can order now: its summary, fees and total.
-            "can_order": {"lines": [x for x in lines if not x.get("problem")], "subtotal": str(total - left_out),
-                          "total": _money(total - left_out, currency, ctx.language) if currency else ""}}
+            "can_order": {"lines": can_order, "subtotal": str(orderable),
+                          "total": _money(orderable, currency, ctx.language) if currency else ""}}
 
 
 def _cart_lines(cart) -> list[tuple[str, int]]:
@@ -1119,7 +1120,8 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
         can_order = basket.get("can_order") or {}
         checkout = {**checkout, "blocked": [*(basket.get("unavailable") or []),
                                             *(x for x in basket.get("lines") or [] if x.get("problem"))],
-                    "can_go_on": bool(can_order.get("lines"))}
+                    "can_go_on": bool(can_order.get("lines")),
+                    "can_go_without": any(not x.get("problem") for x in basket.get("lines") or [])}
         # Each zone's days are this cart's window: lines sold without stock add their preparation time.
         options = await checkout_options(db, await order_lead(db, ctx.tenant_id, _cart_lines(can_order)))
         if options is not None:
@@ -1188,6 +1190,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     else:
         resolved = await resolve_tree(tree, scalar_registry(db), ctx, lambda t: page_problems(t, ("en", "ar")),
                                       item_resolver(db))
+    if cart_allow_data:
+        from app.activities.general.modules.inventory.storefront.medicines import mark_page
+        await mark_page(db, ctx.tenant_id, resolved)
     # The shop's blocks (ADR-020 P2-D3) read their records here; a synthetic activation has no
     # connected data, so its shop blocks get none and draw nothing.
     shop = None
@@ -1543,9 +1548,10 @@ def _cart_said(request: Request) -> str | None:
 
 async def section_page(db: AsyncSession, request: Request, row, page, slug: str, page_path: str, *, lang: str | None,
                        canonical_host: str | None = None, at_root: bool = False, indexable: bool = False,
-                       forms: dict | None = None) -> str:
+                       forms: dict | None = None, tried=None) -> str:
     """A page built from sections as this visitor gets it: a view, a form that came back with something to
-    correct (public_forms.py) or the site's not-found page. `row`: its activation; `page`: the page."""
+    correct (public_forms.py) or the site's not-found page. `row`: its activation; `page`: the page; `tried`: the
+    try-out it is part of (website_api/tryout.py)."""
     from app.platform.site.assemble import public_html
     from app.platform.site.render import _whatsapp_href
     from app.platform.site.shop_details import contacts
@@ -1563,7 +1569,7 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
         served=await _served_paths(db, host, slug, row.tid), allow_data=bool(row.allow_data), indexable=indexable,
         here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}", cart_base=f"/cart/{slug}/{page_path}",
         cart_said=_cart_said(request),
-        country=getattr(row, "country", None), forms=forms,
+        country=getattr(row, "country", None), forms=forms, tried=tried,
         counts={"cart": await _cart_quantity(db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
 
 
@@ -1613,6 +1619,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         ), {"p": page_path, "t": row.tid})).first()
         if page is None:
             return await _site_not_found(db, host, slug, request)
+        from website_api.tryout import in_new_look, tried_site
+        tried = await tried_site(db, request, row, host, slug)
+        page = in_new_look(tried, request, page, page_path)
         # The header's brand links to the site root only when the workspace has a home
         # page that address can serve. The home lookup rides along with the page read, so
         # a page view costs no extra round trip.
@@ -1656,8 +1665,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             from app.platform.site.form_posts import State
             sent = request.query_params.get("form_sent")
             html = await section_page(db, request, row, page, slug, page_path, lang=lang_q, canonical_host=host,
-                                      at_root=at_root, indexable=indexable, forms={sent: State(sent=True)} if sent else None)
-            if indexable:
+                                      at_root=at_root, indexable=indexable and tried is None,
+                                      forms={sent: State(sent=True)} if sent else None, tried=tried)
+            if indexable and tried is None:
                 from .public_robots import allow_indexing
                 allow_indexing(request)
             return HTMLResponse(html, headers=_SECTION_HEADERS)

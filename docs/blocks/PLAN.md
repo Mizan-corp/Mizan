@@ -234,6 +234,14 @@ and stay afterwards.
 | M1-40 | **Delete schema-1 code**, in a backend PR and a frontend PR (§4.7). | The bench site and the editor pass the M1 browser suite. |
 | M1-41 | **Docs.** ADR-021 becomes accepted, and the parts of ADR-015, ADR-017 and ADR-020 that D20 lists are marked superseded. `docs/builder/*`, `docs/studio-*.md` and `docs/INDEX.md` are rewritten or deleted. A CI check fails when a backticked path in the docs does not exist (R25). | none |
 
+**The try-out, before the cut-over (29 Dec 2026).** A shop still on schema 1 can see its own site built from sections: «جرّب
+الشكل الجديد» on the ERP's website screen (`site.design`) hands out a link to the site's own address that works for ten
+minutes, and only the browser that opened it is served the new look, for twelve hours. Nothing is written:
+`platform/site/older_pages.py` turns the published schema-1 pages into sections on every view, and `tryout.py` adds the site
+document, the groups and a bar that says who sees it, which pages still have today's look and what of the home page no section
+shows. An order or message sent from it is real. The files go with schema 1 in M1-40, unless the reset of M1-38 keeps a shop's
+pages by converting them with `older_pages.py`.
+
 ### 4.7 Advanced Studio removal map
 
 What the advanced Studio alone does today, and what replaces it before it is deleted. Sources: the
@@ -308,7 +316,8 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
    compared beside allwirya.live:
    1. product rows and categories with photos: `product-rail` `compact`, `category-nav` `photo-strip`, the
       `carousel` runtime and adding to the cart in place (the first part of M2-06 and M2-08);
-   2. services with their prices: `service-menu` (part of M3);
+   2. services with their prices: the price rule and icon of a service (part of M3-01), then `bento` and
+      `service-menu` (part of M3-02 and M4-03a);
    3. «اطلب أي جهاز»: the request box, whose posts land in the messages that exist today (part of M3);
    4. the workshop's guides: `article-list` (part of M4).
 6. The rest of the runtime: M1-17, M1-18, M1-14, M1-19. Gates: M1-43.
@@ -401,8 +410,8 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 
 | Slice | What | Browser check |
 |---|---|---|
-| M3-01 | **Services catalogue fields (G22) and presentation flags (C38),** with the ERP services form. | Set a service's price rule to «يبدأ من» and mark it flagship. The services page shows both. |
-| M3-02 | **`service-menu`, `section-nav` and `guided-picker`,** with the services template. The search index gains services. | The sticky tabs follow the scroll. The finder narrows the services. The instant filter works in Arabic. |
+| M3-01 | **Services catalogue fields (G22) and presentation flags (C38),** with the ERP services form. In M1 already (§4.9): the price rule and the icon (migration `helpdesk/20261228_01_service_price_kind.sql`). | Set a service's price rule to «يبدأ من» and mark it flagship. The services page shows both. |
+| M3-02 | **`service-menu`, `section-nav` and `guided-picker`,** with the services template. In M1 already (§4.9): `compact-priced` and `spot-tiles`. The search index gains services. | The sticky tabs follow the scroll. The finder narrows the services. The instant filter works in Arabic. |
 | M3-03 | **`service-main` and `facts-list` (price rows).** FAQ and related services; `{price}` in the SEO title. | A service page in Arabic and English. It carries `FAQPage` JSON-LD. (CI) |
 | M3-04 | **Service requests (G23) and `request-form`.** In M1 already (§4.9): `chat-prefill`, posting to the messages. Left: a `WQ-` code with a token, stages, an owner alert and the WhatsApp hand-off. | Send a request on phone. The code and the secret link appear, and the ERP shows the request with an alert. |
 | M3-05 | **The `electronics_repair` activity.** `activity.json`; variants for inventory, repairs, helpdesk and website; stages, fields and terms; `"offered": true`. | Sign up with it. The ERP uses its terms («جهاز في الصيانة»). |
@@ -436,7 +445,7 @@ import graph of `FE/platform/site/studio/` and the API calls of its files at `57
 |---|---|---|
 | M4-01 | **Content module (G28).** Articles with categories, tags, cover, author, rich body in Arabic and English, FAQ, links to records, SEO fields and scheduling, with ERP screens. Adds sitemap and RSS entries, and articles join the search index. | Write a guide with a linked product in the ERP. It appears in the sitemap. |
 | M4-02 | **`article-list` and `article-main`** (contents list, aside, related, call to action, reading time) and the blog templates. | A guide's contents list follows the scroll. An English page without English copy shows the Arabic marked `lang="ar"` and has no English alternate. |
-| M4-03a | **`bento`, and `link-cards`' `name-price-rows`** (the rest of `link-cards` came forward with `steps`), with the tilt, spotlight and magnetic pointer motions. | The pointer effects run on desktop only and are off under reduced motion. |
+| M4-03a | **`bento`, and `link-cards`' `name-price-rows`** (the rest of `link-cards` came forward with `steps`), with the tilt, spotlight and magnetic pointer motions. In M1 already (§4.9): `bento` `feature-tiles` and the pointer motions. | The pointer effects run on desktop only and are off under reduced motion. |
 | M4-03b | **`reviews` and review records (G29).** Owner-entered reviews, curated testimonials, and an aggregate rating from 3 reviews. | `AggregateRating` appears only with 3 or more reviews. (CI) |
 | M4-04a | **Visitor accounts, backend (G30, C26, Q2).** Sign-in by a one-time code over WhatsApp; email optional; no passwords. The link to the ERP customer, linking guest records on a verified phone, and claims by code and token. | none |
 | M4-04b | **The `account` core and its modes:** sign-in by code, profile (optional email), orders, tickets, requests, bookings, downloads, addresses, wishlist. | Sign in with a WhatsApp code and see a guest order placed earlier with the same phone. Claim a ticket by code and token. Sign out. |

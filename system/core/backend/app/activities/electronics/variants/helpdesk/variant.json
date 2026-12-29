@@ -2,7 +2,7 @@
   "id": "electronics",
   "module": "helpdesk",
   "status": "active",
-  "description": "Repair & electronics shop (ERP-GAPS §3.1): the services the shop offers on its site and the requests visitors send for them, in the shop's words.",
+  "description": "Repair & electronics shop (ERP-GAPS §3.1): the services the shop offers on its site and the requests visitors send for them, in the shop's words. The list of services starts switched on; the owner can switch it off.",
   "screens": {},
   "fields": {},
   "uses": [],
@@ -10,7 +10,9 @@
     "helpdesk.offering": "الخدمة",
     "helpdesk.request": "طلب خدمة"
   },
-  "settings": {},
+  "settings": {
+    "service_catalog": true
+  },
   "permissions": [],
   "templates": {},
   "widgets": []

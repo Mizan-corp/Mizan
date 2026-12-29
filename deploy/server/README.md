@@ -125,7 +125,9 @@ environment secret) and runs `deploy.sh`. No GitHub runner lives on homie. Detai
 
 `SECRET_KEY`, `LICENSE_SIGNING_KEY`, `POSTGRES_PASSWORD`, `DATABASE_URL`
 (`postgresql+asyncpg://mizan:<password>@postgres:5432/mizan`), `CRON_SECRET` (also the GitHub
-secret the scheduled jobs use), `PAYMOB_*`, `MIZAN_INSTALLERS`, `TUNNEL_TOKEN`.
+secret the scheduled jobs use), `PAYMOB_*`, `MIZAN_INSTALLERS`, `TUNNEL_TOKEN`, `TENANT_SECRETS_KEY`
+(encrypts workspaces' secrets for other services; make it with `openssl rand -base64 48`; to change it,
+see [SECURITY_STANDARDS §3](../../docs/SECURITY_STANDARDS.md)).
 
 ## Content-Security-Policy
 
@@ -154,6 +156,7 @@ address. The shop hosts keep the API's own policy (`public_pages.py`). Tests:
 | `img-src https: data: blob:` | all | Logos, product photos and site images are addresses people enter. Previews and uploads use `blob:` and `data:`. |
 | `connect-src` the app's API | each | ERP: `api.` (the hosted Studio too). Website: `web-api.`, `owner-api.` and `api.`. Panels: `owner-api.`, `admin-api.` and `api.`. Each is read from the app's `.env.production` in the test. |
 | `frame-src` YouTube, Vimeo, Google Maps | ERP | The Studio's video and map blocks (`treerender.tsx` allows only these). The ERP also frames its own Studio preview (`'self'`). |
+| `frame-src https://*.allmizan.live` | ERP | The site editor's preview is a page of the shop's own site, on its `<slug>-c.allmizan.live` host (ADR-021 D10). A policy can't name a part of a label, so the whole domain is allowed; each host still says itself who may frame it. |
 | `frame-ancestors 'none'` / `'self'` | panels / others | The same as their `X-Frame-Options`. |
 
 Always: `object-src 'none'`, `base-uri 'self'` and `form-action 'self'`. A new third-party script,

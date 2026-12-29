@@ -4,9 +4,11 @@ import Decimal from "decimal.js";
 import { D } from "@/lib/format";
 import { api, ApiError } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
 import { erpFormat } from "@app/lib/erpStrings";
 import { deviceKey, noteConnection } from "@app/lib/connection";
-import { kvGet, kvSet } from "@app/lib/deviceStore";
+import { stockWords } from "@app/lib/unitWords";
+import { kvGet, kvSet, SYNCED_KEY } from "@app/lib/deviceStore";
 import type { QueuedSale, SalePayload } from "@app/lib/offline";
 import type { TaxCode } from "@app/lib/vat";
 
@@ -14,6 +16,8 @@ export interface KeptProduct {
   id: string; name: string; barcode: string | null; barcodes: string[]; code: string | null; unit: string;
   image_url: string | null; tax_code?: TaxCode; extra?: Record<string, unknown>;
   retail_price: string; wholesale_price: string; current_qty: string; tracked: boolean;
+  /** Left out of `current_qty`; absent in what was kept before the server said them. */
+  expired_qty?: string; held_qty?: string;
   /** The server's signature on these prices at `Catalogue.at`: it takes them later if they change. */
   offer_sig: string;
 }
@@ -27,6 +31,7 @@ export interface Catalogue {
 
 const PAGE = 40;
 const key = (warehouseId: string) => deviceKey(`till:${warehouseId}`);
+const syncedKey = (warehouseId: string, userId: string) => `${SYNCED_KEY}${userId}|${warehouseId}`;
 let loaded: { key: string; catalogue: Catalogue } | null = null;
 
 export async function syncCatalogue(warehouseId: string): Promise<Catalogue> {
@@ -36,8 +41,14 @@ export async function syncCatalogue(warehouseId: string): Promise<Catalogue> {
   noteConnection(true);
   loaded = { key: key(warehouseId), catalogue };
   await kvSet(loaded.key, catalogue);
+  const seller = useAuth.getState().user?.id;
+  if (seller) await kvSet(syncedKey(warehouseId, seller), catalogue.at);
   return catalogue;
 }
+
+/** When this device last synced as that cashier's till: what the server keeps as `till_seen_at` of their shift. */
+export const syncedHere = (warehouseId: string, cashierId: string) =>
+  kvGet<string>(syncedKey(warehouseId, cashierId)).then((at) => at ?? null, () => null);
 
 export async function keptCatalogue(warehouseId: string): Promise<Catalogue | null> {
   if (loaded?.key === key(warehouseId)) return loaded.catalogue;
@@ -49,7 +60,7 @@ export async function keptCatalogue(warehouseId: string): Promise<Catalogue | nu
 /** The time now by the server's clock, as of the last sync. */
 export const tillTime = (c: Catalogue | null) => new Date(Date.now() + (c?.clock_off ?? 0)).toISOString();
 
-/** The branch's stock of a product less what was sold since on this device and not sent yet; null
+/** What the branch can sell of a product less what was sold since on this device and not sent yet; null
  * when its stock isn't tracked. */
 export function availableQty(p: KeptProduct, warehouseId: string, queue: QueuedSale[]): Decimal | null {
   if (!p.tracked) return null;
@@ -127,7 +138,7 @@ export function refusal(c: Catalogue | null, lines: SoldLine[], queue: QueuedSal
   for (const l of lines) {
     const p = c.products.find((x) => x.id === l.product.id);
     const left = p ? availableQty(p, c.warehouse_id, queue) : null;
-    if (left && left.lt(l.qty)) return { name: l.product.name, available: Decimal.max(left, 0).toString() };
+    if (left && left.lt(l.qty)) return { name: l.product.name, available: stockWords(left, p!.unit, p!, useI18nStore.getState().locale === "en") };
   }
   return null;
 }

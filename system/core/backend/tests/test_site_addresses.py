@@ -98,6 +98,10 @@ class CleanTests(unittest.TestCase):
         self.assertIsNone(a.clean('/site/assets/fonts/cairo.woff2', '', 'assets'))
         self.assertEqual(a.clean('/site/assets/about', '', 'assets'), '/about')
 
+    def test_the_editors_preview_keeps_its_language_in_the_query(self):
+        self.assertIsNone(a.clean('/_preview/pass/id', 'lang=en', 'shop'))
+        self.assertEqual(('/site/shop/_preview/pass/id/section', 'lang=en&variant=x'), a.internal('/_preview/pass/id/section', 'lang=en&variant=x', 'shop'))
+
     def test_a_cleaned_address_is_clean(self):
         for path, query in (('/site/shop/about', 'lang=en&x=1'), ('/site/shop', ''), ('/shop', 'lang=fr')):
             moved = a.clean(path, query, 'shop')

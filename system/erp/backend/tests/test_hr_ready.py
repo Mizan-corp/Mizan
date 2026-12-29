@@ -76,6 +76,8 @@ async def _workspace() -> dict:
                 INSERT INTO hr_employees (id, tenant_id, emp_code, name, monthly_salary, shift_schedule)
                 VALUES (:id, :t, :code, :n, 2600, '09:00-17:00') RETURNING id
             """), {"id": uuid.uuid4(), "t": tid, "code": f"E{len(emps)}-{tid.hex[:4]}", "n": name})).scalar_one())
+        # The shop has answered what the payroll asks before its first month.
+        await s.execute(text("INSERT INTO hr_settings (tenant_id, key, value) VALUES (:t, 'days_in_month', '26'), (:t, 'paid_leave_days', '4')"), {"t": tid})
         await s.commit()
     return {"tid": tid, "users": users, "safe_id": safe_id, "emps": emps}
 
@@ -365,18 +367,16 @@ async def test_advances_check_the_employee_and_the_month_and_can_be_cancelled():
         assert e.value.status_code == 409
         await db.rollback()
 
-        # A closed month takes no new records and keeps its old ones.
+        # A closed month keeps its old records, and the next one takes the new.
         bonus = await routes.add_advance(AdvanceCreate(employee_id=ws["emps"][0], amount=D("50"), date=date(2025, 2, 6),
                                                        record_type="مكافأة"), db=db, current_user=user)
         await _attend(db, ws["emps"][0], 2)
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         await payroll.submit_payroll_period(db, MONTH, str(user.id))
         await payroll.approve_payroll_period(db, MONTH, str(user.id))
-        with pytest.raises(HTTPException) as e:
-            await routes.add_advance(AdvanceCreate(employee_id=ws["emps"][0], amount=D("20"), date=date(2025, 2, 7),
-                                                   record_type="خصم"), db=db, current_user=user)
-        assert e.value.status_code == 409
-        await db.rollback()
+        await routes.add_advance(AdvanceCreate(employee_id=ws["emps"][0], amount=D("20"), date=date(2025, 2, 7),
+                                               record_type="خصم"), db=db, current_user=user)
+        assert (await payroll.load_hr_records_for_month(db, ws["emps"][0], "2025-03"))["deduction"] == D("20.00")
         with pytest.raises(HTTPException) as e:
             await routes.cancel_advance(uuid.UUID(bonus["id"]), None, db=db, current_user=user)
         assert e.value.status_code == 409

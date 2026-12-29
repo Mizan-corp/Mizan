@@ -3,6 +3,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy import text as sqlt
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,7 @@ from app.platform.tenancy import clock
 from app.activities.general.modules.finance.schemas.expense import ExpenseStatus, ExpenseApprove, ExpenseCancel, ExpenseCreate, ExpenseUpdate, ExpenseVendorCreate, ExpenseVendorUpdate
 from app.activities.general.modules.finance.services import expenses as expenses_service
 from app.activities.general.modules.finance.services.access import branch_scope
+from app.activities.general.modules.finance.services.safes import strict_balance
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["expenses"])
@@ -154,6 +156,7 @@ async def list_expenses(
     date_from: date | None = None,
     date_to: date | None = None,
     recurring: bool | None = None,
+    expense_id: uuid.UUID | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -161,6 +164,8 @@ async def list_expenses(
 ):
     where, params = await expense_filters(db, current_user, search=search, vendor_id=vendor_id, category_id=category_id,
                                           warehouse_id=warehouse_id, status=status, date_from=date_from, date_to=date_to, recurring=recurring)
+    if expense_id:
+        where, params["one"] = f"{where} AND e.id = :one", expense_id
     offset = (page - 1) * page_size
     count = await db.execute(sqlt(f"""
         SELECT COUNT(*) FROM expenses e LEFT JOIN expense_vendors v ON v.id = e.vendor_id
@@ -169,17 +174,20 @@ async def list_expenses(
     total = count.scalar()
     rows = await db.execute(sqlt(f"""
         SELECT e.*, v.name as vendor_name, fc.name as category_name, w.name as warehouse_name,
-            u.full_name as created_by_name
+            u.full_name as created_by_name, cu.name as owed_for
         FROM expenses e
         LEFT JOIN expense_vendors v ON v.id = e.vendor_id
         LEFT JOIN financial_categories fc ON fc.id = e.category_id
         LEFT JOIN warehouses w ON w.id = e.warehouse_id
         LEFT JOIN users u ON u.id = e.created_by
+        LEFT JOIN customer_payments cp ON cp.id = e.correction_id AND cp.tenant_id = :tid
+        LEFT JOIN customers cu ON cu.id = cp.customer_id AND cu.tenant_id = :tid
         WHERE e.tenant_id = :tid AND {where}
         ORDER BY e.date DESC, e.created_at DESC
         LIMIT :lim OFFSET :off
     """), {**params, "lim": page_size, "off": offset})
-    return {"data": [dict(r._mapping) for r in rows.fetchall()], "total": total, "page": page, "page_size": page_size}
+    return {"data": [dict(r._mapping) for r in rows.fetchall()], "total": total, "page": page, "page_size": page_size,
+            "within_balance": await strict_balance(db)}
 
 
 @router.post("/expenses", status_code=201)
@@ -230,6 +238,8 @@ async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession =
     for required in ("amount", "description", "date", "is_recurring"):
         if required in changes and changes[required] is None:
             changes.pop(required)
+    if current.correction_id and set(changes) - {"notes"}:
+        raise HTTPException(409, expenses_service.OWED.format(name=current.owed_to))
     if set(changes) - allowed:
         raise HTTPException(409, "لا يمكن تعديل مصروف معتمد أو ملغى أو مرفوض، يمكن تعديل الملاحظات والتكرار فقط. لتصحيحه سجّل مصروفًا جديدًا")
     changes.update(expenses_service.recurrence(current, changes))
@@ -255,8 +265,13 @@ async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession =
 async def approve_expense(eid: uuid.UUID, data: ExpenseApprove, db: AsyncSession = Depends(get_db),
                           current_user=Depends(require_perm("finance"))):
     await _check_refs(db, current_user, {"safe_id": data.safe_id, "wallet_id": data.wallet_id})
-    row = await expenses_service.decide(db, eid, data.approved, data.notes, current_user,
-                                        safe_id=data.safe_id, wallet_id=data.wallet_id)
+    if data.approved:
+        await require_open_period(db, current_user)
+    try:
+        row = await expenses_service.decide(db, eid, data.approved, data.notes, current_user,
+                                            safe_id=data.safe_id, wallet_id=data.wallet_id, date_today=data.date_today)
+    except expenses_service.MonthClosed as e:
+        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "can_date_today": True})
     await db.commit()
     return row
 

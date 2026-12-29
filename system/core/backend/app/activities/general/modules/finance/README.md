@@ -14,7 +14,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 | Safes (a bank account is a safe of type `bank`) | `GET /safes` (balances only for `finance`/`reports`; `include_inactive`), `POST /safes`, `PUT /safes/{id}` (only the fields sent), `DELETE /safes/{id}` (stops an empty safe), `POST /safes/{id}/activate`, `GET /safes/{id}/history` | list: signed in; the rest: `finance` |
 | Movements by hand | `POST /safes/{id}/deposit` (the shop's own money, or other income with `income`; names no shift), `POST /safes/{id}/withdraw` (the shop's own money; an expense is entered as one), `POST /safes/transfer` (wallet → safe) | `finance`; withdraw: `finance` and the manager flag |
 | Wallets | `GET /wallets`, `POST /wallets`, `PUT /wallets/{id}`, `DELETE /wallets/{id}` (stops an empty wallet), `POST /wallets/{id}/activate`, `POST /wallets/{id}/reset-balance`, `GET /wallets/{id}/history` | list: signed in; the rest: `finance` |
-| Expenses | `GET /expenses` (paged: `page`, `page_size` ≤ 200; filters `status`, `search`, dates, branch, vendor, category, `recurring`), `POST /expenses` (dated today in the workspace's time zone when no date is given), `PUT /expenses/{id}`, `POST /expenses/{id}/approve` `{approved}` (approve: the money leaves its safe or wallet; or reject), `POST /expenses/{id}/cancel` (it comes back), `DELETE /expenses/{id}` (drafts and rejected only), `GET /expenses/summary` | `finance` (summary: `finance` or `reports`) |
+| Expenses | `GET /expenses` (paged: `page`, `page_size` ≤ 200; filters `status`, `search`, `expense_id`, dates, branch, vendor, category, `recurring`; `within_balance` in the answer: a safe pays no more than it holds), `POST /expenses` (dated today in the workspace's time zone when no date is given), `PUT /expenses/{id}`, `POST /expenses/{id}/approve` `{approved}` (approve: the money leaves its safe or wallet; or reject), `POST /expenses/{id}/cancel` (it comes back), `DELETE /expenses/{id}` (drafts and rejected only), `GET /expenses/summary` | `finance` (summary: `finance` or `reports`) |
 | Vendors and categories | `/expense-vendors`, `/financial-categories` (type `income` or `expense`; a used category is stopped, not deleted) | `finance` (categories list: signed in) |
 | Reports | `GET /reports/ledger` (sale lines, returns and drawer movements of a range, paged; totals over the whole range), `GET /wallets/summary` (confirmed invoices per payment method), `GET /financial-ledger` (drawer movements by category) | `finance` or `reports` (`financial-ledger`: `finance`) |
 | Periods | `GET /periods`, `POST /periods/{month}/close`, `POST /periods/{month}/reopen` `{reason}` | read: `finance` or an accounting permission; close and reopen: `accounting:close` or `finance` |
@@ -25,9 +25,16 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 
 - **An expense's life**: a draft is approved (paid) or rejected; nothing else is decided. Approved
   is final (cancelling puts the money back and keeps it as cancelled; an expense of a closed month
-  isn't cancelled, money that came back is income of today); rejected is closed too (not
+  isn't cancelled, money that came back is income of today); a draft of a closed month is approved only
+  as of today (`date_today`; its own date stays in the notes, and a recurring one goes on from it);
+  rejected is closed too (not
   approved later, which would pay what was refused; enter it again as a new draft). After a
   decision only the notes and the recurrence change. A draft or a rejected expense can be deleted.
+- **Owed to someone who left** (`expenses.correction_id`, `owed_to`): a cashier charged for a shortage that wasn't one, and who
+  has no next salary, is owed it by a draft Mizan writes itself (`expenses.owe`, from `pos/never_taken.py`). One for each correction;
+  only its notes change. Approving it, when he is handed the money, takes it out of the safe and puts it on cash shortage,
+  which the correction credited, so the profit ends as if the payment had never been entered. Cancelling it after that writes a new draft: it is still his.
+  Every screen that would drop it says whose it is first.
 - **A safe's balance** (`strict_safe_balance`, the module's setting, on by default): approving an
   expense larger than its safe's balance is refused (400), and a stopped safe pays nothing. A
   workspace that switches the setting off may take a safe below zero with an expense (only with an
@@ -66,7 +73,8 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
   current month in the workspace's time zone (`app/platform/tenancy/clock.py`, Africa/Cairo; the
   same month `require_open_period` checks before a money write). With accounting on, the books start at the first journal entry
   (the same months as `/accounting/periods`); without it, at the first sale, expense, safe,
-  wallet or drawer movement or customer receipt. Months close in order, never the current one;
+  wallet or drawer movement or customer receipt. Closing a month closes every earlier one with it, never the current one, and nothing is dated
+  in or before a closed month, not even in a month that was never listed (nothing moved in it): `periods.closed_through`;
   reopening goes from the latest closed month back, with a reason, logged; a month of a fiscal
   year with a closing entry in force doesn't reopen.
 - **Days are the workspace's days**: date filters run from the first day's midnight to the

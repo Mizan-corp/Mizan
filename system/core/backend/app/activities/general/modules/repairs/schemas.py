@@ -1,10 +1,11 @@
 """Repairs: request and response schemas (Pydantic). Routes accept and return these, never models."""
 import uuid
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
 
 
 class TicketIn(BaseModel):
@@ -32,6 +33,7 @@ class StageMoveIn(BaseModel):
     stage: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")
     public_note: str | None = Field(default=None, max_length=2000)
     internal_note: str | None = Field(default=None, max_length=2000)
+    unbilled_reason: Reason | None = None  # they were asked, and it goes with no invoice (parts.check_billed)
 
 
 class CancelIn(BaseModel):
@@ -44,6 +46,42 @@ class PriceIn(BaseModel):
     # Take the ticket's note to the customer away: one written before this price may name another amount
     # right beside it, on the page that asks for this one.
     clear_public_note: bool = False
+
+
+class PartIn(BaseModel):
+    id: uuid.UUID  # made by the screen, so the same request again adds nothing
+    product_id: uuid.UUID
+    warehouse_id: uuid.UUID
+    qty: Decimal = Field(gt=0, max_digits=12, decimal_places=3)
+
+
+class PartPriceIn(BaseModel):
+    price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
+class PaymentIn(BaseModel):
+    """Money taken now, or `credit`: on the customer's account. Without an amount: the rest of the bill."""
+    method: Literal["cash", "wallet", "bank", "credit"]
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    wallet_id: uuid.UUID | None = None
+
+
+class InvoiceIn(BaseModel):
+    request_id: uuid.UUID  # made by the screen for one press of the button
+    price_id: uuid.UUID | None = None  # the approved price on the screen
+    free_reason: Reason | None = None  # a repair nobody pays for
+    warehouse_id: uuid.UUID | None = None  # when the ticket has no parts: their branch counts
+    customer_id: uuid.UUID | None = None
+    payments: list[PaymentIn] = Field(default_factory=list, max_length=5)
+    stage: str | None = Field(default=None, max_length=32)  # hand it over too: the stage it moves to
+
+    @model_validator(mode="after")
+    def one_rest(self):
+        if sum(p.amount is None for p in self.payments) > 1:
+            raise ValueError("one payment at most can take the rest")
+        if self.free_reason and self.payments:
+            raise ValueError("a free repair takes no payment")
+        return self
 
 
 class PriceAnswerIn(BaseModel):
@@ -83,6 +121,12 @@ class StageOut(BaseModel):
     notify: bool  # the customer is told when a ticket gets here
 
 
+class UnbilledOut(BaseModel):
+    reason: str
+    by: str | None
+    at: str
+
+
 class TicketOut(BaseModel):
     id: uuid.UUID
     tracking_code: str
@@ -95,6 +139,7 @@ class TicketOut(BaseModel):
     step_key: str
     extra: dict[str, Any]  # a sensitive field is masked for a role without `privacy`
     price: PriceOut | None  # the one that counts: the last given
+    unbilled: UnbilledOut | None  # handed over without the invoice of its agreed price
     moves: list[MoveOut]
     public_note: str | None
     internal_note: str | None
@@ -130,15 +175,85 @@ class TicketListOut(TicketPageOut):
     items: list[TicketOut]
 
 
+class OpenTicketsOut(BaseModel):
+    """The shop's open tickets, each in one of three: they add up to all of them."""
+    ready: int  # the customer can come for it
+    answer: int  # its price waits for the customer's answer
+    workshop: int  # the others: the shop's own to move
+
+
 class TicketDetailOut(TicketPageOut):
     item: TicketOut
     prices: list[PriceOut]  # every price given, the last first
     message_waiting: bool  # the message that fits it waits for someone to open WhatsApp
+    has_bill: bool  # its parts and invoice are there to read (parts.shown)
 
 
 class TicketWriteOut(BaseModel):
     ok: bool = True
     item: TicketOut
+
+
+class PartOut(BaseModel):
+    id: uuid.UUID
+    product_id: uuid.UUID
+    name: str
+    name_en: str | None
+    unit: str | None
+    qty: str
+    list_price: str
+    price: str
+    total: str
+    added_by: str | None
+    added_at: str
+
+
+class PartFoundOut(BaseModel):
+    """What the shop sells that can go on the ticket: never what it cost."""
+    id: uuid.UUID
+    name: str
+    name_en: str | None
+    code: str | None  # its own code, else its barcode
+    unit: str | None
+    price: str
+    left: str | None  # on the branch's shelf; null for a service and for what the branch hasn't counted yet
+    service: bool
+
+
+class BilledOut(BaseModel):
+    id: uuid.UUID
+    number: str
+    total: str
+    paid: str
+    returned: str
+    over_credit_limit: str | None  # how far it took the customer past his limit
+    at: str
+
+
+class BillOut(BaseModel):
+    """`labour` is the approved or asked price less the parts; `over_by`, how far the parts go past it instead."""
+    parts: list[PartOut]
+    parts_total: str
+    labour: str | None
+    over_by: str | None
+    branch_id: uuid.UUID | None  # the branch its parts left from
+    adds: bool  # new parts can be put on tickets: the feature is on
+    bills: bool  # this ticket can have an invoice: the feature is on, or it was when these parts were put on
+    can_change: bool
+    can_bill: bool
+    invoice: BilledOut | None
+
+
+class PaidOut(BaseModel):
+    method: str
+    amount: str
+    wallet_id: uuid.UUID | None
+
+
+class TicketBilledOut(TicketWriteOut):
+    bill: BillOut
+    already_recorded: bool  # this same request was answered before: `payments` are what it recorded then
+    payments: list[PaidOut]
 
 
 class HistoryOut(BaseModel):

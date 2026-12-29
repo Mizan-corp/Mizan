@@ -1,0 +1,256 @@
+{
+  "sections": [
+    {
+      "page": "shop",
+      "id": "name",
+      "permission": "settings",
+      "beside": {
+        "title": "في الموقع",
+        "title_en": "On the website",
+        "label": "يظهر في الموقع",
+        "label_en": "Show on the website",
+        "on": "ظاهر",
+        "on_en": "Shown",
+        "off": "مخفي",
+        "off_en": "Hidden"
+      },
+      "settings": [
+        {
+          "key": "name",
+          "type": "boolean",
+          "order": 10,
+          "default": false,
+          "beside": "settings.name",
+          "label": "اعرض اسم المحل في الموقع",
+          "label_en": "Show the shop's name on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "logo",
+          "type": "boolean",
+          "order": 30,
+          "default": false,
+          "beside": "settings.logo_url",
+          "label": "اعرض اللوجو في الموقع",
+          "label_en": "Show the logo on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "shop",
+      "id": "reach",
+      "permission": "settings",
+      "beside": {
+        "title": "في الموقع",
+        "title_en": "On the website",
+        "label": "يظهر في الموقع",
+        "label_en": "Show on the website",
+        "on": "ظاهر",
+        "on_en": "Shown",
+        "off": "مخفي",
+        "off_en": "Hidden"
+      },
+      "settings": [
+        {
+          "key": "phone",
+          "type": "boolean",
+          "order": 10,
+          "default": false,
+          "beside": "settings.phone",
+          "label": "اعرض التليفون في الموقع",
+          "label_en": "Show the phone on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "whatsapp",
+          "type": "boolean",
+          "order": 20,
+          "default": false,
+          "beside": "settings.whatsapp",
+          "label": "اعرض رقم الواتساب في الموقع",
+          "label_en": "Show the WhatsApp number on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "address",
+          "type": "boolean",
+          "order": 30,
+          "default": false,
+          "beside": "settings.address",
+          "label": "اعرض العنوان في الموقع",
+          "label_en": "Show the address on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "shop",
+      "id": "more",
+      "permission": "settings",
+      "beside": {
+        "title": "في الموقع",
+        "title_en": "On the website",
+        "label": "يظهر في الموقع",
+        "label_en": "Show on the website",
+        "on": "ظاهر",
+        "on_en": "Shown",
+        "off": "مخفي",
+        "off_en": "Hidden"
+      },
+      "settings": [
+        {
+          "key": "phone2",
+          "type": "boolean",
+          "order": 20,
+          "default": false,
+          "beside": "settings.phone2",
+          "label": "اعرض التليفون التاني في الموقع",
+          "label_en": "Show the second phone on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "email",
+          "type": "boolean",
+          "order": 30,
+          "default": false,
+          "beside": "settings.email",
+          "label": "اعرض الإيميل في الموقع",
+          "label_en": "Show the email on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "map",
+          "type": "boolean",
+          "order": 40,
+          "default": false,
+          "beside": "settings.map_url",
+          "label": "اعرض رابط الخريطة في الموقع",
+          "label_en": "Show the map link on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "facebook",
+          "type": "boolean",
+          "order": 50,
+          "default": false,
+          "beside": "settings.facebook",
+          "label": "اعرض صفحة فيسبوك في الموقع",
+          "label_en": "Show the Facebook page on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "instagram",
+          "type": "boolean",
+          "order": 60,
+          "default": false,
+          "beside": "settings.instagram",
+          "label": "اعرض حساب إنستجرام في الموقع",
+          "label_en": "Show the Instagram account on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "review",
+          "type": "boolean",
+          "order": 70,
+          "default": false,
+          "beside": "settings.review_url",
+          "label": "اعرض رابط التقييم في الموقع",
+          "label_en": "Show the review link on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "register",
+          "type": "boolean",
+          "order": 80,
+          "default": false,
+          "beside": "settings.commercial_register",
+          "label": "اعرض رقم السجل التجاري في الموقع",
+          "label_en": "Show the commercial register number on the website",
+          "words": "موقع ظاهر مخفي عرض اخفاء website site show hide public footer",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "tax_number",
+          "type": "boolean",
+          "order": 90,
+          "default": false,
+          "label": "اعرض الرقم الضريبي في الموقع",
+          "label_en": "Show the tax number on the website",
+          "help": "الرقم مكتوب في صفحة «الضريبة والعملة».",
+          "help_en": "It is written on the Tax and currency page.",
+          "words": "ضريبة رقم ضريبي بطاقة tax vat website site",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "greeting_ar",
+          "type": "text",
+          "order": 100,
+          "default": "",
+          "max": 300,
+          "label": "أول رسالة واتساب بالعربي",
+          "label_en": "First WhatsApp message in Arabic",
+          "help": "بتتكتب جاهزة للعميل لما يفتح الواتساب من موقعك.",
+          "help_en": "Written for customers when they open WhatsApp from your website.",
+          "words": "واتساب رسالة ترحيب جاهزة whatsapp greeting message",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "greeting_en",
+          "type": "text",
+          "order": 110,
+          "default": "",
+          "max": 300,
+          "ltr": true,
+          "label": "أول رسالة واتساب بالإنجليزي",
+          "label_en": "First WhatsApp message in English",
+          "help": "بتتكتب جاهزة للعميل لما يفتح الواتساب من موقعك.",
+          "help_en": "Written for customers when they open WhatsApp from your website.",
+          "words": "واتساب رسالة ترحيب جاهزة whatsapp greeting message",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

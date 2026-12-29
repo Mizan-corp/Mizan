@@ -20,6 +20,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATA
 
 D = Decimal
 SHIFT = "09:00-17:00"
+ANSWERS = {"days_in_month": "24", "paid_leave_days": "4"}  # asked before the first payroll
 SAVED = {"grace_period_minutes": "10", "late_penalty_multiplier": "2", "missing_checkout_penalty_hours": "2",
          "apply_missing_checkout_penalty": "True", "default_shift_start_hour": "9", "default_shift_end_hour": "21"}
 WORK_DAYS = [d for d in range(1, 29) if datetime(2025, 2, d).weekday() != 4]  # February 2025 without its Fridays
@@ -45,7 +46,7 @@ def _pay(settings=None, *, shift=SHIFT, late=0, early=0, overtime=0, no_in=False
             start, end = start + timedelta(minutes=late), end + timedelta(minutes=overtime - early)
             start, end = None if no_in else start, None if no_out else end
         days.append({"check_in": start, "check_out": end, "status": "present"})
-    cfg = {"days_in_month": "24", **(settings or {})}
+    cfg = {**ANSWERS, **(settings or {})}
     result = calculate_payroll({"monthly_salary": "7800", "shift_schedule": shift, **employee}, days, cfg, {}, month=MONTH)
     first = next(x for x in result["daily_breakdown"] if x["date"] == f"2025-02-{WORK_DAYS[0]:02d}")
     return result, first
@@ -68,7 +69,7 @@ def test_with_no_rule_an_unfinished_month_loses_only_the_days_not_worked():
 
     days = [{"check_in": datetime(2025, 2, d, 10, tzinfo=UTC), "check_out": datetime(2025, 2, d, 17, tzinfo=UTC), "status": "present"}
             for d in WORK_DAYS[:12]]
-    result = calculate_payroll({"monthly_salary": "7800", "shift_schedule": SHIFT}, days, {"days_in_month": "24"}, {}, month=MONTH)
+    result = calculate_payroll({"monthly_salary": "7800", "shift_schedule": SHIFT}, days, ANSWERS, {}, month=MONTH)
     assert result["lateness_minutes"] == 12 * 60 and result["lateness_deduction"] == 0
     assert result["net_salary"] == D("3900.00")  # 12 of 24 days
 
@@ -96,7 +97,7 @@ def test_with_no_shift_there_is_no_overtime_and_a_day_is_one_day():
     # Nor do the hours come back as base pay: two days, one of them 14 hours long, are two days' pay.
     days = [{"check_in": datetime(2025, 2, d, 9, tzinfo=UTC), "check_out": datetime(2025, 2, d, 23 if d == 1 else 15, tzinfo=UTC),
              "status": "present"} for d in WORK_DAYS[:2]]
-    two = calculate_payroll({"monthly_salary": "7800"}, days, {"days_in_month": "24"}, {}, month=MONTH)
+    two = calculate_payroll({"monthly_salary": "7800"}, days, ANSWERS, {}, month=MONTH)
     assert two["net_salary"] == D("650.00")
     # A missing punch leaves the hours unknown: none are made up, and the day is still a day.
     half, first = _pay(shift="", no_out=True)
@@ -127,7 +128,7 @@ def test_no_hours_are_made_up_anywhere():
     assert not_counted(pay["daily_breakdown"], {})
     # Paid leave and an errand are a day's pay each, with no hours said to be worked.
     days = [{"check_in": datetime(2025, 2, d, 9, tzinfo=UTC), "check_out": None, "status": s} for d, s in ((1, "leave"), (2, "mission"))]
-    away = calculate_payroll({"monthly_salary": "7800"}, days, {"days_in_month": "24"}, {}, month=MONTH)
+    away = calculate_payroll({"monthly_salary": "7800"}, days, ANSWERS, {}, month=MONTH)
     assert (away["net_salary"], away["total_hours"]) == (D("650.00"), 0)
     # Extra days are priced by the day.
     extra, _ = _pay({"days_in_month": "20"}, shift="")
@@ -145,7 +146,7 @@ def test_hours_the_shop_set_count_overtime_and_ask_nothing():
     # A temporary shift is the shop's too: the salary is divided by its hours, not by Mizan's 12.
     days = [{"check_in": datetime(2025, 2, d, 9, tzinfo=UTC), "check_out": datetime(2025, 2, d, 19 if d == 1 else 17, tzinfo=UTC),
              "status": "present", "shift_override": SHIFT if d == 1 else None} for d in WORK_DAYS]
-    one = calculate_payroll({"monthly_salary": "7800"}, days, {"days_in_month": "24"}, {}, month=MONTH)
+    one = calculate_payroll({"monthly_salary": "7800"}, days, ANSWERS, {}, month=MONTH)
     assert (one["base_pay"], one["overtime_pay"]) == (D("7800.00"), D("81.25"))
     assert not_counted(one["daily_breakdown"], {})  # the other days still have none
 
@@ -157,15 +158,20 @@ def test_the_shops_own_rules_are_kept():
     assert late["net_salary"] == D("7671.35")  # and the 70 minutes themselves aren't paid
     early, _ = _pay(SAVED, early=60)
     assert early["net_salary"] == D("7718.75")
-    missed, _ = _pay(SAVED, no_out=True)
-    assert (missed["missing_scan_minutes"], missed["net_salary"]) == (120, D("7637.50"))
 
 
-def test_a_missed_check_in_costs_the_shops_hours_not_a_whole_day():
-    """Old code: only a 17:00 check-out was read as arriving at 17:00, so 470 minutes late on top of the two hours."""
-    missed, first = _pay(SAVED, no_in=True)
-    assert (first["check_in"], first["late_minutes"]) == (None, 0)
-    assert (missed["missing_scan_minutes"], missed["lateness_deduction"]) == (120, D("81.25"))
+@pytest.mark.parametrize("missed, note", [({"no_in": True}, "افتراض دخول وخصم 2 ساعة"), ({"no_out": True}, "افتراض خروج وخصم 2 ساعة")])
+def test_a_missed_punch_costs_the_shops_hours_once_whichever_it_is(missed, note):
+    """Old code: a missed check-out also ended the day two hours early, so it cost four; and a missed check-in, read as
+    arriving at 17:00, 470 minutes late on top of the two hours."""
+    pay, first = _pay(SAVED, **missed)
+    assert (first["late_minutes"], first["early_minutes"], first["work_hours"], first["note"]) == (0, 0, 8.0, note)
+    assert (pay["missing_scan_minutes"], pay["lateness_deduction"], pay["net_salary"]) == (120, D("81.25"), D("7718.75"))
+    half, first = _pay({**SAVED, "missing_checkout_penalty_hours": "1.5"}, **missed)
+    assert half["lateness_deduction"] == D("60.94") and "وخصم 1.5 ساعة" in first["note"]
+
+
+def test_a_missed_check_in_costs_nothing_when_the_shop_deducts_nothing():
     off, _ = _pay({**SAVED, "apply_missing_checkout_penalty": "False"}, no_in=True)
     assert off["net_salary"] == D("7800.00")
 
@@ -261,7 +267,7 @@ async def test_the_payslip_says_it_was_not_deducted():
         assert "غير محددة" in slip and "1 يوم × " in slip and "أجر اليوم" in slip
         assert "ساعات المناوبة" not in slip and "الساعات المطلوبة" not in slip and "لم تُخصم" not in slip
         assert "ساعات المناوبة" in await payslips.employee_report(db, late_emp, MONTH)
-        assert UNDEDUCTED in await payslips.employee_report(db, late_emp, MONTH, "ticket")
+        assert "وما اتخصمش عنهم حاجة" in await payslips.employee_report(db, late_emp, MONTH, "ticket")
 
 
 async def test_the_run_names_who_has_no_shift_until_there_is_one():

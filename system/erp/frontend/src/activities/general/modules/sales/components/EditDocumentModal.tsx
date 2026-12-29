@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { AmountInput } from "@app/components/AmountInput";
 import { api } from "@/lib/api";
-import { moneyEGP } from "@/lib/format";
+import { moneyEGP, readAmount } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useDiscountLimit, usePosSettings } from "@activities/general/modules/pos/api";
@@ -73,11 +74,12 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
   });
 
   const mode = d?.sale_mode === "wholesale" ? "wholesale" : "retail";
-  const issue = lines.length ? lines.map((l) => lineIssue(l, tf)).find(Boolean) ?? null : t("أضف صنفاً واحداً على الأقل");
+  const issue = lines.length ? lines.map((l) => lineIssue(l, tf)).find(Boolean) ?? (discount.trim() && !readAmount(discount, 2) ? t("خصم الفاتورة غير صحيح") : null)
+    : t("أضف صنفاً واحداً على الأقل");
   const set = (i: number, patch: Partial<EditLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const add = (p: Product) => {
     setLines((ls) => ls.some((l) => l.product_id === p.id)
-      ? ls.map((l) => (l.product_id === p.id ? { ...l, qty: String(Number(l.qty) + 1) } : l))
+      ? ls.map((l) => (l.product_id === p.id ? { ...l, qty: readAmount(l.qty)?.plus(1).toString() ?? l.qty } : l))
       : [...ls, { product_id: p.id, product_name: p.name, qty: "1", unit_price: listedPrice(p, mode).toString(), discount: "0" }]);
     setFind("");
   };
@@ -149,20 +151,20 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
                   <tr key={l.product_id} className="border-b border-line/60 last:border-0">
                     <td className="max-w-48 truncate p-2" lang={lang(l.product_name)}>{l.product_name}</td>
                     <td className="p-2">
-                      <Input className="num h-8 w-20" inputMode="decimal" aria-label={tf("كمية {name}", { name: l.product_name })} value={l.qty}
-                             onChange={(e) => set(i, { qty: e.target.value })} />
+                      <AmountInput quiet places={3} positive className="h-8 w-20" aria-label={tf("كمية {name}", { name: l.product_name })} value={l.qty}
+                             onChange={(qty) => set(i, { qty })} />
                     </td>
                     <td className="p-2">
                       {override ? (
-                        <Input className="num h-8 w-24" inputMode="decimal" aria-label={tf("سعر {name}", { name: l.product_name })} value={l.unit_price}
-                               onChange={(e) => set(i, { unit_price: e.target.value })} />
+                        <AmountInput quiet className="h-8 w-24" aria-label={tf("سعر {name}", { name: l.product_name })} value={l.unit_price}
+                             onChange={(unit_price) => set(i, { unit_price })} />
                       ) : (
                         <span className="num text-xs">{moneyEGP(l.unit_price)}</span>
                       )}
                     </td>
                     <td className="p-2">
-                      <Input className="num h-8 w-20" inputMode="decimal" aria-label={tf("خصم {name}", { name: l.product_name })} value={l.discount} disabled={!discounts}
-                             onChange={(e) => set(i, { discount: e.target.value })} />
+                      <AmountInput quiet className="h-8 w-20" aria-label={tf("خصم {name}", { name: l.product_name })} value={l.discount} disabled={!discounts}
+                             onChange={(discount) => set(i, { discount })} />
                     </td>
                     <td className="p-2 text-end">
                       <Button type="button" variant="ghost" size="sm" aria-label={tf("حذف {name}", { name: l.product_name })}
@@ -185,7 +187,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="edit-discount" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("خصم على الفاتورة")}</label>
-              <Input id="edit-discount" className="num" inputMode="decimal" value={discount} disabled={!discounts} onChange={(e) => setDiscount(e.target.value)} />
+              <AmountInput id="edit-discount" value={discount} disabled={!discounts} onChange={setDiscount} />
             </div>
             <div>
               <label htmlFor="edit-notes" className="mb-1 block text-xs font-semibold text-muted-foreground">{t("ملاحظات")}</label>
@@ -196,7 +198,7 @@ export function EditDocumentModal({ docId, onClose }: { docId: string | null; on
             <span className="text-muted-foreground">{t("الإجمالي التقديري (تُحسب الضريبة عند الحفظ)")}</span>
             <span className="num font-bold">{moneyEGP(editTotal(lines, discount))}</span>
           </div>
-          {issue && lines.length > 0 && <p className="text-xs text-destructive-ink">{issue}</p>}
+          {issue && <p className="text-xs text-destructive-ink">{issue}</p>}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
           <div className="flex gap-2">
             <Button type="submit" className="h-10 flex-1 font-bold" disabled={save.isPending || !!issue}>

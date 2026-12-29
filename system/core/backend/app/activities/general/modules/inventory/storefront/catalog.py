@@ -40,6 +40,7 @@ from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 
 from . import cards
+from .medicines import by_prescription, on_site
 
 PER_PAGE = (12, 24)
 SORTS = ("new", "price_asc", "price_desc", "name")
@@ -190,8 +191,8 @@ async def _rows(db, context, c: Consent, ids=None) -> list:
         Product.id, Product.name, Product.name_en, Product.retail_price, Product.compare_at_price, Product.image_url,
         Product.brand_id, Product.category_id, Product.created_at, Product.stock_status, Product.allow_backorder,
         Product.description, Product.description_en, Product.warranty, Product.warranty_en,
-        Product.lead_days_min, Product.lead_days_max,
-    ).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(wanted)))).all())
+        Product.lead_days_min, Product.lead_days_max, by_prescription().label("by_prescription"),
+    ).where(Product.tenant_id == context.tenant_id, on_site(), Product.id.in_(wanted)))).all())
 
 
 async def _availability(db, context, rows) -> dict:
@@ -229,6 +230,25 @@ async def category_photos(db, context, ids: list[str]) -> dict[str, str]:
         WorkspaceFile.owner_id.in_([category_photo_owner(r.id) for r in rows]),
         WorkspaceFile.content_type.in_(_IMAGE_TYPES)))).all())
     return {str(r.id): r.image_url for r in rows if (category_photo_owner(r.id), r.image_url) in owned}
+
+
+def with_product_photos(own: dict[str, str], rows, images: dict) -> dict[str, str]:
+    """`own`, and for a category without a photo of its own the one of its first product that has one."""
+    out = dict(own)
+    for r in rows:
+        if r.category_id and r.id in images:
+            out.setdefault(str(r.category_id), images[r.id])
+    return out
+
+
+async def category_pictures(db, context, ids: list[str]) -> dict[str, str]:
+    """What stands for each of these categories: its own photo, or its first shown product's that has one."""
+    own = await category_photos(db, context, ids)
+    c = await consent(db, context) if len(own) < len(set(ids)) else None
+    if c is None:
+        return own
+    rows = _sort([r for r in await _rows(db, context, c) if str(r.category_id) in ids], "new", c)
+    return with_product_photos(own, rows, await _images(db, context, c, rows))
 
 
 async def extra_photo_shown(db, context, owner: str, url: str) -> bool:
@@ -311,7 +331,7 @@ async def _cards(db, context, c: Consent, rows) -> list[dict]:
                     "brand_slug": facet_slug(brands[r.brand_id].name_en or brands[r.brand_id].name)
                     if r.brand_id and r.brand_id in brands else None,
                     "specs": specs.get(r.id), "price": price, "compare_at": compare,
-                    "ask_price": not r.retail_price or r.retail_price <= 0,
+                    "ask_price": not r.retail_price or r.retail_price <= 0, "by_prescription": r.by_prescription,
                     "image": media_value(images[r.id], name, context.tenant_id) if r.id in images else None,
                     "availability": availability.get(r.id)})
     return out
@@ -340,13 +360,14 @@ async def shown_products(db, context) -> list:
 
 async def read_listing(db, context, query: ListingQuery, per_page: int = 12, scope_category: str | None = None) -> dict:
     """One page of the catalogue for the listing block, with its facets:
-    {items, total, page, pages, facets: {brands, categories, price}, applied}. `scope_category`: the
-    category the page's address names (/category/c/<id>), refused unless it is published."""
+    {items, total, page, pages, facets: {brands, categories, price, out_of_stock}, applied}. `scope_category`: the
+    category the page's address names (/category/c/<id>), refused unless it is published. `in_scope`: how many
+    products there are before the visitor searches or filters."""
     if per_page not in PER_PAGE:
         raise SourceUnavailable("Unsupported listing page size.")
     c = await consent(db, context)
     empty = {"items": [], "total": 0, "page": 1, "pages": 1, "per_page": per_page,
-             "facets": {"brands": [], "categories": [], "price": None}, "query": query, "scope": None}
+             "facets": {"brands": [], "categories": [], "price": None, "out_of_stock": False}, "query": query, "scope": None, "in_scope": 0}
     if c is None:
         return empty
     rows = await _rows(db, context, c)
@@ -378,6 +399,7 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
                     categories=chosen(query.categories, query.category_keys, cat_lookup),
                     slugs={**{("brand", k): v for k, v in brand_words.items()},
                            **{("cat", k): v for k, v in cat_words.items()}})
+    in_scope = len(rows)
     if query.q:
         rows = [r for r in rows if _matches(r, query.q)]
     availability = await _availability(db, context, rows) if c.show_availability else {}
@@ -418,7 +440,7 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
     page_rows = kept[(number - 1) * per_page: number * per_page]
     return {
         "items": await _cards(db, context, c, page_rows), "total": total, "page": number, "pages": pages,
-        "per_page": per_page, "query": query, "scope": str(scope) if scope else None,
+        "per_page": per_page, "query": query, "scope": str(scope) if scope else None, "in_scope": in_scope,
         "scope_name": await _category_name(db, context, scope) if scope else None,
         "scope_image": media_value(scope_photo, "", context.tenant_id) if scope_photo else None,
         "show_price": c.show_price, "show_availability": c.show_availability,
@@ -431,6 +453,7 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
                                   for k, n in cat_counts.items() if k in cats),
                                  key=lambda x: (-x["count"], x["name"])),
             "price": {"min": str(min(prices)), "max": str(max(prices)), "currency": c.currency} if prices else None,
+            "out_of_stock": any(availability.get(r.id) == "out_of_stock" for r in rows),
         },
     }
 
@@ -551,7 +574,8 @@ async def read_tiles(db, context, limit: int = 8) -> list[dict]:
         return []
     published = set(await _published_categories(db, context))
     counts: dict = {}
-    for r in await _rows(db, context, c):
+    rows = _sort(await _rows(db, context, c), "new", c)
+    for r in rows:
         if r.category_id in published:
             counts[r.category_id] = counts.get(r.category_id, 0) + 1
     if not counts:
@@ -560,7 +584,7 @@ async def read_tiles(db, context, limit: int = 8) -> list[dict]:
         Category.tenant_id == context.tenant_id, Category.id.in_(list(counts)))
         .order_by(Category.code.nulls_last(), Category.created_at, Category.name))).all()
     cats = cats[:max(1, min(limit, 12))]
-    photos = await category_photos(db, context, [str(x.id) for x in cats])
+    photos = with_product_photos(await category_photos(db, context, [str(x.id) for x in cats]), rows, await _images(db, context, c, rows))
     return [{"id": str(x.id), "slug": facet_slug(x.name),
              "name": product_name_for_language(x.name, x.name_en, context.language), "count": counts[x.id],
              "image": media_value(photos[str(x.id)], "", context.tenant_id) if str(x.id) in photos else None}

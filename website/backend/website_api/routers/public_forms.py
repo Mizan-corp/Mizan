@@ -129,6 +129,9 @@ async def _section_form(db: AsyncSession, request: Request, row, posted, slug: s
         "SELECT id, slug, is_home, COALESCE(published_titles, titles) AS titles, published_tree FROM site_pages"
         " WHERE tenant_id = :tid AND slug = :p AND kind = 'page' AND status = 'published' AND published_tree IS NOT NULL"
     ), {"tid": row.tid, "p": page_path})).first()
+    from website_api.tryout import in_new_look, tried_site
+    tried = await tried_site(db, request, row, _public_host(request), slug) if page is not None else None
+    page = in_new_look(tried, request, page, page_path)
     content = _form_content(page.published_tree, section_id) if page is not None else None
     if content is None:
         raise _not_found()
@@ -148,7 +151,7 @@ async def _section_form(db: AsyncSession, request: Request, row, posted, slug: s
             # The form posts to its route's own address; the page's links are the shop's clean ones.
             request.scope[addresses.CLEAN] = addresses.clean_location(here, slug)
         html = await section_page(db, request, row, page, slug, page_path, lang=lang, at_root=bool(page.is_home),
-                                  forms={section_id: state})
+                                  forms={section_id: state}, tried=tried)
         return HTMLResponse(html, 422, headers=_SECTION_HEADERS)
 
     submission = SiteFormSubmission(page_id=page.id, block_id=section_id, payload=payload)

@@ -31,7 +31,9 @@ BASELINE = Path(__file__).with_name("structure_baseline.json")
 RESERVED = {
     "app": ("", "health", "version", "uploads"),
     "system_api": ("platform", "tenants"),
+    "integrations/eta_einvoice": ("eta",),
     "platform/archive": ("archive",),
+    "platform/audit": ("audit",),
     "platform/auth": ("auth", "account", "users"),
     "platform/billing": ("billing",),
     "platform/community": ("ext",),
@@ -162,8 +164,8 @@ def platform_imports(root: Path = APP) -> list[str]:
 
 
 def module_imports(root: Path = APP) -> list[str]:
-    """A module that imports one its manifest's `dependencies` don't name. An activity's variant of a
-    module may also import what the variant `uses`. (An activity's own seed.py isn't a module's.)"""
+    """A module that imports one its manifest names neither in `dependencies` nor in a feature's `needs` (ADR-024). An
+    activity's variant of a module may also import what the variant `uses`. (An activity's own seed.py isn't a module's.)"""
     manifests, found = _manifests(root), []
     for parts, target in _imports(root):
         if parts[0] == "integrations" and len(parts) > 2:
@@ -175,7 +177,9 @@ def module_imports(root: Path = APP) -> list[str]:
                 uses = json.loads(variant.read_text(encoding="utf-8")).get("uses", []) if variant.is_file() else []
         else:
             continue
-        if target not in (source, *manifests.get(source, {}).get("dependencies", []), *uses):
+        manifest = manifests.get(source, {})
+        needs = [name.split(".")[0] for feature in manifest.get("features", []) for name in feature.get("needs", [])]
+        if target not in (source, *manifest.get("dependencies", []), *needs, *uses):
             found.append(f"{'/'.join(parts)} -> {target}")
     return sorted(found)
 

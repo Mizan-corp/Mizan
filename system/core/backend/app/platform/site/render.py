@@ -28,6 +28,11 @@ from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE
 from app.platform.site import shop_details
 from app.platform.site.addresses import LANGUAGES
 from app.platform.site.outside_links import trusted_web_link
+from app.platform.site.simple.kit import node_id as _kit_node_id
+
+# «كل المنتجات» under a category's list. The kit used to write it in the heaviest style, over the page's own buttons;
+# the pages shops already have are drawn in the style it writes now.
+_ALL_PRODUCTS_BUTTON = _kit_node_id("category", "more/button")
 
 # Order codes the checkout block echoes on its confirmation state: what numbering.code_series gives
 # (ORD-2612-0001, an activity's WO-2612-0001), older random codes (ORD-202612-4919) and those v156
@@ -343,7 +348,8 @@ _FORM_ERROR: ContextVar[str | None] = ContextVar("mz_form_error", default=None)
 # record) whose empty state is the main heading. Set by render_document; a page rendered on its
 # own (the Studio's checks, tests) has none, and the blocks fall back to their own content.
 _PAGE_CTX: ContextVar[dict | None] = ContextVar("mz_page_ctx", default=None)
-# The published categories' readable addresses (category id -> segment), set by the visitor route.
+# The published categories' readable addresses (category id -> segment, or None for one that isn't on the site), set by
+# the visitor route.
 _CATEGORY_SEGMENTS: ContextVar[dict] = ContextVar("mz_category_segments", default={})
 _CATEGORY_BY_ID = re.compile(r"^/category/c/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=$|[?#])")
 
@@ -483,6 +489,11 @@ _ICON_MARKUP = {
     "Building2": '<path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>',
     "MessageCircle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
     "Banknote": '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    "Fan": '<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412ZM12 12v.01"/>',
+    "KeyRound": '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4zM16.5 7.5h.01"/>',
+    "Keyboard": '<path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    "Monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    "PlugZap": '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4ZM2 22l3-3M7.5 13.5 10 11M10.5 16.5 13 14M18 3l-4 4h6l-4 4"/>',
 }
 _ICON_MARKUP["Search"] = '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'
 _ICON_MARKUP["Phone"] = '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'
@@ -747,6 +758,9 @@ def _checkout_error(error, lang: str) -> tuple[str | None, str]:
     return None, ""
 
 
+# In place of every way to order a medicine sold by prescription (inventory/storefront/medicines.py).
+BY_PRESCRIPTION = ("بيتصرف بروشتة من الصيدلية", "Sold at the pharmacy, with a prescription")
+
 # What the shop can't sell now, in the cart and on the checkout; only on pages that say it.
 _BLOCKED_CSS = (".mz-cart-line-out .mz-cart-name{opacity:.7}.mz-cart-line:has(.mz-cart-out) .mz-button{margin:0}"
                 # Above the storefront checkout's summary too, which a phone draws before the form.
@@ -764,8 +778,9 @@ _BLOCKED_CSS = (".mz-cart-line-out .mz-cart-name{opacity:.7}.mz-cart-line:has(.m
 _BLOCKED_WHY = {
     "gone": ("مبقاش معروض في المتجر", "No longer in the shop"),
     "price": ("من غير سعر دلوقتي", "Has no price right now"),
+    "prescription": BY_PRESCRIPTION,
     "sold_out": ("خلص من عندنا", "Sold out"),
-    "too_many": ("طلبت {n}، وده أكتر من المتاح", "You asked for {n}, more than we have"),
+    "too_many": ("طلبت {n}، والمتاح {left} بس", "You asked for {n}, and only {left} left"),
 }
 _BLOCKED_NAMELESS = ("منتج اتشال من المتجر", "A product removed from the shop")
 
@@ -777,33 +792,45 @@ def _says_blocked(cart, checkout) -> bool:
 
 def _blocked_why(line: dict, ar: bool) -> str:
     why = _BLOCKED_WHY.get(line.get("problem")) or _BLOCKED_WHY["gone"]
-    return why[0 if ar else 1].replace("{n}", str(line.get("qty") or ""))
+    return why[0 if ar else 1].replace("{n}", str(line.get("qty") or "")).replace("{left}", str(line.get("left") or ""))
 
 
 def _blocked_notice(checkout, refused: bool, lang: str, link_base: str | None, link_lang: str | None, form_id: str) -> str:
-    """What in the cart the shop can't sell now: each product and why, then the ways on: order the rest
-    (a button of the form itself, so what the visitor typed goes with it) and the cart. "" when all of it
-    can be ordered."""
+    """What in the cart the shop can't sell now: each product and why, then the ways on (buttons of the form
+    itself, so what the visitor typed goes with them): with as many as there are, without those products, and
+    the cart. "" when all of it can be ordered."""
     lines = checkout.get("blocked") if isinstance(checkout, dict) else None
     if not lines:
         return ""
     ar = lang.split("-")[0] == "ar"
-    if refused:
+    fewer = [x for x in lines if x.get("problem") == "too_many"]
+    if len(fewer) == len(lines):
+        title = "المتاح أقل من اللي طلبته:" if ar else "There is less than you asked for:"
+        if refused:
+            title = ("الطلب ما اتبعتش. " if ar else "Your order wasn't sent. ") + title
+    elif refused:
         title = "الطلب ما اتبعتش. فيه حاجة في سلتك مش متاحة:" if ar else "Your order wasn't sent. Something in your cart isn't available:"
     else:
         title = "فيه حاجة في سلتك مش متاحة دلوقتي:" if ar else "Something in your cart isn't available right now:"
     items = "".join(f'<li><b dir="auto">{_esc(x.get("name") or _BLOCKED_NAMELESS[0 if ar else 1])}</b>'
                     f'{_esc(_blocked_why(x, ar))}</li>' for x in lines)
-    ways, rest = "", ""
+    ways, rest, one = "", "", len(lines) == 1
+
+    def way(name: str, value: str, words: str) -> str:
+        return (f'<button class="mz-button mz-button-{"ghost" if ways else "primary"}" type="submit" form="{_esc(form_id)}" '
+                f'name="{name}" formnovalidate value="{_esc(value)}">{words}</button>')
+
     if checkout.get("can_go_on"):
-        one = len(lines) == 1
-        go = (("كمّل الطلب من غيره" if one else "كمّل الطلب من غيرهم") if ar
-              else ("Order without it" if one else "Order without them"))
-        ways = (f'<button class="mz-button mz-button-primary" type="submit" form="{_esc(form_id)}" name="without" formnovalidate '
-                f'value="{_esc(",".join(x["id"] for x in lines))}">{go}</button>')
+        if fewer:
+            ways += way("left", ",".join(f'{x["id"]}:{x["left"] if x in fewer else 0}' for x in lines),
+                        (f'كمّل الطلب بالمتاح ({lines[0]["left"]})' if one else "كمّل الطلب بالمتاح") if ar
+                        else (f'Order with the {lines[0]["left"]} left' if one else "Order with what is left"))
+        if checkout.get("can_go_without"):
+            ways += way("without", ",".join(x["id"] for x in lines),
+                        ("كمّل الطلب من غيره" if one else "كمّل الطلب من غيرهم") if ar
+                        else ("Order without it" if one else "Order without them"))
     else:
-        if all(x.get("problem") != "too_many" for x in lines):  # that one can be ordered, with less of it
-            rest = f'<p>{"مفيش حاجة تانية في السلة تتطلب." if ar else "There is nothing else in your cart to order."}</p>'
+        rest = f'<p>{"مفيش حاجة تانية في السلة تتطلب." if ar else "There is nothing else in your cart to order."}</p>'
         ways = f'<a href="{_esc(_site_link("/", link_base, link_lang))}">{"ارجع للمتجر" if ar else "Back to the shop"}</a>'
     href = checkout.get("cart_href")
     if isinstance(href, str) and href.startswith("/") and not href.startswith("//"):
@@ -844,6 +871,8 @@ def _cart_notice(cart, lang: str, code: str = "stock") -> str:
         message = ("المنتج ده لسه من غير سعر. كلّمنا نقولك سعره." if lang == "ar"
                    else "This product has no price yet. Contact us for it.")
         return f'<p class="mz-form-error" role="alert">{_esc(message)}</p>'
+    if error == "prescription" and code == "stock":
+        return f'<p class="mz-form-error" role="alert">{_esc(BY_PRESCRIPTION[0 if lang == "ar" else 1])}</p>'
     if error != code:
         return ""
     message = ("الكمية المطلوبة أكتر من المتاح في المخزن." if lang == "ar"
@@ -989,9 +1018,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             kids = "".join(_render_node(k, lang, device, link_base, form_action_base, form_sent, cart, cart_add_base,
                                         checkout, track, account, services, link_lang)
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
-        return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
+        from app.platform.site.storefront.shop import category_row
+        cats = " mz-cat-row" if category_row(node) else ""
+        return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}{cats}"{track_style}>{kids}</div>'
     if ntype == "column":
-        return f'<div class="mz-column">{_category_photo_html(node, lang, link_base, link_lang)}{kids}</div>'
+        return f'<div class="mz-column">{_category_photo_html(node)}{kids}</div>'
     if ntype == "card":
         # A card draws its own surface: border, background, corner radius and padding sit on
         # the element inside the wrapper, so a card that is one link (content href) has its
@@ -1106,6 +1137,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ""
         href = _site_link(href, link_base, link_lang)
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
+        if style == "secondary" and node.get("id") == _ALL_PRODUCTS_BUTTON:
+            style = "ghost"
         return f'<a class="mz-button mz-button-{style}" href="{_esc(href)}"{_new_tab(href)}>{_esc(c.get("label", ""))}</a>'
     if ntype == "icon_list":
         items = []
@@ -1510,12 +1543,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             name = str(item.get("name") or "") if isinstance(item, dict) else ""
             if not name:
                 continue
+            # A fixed price isn't "starting from".
+            says = "" if item.get("price_kind") == "fixed" else f"{_esc(str(price_label))}: "
             rows.append('<div class="mz-service">'
                         f'<p class="mz-service-name">{_esc(name)}</p>'
                         + (f'<p class="mz-service-desc">{_esc(str(item["description"]))}</p>'
                            if isinstance(item.get("description"), str) and item["description"] else "")
-                        + (f'<p class="mz-service-price">{_esc(str(price_label))}: '
-                           f'{_esc(str(item["starting_price"]))}</p>'
+                        + (f'<p class="mz-service-price">{says}{_esc(str(item["starting_price"]))}</p>'
                            if isinstance(item.get("starting_price"), str) and item["starting_price"] else "")
                         + '</div>')
         if not rows:
@@ -1732,6 +1766,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # carried only its Arabic label. Read it with the per-field fallback the
         # renderer already uses for an image source or a link.
         product = _content_ref(node, lang, "product")
+        if s.get("by_prescription"):  # set on the finished page (mark_prescriptions), never by an editor
+            return f'<p class="mz-addcart mz-rx{align_cls}">{_esc(BY_PRESCRIPTION[0 if lang == "ar" else 1])}</p>'
         if cart_add_base and isinstance(product, str) and 1 <= len(product) <= 80:
             # lang rides the action URL so the post-add redirect returns the
             # visitor to the same language (same contract as the cart endpoints).
@@ -1978,8 +2014,16 @@ def _page_band_html(s: dict, c: dict, lang: str, link_lang: str | None) -> str:
         crumbs = (f'<nav aria-label="{_esc(_ui(lang, _CRUMBS_LABEL))}"><ol class="mz-crumbs">'
                   f'<li><a href="{_esc(home)}">{_esc(_ui(lang, _HOME_LABEL))}</a></li>'
                   f'<li><span aria-current="page" dir="auto">{_esc(title)}</span></li></ol></nav>')
-    photo = ""
+    photo = plate = ""
     image = _safe_src(c.get("image"))
+    if title == ctx.get("route_title"):
+        # A category's page: its name is said here, with its photo, and not again over its products (listing_html).
+        ctx["route_said"] = True
+        if isinstance(ctx.get("route_image"), dict):
+            from app.platform.site.shop_render import category_plate
+            image = None
+            plate = f'<span class="mz-band-cat mz-cat-plate">{category_plate(ctx["route_image"], "(max-width:768px) 104px, 176px", eager=True)}</span>'
+            classes.append("mz-band-has-cat")
     if image:
         alt = c.get("image_alt") if isinstance(c.get("image_alt"), str) else ""
         photo = (f'<figure class="mz-band-photo"><img src="{_esc(image)}" alt="{_esc(alt.strip()[:120])}" '
@@ -1987,8 +2031,9 @@ def _page_band_html(s: dict, c: dict, lang: str, link_lang: str | None) -> str:
         classes.append("mz-band-has-photo")
     lead = c.get("lead") if isinstance(c.get("lead"), str) else ""
     lead_html = f'<p class="mz-band-lead" dir="auto">{_esc(lead.strip())}</p>' if lead.strip() else ""
-    return (f'<section class="{" ".join(classes)}">{photo}<div class="mz-band-inner">{crumbs}'
-            f'<h1 dir="auto">{_esc(title)}</h1>{lead_html}</div></section>')
+    words = f'{crumbs}<h1 dir="auto">{_esc(title)}</h1>{lead_html}'
+    return (f'<section class="{" ".join(classes)}">{photo}<div class="mz-band-inner">'
+            + (f'<div class="mz-band-words">{words}</div>{plate}' if plate else words) + '</div></section>')
 
 
 _EMPTY_SEARCH_LABEL = {"ar": "ابحث في الموقع", "en": "Search the site"}
@@ -2377,27 +2422,31 @@ def _with_lang(href: str, link_lang: str | None) -> str:
     return path + hash_mark + fragment
 
 
+# «تسوّق بالفئة»: the button's link covers its whole card. On a phone the cards are two in a row and the button is
+# only that link, drawn over the card, so its focus ring goes around it.
+CATEGORY_ROW_CSS = (".mz-cat-row .mz-column{position:relative;height:100%;display:flex;flex-direction:column}"
+                    ".mz-cat-row .mz-node:has(>.mz-button){display:block;margin-top:auto}.mz-cat-row .mz-button::after{content:\"\";position:absolute;inset:0}"
+                    "@media (max-width:768px){.mz-node>.mz-columns.mz-cat-row{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}"
+                    ".mz-cat-row>.mz-node{min-width:0;padding:0!important}"
+                    ".mz-cat-row .mz-column{gap:0;overflow:hidden;border:1px solid var(--sf-line,var(--border,#E4E4E7));border-radius:var(--sf-radius,var(--radius,8px))}"
+                    ".mz-cat-row .mz-cat-photo{margin:0;border-radius:0}"
+                    ".mz-cat-row .mz-heading{margin:0;padding:12px;font-size:16px;line-height:1.45}"
+                    ".mz-cat-row .mz-button{position:absolute;inset:0;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;color:transparent}"
+                    ".mz-cat-row .mz-button:focus-visible{outline:3px solid var(--primary,#651E2C);outline-offset:-3px}}")
 # The plate is the product card's (assets/shop.css): a photo is never cropped, and a card without one keeps its place.
-# On a phone the cards are stacked, so an empty plate would only push the next one down.
 CATEGORY_PHOTO_CSS = (".mz-cat-photo{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;max-height:260px;"
                       "margin-bottom:16px;border-radius:var(--radius,8px);background:#F4F4F3;color:#7A7A76;overflow:hidden}"
                       ".mz-cat-photo img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;"
-                      "mix-blend-mode:multiply}.mz-cat-photo .mz-icon{width:40px;height:40px;opacity:.55}"
-                      "@media (max-width:768px){.mz-cat-photo:not(:has(img)){display:none}}")
+                      "mix-blend-mode:multiply}.mz-cat-photo .mz-icon{width:40px;height:40px;opacity:.55}")
 
 
-def _category_photo_html(node: dict, lang: str, link_base: str | None, link_lang: str | None) -> str:
-    """The photo over the name on a card of «تسوّق بالفئة», leading where the card's button leads."""
+def _category_photo_html(node: dict) -> str:
+    """The photo over the name on a card of «تسوّق بالفئة»; the card's button is the link."""
     found = (_PAGE_CTX.get() or {}).get("category_photos") or {}
     if node.get("id") not in found:
         return ""
     from app.platform.site import shop_render
-    href = _safe_href(_content_ref(node["children"][1], lang, "href"))
-    plate = shop_render.category_plate(found[node["id"]], shop_render.CARD_PHOTO_SIZES)
-    if href is None:
-        return f'<div class="mz-cat-photo">{plate}</div>'
-    return (f'<a class="mz-cat-photo" href="{_esc(_site_link(href, link_base, link_lang))}" tabindex="-1"'
-            f' aria-hidden="true">{plate}</a>')
+    return f'<div class="mz-cat-photo">{shop_render.category_plate(found[node["id"]], shop_render.CARD_PHOTO_SIZES)}</div>'
 
 
 def _site_link(href: str, link_base: str | None, link_lang: str | None = None) -> str:
@@ -2458,6 +2507,11 @@ def _link_label(entry, lang: str) -> str:
     return _chrome_label(entry.get("labels"), lang, plain if isinstance(plain, str) else "")
 
 
+def _off_the_site(href: str) -> bool:
+    by_id = _CATEGORY_BY_ID.match(href)
+    return bool(by_id) and _CATEGORY_SEGMENTS.get().get(by_id[1], "") is None
+
+
 def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: str = "ar",
                  link_lang: str | None = None) -> list:
     links = []
@@ -2466,7 +2520,7 @@ def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: st
             continue
         href = _safe_href(entry.get("href"))
         label = _link_label(entry, lang)
-        if href is None or not label:
+        if href is None or not label or _off_the_site(href):
             continue
         links.append((_site_link(href, link_base, link_lang), label[:40]))
     return links
@@ -3328,6 +3382,7 @@ def _shop_page_ctx(shop: dict, theme, canonical: str, link_base, link_lang, lang
         # A category's page is titled for the category its address names.
         out["title"] = shop["route_title"].strip()
         out["doc_title"] = out["title"]
+        out["route_title"], out["route_image"] = out["title"], shop.get("route_image")
     if category_path:
         out["category_href_for"] = lambda cid: _site_link(f"{category_path}/c/{cid}", link_base, link_lang)
     return out
@@ -3557,6 +3612,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
         _PAGE_CTX.reset(ctx_token)
     if isinstance(shop, dict):
         head = _shop_head(head, page_ctx)
+    from app.platform.site.storefront.shop import category_rows
     if sf is not None:
         tabs = _tab_bar(theme, sf, lang, link_base, link_lang, page_path, is_home, cart_count)
         wrapper = "mz-sf mz-has-tabbar" if tabs else "mz-sf"
@@ -3580,6 +3636,7 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (f"<style>{PICTURE_CSS}</style>" if photos else "")
                                  + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
+                                 + (f"<style>{CATEGORY_ROW_CSS}</style>" if category_rows(tree) else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")

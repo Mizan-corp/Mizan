@@ -2,6 +2,7 @@
 // edits it makes to the page's own tree. Pure, so every rule is tested without a browser. The
 // tree is the saved draft's; every write still goes through PUT /site/pages/{id}/draft, which
 // runs the same validators as the advanced Studio (check_bound_tree).
+import {readAmount} from '@/lib/format';
 import type {PageNode} from '../../studio/pagetree';
 import {nativeContentFields} from '../../studio/nativeTree';
 
@@ -371,9 +372,7 @@ export function redo(h:History):History{
  return next?{tree:next,past:[...h.past,h.tree],future:h.future.slice(1),group:null}:h;
 }
 
-/** Arabic-Indic digits and the Arabic decimal comma, as typed on an Arabic phone keyboard. */
+/** A product's price as typed, or null when it can't be read. */
 export function parsePrice(typed:string):string|null{
- const s=typed.trim().replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0)).replace(/[٫,]/g,'.').replace(/\s/g,'');
- if(!/^\d{1,10}(\.\d{1,2})?$/.test(s))return null;
- return s;
+ return readAmount(typed,2)?.toString()??null;
 }

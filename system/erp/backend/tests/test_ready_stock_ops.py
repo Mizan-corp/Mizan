@@ -274,7 +274,7 @@ async def test_transfers_need_two_warehouses_the_user_works_in_and_are_audited()
         assert r.status_code == 200, r.text
     assert await _balance(env, env["product"], env["a"]) == D("6")
     assert await _balance(env, env["product"], env["b"]) == D("4")
-    assert await _scalar(env, "SELECT count(*) FROM audit_log WHERE entity_type = 'stock' AND action_type = 'transfer'") == 1
+    assert await _scalar(env, "SELECT count(*) FROM audit_log WHERE entity_type = 'transfer' AND action_type = 'moved'") == 1
 
 
 async def test_a_warehouse_holding_stock_is_not_deactivated():
@@ -296,6 +296,19 @@ async def test_valuation_is_at_average_cost():
     async with _client() as c:
         r = await c.get("/stock/valuation", params={"warehouse_id": str(env["a"])}, headers=env["h"]["manager"])
     assert r.status_code == 200 and D(str(r.json()["total_cost_value"])) == D("1600")
+
+
+async def test_the_two_values_are_summed_and_then_rounded_once():
+    """The screen takes one from the other: 105.11 - 105.00, never the 0.10 of what the fractions leave."""
+    env = await _env()
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        await s.execute(text("UPDATE products SET avg_cost = 10.0004, retail_price = 10.01 WHERE id = :p"), {"p": env["product"]})
+        await s.execute(text("UPDATE stock_balances SET qty = 10.5 WHERE product_id = :p AND warehouse_id = :w"), {"p": env["product"], "w": env["a"]})
+        await s.commit()
+    async with _client() as c:
+        got = (await c.get("/stock/valuation", params={"warehouse_id": str(env["a"])}, headers=env["h"]["manager"])).json()
+    assert [D(str(got[k])) for k in ("total_cost_value", "total_retail_value")] == [D("105"), D("105.11")]
 
 
 # ── OPS ──────────────────────────────────────────────────────────────────────────────────────────

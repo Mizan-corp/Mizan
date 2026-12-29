@@ -279,6 +279,7 @@ export interface EntryLine {
   account_id: string;
   account_code: string;
   account_name: string;
+  account_name_en: string | null;
   debit: number;
   credit: number;
   party_type: PartyType | null;
@@ -381,6 +382,8 @@ export interface PeriodMonth {
   reopen_reason: string | null;
   current: boolean;
   can_close: boolean;
+  /** The open months that closing this one closes too. */
+  closes_with: string[];
   can_reopen: boolean;
 }
 

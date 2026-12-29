@@ -55,6 +55,9 @@
           "screen": "inventory.inventory"
         },
         {
+          "screen": "inventory.transfers"
+        },
+        {
           "screen": "inventory.operations"
         },
         {
@@ -112,6 +115,9 @@
         },
         {
           "screen": "core.users"
+        },
+        {
+          "screen": "core.audit"
         },
         {
           "screen": "core.settings"

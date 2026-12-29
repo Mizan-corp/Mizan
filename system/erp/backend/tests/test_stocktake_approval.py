@@ -45,8 +45,9 @@ async def _line(c, env, st, pid) -> dict:
 
 
 async def _approve(c, env, st, ok=200, version=None, who="manager"):
+    """Nobody here says «خلّصت»: what that asks of the owner is in test_stocktake_two_phones.py."""
     version = version or (await _review(c, env, st))["version"]
-    return await _post(c, env, f"/{st}/approve", {"version": version}, who, ok)
+    return await _post(c, env, f"/{st}/approve", {"version": version, "without_phones": True}, who, ok)
 
 
 async def _decide(c, env, st, choices: dict):
@@ -105,6 +106,7 @@ async def test_a_later_count_posts_its_difference_and_what_nobody_counted_stays(
         await _count(env, c, {short: 10, over: 5, same: 7, left: 9, gone: 3})
         st = await _open(c, env)
         await _enter(c, env, st, {short: 8, over: 6, same: 7})
+        await _post(c, env, f"/{st}/done", who="storekeeper", ok=204)
         seen = await _decide(c, env, st, {gone: "none"})
         assert {x["product_id"]: x["status"] for x in seen["lines"]} == {
             short: "difference", over: "difference", same: "same", gone: "none_left"}
@@ -315,6 +317,27 @@ async def test_services_and_what_is_never_counted_stay_out():
         assert len(said["refused"]) == 2 and len(said["saved"]) == 1  # scanned from outside the plan, it joins in
 
 
+@pytest.mark.parametrize("scope", ["category", "shelf", "uncounted"])
+async def test_a_count_of_a_part_opens_beside_products_with_no_category_or_shelf(scope):
+    """Neither is asked for when a product is added, and NULL is not «not in this part»: the page failed on it."""
+    env = await _shop()
+    async with _client() as c:
+        inside, bare, counted = await _add(env, c, "ماوس"), await _add(env, c, "كيبورد"), await _add(env, c, "شاشة")
+        t = env["tenant_id"]
+        category = (await _sql(env, "INSERT INTO categories (id, tenant_id, name) VALUES (gen_random_uuid(), :t, 'إكسسوارات') RETURNING id", t=t))[0].id
+        await _sql(env, "UPDATE products SET category_id = NULL, shelf_number = NULL WHERE tenant_id = :t", t=t)
+        await _sql(env, "UPDATE products SET category_id = :c, shelf_number = 'A1' WHERE tenant_id = :t AND id = :p", c=category, t=t, p=inside)
+        await _count(env, c, {counted: 3})
+        st = await _open(c, env, scope=scope, **{"category": {"category_id": str(category)}, "shelf": {"shelf": "A1"}}.get(scope, {}))
+        r = await c.get(f"{URL}/{st}/products", headers=env["h"]["storekeeper"])
+        assert r.status_code == 200, r.text
+        planned = {p["id"]: p["planned"] for p in r.json()["products"]}
+        assert (planned[inside], planned[bare], planned[counted]) == (True, scope == "uncounted", False)
+        assert (bare in {x["product_id"] for x in (await _review(c, env, st))["left"]}) is (scope == "uncounted")
+        under_way = (await c.get(f"{URL}/overview", params={"warehouse_id": str(env["a"])}, headers=env["h"]["manager"])).json()["open"]
+        assert under_way["planned"] == sum(planned.values())
+
+
 async def test_the_page_says_how_much_is_counted():
     env = await _shop()
     async with _client() as c:
@@ -332,7 +355,7 @@ async def test_the_page_says_how_much_is_counted():
         assert (after["products"], after["counted"]) == (before["products"] + 1, before["counted"] + 1)
 
 
-async def test_the_record_prints_for_who_approves():
+async def test_the_record_prints_for_who_approves_or_keeps_the_books():
     env = await _shop()
     async with _client() as c:
         first, known = await _add(env, c, "ماوس <b>", cost_price="50"), await _add(env, c, "كيبورد")
@@ -352,9 +375,9 @@ async def test_the_record_prints_for_who_approves():
         # Two lists, and the signatures once, in the last of them: never alone on the next page.
         assert ar.text.count("<table class=\"lines\">") == 2 and ar.text.count("<footer") == 1
         assert ar.text.rindex('<table class="lines">') < ar.text.index("<footer") < ar.text.rindex("</table>")
-        # It holds costs: refused without the permission, also to who reads every branch (the accountant). Who
+        # It holds costs: refused to who neither approves nor keeps the books. The accountant reads every branch. Who
         # may approve opens it in the branch they work in, and in another it doesn't exist.
-        assert [(await page(who)).status_code for who in ("storekeeper", "accountant")] == [403, 403]
+        assert [(await page(who)).status_code for who in ("storekeeper", "cashier", "accountant")] == [403, 403, 200]
         await _sql(env, "UPDATE sys_roles SET grants = CAST('[\"inventory:approve_count\"]' AS jsonb) WHERE tenant_id = :t AND code LIKE 'storekeeper-%'", t=env["tenant_id"])
         assert (await page("storekeeper")).status_code == 200
         await _sql(env, "UPDATE user_warehouses SET warehouse_id = :b WHERE user_id IN (SELECT id FROM users WHERE tenant_id = :t AND role = 'storekeeper')", b=env["b"], t=env["tenant_id"])

@@ -11,16 +11,30 @@ addErpStrings({
   "المدير يكتب كلمة مروره": "The manager types their password",
   "اختار اللي هيستلم": "Choose who takes it over",
   "إلغاء الحركة": "Cancel the movement",
+  "رجوع": "Back",
   "فُتحت الوردية": "Shift opened",
   "سُجِّلت الحركة": "Movement recorded",
   "أُلغيت الحركة": "Movement cancelled",
   "درج الكاشير في الفرع: حركاته، توريده، تسليمه وإغلاقه":
     "The branch’s cash drawer: movements, deliveries, handover and closing",
+  "درجك في الفرع: حركاته وإغلاقه": "Your cash drawer in the branch: movements and closing",
+  "فلوس قبل الفاتورة": "Money before an invoice",
+  "اتاخد قبل الفاتورة": "Taken before the invoice",
+  "اترجع للعميل": "Given back",
+  "مدفوع قبل كده": "Paid before",
+  "النقدي منه في الدرج. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":
+    "Its cash is in the drawer. Not sales yet: it comes off the invoice when it is made.",
+  "كل دفعة وسببها ({n})": "Each payment and its reason ({n})",
+  "اتصحّحت": "Corrected",
   "جارٍ التحميل": "Loading",
   "لا توجد وردية مفتوحة لك في هذا الفرع": "You have no open shift in this branch",
   "العهدة الافتتاحية (ج.م)": "Opening cash (EGP)",
   "النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.":
     "The cash in the drawer now. Leave it at 0 if the drawer is empty.",
+  "وردية {name} اللي اتقفلت {when} سابت {amount} في الدرج. عِدّه، ولو مختلف اكتب اللي لقيته.":
+    "{name}’s shift, closed {when}, left {amount} in the drawer. Count it, and write what you find if it differs.",
+  "الوردية اللي اتقفلت {when} سابت {amount} في الدرج. عِدّه، ولو مختلف اكتب اللي لقيته.":
+    "The shift closed {when} left {amount} in the drawer. Count it, and write what you find if it differs.",
   "فتح الوردية": "Open the shift",
   "وردية مفتوحة": "Shift open",
   "منذ {when}": "Since {when}",
@@ -86,7 +100,7 @@ addErpStrings({
   "السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار «مصروف».":
     "A withdrawal doesn't lower the profit. If this money was spent on the shop, choose Expense.",
   "العهدة الافتتاحية": "Opening cash",
-  "المبيعات": "Sales",
+  "مبيعات نقدي": "Cash sales",
   "الإيداعات": "Deposits",
   "المرتجعات": "Returns",
   "المصروفات": "Expenses",
@@ -108,10 +122,22 @@ addErpStrings({
   "كان الفرق {before}، وأصبح {now}.": "The difference was {before} and is now {now}.",
   "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. صِلها بالإنترنت أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
     "This shift’s till last connected {when} and may hold sales not sent yet. Connect it first if you can: otherwise their cash shows as a surplus until they arrive.",
+  "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. ادخل بحسابك على الجهاز نفسه وأرسلها أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
+    "This shift’s till last connected {when} and may hold sales not sent yet. Sign in on that same device and send them first if you can: otherwise their cash shows as a surplus until they arrive.",
+  "أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم تُسجَّل الزيادة على مرتب الكاشير: {amount}.":
+    "The shift was closed when some of its sales may not have arrived, so what was over isn’t on the cashier’s pay: {amount}.",
+  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ويُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد.":
+    "What they take goes into the business’s safe if it has one active cash safe. A shortage is deducted from the employee’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
+  "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ويُسجَّل العجز على صاحب الوردية. أما الزيادة فلا تُسجَّل له، فقد تكون نقدية فواتير لم تصل بعد.":
+    "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. A shortage is deducted from the cashier’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
+  "اتصحّح {amount} من العجز ده يوم {on}: دفعة {customer} ما اتاخدتش.":
+    "{amount} of this shortage was corrected on {on}: a payment from {customer} was never taken.",
   "راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.":
     "That month’s pay was already approved or paid and didn’t change: the cashier has {amount} to settle.",
+  "فتحها {name} باسم الكاشير": "Opened by {name} in the cashier’s name",
   "عجز {amount}": "{amount} short",
   "زيادة {amount}": "{amount} over",
+  "فاتورة واحدة": "1 invoice",
   "المبيعات حسب طريقة الدفع": "Sales by payment method",
   "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.":
     "Only cash is in the drawer; wallets, bank and credit are not.",

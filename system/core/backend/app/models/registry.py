@@ -12,6 +12,7 @@ import importlib
 # server, so these can't be found the way the modules are (by their manifest.json).
 CORE = (
     "app.framework.composition",  # module_retention
+    "app.framework.features",  # workspace_choices
     "app.framework.fields",  # workspace_fields
     "app.framework.files",  # workspace_files
     "app.framework.idempotency",  # idempotency_keys
@@ -19,6 +20,7 @@ CORE = (
     "app.framework.samples",  # sample_records
     "app.framework.stages",  # workspace_stages, record_stage_events
     "app.framework.storage",  # storage_usage
+    "app.framework.tenant_secrets",  # tenant_secrets
     "app.models.schema_migration",
     "app.platform.archive.models",
     "app.platform.audit.models",
@@ -39,6 +41,7 @@ CORE = (
     "app.platform.notifications.models.device_token",
     "app.platform.notifications.models.notification",
     "app.platform.permissions.models",
+    "app.platform.printing.models",
     "app.platform.settings.models",
     "app.platform.site.models",
     "app.platform.site_analytics.models",

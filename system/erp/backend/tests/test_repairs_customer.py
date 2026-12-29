@@ -90,6 +90,93 @@ async def test_a_sheet_of_a4_is_two_copies_and_a_roll_is_one(shops):  # noqa: F8
         assert (await read("A4")).count("ملغاة") == 2 and "ملغاة" in await read("58mm")
 
 
+async def test_a_shop_that_wrote_no_conditions_prints_none(shops):  # noqa: F811
+    """No words of ours in their place, on the receipt or on the sample beside its settings."""
+    t, h = await shops(["core", "repairs"], desk=DESK, owner=[*DESK, "settings"])
+    async with _client() as c:
+        ticket = await _book(c, h["desk"])
+
+        async def read(terms: str, paper: str, lang: str) -> list[str]:
+            await c.put("/repairs/settings/receipt", headers=h["owner"], json={"terms": terms, "paper": paper})
+            values = {"repairs.terms": terms, "repairs.paper": paper if paper in ("A5", "A4") else "roll", "printing.roll_width": "80mm" if paper != "58mm" else paper}
+            sample = await c.post("/settings/preview", headers=h["owner"], json={"section": "receipts/repairs", "lang": lang, "values": values})
+            return [(await _receipt(c, ticket, h["desk"], lang=lang)).text, sample.json()["html"]]
+
+        for paper in ("A4", "A5", "80mm", "58mm"):
+            for lang in ("ar", "en"):
+                for wrote, nothing in zip(await read("شرط المحل", paper, lang), await read("", paper, lang), strict=True):
+                    assert "شرط المحل" in _words(wrote) and 'class="terms"' not in nothing, (paper, lang)
+                    without = _words(wrote).replace("شرط المحل", "")
+                    # But for the time, which is the sample's own.
+                    assert re.sub(r"\d+:\d\d", "", _words(nothing)).split() == re.sub(r"\d+:\d\d", "", without).split(), (paper, lang)
+
+
+async def _to(c, ticket: dict, headers: dict, stage: str, **notes) -> None:
+    r = await c.post(f"/repairs/tickets/{ticket['id']}/stage", json={"stage": stage, **notes}, headers=headers)
+    assert r.status_code == 200, r.text
+
+
+async def test_once_handed_over_the_receipt_says_so_and_what_was_done(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=DESK, owner=[*DESK, "repairs:price", "settings"])
+    await _sql(t, "UPDATE tenants SET sector = 'electronics' WHERE id = :t")
+    async with _client() as c:
+        ticket = await _book(c, h["desk"], extra=DEVICE)
+        await c.post(f"/repairs/tickets/{ticket['id']}/price", json={"amount": "1850", "note": "تغيير الشاشة"}, headers=h["owner"])
+        await _to(c, ticket, h["desk"], "ready")
+        assert "استلام جهاز" in _words((await _receipt(c, ticket, h["desk"])).text), "ready isn't handed over"
+        await _to(c, ticket, h["desk"], "delivered")
+        # The day is the move's: neither the booking's nor a later note's.
+        await _sql(t, "UPDATE record_stage_events SET created_at = '2026-03-01T10:00:00Z' WHERE tenant_id = :t AND to_stage = 'delivered'")
+        await _to(c, ticket, h["desk"], "delivered", internal_note="راجع الشاحن")
+
+        async def read(paper: str, **params) -> str:
+            await c.put("/repairs/settings/receipt", headers=h["owner"], json={"terms": "الكشف مجاني", "paper": paper})
+            r = await _receipt(c, ticket, h["desk"], **params)
+            assert r.status_code == 200 and PASSWORD not in r.text and 'class="qr"' not in r.text
+            return _words(r.text)
+
+        for paper, day in (("A5", "1 مارس 2026"), ("80mm", "01/03/2026"), ("58mm", "01/03/2026")):
+            page = await read(paper)
+            for said in ("تسليم جهاز", day, ticket["tracking_code"], "منى", "SN-77", "اللي اتعمل تغيير الشاشة", "1,850", "الكشف مجاني", "توقيع العميل بالاستلام توقيع المحل"):
+                assert said in page, (paper, said)
+            for gone in ("استلام جهاز", "خدش في الغطا", "شنطة", "راجع الشاحن", "مدفوع", "تابع جهازك"):
+                assert gone not in page, (paper, gone)
+        first, second = (await read("A4")).split("قص هنا")
+        assert "نسخة العميل" in first and "توقيع المحل" in first and "تسليم جهاز" in first
+        assert "نسخة المحل" in second and "توقيع العميل بالاستلام" in second and "تسليم جهاز" in second
+        english = await read("A5", lang="en")
+        for said in ("Device handed over", "What was done", "Price", "Customer’s signature on collection"):
+            assert said in english, said
+
+        # Taken back a stage, the shop has the device again.
+        await _to(c, ticket, h["desk"], "ready", internal_note="نسي الشاحن")
+        assert "استلام جهاز" in await read("A5")
+
+
+async def test_a_device_handed_over_unrepaired_says_that_and_no_price(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=[*DESK, "repairs:price", "settings"])
+    await _sql(t, "UPDATE tenants SET sector = 'electronics' WHERE id = :t")
+    async with _client() as c:
+        await c.put("/repairs/settings/receipt", headers=h["desk"], json={"terms": "ضمان التصليح 30 يوم", "paper": "A5"})
+        ticket = await _book(c, h["desk"])
+        assert "ضمان التصليح" in (await _receipt(c, ticket, h["desk"])).text
+        await c.post(f"/repairs/tickets/{ticket['id']}/price", json={"amount": "1850", "note": "تغيير الشاشة"}, headers=h["desk"])
+        await _to(c, ticket, h["desk"], "returned_unrepaired")
+        page = _words((await _receipt(c, ticket, h["desk"])).text)
+        assert "تسليم جهاز" in page and "النتيجة تم التسليم دون إصلاح" in page and "1,850" not in page and "تغيير الشاشة" not in page
+        assert "ضمان التصليح" not in page, "nothing was repaired"
+
+        # A price the customer declined isn't on the paper either, also when the device was then delivered.
+        other = await _book(c, h["desk"])
+        price = (await c.post(f"/repairs/tickets/{other['id']}/price", json={"amount": "1850"}, headers=h["desk"])).json()["item"]["price"]
+        await c.post(f"/repairs/tickets/{other['id']}/price-answer", headers=h["desk"], json={"price_id": price["id"], "answer": "declined", "via": "counter"})
+        await _to(c, other, h["desk"], "delivered")
+        # From before moves were recorded: no day, rather than a wrong one.
+        await _sql(t, "DELETE FROM record_stage_events WHERE tenant_id = :t")
+        r = await _receipt(c, other, h["desk"])
+        assert r.status_code == 200 and "تسليم جهاز" in _words(r.text) and "1,850" not in r.text and "ضمان التصليح" not in r.text
+
+
 async def test_who_may_print_a_receipt(shops):  # noqa: F811
     a, h = await shops(["core", "repairs"], desk=DESK, viewer=["repairs:view"], seller=["sales"])
     _, other = await shops(["core", "repairs"], desk=DESK)

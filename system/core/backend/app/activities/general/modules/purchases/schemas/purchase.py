@@ -62,11 +62,25 @@ class PurchaseReceive(BaseModel):
     # What is paid on receipt and from where; when omitted, the order's own values are used (on its
     # first receipt only).
     amount_paid: Decimal | None = Field(None, ge=0, le=Decimal("9999999999"))
+    # All of it is paid now, whatever `amount_paid` says: the value is known here, with its VAT.
+    pay_all: bool = False
     safe_id: uuid.UUID | None = None
     wallet_id: uuid.UUID | None = None
+    # The supplier of an order that has none.
+    supplier_id: uuid.UUID | None = None
     # Whether the unit costs include VAT (ADR-014 D6); omitted: what the order says, else the setting.
     prices_include_vat: bool | None = None
     notes: str | None = Field(None, max_length=1000)
+
+
+class PurchaseSupplier(BaseModel):
+    supplier_id: uuid.UUID
+
+
+class PurchaseSupplierOut(BaseModel):
+    supplier_id: uuid.UUID
+    supplier_name: str
+    added: Decimal  # what went on their account
 
 
 class PurchaseCancel(BaseModel):

@@ -21,41 +21,51 @@
   "permissions": [
     {
       "id": "inventory",
-      "name": "المخزون والأصناف",
-      "name_en": "Inventory and products"
+      "name": "الأصناف والأرصدة",
+      "name_en": "Items and stock",
+      "area": "stock"
     },
     {
       "id": "inventory:opening",
-      "name": "الرصيد الافتتاحي للمخزون",
-      "name_en": "Opening stock"
+      "name": "يسجّل الرصيد الافتتاحي",
+      "name_en": "Record opening stock",
+      "area": "stock"
     },
     {
       "id": "inventory:approve_count",
-      "name": "اعتماد جرد بيغيّر رصيد مسجل",
-      "name_en": "Approve counts that change recorded stock"
+      "name": "يعتمد جرد بيغيّر رصيد مسجل",
+      "name_en": "Approve counts that change recorded stock",
+      "area": "stock"
     },
     {
       "id": "inventory:count",
-      "name": "العد في الجرد",
-      "name_en": "Count in a stocktake"
+      "name": "يعدّ في الجرد",
+      "name_en": "Count in a stocktake",
+      "area": "stock"
     }
   ],
   "screens": [
     {
       "id": "inventory.inventory",
       "path": "/inventory",
-      "label_en": "Stock and valuation",
-      "label": "المخزون والتقييم",
+      "label_en": "Stock",
+      "label": "المخزون",
       "icon": "Boxes",
       "permission": "inventory"
     },
     {
-      "id": "inventory.operations",
-      "path": "/operations",
-      "label_en": "Stock operations",
-      "label": "العمليات المخزنية",
+      "id": "inventory.transfers",
+      "path": "/inventory/transfers",
+      "label_en": "Transfers",
+      "label": "التحويلات",
       "icon": "ArrowLeftRight",
-      "permission": "operations"
+      "permission": "operations:receive|operations|operations:approve",
+      "group": {
+        "id": "stock",
+        "label": "المخزون والتوريد",
+        "label_en": "Stock and supply"
+      },
+      "needs": "branches"
     },
     {
       "id": "inventory.products",
@@ -71,15 +81,7 @@
       "label_en": "Stocktake",
       "label": "الجرد",
       "icon": "ListChecks",
-      "permission": "inventory:count|inventory:approve_count"
-    },
-    {
-      "id": "inventory.purchases",
-      "path": "/purchases",
-      "label_en": "Purchasing and supply",
-      "label": "المشتريات والتوريد",
-      "icon": "Truck",
-      "permission": "purchases"
+      "permission": "inventory:count|inventory:approve_count|reports:finance"
     }
   ],
   "widgets": [
@@ -155,6 +157,11 @@
           "key": "opening_qty",
           "label": "عندك كام منه دلوقتي؟",
           "label_en": "How many do you have now?"
+        },
+        {
+          "key": "reorder_point",
+          "label": "حد إعادة الطلب",
+          "label_en": "Reorder point"
         },
         {
           "key": "category_id",

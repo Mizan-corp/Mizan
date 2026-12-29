@@ -47,6 +47,8 @@ server {
         alias /data/uploads/;
         try_files \$uri =404;
         expires 7d;
+        # Papers, not pictures: the app opens them at /api/uploads/, which asks who is reading (tests/test_file_kinds.py).
+        location ~ ^/uploads/t/[^/]+/po_invoice/ { return 404; }
     }
 
     # The public runtime's modules and the page styles (ADR-021 D10), laid out in the image under

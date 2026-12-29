@@ -13,6 +13,7 @@ from app.core.exceptions import BusinessError, NotFoundError
 from app.core.pagination import Page
 from app.framework.events import notify
 from app.activities.general.modules.inventory.models.product import Product, Subcategory
+from app.activities.general.modules.purchases import no_supplier
 from app.activities.general.modules.purchases.models.purchase import POStatus, PurchaseOrder, PurchaseOrderItem
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.purchases.models.supplier_price import SupplierPrice
@@ -23,7 +24,7 @@ from app.activities.general.modules.inventory.schemas.stock import StockMovement
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, no_stock, record_movement
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -156,6 +157,7 @@ async def get_purchase(db: AsyncSession, po_id: uuid.UUID) -> dict[str, Any]:
     po_row = await db.execute(text("""
         SELECT po.*, s.name as supplier_name, w.name as warehouse_name, u.full_name AS created_by_name,
                """ + TOTAL_SQL + """ AS total,
+               CASE WHEN po.supplier_id IS NULL THEN """ + no_supplier.LEFT_SQL.format(po="po") + """ ELSE 0 END AS owed_to_nobody,
                ROUND(COALESCE((SELECT SUM(i.qty_ordered * i.unit_cost) FROM purchase_order_items i
                                WHERE i.po_id = po.id), 0), 2) AS ordered_total
         FROM purchase_orders po
@@ -371,7 +373,8 @@ async def receive_purchase(
     """Receive what arrived of an order (PUR-4): a goods receipt (GRN-000001) with, per line, the
     quantity (what is left of the line when not given; 0 for nothing this time; never more than is
     left), its unit cost (the order's when not given), batch and expiry. Stock comes in, the supplier
-    is owed the receipt's value, what is paid with it leaves a safe or wallet, and the ledger posts it
+    is owed the receipt's value (an order without one is paid in full, or given one here: no_supplier.py),
+    what is paid with it leaves a safe or wallet, and the ledger posts it
     (`purchase.received`, one entry per receipt). The order becomes partly received, or received
     once every line has arrived in full."""
     from app.activities.general.modules.purchases.models.purchase_receipt import PurchaseReceipt, PurchaseReceiptItem
@@ -385,6 +388,10 @@ async def receive_purchase(
         raise BusinessError("أمر الشراء مستلم بالفعل (بالكامل)")
     if status_before == "cancelled":
         raise BusinessError("أمر الشراء ملغي")
+    left_before = None
+    if data.supplier_id and data.supplier_id != po.supplier_id:
+        await _check_refs(db, supplier_id=data.supplier_id)
+        left_before = await no_supplier.choose(db, po, data.supplier_id)
 
     items = (await db.execute(select(PurchaseOrderItem).where(PurchaseOrderItem.po_id == po_id)
                               .order_by(PurchaseOrderItem.id))).scalars().all()
@@ -433,6 +440,7 @@ async def receive_purchase(
     db.add(receipt)
     await db.flush()
 
+    await lock_many(db, po.warehouse_id, [item.product_id for item, *_ in plan])
     costs = text("SELECT id, name, avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
     received = {"ids": [item.product_id for item, *_ in plan]}
     costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
@@ -491,10 +499,11 @@ async def receive_purchase(
     # What is paid now, and where it comes from (ADR-014 D4): the receipt says, else (a draft's first
     # receipt) what the order planned. The money leaves the safe or wallet; neither may go below zero.
     planned = Decimal(str(po.amount_paid or 0)) if status_before == "draft" else Decimal("0")
-    amount_paid = Decimal(str(data.amount_paid)) if data.amount_paid is not None else planned
+    amount_paid = total_cost if data.pay_all else Decimal(str(data.amount_paid)) if data.amount_paid is not None else planned
     safe_id, wallet_id = (data.safe_id, data.wallet_id) if (data.safe_id or data.wallet_id) else (po.safe_id, po.wallet_id)
     if amount_paid > total_cost:
         raise HTTPException(400, f"المبلغ المدفوع ({amount_paid} ج.م) أكبر من قيمة هذا الاستلام ({total_cost} ج.م)")
+    no_supplier.someone_is_owed(po.supplier_id, total_cost, amount_paid)
     if amount_paid > 0:
         from app.activities.general.modules.finance.services import payments
 
@@ -531,6 +540,8 @@ async def receive_purchase(
         await db.execute(text(
             "UPDATE suppliers SET balance = balance + :remaining WHERE id = :sid"
         ), {"remaining": total_cost - amount_paid, "sid": po.supplier_id})
+        if left_before is not None:
+            await no_supplier.owe(db, po, left_before, current_user)
 
     # Archive the receipt as a purchase invoice.
     from app.platform.archive.models import ArchivedDocument, DocType
@@ -570,6 +581,21 @@ async def receive_purchase(
     await db.commit()
     return {"detail": "Received", "po_number": po.po_number, "receipt_number": receipt.receipt_number,
             "receipt_id": str(receipt.id), "status": _status(po), "total": total_cost}
+
+
+async def choose_supplier(db: AsyncSession, po_id: uuid.UUID, supplier_id: uuid.UUID, user: User) -> dict[str, Any]:
+    """Puts a supplier on an order received without one: what it left unpaid goes on their account. Audited."""
+    po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
+    if not po:
+        raise NotFoundError(ORDER_NOT_FOUND)
+    await must_change(db, user, po.warehouse_id, missing=ORDER_NOT_FOUND, what=THIS_ORDER)
+    if _status(po) not in ("partial", "received"):
+        raise BusinessError("المورد بيتحط هنا على أمر اتستلم. المسودة بتتعدل من زرار التعديل.")
+    await _check_refs(db, supplier_id=supplier_id)
+    left = await no_supplier.choose(db, po, supplier_id)
+    name = await no_supplier.owe(db, po, left, user)
+    await db.commit()
+    return {"supplier_id": supplier_id, "supplier_name": name, "added": left}
 
 
 async def auto_update_purchase_price(db: AsyncSession) -> bool:

@@ -34,9 +34,10 @@ def _style():
     return Alignment, Font, PatternFill
 
 
-def template_xlsx(columns: list[Column], notes: tuple[tuple[str, str], ...] = ()) -> bytes:
-    """One data sheet (headers in Arabic and English, one example row) and a sheet explaining
-    every column."""
+def template_xlsx(columns: list[Column], notes: tuple[tuple[str, str], ...] = (), general: tuple[tuple[str, str], ...] = GENERAL_NOTES,
+                  rows: list[dict] | None = None) -> bytes:
+    """One data sheet (headers in Arabic and English, one example row, or the `rows` given by column
+    key) and a sheet explaining every column."""
     import openpyxl
     from openpyxl.utils import get_column_letter
 
@@ -53,18 +54,20 @@ def template_xlsx(columns: list[Column], notes: tuple[tuple[str, str], ...] = ()
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         letter = get_column_letter(ci)
         ws.column_dimensions[letter].width = max(16, min(40, len(col.header()) + 4))
-        example = ws.cell(row=2, column=ci, value=col.example)
+        for ri, value in enumerate([col.example] if rows is None else [r.get(col.key) for r in rows], 2):
+            cell = ws.cell(row=ri, column=ci, value=_plain(value))
+            if col.kind in _TEXT_KINDS:
+                # Barcodes and phones stay text: Excel would drop their leading zeros.
+                cell.number_format = "@"
         if col.kind in _TEXT_KINDS:
-            # Barcodes and phones stay text: Excel would drop their leading zeros.
             ws.column_dimensions[letter].number_format = "@"
-            example.number_format = "@"
     ws.row_dimensions[1].height = 32
     ws.freeze_panes = "A2"
 
     guide = wb.create_sheet(GUIDE_SHEET_NAMES[0])
     guide.sheet_view.rightToLeft = True
     row = 1
-    for ar, en in GENERAL_NOTES + tuple(notes):
+    for ar, en in general + tuple(notes):
         guide.cell(row=row, column=1, value=ar).font = Font(bold=True)
         guide.cell(row=row, column=3, value=en)
         row += 1

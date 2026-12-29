@@ -135,6 +135,9 @@ What stops an order counting twice (all in M2-20, each with a test):
 - **Orders completed before the release** have a `site_order` entry in the books and no invoice, and none is made for
   them. Taking such an order back reverses that entry, as before, and completing it again makes an invoice. If the entry
   still stands then (the order was taken back while accounting was off), the invoice's posting reverses it first.
+- **Sales turned off** (29 Dec 2026). Completing an order, or taking a completed one back, is refused while the module
+  that makes and cancels its invoice is off (`@needed`, `app/framework/events.py`). Orders completed without an invoice
+  before that are listed on the Sales page, where each invoice is made when someone asks for it.
 - **The books.** Nothing posts a `site_order` entry any more: a completed order posts once, through `sale.confirmed`.
   `on_site_order_reopened` stays, for the old entries only.
 - **Stock and cost.** The goods left stock when the order was accepted, at the cost kept on each line
@@ -177,7 +180,7 @@ What stops an order counting twice (all in M2-20, each with a test):
    Three more simply move: the shift and stock print routes to `pos` and `inventory`, and the
    user–warehouse table to `inventory`. The public website's API still calls modules by
    name; that ends with `site/public.py` (D10).
-2. **A module imports only what its `dependencies` name.** An activity's variant may also import what its `uses` names.
+2. **A module imports only what its `dependencies`, or a feature's `needs` (ADR-024), name.** An activity's variant may also import what its `uses` names.
 3. **No cycles.** Declaring today's 23 missing pairs as they are would create some: `contacts` with `sales`
    and `finance`, and `finance` with `purchases` and `accounting`. The order is:
    `contacts`, `finance`, `inventory` → `pos` → `sales` → `repairs`; `purchases` beside `pos`;
@@ -259,7 +262,7 @@ A test in the required "Unit tests" check fails on:
 2. a new top-level segment that isn't the module's id (or the reserved list);
 3. a new route without a response model;
 4. a new import from platform code to an activity's module;
-5. a new import between modules that `dependencies` doesn't name.
+5. a new import between modules that neither `dependencies` nor a feature's `needs` names.
 
 Today's violations are in a checked-in baseline that **only shrinks**: a new one fails, and so does a fixed
 one left in the list. It can't see one module reading another's tables in raw SQL; reviews still check that.

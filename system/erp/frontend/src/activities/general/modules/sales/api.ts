@@ -1,7 +1,7 @@
 // Sales & Invoicing: the types of the sales API (historical URLs under /sales), used by its screens.
 
 export interface SaleItemRow {
-  id?: string;
+  id: string;
   product_id: string;
   product_name: string;
   qty: number | string;
@@ -23,6 +23,10 @@ export interface SaleRow {
   created_at: string;
   /** When it reached the server: later than created_at for a sale made without a connection. */
   received_at?: string | null;
+  /** When it was written, if it was a quotation or a draft first: created_at is when it was confirmed. */
+  drafted_at?: string | null;
+  /** The id its till gave it; its temporary number comes from it. */
+  local_id?: string | null;
   customer_id: string | null;
   customer_name: string | null;
   created_by_name?: string | null;
@@ -43,6 +47,8 @@ export interface SaleRow {
   order_id?: string | null;
   order_number?: string | null;
   delivery_fee?: string | number | null;
+  /** The part of paid_amount that was held for the customer before this bill; on a return, what is held for him again. */
+  paid_before?: string | number;
   items?: SaleItemRow[];
 }
 
@@ -54,6 +60,9 @@ export interface SaleDetail extends SaleRow {
   items?: SaleItemRow[];
   returns?: SaleReturnRef[];
   return_of_number?: string | null;
+  /** Set when a manager sent it from the till of a cashier whose access had been stopped. */
+  sent_by_name?: string | null;
+  sold_by_name?: string | null;
   remaining?: number;
 }
 
@@ -75,6 +84,20 @@ export interface SalesSummary {
   quotation_count: number;
   draft_count: number;
 }
+
+/** GET /sales/orders-without-invoice: a website order that was completed and has no invoice. `by_hand_*`: who said
+ * its sale is recorded already, and when. */
+export interface OrderWithoutInvoice {
+  id: string; order_number: string; customer_name: string; total_amount: string; completed_at: string;
+  by_hand_by: string | null; by_hand_at: string | null;
+}
+
+/** GET /sales/held: what is held for a module's record that has no bill yet. */
+export interface HeldRecord {
+  module: string; record: string; held: string; payments: number; since: string; label: string; name: string | null; phone: string | null;
+}
+/** `total` is money, `count` records. */
+export interface HeldPage { items: HeldRecord[]; total: string; count: number; page: number; page_size: number }
 
 /** Where a confirmed quotation's money goes (POST /sales/{id}/confirm-quotation). */
 export type Destination = "drawer" | "safe" | "wallet" | "credit";

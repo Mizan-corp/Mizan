@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -10,12 +10,28 @@ from app.activities.general.modules.pos.models import DrawerTxType, ManualDrawer
 MAX_MONEY = Decimal("9999999999")
 
 
+# Only the device that closes the shift knows this: it holds the sales, or isn't the cashier's till.
+WAITING = "The cashier's till holds, or may hold, sales not sent yet: a surplus isn't put on their pay as a bonus"
+
+
 class ShiftOpen(BaseModel):
     initial_amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="عهدة الدرج الافتتاحية")
     warehouse_id: uuid.UUID
     supervisor_id: uuid.UUID | None = None
     # When the till opened it without a connection.
     opened_at: AwareDatetime | None = None
+    # While the till is off: the device has sales it saved before that and couldn't send, and they need a shift.
+    for_saved_sales: bool = False
+    # The stopped cashier it is opened for (stopped_till.py). `cashier_opened`: they did open it, on a till with no
+    # connection, and it is only sent now; otherwise the one asking opens it, in their name.
+    cashier_id: uuid.UUID | None = None
+    cashier_opened: bool = False
+
+
+class StoppedCashier(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    model_config = {"from_attributes": True}
 
 
 class ShiftClose(BaseModel):
@@ -32,12 +48,14 @@ class CloseWithManagerRequest(BaseModel):
     notes: str | None = Field(None, max_length=1000)
     manager_id: uuid.UUID
     manager_password: str = Field(..., min_length=1, max_length=256)
+    sales_waiting: bool = Field(False, description=WAITING)
 
 
 class TransferDrawerRequest(BaseModel):
     to_user_id: uuid.UUID
     amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="المبلغ المسلَّم")
     notes: str | None = Field(None, max_length=1000)
+    sales_waiting: bool = Field(False, description=WAITING)
 
 
 class RevenueDeliveryRequest(BaseModel):
@@ -82,7 +100,34 @@ class DrawerTxOut(BaseModel):
     created_at: datetime
     cancelled_at: datetime | None = None
     cancelled_by: uuid.UUID | None = None
+    # Money taken before there is a bill, or given back: changed from the record it was taken for.
+    held_payment_id: uuid.UUID | None = None
     model_config = {"from_attributes": True}
+
+
+class HeldByMethod(BaseModel):
+    method: str
+    wallet_name: str | None = None
+    taken: Decimal
+    back: Decimal
+
+
+class HeldLine(BaseModel):
+    kind: str  # taken, back, or corrected: recorded wrong and replaced by another of the lines
+    method: str
+    wallet_name: str | None = None
+    amount: Decimal
+    label: str
+    reason: str | None = None
+    name: str | None = None
+    at: datetime
+
+
+class ShortageCorrected(BaseModel):
+    """A payment of a closed shift found never taken (never_taken.py), and how much of the shortage it explained."""
+    amount: Decimal
+    on: date
+    customer: str | None
 
 
 class ShiftSummary(BaseModel):
@@ -101,7 +146,11 @@ class ShiftSummary(BaseModel):
     late_count: int = 0
     late_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
-    pay_to_settle: Decimal = Decimal("0")  # below zero: the cashier's, from a month whose pay is closed
+    cashier_stopped: bool = False  # an open shift's cashier can't sign in to send them
+    # Below zero: the cashier's to settle, from a month whose pay is closed. Above: a surplus not put on their pay.
+    pay_to_settle: Decimal = Decimal("0")
+    opened_by_name: str | None = None  # a manager, in the cashier's name
+    corrections: list[ShortageCorrected] = []  # the shortage itself stays as it was closed
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None
@@ -112,6 +161,18 @@ class ShiftSummary(BaseModel):
     transaction_count: int
     payment_breakdown: list = []
     wallet_tx_breakdown: list = []
+    # Money taken before there is a bill (sales/services/held.py), in every method. Its cash is in the cash expected.
+    held_taken_total: Decimal = Decimal("0")
+    held_back_total: Decimal = Decimal("0")
+    held_breakdown: list[HeldByMethod] = []
+    held_lines: list[HeldLine] = []
+
+
+class LeftInDrawer(BaseModel):
+    """What an earlier shift left in the drawer, whose it was and when it closed; no amount when nobody knows."""
+    amount: Decimal | None = None
+    cashier_name: str | None = None
+    closed_at: datetime | None = None
 
 
 class ShiftOut(BaseModel):
@@ -132,4 +193,5 @@ class ShiftOut(BaseModel):
     notes: str | None = None
     started_at: datetime
     closed_at: datetime | None = None
+    till_seen_at: datetime | None = None  # when its till last synced
     model_config = {"from_attributes": True}

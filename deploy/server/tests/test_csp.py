@@ -90,6 +90,7 @@ def test_who_may_frame_each_app():
     assert policy("panel")["frame-ancestors"] == ["'none'"]  # X-Frame-Options DENY
     assert policy("erp")["frame-ancestors"] == ["'self'"]  # the ERP frames its Studio preview
     assert policy("site")["frame-ancestors"] == ["'self'"]
+    assert "https://*.allmizan.live" in policy("erp")["frame-src"], "the editor's preview is on the shop's own site host"
 
 
 def test_each_app_may_call_its_own_api():

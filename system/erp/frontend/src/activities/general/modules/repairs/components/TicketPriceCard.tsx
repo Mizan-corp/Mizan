@@ -1,8 +1,8 @@
+import { AmountInput } from "@app/components/AmountInput";
 import { useState } from "react";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/kit/dialog";
-import { Input } from "@/components/kit/input";
 import { Textarea } from "@/components/kit/textarea";
 import { useAuth } from "@/stores/auth";
 import { writeWhen, type Stage } from "@app/framework/stages";
@@ -82,7 +82,8 @@ export default function TicketPriceCard({ ticket, prices, stages, next, api, onC
   );
 }
 
-function PriceDialog({ open, ticket, api, onClose, onChanged }: {
+/** Give the repair a price, or another one. */
+export function PriceDialog({ open, ticket, api, onClose, onChanged }: {
   open: boolean; ticket: Ticket; api: RepairsClient; onClose: () => void; onChanged: () => void;
 }) {
   const lang = useUILang();
@@ -127,11 +128,11 @@ function PriceForm({ ticket, api, onClose, onChanged }: { ticket: Ticket; api: R
         <DialogTitle>{t("سعر الإصلاح")}</DialogTitle>
         <DialogDescription className="text-start">{t("سعر واحد للإصلاح كله. العميل بيوافق على المبلغ ده بالظبط.")}</DialogDescription>
       </DialogHeader>
-      <label className="flex flex-col gap-1.5 text-sm" htmlFor="repair-price">
-        <span>{t("المبلغ")}</span>
-        <Input id="repair-price" className="pointer-coarse:h-11" inputMode="decimal" autoComplete="off" dir="ltr" value={typed} onChange={(e) => setTyped(e.target.value)}
-          aria-invalid={typed.trim() !== "" && !amount} />
-      </label>
+      <div className="flex flex-col gap-1.5 text-sm">
+        <label htmlFor="repair-price">{t("المبلغ")}</label>
+        <AmountInput id="repair-price" className="pointer-coarse:h-11" autoComplete="off" dir="ltr" positive value={typed} onChange={setTyped}
+          note={!typed.trim() && t("اكتب المبلغ عشان تقدر تحفظ.")} />
+      </div>
       <label className="flex flex-col gap-1.5 text-sm" htmlFor="repair-price-note">
         <span>{t("بيشمل إيه (اختياري، العميل بيشوفه)")}</span>
         <Textarea id="repair-price-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("مثال: تغيير الشاشة")} />

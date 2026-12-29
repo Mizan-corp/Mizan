@@ -63,6 +63,21 @@ def saved_at(sale) -> datetime | None:
     return max(datetime.now(UTC) - timedelta(seconds=ago), *synced)
 
 
+async def till_takes(db: AsyncSession, made_at: datetime | None = None) -> None:
+    """Refuses while the till is off, except what was made before it was turned off (`made_at`, which the caller has to
+    prove): that is taken for LATE_DAYS after, as at a plan's end (plan_gating.py)."""
+    from app.framework.activation import get_active_modules
+    from app.framework.composition import off_since
+    from app.framework.events import ModuleOff
+    from app.platform.billing.services.plan_gating import LATE_DAYS
+
+    if "pos" in await get_active_modules(db):
+        return
+    off = await off_since(db, "pos")
+    if made_at is None or off is None or made_at > off or datetime.now(UTC) > off + timedelta(days=LATE_DAYS):
+        raise ModuleOff("pos", "البيع محتاجها", "selling needs it")
+
+
 def given_price(item, wholesale_mode: bool) -> Decimal | None:
     """The price this workspace's server gave the till for the line's product, however long ago, or None: no
     offer, or one it never gave."""
@@ -82,7 +97,10 @@ def offered_price(item, wholesale_mode: bool) -> Decimal | None:
 
 async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
     """The branch's active products as the till sells them, and the rules it needs to say no in time:
-    `stock_checked` (selling below the stock would be refused) and the weighing-scale label format."""
+    `stock_checked` (selling below the stock would be refused) and the weighing-scale label format. The stock is what
+    can be sold of it, the expired and the held apart. Where stock is kept in batches nobody sells past them, whatever
+    they may do elsewhere, nor what is in none: it is all checked, a product not counted yet included."""
+    from app.activities.general.modules.inventory.services.stock import not_for_sale
     from app.activities.general.modules.sales.services.checks import negative_stock_allowed
     from app.framework import variants
     from app.framework.fields import masker
@@ -90,26 +108,30 @@ async def catalogue(db: AsyncSession, user, warehouse_id: uuid.UUID) -> dict:
 
     at = datetime.now(UTC).isoformat(timespec="seconds")
     mask = await masker(db, "product", user)
+    activity = await workspace_activity(db)
+    unsold = await not_for_sale(db, warehouse_id=warehouse_id, activity_id=activity)
+    batches, none = unsold is not None, {"expired": Decimal(0), "held": Decimal(0)}
     rows = (await db.execute(text("""
         SELECT p.id, p.name, p.barcode, p.code, p.unit, p.image_url, p.tax_code, p.extra,
                COALESCE(p.retail_price, 0) AS retail_price, COALESCE(p.wholesale_price, 0) AS wholesale_price,
-               s.product_id IS NOT NULL AS tracked, COALESCE(b.qty, 0) AS current_qty,
+               s.product_id IS NOT NULL OR (:batches AND p.kind <> 'service') AS tracked, COALESCE(b.qty, 0) AS current_qty,
                (SELECT json_agg(c.barcode) FROM product_barcodes c WHERE c.product_id = p.id) AS barcodes
           FROM products p
           LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = :w AND b.tenant_id = p.tenant_id
           LEFT JOIN warehouse_product_status s ON s.product_id = p.id AND s.warehouse_id = :w AND s.status = 'tracked'
          WHERE p.tenant_id = :t AND p.is_active
-         ORDER BY NULLIF(p.code, '') NULLS LAST, p.name"""), {"t": bound_tenant_id(), "w": warehouse_id})).mappings()
-    activity = await workspace_activity(db)
+         ORDER BY NULLIF(p.code, '') NULLS LAST, p.name"""), {"t": bound_tenant_id(), "w": warehouse_id, "batches": batches})).mappings()
     return {
         "at": at,
         "warehouse_id": str(warehouse_id),
-        "stock_checked": not await negative_stock_allowed(db, user),
+        "stock_checked": batches or not await negative_stock_allowed(db, user),
         "scale": variants.setting("pos", "scale_barcode", activity, None),
         "products": [{**r, "id": str(r["id"]), "extra": mask(r["extra"]), "barcodes": r["barcodes"] or [],
                       "retail_price": str(r["retail_price"]), "wholesale_price": str(r["wholesale_price"]),
-                      "current_qty": str(r["current_qty"]),
-                      "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at)} for r in rows],
+                      "current_qty": str(r["current_qty"] - cut["expired"] - cut["held"]),
+                      "expired_qty": str(cut["expired"]), "held_qty": str(cut["held"]),
+                      "offer_sig": _sign(r["id"], r["retail_price"], r["wholesale_price"], at)}
+                     for r in rows for cut in [(unsold or {}).get((r["id"], warehouse_id), none)]],
     }
 
 
@@ -124,7 +146,8 @@ async def till_seen(db: AsyncSession, user, warehouse_id: uuid.UUID, at: str) ->
     await db.commit()
 
 
-def away_since(shift) -> datetime | None:
-    """When the till of an open shift was last heard from, if that is too long ago to be sure it sent everything."""
+def away_since(shift, stopped: bool = False) -> datetime | None:
+    """When the till of an open shift was last heard from, if that is too long ago to be sure it sent everything,
+    or its cashier can't sign in any more (`stopped`): it won't be heard from again."""
     seen = shift.till_seen_at
-    return seen if shift.closed_at is None and seen and datetime.now(UTC) - seen > AWAY else None
+    return seen if shift.closed_at is None and seen and (stopped or datetime.now(UTC) - seen > AWAY) else None

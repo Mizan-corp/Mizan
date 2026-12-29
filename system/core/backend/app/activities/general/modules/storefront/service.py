@@ -126,11 +126,16 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
     from sqlalchemy import select
 
     from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
-    from app.activities.general.modules.inventory.services.stock import apply_movement, is_service
+    from app.activities.general.modules.inventory.services.stock import apply_movement, is_service, lock_balances
+    from app.framework.events import notify
 
     change = order_stock_change(order, new_status, stages)
+    items = sorted(order.items, key=lambda i: str(i.product_id))  # as every sale takes them, whatever was bought first
     if change == "out":
-        for item in order.items:
+        await lock_balances(db, warehouse_id, {i.product_id for i in items if i.product_id is not None and i.unit_cost is None})
+        if _stage(stages, new_status)["kind"] == "done":
+            await notify("site_order.completing", db, order=order)
+        for item in items:
             if item.product_id is None or item.unit_cost is not None:
                 continue
             if await is_service(db, item.product_id):
@@ -145,7 +150,7 @@ async def apply_order_stock_effect(db, order, new_status: str, *, warehouse_id, 
             )
             item.unit_cost = mv.unit_cost
     elif change == "back":
-        for item in order.items:
+        for item in items:
             if item.product_id is None or item.unit_cost is None:
                 continue
             if await is_service(db, item.product_id):

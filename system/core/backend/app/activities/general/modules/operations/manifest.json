@@ -16,21 +16,38 @@
   "permissions": [
     {
       "id": "operations",
-      "name": "العمليات المخزنية",
-      "name_en": "Stock operations"
+      "name": "التحويلات والتسويات",
+      "name_en": "Transfers and adjustments",
+      "area": "stock"
+    },
+    {
+      "id": "operations:receive",
+      "name": "استلام البضاعة المحوّلة للفرع",
+      "name_en": "Receive goods sent to the branch"
     },
     {
       "id": "operations:cancel",
-      "name": "إلغاء أذون الصرف (إرجاع البضاعة إلى المصدر)",
-      "name_en": "Cancel dispatches (stock goes back to the source)"
+      "name": "يلغي إذن صرف ويرجّع بضاعته",
+      "name_en": "Cancel a dispatch and return its goods",
+      "area": "stock"
     },
     {
       "id": "operations:approve",
-      "name": "اعتماد طلبات المخزون أو رفضها",
-      "name_en": "Approve or reject stock requests"
+      "name": "يعتمد طلبات البضاعة أو يرفضها",
+      "name_en": "Approve or reject stock requests",
+      "area": "stock"
     }
   ],
-  "screens": [],
+  "screens": [
+    {
+      "id": "inventory.operations",
+      "path": "/operations",
+      "label_en": "Stock log",
+      "label": "سجل المخزون",
+      "icon": "ClipboardList",
+      "permission": "operations"
+    }
+  ],
   "widgets": [],
   "variants": [
     "standard"

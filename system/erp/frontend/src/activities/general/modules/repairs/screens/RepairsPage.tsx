@@ -6,7 +6,7 @@
  * If the shop has a site with a tracking page, the customer follows the ticket there by its code.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, ReceiptText, RefreshCw } from "lucide-react";
 import { ListFilters, ListRow, ListRows, ResponsiveList, RowMenu } from "@/components/app/list";
 import { ListState, SearchField } from "@/components/app/shared";
@@ -42,17 +42,21 @@ import { cn } from "@/lib/utils";
 import { callableNumber, type PhoneRule } from "@app/lib/phone";
 import { useStudioWords } from "@app/lib/studioWords";
 import { useTenantNav } from "@app/lib/tenant";
-import { createRepairsClient, type Ticket } from "../api";
+import { useModulesStore } from "@app/stores/modules";
+import { createRepairsClient, type OpenIn, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
 import { NameInput, PhoneInput } from "../components/CustomerFields";
 import { ForCustomerDialog } from "../components/ForCustomer";
 import ReceiptSettingsDialog from "../components/ReceiptSettingsDialog";
 import StageDialog from "../components/StageDialog";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, PRICE_STATE, priceText, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, TOUCH, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, OPEN_IN, PRICE_STATE, priceText, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, TOUCH, updatedLabel } from "../ticketView";
 import "../repairs.css";
 import "../repairsStrings";
 
 const API_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
+
+/** The filter that isn't a stage: handed over without the invoice of their agreed price. A stage's id has no colon. */
+const UNBILLED = "is:unbilled";
 
 /** The customer hasn't said yes to the price: a yes is what everyone expects, the rest asks for someone. */
 const unsettled = (row: Ticket): boolean => !!row.price && row.price.state !== "approved" && canChange(row);
@@ -61,6 +65,8 @@ export default function RepairsPage() {
   // Booking, moving and cancelling need repairs:manage; repairs:view reads.
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
+  // Who may make the invoice looks for the tickets that went without theirs.
+  const bills = useModulesStore((s) => s.hasModule("inventory") && s.hasModule("sales")) && can("repairs:bill");
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   useStudioWords();
@@ -73,7 +79,11 @@ export default function RepairsPage() {
   const [labelFrom, setLabelFrom] = useState<string[]>([]);
   const [phoneRule, setPhoneRule] = useState<PhoneRule | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
-  const [filter, setFilter] = useState<string>("all");
+  // The filter is in the address: a stage, or where the open tickets are (the home's cards open the list on one).
+  const [address, setAddress] = useSearchParams();
+  const now = address.get("now") as OpenIn | null, card = now && now in OPEN_IN ? now : undefined;
+  const filter = card ? `now:${card}` : address.get("stage") ?? "all";
+  const setFilter = (value: string) => setAddress(value === "all" ? {} : value.startsWith("now:") ? { now: value.slice(4) } : { stage: value }, { replace: true });
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const api = useMemo(() => createRepairsClient({ baseUrl: API_BASE }), []);
@@ -87,7 +97,7 @@ export default function RepairsPage() {
   const load = useCallback(async () => {
     setStatus("loading");
     try {
-      const out = await api.list({ stage: filter, search: query });
+      const out = await api.list({ ...(card ? { now: card } : filter === UNBILLED ? { unbilled: true } : { stage: filter }), search: query });
       setRows(out.items);
       setStages(out.stages?.length ? out.stages : STANDARD);
       setFields((out.fields ?? []).filter((f) => !f.hidden));
@@ -177,6 +187,15 @@ export default function RepairsPage() {
     setCreateOpen(true);
   };
 
+  // The home's «استلم جهاز» opens the new ticket. The address lets go of it, so a reload or Back doesn't open it again.
+  const asked = address.has("new");
+  useEffect(() => {
+    if (!asked) return;
+    setAddress({}, { replace: true });
+    if (manage) openCreate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
   const submitCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftValid || createBusy) return;
@@ -220,8 +239,12 @@ export default function RepairsPage() {
     lang !== "en" && STEP_CHIPS[s.id] && s.name === STEP_LABELS[s.id] ? STEP_CHIPS[s.id] : name(s.id);
   const chipFilters: { value: string; label: string }[] = [
     { value: "all", label: t("الكل") },
+    ...(card ? [{ value: filter, label: t(OPEN_IN[card]) }] : []),
     ...stages.filter((s) => !s.hidden).map((s) => ({ value: s.id, label: chipLabel(s) })),
+    ...(bills ? [{ value: UNBILLED, label: t("من غير فاتورة") }] : []),
   ];
+
+  const narrowed = filter !== "all" || !!query;
 
   return (
     <section dir={dir} aria-label={t("تذاكر الصيانة")} className="flex flex-col gap-3 sm:p-6">
@@ -277,8 +300,9 @@ export default function RepairsPage() {
         status={status}
         isEmpty={status === "ready" && !rows?.length}
         onRetry={() => void load()}
-        emptyTitle={t("لسه مفيش تذاكر صيانة")}
-        emptyDescription={t("أول ما تستلم جهاز، اعمل تذكرة من «تذكرة جديدة» وهتظهر هنا بكود تتبع.")}
+        emptyTitle={t(filter === UNBILLED && !query ? "مفيش أجهزة اتسلّمت من غير فاتورة" : narrowed ? "مفيش تذاكر بالبحث ده" : "لسه مفيش تذاكر صيانة")}
+        emptyDescription={t(filter === UNBILLED && !query ? "لما حد يسلّم جهاز العميل وافق على سعره من غير فاتورة، هتلاقيه هنا بالسبب ومين سلّمه."
+          : narrowed ? "امسح البحث أو اختار «الكل»." : "أول ما تستلم جهاز، اعمل تذكرة من «تذكرة جديدة» وهتظهر هنا بكود تتبع.")}
       >
         <ResponsiveList tableFrom={900} table={<Table>
           <TableHeader>
@@ -328,6 +352,11 @@ export default function RepairsPage() {
                         <bdi>{priceText(row.price, lang)}</bdi> · {t(PRICE_STATE[row.price.state].label)}
                       </span>
                     )}
+                    {row.unbilled && (
+                      <span className="mt-1 block max-w-64 whitespace-normal text-xs text-warning-ink">
+                        {tf("من غير فاتورة: {reason}", { reason: row.unbilled.reason })}{row.unbilled.by && <> · <bdi>{row.unbilled.by}</bdi></>}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>{updatedLabel(row.updated_at ?? row.created_at)}</TableCell>
                   <TableCell className="text-end">
@@ -372,8 +401,9 @@ export default function RepairsPage() {
                   <bdi>{row.customer_name}</bdi>,
                   row.price && unsettled(row)
                     && <span className={row.price.state === "declined" ? "text-destructive-ink" : undefined}>{t(PRICE_STATE[row.price.state].label)}</span>,
+                  row.unbilled && <span className="text-warning-ink">{tf("من غير فاتورة: {reason}", { reason: row.unbilled.reason })}</span>,
                   // One of the two fits; search and the ticket have the code.
-                  !unsettled(row) && <bdi dir="ltr">{row.tracking_code}</bdi>,
+                  !unsettled(row) && !row.unbilled && <bdi dir="ltr">{row.tracking_code}</bdi>,
                 ]}
                 aside={name(currentKey(row))} />
             ))}
@@ -445,9 +475,10 @@ export default function RepairsPage() {
         </DialogContent>
       </Dialog>
 
-      <StageDialog ticket={stageTarget} stages={stages} api={api} onSaved={saved} onClose={() => setStageTarget(null)} />
+      <StageDialog ticket={stageTarget} stages={stages} api={api} onSaved={saved} onClose={() => setStageTarget(null)}
+        onInvoice={can("repairs:bill") ? (ticket) => navigate(tenantTo(`/repairs/tickets/${ticket.id}?invoice=1`)) : undefined} />
       <CancelDialog ticket={cancelTarget} api={api} onSaved={saved} onClose={() => setCancelTarget(null)} />
-      <ForCustomerDialog ticket={tell?.ticket ?? null} title={tell?.title ?? ""} api={api} onClose={() => setTell(null)} />
+      <ForCustomerDialog ticket={tell?.ticket ?? null} stages={stages} title={tell?.title ?? ""} api={api} onClose={() => setTell(null)} />
       <ReceiptSettingsDialog open={receiptOpen} api={api} onClose={() => setReceiptOpen(false)} />
     </section>
   );

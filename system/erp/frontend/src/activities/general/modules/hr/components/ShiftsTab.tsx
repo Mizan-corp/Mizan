@@ -19,6 +19,7 @@ export function ShiftsTab() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["hr-shifts"] });
     qc.invalidateQueries({ queryKey: ["hr-employees"] });
+    qc.invalidateQueries({ queryKey: ["payroll-period"] });
   };
   const save = useMutation({
     mutationFn: (f: Form) => {
@@ -55,7 +56,7 @@ export function ShiftsTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted">مواعيد الدوام التي يُحسب منها التأخير والانصراف المبكر والإضافي. تُحسب بالساعات الكاملة (الدقائق في المواعيد لا تُحتسب).</p>
+        <p className="text-xs text-muted">مواعيد الدوام التي يُحسب منها التأخير والانصراف المبكر والإضافي.</p>
         <Button onClick={() => setForm({ name: "", start_time: "09:00", end_time: "17:00", description: "" })}><Plus className="size-4" /> وردية</Button>
       </div>
       {list.isLoading ? <Rows n={3} /> : list.isError ? (

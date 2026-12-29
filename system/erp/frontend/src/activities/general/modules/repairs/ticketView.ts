@@ -3,8 +3,8 @@ import { stageName, type Stage } from "@app/framework/stages";
 import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { moneyText } from "@app/platform/site/money";
-import type { Ticket, TicketPrice } from "./api";
-import { dayMonth, formatTime } from "@/lib/format";
+import type { OpenIn, Ticket, TicketPrice } from "./api";
+import { dayMonth, formatTime, readAmount } from "@/lib/format";
 
 // The standard ladder's words (app/platform/site/render.py TRACK_STEP_LABELS, ar), which are the
 // site's standard repair ticket stages' names.
@@ -30,6 +30,11 @@ export const STEP_CHIPS: Record<string, string> = {
   cancelled: "ملغي",
 };
 
+/** What the server said about a request it refused, in the page's language when the catalogue has it. */
+export const said = (err: unknown, otherwise: string): string => t(err instanceof Error && err.message ? err.message : otherwise);
+
+/** A link inside a line of text: the same 44 px under a finger, without moving the line. */
+export const TOUCH_LINK = "pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3.5";
 /** Every button of these screens: 44 px where it is touched. */
 export const TOUCH = "max-md:h-11 max-md:px-4 pointer-coarse:h-11 pointer-coarse:px-4";
 
@@ -125,15 +130,26 @@ export const canChange = (ticket: Ticket): boolean =>
 export const isClosed = (ticket: Ticket, stages: Stage[]): boolean =>
   ticket.cancelled || ["done", "cancelled"].includes(stages.find((s) => s.id === currentKey(ticket))?.kind ?? "");
 
-export type Step = "price" | "message" | "answer" | "stage";
+/** The stage that hands the device over, when the ticket may move to it. `next`: it is the very next one. */
+export function handOver(ticket: Ticket, stages: Stage[]): { stage: Stage; next: boolean } | null {
+  const ladder = stages.filter((s) => !s.hidden && s.kind !== "cancelled");
+  const at = ladder.findIndex((s) => s.id === currentKey(ticket));
+  const done = ladder.findIndex((s, i) => i > at && s.kind === "done");
+  if (done < 0 || !ticket.moves?.some((m) => m.id === ladder[done].id && m.how === "forward")) return null;
+  return { stage: ladder[done], next: done === at + 1 };
+}
+
+export type Step = "price" | "message" | "answer" | "invoice" | "stage";
 
 /** What the ticket needs next: the one button in the main colour. A step this person can't do is passed over. */
-export function nextStep(ticket: Ticket, stages: Stage[], message: boolean, can: (permission: string) => boolean): Step | null {
+export function nextStep(ticket: Ticket, stages: Stage[], message: boolean, can: (permission: string) => boolean, canBill = false): Step | null {
   const open = !isClosed(ticket, stages);
   if (open && !ticket.price && can("repairs:price")) return "price";
   if (message) return "message";
   if (open && ticket.price?.state === "asked" && can("repairs:manage")) return "answer";
-  return can("repairs:manage") && canChange(ticket) ? "stage" : null;
+  // Ready to be handed over: its invoice does both.
+  if (canBill && can("repairs:manage") && can("repairs:bill") && handOver(ticket, stages)?.next) return "invoice";
+  return open && can("repairs:manage") && canChange(ticket) ? "stage" : null;
 }
 
 export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: BadgeTone }> = {
@@ -142,17 +158,18 @@ export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: Ba
   declined: { label: "العميل رفض", tone: "destructive" },
 };
 
+/** Where the open tickets are: the home's cards, and the list one opens. */
+export const OPEN_IN: Record<OpenIn, string> = {
+  ready: "أجهزة جاهزة للاستلام",
+  answer: "أجهزة مستنية رد العميل",
+  workshop: "أجهزة في الورشة",
+};
+
 export const priceText = (price: Pick<TicketPrice, "amount" | "currency">, lang: "ar" | "en"): string =>
   moneyText(price.amount, lang, price.currency);
 
-/** An amount as typed («١٬٨٥٠٫٥», "1,850.5") as decimal text, or null when it isn't one the shop can ask for. A comma
- * between groups of three digits is left out; any other is the decimal point ("33,5"), and so is one after a 0, as no
- * group of thousands starts with it ("0,500" isn't 500). */
+/** A repair's price as typed, as decimal text; null when it can't be read, or isn't one the shop can ask for. */
 export function typedAmount(typed: string): string | null {
-  const plain = typed.trim()
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/\u066b/g, ".").replace(/\u066c/g, ",").replace(/\s/g, "");
-  const text = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(plain) ? plain.replace(/,/g, "") : plain.replace(/,/g, ".");
-  return /^\d{1,10}(\.\d{1,2})?$/.test(text) && Number(text) > 0 ? text : null;
+  const amount = readAmount(typed, 2);
+  return amount?.gt(0) && amount.lt(1e10) ? amount.toString() : null;
 }

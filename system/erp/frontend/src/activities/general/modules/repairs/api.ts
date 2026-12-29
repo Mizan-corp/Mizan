@@ -22,6 +22,8 @@ export type Ticket = {
   extra?: Record<string, unknown>;
   /** The price that counts: the last given. */
   price?: TicketPrice | null;
+  /** Handed over without the invoice of its agreed price, and why. */
+  unbilled?: { reason: string; by: string | null; at: string } | null;
   /** Where it may move from here, and how (forward, back with a note, cancel). */
   moves?: StageMove[];
   public_note: string | null;
@@ -50,11 +52,19 @@ export type TicketDetail = Omit<TicketList, "items"> & {
   prices?: TicketPrice[];
   /** The message that fits it waits for someone to open WhatsApp. */
   message_waiting?: boolean;
+  /** Its parts and invoice are there to read. */
+  has_bill?: boolean;
 };
+
+/** Where an open ticket is: each is in one of them (GET /repairs/tickets/open counts them). */
+export type OpenIn = "ready" | "answer" | "workshop";
 
 export type TicketFilter = {
   /** "all" or a stage id. */
   stage?: string;
+  now?: OpenIn;
+  /** Only those handed over without the invoice of their agreed price. */
+  unbilled?: true;
   search?: string;
 };
 
@@ -87,11 +97,84 @@ export type TicketPrice = {
   answered_at: string | null;
 };
 
+/** A part on the ticket: it left the shelf when it was put on. Amounts are decimal text. */
+export type TicketPart = {
+  id: string;
+  product_id: string;
+  name: string;
+  name_en: string | null;
+  unit: string | null;
+  qty: string;
+  /** The product's own price; `price` is what the customer pays, never above it. */
+  list_price: string;
+  price: string;
+  total: string;
+  added_by: string | null;
+  added_at: string;
+};
+
+/** What a search for a part finds: its price and what the branch has left, never its cost. */
+export type FoundPart = {
+  id: string;
+  name: string;
+  name_en: string | null;
+  code: string | null;
+  unit: string | null;
+  price: string;
+  /** null: a service, or not counted in this branch yet. */
+  left: string | null;
+  service: boolean;
+};
+
+export type TicketInvoice = {
+  id: string;
+  number: string;
+  total: string;
+  paid: string;
+  returned: string;
+  /** How far it took the customer past his credit limit. */
+  over_credit_limit: string | null;
+  at: string;
+};
+
+/** The ticket's parts and invoice. */
+export type TicketBill = {
+  parts: TicketPart[];
+  parts_total: string;
+  /** The price less the parts; `over_by`: how far the parts go past it instead. */
+  labour: string | null;
+  over_by: string | null;
+  /** The branch its parts left from. */
+  branch_id: string | null;
+  /** New parts can be put on tickets. */
+  adds: boolean;
+  /** This ticket can have an invoice: also with `adds` off, for the parts it has. */
+  bills: boolean;
+  can_change: boolean;
+  can_bill: boolean;
+  invoice: TicketInvoice | null;
+};
+
+export type PayMethod = "cash" | "wallet" | "bank" | "credit";
+export type InvoiceDraft = {
+  /** Made for one press of the button: the same request again answers with what the first one recorded. */
+  request_id: string;
+  price_id: string | null;
+  free_reason: string | null;
+  warehouse_id: string | null;
+  customer_id: string | null;
+  payments: { method: PayMethod; wallet_id: string | null }[];
+  /** Hand the device over too: the stage it moves to. */
+  stage: string | null;
+};
+
 export type StageChange = {
   stage: string;
   /** Omitted stays as it is; null or blank clears the note (backend rule). */
   public_note: string | null;
   internal_note: string | null;
+  /** They were asked (`not_billed`), and this is why it goes with no invoice. */
+  unbilled_reason?: string;
 };
 
 export const PAPERS = ["80mm", "58mm", "A5", "A4"] as const;
@@ -102,6 +185,20 @@ export type WriteResult = {
   item: Ticket;
 };
 
+export type BilledResult = WriteResult & {
+  bill: TicketBill;
+  /** This same request was answered before: `payments` are what it recorded then. */
+  already_recorded: boolean;
+  payments: { method: PayMethod | "held"; amount: string; wallet_id: string | null }[];
+};
+
+/** `code`: which refusal it is, when the screen does something about it. */
+export class RepairsError extends SiteApiError {
+  constructor(status: number, detail: string, readonly code?: string, detailEn = "") {
+    super(status, detail, detailEn);
+  }
+}
+
 async function request<T>(baseUrl: string, method: string, path: string, body?: unknown): Promise<T> {
   const headers = siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === "undefined" ? "" : document.cookie);
   const response = await fetch(`${baseUrl}${path}`, {
@@ -111,21 +208,24 @@ async function request<T>(baseUrl: string, method: string, path: string, body?: 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    let detail = "";
+    let detail = "", detailEn = "", code: string | undefined;
     try {
       const data: unknown = await response.json();
-      if (data && typeof data === "object" && typeof (data as { detail?: unknown }).detail === "string") {
-        detail = (data as { detail: string }).detail;
-      }
+      const { detail: ar, detail_en: en, code: which } = (data ?? {}) as { detail?: unknown; detail_en?: unknown; code?: string };
+      code = which;
+      if (typeof ar === "string") detail = ar;
+      if (typeof en === "string") detailEn = en;
     } catch { /* non-JSON error body: keep the generic message */ }
-    throw new SiteApiError(response.status, detail);
+    throw new RepairsError(response.status, detail, code, detailEn);
   }
   return (await response.json()) as T;
 }
 
-function listPath({ stage, search }: TicketFilter): string {
+function listPath({ stage, now, unbilled, search }: TicketFilter): string {
   const params = new URLSearchParams();
   if (stage && stage !== "all") params.set("stage", stage);
+  if (now) params.set("now", now);
+  if (unbilled) params.set("unbilled", "true");
   const trimmed = search?.trim();
   if (trimmed) params.set("search", trimmed);
   const query = params.toString();
@@ -160,6 +260,17 @@ export function createRepairsClient({ baseUrl }: { baseUrl: string }) {
       request<WriteResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/customer`, customer),
     setConsent: (ticketId: string, agreed: boolean) =>
       request<Consent>(baseUrl, "PUT", `/repairs/tickets/${ticketId}/consent`, { agreed }),
+    bill: (ticketId: string) => request<TicketBill>(baseUrl, "GET", `/repairs/tickets/${ticketId}/bill`),
+    findParts: (ticketId: string, warehouseId: string, search: string) =>
+      request<FoundPart[]>(baseUrl, "GET", `/repairs/tickets/${ticketId}/parts/search?${new URLSearchParams({ search, warehouse_id: warehouseId })}`),
+    addPart: (ticketId: string, part: { id: string; product_id: string; warehouse_id: string; qty: string }) =>
+      request<TicketBill>(baseUrl, "POST", `/repairs/tickets/${ticketId}/parts`, part),
+    lowerPart: (ticketId: string, partId: string, price: string) =>
+      request<TicketBill>(baseUrl, "POST", `/repairs/tickets/${ticketId}/parts/${partId}/price`, { price }),
+    removePart: (ticketId: string, partId: string) =>
+      request<TicketBill>(baseUrl, "POST", `/repairs/tickets/${ticketId}/parts/${partId}/remove`),
+    invoice: (ticketId: string, draft: InvoiceDraft) =>
+      request<BilledResult>(baseUrl, "POST", `/repairs/tickets/${ticketId}/invoice`, draft),
     receiptSettings: () => request<ReceiptSettings>(baseUrl, "GET", "/repairs/settings/receipt"),
     saveReceiptSettings: (settings: ReceiptSettings) =>
       request<ReceiptSettings>(baseUrl, "PUT", "/repairs/settings/receipt", settings),

@@ -7,18 +7,22 @@ import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatTime } from "@/lib/format";
+import { D, formatTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { asCode, useBarcodeReader } from "@app/lib/barcodeReader";
 import { useConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { parseNumber } from "../lib";
 import { APPROVE, type NewProduct, sayDone, useStocktake } from "./api";
-import { Box, Failed, FOOT, Head, Num, PAGE, Panel, PAD, TAP, Waiting } from "./parts";
-import { forgetRefused, useQueue } from "./queue";
+import { Alert, Box, Failed, FOOT, Head, Num, PAGE, Panel, PAD, TAP, Waiting } from "./parts";
+import { HeldHere } from "./HeldHere";
+import { phoneId, UNNAMED } from "./phone";
+import { forgetRefused, type Pending, useQueue } from "./queue";
 import { byCode, type Counted, isCounted, looksLikeBarcode, search, total } from "./tally";
 import { useCounting } from "./useCounting";
 import { num, useWords } from "./words";
@@ -28,7 +32,7 @@ const FIELD = "h-12 text-base md:h-11";
 
 export default function CountPage() {
   const { id = "" } = useParams();
-  const { t, tf, items, title, name, names, shelf, unit, lang } = useWords();
+  const { t, tf, items, title, name, names, shelf, unit, lang, phone } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -83,7 +87,7 @@ export default function CountPage() {
 
   const add = (text: string, qty: string, code: string | null) => {
     const product: NewProduct = { id: newLocalId(), name: text, barcode: code, same_as: null };
-    c.count({ id: product.id, round: 0 }, "set", qty, product);
+    c.count({ id: product.id, round: 0, elsewhere: {} }, "set", qty, product);
     sound.scan();
     toast("success", tf("اتضاف: {name}، {n}", { name: text, n: num(qty) }));
     setCurrent(product.id);
@@ -127,6 +131,8 @@ export default function CountPage() {
   const others = p ? Object.entries(p.counted).filter(([u, q]) => u !== c.me && Number(q)) : [];
   const person = (u: string) => s.people.find((x) => x.user_id === u)?.full_name ?? (u === c.me ? myName : "");
   const progress = planned ? tf("اتعدّ {n} من {of}", { n: num(counted.length), of: num(counted.length + left.length) }) : counted.length ? tf("اتعدّ {items}", { items: items(counted.length) }) : t("لسه محدش عدّ حاجة");
+  const otherPhones = (s.phones ?? []).filter((x) => x.user_id === c.me && x.device_id !== phoneId() && x.device_id !== UNNAMED);
+  const heldNow = c.held.reduce((n, o) => n + o.waiting, 0);
   const recorded = p && (p.recorded === null ? t("لسه ما اتجردش") : num(p.recorded));
 
   return (
@@ -134,6 +140,7 @@ export default function CountPage() {
       <Head back="/inventory/stocktakes" title={all.length || s.scope !== "all" ? title(s) : t("أول جرد")} sub={progress}>
         {!reachable ? <Net off icon={<CloudOff className="size-4" aria-hidden />}>{c.waiting ? tf("{n} على الجهاز", { n: num(c.waiting) }) : t("مفيش نت")}</Net>
           : c.waiting ? <Net icon={<span className="size-2 animate-pulse rounded-full bg-current" aria-hidden />}>{t("بيتبعت")}</Net>
+            : heldNow ? <Net off icon={<CloudOff className="size-4" aria-hidden />}>{tf("{n} على الجهاز", { n: num(heldNow) })}</Net>
             : <Net icon={<Check className="size-4" aria-hidden />}>{t("محفوظ")}</Net>}
       </Head>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[440px_minmax(0,1fr)] lg:gap-6">
@@ -148,6 +155,8 @@ export default function CountPage() {
           {!reachable && <Alert>{t("مفيش نت. كمّل عادي: كل اللي بتعدّه محفوظ على الجهاز ده وهيتبعت لوحده لما النت يرجع.")}</Alert>}
           {unsafe && <Alert>{t("المتصفح ده مش بيحفظ حاجة على الجهاز. خليك متوصل بالنت، وما تقفلش الصفحة قبل ما يبان «محفوظ».")}</Alert>}
           {reachable && error && c.waiting > 0 && <Alert>{tf("اللي عدّيته لسه على الجهاز وما اتبعتش: {why}", { why: error })}</Alert>}
+          <HeldHere stocktake={id} />
+          {otherPhones.length > 0 && <Alert>{tf("الحساب ده مفتوح على جهاز تاني في نفس الجرد: {phone}. اللي بيتعدّ على الاتنين بيتجمع، فما تعدّوش نفس المكان مرتين.", { phone: [...new Set(otherPhones.map((x) => phone(x.kind)))].join(t("، ")) })}</Alert>}
           {adding ? (
             <Adder key={adding.code ?? "bare"} code={adding.code} first={adding.name ?? ""} products={c.products} onAdd={add} onKnown={itIs} onScan={scan} onClose={() => setAdding(null)} />
           ) : !p ? (
@@ -179,8 +188,12 @@ export default function CountPage() {
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {c.refused.length > 0 && (
-            <Panel tone="ask" title={t("ما اتسجلوش")} side={<Button variant="ghost" className="h-9" onClick={() => forgetRefused(id)}>{t("شيلهم من هنا")}</Button>}>
-              <ul>{c.refused.map((e) => <li key={e.id} className="border-line px-4 py-3 text-sm [&+&]:border-t"><b className="font-semibold">{c.find(e.product_id)?.name ?? e.product?.name}</b> · <Num>{e.qty}</Num><p className="text-muted-foreground">{e.refused}</p></li>)}</ul>
+            <Panel tone="ask" title={t("ما اتحسبوش")} side={<Button variant="ghost" className="h-9" onClick={() => forgetRefused(id)}>{t("شيلهم من هنا")}</Button>}>
+              <ul>{perProduct(c.refused).map((e) => (
+                <li key={e.id} className="flex items-center gap-3 border-line px-4 py-3 text-sm [&+&]:border-t">
+                  <div className="min-w-0 flex-1"><b className="font-semibold [overflow-wrap:anywhere]">{c.find(e.product_id)?.name ?? e.product?.name}</b> · <Num>{e.qty}</Num><p className="text-muted-foreground">{t(e.refused ?? "")}</p></div>
+                  {c.find(e.product_id) && <Button variant="outline" className="h-9 shrink-0" onClick={() => show(e.product_id)}>{t("عِدّه تاني")}</Button>}
+                </li>))}</ul>
             </Panel>
           )}
           <Panel title={t("آخر اللي اتعدّ")}>
@@ -243,9 +256,15 @@ const sizeOf = (n: string) => (n.length > 8 ? "text-4xl" : n.length > 5 ? "text-
 const Net = ({ icon, off, children }: { icon: React.ReactNode; off?: boolean; children: React.ReactNode }) => (
   <span role="status" className={cn("flex shrink-0 items-center gap-1.5 text-[13px] font-medium", off ? "text-warning-ink" : "text-success-ink")}>{icon}{children}</span>
 );
-const Alert = ({ children }: { children: React.ReactNode }) => (
-  <p role="status" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-[14px] leading-relaxed text-warning-ink">{children}</p>
-);
+/** One line a product for what doesn't count, with what its entries came to. */
+function perProduct(refused: Pending[]): Pending[] {
+  const out = new Map<string, Pending>();
+  for (const e of refused) {
+    const had = out.get(e.product_id);
+    out.set(e.product_id, had && e.op === "add" ? { ...had, qty: D(had.qty).plus(e.qty).toString(), refused: e.refused } : e);
+  }
+  return [...out.values()];
+}
 
 function Pick({ list, empty, onPick }: { list: Counted[]; empty: string; onPick: (id: string) => void }) {
   const { tf, name, shelf, lang } = useWords();
@@ -268,10 +287,12 @@ function Typed({ p, mine, onSave, onClose }: { p: Counted; mine: string | undefi
   const { t, name, unit } = useWords();
   const [text, setText] = useState(mine ? num(mine).replace(/,/g, "") : "");
   const [error, setError] = useState("");
+  const twoWays = readsTwoWays(text, p.unit);
   const save = (e?: FormEvent) => {
     e?.preventDefault();
-    const qty = parseNumber(text);
+    const qty = readQuantity(text, p.unit);
     if (looksLikeBarcode(text)) { setText(""); return setError(t("ده باركود، مش عدد.")); }
+    if (twoWays) return; // asked under the box
     if (!qty) return setError(t("اكتب عدد، زي 12 أو 2.5."));
     onSave(qty.toString());
   };
@@ -280,7 +301,8 @@ function Typed({ p, mine, onSave, onClose }: { p: Counted; mine: string | undefi
       <form onSubmit={save} noValidate>
         <label htmlFor="st-qty" className="mb-1.5 block font-medium">{t("كل اللي عدّيته منه")}{unit(p) && <> (<bdi>{unit(p)}</bdi>)</>}</label>
         <Input id="st-qty" dir="ltr" inputMode="decimal" autoComplete="off" className="h-[72px] text-center text-4xl font-bold tabular-nums md:text-4xl" value={text} onFocus={(e) => e.target.select()}
-          onChange={(e) => { setText(e.target.value); setError(""); }} aria-invalid={!!error || undefined} aria-describedby="st-qty-h" />
+          onChange={(e) => { setText(e.target.value); setError(""); }} aria-invalid={!!error || twoWays || undefined} aria-describedby="st-qty-h" />
+        {twoWays && <TwoReadings className="mt-2" typed={text} unit={p.unit ?? ""} onPick={setText} />}
         <p id="st-qty-h" role={error ? "alert" : undefined} className={cn("mt-2 text-[14px]", error ? "text-destructive-ink" : "text-muted-foreground")}>{error || t("الرقم ده بيحل محل اللي مسحته. ينفع كسور، زي 2.5.")}</p>
       </form>
     </Box>
@@ -297,6 +319,8 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
   const [qty, setQty] = useState("1");
   const [error, setError] = useState<{ at: "name" | "qty"; say: string } | null>(null);
   const nameField = useRef<HTMLInputElement>(null), qtyField = useRef<HTMLInputElement>(null);
+  /** The product he has whose barcode this is, while «1,500» of it is asked about. */
+  const [asked, setAsked] = useState<Counted | null>(null);
   const same = text.trim().length < 3 ? [] : search(products.values(), text, 2);
   const wrong = (at: "name" | "qty", say: string) => { setError({ at, say }); (at === "name" ? nameField : qtyField).current?.focus(); };
   /** The reader typed the next product into this field: count that one, once this one has its name. */
@@ -306,6 +330,14 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
     if (looksLikeBarcode(qty)) return wrong("qty", t("ده باركود، مش عدد.")) ?? null;
     const n = parseNumber(qty);
     return n ? n.toString() : wrong("qty", t("اكتب عدد، زي 12 أو 2.5.")) ?? null;
+  };
+  const known = (p: Counted, typed = qty) => {
+    if (!code) return onKnown(p, "1"); // only opens it: its number is typed there
+    if (looksLikeBarcode(typed)) return wrong("qty", t("ده باركود، مش عدد."));
+    if (readsTwoWays(typed, p.unit)) { setError(null); return setAsked(p); }
+    const n = readQuantity(typed, p.unit);
+    if (!n) return wrong("qty", t("اكتب عدد، زي 12 أو 2.5."));
+    onKnown(p, n.toString());
   };
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -335,13 +367,14 @@ function Adder({ code, first, products, onAdd, onKnown, onScan, onClose }: {
             }} />
         </label>
         <label className="grid gap-1.5 text-sm font-medium">{t("العدد")}
-          <Input ref={qtyField} autoFocus={!!first} dir="ltr" inputMode="decimal" autoComplete="off" enterKeyHint="done" className={cn(FIELD, "text-center tabular-nums")} value={qty} onFocus={(e) => e.target.select()} aria-invalid={error?.at === "qty" || undefined} aria-describedby="st-new-e" onChange={(e) => { setQty(e.target.value); setError(null); }} />
+          <Input ref={qtyField} autoFocus={!!first} dir="ltr" inputMode="decimal" autoComplete="off" enterKeyHint="done" className={cn(FIELD, "text-center tabular-nums")} value={qty} onFocus={(e) => e.target.select()} aria-invalid={error?.at === "qty" || undefined} aria-describedby="st-new-e" onChange={(e) => { setQty(e.target.value); setError(null); setAsked(null); }} />
         </label>
       </div>
       <p id="st-new-e" role="alert" className="mt-1.5 text-[14px] text-destructive-ink empty:hidden">{error?.say}</p>
+      {asked && <TwoReadings className="mt-1.5" typed={qty} unit={asked.unit ?? ""} onPick={(n) => known(asked, n)} />}
       {same.length > 0 && (
         <ul className="mt-2 overflow-hidden rounded-lg border border-line">{same.map((p) => (
-          <li key={p.id} className="border-line [&+&]:border-t"><button type="button" className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-start text-sm hover:bg-background" onClick={() => onKnown(p, parseNumber(qty)?.toString() ?? "1")}>
+          <li key={p.id} className="border-line [&+&]:border-t"><button type="button" className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-start text-sm hover:bg-background" onClick={() => known(p)}>
             <span className="min-w-0 flex-1 truncate">{t("عندك")}: <b className="font-semibold" lang={lang(name(p))}>{name(p)}</b></span><span className="shrink-0 font-medium text-primary">{t(code ? "ده باركوده" : "عِدّه")}</span></button></li>
         ))}</ul>
       )}

@@ -74,6 +74,11 @@ interface Warehouse {
   mine?: boolean;
 }
 
+/** The menu's one item for the page that is open: of /inventory and /inventory/transfers, the nearer. */
+function openItem(paths: string[], isPathActive: (path: string) => boolean): string | undefined {
+  return paths.filter((p) => isPathActive(p)).sort((a, b) => b.length - a.length)[0];
+}
+
 /** The branch this device works in, among those the user works in. `noBranch`: they have none yet
  * (#171), and `total` tells whether the workspace has any. */
 export function useBranch() {
@@ -148,6 +153,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const waiting = useWaiting(groups);
   const featured = homeOutsideMenu(screens.data);
   const FeaturedIcon = iconFor(featured?.icon);
+  const open = openItem(groups.flatMap((g) => g.items.map((i) => i.path)), isPathActive);
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground border-e border-sidebar-border">
@@ -213,7 +219,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
               {group.items.length > 1 && <p className="px-3 pb-1 text-[11px] font-medium text-sidebar-foreground/50">{menuLabel(group, locale)}</p>}
               <div className="flex flex-col gap-2 lg:gap-4">
               {group.items.map((item) => {
-                const active = isPathActive(item.path);
+                const active = item.path === open;
                 const Icon = iconFor(item.icon);
                 return (
                   <Link
@@ -266,6 +272,7 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const waiting = useWaiting(groups);
   const home = homeOutsideMenu(data);
   const visible = [...(home ? [home] : []), ...groups.flatMap((g) => g.items)];
+  const open = openItem(visible.map((i) => i.path), isPathActive);
 
   return (
     <div className="flex h-full w-16 flex-col items-center bg-sidebar text-sidebar-foreground border-e border-sidebar-border py-3">
@@ -281,7 +288,7 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
       {/* Nav Icons */}
       <nav className="flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2">
         {visible.map((item) => {
-          const active = isPathActive(item.path);
+          const active = item.path === open;
           const Icon = iconFor(item.icon);
           return (
             <Link
@@ -326,6 +333,7 @@ function AppTopNav() {
   const groups = data?.menu ?? [];
   const waiting = useWaiting(groups);
   const home = homeOutsideMenu(data);
+  const open = openItem(groups.flatMap((g) => g.items.map((x) => x.path)), isPathActive);
 
   return (
     <div className="no-print hidden lg:flex items-center gap-1 border-b border-border/80 bg-card px-6 py-1.5 text-xs">
@@ -351,7 +359,7 @@ function AppTopNav() {
       )}
 
       {groups.map((group) => {
-        const hasActiveItem = group.items.some((item) => isPathActive(item.path));
+        const hasActiveItem = group.items.some((item) => item.path === open);
         return (
           <DropdownMenu key={group.id}>
             <DropdownMenuTrigger
@@ -372,7 +380,7 @@ function AppTopNav() {
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{menuLabel(group, locale)}</DropdownMenuLabel>
                 {group.items.map((item) => {
-                  const active = isPathActive(item.path);
+                  const active = item.path === open;
                   const Icon = iconFor(item.icon);
                   return (
                     <DropdownMenuItem key={item.id} render={<Link to={tenantTo(item.path)} />}>
@@ -393,7 +401,7 @@ function AppTopNav() {
 
 function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpenSearch?: () => void }) {
   const navigate = useNavigate();
-  const { user, tenant, setUser } = useAuth();
+  const { user, tenant, setUser, can } = useAuth();
   const queryClient = useQueryClient();
   // Act as another assigned role: its permissions replace the current ones (#94).
   const switchRole = useMutation({
@@ -417,7 +425,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
   const shift = useQuery({
     queryKey: ["shift", "topbar", branchId],
     queryFn: () => shiftHere(branchId!),
-    enabled: !!branchId,
+    enabled: !!branchId && can("shifts"),
     retry: false,
     refetchInterval: 60_000,
     ...REMEMBERED,
@@ -473,8 +481,8 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {/* Active Shift Indicator */}
-        <Link to={tenantTo("/shifts")} className="hidden sm:block">
+        {/* Active Shift Indicator: for whoever opens one */}
+        {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden sm:block">
           {shift.data ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
               <span className="size-1.5 animate-pulse rounded-full bg-chip-foreground/70" aria-hidden />
@@ -486,7 +494,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
               {t("بدون وردية")}
             </Badge>
           )}
-        </Link>
+        </Link>}
       </div>
 
       {/* Zone 2: Centered Global Command Search, except where the screen has its own */}
@@ -627,6 +635,8 @@ export default function Shell() {
   if (!inSettings) work.current = pathname + search;
   const tenant = useAuth((s) => s.tenant);
   const settingsPage = inSettings && !pathname.replace(/\/$/, "").endsWith("/settings");
+  // Moving within one settings page (from one person to the next) keeps it as it is.
+  const screen = inSettings ? pathname.replace(/(\/settings\/[^/]+)\/.*$/, "$1") : pathname;
   const settingsList = inSettings && SHELL_VARIANTS[CLASSIC_SHELL].nav;
 
   useEffect(() => {
@@ -676,7 +686,7 @@ export default function Shell() {
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
           {/* Around the transition, not in each screen: the one on screen stays until the next one's code is here. */}
           <Suspense fallback={<PageSpinner />}>
-            <PageTransition routeKey={pathname}>
+            <PageTransition routeKey={screen}>
               <Outlet />
             </PageTransition>
           </Suspense>

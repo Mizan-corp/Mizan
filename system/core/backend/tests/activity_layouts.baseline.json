@@ -116,8 +116,11 @@
       "screen": "hr.hr"
      },
      {
-      "label": "المستخدمون والصلاحيات",
+      "label": "الموظفين والصلاحيات",
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "label": "إعدادات العيادة",
@@ -171,11 +174,13 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -231,6 +236,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -345,15 +353,17 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
+       },
+       {
+        "screen": "inventory.transfers"
        },
        {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -373,6 +383,9 @@
  },
  "electronics": {
   "dashboard": [
+   "repairs.ready",
+   "repairs.answer",
+   "repairs.workshop",
    "reporting.sales_today",
    "reporting.sales_month",
    "pos.shift_status",
@@ -405,15 +418,17 @@
     "id": "stock",
     "items": [
      {
-      "label": "المنتجات والضمان والباركود",
+      "label": "المنتجات والباركود",
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -431,7 +446,7 @@
       "screen": "repairs.tickets"
      },
      {
-      "label": "خدمات الصيانة وطلبات الخدمة",
+      "label": "الخدمات",
       "screen": "helpdesk.catalog"
      },
      {
@@ -487,6 +502,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -601,15 +619,17 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
+       },
+       {
+        "screen": "inventory.transfers"
        },
        {
         "label": "المنتجات والباركود",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -665,11 +685,13 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -737,6 +759,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -849,15 +874,17 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
+       },
+       {
+        "screen": "inventory.transfers"
        },
        {
         "label": "القطع والباركود",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -936,6 +963,9 @@
       "screen": "inventory.inventory"
      },
      {
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -991,6 +1021,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1117,6 +1150,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "label": "إعدادات العيادات والمجمع",
       "screen": "core.settings"
      }
@@ -1164,11 +1200,13 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -1224,6 +1262,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1338,15 +1379,17 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
+       },
+       {
+        "screen": "inventory.transfers"
        },
        {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -1424,7 +1467,7 @@
     "id": "pharmacy_finance",
     "items": [
      {
-      "label": "عملاء التأمين والنقدي",
+      "label": "العملاء",
       "screen": "finance.customers"
      },
      {
@@ -1448,7 +1491,7 @@
       "screen": "reporting.reports"
      }
     ],
-    "label": "التأمين والمالية"
+    "label": "المالية"
    },
    {
     "id": "pharmacy_admin",
@@ -1509,11 +1552,13 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -1569,6 +1614,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1683,15 +1731,17 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
+       },
+       {
+        "screen": "inventory.transfers"
        },
        {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -1721,6 +1771,9 @@
      },
      {
       "screen": "restaurant.restaurant_kitchen"
+     },
+     {
+      "screen": "restaurant.setup"
      },
      {
       "label": "نقطة بيع المطعم والطلبات",
@@ -1845,11 +1898,13 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -1905,6 +1960,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -2019,15 +2077,17 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
+       },
+       {
+        "screen": "inventory.transfers"
        },
        {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -2083,11 +2143,13 @@
       "screen": "inventory.products"
      },
      {
-      "label": "المخزون والجرد",
+      "label": "المخزون",
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -2143,6 +2205,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -2257,15 +2322,17 @@
       "id": "stock",
       "items": [
        {
-        "label": "المخزون والجرد",
+        "label": "المخزون",
         "screen": "inventory.inventory"
+       },
+       {
+        "screen": "inventory.transfers"
        },
        {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {

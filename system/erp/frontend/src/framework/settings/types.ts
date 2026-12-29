@@ -11,7 +11,7 @@ export interface Setting {
   name: string;
   key: string;
   /** `fact` is shown and can't be changed; `link` opens the screen at `to`. */
-  type: "boolean" | "choice" | "text" | "long_text" | "number" | "fact" | "link";
+  type: "boolean" | "choice" | "text" | "long_text" | "image" | "number" | "fact" | "link";
   order: number;
   label: string;
   label_en: string;
@@ -30,7 +30,21 @@ export interface Setting {
   to?: string;
   /** The panels of other pages that show it as a link: "<page>/<section>". */
   also_on?: string[];
+  /** The full name of the field a switch is about: it stands beside it, in the section's column. */
+  beside?: string;
+  /** The full name of the switch it does nothing without. */
+  needs?: string;
+  /** The permission a setting asked about each thing is about, and what is said where that thing hasn't got it. */
+  grant?: string;
+  not_granted?: string;
+  not_granted_en?: string;
+  /** What an empty one costs the shop, said under its name until it's written. */
+  missing?: string;
+  missing_en?: string;
 }
+
+/** The column of switches beside a section's fields: its heading, its name on a phone, and each state. */
+export interface SettingsColumn { title: string; title_en: string; label: string; label_en: string; on: string; on_en: string; off: string; off_en: string }
 
 export interface SettingsSection {
   page: string;
@@ -48,6 +62,9 @@ export interface SettingsSection {
   view?: string;
   /** What its settings make, in the page's preview: its name, and what isn't real in it. */
   preview?: { title: string; title_en: string; note: string; note_en: string };
+  beside?: SettingsColumn;
+  /** Its settings are asked about each of these things its page lists: a value for each, "<owner>.<key>@<which>". */
+  each?: string;
   settings: Setting[];
 }
 
@@ -64,6 +81,8 @@ export interface SettingsPageInfo {
   /** The screen that is this page for now, outside Settings. */
   to?: string;
   words?: string;
+  /** The things it lists that others may ask something about, and where under its address each kind is. */
+  each?: Record<string, string>;
   /** The box beside it with what its sections make. `open` shows it on a phone; `source` is the page the rest comes from. */
   preview?: { title: string; title_en: string; open: string; open_en: string; note: string; note_en: string; source: string };
 }
@@ -83,6 +102,8 @@ export interface SettingsCheck {
   /** What a shop taps that has none; "" when it isn't offered. */
   none: string;
   none_en: string;
+  /** The settings still to write, by full name. */
+  missing?: string[];
 }
 
 export interface SettingsAnswer {
@@ -93,6 +114,17 @@ export interface SettingsAnswer {
   /** How each page is set, in one line, by the page's id. */
   now: Record<string, { ar: string; en: string }>;
   checks: SettingsCheck[];
+}
+
+/** What a view changes that isn't a setting, handed to the page's own bar: it says so, saves it and lets it go. */
+export interface Work {
+  /** How many things changed. */
+  count: number;
+  /** What saving will do, for the person to read first. */
+  says?: React.ReactNode;
+  /** Rejects with why. Once it's done, nothing here is unsaved any more. */
+  save: () => Promise<unknown>;
+  discard: () => void;
 }
 
 /** What a page or section an owner draws itself is given. */
@@ -107,4 +139,11 @@ export interface SettingsViewProps {
   path: string;
   /** For a view that saves by itself: whether it holds unsaved work, so that leaving asks first. */
   onDirty: (dirty: boolean) => void;
+  /** For a view that changes more than settings: what the page's bar has to save, or null. */
+  onWork: (work: Work | null) => void;
+  /** What others ask about one of the things this view lists (a page's "each"), drawn beside it: the kind, which
+   * one, its name, and whether it is allowed a permission as the page stands now, saved or not. */
+  about: (kind: string, which: string, name: string, may?: (permission: string) => boolean) => React.ReactNode;
+  /** What those mean, once for the whole list. */
+  aboutHelp: (kind: string) => React.ReactNode;
 }

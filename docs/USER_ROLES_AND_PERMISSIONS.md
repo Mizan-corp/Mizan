@@ -118,14 +118,15 @@ They replaced `site.manage` (v159): a role that held it holds all five, and the 
 ## 1e. Branches
 
 A role says what a user does; their branches (`user_warehouses`) say where. Managers and `supervise`
-holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `sales`, `inventory` or
+holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `shifts:own`, `sales`, `inventory` or
 `operations` works only in the branches set for them, and in none until one is (#171).
 
 - **One active branch:** it is given by itself, to a new user and, when it is the workspace's first, to
   those added before it. Migration `v180_only_branch` did the same for existing users.
-- **Several:** Users asks for them when a user is made (`POST /users`, `warehouse_ids`) and changes them
-  later (the row's «الفروع» button, `PUT /users/{id}/warehouses`, written in the audit log). Nothing is
-  guessed: a user without one is marked «بدون فرع» in the list (`needs_branch`).
+- **Several:** `/settings/staff` asks for them when someone is added (`POST /users`, `warehouse_ids`) and
+  changes them later with the rest of their page (`PUT /users/{id}/work`: role, permissions, branches and
+  manager mark together, written in the audit log). Nothing is guessed: someone without one is marked
+  «من غير فرع» in the list (`needs_branch`).
 - **On the till and shifts:** only the user's branches are offered (`mine` in `GET /stock/warehouses`).
   With none, the screen says so and names who can set it (`GET /users/branch-setters`).
 
@@ -137,10 +138,11 @@ holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `sales
 | `quotations` / `sales` | cashier, manager, admin | Make, edit, delete and confirm quotations (the money into one's own drawer, a safe, a wallet or on credit) |
 | `sales:return` | cashier, manager, admin | Full and partial returns; cash is refunded from the user's **own** open shift in the sale's branch |
 | `sales:cancel` | manager, admin | Cancel a confirmed sale |
-| `sales:discount` | cashier, pharmacist, manager, admin | Take something off a line or a whole sale, up to the **role's maximum**. None for a role until the shop sets one in Users › «أقصى خصم», except for holders of `sales:override_price`: 100% |
+| `sales:discount` | cashier, pharmacist, manager, admin | Take something off a line or a whole sale, up to the **role's maximum**. None for a role until the shop sets one in Settings › Staff › Roles («أقصى خصم»), except for holders of `sales:override_price`: 100% |
 | `sales:override_price` | manager, admin | Sell at another price than the product's, only while the POS setting `allow_price_override` is on |
 | `sales:negative_stock` | manager, admin | Sell more than the branch's stock while the inventory setting `prevent_negative_stock` is on |
 | `shifts` / `pos` | cashier, manager, admin (pharmacist: `pos`) | Read a drawer (current shift, summary, rows, last amount): one's own, or any in reach for managers and `supervise` holders |
+| `shifts:own` | receptionist, admin | Open and close one's own shift and print its report: for whoever takes money away from the till. No rows by hand, delivery to a safe or handing over, and no one else's shift. A shop's own roles get it only when its admin grants it; the owner is told which of them take money without it |
 | `supervise` (or the manager flag with `shifts`) | manager, admin | Approve at the counter with one's password: closing a shift with a manager, revenue delivery to a safe; cancel a drawer row entered by hand (it used to rest on the manager flag alone) |
 
 Manager approvals (POS-4) used to rest on `users.is_manager` alone. Now the approver's acting role
@@ -162,6 +164,8 @@ and `sales:return` respectively, so they keep what they did; workspaces' own rol
 | Opening stock by hand | `inventory:opening` | | | ✓ | ✓ |
 | Approve a count that changes recorded stock | `inventory:approve_count` | | | ✓ | ✓ |
 | Dispatch and stock requests | `operations` | ✓ | | ✓ | ✓ |
+| Receive goods another branch sent | `operations` or `operations:receive` (the cashier has the second) | ✓ | | ✓ | ✓ |
+| Say what became of goods that didn't arrive, or came extra | `operations:approve` | | | ✓ | ✓ |
 | Cancel a dispatch (the stock goes back to the source) | `operations:cancel` | | | ✓ | ✓ |
 | Approve or reject a stock request (fulfilling an approved one needs `operations` and both warehouses) | `operations:approve` | | | ✓ | ✓ |
 | Purchase orders, receipts, purchase returns, suppliers and their prices | `purchases` | ✓ | ✓ | ✓ | ✓ |
@@ -183,7 +187,9 @@ roles holding `inventory` the new `purchases`, and those also holding `settings`
 none got `finance` from it. `operations:cancel` is new (a dispatch couldn't be undone before), and so
 is `operations:approve` (phase C, OPS-4: stock requests couldn't be approved before), so workspaces'
 own roles get them only when their admin grants them. A request's maker may cancel it while it is
-pending with `operations` alone.
+pending with `operations` alone. `operations:receive` is new with transfers that are confirmed where they arrive.
+`operations` includes it, so it is only for who receives and doesn't send: the standard cashier has it. A role a shop made that
+only sells gets it when its admin grants it.
 
 ## 3. Permissions from the extension platform
 

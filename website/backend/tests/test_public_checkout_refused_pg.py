@@ -17,7 +17,9 @@ import re
 import sys
 import unittest
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
@@ -42,8 +44,10 @@ def tree(*types):
                 {'id': 'n_' + t.replace('_', ''), 'type': t, 'settings': {}, 'content': {}, 'children': []} for t in types]}]}]}
 
 
-@unittest.skipUnless(DB_URL, 'no migrated Postgres (MIZAN_SIMPLE_DB or DATABASE_URL)')
-class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
+class Shop(unittest.IsolatedAsyncioTestCase):
+    """A shop of three products with a home, a cart and a checkout page."""
+    PAGES = (('home', ()), ('cart', ('cart',)), ('checkout', ('checkout',)))
+
     async def asyncSetUp(self):
         from app.models.registry import load_all_models
 
@@ -94,7 +98,7 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
                            WarehouseProductStatus(tenant_id=self.t, product_id=pid, warehouse_id=shop.id, status='tracked')])
             await s.commit()
         await self.publish(self.p.values())
-        for page, blocks in (('home', ()), ('cart', ('cart',)), ('checkout', ('checkout',))):
+        for page, blocks in self.PAGES:
             await self.sql("INSERT INTO site_pages (id, tenant_id, slug, titles, status, published_tree, is_home)"
                            " VALUES (:id, :t, :s, CAST(:ti AS jsonb), 'published', CAST(:tr AS jsonb), :h)",
                            id=uuid.uuid4(), s=page, ti=json.dumps({'ar': page, 'en': page}), tr=json.dumps(tree(*blocks)),
@@ -159,14 +163,15 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
         """The cart's number on the home, cart and checkout pages."""
         return [re.findall(r'mz-header-icon-count">([^<]+)<', (await c.get(path)).text) for path in ('/', '/cart', '/checkout')]
 
+
+@unittest.skipUnless(DB_URL, 'no migrated Postgres (MIZAN_SIMPLE_DB or DATABASE_URL)')
+class CheckoutRefusedTests(Shop):
     async def test_whatever_the_product_lost_the_form_says_so_and_orders_the_rest(self):
         mouse = self.p[MOUSE]
         for why, lose, back in (
                 ('من غير سعر دلوقتي', "UPDATE products SET retail_price = 0 WHERE id = :p",
                  "UPDATE products SET retail_price = 100 WHERE id = :p"),
                 ('خلص من عندنا', "UPDATE stock_balances SET qty = 0 WHERE product_id = :p",
-                 "UPDATE stock_balances SET qty = 5 WHERE product_id = :p"),
-                ('طلبت 2، وده أكتر من المتاح', "UPDATE stock_balances SET qty = 1 WHERE product_id = :p",
                  "UPDATE stock_balances SET qty = 5 WHERE product_id = :p"),
                 ('مبقاش معروض في المتجر', "UPDATE products SET is_active = false WHERE id = :p",
                  "UPDATE products SET is_active = true WHERE id = :p")):
@@ -202,6 +207,80 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn([CABLE], [names for _, names in await self.orders()])
                     self.assertEqual(len(await self.orders()), before + 1)
                     await self.sql(back, p=mouse)
+
+    async def test_fewer_than_he_asked_for_are_counted_and_one_press_orders_them(self):
+        mouse = self.p[MOUSE]
+        async with self.client() as c:
+            await self.fill(c, mouse=4, cable=1)
+            await self.sql("UPDATE stock_balances SET qty = 3 WHERE product_id = :p", p=mouse)
+            where, html = await self.send(c)
+            self.assertIn('cart_error=checkout_items', where)
+            self.assertIn('الطلب ما اتبعتش. المتاح أقل من اللي طلبته:', html)
+            self.assertIn(f'<li><b dir="auto">{MOUSE}</b>طلبت 4، والمتاح 3 بس</li>', html)
+            self.assertIn(f'name="left" formnovalidate value="{mouse}:3">كمّل الطلب بالمتاح (3)</button>', html)
+            self.assertIn(f'name="without" formnovalidate value="{mouse}">كمّل الطلب من غيره</button>', html)
+            self.assertIn('طلبت 4، والمتاح 3 بس', (await c.get('/cart')).text)
+            # The summary counts what the first button orders.
+            summary = html.split('<aside class="mz-co-sum"')[1].split('</aside>')[0]
+            self.assertIn('<small>×&nbsp;3</small>', summary)
+            self.assertIn('400', summary)
+            # One was sold meanwhile: it is said again, and never more than there is is ordered.
+            await self.sql("UPDATE stock_balances SET qty = 2 WHERE product_id = :p", p=mouse)
+            where, html = await self.send(c, left=f'{mouse}:3')
+            self.assertIn('cart_error=checkout_items', where)
+            self.assertIn('طلبت 3، والمتاح 2 بس', html)
+            self.assertEqual(await self.orders(), [])
+            where, _ = await self.send(c, left=f'{mouse}:2')
+            self.assertIn('ordered=', where)
+            self.assertEqual(await self.sql("SELECT i.product_name, i.quantity::int FROM storefront_order_items i JOIN storefront_orders o"
+                                            " ON o.id = i.order_id WHERE o.tenant_id = :t ORDER BY i.quantity"),
+                             [(CABLE, 1), (MOUSE, 2)])
+
+    async def test_a_pharmacys_expired_packs_are_not_stock(self):
+        """The site said «متوفر» of a drug that had only expired packs left, and took the order."""
+        from app.activities.general.modules.inventory.storefront.stock import availability_for
+        from app.platform.tenancy.context import bind_tenant, current_tenant_id
+
+        mouse, today = self.p[MOUSE], date.today()
+        lot = ("INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty)"
+               " SELECT :i, :t, :p, w.id, :b, :e, :q FROM warehouses w WHERE w.tenant_id = :t AND w.code = :w")
+
+        async def state():
+            async with self.sm() as s:
+                await bind_tenant(s, self.t)
+                row = SimpleNamespace(id=mouse, stock_status='tracked', allow_backorder=False)
+                out = (await availability_for(s, self.t, [row]))[mouse]
+            current_tenant_id.set(None)
+            return out
+
+        await self.sql("UPDATE tenants SET sector = 'pharmacy' WHERE id = :t")
+        await self.sql("INSERT INTO warehouses (id, tenant_id, code, name, is_active) VALUES (:i, :t, 'W2', 'فرع ما جردش', true)", i=uuid.uuid4())
+        await self.sql(lot, i=uuid.uuid4(), p=mouse, b='GOOD', e=today, q=5, w='W1')
+        await self.sql(lot, i=uuid.uuid4(), p=mouse, b='OLD', e=today - timedelta(days=1), q=9, w='W2')  # not in the site's number, nor off it
+        async with self.client() as c:
+            await self.fill(c, mouse=4, cable=1)
+            self.assertEqual(await state(), 'in_stock')
+            await self.sql("UPDATE batches_lots SET qty = 2 WHERE product_id = :p AND batch_number = 'GOOD'", p=mouse)
+            await self.sql(lot, i=uuid.uuid4(), p=mouse, b='OLD', e=today - timedelta(days=1), q=3, w='W1')
+            where, html = await self.send(c)
+            self.assertIn('cart_error=checkout_items', where)
+            self.assertIn('طلبت 4، والمتاح 2 بس', html)
+            res = await c.post(f'/cart/{self.slug}/cart/set', data={'product': str(mouse), 'qty': '3'})
+            self.assertIn('cart_error=cart_stock', res.headers['location'])
+            where, _ = await self.send(c, left=f'{mouse}:2')
+            self.assertIn('ordered=', where)
+            await self.sql("UPDATE batches_lots SET expiry_date = :e WHERE product_id = :p", e=today - timedelta(days=1), p=mouse)
+            self.assertEqual(await state(), 'out_of_stock')
+
+    async def test_a_quantity_never_goes_up_by_the_button(self):
+        async with self.client() as c:
+            await self.fill(c, mouse=1)
+            where, _ = await self.send(c, left=f'{self.p[MOUSE]}:5')
+            self.assertIn('ordered=', where)
+            self.assertEqual([int(q) for q, in await self.sql(
+                "SELECT i.quantity FROM storefront_order_items i JOIN storefront_orders o ON o.id = i.order_id WHERE o.tenant_id = :t")], [1])
+            res = await c.post(f'/cart/{self.slug}/checkout/checkout?lang=ar', data={**TYPED, 'left': 'x:1'})
+            self.assertEqual(res.status_code, 400)
 
     async def test_a_cart_with_nothing_left_to_sell_lists_it_and_lets_it_go(self):
         async with self.client() as c:

@@ -26,7 +26,9 @@ export const BUCKET_LABEL: Record<Bucket, string> = { "0-30": "حتى 30 يوم�
 export const FLOW_LABEL: Record<string, string> = {
   ...SOURCE_LABEL,
   sale: "مبيعات محصلة", sale_return: "مرتجعات مبيعات مدفوعة", customer_payment: "تحصيلات من العملاء",
+  held_payment: "مبالغ مدفوعة قبل الفاتورة", held_back: "ردّ مبالغ مدفوعة قبل الفاتورة",
   purchase: "مشتريات مدفوعة", purchase_return: "مرتجعات مشتريات مستردة", supplier_tx: "مدفوعات الموردين",
+  purchase_no_supplier: "مشتريات نقدي من غير مورد",
   expense: "المصروفات", payroll: "الرواتب", hr_advance: "سلف الموظفين", drawer_tx: "حركات الأدراج اليدوية",
   safe_movement: "إيداعات وسحوبات يدوية بالخزائن", wallet_movement: "تسويات المحافظ", shift: "فروق إغلاق الورديات",
   manual: "قيود يدوية",
@@ -35,7 +37,7 @@ export const FLOW_LABEL: Record<string, string> = {
 export const MONEY_KIND: Record<string, string> = { safe: "خزنة / بنك", wallet: "محفظة", drawer: "درج كاشير", default_bank: "بنك افتراضي" };
 
 export const METHOD_LABEL: Record<string, string> = {
-  cash: "نقدي", card: "بطاقة", bank: "تحويل بنكي", cheque: "شيك", wallet: "محفظة", credit: "آجل",
+  cash: "نقدي", card: "بطاقة", bank: "تحويل بنكي", cheque: "شيك", wallet: "محفظة", credit: "آجل", held: "مدفوع قبل كده",
 };
 
 /** A money string as an export cell. */
@@ -45,34 +47,38 @@ export function flowLabel(key: string): string {
   return FLOW_LABEL[key] ?? key;
 }
 
-/** The income statement's lines of the profit report, in order. */
-export function profitRows(p: ProfitReport): { label: string; amount: string; kind: "line" | "result" }[] {
+/** The labels below are given in the ERP's language by the screen's `t`; Arabic without one. */
+type Say = (ar: string) => string;
+const arabic: Say = (ar) => ar;
+
+/** The income statement's lines of the profit report, in order; `en`: an account by its English name. */
+export function profitRows(p: ProfitReport, t: Say = arabic, en = false): { label: string; amount: string; kind: "line" | "result" }[] {
   return [
-    { label: "المبيعات (بدون الضريبة)", amount: p.total_revenue, kind: "line" },
-    { label: "مرتجعات المبيعات", amount: D(p.total_returns).neg().toFixed(2), kind: "line" },
-    { label: "صافي المبيعات", amount: p.net_revenue, kind: "result" },
-    { label: "تكلفة البضاعة المباعة", amount: D(p.total_cogs).neg().toFixed(2), kind: "line" },
-    { label: "مجمل الربح", amount: p.gross_profit, kind: "result" },
-    ...(p.uncosted?.products ? [{ label: "منه مبيعات من غير تكلفة", amount: p.uncosted.sales, kind: "line" as const }] : []),
-    ...p.expenses_detail.map((e) => ({ label: e.note, amount: D(e.amount).neg().toFixed(2), kind: "line" as const })),
-    ...(D(p.other_income).isZero() ? [] : [{ label: "إيرادات أخرى", amount: p.other_income, kind: "line" as const }]),
-    { label: D(p.net_profit).gte(0) ? "صافي الربح" : "صافي الخسارة", amount: p.net_profit, kind: "result" },
+    { label: t("المبيعات (بدون الضريبة)"), amount: p.total_revenue, kind: "line" },
+    { label: t("مرتجعات المبيعات"), amount: D(p.total_returns).neg().toFixed(2), kind: "line" },
+    { label: t("صافي المبيعات"), amount: p.net_revenue, kind: "result" },
+    { label: t("تكلفة البضاعة المباعة"), amount: D(p.total_cogs).neg().toFixed(2), kind: "line" },
+    { label: t("مجمل الربح"), amount: p.gross_profit, kind: "result" },
+    ...(p.uncosted?.products ? [{ label: t("منه مبيعات من غير تكلفة"), amount: p.uncosted.sales, kind: "line" as const }] : []),
+    ...p.expenses_detail.map((e) => ({ label: (en && e.note_en) || t(e.note), amount: D(e.amount).neg().toFixed(2), kind: "line" as const })),
+    ...(D(p.other_income).isZero() ? [] : [{ label: t("إيرادات أخرى"), amount: p.other_income, kind: "line" as const }]),
+    { label: t(D(p.net_profit).gte(0) ? "صافي الربح" : "صافي الخسارة"), amount: p.net_profit, kind: "result" },
   ];
 }
 
-export function cashFlowRows(cf: CashFlowReport): Cell[][] {
-  const rows: Cell[][] = cf.lines.map((l) => [flowLabel(l.key), n(l.in), n(l.out), n(l.net)]);
-  rows.push(["الإجمالي", n(cf.total_in), n(cf.total_out), n(cf.net_cash_flow)]);
+export function cashFlowRows(cf: CashFlowReport, t: Say = arabic): Cell[][] {
+  const rows: Cell[][] = cf.lines.map((l) => [t(flowLabel(l.key)), n(l.in), n(l.out), n(l.net)]);
+  rows.push([t("الإجمالي"), n(cf.total_in), n(cf.total_out), n(cf.net_cash_flow)]);
   if (cf.opening_balance != null) {
-    rows.unshift(["رصيد النقدية أول المدة", null, null, n(cf.opening_balance)]);
-    rows.push(["رصيد النقدية آخر المدة", null, null, n(cf.closing_balance)]);
+    rows.unshift([t("رصيد النقدية أول المدة"), null, null, n(cf.opening_balance)]);
+    rows.push([t("رصيد النقدية آخر المدة"), null, null, n(cf.closing_balance)]);
   }
   return rows;
 }
 
-export function agingRows(side: AgingSide): Cell[][] {
+export function agingRows(side: AgingSide, t: Say = arabic): Cell[][] {
   const rows: Cell[][] = side.items.map((p) => [p.name, ...BUCKETS.map((b) => n(p.buckets[b])), n(p.total_debt)]);
-  rows.push(["الإجمالي", ...BUCKETS.map((b) => n(side.totals[b])), n(side.totals.total)]);
+  rows.push([t("الإجمالي"), ...BUCKETS.map((b) => n(side.totals[b])), n(side.totals.total)]);
   return rows;
 }
 

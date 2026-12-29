@@ -13,6 +13,7 @@ import {createSimpleClient,type BuildBody,type ProductSwitches,type SimpleState}
 // Typed mocks of the ADR-017 D4 contract: the wizard is written against these shapes until the
 // kit and switches endpoints land, and the same shapes are checked against them end to end.
 const wirya:SimpleState={enabled:true,built:false,kit_version:null,answers:null,state_token:'a'.repeat(64),live:false,pages:[],
+ phone_rule:{cc:'20',trunk:'0',length:10,starts:['10','11','12','15'],wrong:{ar:'',en:''}},
  prefill:{name:'وريا',phone:'01067790350',logo:null,activity:'retail',has_inventory:true,has_helpdesk:true,product_count:12,category_count:6,service_count:2}};
 const switches:ProductSwitches={consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'mizan.simple-studio.products.v2',recorded_schema:null,show_prices:false,show_images:false,currency:null,on_site:[],counts:{active:12,on_site:0,no_photo:3},limit:200,needs_align:[],public_ready:false};
 type Call={method:string;path:string;body:unknown};
@@ -402,6 +403,15 @@ describe('choosing products by hand',()=>{
   await act(async()=>{fireEvent.click(screen.getByRole('switch',{name:'يظهر في الموقع'}))});
   await waitFor(()=>expect(screen.getByRole('alert').textContent).toBe('المنتج اتساب زي ما هو. جرّب تاني.'));
   expect((screen.getByRole('switch',{name:'يظهر في الموقع'}) as HTMLInputElement).checked).toBe(true);
+ });
+ it('keeps a controlled medicine off the site and says so, and says how a prescription one shows',async()=>{
+  const row=(id:string,name:string,medicine:string|null,on_site:boolean)=>({id,name,name_en:null,price:'60',image_url:null,has_image_record:false,on_site,category_id:null,subcategory_id:null,medicine});
+  routes['GET /site/module-settings/inventory/simple/products']=()=>({json:{items:[row('p1','ترامادول','controlled',false),row('p2','أوجمنتين','prescription',true),row('p3','بنادول',null,true)],total:3,page:1,pages:1}});
+  lang('ar');
+  render(h(ProductPicker,{client:createSimpleClient({baseUrl:'/api'}),switches,onClose:()=>{}}));
+  expect((await screen.findByText('ترامادول')).closest('li')!.textContent).toContain('دوا مراقب، مش بيظهر في الموقع');
+  expect(screen.getByText('أوجمنتين').closest('li')!.textContent).toContain('بروشتة: بيظهر في الموقع من غير طلب');
+  expect((screen.getAllByRole('switch') as HTMLInputElement[]).map(b=>[b.checked,b.disabled])).toEqual([[false,true],[true,false],[true,false]]);
  });
  it('lists the products of a filter and a search',async()=>{
   routes['GET /site/module-settings/inventory/simple/products']=()=>({json:{items:[],total:0,page:1,pages:1}});

@@ -3,6 +3,8 @@
 Customer receipt (source 'customer_payment', event 'confirm'):
     Dr the safe / wallet / branch drawer (or the default bank for bank and cheque) / Cr receivables (party)
 Receipt reversed (into a safe or wallet): the reversing entry of the receipt's.
+Receipt into a drawer given back after its shift closed ('customer_payment' of the reversal): Dr receivables (party) / Cr where it left from
+One nobody took, of a closed shift (the same source): Dr receivables (party) / Cr cash shortage, and cash surplus for what is over it
 Balance adjustment (source 'customer_adjustment', event 'confirm'), amount = the signed change:
     opening    : up: Dr receivables / Cr opening balance equity;  down: the opposite
     adjustment : up: Dr receivables / Cr other income;  down: Dr other expenses / Cr receivables
@@ -30,8 +32,23 @@ async def on_customer_payment(db: AsyncSession, *, payment, user_id=None, **_) -
                user_id=user_id or payment.created_by)
 
 
-async def on_customer_payment_reversed(db: AsyncSession, *, payment, user_id=None, **_) -> None:
-    """A receipt into a safe or wallet undone: the reversing entry of the receipt's."""
+async def on_customer_payment_reversed(db: AsyncSession, *, payment, reversal, user_id=None, shortage=None, **_) -> None:
+    """A receipt into a safe or wallet undone: the reversing entry of the receipt's. One into a drawer that was closed since
+    is given back from elsewhere: an entry of its own, so that drawer's account stays as it was counted."""
+    if shortage is not None:
+        tid, amount, wh = tenant_of(payment), -Decimal(str(reversal.amount)), await shift_warehouse(db, payment.shift_id)
+        await post(db, tid, "customer_payment", reversal.id, "confirm", today(),
+                   [dr(await role(db, tid, "receivables"), amount, party_type="customer", party_id=payment.customer_id),
+                    cr(await role(db, tid, "cash_shortage"), shortage), cr(await role(db, tid, "cash_surplus"), amount - shortage)],
+                   memo=reversal.note, warehouse_id=wh, user_id=user_id)
+        return
+    if payment.shift_id:
+        tid, amount, wh = tenant_of(payment), -Decimal(str(reversal.amount)), await shift_warehouse(db, reversal.shift_id)
+        money = await payment_account(db, tid, reversal.method, safe_id=reversal.safe_id, wallet_id=reversal.wallet_id, drawer_warehouse=wh)
+        await post(db, tid, "customer_payment", reversal.id, "confirm", today(),
+                   [dr(await role(db, tid, "receivables"), amount, party_type="customer", party_id=payment.customer_id), cr(money, amount)],
+                   memo=reversal.note, warehouse_id=wh, user_id=user_id)
+        return
     await reverse_source(db, tenant_of(payment), "customer_payment", payment.id, "confirm", user_id=user_id,
                          memo="عكس تحصيل من عميل")
 

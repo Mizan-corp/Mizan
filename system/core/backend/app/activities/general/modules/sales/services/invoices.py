@@ -34,7 +34,7 @@ def _state(p: Paper, shop: sheet.Shop) -> tuple | None:
 async def document(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar", *, dialog: bool = False) -> tuple[str, Paper]:
     """(the page, what it says). `dialog`: it opens the print dialog once it is laid out."""
     p = await papers.read(db, sale_id, lang)
-    w, shop = p.w, await sheet.shop_on_paper(db, p.lang)
+    w, shop = p.w, papers.at_branch(await sheet.shop_on_paper(db, p.lang), p)
 
     above = [(w["line_discounts"], -p.line_less), (w["discount"], -p.less), (w["rounding"], -p.rounding), (w["delivery"], p.delivery)]
     above = [(name, value) for name, value in above if value]
@@ -53,7 +53,7 @@ async def document(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar", *, di
     if p.kind == "quotation":
         end = sheet.foot(*(papers.quotation_words(p, shop) or ()), number=p.number)
     elif p.kind == "return":
-        end = sheet.foot(w["money_back"] if [m for m, _, _ in p.ways] != ["credit"] else "", sign=w["sign"], number=p.number)
+        end = sheet.foot(w["money_back"] if {m for m, _, _ in p.ways} - {"credit", "held"} else "", sign=w["sign"], number=p.number)
     else:
         end = sheet.foot(words=(await receipt_words(db, p.lang))[1] or "", number=p.number)
     return sheet.page(

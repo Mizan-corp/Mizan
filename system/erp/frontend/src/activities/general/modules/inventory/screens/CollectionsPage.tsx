@@ -13,7 +13,7 @@ import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Sp
 import { type Collection, type Paged, type ProductRow, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ProductPicker } from "../components/ProductPicker";
-import { componentsCost, parseNumber } from "../lib";
+import { componentsCost, readAmount } from "../lib";
 
 interface Line { product_id: string; name: string; qty: string }
 /** What the availability route answers when every item is a service or not counted here (nothing limits it). */
@@ -34,14 +34,14 @@ export default function CollectionsPage() {
   const formIssues = !form ? [] : [
     !form.name.trim() && "الاسم",
     !form.items.length && "صنف واحد على الأقل",
-    form.items.some((i) => !parseNumber(i.qty)?.gt(0)) && "كميات الأصناف",
+    form.items.some((i) => !readAmount(i.qty)?.gt(0)) && "كميات الأصناف",
   ].filter(Boolean) as string[];
 
   const save = useMutation({
     mutationFn: (f: Form) => {
       const body = {
         name: f.name.trim(), description: f.description.trim(),
-        items: f.items.map((i) => ({ product_id: i.product_id, qty: parseNumber(i.qty)!.toString() })),
+        items: f.items.map((i) => ({ product_id: i.product_id, qty: readAmount(i.qty)!.toString() })),
       };
       return f.id ? api.put(`/collections/${f.id}`, body) : api.post("/collections", body);
     },

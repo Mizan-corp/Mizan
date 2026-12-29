@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CircleHelp, Lock, Receipt } from "lucide-react";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -10,19 +10,25 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/kit/sheet";
 import { Skeleton } from "@/components/kit/skeleton";
 import { ErrorBox } from "@/components/ui";
+import { countForm } from "@app/lib/countForm";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
-import { toValue, useDeclared, useSettings, useSettingsKey, useShown, viewNamed } from "./data";
+import { refreshShop, toValue, useDeclared, useSettings, useSettingsKey, useShown, viewNamed } from "./data";
 import { useLeaving } from "./leaving";
 import { Preview, useBeside } from "./Preview";
-import { GoRow, SettingRow } from "./SettingRow";
+import { usePlace } from "./place";
+import { placeOf } from "./search";
+import { AskedOf, COLUMN, GoRow, SettingRow } from "./SettingRow";
 import { SettingsHome } from "./SettingsHome";
-import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue } from "./types";
+import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingsViewProps, SettingValue, Work } from "./types";
 
 type Values = Record<string, SettingValue>;
 const PANEL = "overflow-hidden rounded-lg border border-border bg-card";
 // A page starts where the work's pages do, and its lines stay short enough to follow from a name to its control.
 const WIDE = "max-w-[70rem]", LINE = "max-w-[47.5rem]";
+const UNSAVED = ["تغيير واحد مش محفوظ", "تغييرين مش محفوظين", "{n} تغييرات مش محفوظة", "{n} تغيير مش محفوظ"];
+/** "<owner>.<key>@<which>": the setting itself, when it is asked about each of several things. */
+const settingOf = (name: string) => name.split("@")[0];
 
 /** Everything at /settings: the list of pages, and each page as its owner declares it. */
 export default function SettingsFrame() {
@@ -85,7 +91,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   const [problems, setProblems] = useState<Record<string, string>>({});
   const changes: Values = {};
   for (const [name, raw] of Object.entries(draft)) {
-    const setting = byName.get(name), value = setting ? toValue(setting, raw) : raw;
+    const setting = byName.get(settingOf(name)), value = setting ? toValue(setting, raw) : raw;
     if (value !== answer.values[name]) changes[name] = value;
   }
   const count = Object.keys(changes).length;
@@ -93,20 +99,32 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
     setDraft((old) => ({ ...old, [name]: value }));
     setProblems(({ [name]: _, ...others }) => others);
   }, []);
-  const discard = () => { setDraft({}); setProblems({}); save.reset(); };
+  // What a view changes besides settings goes with them, in the same bar.
+  const [works, setWorks] = useState<Record<string, Work | null>>({});
+  const work = Object.values(works).filter((w): w is Work => !!w?.count);
+  const total = count + work.reduce((sum, w) => sum + w.count, 0);
+  const discard = () => { setDraft({}); setProblems({}); work.forEach((w) => w.discard()); save.reset(); };
 
   // A view that saves by itself says when it holds something unsaved.
   const [busyViews, setBusyViews] = useState<Record<string, boolean>>({});
-  const leaving = useLeaving(count > 0 || Object.values(busyViews).some(Boolean));
+  const leaving = useLeaving(total > 0 || Object.values(busyViews).some(Boolean));
 
+  // Given what it saves: its own function may still be the one of the render before (a picture just read).
   const save = useMutation({
-    mutationFn: () => api.put<{ values: Values }>("/settings/values", { values: changes }),
-    onSuccess: ({ values }) => {
-      qc.setQueryData<SettingsAnswer>(key, (old) => old && { ...old, values });
-      setDraft({});
+    mutationFn: async ({ changes, work }: { changes: Values; work: Work[]; typed: Values }) => {
+      if (Object.keys(changes).length) {
+        const { values } = await api.put<{ values: Values }>("/settings/values", { values: changes });
+        qc.setQueryData<SettingsAnswer>(key, (old) => old && { ...old, values });
+      }
+      for (const w of work) await w.save();
+    },
+    onSuccess: (_, { typed }) => {
+      // What was changed while it was saving is still to be saved.
+      setDraft((old) => Object.fromEntries(Object.entries(old).filter(([name, value]) => value !== typed[name])));
       setProblems({});
       // Any screen may read what was changed, and this one can't know which; the first page's lines too.
       void qc.invalidateQueries();
+      void refreshShop();
     },
     onError: (e) => {
       leaving.stay();
@@ -114,15 +132,28 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
       setProblems(Object.fromEntries(Object.entries(refused).map(([name, why]) => [name, en ? why.en : why.ar])));
     },
   });
+  const run = () => { if (total > 0 && !save.isPending) save.mutate({ changes, work, typed: draft }); };
   const first = Object.keys(problems)[0];
   useEffect(() => {
     if (first) goTo(field(body.current, first));
   }, [first, save.submittedAt]);
 
-  // The bar comes up over the foot of the page: what is being changed there moves out from under it.
-  const changed = count > 0;
+  // The bar comes up over the foot of the page, and grows with what it says: what is being changed there moves
+  // out from under it, and what is moved to next stops above it.
+  const bar = useRef<HTMLDivElement>(null);
+  const changed = total > 0;
   useEffect(() => {
-    if (changed) body.current?.querySelector("[data-setting]:focus-within")?.scrollIntoView({ block: "nearest" });
+    const it = bar.current, page = document.documentElement;
+    if (!changed || !it) return;
+    const clear = () => {
+      page.style.scrollPaddingBottom = `${it.offsetHeight + 12}px`;
+      const at = document.activeElement;
+      if (at && body.current?.contains(at)) (at.closest("[data-setting]") ?? at).scrollIntoView({ block: "nearest" });
+    };
+    clear();
+    const grows = typeof ResizeObserver === "function" ? new ResizeObserver(clear) : null;
+    grows?.observe(it);
+    return () => { grows?.disconnect(); page.style.scrollPaddingBottom = ""; };
   }, [changed]);
 
   const [saved, setSaved] = useState(false);
@@ -133,16 +164,15 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
     return () => clearTimeout(timer);
   }, [save.isSuccess, save.submittedAt]);
 
-  const mayRun = count > 0 && !save.isPending, run = save.mutate;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
       e.preventDefault();
-      if (mayRun) run();
+      run();
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [mayRun, run]);
+  });
 
   // ?at=<name> opens the page at that setting, lit for a moment.
   const [lit, setLit] = useState(at);
@@ -155,11 +185,28 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   }, [at]);
 
   const values = { ...answer.values, ...draft };
+  // Settings asked about each of the things a view lists stand beside each, where the view puts them.
+  const asked = (kind: string) => sections.filter((s) => s.each === kind).flatMap((s) => s.settings);
+  const about: SettingsViewProps["about"] = (kind, which, named, may) => asked(kind).map((s) => {
+    const name = `${s.name}@${which}`;
+    return name in answer.values && <AskedOf key={name} setting={s} name={name} of={named} value={values[name]} onChange={(v) => set(name, v)} problem={problems[name]} lit={lit === s.name}
+      rests={!!s.grant && may?.(s.grant) === false} />;
+  });
+  const aboutHelp = (kind: string) => asked(kind).map((s) => <p key={s.name} className="max-w-[62ch] text-[13px] leading-relaxed text-muted-foreground">{tx(s, "help")}</p>);
+  // One function for each view, so that handing over isn't itself a change.
+  const [handing] = useState(() => new Map<string, (work: Work | null) => void>());
+  const handOver = (name: string) => {
+    if (!handing.has(name)) handing.set(name, (w) => setWorks((old) => ({ ...old, [name]: w })));
+    return handing.get(name)!;
+  };
+  const within = usePlace();
+  const toWrite = new Set(answer.checks.flatMap((c) => (c.done ? [] : c.missing ?? [])));
   const view = (name: string) => {
     const View = viewNamed(name);
     return View && (
       <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-        <View values={values} set={set} problems={problems} path={path} onDirty={(dirty) => setBusyViews((old) => (!!old[name] === dirty ? old : { ...old, [name]: dirty }))} />
+        <View values={values} set={set} problems={problems} path={path} about={about} aboutHelp={aboutHelp} onWork={handOver(name)}
+          onDirty={(dirty) => setBusyViews((old) => (!!old[name] === dirty ? old : { ...old, [name]: dirty }))} />
       </Suspense>
     );
   };
@@ -177,16 +224,16 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
     const section = makes.find((s) => id === `${page.id}/${s.id}`);
     if (section) setMaking(section.id);
   };
-  const failed = save.isError && !count ? "" : save.isError && (first ? t("بص على الخانة اللي بالأحمر.") : (save.error as Error).message || t("ماتحفظش. جرّب تاني."));
+  const failed = save.isError && !total ? "" : save.isError && (first ? t("بص على الخانة اللي بالأحمر.") : (save.error as Error).message || t("ماتحفظش. جرّب تاني."));
 
   return (
     // The page fills the height, so that the bar is at the foot of the screen even on a short one.
     <div className="-mb-6 flex min-h-[calc(100svh-3.5rem-1.5rem)] flex-col">
       <div ref={body} className={cn(WIDE, "w-full flex-1 space-y-5 pb-10")}>
-        <header className="-mt-1 lg:mt-0">
-          {/* On a phone the bar on top says it (SettingsNav.tsx). */}
+        {/* On a phone the bar on top says it (SettingsNav.tsx); within one of several, there is nothing else to show here. */}
+        <header className={cn("-mt-1 lg:mt-0", within && "max-lg:sr-only")}>
           <h1 className="text-2xl font-semibold max-lg:sr-only">{tx(page, "title")}</h1>
-          <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground lg:mt-1">{tx(page, "intro")}</p>
+          <p className={cn("max-w-[62ch] text-sm leading-relaxed text-muted-foreground lg:mt-1", within && "max-lg:hidden")}>{tx(page, "intro")}</p>
         </header>
         {page.view && view(page.view)}
         {preview && !beside && (
@@ -194,9 +241,11 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
         )}
         <div className={cn(preview && beside && "grid grid-cols-[minmax(0,1fr)_23.5rem] items-start gap-7")}>
           <div className="space-y-5" onFocus={workIn}>
-            {sections.map((section) => (
+            {sections.filter((s) => !s.each).map((section) => (
               <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={at === `${page.id}/${section.id}` || section.settings.some((s) => s.name === at || problems[s.name])}
-                row={(s) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name} />} />
+                row={(s, partner) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name}
+                  idle={!!s.needs && values[s.needs] !== true} asked={!!answer.values[s.name] || toWrite.has(s.name)}
+                  beside={section.beside && { column: section.beside, setting: partner, ...(partner && { value: values[partner.name], problem: problems[partner.name], lit: lit === partner.name }), onChange: (v) => partner && set(partner.name, v) }} />} />
             ))}
           </div>
           {preview && beside && <aside aria-label={tx(page.preview!, "title")} className="sticky top-22 max-h-[calc(100dvh-7rem)]">{preview}</aside>}
@@ -211,14 +260,15 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
         </Sheet>
       )}
 
-      {(count > 0 || saved) && (
-        <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(38_35_33/0.06)] md:-mx-6 md:px-6 lg:-mx-[25px] lg:px-[25px]">
+      {(total > 0 || saved) && (
+        <div ref={bar} className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(38_35_33/0.06)] md:-mx-6 md:px-6 lg:-mx-[25px] lg:px-[25px]">
+          {total > 0 && work.map((w, i) => w.says && <div key={i} className="max-h-[38dvh] w-full overflow-y-auto border-b border-border pb-3 text-sm">{w.says}</div>)}
           <p role={failed ? "alert" : "status"} className={cn("me-auto text-sm font-medium max-sm:w-full", failed && "text-destructive-ink")}>
-            {failed || (count === 0 ? t("اتحفظ") : count === 1 ? t("تغيير واحد مش محفوظ") : tf("{n} تغييرات مش محفوظة", { n: count }))}
+            {failed || (total === 0 ? t("اتحفظ") : tf(UNSAVED[countForm(total)], { n: total }))}
           </p>
-          {count > 0 && <>
+          {total > 0 && <>
             <Button variant="ghost" className="h-11 md:h-10" disabled={save.isPending} onClick={discard}>{t("تراجع")}</Button>
-            <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("بنحفظ…") : t("احفظ")}</Button>
+            <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={save.isPending} onClick={run}>{save.isPending ? t("بنحفظ…") : t("احفظ")}</Button>
           </>}
         </div>
       )}
@@ -232,7 +282,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
           <AlertDialogFooter>
             <Button variant="ghost" onClick={leaving.stay}>{t("كمّل تعديل")}</Button>
             <Button variant="outline" onClick={() => { leaving.leave(); discard(); setBusyViews({}); }}>{t("اخرج من غير حفظ")}</Button>
-            {count > 0 && !Object.values(busyViews).some(Boolean) && <Button onClick={() => { leaving.leave(); save.mutate(); }}>{t("احفظ واخرج")}</Button>}
+            {total > 0 && !Object.values(busyViews).some(Boolean) && <Button onClick={() => { leaving.leave(); run(); }}>{t("احفظ واخرج")}</Button>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -242,15 +292,16 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
 
 function goTo(row: HTMLElement | null | undefined) {
   row?.scrollIntoView({ block: "center" });
-  row?.querySelector<HTMLElement>("input, textarea, [role=switch]")?.focus({ preventScroll: true });
+  row?.querySelector<HTMLElement>("input:not([type=file]), textarea, [role=switch], [data-control]")?.focus({ preventScroll: true });
 }
 
 function field(root: HTMLElement | null, name: string) {
-  return root?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(name)}"], [data-section="${CSS.escape(name)}"]`);
+  const is = CSS.escape(name);
+  return root?.querySelector<HTMLElement>(`[data-setting="${is}"], [data-setting^="${is}@"], [data-section="${is}"]`);
 }
 
 function Section({ section, answer, view, row, open }: {
-  section: SettingsSection; answer: SettingsAnswer; view: React.ReactNode; row: (setting: Setting) => React.ReactNode; open: boolean;
+  section: SettingsSection; answer: SettingsAnswer; view: React.ReactNode; row: (setting: Setting, partner?: Setting) => React.ReactNode; open: boolean;
 }) {
   const { tf, en } = useErpText();
   const tx = useDeclared();
@@ -259,9 +310,14 @@ function Section({ section, answer, view, row, open }: {
   useEffect(() => { if (open) setUnfolded(true); }, [open]);
   const id = `section-${section.id}`, note = tx(section, "note");
 
+  // A switch about a field stands beside it; one whose field isn't here has a line of its own.
+  const partnerOf = (name: string) => section.settings.find((s) => s.beside === name);
+  const lines = section.settings.filter((s) => !s.beside || !section.settings.some((x) => x.name === s.beside));
+  const column = section.beside && lines.some((s) => partnerOf(s.name)) && <span className={cn(COLUMN, "shrink-0 text-[13px] text-muted-foreground max-md:hidden")}>{tx(section.beside, "title")}</span>;
+
   // Settings of other pages that matter here too: each is shown as it is, and changed in its own place.
   const here = `${section.page}/${section.id}`;
-  const elsewhere = answer.sections.flatMap((s) => s.settings.filter((x) => x.also_on?.includes(here)).map((x) => ({ setting: x, page: answer.pages.find((p) => p.id === s.page)! })));
+  const elsewhere = answer.sections.flatMap((s) => s.settings.filter((x) => x.also_on?.includes(here)).map((x) => ({ setting: x, section: s, page: answer.pages.find((p) => p.id === s.page)! })));
 
   // A line that holds no setting is no panel: it says where something is.
   if (note && !tx(section, "title") && !view && !section.settings.length && !elsewhere.length) {
@@ -275,9 +331,9 @@ function Section({ section, answer, view, row, open }: {
           {note.split("\n").map((line, i) => <p key={line} className={i ? "text-[13px] text-muted-foreground" : "text-sm"}>{line}</p>)}
         </div>
       )}
-      {section.settings.map(row)}
-      {elsewhere.map(({ setting, page }) => (
-        <GoRow key={setting.name} to={`/settings/${page.id}?at=${setting.name}`} label={tx(setting, "label")} help={tf("من صفحة «{page}»", { page: tx(page, "title") })} now={shown(setting, answer.values[setting.name])} />
+      {lines.map((s) => row(s, partnerOf(s.name)))}
+      {elsewhere.map(({ setting, section: from, page }) => (
+        <GoRow key={setting.name} to={`${placeOf(page, from)}?at=${setting.name}`} label={tx(setting, "label")} help={tf("من صفحة «{page}»", { page: tx(page, "title") })} now={shown(setting, answer.values[setting.name])} />
       ))}
     </>
   );
@@ -293,17 +349,17 @@ function Section({ section, answer, view, row, open }: {
           className="flex min-h-14 w-full items-center justify-between gap-4 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
           <span id={id} className="shrink-0 text-base font-semibold">{name}</span>
           <span className="flex min-w-0 items-center gap-2.5 text-muted-foreground">
-            {!unfolded && <span className="truncate text-[13px]">{section.settings.map((s) => tx(s, "label")).join(en ? ", " : "، ")}</span>}
+            {!unfolded && <span className="truncate text-[13px]">{lines.map((s) => tx(s, "label")).join(en ? ", " : "، ")}</span>}
             <ChevronDown className={cn("size-4 shrink-0 transition-transform", unfolded && "rotate-180")} aria-hidden />
           </span>
         </button>
-        {unfolded && <div className="border-t border-border">{rows}{view}</div>}
+        {unfolded && <div className="border-t border-border">{column && <div className="flex justify-end px-5 pt-3 pb-2 max-md:hidden">{column}</div>}{rows}{view}</div>}
       </section>
     );
   }
   return (
-    <section data-section={here} aria-labelledby={title ? id : undefined} className="space-y-3">
-      {rows ? <div className={cn(PANEL, LINE)}>{title && <div className="border-b border-border px-4 pt-3.5 pb-2.5 sm:px-5">{title}</div>}<div>{rows}</div></div> : title}
+    <section data-section={here} aria-labelledby={title ? id : undefined} className="space-y-3 empty:hidden">
+      {rows ? <div className={cn(PANEL, LINE)}>{title && <div className="flex items-baseline justify-between gap-6 border-b border-border px-4 pt-3.5 pb-2.5 sm:px-5">{title}{column}</div>}<div>{rows}</div></div> : title}
       {view}
     </section>
   );

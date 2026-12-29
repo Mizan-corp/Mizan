@@ -29,7 +29,7 @@ HOW = {
     "foreign_segments": "start the path with the module's id (/inventory/products), or /<engine> for the platform's own",
     "no_response_model": "declare a response_model with named fields (dict and Any don't count), or the response_class of a page or file",
     "platform_imports": "platform code can't import a module: let the module register (router.py, listeners.py, seed.py, storefront/provider.py)",
-    "module_imports": "name the module in the manifest's `dependencies`, or announce an event (framework/events.py)",
+    "module_imports": "name the module in the manifest's `dependencies` or in a feature's `needs`, or announce an event (framework/events.py)",
 }
 
 
@@ -109,7 +109,8 @@ def test_planted_duplicate_route():
     ("app.platform.site.router", "/site/pages", []),
     ("app.platform.site.orders", "/orders", ["orders <- platform/site"]),
     ("app.platform.auth.router", "/users/{id}", []),
-    ("app.platform.audit.router", "/audit", ["audit <- platform/audit"]),  # a new engine asks for its place in RESERVED
+    ("app.platform.audit.router", "/audit", []),
+    ("app.platform.mailbox.router", "/mailbox", ["mailbox <- platform/mailbox"]),  # a new engine asks for its place in RESERVED
     ("system_api.routers.platform", "/reports", ["reports <- system_api"]),
 ])
 def test_planted_foreign_segment(module, path, expected):
@@ -197,6 +198,14 @@ def test_planted_module_import(tmp_path, file, line, expected):
     root = _tree(tmp_path, {file: line, "activities/gym/variants/inventory/variant.json": '{"uses": ["loyalty"]}'})
     target = "loyalty" if ".loyalty" in line else "sales"
     assert rules.module_imports(root) == ([f"{file} -> {target}"] if expected else [])
+
+
+def test_a_module_may_import_what_one_of_its_features_needs(tmp_path):
+    clinic = "activities/general/modules/clinic"
+    root = _tree(tmp_path, {
+        f"{clinic}/manifest.json": '{"id": "clinic", "dependencies": ["core"], "features": [{"id": "bill", "needs": ["sales", "loyalty.cards"]}, {"id": "queue"}]}',
+        f"{clinic}/bill.py": f"from {GENERAL}.sales.models import Sale\nfrom {GENERAL}.loyalty.models import Card\nfrom {GENERAL}.inventory.service import move"})
+    assert rules.module_imports(root) == [f"{clinic}/bill.py -> inventory"]
 
 
 def test_the_list_catches_what_is_new_and_what_is_fixed():

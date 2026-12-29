@@ -7,10 +7,13 @@ Uses installer/build/ output. Mints a throwaway licence signed with a key made
 for this run, then:
 0. the built server has everything the checkout has: module routes, event listeners,
    hooks, site sections, print templates, jobs (`mizan-server contents`);
-1. single device: `payload/server/mizan-server install`, run, health, sign-in, products and sales;
+1. single device, with sample data: `payload/server/mizan-server install`, run, health, sign-in, products and
+   sales, then the shop's own work (walk.py);
 2. LAN: the one-file `dist/MizanSetup-*` headless install (unpacks its embedded
    payload), run, HTTPS health, sign-in, products and sales, the tills' certificate download;
-3. on that server: a restore over a database a newer version changed, then an update.
+3. on that server: a restore over a database a newer version changed, the scheduled jobs it missed
+   while it was off (each once), then an update;
+4. the version shops download today, installed, worked with, updated to this build and walked again.
 No background service is registered; everything lives in a temporary folder.
 
     python installer/ci_smoke.py --service
@@ -22,25 +25,34 @@ running again, on the data it had.
 from __future__ import annotations
 
 import base64
+import contextlib
+import hashlib
 import json
 import os
+import socket
 import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
+import zipfile
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from walk import Shop, before, close_shift, sells, walk
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
 WINDOWS = os.name == "nt"
 EXE = ".exe" if WINDOWS else ""
+RELEASES = "https://github.com/mizan-corp/mizan-releases/releases"
+MODULES = ["inventory", "sales", "pos", "finance", "contacts", "purchases", "operations", "hr", "repairs"]
 PASSWORD = "-Smoke1234!"  # starts with "-": it must never be taken for an option
 UNVERIFIED = ssl._create_unverified_context()
 
@@ -62,7 +74,7 @@ def licence(mode: str) -> str:
         "v": 1,
         "lid": str(uuid.uuid4()),
         "workspace": {"id": str(uuid.uuid4()), "name": f"Smoke {mode}", "slug": f"smoke-{mode}", "sector": "retail",
-                      "scale": "small", "modules": ["inventory", "pos", "finance"], "palette": {"hue": 350, "name": "mizan"}},
+                      "scale": "small", "modules": MODULES, "palette": {"hue": 350, "name": "mizan"}},
         "owner": {"login": "owner", "full_name": "Smoke Test"},
         "mode": mode,
         "plan": "trial",
@@ -101,9 +113,9 @@ def wait_healthy(base: str, proc: subprocess.Popen, log: Path, timeout: float = 
     raise SystemExit(f"{base} didn't become healthy:\n{log.read_text(encoding="utf-8", errors='replace')[-3000:]}")
 
 
-def check_contents(server: Path) -> None:
+def check_contents(server: Path) -> list[str]:
     """The built server against the checkout it was built from. 1.0.2 had every module's manifest and none
-    of their routes, and passed everything else here."""
+    of their routes, and passed everything else here. Returns the build's scheduled jobs."""
     def ask(cmd: list[str]) -> dict:
         r = subprocess.run([*cmd, "contents"], cwd=HERE / "server", text=True, encoding="utf-8", errors="replace", capture_output=True)
         lines = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
@@ -121,6 +133,7 @@ def check_contents(server: Path) -> None:
         if not expected and what != "errors":
             raise SystemExit(f"contents: the checkout has no {what}: this check is looking in the wrong place")
     print("✔ contents: " + ", ".join(f"{len(v)} {k}" for k, v in built.items()), flush=True)
+    return built["jobs"]
 
 
 def check_modules(name: str, base: str, token: str) -> None:
@@ -131,7 +144,8 @@ def check_modules(name: str, base: str, token: str) -> None:
             raise SystemExit(f"{name}: {path} answered {status}: {body[:300]!r}")
 
 
-def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: Path, lan: bool) -> None:
+def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: Path, lan: bool,
+          then: Callable[[], None] | None = None) -> None:
     print(f"\n▸ {name}: install", flush=True)
     r = subprocess.run(cmd, env=env, text=True, encoding="utf-8", errors="replace", capture_output=True)
     print(r.stdout[-2500:], r.stderr[-2500:], sep="\n")
@@ -171,6 +185,8 @@ def check(name: str, cmd: list[str], env: dict, base: str, home: Path, server: P
         if bk.returncode != 0:
             raise SystemExit(f"{name}: backup failed: {bk.stdout}{bk.stderr}")
         print(f"✔ {name}: healthy, sign-in, products and sales, licence active, backup", flush=True)
+        if then:
+            then()
     finally:
         proc.terminate()
         try:
@@ -191,9 +207,6 @@ def update_to_newer(env: dict, home: Path, install_dir: Path, tmp: Path, *, brok
     """Offer this build with a bumped VERSION, as Mizan Cloud does, and take it with `mizan-server update --yes`.
     Returns the version offered, the recorded outcome and the log. broken: without its modules' manifests, so
     it migrates and then refuses to start (system_api/router.py)."""
-    import hashlib
-    import zipfile
-
     current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
     parts = current.split("-")[0].split(".")
     newer = ".".join([*parts[:-1], str(int(parts[-1]) + 1)])
@@ -227,8 +240,9 @@ def update_to_newer(env: dict, home: Path, install_dir: Path, tmp: Path, *, brok
     return newer, last, said
 
 
-def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path) -> None:
-    """#89: update to a release one version newer, then run it: healthy, sign-in, version shown."""
+def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path, taken: int) -> None:
+    """#89: update to a release one version newer, then run it: healthy, sign-in, version shown. `taken`: the
+    database's port, which another program has all the while."""
     print("\n▸ update: to a newer release", flush=True)
     current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
     newer, last, said = update_to_newer(env, home, install_dir, tmp)
@@ -251,7 +265,9 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
                                        errors="replace", capture_output=True).stdout)
         if st.get("version") != newer or not (st.get("last_update") or {}).get("ok"):
             raise SystemExit(f"update: status doesn't show the update: {st}")
-        print(f"✔ update: {current} → {newer}, healthy, sign-in, data kept", flush=True)
+        if (port := listening_port(home)) == taken:
+            raise SystemExit(f"update: the database listens on {port}, which another program has")
+        print(f"✔ update: {current} → {newer}, healthy, sign-in, data kept, with the database on {port} while {taken} was taken", flush=True)
     finally:
         proc.terminate()
         try:
@@ -262,9 +278,126 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
         subprocess.run([str(pg_ctl), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
 
 
+def published(tmp: Path) -> Path:
+    """The version shops download today, unpacked: the one most of them update from."""
+    here = os.environ.get("MIZAN_SMOKE_PUBLISHED")  # its payload-*.zip, when it is already on this computer
+    if here:
+        archive = Path(here)
+    else:
+        with urllib.request.urlopen(f"{RELEASES}/latest", timeout=60) as r:
+            tag = r.url.rsplit("/", 1)[-1]
+        name = f"payload-{tag.removeprefix('v')}-{'windows' if WINDOWS else 'linux'}.zip"
+        with urllib.request.urlopen(f"{RELEASES}/download/{tag}/SHA256SUMS.txt", timeout=60) as r:
+            wanted = dict(reversed(line.split()) for line in r.read().decode().splitlines())[name]
+        archive = tmp / name
+        urllib.request.urlretrieve(f"{RELEASES}/download/{tag}/{name}", archive)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != wanted:
+            raise SystemExit(f"published: {name} isn't what SHA256SUMS.txt says")
+    folder = tmp / "published"
+    with zipfile.ZipFile(archive) as z:
+        for info in z.infolist():
+            path = Path(z.extract(info, folder))
+            if (mode := (info.external_attr >> 16) & 0o777) and not info.is_dir():
+                path.chmod(mode)
+    return folder
+
+
+@contextlib.contextmanager
+def running(install_dir: Path, env: dict, base: str, home: Path, log: str) -> Iterator[None]:
+    with open(home / log, "w") as out:
+        proc = subprocess.Popen([str(install_dir / "server" / f"mizan-server{EXE}"), "run"], env=env, stdout=out, stderr=subprocess.STDOUT)
+    try:
+        wait_healthy(base, proc, home / log)
+        yield
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        subprocess.run([str(install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}"), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
+
+
+@contextlib.contextmanager
+def file_in_use(install_dir: Path, home: Path, seconds: float = 8) -> Iterator[None]:
+    """Windows: a program file another program has open when the update comes to move the folder, and for a while after."""
+    if not WINDOWS:
+        yield
+        return
+    log, over = home / "logs" / "update.log", threading.Event()
+
+    def hold() -> None:
+        with open(install_dir / "VERSION", encoding="utf-8"):
+            while not over.wait(0.5):
+                if log.exists() and "trying again" in log.read_text(encoding="utf-8", errors="replace"):
+                    over.wait(seconds)
+                    return
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        yield
+    finally:
+        over.set()
+        holder.join()
+
+
+def check_published_update(tmp: Path) -> None:
+    """A shop that installed the published version, tried it on the sample data, made some of it its own and sold."""
+    install_dir, home, base = published(tmp), tmp / "from-published", "http://127.0.0.1:47902"
+    was = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
+    print(f"\n▸ from the published version ({was}) to this build", flush=True)
+    env = {**environment(tmp), "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+    r = subprocess.run([str(install_dir / "server" / f"mizan-server{EXE}"), "install", "--licence", licence("desktop"), "--port", "47902",
+                        "--admin-username", "owner", "--no-service", "--demo", *TEST_ARGS],
+                       env=env, text=True, encoding="utf-8", errors="replace", capture_output=True)
+    if r.returncode != 0:
+        raise SystemExit(f"{was}: install failed ({r.returncode}):\n{r.stdout[-2500:]}\n{r.stderr[-2500:]}")
+    with running(install_dir, env, base, home, "run-published.log"):
+        shop = Shop(base, PASSWORD, UNVERIFIED)
+        mine = before(shop)
+        sells(shop, mine)
+        close_shift(shop)
+    with file_in_use(install_dir, home):
+        newer, last, said = update_to_newer(env, home, install_dir, tmp)
+    if not last.get("ok"):
+        raise SystemExit(f"{was} → this build: {last.get('error')}\n{said}")
+    if WINDOWS and "trying again" not in (home / "logs" / "update.log").read_text(encoding="utf-8", errors="replace"):
+        raise SystemExit(f"{was} → this build: a file was in use, and the update didn't wait for it\n{said}")
+    with running(install_dir, env, base, home, "run-from-published.log"):
+        walk(f"{was} updated to this build", Shop(base, PASSWORD, UNVERIFIED), mine)
+    print(f"✔ {was} → {newer}: updated, and walked", flush=True)
+
+
+def environment(tmp: Path) -> dict:
+    """This process's, without a way to a Mizan already on this computer: its shortcuts and its user service are under the home folder."""
+    if WINDOWS:
+        return dict(os.environ)
+    apart = {k: v for k, v in os.environ.items() if k not in ("XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "DBUS_SESSION_BUS_ADDRESS", "MIZAN_CONFIG")}
+    (tmp / "home").mkdir(exist_ok=True)
+    return {**apart, "HOME": str(tmp / "home")}
+
+
+def listening_port(home: Path) -> int:
+    return int((home / "pg" / "postmaster.pid").read_text(encoding="utf-8", errors="replace").splitlines()[3])
+
+
+@contextlib.contextmanager
+def port_taken(home: Path, install_dir: Path) -> Iterator[int]:
+    """Another program has the database's port, as one that connects somewhere may."""
+    subprocess.run([str(install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}"), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
+    port = json.loads((home / "config.json").read_text(encoding="utf-8"))["db_port"]
+    with socket.socket() as other:
+        if not WINDOWS:  # the database's own closed connections keep it for a minute
+            other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        other.bind(("127.0.0.1", port))
+        other.listen()
+        yield port
+
+
 def psql(home: Path, install_dir: Path, sql: str) -> str:
     cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
-    r = subprocess.run([str(install_dir / "pgsql" / "bin" / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(cfg["db_port"]), "-U", "mizan",
+    r = subprocess.run([str(install_dir / "pgsql" / "bin" / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(listening_port(home)), "-U", "mizan",
                         "-d", "mizan", "-qtA", "-v", "ON_ERROR_STOP=1", "-f", "-"], input=sql, text=True, encoding="utf-8", errors="replace",
                        capture_output=True, env={**os.environ, "PGPASSWORD": cfg["db_password"], "PGCLIENTENCODING": "UTF8"})
     if r.returncode != 0:
@@ -293,6 +426,59 @@ def check_restore(env: dict, home: Path, install_dir: Path) -> None:
     if left != "no table|0|t":
         raise SystemExit(f"restore: the database isn't what the backup held: {left}")
     print("✔ restore: the database is what the backup held", flush=True)
+
+
+def check_jobs(env: dict, base: str, home: Path, install_dir: Path, jobs: list[str]) -> None:
+    """A shop's computer that was off for days: on again, the server runs what it missed, each job once. A restart
+    runs none of it again."""
+    print("\n▸ scheduled jobs: after days off", flush=True)
+    server = install_dir / "server" / f"mizan-server{EXE}"
+    due = set(jobs) - {"enforce_subscription_expiry", "owner_billing_reminders"}  # Mizan Cloud's own
+    psql(home, install_dir, """
+        UPDATE tenants SET created_at = now() - interval '40 days';
+        INSERT INTO expenses (tenant_id, amount, description, date, status, is_recurring, recurring_interval)
+            SELECT id, 100, 'Rent', current_date - 35, 'draft', true, 'monthly' FROM tenants;
+        INSERT INTO shifts (tenant_id, cashier_id, warehouse_id, status, initial_amount, started_at)
+            SELECT t.id, (SELECT id FROM users LIMIT 1), (SELECT id FROM warehouses LIMIT 1), 'open', 0, now() - interval '2 days' FROM tenants t;
+        INSERT INTO automation_job_logs (id, job_name, status, duration_ms, items_processed, message)
+            VALUES (gen_random_uuid(), 'recurring_expenses', 'running', 0, 0, 'switched off in the middle');""")
+
+    def runs() -> dict[str, list[str]]:
+        found: dict[str, list[str]] = {}
+        for line in psql(home, install_dir, "SELECT job_name, status FROM automation_job_logs ORDER BY start_time").splitlines():
+            name, status = line.split("|")
+            found.setdefault(name, []).append(status)
+        return found
+
+    for start in ("on again", "restarted"):
+        log = home / f"run-jobs-{start.split()[0]}.log"
+        with open(log, "w") as out:
+            proc = subprocess.Popen([str(server), "run"], env=env, stdout=out, stderr=subprocess.STDOUT)
+        try:
+            wait_healthy(base, proc, log)
+            if start == "restarted":
+                time.sleep(30)  # it looks 10 seconds after it starts
+            for _ in range(60):
+                found = runs()
+                if due <= {n for n, statuses in found.items() if "running" not in statuses}:
+                    break
+                time.sleep(2)
+            expected = {n: ["failed", "success"] if n == "recurring_expenses" else ["success"] for n in due}
+            found["community_webhooks"] = found.get("community_webhooks", [])[:1]  # hourly: its next one may come meanwhile
+            if found != expected:
+                raise SystemExit(f"scheduled jobs, {start}: {found}\nnot {expected}\n"
+                                 f"{log.read_text(encoding='utf-8', errors='replace')[-3000:]}")
+            left = psql(home, install_dir, "SELECT (SELECT count(*) FROM expenses WHERE description = 'Rent'), "
+                                           "(SELECT count(*) FROM shifts WHERE status = 'open')")
+            if left != "2|0":
+                raise SystemExit(f"scheduled jobs, {start}: expenses and open shifts are {left}, not 2|0")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    print(f"✔ scheduled jobs: {len(due)} ran once each after days off, none again after a restart", flush=True)
 
 
 def contents_of_database(home: Path, install_dir: Path) -> dict[str, str]:
@@ -353,7 +539,8 @@ def check_failed_update(tmp: Path) -> None:
         raise SystemExit("failed update: the service didn't restart")
     signed_in()
     after_restart = contents_of_database(home, install_dir)
-    quiet = {n: h for n, h in after_restart.items() if before.get(n) == h}
+    # The scheduled jobs' log neither: an hourly one may come during the update.
+    quiet = {n: h for n, h in after_restart.items() if before.get(n) == h and n not in ("automation_job_logs", "automation_schedules")}
     if missing := {"the schema", "schema_migrations", "products", "tenants", "warehouses", "safes"} - set(quiet):
         raise SystemExit(f"failed update: a restart alone changed {sorted(missing)}")
 
@@ -396,21 +583,26 @@ def main() -> int:
         return 0
 
     server = BUILD / "payload" / "server" / f"mizan-server{EXE}"
-    check_contents(server)
+    jobs = check_contents(server)
 
     # 1. Single device, from the payload folder.
-    home = tmp / "desktop"
-    env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+    home = tmp / "desktop" / "new-account" / "mizan"  # none of the folders above it exist, as on a new account
+    env = {**environment(tmp), "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+
+    def worked() -> None:
+        shop = Shop("http://127.0.0.1:47900", PASSWORD, UNVERIFIED)
+        walk("a new install", shop, before(shop))
+
     check("single device", [str(server), "install", "--licence", licence("desktop"), "--port", "47900", "--admin-username", "owner",
-                            "--no-service", *TEST_ARGS],
-          env, "http://127.0.0.1:47900", home, server, lan=False)
+                            "--no-service", "--demo", *TEST_ARGS],
+          env, "http://127.0.0.1:47900", home, server, lan=False, then=worked)
 
     # 2. LAN, from the one-file Mizan Setup.
     setup = next((BUILD / "dist").glob(f"MizanSetup-*{EXE}" if WINDOWS else "MizanSetup-*-linux"), None)
     if not setup:
         raise SystemExit("No dist/MizanSetup-* built")
     home, install_dir = tmp / "lan", tmp / "lan-program"
-    env = {**os.environ, "MIZAN_HOME": str(home), "MIZAN_INSTALL_DIR": str(install_dir), "MIZAN_ADMIN_PASSWORD": PASSWORD}
+    env = {**environment(tmp), "MIZAN_HOME": str(home), "MIZAN_INSTALL_DIR": str(install_dir), "MIZAN_ADMIN_PASSWORD": PASSWORD}
     # The job the setup window runs, as it hands it to its elevated copy on Windows.
     options, progress = tmp / "options.json", tmp / "progress.jsonl"
     options.write_text(json.dumps({"licence": licence("lan"), "admin_password": PASSWORD, "admin_username": "owner",
@@ -419,7 +611,10 @@ def main() -> int:
     check("LAN (MizanSetup)", [str(setup), "--elevated-install", str(options), str(progress)],
           env, "https://127.0.0.1:8543", home, install_dir / "server" / f"mizan-server{EXE}", lan=True)
     check_restore(env, home, install_dir)
-    check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp)
+    check_jobs(env, "https://127.0.0.1:8543", home, install_dir, jobs)
+    with port_taken(home, install_dir) as taken:
+        check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp, taken)
+    check_published_update(tmp)
 
     print("\n✔ Smoke test passed")
     return 0

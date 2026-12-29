@@ -4,6 +4,7 @@ rows. Text is never a formula (core/excel.write_text).
 
 A page's download (`GET /<module>/.../export`) takes the page's search and filters and finds its rows with the
 list's own filter code, so the file holds what the page shows. Costs only with `COSTS`."""
+import asyncio
 import io
 from datetime import date, datetime
 from decimal import Decimal
@@ -28,17 +29,20 @@ TITLES = {
     "invoice_number": "رقم الفاتورة", "date": "التاريخ", "customer": "العميل", "total": "الإجمالي",
     "discount_amount": "خصم الفاتورة", "net_total": "الصافي", "paid_amount": "المدفوع", "is_credit": "آجل",
     "payment_method": "طريقة الدفع", "cashier": "الكاشير", "status": "الحالة", "warehouse": "الفرع", "qty": "الكمية",
-    "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
+    "on_the_way": "في الطريق لفرع تاني", "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
+    "account_state": "حالة الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
+    "who": "مين", "what": "عمل إيه", "was": "كان", "now": "بقى", "all_details": "التفاصيل", "reason": "السبب",
     "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
 }
 STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock": "وصل لحد الطلب", "out_of_stock": "نفد الرصيد",
             "out_here": "خلص في الفرع ده", "uncounted": "لسه ما اتجردش", "confirmed": "مؤكدة", "returned": "مرتجع", "draft": "مسودة", "approved": "معتمد", "rejected": "مرفوض",
             "cancelled": "ملغى", "received": "مستلم", "partial": "مستلم جزئيًا", "pending": "قيد الانتظار",
-            "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة"}
+            "tracked": "اتجرد", "untracked": "لسه ما اتجردش", "never_count": "ما بيتعدّش", "service": "خدمة",
+            "over_limit": "تجاوز السقف", "owes": "عليه مستحق", "in_credit": "ليه عندك", "settled": "خالص"}
 METHODS = {"cash": "نقدي", "card": "بطاقة", "bank": "تحويل بنكي", "cheque": "شيك", "wallet": "محفظة", "credit": "آجل",
-           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام"}
+           "safe": "نقدي من خزنة", "payroll": "رواتب", "split": "مقسم", "cod": "عند الاستلام", "held": "مدفوع قبل كده"}
 SOURCES = {"till": "المحل", "website": "الموقع", "phone": "التليفون"}
 MONEY_FORMAT = "#,##0.00"
 QTY_FORMAT = "#,##0.###"
@@ -49,7 +53,7 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
         ws.cell(row=row, column=col, value="نعم" if val else "لا")
     elif isinstance(val, (Decimal, float, int)):
         c = ws.cell(row=row, column=col, value=float(val) if isinstance(val, Decimal) else val)
-        if key == "qty":
+        if key in ("qty", "on_the_way"):
             c.number_format = QTY_FORMAT
         elif not isinstance(val, int):
             c.number_format = MONEY_FORMAT
@@ -63,7 +67,7 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
     else:
         val = getattr(val, "value", val)
         text_val = str(val)
-        if key in ("status", "stock_status"):
+        if key in ("status", "stock_status", "account_state"):
             text_val = STATUSES.get(text_val, text_val)
         elif key == "payment_method":
             text_val = METHODS.get(text_val, text_val)
@@ -72,9 +76,15 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
         write_text(ws.cell(row=row, column=col), text_val)
 
 
-async def to_excel(rows: list[dict], sheet_name: str = "Sheet1", keys: list[str] | None = None) -> bytes:
+async def to_excel(rows: list[dict], sheet_name: str = "Sheet1", keys: list[str] | None = None, note: str | None = None) -> bytes:
     """One sheet, right to left: a header row of Arabic titles (`keys`, else the first row's), then
-    the rows. An export with no row still has its header."""
+    the rows. An export with no row still has its header. `note` is a line above it all: what the file leaves out.
+
+    Written in a thread: thousands of rows take seconds, and the other requests don't wait for them."""
+    return await asyncio.to_thread(_written, rows, sheet_name, keys, note)
+
+
+def _written(rows: list[dict], sheet_name: str, keys: list[str] | None, note: str | None = None) -> bytes:
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     wb = openpyxl.Workbook()
@@ -82,15 +92,22 @@ async def to_excel(rows: list[dict], sheet_name: str = "Sheet1", keys: list[str]
     ws.title = sheet_name
     ws.sheet_view.rightToLeft = True
     keys = keys if keys is not None else (list(rows[0].keys()) if rows else [])
+    top = 1
+    if note:
+        write_text(cell := ws.cell(row=1, column=1), note)
+        cell.font = Font(bold=True, size=11)
+        cell.alignment = Alignment(horizontal="right", readingOrder=2)
+        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(len(keys), 1))
+        top = 2
     for ci, k in enumerate(keys, 1):
-        cell = ws.cell(row=1, column=ci)
+        cell = ws.cell(row=top, column=ci)
         write_text(cell, TITLES.get(k, k))
         cell.fill = PatternFill(start_color="1e3a5f", end_color="1e3a5f", fill_type="solid")
         cell.font = Font(bold=True, color="ffffff", size=11)
         cell.alignment = Alignment(horizontal="center")
         ws.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = 20
-    ws.freeze_panes = "A2"
-    for ri, row in enumerate(rows, 2):
+    ws.freeze_panes = f"A{top + 1}"
+    for ri, row in enumerate(rows, top + 1):
         for ci, k in enumerate(keys, 1):
             _cell(ws, ri, ci, row.get(k), k)
     wb.save(buf := io.BytesIO())

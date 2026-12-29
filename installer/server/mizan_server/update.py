@@ -30,6 +30,7 @@ import subprocess
 import time
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -45,6 +46,10 @@ WATCH_EVERY = 2.0
 LOCK_WAIT = 5 * 60  # they wait for a lock and nothing else works: the service is stopped, nobody will let go of it
 NOTHING_MOVES = 15 * 60  # no query running, started or ended, and no new step
 OVERALL = 8 * 3600
+
+# Windows doesn't move or delete a folder while a file in it is open. One stays open for a moment after its program
+# ended, or while a virus scanner reads it, so "in use" is asked again for this many seconds before it is believed.
+LET_GO = 120
 
 
 class UpdateError(Exception):
@@ -87,25 +92,10 @@ def offered_release() -> dict | None:
 
 def open_shifts(cfg: Config) -> int:
     """Till shifts still open (a LAN server shouldn't be updated mid-shift)."""
-    import asyncio
-
-    started = False
-    if not postgres.running(cfg):
-        postgres.start(cfg)
-        started = True
+    started = not postgres.running(cfg)
+    postgres.start(cfg)
     try:
-        async def count() -> int:
-            from sqlalchemy import text
-
-            from app.db.base import engine
-
-            async with engine.connect() as conn:
-                await conn.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-                n = await conn.scalar(text("SELECT count(*) FROM shifts WHERE status = 'open'"))
-            await engine.dispose()
-            return int(n or 0)
-
-        return asyncio.run(count())
+        return postgres.open_shifts(cfg)
     finally:
         if started:
             postgres.stop(cfg)
@@ -224,6 +214,21 @@ def _wait_stopped(cfg: Config, timeout: float = 90) -> None:
         pass
 
 
+def _when_let_go(cfg: Config, step: Callable[[], None]) -> None:
+    """Run `step`, which moves or deletes program files, until it goes through; its last OSError after LET_GO."""
+    deadline, told = time.monotonic() + LET_GO, False
+    while True:
+        try:
+            return step()
+        except OSError as e:
+            if time.monotonic() >= deadline:
+                raise
+            if not told:
+                _log(cfg, f"The program's files are still in use ({e}); trying again for up to {LET_GO} seconds")
+                told = True
+            time.sleep(1)
+
+
 def _migrate(cfg: Config) -> None:
     """The new version's schema and migrations (the install's own idempotent setup)."""
     from app.onprem import state
@@ -330,14 +335,20 @@ def apply(cfg: Config, staged: Path, backup: Path) -> bool:
     if managed:
         service.control(cfg, "stop")
     _wait_stopped(cfg)
-    if previous.exists():
-        shutil.rmtree(previous)
-    try:
+
+    def set_aside() -> None:
+        if previous.exists():
+            shutil.rmtree(previous)
         os.replace(cfg.install, previous)
+
+    try:
+        _when_let_go(cfg, set_aside)
     except OSError as e:
-        if managed:
-            service.control(cfg, "start")
-        message = f"The program folder is in use ({e}). Close Mizan windows on this computer and try again."
+        _log(cfg, f"The program's files stayed in use ({e})")
+        message = (f"Nothing was changed: another program kept using Mizan's files. Mizan {old_version} is still installed, "
+                   "with all its data. Close Mizan's windows on this computer, or restart it, then update again.")
+        if managed and not service.control(cfg, "start"):
+            message += " Mizan didn't start by itself: restart the computer."
         _log(cfg, message)
         _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": message})
         return False
@@ -368,8 +379,19 @@ def apply(cfg: Config, staged: Path, backup: Path) -> bool:
         if managed:
             service.control(cfg, "stop")
         _wait_stopped(cfg)
-        shutil.rmtree(cfg.install, ignore_errors=True)
-        os.replace(previous, cfg.install)
+
+        def put_back() -> None:
+            if cfg.install.exists():
+                shutil.rmtree(cfg.install)
+            os.replace(previous, cfg.install)
+
+        try:
+            _when_let_go(cfg, put_back)
+        except OSError as stuck:
+            # Some file of the new version won't go: the old ones are copied over the rest, so the shop has its program.
+            _log(cfg, f"The new version's files stayed in use ({stuck}); copying {old_version} over them")
+            with contextlib.suppress(OSError):
+                shutil.copytree(previous, cfg.install, dirs_exist_ok=True)
         error = str(e)[:300]
         if migrated:
             try:

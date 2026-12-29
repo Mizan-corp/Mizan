@@ -7,24 +7,33 @@ export const D = (v: string | number | Decimal | null | undefined): Decimal =>
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
-/** A quantity or amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point. A comma or "٬" that
- * groups thousands is left out ("1,234" is 1234), and no group follows a 0: "0,500" is half, not 500.
- * null: not a number, negative, or more decimals than `places`. "" is null too (nothing typed). */
-export function parseNumber(raw: string | null | undefined, places = 3): Decimal | null {
-  let s = (raw ?? "").trim();
-  if (!s) return null;
-  s = latinDigits(s.replace(/٬/g, ",")).replace(/\s/g, "");
-  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+/** The one reader of numbers typed by hand (an amount, a quantity): Arabic or Persian digits, "٫" or "," as the decimal
+ * point. A comma or "٬" that groups thousands is left out ("1,234" is 1234, but "0,500" is half); any other is the
+ * decimal point. null when it can't be read: not a number, negative, more than `places` decimals, or empty.
+ * What it can't read is never saved as another figure: the box says so (AmountInput). */
+export function readAmount(raw: string | null | undefined, places = 3): Decimal | null {
+  let s = latinDigits(raw ?? "").replace(/\s/g, "");
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, "");
+  else if (/,\d{4}/.test(s)) return null; // "1,8500": 1.85, or a slip in 1,850?
   else s = s.replace(/,/g, ".");
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const v = D(s);
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const v = D(s.replace(/\.$/, ""));
   return v.decimalPlaces() > places ? null : v;
+}
+
+/** Its old name, which the till (#742) and the clinic (#746) still import. */
+export const parseNumber = readAmount;
+
+/** The same where a minus means something: a customer's credit, a drawer that came up short. */
+export function readSignedAmount(raw: string | null | undefined, places = 3): Decimal | null {
+  const s = (raw ?? "").replace(/[\u200e\u200f\u061c]/g, "").trim().replace(/^[−–]/, "-");
+  return s.startsWith("-") ? readAmount(s.slice(1), places)?.neg() ?? null : readAmount(s, places);
 }
 
 /** Text typed in a number box with its Arabic or Persian digits and marks as the server reads them; the rest is left as typed. */
 export const latinDigits = (raw: string): string => raw
   .replace(/[٠-٩]/g, (c) => String(ARABIC_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(PERSIAN_DIGITS.indexOf(c)))
-  .replace(/٬/g, "").replace(/٫/g, ".");
+  .replace(/٬/g, ",").replace(/٫/g, ".");
 
 const LOC = "ar-EG-u-nu-latn"; // Arabic locale, Western (Latin) digits — matches spec & tabular-nums
 const LOC_EN = "en-GB";
@@ -96,6 +105,21 @@ export function dayHeading(v: string | Date | null | undefined, now: Date = new 
   const thisYear = key(d).slice(0, 4) === key(now).slice(0, 4);
   return `${day(d, en, { weekday: "long" })}${en ? ", " : "، "}${day(d, en, { day: "numeric", month: "long", ...(thisYear ? {} : { year: "numeric" }) })}`;
 }
+/** Today where the workspace works, "YYYY-MM-DD"; `ago` days before it. */
+export function today(ago = 0, now: Date = new Date()): string {
+  return daysFrom(now.toLocaleDateString("en-CA", { timeZone: ZONE }), -ago);
+}
+/** The day `n` days after a "YYYY-MM-DD" (before it, when negative). */
+export function daysFrom(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+/** «ديسمبر 2026» · "December 2026" */
+export const monthYear = (v: string | Date | null | undefined): string => whole(v, (d, en) => day(d, en, { month: "long", year: "numeric" }));
+/** A day of the week by its date: «السبت» · "Saturday", or its short name for the head of a calendar: «سبت» · "Sat". */
+export const weekday = (v: string | Date | null | undefined, short = false): string =>
+  whole(v, (d, en) => day(d, en, { weekday: short ? "short" : "long" }).replace(short ? /^ال/ : "", ""));
 /** «3:00 ص» · "3:00 AM" */
 export const formatTime = (v: string | Date | null | undefined): string =>
   whole(v, (d, en) => d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: ZONE }));

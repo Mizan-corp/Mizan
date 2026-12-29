@@ -12,6 +12,7 @@ export function useText(): { en: boolean; L: Say } {
 /** What the server writes beside a day, in English; the manager's own words («[…]») stay as typed. */
 const DAY_NOTES: [RegExp, string][] = [
   [/^قبل تاريخ التعيين$/, "before the start date"],
+  [/^بعد آخر يوم شغل$/, "after the last day"],
   [/^عطلة أسبوعية$/, "weekly day off"],
   [/^غياب$/, "absent"],
   [/^لم يتم تسجيل حضور اليوم$/, "no attendance yet today"],
@@ -19,8 +20,9 @@ const DAY_NOTES: [RegExp, string][] = [
   [/^إجازة مدفوعة$/, "paid leave"],
   [/^إجازة \(تجاوز الحد (\d+) أيام\)$/, "unpaid leave (over $1 days)"],
   [/^مأمورية عمل$/, "work errand"],
-  [/^افتراض دخول وخصم (\d+) ساعة$/, "no check-in: $1 h deducted"],
-  [/^افتراض خروج مبكر (\d+) ساعة$/, "no check-out: $1 h deducted"],
+  [/^افتراض دخول وخصم ([\d.]+) ساعة$/, "no check-in: $1 h deducted"],
+  [/^افتراض خروج وخصم ([\d.]+) ساعة$/, "no check-out: $1 h deducted"],
+  [/^افتراض خروج مبكر (\d+) ساعة$/, "no check-out: $1 h deducted twice"], // months approved before it was taken once
   [/^لم يسجل دخول$/, "no check-in"],
   [/^لم يسجل خروج$/, "no check-out"],
   [/^عذر \(إلغاء التأخير\)$/, "excused lateness"],

@@ -79,6 +79,12 @@ class Settings(BaseSettings):
     # Mizan's own details on the receipts it issues to owners (#69): lines such as the legal
     # name, commercial registration, tax number and address, separated by "|". Optional.
     MIZAN_COMPANY_DETAILS: str = ""
+    # The Egyptian tax authority's e-receipt (app/integrations/eta_einvoice): comma-separated workspace
+    # slugs it is on for, or "*" for every one. Empty (default) keeps it off: its routes answer 404.
+    ETA_WORKSPACES: str = ""
+    # Encrypts workspaces' secrets for other services (app/framework/tenant_secrets.py). Its own key, so
+    # changing SECRET_KEY doesn't lose them. 32 characters or more. To change it, put the new one first: "new,old".
+    TENANT_SECRETS_KEY: str = ""
     # The scheduler (.github/workflows/jobs.yml) runs platform jobs with this shared secret.
     CRON_SECRET: str = ""
     # Email to owners (verification codes, password reset, receipts, reminders: #71, #72).

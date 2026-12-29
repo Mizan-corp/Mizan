@@ -1,0 +1,24 @@
+{#- allwirya.live's services on a phone: an icon, the name and the price at the bottom; more in a row on a computer. -#}
+{% macro way(l, i, cls, onward=False) -%}
+{% set to = resolve(l) if l else none %}
+{%- if to %}<a class="mz-sm-way {{ cls }} mz-tap" href="{{ to.href }}"{% if to.external %} rel="noopener"{% endif %}>{{ icon(i) }}<span>{{ to.label }}</span>{% if onward %}<span class="mz-sm-go">{{ icon("back") }}</span>{% endif %}</a>{% endif %}
+{%- endmacro %}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/service_card.html" import service_name, service_price with context %}
+{% set rows = s.data.get("services") or [] %}
+{%- if rows %}
+{% set tag = {"h1": "h2", "h2": "h3"}[h.title] if c.title is shown else h.title %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title) }}
+{{ way(c.bar, c.bar_icon, "mz-sm-bar mz-surface-ink", onward=True) }}
+<ul class="mz-sm-cards" data-mz-items>
+{%- for p in rows %}
+<li class="mz-sm-card mz-tap">{% if p.icon %}<span class="mz-sm-icon">{{ icon(p.icon) }}</span>{% endif %}
+<{{ tag }} class="mz-sm-name">{{ service_name(p, c.service_link) }}</{{ tag }}>{{ service_price(p) }}</li>
+{%- endfor %}
+</ul>
+{%- if c.shortcuts %}
+<div class="mz-sm-cards mz-sm-ways">{% for k in c.shortcuts %}{{ way(k.link, k.icon, "mz-sm-short") }}{% endfor %}</div>
+{%- endif %}
+</div>
+{%- endif %}

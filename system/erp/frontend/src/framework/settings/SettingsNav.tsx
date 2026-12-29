@@ -8,23 +8,25 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useSettings } from "./data";
 import { FindBox } from "./FindBox";
+import { usePlace } from "./place";
 import { addressOf } from "./search";
 
-/** On a phone, a page's own bar: back to the list, the page's name, search. */
+/** On a phone, a page's own bar: back to the list, the page's name (or that of what is open in it), search. */
 export function SettingsBar() {
-  const { t, en } = useErpText();
+  const { t, tf, en } = useErpText();
   const tx = useDeclared();
   const { tenantTo, isPathActive } = useTenantNav();
   const page = useSettings().data?.pages.find((p) => isPathActive(`/settings/${p.id}`));
+  const within = usePlace();
   const Back = en ? ArrowLeft : ArrowRight;
   return (
     <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-card px-1.5 lg:hidden">
-      <Link to={tenantTo("/settings")} aria-label={t("ارجع للإعدادات")}
+      <Link to={tenantTo(within?.back ?? "/settings")} aria-label={within && page ? tf("ارجع لـ{page}", { page: tx(page, "title") }) : t("ارجع للإعدادات")}
         className="grid size-11 shrink-0 place-items-center rounded-lg text-primary transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
         <Back className="size-5" aria-hidden />
       </Link>
       {/* The page's heading, further down, is what a screen reader hears. */}
-      <span aria-hidden className="min-w-0 flex-1 truncate font-semibold">{page ? tx(page, "title") : t("الإعدادات")}</span>
+      <span aria-hidden className="min-w-0 flex-1 truncate font-semibold">{within?.title ?? (page ? tx(page, "title") : t("الإعدادات"))}</span>
       <Button variant="ghost" size="icon" className="size-11 text-primary" nativeButton={false} render={<Link to={tenantTo("/settings?q=")} aria-label={t("دوّر في الإعدادات")} />}><Search className="size-5" aria-hidden /></Button>
     </header>
   );
@@ -40,12 +42,21 @@ export function SettingsNav({ back, shop, find }: { back: string; shop: string; 
   const pagesIn = (group: string) => settings.data!.pages.filter((p) => p.group === group);
   const navigate = useNavigate();
   const [text, setText] = useState("");
-  // The first page shows what is found, and takes over the typing.
+  // The first page shows what is found, and takes over the typing. Until the settings are there it has no box:
+  // this one keeps what is typed.
+  const ready = !!settings.data;
+  const handOver = (typed: string) => {
+    // One step back for the whole word: only its first letter leaves the page.
+    if (typed.trim()) navigate(tenantTo(`/settings?q=${encodeURIComponent(typed)}`), { replace: window.location.pathname.endsWith("/settings") });
+  };
   const search = (next: string) => {
     setText(next);
-    // One step back for the whole word: only its first letter leaves the page.
-    if (next.trim()) navigate(tenantTo(`/settings?q=${encodeURIComponent(next)}`), { replace: window.location.pathname.endsWith("/settings") });
+    if (ready) handOver(next);
   };
+  useEffect(() => {
+    if (ready && find) handOver(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   useEffect(() => { if (!find) setText(""); }, [find]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const Back = en ? ArrowLeft : ArrowRight;

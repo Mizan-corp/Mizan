@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountOrNull, expenseActions, pageCount, recurrenceBody } from "../lib";
+import { expenseActions, expenseStatus, pageCount, recurrenceBody } from "../lib";
 
 describe("expenseActions", () => {
   it("lets only a draft be decided or edited in full", () => {
@@ -15,14 +15,15 @@ describe("expenseActions", () => {
   });
 });
 
-describe("amountOrNull", () => {
-  it("reads typed amounts", () => {
-    expect(amountOrNull("1500")).toBe("1500.00");
-    expect(amountOrNull(" ١٢٫٥ ")).toBe("12.50");
-    expect(amountOrNull("1,250.75")).toBe("1250.75");
-  });
-  it("refuses what isn't a positive amount of piastres", () => {
-    for (const bad of ["", "0", "-5", "1.234", "abc", "1e3"]) expect(amountOrNull(bad)).toBeNull();
+describe("expenseStatus", () => {
+  it("says salaries are paid only once they left a safe or a wallet", () => {
+    const salaries = { status: "approved", amount: "7493.75", payment_method: "payroll", safe_id: null, wallet_id: null } as const;
+    expect(expenseStatus(salaries).label).toBe("معتمد، لسه ما اتصرفش");
+    expect(expenseStatus({ ...salaries, safe_id: "s1" }).label).toBe("معتمد ومصروف");
+    expect(expenseStatus({ ...salaries, amount: "0.00" }).label).toBe("معتمد"); // all of it was taken in advance
+    expect(expenseStatus({ ...salaries, status: "cancelled" }).label).toBe("ملغى"); // reopened: no money came back
+    expect(expenseStatus({ status: "approved", payment_method: "cash" }).label).toBe("معتمد ومصروف");
+    expect(expenseStatus({ status: "cancelled", payment_method: "cash" }).label).toBe("ملغى (أُعيد المبلغ)");
   });
 });
 

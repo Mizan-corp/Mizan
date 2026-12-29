@@ -8,11 +8,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services.audit import audit, changes
-from app.activities.general.modules.hr.services.payroll import ensure_month_open, month_of
+from app.activities.general.modules.hr.services.payroll import ensure_month_open, month_of, month_range
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 EMPLOYEE_FIELDS = ("name", "user_id", "position", "monthly_salary", "shift_schedule", "shift_id", "hire_date",
-                   "is_active", "ignore_lateness", "max_lateness_before_overtime_cancellation")
+                   "left_on", "is_active", "ignore_lateness", "max_lateness_before_overtime_cancellation")
 DUPLICATE_CODE = "كود الموظف مستخدم لموظف آخر"
 
 
@@ -34,6 +35,28 @@ async def _check_shift(db: AsyncSession, shift_id: str | None) -> None:
     """A shift chosen for an employee is one of the workspace's (404 otherwise)."""
     if shift_id and not await db.scalar(text("SELECT 1 FROM hr_shifts WHERE id = :id"), {"id": shift_id}):
         raise HTTPException(404, "الوردية غير موجودة")
+
+
+def _last_day(before: dict, values: dict) -> date | None:
+    """The last day worked once `values` are saved: none for whoever is active; for whoever is being stopped,
+    the day sent, or today. Not before the job started, nor after this month (a mistyped year would keep
+    paying someone who left)."""
+    sent, today = values.get("left_on"), clock.now().date()
+    if values.get("is_active", before["is_active"]):
+        if sent:
+            raise HTTPException(422, "آخر يوم شغل بيتكتب للموظف الموقوف بس")
+        return None
+    if not before["is_active"] and "left_on" not in values:
+        return before["left_on"]
+    if not before["is_active"] and not sent:
+        raise HTTPException(422, "اكتب آخر يوم شغل")
+    last = sent or today
+    hired = values.get("hire_date", before["hire_date"])
+    if hired and last < hired:
+        raise HTTPException(422, "آخر يوم شغل قبل تاريخ التعيين")
+    if last >= month_range(month_of(today))[1]:
+        raise HTTPException(422, "آخر يوم شغل مايزيدش عن آخر الشهر ده")
+    return last
 
 
 async def create_employee(db: AsyncSession, values: dict, user=None) -> dict:
@@ -68,6 +91,8 @@ async def update_employee(db: AsyncSession, employee_id: uuid.UUID, values: dict
     await _check_shift(db, values.get("shift_id"))
     if "name" in values and not values["name"]:
         values.pop("name")
+    if {"is_active", "left_on", "hire_date"} & set(values):
+        values["left_on"] = _last_day(before, values)
     sets = ", ".join(f"{k} = :p_{k}" for k in values)
     await db.execute(text(f"UPDATE hr_employees SET {sets} WHERE id = :id"), {"id": employee_id, **{f"p_{k}": v for k, v in values.items()}})
     changed = changes(before, values)
@@ -80,13 +105,10 @@ async def update_employee(db: AsyncSession, employee_id: uuid.UUID, values: dict
     return True
 
 
-async def stop_employee(db: AsyncSession, employee_id: uuid.UUID, user) -> None:
-    """Stop an employee (never deleted: their history stays); audited. 404 if not in the workspace."""
-    before = await _require_employee(db, employee_id)
-    await db.execute(text("UPDATE hr_employees SET is_active = FALSE WHERE id = :id"), {"id": employee_id})
-    if before.get("is_active") is not False:
-        await audit(db, "stop", "employee", employee_id, getattr(user, "id", None), "إيقاف الموظف",
-                    {"is_active": {"from": True, "to": False}})
+async def stop_employee(db: AsyncSession, employee_id: uuid.UUID, user, last_day: date | None = None) -> None:
+    """Stop an employee (never deleted: their history stays), whose last day worked was `last_day`, today when not
+    given; audited. For someone stopped already it corrects that day. 404 if not in the workspace."""
+    await update_employee(db, employee_id, {"is_active": False, **({"left_on": last_day} if last_day else {})}, user)
 
 
 def _at(value, work_date: date) -> datetime | None:

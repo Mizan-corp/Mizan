@@ -1,9 +1,9 @@
 """Server mode: one process and one address for the app and the API.
 
-`/api/*` is the system API, everything else is the built ERP (with the SPA
-fallback to index.html). Writes are refused while the licence is expired or
-revoked (the workspace stays readable, and an open shift can be closed); the install checks in with Mizan Cloud
-in the background when it's online.
+`/api/*` is the system API, `/uploads/*` a stored file (the API's own guarded route), everything else is
+the built ERP (with the SPA fallback to index.html). Writes are refused while the licence is expired or
+revoked (the workspace stays readable, and an open shift can be closed). In the background the install checks in
+with Mizan Cloud when it's online, and runs the scheduled jobs (jobs.py).
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from app.core.config import settings
 from app.dependencies import get_current_user
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
-from app.onprem import checkin, licence, state
+from app.onprem import checkin, jobs, licence, state
 
 READ_ONLY_DETAIL = {
     "expired": "انتهى ترخيص ميزان على هذا الجهاز. البيانات متاحة للعرض فقط. جدّد الاشتراك من لوحة المالك أو أدخل مفتاح ترخيص جديد.",
@@ -40,7 +40,7 @@ PAGE_POLICY = (
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src 'self' data: https://fonts.gstatic.com; "
     "img-src 'self' data: blob: https:; connect-src 'self'; "
-    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com; "
+    "frame-src 'self' https://*.allmizan.live https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com; "
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 )
 
@@ -55,6 +55,8 @@ async def status():
     return {
         "mode": settings.MIZAN_MODE,
         "workspace": (payload.get("workspace") or {}).get("name"),
+        # Its sign-in page is plain /login here: this says whose look, name and logo it wears.
+        "slug": (payload.get("workspace") or {}).get("slug"),
         "licence": {"status": lic["status"], "valid_until": lic.get("valid_until"), "days_left": lic.get("days_left")},
         "installation_id": str(state.installation_id()),
         "last_check_in_at": st.get("last_check_in_at"),
@@ -142,14 +144,21 @@ def build_server_app(api: FastAPI) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI):
         async with api.router.lifespan_context(api):  # mounted apps don't get their own lifespan
-            task = asyncio.create_task(checkin.run_forever())
+            tasks = [asyncio.create_task(loop()) for loop in (checkin.run_forever, jobs.run_forever)]
             try:
                 yield
             finally:
-                task.cancel()
+                for task in tasks:
+                    task.cancel()
 
     root = FastAPI(title=f"Mizan ({settings.MIZAN_MODE})", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     root.mount("/api", api)
+
+    async def pictures(scope, receive, send):
+        await api({**scope, "root_path": ""}, receive, send)
+
+    # A stored file's address is /uploads/…: the cloud's nginx answers it on the app's own address, so this server does too.
+    root.mount("/uploads", pictures)
 
     @root.get("/{path:path}", include_in_schema=False)
     async def web(path: str):

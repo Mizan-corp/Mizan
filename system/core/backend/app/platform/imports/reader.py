@@ -51,19 +51,19 @@ def _kind(filename: str, content: bytes) -> str:
                       "This file type is not supported: upload an Excel (.xlsx) or CSV file")
 
 
-def _too_many_rows() -> FileProblem:
-    return FileProblem(f"الملف فيه أكتر من {MAX_ROWS:,} سطر — قسّمه على أكتر من ملف",
-                       f"The file has more than {MAX_ROWS:,} rows: split it into several files")
+def _too_many_rows(most: int) -> FileProblem:
+    return FileProblem(f"الملف فيه أكتر من {most:,} سطر — قسّمه على أكتر من ملف",
+                       f"The file has more than {most:,} rows: split it into several files")
 
 
-def _table(rows_iter, sheet: str | None) -> Table:
+def _table(rows_iter, sheet: str | None, most: int) -> Table:
     headers: list[str] | None = None
     rows: list[tuple[int, list]] = []
     last = 0
     for line, cells in rows_iter:
         cells = list(cells[:MAX_COLUMNS])
         if not any(clean_text(c) is not None for c in cells):
-            if line - last > MAX_ROWS:
+            if line - last > most:
                 break  # formatting far below the data, not more data
             continue
         last = line
@@ -72,8 +72,8 @@ def _table(rows_iter, sheet: str | None) -> Table:
             while headers and not headers[-1]:
                 headers.pop()
             continue
-        if len(rows) >= MAX_ROWS:
-            raise _too_many_rows()
+        if len(rows) >= most:
+            raise _too_many_rows(most)
         rows.append((line, cells))
     if not headers:
         raise FileProblem("الملف فاضي — مفيش صف عناوين ولا بيانات", "The file is empty: no header row and no data")
@@ -81,7 +81,7 @@ def _table(rows_iter, sheet: str | None) -> Table:
     return Table(headers=headers, rows=[(line, (cells + [None] * width)[:width]) for line, cells in rows], sheet=sheet)
 
 
-def _read_xlsx(content: bytes) -> Table:
+def _read_xlsx(content: bytes, most: int) -> Table:
     import zipfile
 
     import openpyxl
@@ -94,13 +94,14 @@ def _read_xlsx(content: bytes) -> Table:
     try:
         sheets = [ws for ws in wb.worksheets if ws.title not in GUIDE_SHEET_NAMES] or wb.worksheets
         ws = sheets[0]
-        return _table(((i, row) for i, row in enumerate(ws.iter_rows(values_only=True), 1)), ws.title)
+        return _table(((i, row) for i, row in enumerate(ws.iter_rows(values_only=True), 1)), ws.title, most)
     finally:
         wb.close()
 
 
 def _decode(content: bytes) -> str:
-    for encoding in ("utf-8-sig", "cp1256"):
+    # Excel's «Unicode Text» and some devices write UTF-16, which always starts with its mark.
+    for encoding in ("utf-16",) if content[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1256"):
         try:
             return content.decode(encoding)
         except UnicodeDecodeError:
@@ -109,7 +110,7 @@ def _decode(content: bytes) -> str:
                       "The file's characters can't be read: save it from Excel as «CSV UTF-8»")
 
 
-def _read_csv(content: bytes) -> Table:
+def _read_csv(content: bytes, most: int) -> Table:
     text = _decode(content)
     sample = text[:20000]
     try:
@@ -119,17 +120,17 @@ def _read_csv(content: bytes) -> Table:
         delimiter = ","
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
     try:
-        return _table(((i, row) for i, row in enumerate(reader, 1)), None)
+        return _table(((i, row) for i, row in enumerate(reader, 1)), None, most)
     except csv.Error:
         raise FileProblem("ملف CSV فيه سطر مكسور (علامة تنصيص مش مقفولة)",
                           "The CSV file has a broken line (an unclosed quote)") from None
 
 
-def read_table(content: bytes, filename: str) -> Table:
+def read_table(content: bytes, filename: str, max_rows: int = MAX_ROWS) -> Table:
     """The file's first data sheet as a Table, or FileProblem."""
     if not content:
         raise FileProblem("الملف فاضي", "The file is empty")
     if len(content) > MAX_BYTES:
         raise FileProblem("حجم الملف أكبر من 5 ميجابايت — قسّمه على أكتر من ملف",
                           "The file is larger than 5 MB: split it into several files")
-    return _read_xlsx(content) if _kind(filename, content) == "xlsx" else _read_csv(content)
+    return (_read_xlsx if _kind(filename, content) == "xlsx" else _read_csv)(content, max_rows)

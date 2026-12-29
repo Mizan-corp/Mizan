@@ -13,6 +13,7 @@ required and never silently truncated; checkout posts face a stricter rate
 limit than cart mutations.
 DB is mocked like test_public_cart.py.
 """
+import json
 import types
 from http.cookies import SimpleCookie
 import unittest
@@ -274,7 +275,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 303)
         order = db.add.call_args.args[0]
         self.assertEqual([(i.product_name, i.product_name_en) for i in order.items], [("عدسة", "Lens"), ("حزام", None)])
-        self.assertEqual(reader.await_args_list[0].args[3], ("name", "names", "price"))
+        self.assertEqual(reader.await_args_list[0].args[3], ("name", "names", "price", "prescription"))
 
     async def test_a_signed_in_checkout_links_the_order_to_the_account(self):
         # D7: the customer id comes from the session cookie's row, never the form.
@@ -359,16 +360,18 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
             db.rollback.assert_called()
 
     async def test_going_on_without_a_product_takes_it_out_first(self):
-        db = db_scripted([None, activation_row(), None, None, ("rc", 1)]
+        full = cart_row([{"p": PRODUCT_A, "q": 2}, {"p": PRODUCT_B, "q": 1}])
+        db = db_scripted([None, activation_row(), None, None, full, ("rc", 1)]
                          + script(cart=cart_row([{"p": PRODUCT_B, "q": 1}]))[3:])
         form = make_form([("name", "Mona"), ("phone", "01012345678"), ("without", PRODUCT_A), ("website", "")])
         p1, p2, p3, p4 = patched(AsyncMock(return_value={"name": "Strap", "price": price("5.00")}))
         with p1, p2, p3, p4:
             res = await pc.cart_checkout("site", "home", make_request(form=form), db)
         self.assertIn("ordered=", res.headers["location"])
-        sql, params = db.executed[4]
-        self.assertIn("status = 'open'", sql)
-        self.assertEqual((params["products"], params["h"]), ([PRODUCT_A], pc._token_hash(TOKEN)))
+        (read, asked), (_, kept_lines) = db.executed[4:6]
+        self.assertIn("status = 'open'", read)
+        self.assertEqual(asked["h"], pc._token_hash(TOKEN))
+        self.assertEqual((json.loads(kept_lines["items"]), kept_lines["id"]), ([{"p": PRODUCT_B, "q": 1}], full.id))
 
     async def test_missing_phone_or_name_goes_back_to_the_form_with_what_was_typed(self):
         # sf7 trial: a refusal no longer ends on a bare 400 page; the form comes back filled.

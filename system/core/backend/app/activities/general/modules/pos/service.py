@@ -14,7 +14,7 @@ from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
 from app.activities.general.modules.pos.offline import away_since, within
-from app.platform.tenancy.clock import today
+from app.platform.tenancy.clock import local_date, today
 from app.platform.tenancy.context import bound_tenant_id
 
 SHIFT_NOT_FOUND = "الوردية غير موجودة"
@@ -40,7 +40,8 @@ async def _find_employee_by_user_id(db: AsyncSession, user_id: uuid.UUID):
     return result.scalar_one_or_none()
 
 
-async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None, on: date | None = None, why: str = ""):
+async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None, on: date | None = None, why: str = "",
+                                   employee_id: uuid.UUID | None = None):
     """Record shift variance as payroll advance/deduction, today or `on`."""
     if difference == 0:
         return
@@ -51,17 +52,28 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
     branch = (await db.execute(sqlt("SELECT name FROM warehouses WHERE id = :id"), {"id": shift.warehouse_id})).scalar()
     opened = shift.started_at.strftime("%Y-%m-%d") if shift.started_at else ""
     note = f"فرق عجز/زيادة الدرج — وردية {branch or 'الفرع'} {opened}{why}".strip()
-    emp_id = await _find_employee_by_user_id(db, shift.cashier_id)
+    emp_id = employee_id or await _find_employee_by_user_id(db, shift.cashier_id)
     if emp_id:
         await db.execute(sqlt("""
-            INSERT INTO hr_advances (id, employee_id, amount, note, record_type, date, created_by)
-            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, :on, :uid)
-        """), {"on": on or today(), "eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
+            INSERT INTO hr_advances (id, employee_id, amount, note, record_type, date, created_by, shift_id)
+            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, :on, :uid, :sid)
+        """), {"on": on or today(), "sid": shift_id, "eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
+
+
+async def _put_on_pay(db: AsyncSession, shift: Shift, by: uuid.UUID, sales_waiting: bool) -> None:
+    """The closing's difference, on the cashier's pay as a deduction or a bonus. While sales of theirs are on the way a
+    surplus may be their cash, so it stays on the shift, for them to be taken off it (recount.py). They never explain a
+    shortage, which goes on the pay as ever."""
+    if not (sales_waiting and shift.difference > 0):
+        await _record_payroll_variance(db, shift.id, shift.difference, by, by)
+    elif await _find_employee_by_user_id(db, shift.cashier_id):
+        shift.pay_to_settle = shift.difference
 
 
 async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None,
-                     opened_at: datetime | None = None) -> Shift:
-    """Open a new shift. One open shift per (cashier, warehouse): concurrent opens wait on an
+                     opened_at: datetime | None = None, by=None, cashier_opened: bool = False) -> Shift:
+    """Open a new shift; `by`: a manager does it for a stopped cashier (stopped_till.py), or only sends the one they
+    had opened (`cashier_opened`). One open shift per (cashier, warehouse): concurrent opens wait on an
     advisory lock keyed in SQL (hashtext: the same in every process, unlike Python's hash()), and
     a partial unique index refuses a second open shift whatever happens (POS-3)."""
     from sqlalchemy.exc import IntegrityError
@@ -103,15 +115,38 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
         last = await db.scalar(select(func.max(Shift.closed_at)).where(Shift.warehouse_id == warehouse_id, Shift.cashier_id == cashier_id))
         if at := within(opened_at, last, datetime.now(UTC)):
             shift.started_at = at
+    if by and not cashier_opened:
+        shift.opened_by = by.id
     db.add(shift)
     try:
         await db.flush()
     except IntegrityError:
         await db.rollback()
         raise BusinessError("لديك وردية مفتوحة بالفعل في هذا الفرع")
-    await audit_log(db, "shift", "open", cashier_id, None, shift.id, {"initial_amount": str(initial_amount)}, branch_id=warehouse_id)
+    if by:
+        cashier = await db.scalar(sqlt("SELECT full_name FROM users WHERE id = :u"), {"u": cashier_id})
+        await audit_log(db, "shift", "open_sent" if cashier_opened else "open_for", by.id, by.full_name, shift.id,
+                        {"cashier": cashier, "initial_amount": str(initial_amount)},
+                        f"إرسال وردية فتحها {cashier} دون اتصال" if cashier_opened else f"فتح وردية باسم {cashier}، وكان دخوله موقوفًا",
+                        branch_id=warehouse_id)
+    else:
+        await audit_log(db, "shift", "open", cashier_id, None, shift.id, {"initial_amount": str(initial_amount)}, branch_id=warehouse_id)
     await db.commit()
     await db.refresh(shift)
+    return shift
+
+
+async def own_drawer(db: AsyncSession, user_id: uuid.UUID, warehouse_id: uuid.UUID | None) -> Shift:
+    """The drawer cash taken in that branch goes into: the user's own open shift there, never one he has open in another
+    branch, nor a colleague's. Locked until the end of the transaction, so a shift being closed isn't given cash after it was
+    counted. Refused when there is none. Ask for it before locking the customer or the document."""
+    if warehouse_id is None:  # a page from before the branch was sent
+        raise HTTPException(400, "الدفعة متسجلتش: مش باين استلمتها في أنهي فرع. حدّث الصفحة وسجّلها تاني، أو اختار الخزنة أو المحفظة اللي استلمت المبلغ.")
+    shift = await db.scalar(select(Shift).where(Shift.cashier_id == user_id, Shift.warehouse_id == warehouse_id, Shift.status == ShiftStatus.open)
+                            .with_for_update(read=True))
+    if shift is None:
+        branch = await db.scalar(sqlt("SELECT name FROM warehouses WHERE id = :id AND tenant_id = :t"), {"id": warehouse_id, "t": bound_tenant_id()})
+        raise HTTPException(400, f"مفيش وردية مفتوحة ليك في {branch or 'الفرع ده'}. افتح وردية، أو اختار الخزنة أو المحفظة اللي استلمت المبلغ.")
     return shift
 
 
@@ -290,13 +325,13 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     shift.deposit_amount = deposit_amount
     shift.closed_at = datetime.now(UTC)
 
-    # Apply variance to payroll as deduction/bonus
-    await _record_payroll_variance(db, shift_id, difference, current_user_id, current_user_id)
+    await _put_on_pay(db, shift, current_user_id, data.sales_waiting)
     await _deposit_to_safe(db, shift, deposit_amount, mgr.id, current_user_id)
 
     await audit_log(db, "shift", "close_with_manager", current_user_id, actor.full_name, shift.id,
                     {"closing_balance": str(closing), "expected_balance": str(expected), "difference": str(difference),
-                     "next_day_drawer": str(keep), "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name},
+                     "next_day_drawer": str(keep), "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name,
+                     **({"not_on_pay": str(difference)} if shift.pay_to_settle else {})},
                     f"إغلاق وردية باعتماد {mgr.full_name}", branch_id=shift.warehouse_id)
     await notify("shift.closed", db, shift=shift, user_id=current_user_id)
     await db.commit()
@@ -322,10 +357,11 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     live = (DrawerTransaction.shift_id == shift_id, DrawerTransaction.cancelled_at.is_(None))
     tx_count = await db.execute(select(func.count()).where(*live))
 
-    # Aggregate the shift's drawer transactions by type (for display totals); cancelled rows don't count.
+    # Aggregate the shift's drawer transactions by type (for display totals); cancelled rows don't count. What was
+    # taken before a bill has lines of its own below.
     rows = await db.execute(
         select(DrawerTransaction.type, func.sum(DrawerTransaction.amount).label("total"))
-        .where(*live)
+        .where(*live, DrawerTransaction.held_payment_id.is_(None))
         .group_by(DrawerTransaction.type)
     )
     totals: dict[str, Decimal] = {}
@@ -372,8 +408,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
           FROM sales s WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
     """), {"tid": shift.tenant_id, "sid": shift_id})).one()
 
-    # What came in other than cash or on credit (wallets, bank, cheques).
-    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if p["method"] not in ("cash", "credit")),
+    # What came in other than cash or on credit (wallets, bank, cheques). What was paid before the bill came in then.
+    wallet_sales = sum((Decimal(str(p["total"])) for p in payment_breakdown if p["method"] not in ("cash", "credit", "held")),
                        Decimal("0"))
 
     # Wallet deposits/expenses from drawer transactions
@@ -387,6 +423,26 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         GROUP BY dt.payment_method, pw.name, pw.type, dt.type
     """), {"tid": shift.tenant_id, "sid": shift_id})
     wallet_tx_breakdown = [dict(r._mapping) for r in wallet_tx_rows.fetchall()]
+
+    # Money taken before there is a bill, and given back (sales/services/held.py), each with its reason.
+    held_lines = [dict(r._mapping) for r in (await db.execute(sqlt("""
+        SELECT CASE WHEN h.cancelled_at IS NULL THEN 'taken' ELSE 'corrected' END AS kind, h.method, w.name AS wallet_name, h.amount,
+               h.label, h.cancel_reason AS reason, COALESCE(h.name, c.name) AS name, h.created_at AS at
+          FROM held_payments h LEFT JOIN payment_wallets w ON w.id = h.wallet_id LEFT JOIN customers c ON c.id = h.customer_id
+         WHERE h.tenant_id = :tid AND h.shift_id = :sid
+        UNION ALL
+        SELECT 'back', h.method, w.name, u.amount, h.label, u.reason, COALESCE(h.name, c.name), u.created_at
+          FROM held_uses u JOIN held_payments h ON h.id = u.payment_id
+          LEFT JOIN payment_wallets w ON w.id = h.wallet_id LEFT JOIN customers c ON c.id = h.customer_id
+         WHERE u.tenant_id = :tid AND u.shift_id = :sid AND u.kind = 'back'
+        ORDER BY at
+    """), {"tid": shift.tenant_id, "sid": shift_id})).fetchall()]
+    held_by: dict[tuple, dict] = {}
+    for line in held_lines:
+        if line["kind"] != "corrected":
+            way = held_by.setdefault((line["method"], line["wallet_name"]), {
+                "method": line["method"], "wallet_name": line["wallet_name"], "taken": Decimal("0"), "back": Decimal("0")})
+            way[line["kind"]] += line["amount"]
 
     # ── Cash-only expected balance ─────────────────────────────────────────
     # Only transactions with payment_method != 'wallet' affect the physical drawer.
@@ -426,12 +482,19 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
          WHERE s.tenant_id = :t AND s.shift_id = :s AND s.received_at > :closed"""),
         {"t": bound_tenant_id(), "s": shift_id, "closed": shift.counted_at or shift.closed_at})).one() if shift.closed_at else None
 
+    stopped = shift.closed_at is None and await db.scalar(
+        sqlt("SELECT NOT is_active FROM users WHERE id = :u"), {"u": shift.cashier_id}) is True
+    from app.activities.general.modules.pos.never_taken import corrections
+
     return {
         "shift_id": shift_id,
+        "corrections": await corrections(db, shift),
         "late_count": late.n if late else 0,
         "late_cash": late.cash if late else Decimal("0"),
         "pay_to_settle": shift.pay_to_settle,
-        "till_away_since": away_since(shift),
+        "opened_by_name": await db.scalar(sqlt("SELECT full_name FROM users WHERE id = :u"), {"u": shift.opened_by}) if shift.opened_by else None,
+        "till_away_since": away_since(shift, stopped),
+        "cashier_stopped": stopped,
         "initial_amount": shift.initial_amount,
         "sales_total": sales,
         "returns_total": returns,
@@ -451,6 +514,10 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "transaction_count": tx_count.scalar_one(),
         "payment_breakdown": payment_breakdown,
         "wallet_tx_breakdown": wallet_tx_breakdown,
+        "held_taken_total": sum((w["taken"] for w in held_by.values()), Decimal("0")),
+        "held_back_total": sum((w["back"] for w in held_by.values()), Decimal("0")),
+        "held_breakdown": list(held_by.values()),
+        "held_lines": held_lines,
     }
 
 
@@ -477,7 +544,8 @@ async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     return user
 
 
-async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uuid.UUID, amount: Decimal, from_user_id: uuid.UUID | None, notes: str | None = None, closed_by: uuid.UUID | None = None) -> Shift:
+async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uuid.UUID, amount: Decimal, from_user_id: uuid.UUID | None, notes: str | None = None, closed_by: uuid.UUID | None = None,
+                          sales_waiting: bool = False) -> Shift:
     """Hand over a drawer to another user: close the current shift and open theirs with the
     amount handed over. `from_user_id` None: a manager or supervisor hands over someone's drawer.
     The receiver is checked (_receiver); the shift, the new shift and the handover document name
@@ -524,9 +592,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     shift.expected_balance = expected
     shift.difference = amount - expected
 
-    # Apply variance to payroll as deduction/bonus (same as close_shift_with_manager)
-    difference = amount - expected
-    await _record_payroll_variance(db, shift_id, difference, actor, actor)
+    await _put_on_pay(db, shift, actor, sales_waiting)
     await notify("shift.closed", db, shift=shift, user_id=actor)
 
     new_shift = Shift(
@@ -534,6 +600,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
         initial_amount=amount,
         warehouse_id=shift.warehouse_id,
         supervisor_id=shift.supervisor_id,
+        started_at=shift.closed_at,  # never before the closing it follows (left_in_drawer.py)
         notes=f"استلام عهدة من {giver}" if giver else "استلام عهدة",
     )
     db.add(new_shift)
@@ -557,7 +624,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     ))
     await audit_log(db, "shift", "transfer", actor, actor_name, shift.id,
                     {"to": receiver.full_name, "from": giver, "amount": str(amount), "expected_balance": str(expected),
-                     "difference": str(difference), "doc_number": doc_number}, f"تسليم عهدة إلى {receiver.full_name}",
+                     "difference": str(shift.difference), "doc_number": doc_number}, f"تسليم عهدة إلى {receiver.full_name}",
                     branch_id=shift.warehouse_id)
 
     await db.commit()
@@ -754,9 +821,71 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     }
 
 
-async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_user_id: uuid.UUID) -> None:
-    """Cancel a drawer row entered by hand (who may is checked by the route: those who approve at
-    the counter, in a branch they reach). The row is kept and marked cancelled (ADR-014 D4), so the
+def _opposite(tx: dict, amount: Decimal) -> str:
+    """What to enter today to undo a drawer row entered by hand, in the shift screen's words."""
+    if tx["type"] == "deposit":
+        entry, what = ("مصروف", "") if tx["category_id"] else ("سحب", "")
+    else:  # an expense, or a withdrawal: with a category it is an expense too
+        entry, what = "إيداع", "، إيراد من غير البيع" if tx["type"] == "expense" or tx["category_id"] else "، من فلوس المحل"
+    place = "في نفس المحفظة" if tx.get("payment_method") == "wallet" else "في الدرج"
+    return f"سجّل عكسها النهارده {place}: «{entry}» بمبلغ {amount:.2f} ج.م{what}."
+
+
+async def cancel_movement(db: AsyncSession, tx_id: uuid.UUID, user, reason: str | None = None) -> None:
+    """Cancel a drawer row entered by hand, from the shift screen or a customer's statement: for those who approve at
+    the counter, in a branch they reach."""
+    from app.platform.permissions.branches import must_change
+
+    if not can_approve(user):
+        raise ForbiddenError("إلغاء حركات الدرج للمشرف أو المدير فقط")
+    tx = await db.get(DrawerTransaction, tx_id)
+    if tx is None:
+        raise NotFoundError("العملية غير موجودة")
+    await must_change(db, user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة", what="الحركة دي")
+    await delete_drawer_transaction(db, tx_id, user.id, reason)
+
+
+async def drawer_to_give_from(db: AsyncSession, shift_id: uuid.UUID, user) -> Shift:
+    """An open drawer of a branch the user works in, locked: it can't be closed until the money has left it."""
+    from app.platform.permissions.branches import must_change
+
+    shift = await db.scalar(select(Shift).where(Shift.id == shift_id).with_for_update())
+    if shift is None:
+        raise NotFoundError(SHIFT_NOT_FOUND)
+    await must_change(db, user, shift.warehouse_id, missing=SHIFT_NOT_FOUND, what="الوردية دي")
+    if shift.status != ShiftStatus.open:
+        raise BusinessError("الدرج ده ورديته اتقفلت. اختار خزنة أو درج مفتوح")
+    return shift
+
+
+async def give_from_drawer(db: AsyncSession, shift: Shift, amount: Decimal, note: str, user, payment_id: uuid.UUID) -> None:
+    """A customer's payment given back out of this drawer after its own shift was closed (contacts.reverse_payment)."""
+    from app.activities.general.modules.finance.services.safes import strict_balance
+
+    cash = Decimal(str((await compute_summary(db, shift.id))["expected_balance"]))
+    if cash < amount and await strict_balance(db):
+        raise BusinessError(f"الدرج ده فيه {cash:,.2f} ج.م بس. اختار خزنة أو درج تاني")
+    db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.withdrawal, amount=amount, note=note, created_by=user.id,
+                             customer_payment_id=payment_id))
+    await db.flush()
+
+
+async def open_drawers(db: AsyncSession, user) -> list[dict]:
+    """The open drawers of the branches the user works in, with the cash each should hold."""
+    from app.platform.permissions.branches import changes_every_branch
+
+    params = {"tid": bound_tenant_id(), "every": changes_every_branch(user), "u": user.id}
+    rows = (await db.execute(sqlt("""
+        SELECT s.id, w.name AS branch, u.full_name AS cashier FROM shifts s
+        LEFT JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id
+        WHERE s.tenant_id = :tid AND s.status = 'open'
+          AND (:every OR s.warehouse_id IN (SELECT warehouse_id FROM user_warehouses WHERE user_id = :u))
+        ORDER BY w.name, u.full_name"""), params)).mappings().all()
+    return [{**r, "cash": (await compute_summary(db, r["id"]))["expected_balance"]} for r in rows]
+
+
+async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_user_id: uuid.UUID, reason: str | None = None) -> None:
+    """Cancel a drawer row entered by hand (who may: cancel_movement). The row is kept and marked cancelled (ADR-014 D4), so the
     shift's totals skip it; a wallet movement it made is reversed, and a customer receipt it
     recorded is reversed by a negative receipt and the debt comes back, on the customer and on the
     invoice it paid (contacts.service.reverse_drawer_receipt). Rows of a sale or a return
@@ -778,8 +907,20 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         raise BusinessError("هذه العملية ملغاة بالفعل")
     if tx["ref_id"] is not None:
         raise BusinessError("هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها")
+    if tx["held_payment_id"] is not None:
+        raise BusinessError("دي فلوس مدفوعة قبل الفاتورة. صحّحها أو ردّها من الشغل اللي اتدفعت عليه، مش من هنا")
+
+    if tx["type"] == "withdrawal" and tx.get("customer_payment_id"):
+        raise BusinessError("الفلوس دي رجعت لعميل من كشف حسابه، ودينه رجع عليه. لو رجّعها للدرج، سجّلها دفعة جديدة منه")
 
     amt = Decimal(str(tx["amount"]))
+    from app.activities.general.modules.finance.services.periods import is_closed
+
+    # A customer's receipt is undone by a receipt of today, so its month keeps it; any other row would leave its month.
+    entered = local_date(tx["created_at"])
+    if not tx.get("customer_payment_id") and await is_closed(db, bound_tenant_id(), entered):
+        raise BusinessError(f"الحركة دي من شهر {entered:%Y-%m}، وهو مغلق، فمش هتتلغي. {_opposite(tx, amt)}")
+
     # Reverse wallet balance if wallet payment
     if tx.get("wallet_id") and tx.get("payment_method") == "wallet":
         from app.activities.general.modules.finance.services.wallets import record_wallet_tx
@@ -793,14 +934,14 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         # (sales.paid_amount) go back up together, and the ledger entry is reversed below.
         from app.activities.general.modules.contacts.service import reverse_drawer_receipt
 
-        await reverse_drawer_receipt(db, tx["customer_payment_id"], current_user_id)
+        await reverse_drawer_receipt(db, tx["customer_payment_id"], current_user_id, reason)
 
     await db.execute(sqlt("UPDATE drawer_transactions SET cancelled_at = now(), cancelled_by = :uid WHERE id = :id"),
                      {"uid": current_user_id, "id": tx_id})
     await notify("drawer.transaction_cancelled", db, tx=tx, user_id=current_user_id)
     await audit_log(db, "shift", "cancel_drawer_tx", current_user_id, None, tx["shift_id"],
                     {"tx_id": str(tx_id), "type": str(tx["type"]), "amount": str(amt),
-                     "payment_method": tx.get("payment_method") or "cash"},
+                     "payment_method": tx.get("payment_method") or "cash", **({"reason": reason} if reason else {})},
                     f"إلغاء حركة درج ({amt:.2f} ج.م)", branch_id=tx["warehouse_id"])
     await db.commit()
 

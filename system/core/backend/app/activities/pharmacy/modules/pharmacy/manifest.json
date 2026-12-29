@@ -6,8 +6,8 @@
   "kind": "business",
   "version": "1.0.0",
   "icon": "Pill",
-  "description": "دليل الأدوية بالاسم العلمي والتجاري، وصرف الروشتات، والتأمين، وسجل الأدوية المراقبة.",
-  "description_en": "Medicines by scientific and brand name, dispensing prescriptions, insurance, and the controlled medicines register.",
+  "description": "أدويتك بالاسم التجاري والعلمي وبدايل كل دواء، وكل روشتة متسجّلة مع بيعتها، وسجل الأدوية المراقبة باسم المريض والدكتور.",
+  "description_en": "Your medicines by brand and scientific name, with the alternatives to each, prescriptions recorded with their sale, and a register of controlled medicines with the patient and the doctor.",
   "target_business_types": [
     "pharmacy",
     "healthcare",
@@ -18,7 +18,6 @@
     "sales"
   ],
   "is_core": false,
-  "badge": "Phase 1 Core",
   "nav_items": [
     {
       "label": "الصيدلية والروشتات",
@@ -49,6 +48,7 @@
       "description": "منع صرف الأدوية المراقبة وجدول المخدرات بدون بطاقة الرقم القومي ورقم ترخيص الطبيب"
     }
   ],
+  "brings_roles": ["pharmacist"],
   "permissions": [],
   "screens": [
     {

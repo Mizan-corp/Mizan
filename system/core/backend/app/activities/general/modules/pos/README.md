@@ -57,16 +57,27 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   difference was. A sale made after its shift was closed from another device goes into the cashier's open shift,
   or waits for one. A shift can be opened without a connection; closing or handing over one waits until this
   device's sales are sent.
+- **A payment nobody took** (`never_taken.py`): undoing a customer's payment that was recorded in the drawer but never taken corrects the
+  shortage of its closed shift today; the shift's own difference stays, and its details list each correction (`corrections`).
+  What a closing put on the cashier's pay carries its shift (`hr_advances.shift_id`), so he gets back that and no more.
 - **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
   counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
   (`uncounted.py`).
 - **Closing from another device:** each sync marks the user's open shift (`till_seen_at`). When its till hasn't
-  been heard from for 10 minutes, the closing and hand-over dialogs say since when, on any other device: it may
-  hold sales not sent yet. It doesn't stop the closing.
+  been heard from for 10 minutes, or its cashier's access is stopped, the closing and hand-over dialogs say since
+  when, on any other device: it may hold sales not sent yet. It doesn't stop the closing. While sales of the shift
+  are, or may be, still on a device (`sales_waiting`), a surplus isn't put on the cashier's pay: it may be their cash.
+  It stays on the shift (`pay_to_settle`), what arrives later is taken off it, and what that leaves short goes on the
+  pay. They never explain a shortage, which goes on the pay at the closing as ever.
 - **Time:** an invoice gets its number when it is sent and keeps the time it was sold: the till's clock,
   corrected by the server's at the last sync. The server takes it when it can be true, up to 7 days back
   (`sales/services/sold_at.py`); otherwise the invoice is dated when it arrived. Its notes say the till's
   time either way. A shift opened without a connection starts when it was opened, by the same rule.
+- **A cashier whose access was stopped** can't sign in to send theirs: whoever approves at the counter sends them
+  from the same device (`pos/stopped_till.py`, `sold_by` in `POST /sales`). They stay the cashier's, in the
+  shift they were sold in; `sales.sent_by` is who sent them. Nobody sends for a colleague who can sign in.
+  Those made after their shift was closed elsewhere go into a new shift the manager opens in their name
+  (`shifts.opened_by`, and `shift.open_for` in the audit log).
 - **Reopening the app** without a connection needs the service worker: a production build over HTTPS (or
   localhost).
 
@@ -84,11 +95,20 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   user's own shift (managers and `supervise`: a shift of a branch they reach), with a manager's
   password.
 - A customer paying at the drawer lowers their balance without clamping at zero.
+- **`shifts:own`** opens and closes one's own shift, lists one's own shifts and prints their reports, and nothing
+  else: rows by hand, delivery to a safe and handing over need `shifts`. The standard receptionist holds it, so that
+  whoever takes money at a desk has a shift for it. Roles a shop made or changed aren't touched:
+  `migrate.py:tell_changed_roles` tells its owner once which of them take money without it.
+- A row with `held_payment_id` is money taken before there is a bill, or given back (`sales/services/held.py`). It
+  is cancelled by correcting that payment, never from here.
 
 ## The shift summary (POS-6)
 `GET /shifts/{id}/summary` counts the shift's sales by their payment lines (`sale_payments`): a split
 payment counts each part under its own method and wallet (it used to count the whole sale under the
 first method); sales recorded before payment lines existed count whole under their payment method.
+Money held from before the bill (method `held`) is in the breakdown but never in `sales_total` or `wallet_total`: it
+came in when it was taken, on lines of its own (`held_taken_total`, `held_back_total`, `held_breakdown` by method,
+`held_lines` with each payment and its reason).
 `wallet_total` is what came in other than cash or on credit. `rounding_total` is the piastres let go, a part
 of `discounts_total`.
 
@@ -106,9 +126,11 @@ with each shift's summary for its cashier and supervisors).
   over: the rules of `transfer`, without an open shift in the branch).
 - `DELETE /shifts/transactions/{id}` cancels a row entered by hand: those who approve at the counter
   (`supervise`, or the manager flag with `shifts`; it used to be the manager flag alone), in a branch
-  they reach; audited (`cancel_drawer_tx`). A row that took a customer's receipt is undone through
+  they reach; audited (`cancel_drawer_tx`). A row of a closed month isn't cancelled: the answer names the
+  opposite row to enter today. A row that took a customer's receipt is undone through
   contacts (`reverse_drawer_receipt`): the customer and the invoice the receipt paid owe the amount
-  again (`sales.paid_amount` goes down), and the ledger entry is reversed, so the three agree.
+  again (`sales.paid_amount` goes down), and the ledger entry is reversed, so the three agree. A row that gave a
+  payment back after its own shift was closed (`give_from_drawer`) isn't cancelled: he pays again.
 
 ## Manager approvals (POS-4)
 Closing with a manager (`/shifts/{id}/close-with-manager`) and revenue delivery take a manager's id
@@ -131,5 +153,5 @@ and password (`verify_approver` in `service.py`):
 
 ## Reading drawers (POS-10)
 `/shifts/current`, `/shifts/last-drawer`, `/shifts/{id}/summary` and `/shifts/{id}/transactions`
-need `shifts` or `pos`; a shift of someone else only for managers and `supervise` holders, always
+need `shifts`, `shifts:own` or `pos`; a shift of someone else only for managers and `supervise` holders, always
 within the branches the user reaches. Errors are in Arabic.

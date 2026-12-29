@@ -25,9 +25,11 @@ ZERO = Decimal("0")
 # leave and a missing punch are then shown and paid, never deducted. Nor has the default shift.
 SETTINGS: dict[str, dict] = {
     # Whether the shop records attendance at all. False: every salary is paid whole (services/full_salary.py).
-    # None: the shop hasn't said, and payroll.pay_basis decides whether to ask.
+    # None: the shop hasn't said. It is asked before the first month these decide (payroll.unanswered).
     "records_attendance": {"default": None, "type": bool},
-    "days_in_month": {"default": 26, "type": int, "min": 1, "max": 31},
+    "days_in_month": {"default": None, "type": int, "min": 1, "max": 31},
+    # Leave days a month paid as a full shift; more are unpaid.
+    "paid_leave_days": {"default": None, "type": int, "min": 0, "max": 31},
     "grace_period_minutes": {"default": None, "type": int, "min": 0, "max": 240},
     "late_penalty_multiplier": {"default": None, "type": Decimal, "min": 0, "max": 10},
     "missing_checkout_penalty_hours": {"default": None, "type": Decimal, "min": 0, "max": 24},
@@ -38,15 +40,14 @@ SETTINGS: dict[str, dict] = {
     "weekend_day": {"default": 4, "type": int, "min": 0, "max": 6},
     # A punch before this hour belongs to the day before (a night shift's check-out).
     "day_start_hour": {"default": 5, "type": int, "min": 0, "max": 12},
-    # Leave days a month paid as a full shift; more are unpaid.
-    "paid_leave_days": {"default": 4, "type": int, "min": 0, "max": 31},
-    # The shift of an employee without one (whole hours, 24-hour clock).
-    "default_shift_start_hour": {"default": None, "type": int, "min": 0, "max": 23},
-    "default_shift_end_hour": {"default": None, "type": int, "min": 0, "max": 23},
+    # The shift of an employee without one, "HH:MM" (a whole hour, "9", in rows saved before minutes counted).
+    "default_shift_start_hour": {"default": None, "type": "clock"},
+    "default_shift_end_hour": {"default": None, "type": "clock"},
 }
-# The deduction rules and the default shift: the shop may empty them again. Whether it records attendance is
-# an answer, changed but never taken back.
-MAY_BE_EMPTY = {k for k, rule in SETTINGS.items() if rule["default"] is None} - {"records_attendance"}
+# What only the shop can say: an answer, changed but never taken back.
+ANSWERS = ("records_attendance", "days_in_month", "paid_leave_days")
+# The deduction rules and the default shift: the shop may empty them again.
+MAY_BE_EMPTY = {k for k, rule in SETTINGS.items() if rule["default"] is None} - set(ANSWERS)
 
 
 def _money(value) -> Decimal:
@@ -65,6 +66,10 @@ def effective_settings(stored: dict | None) -> dict:
         raw, default = stored.get(key), spec["default"]
         if spec["type"] is bool:
             out[key] = default if raw is None else str(raw).strip().lower() in ("true", "1", "yes")
+            continue
+        if spec["type"] == "clock":
+            minutes = clock_minutes(str(raw)) if raw else None
+            out[key] = default if minutes is None else f"{minutes // 60:02d}:{minutes % 60:02d}"
             continue
         try:
             value = Decimal(str(raw)) if raw is not None else None
@@ -86,66 +91,54 @@ def to_local(dt):
     return dt
 
 
+CLOCK = re.compile(r"(?<![\d:.])(\d{1,2})(?:[:.](\d{2})(?::\d{2})?)?(?![:.]?\d)")
+BETWEEN = re.compile("الى|إلى|[-–—]")
+MORNING = re.compile(r"صباح|(?<![^\W\d])ص(?!\w)|(?<![a-z])a\.?m(?![a-z])", re.IGNORECASE)
+MIDNIGHT_OR_NOON = re.compile(r"مساء|(?<![^\W\d])م(?!\w)")
+EVENING = re.compile(r"مساء|(?<![^\W\d])م(?!\w)|(?<![a-z])p\.?m(?![a-z])", re.IGNORECASE)
+
+
+def clock_minutes(written: str) -> int | None:
+    """Minutes after midnight of a written time ('9', '09:30', '5:30 مساءً', '6 pm', '24:00'); None if it says none."""
+    found = CLOCK.search(written)
+    if not found:
+        return None
+    hour, minute = int(found[1]), int(found[2] or 0)
+    if minute > 59 or hour * 60 + minute > 24 * 60:
+        return None
+    if hour == 12 and MIDNIGHT_OR_NOON.search(written):  # «12 مساءً» is said for both: not guessed
+        return None
+    if hour <= 12 and EVENING.search(written):
+        hour = hour % 12 + 12
+    elif hour <= 12 and MORNING.search(written):
+        hour %= 12
+    return hour % 24 * 60 + minute
+
+
 def default_shift_of(cfg: dict) -> tuple[int, int] | None:
     """The shift the shop set for employees without one; None when it set none."""
     start, end = cfg["default_shift_start_hour"], cfg["default_shift_end_hour"]
-    return None if start is None or end is None else (start, end)
+    return None if start is None or end is None else (clock_minutes(start), clock_minutes(end))
 
 
 def parse_shift(shift_str: str, shifts_map: dict = None, default: tuple[int, int] | None = None) -> tuple[int, int] | None:
-    """Parse shift string → (start_hour, end_hour).
-    Handles: '11:00-23:00', '9-21', '11 صباحاً الى 11 مساءً', shift name/id lookup; `default` (the
-    workspace's default shift) when the string says nothing usable. None: the shop set no hours, and none are
-    made up for it.
+    """A shift's start and end, in minutes after midnight, from the id or name of one in the shifts list or from
+    written times: '11:30-23:00', '9-21', '11 صباحاً الى 11 مساءً'. `default` (the workspace's default shift) when
+    the string says nothing usable. None: the shop set no hours, and none are made up for it.
     """
     if not shift_str:
         return default
-
-    # Try direct HH:MM-HH:MM or H-H
-    try:
-        parts = shift_str.replace('–', '-').replace('—', '-').split('-')
-        if len(parts) == 2:
-            s = int(parts[0].strip().split(':')[0])
-            e = int(parts[1].strip().split(':')[0])
-            return s, e
-    except (ValueError, IndexError, AttributeError):
-        pass
-
-    # Try Arabic format: "9 صباحا الى 9 مساءً" or "11 صباحاً الى 11 مساءً"
-    nums = re.findall(r'\d+', shift_str)
-    if len(nums) >= 2:
-        s, e = int(nums[0]), int(nums[1])
-        # Detect AM/PM from Arabic keywords
-        shift_str = shift_str.lower()
-        parts_ar = shift_str.split('الى') if 'الى' in shift_str else shift_str.split('إلى')
-        if len(parts_ar) == 2:
-            start_part, end_part = parts_ar[0], parts_ar[1]
-            # Start hour
-            if 'مساء' in start_part or 'pm' in start_part.lower():
-                if s < 12:
-                    s += 12
-            elif 'صباح' in start_part or 'am' in start_part.lower():
-                if s == 12:
-                    s = 0
-            # End hour
-            if 'مساء' in end_part or 'pm' in end_part.lower():
-                if e < 12:
-                    e += 12
-            elif 'صباح' in end_part or 'am' in end_part.lower():
-                if e == 12:
-                    e = 0
-        return s, e
-
-    # Try resolving by name or id from shifts_map
-    if shifts_map:
-        for s_obj in shifts_map.values():
-            if s_obj.get('name') == shift_str or str(s_obj.get('id')) == str(shift_str):
-                try:
-                    return int(s_obj['start_time'].split(':')[0]), int(s_obj['end_time'].split(':')[0])
-                except (ValueError, IndexError, KeyError):
-                    pass
-
-    return default
+    for shift in (shifts_map or {}).values():
+        if shift_str in (str(shift.get('id')), shift.get('name')):
+            shift_str = f"{shift.get('start_time')}-{shift.get('end_time')}"
+            break
+    times = list(CLOCK.finditer(shift_str))
+    if len(times) < 2:
+        return default
+    between = BETWEEN.search(shift_str, times[0].end(), times[1].start())
+    at = between.start() if between else times[1].start()
+    start, end = clock_minutes(shift_str[:at]), clock_minutes(shift_str[at:])
+    return default if start is None or end is None else (start, end)
 
 
 def employee_shift(employee: dict, shifts_map: dict | None) -> str:
@@ -170,8 +163,37 @@ def not_counted(days: list[dict] | None, settings: dict, ignore_lateness: bool =
     return parts if any(parts.values()) else None
 
 
-def shift_hours(start_h: int, end_h: int) -> int:
-    return (end_h - start_h) if end_h > start_h else (24 - start_h + end_h)
+def away_all_day(day: dict) -> date | None:
+    """The date of a leave or an errand recorded with no time on it, as the form and the attendance file allow; None for
+    any other day."""
+    on = day.get('work_date')
+    if day.get('status') not in ('leave', 'mission') or day.get('check_in') or day.get('check_out') or not on:
+        return None
+    return on if isinstance(on, date) else date.fromisoformat(str(on)[:10])
+
+
+def shift_minutes(start: int, end: int) -> int:
+    """How long a shift is; one that ends at or before its start ends the next day."""
+    return end - start if end > start else 24 * 60 - start + end
+
+
+def in_hours(minutes: float) -> int | float:
+    """Minutes as the hours shown: 8, 7.5."""
+    return round(minutes / 60, 2) if minutes % 60 else int(minutes // 60)
+
+
+def _midnight(moment: datetime) -> datetime:
+    return moment.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def shift_worked(arrived: datetime, start: int, end: int) -> tuple[datetime, datetime]:
+    """When the shift someone arrived for starts and ends. After midnight in a night shift, it's the one that
+    started the evening before."""
+    day = _midnight(arrived)
+    if start > end and arrived < day + timedelta(minutes=end):
+        day -= timedelta(days=1)
+    starts = day + timedelta(minutes=start)
+    return starts, starts + timedelta(minutes=shift_minutes(start, end))
 
 
 def setting_number(settings: dict, key: str, default: float) -> float:
@@ -206,7 +228,8 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
     Full payroll calculation.
     employee: dict with name, monthly_salary, shift_id / shift_schedule, ignore_lateness, max_lateness_before_overtime_cancellation
     attendances: list of dicts with check_in, check_out, status, excuse_*, shift_override, edited
-    settings: dict from hr_settings table (key → stored text), read through effective_settings
+    settings: dict from hr_settings table (key → stored text), read through effective_settings; the shop has
+        answered `days_in_month` and `paid_leave_days` (payroll.month_basis refuses before)
     shifts_map: {id: {name, start_time, end_time}}
     month: 'YYYY-MM' string
     Money (salary, rate, deductions, pay, net) comes back as Decimal.
@@ -235,7 +258,7 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
     # at all an hour has no price, and each day attended is one day's pay.
     priced_by = own_shift or next(filter(None, (parse_shift(a['shift_override'], shifts_map)
                                                for a in attendances if a.get('shift_override'))), None)
-    shift_length = shift_hours(*priced_by) if priced_by else None
+    shift_length = shift_minutes(*priced_by) if priced_by else None
 
     # Determine month range
     if month:
@@ -266,8 +289,11 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
             day = attendance_day(ref_ts, day_start_hour)
             if day:
                 grouped[day].append(att)
+        elif away := away_all_day(att):  # nothing to punch: the day it was written on is the day
+            if not (att['status'] == 'leave' and weekend_paid and away.weekday() == weekend_day):  # off that day anyway
+                grouped[away].append(att)
 
-    scheduled_hours = days_in_month * shift_length if shift_length else 0
+    scheduled_hours = Decimal(days_in_month * shift_length) / 60 if shift_length else 0
     hourly_rate = (monthly_salary / scheduled_hours) if scheduled_hours else None
 
     total_hours = 0.0
@@ -329,8 +355,7 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
 
         day_shift = parse_shift(shift_override, shifts_map, own_shift)
         no_shift = day_shift is None  # nothing says when the day starts or ends, or how long it is
-        s_h, e_h = day_shift or (None, None)
-        s_len = 0 if no_shift else shift_hours(s_h, e_h)
+        s_len = 0 if no_shift else shift_minutes(*day_shift) / 60
         whole_day = punch_not_deducted = False
 
         # Collect all timestamps
@@ -384,19 +409,21 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
         else:
             # Handle missing check-in
             if not eff_in and eff_out and not is_edited:
-                shift_start = eff_out.replace(hour=s_h, minute=0, second=0, microsecond=0)
-                if s_h > e_h and shift_start > eff_out:
+                shift_start = _midnight(eff_out) + timedelta(minutes=day_shift[0])
+                if day_shift[0] > day_shift[1] and shift_start > eff_out:
                     shift_start -= timedelta(days=1)
                 eff_in = min(shift_start, eff_out)
                 if apply_missing_penalty:
                     missing_mins += int(missing_penalty_hours * 60)
-                    note_parts.append(f'افتراض دخول وخصم {missing_penalty_hours:.0f} ساعة')
+                    note_parts.append(f'افتراض دخول وخصم {missing_penalty_hours:g} ساعة')
                 else:
                     note_parts.append('لم يسجل دخول')
 
+            if eff_in:
+                shift_start_t, shift_end_t = shift_worked(eff_in, *day_shift)
+
             # Lateness
             if eff_in and status not in ('leave', 'mission'):
-                shift_start_t = eff_in.replace(hour=s_h, minute=0, second=0, microsecond=0)
                 if eff_in > shift_start_t:
                     raw_late = int((eff_in - shift_start_t).total_seconds() / 60)
                     if not ignore_lateness:
@@ -409,30 +436,22 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
 
             # Handle missing check-out
             if not eff_out and eff_in and not is_edited and status not in ('leave', 'mission'):
-                shift_end_t = eff_in.replace(hour=e_h, minute=0, second=0, microsecond=0)
-                if e_h <= s_h:
-                    shift_end_t += timedelta(days=1)
                 if current_day == now.date() and now < (shift_end_t + timedelta(hours=2)):
                     note_parts.append('قيد العمل')
                 else:
+                    # As a missed check-in: the shift counts to its end, and the shop's rule is taken from it once.
+                    eff_out = max(shift_end_t, eff_in)
                     if apply_missing_penalty:
-                        eff_out = shift_end_t - timedelta(hours=missing_penalty_hours)
                         missing_mins += int(missing_penalty_hours * 60)
-                        note_parts.append(f'افتراض خروج مبكر {missing_penalty_hours:.0f} ساعة')
+                        note_parts.append(f'افتراض خروج وخصم {missing_penalty_hours:g} ساعة')
                     else:
-                        eff_out = shift_end_t  # assume full shift, no penalty
                         note_parts.append('لم يسجل خروج')
 
             if eff_in and eff_out:
                 work_hours = (eff_out - eff_in).total_seconds() / 3600
                 # Early leave
-                shift_end_t = eff_in.replace(hour=e_h, minute=0, second=0, microsecond=0)
-                if e_h <= s_h:
-                    shift_end_t += timedelta(days=1)
                 if eff_out < shift_end_t:
-                    gross_early = int((shift_end_t - eff_out).total_seconds() / 60)
-                    penalty_from_co = int(missing_penalty_hours * 60) if 'افتراض خروج' in ' '.join(note_parts) else 0
-                    early_mins = max(0, gross_early - penalty_from_co)
+                    early_mins = int((shift_end_t - eff_out).total_seconds() / 60)
                     if status == 'excuse' and excuse_no_early:
                         early_mins = 0
                         note_parts.append('عذر (إلغاء الانصراف المبكر)')
@@ -491,7 +510,7 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
     lateness_deduction = _cents((late_hours + other_hours) * (hourly_rate or ZERO))
     overtime_payment = _cents(overtime_hours * (hourly_rate or ZERO))
     bonus_days = max(0, working_days - days_in_month)
-    bonus_payment = _cents(bonus_days * shift_length * hourly_rate if shift_length else monthly_salary * bonus_days / days_in_month)
+    bonus_payment = _cents(Decimal(bonus_days * shift_length) / 60 * hourly_rate if shift_length else monthly_salary * bonus_days / days_in_month)
     normal_hours = max(ZERO, Decimal(str(round(total_hours + total_credited, 6))) - overtime_hours)
     earned = monthly_salary * paid_by_the_day / days_in_month
     if scheduled_hours:
@@ -521,7 +540,7 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
         'advances': advance,
         'base_pay': _cents(base_pay),
         'net_salary': _cents(max(ZERO, final_salary)),
-        'shift_length': shift_length,
+        'shift_length': shift_length and in_hours(shift_length),
         'days_in_month': days_in_month,
         'daily_breakdown': daily_breakdown,
     }

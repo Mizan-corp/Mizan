@@ -19,7 +19,7 @@ import time
 import uuid
 from contextvars import ContextVar
 
-from sqlalchemy import ForeignKey, event
+from sqlalchemy import CompoundSelect, ForeignKey, event
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import Pool
@@ -207,6 +207,10 @@ def install_tenancy_events() -> None:
                 include_aliases=True,
             )
         )
+        # A union (intersect, except) run by itself keeps the first workspace's id in SQLAlchemy's compiled cache and gives it
+        # to the next one: compile it for each call. Inside a select, as a subquery or a CTE, it has always been right.
+        if isinstance(execute_state.statement, CompoundSelect):
+            execute_state.update_execution_options(compiled_cache=None)
 
     @event.listens_for(Session, "before_flush")
     def _stamp_tenant(session, flush_context, instances):

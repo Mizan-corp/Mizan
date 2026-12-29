@@ -8,12 +8,14 @@ import { useAuth } from "@/stores/auth";
 import { printDocument } from "@app/lib/documents";
 import { t } from "@app/platform/site/simple/simpleStrings";
 import { useUILang } from "@app/platform/site/studio/uiStrings";
+import type { Stage } from "@app/framework/stages";
 import type { RepairsClient, Ticket } from "../api";
+import { isClosed } from "../ticketView";
 
 /** What a ticket gives its customer: a message ready for WhatsApp, the one that fits its stage first,
- * and the printed intake receipt, both in the customer's language. The team sends the message. `quiet`: another
+ * and the printed receipt (the intake's, then the handover's), both in the customer's language. The team sends the message. `quiet`: another
  * button is the next step; `onSent`: the message that fits was opened in WhatsApp. */
-export default function ForCustomer({ ticket, api, quiet, onSent }: { ticket: Ticket; api: RepairsClient; quiet?: boolean; onSent?: () => void }) {
+export default function ForCustomer({ ticket, stages, api, quiet, onSent }: { ticket: Ticket; stages: Stage[]; api: RepairsClient; quiet?: boolean; onSent?: () => void }) {
   const manage = useAuth((s) => s.can)("repairs:manage");
   const [messages, setMessages] = useState<ReadyMessages | null>(null);
   const [failed, setFailed] = useState(false);
@@ -35,12 +37,12 @@ export default function ForCustomer({ ticket, api, quiet, onSent }: { ticket: Ti
   const receipt = (
     <Button type="button" variant="outline" onClick={() => void printDocument(`/repairs/tickets/${ticket.id}/receipt`, { lang: speaks })}>
       <Printer data-icon="inline-start" />
-      {t("اطبع إيصال الاستلام")}
+      {t(!ticket.cancelled && isClosed(ticket, stages) ? "اطبع إيصال التسليم" : "اطبع إيصال الاستلام")}
     </Button>
   );
   // Who said no is told before the message, not after it.
   const refused = messages?.consent?.agreed === false;
-  const consent = messages && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />;
+  const consent = messages && !messages.sample && <MessageConsent consent={messages.consent} save={manage ? (agreed) => api.setConsent(ticket.id, agreed) : undefined} />;
   return (
     <div className="flex flex-col gap-3 text-sm">
       {failed && (
@@ -66,8 +68,8 @@ export default function ForCustomer({ ticket, api, quiet, onSent }: { ticket: Ti
 }
 
 /** The same, right after a ticket is booked or reaches a stage the customer is told about. */
-export function ForCustomerDialog({ ticket, title, api, onClose }: {
-  ticket: Ticket | null; title: string; api: RepairsClient; onClose: () => void;
+export function ForCustomerDialog({ ticket, stages, title, api, onClose }: {
+  ticket: Ticket | null; stages: Stage[]; title: string; api: RepairsClient; onClose: () => void;
 }) {
   const dir = useUILang() === "en" ? "ltr" : "rtl";
   return (
@@ -79,7 +81,7 @@ export function ForCustomerDialog({ ticket, title, api, onClose }: {
             {ticket && <><bdi dir="ltr">{ticket.tracking_code}</bdi> · <bdi>{ticket.device_label}</bdi></>}
           </DialogDescription>
         </DialogHeader>
-        {ticket && <ForCustomer ticket={ticket} api={api} />}
+        {ticket && <ForCustomer ticket={ticket} stages={stages} api={api} />}
       </DialogContent>
     </Dialog>
   );

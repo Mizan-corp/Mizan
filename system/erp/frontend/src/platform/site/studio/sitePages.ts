@@ -2,6 +2,7 @@
 // Talks to the workspace backend's /site/pages routes with the session cookie, like
 // the rest of the ERP frontend. This is the studio's only path to persisted pages;
 // the local Project model stays the editing model and is converted with toPageTree.
+import { errorWords } from '@/lib/errorWords';
 import { previewPayload, toPageTree, type PageNode } from './pagetree';
 import { validChromeLinks, validFooterGroups, type Project } from './model';
 import { safeNativeUrl } from './nativeTree';
@@ -46,9 +47,11 @@ export type DraftSnapshot = {
 
 type ListResponse<T> = { items: T[] };
 
+/** `message` is a sentence for the person (lib/errorWords); `detail` is the server's own text, for code that decides. */
 export class SiteApiError extends Error {
-  constructor(public status: number, public detail: string) {
-    super(detail || `Request failed (${status})`);
+  /** `detailEn`: the same reason in English, from the few answers that have one (`detail_en`). */
+  constructor(public status: number, public detail: string, public detailEn = '') {
+    super(errorWords(status, { detail, detail_en: detailEn }));
     this.name = 'SiteApiError';
   }
   get isAuth() { return this.status === 401; }

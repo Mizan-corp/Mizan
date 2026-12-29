@@ -31,18 +31,19 @@
       "items": [
         {
           "screen": "inventory.products",
-          "label": "المنتجات والضمان والباركود",
-          "label_en": "Products, warranty and barcodes"
+          "label": "المنتجات والباركود",
+          "label_en": "Products and barcodes"
         },
         {
           "screen": "inventory.inventory",
-          "label": "المخزون والجرد",
-          "label_en": "Stock and stocktaking"
+          "label": "المخزون",
+          "label_en": "Stock"
         },
         {
-          "screen": "inventory.operations",
-          "label": "التحويلات والتسويات والهالك",
-          "label_en": "Transfers, adjustments and waste"
+          "screen": "inventory.transfers"
+        },
+        {
+          "screen": "inventory.operations"
         },
         {
           "screen": "inventory.purchases",
@@ -63,8 +64,8 @@
         },
         {
           "screen": "helpdesk.catalog",
-          "label": "خدمات الصيانة وطلبات الخدمة",
-          "label_en": "Repair services and service requests"
+          "label": "الخدمات",
+          "label_en": "Services"
         },
         {
           "screen": "website.pages",
@@ -129,6 +130,9 @@
           "screen": "core.users"
         },
         {
+          "screen": "core.audit"
+        },
+        {
           "screen": "core.settings"
         },
         {
@@ -141,6 +145,9 @@
     }
   ],
   "dashboard": [
+    "repairs.ready",
+    "repairs.answer",
+    "repairs.workshop",
     "reporting.sales_today",
     "reporting.sales_month",
     "pos.shift_status",
@@ -197,8 +204,11 @@
           "items": [
             {
               "screen": "inventory.inventory",
-              "label": "المخزون والجرد",
-              "label_en": "Stock and stocktaking"
+              "label": "المخزون",
+              "label_en": "Stock"
+            },
+            {
+              "screen": "inventory.transfers"
             },
             {
               "screen": "inventory.products",
@@ -206,9 +216,7 @@
               "label_en": "Products and barcodes"
             },
             {
-              "screen": "inventory.operations",
-              "label": "التحويلات والتسويات والهالك",
-              "label_en": "Transfers, adjustments and waste"
+              "screen": "inventory.operations"
             },
             {
               "screen": "inventory.purchases",

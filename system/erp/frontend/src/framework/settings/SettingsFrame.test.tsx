@@ -17,8 +17,10 @@ vi.mock("@/stores/auth", () => {
   return { useAuth: Object.assign((sel: (s: unknown) => unknown) => sel(session), { getState: () => session }) };
 });
 vi.mock("../registry", () => ({ moduleDefinitions: [{ id: "moon", settings: { "moon.craters": Craters } }] }));
-function Craters({ values, onDirty, path }: SettingsViewProps) {
+let turn: SettingsViewProps["set"]; // changes a value as something that ends later does (a picture that was read)
+function Craters({ values, set, onDirty, path }: SettingsViewProps) {
   const [name, setName] = useState("");
+  turn = set;
   return <label>Crater of {String(values["moon.size"])} at {path || "home"}<input value={name} onChange={(e) => { setName(e.target.value); onDirty(!!e.target.value); }} /></label>;
 }
 
@@ -52,11 +54,11 @@ const ANSWER = {
 function List() {
   return <SettingsNav find={useLocation().pathname !== "/settings"} back="/pos" shop="Nour" />;
 }
-function mount(at = "/settings/light", answer = ANSWER, locale: "ar" | "en" = "ar") {
+function mount(at = "/settings/light", answer: SettingsAnswer | Promise<SettingsAnswer> = ANSWER, locale: "ar" | "en" = "ar") {
   useI18nStore.setState({ locale });
   window.history.pushState({ idx: 0 }, "", "/pos");
   window.history.pushState({ idx: 1 }, "", at);
-  state.get.mockResolvedValue(answer);
+  state.get.mockReturnValue(Promise.resolve(answer));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}><BrowserRouter>
@@ -191,6 +193,20 @@ describe("the settings pages", () => {
     expect(window.history.length).toBe(steps + 1);
   });
 
+  it("keep what is typed in the list's box while they are loading, and hand it over whole", async () => {
+    let arrive = (_: SettingsAnswer) => {};
+    mount("/settings/light", new Promise<SettingsAnswer>((ok) => { arrive = ok; }));
+    const steps = window.history.length;
+    const box = () => screen.getByRole("textbox", { name: "دوّر في الإعدادات" }) as HTMLInputElement;
+    const small = box();
+    for (const typed of ["s", "si", "siz"]) fireEvent.change(small, { target: { value: typed } });
+    expect([box(), window.location.pathname]).toEqual([small, "/settings/light"]);
+    arrive(ANSWER);
+    await waitFor(() => expect(box()).not.toBe(small));
+    expect([box().value, box().selectionStart, document.activeElement === box()]).toEqual(["siz", 3, true]);
+    expect(window.history.length).toBe(steps + 1);
+  });
+
   it("may be a screen elsewhere for now: both lists lead to it, and so does the page's own address", async () => {
     const answer = { ...ANSWER, pages: [...ANSWER.pages, page("crew", "near", { to: "/crew" })] } as unknown as SettingsAnswer;
     mount("/settings", answer);
@@ -212,6 +228,43 @@ describe("the settings pages", () => {
     await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/values", { values: { "moon.shines": false, "moon.size": 12.5, "moon.poem": "يا قمر", "moon.phase": "new" } }));
     expect(await screen.findByText("اتحفظ")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "اسم size" }) as HTMLInputElement).value).toBe("12.5");
+  });
+
+  it.each([["the button", () => save().click()], ["Ctrl+S", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true }))]])(
+    "save by %s what changed that very moment", async (_, press) => {
+      mount("/settings/dust");
+      await screen.findByLabelText(/Crater of 5/);
+      const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      env.IS_REACT_ACT_ENVIRONMENT = false; // drawn as a browser draws it: what a drawing leaves for after comes later
+      await new Promise<void>((done) => {
+        const drawn = new MutationObserver(() => {
+          if (!screen.queryByRole("button", { name: "احفظ" })) return;
+          drawn.disconnect();
+          press();
+          done();
+        });
+        drawn.observe(document.body, { childList: true, subtree: true });
+        turn("moon.size", 7);
+      });
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+      expect(await screen.findByText("اتحفظ")).toBeTruthy();
+      expect(state.put.mock.calls).toEqual([["/settings/values", { values: { "moon.size": 7 } }]]);
+    });
+
+  it("keep what is changed while it saves, still to be saved", async () => {
+    let answered: () => void = () => undefined;
+    state.put.mockImplementationOnce((_: string, { values }: { values: object }) => new Promise((done) => { answered = () => done({ values: { ...ANSWER.values, ...values } }); }));
+    mount();
+    fireEvent.change(await screen.findByRole("textbox", { name: "اسم poem" }), { target: { value: "يا قمر" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenCalledTimes(1));
+    fireEvent.click(await toggle("اسم shines"));
+    fireEvent.change(screen.getByRole("textbox", { name: "اسم poem" }), { target: { value: "يا قمر الليل" } });
+    await act(async () => answered());
+    expect(await screen.findByText("تغييرين مش محفوظين")).toBeTruthy();
+    expect(screen.queryByText("اتحفظ")).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenLastCalledWith("/settings/values", { values: { "moon.shines": false, "moon.poem": "يا قمر الليل" } }));
   });
 
   it("have nothing to save once a change is taken back", async () => {
@@ -260,7 +313,8 @@ describe("the settings pages", () => {
     expect(link.getAttribute("href")).toBe("/settings/tides?at=moon.high");
     fireEvent.click(link);
     expect(await screen.findByText("البحر بيعلى.")).toBeTruthy();
-    expect(document.activeElement).toBe(await toggle("اسم high"));
+    const high = await toggle("اسم high");
+    await waitFor(() => expect(document.activeElement).toBe(high));
   });
 
   it("open the folded part when the address points into it", async () => {
@@ -448,5 +502,95 @@ describe("leaving with something unsaved", () => {
     await toggle("اسم shines");
     fireEvent.click(screen.getByText("away"));
     expect(await screen.findByText("the work")).toBeTruthy();
+  });
+});
+
+describe("fields with a column of switches", () => {
+  const column = { ...say("على القمر", "On the moon", "title"), ...say("باين", "Show it"), ...say("ظاهر", "Shown", "on"), ...say("مخفي", "Hidden", "off") };
+  const FLAG = "data:image/png;base64,AAAA";
+  const answer = (values: object, missing: string[] = []) => ({
+    ...ANSWER,
+    sections: [
+      { page: "light", id: "all", order: 1, ...say("كله", "All of it", "title"), beside: column, settings: [
+        setting("motto", "text", say("ناقص، ومكانه فاضي.", "Missing, and its place is empty.", "missing")), setting("say_motto", "boolean", { beside: "moon.motto", ...say("اعرض الشعار", "Show the motto") }),
+        setting("flag", "image", { ...say("العلم", "Flag"), ...say("PNG.", "PNG.", "help") }), setting("fly_flag", "boolean", { beside: "moon.flag", ...say("ارفع العلم فوق", "Fly the flag") }),
+        setting("lonely", "boolean", { beside: "moon.gone" }), setting("loud", "boolean", { needs: "moon.say_motto" }),
+      ] },
+    ],
+    values: { "moon.motto": "", "moon.say_motto": false, "moon.flag": "", "moon.fly_flag": false, "moon.lonely": true, "moon.loud": true, ...values },
+    checks: [{ ...ANSWER.checks[0], page: "light", missing }],
+  }) as unknown as SettingsAnswer;
+  const pick = (file: File) => fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
+
+  it("has nothing to switch on until the field is written, and is off again once it's emptied", async () => {
+    mount("/settings/light", answer({}));
+    const shown = await toggle("اعرض الشعار");
+    expect(shown.hasAttribute("disabled") || shown.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(screen.getByText("اكتبه الأول")).toBeTruthy();
+    expect(screen.getByText("ارفعه الأول")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("اسم motto"), { target: { value: "للأمام" } });
+    fireEvent.click(await toggle("اعرض الشعار"));
+    expect(screen.getByText("ظاهر")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("اسم motto"), { target: { value: "" } });
+    expect((await toggle("اعرض الشعار")).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("says what is wrong right under the field, before its switch", async () => {
+    state.put.mockRejectedValue(new ApiError(422, "x", { problems: { "moon.motto": { ar: "طويل.", en: "Too long." } } }));
+    mount("/settings/light", answer({}));
+    const motto = await screen.findByLabelText("اسم motto");
+    fireEvent.change(motto, { target: { value: "للأمام" } });
+    fireEvent.click(save());
+    const why = await screen.findByText("طويل.");
+    expect(motto.parentElement!.contains(why)).toBe(true);
+    expect(why.compareDocumentPosition(await toggle("اعرض الشعار")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText("طويل.")).toHaveLength(1);
+  });
+
+  it("gives a switch whose field isn't here a line of its own, and rests one that needs another", async () => {
+    mount("/settings/light", answer({ "moon.motto": "للأمام" }));
+    expect((await toggle("اسم lonely")).getAttribute("aria-checked")).toBe("true");
+    const loud = await toggle("اسم loud");
+    expect(loud.getAttribute("aria-disabled") ?? loud.getAttribute("disabled")).not.toBeNull();
+    fireEvent.click(await toggle("اعرض الشعار"));
+    expect((await toggle("اسم loud")).getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("says a field is missing only while the shop is asked for it, or has just emptied it", async () => {
+    const { unmount } = mount("/settings/light", answer({}));
+    await screen.findByLabelText("اسم motto");
+    expect(screen.queryByText("ناقص، ومكانه فاضي.")).toBeNull();
+    unmount();
+    mount("/settings/light", answer({}, ["moon.motto"]));
+    expect(await screen.findByText("ناقص، ومكانه فاضي.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("اسم motto"), { target: { value: "للأمام" } });
+    expect(screen.queryByText("ناقص، ومكانه فاضي.")).toBeNull();
+  });
+
+  it("takes a picture with the page's save, and says why another won't do", async () => {
+    mount("/settings/light", answer({}));
+    await screen.findByRole("button", { name: "ارفع العلم" });
+    pick(new File(["x"], "flag.gif", { type: "image/gif" }));
+    expect(screen.getByRole("alert").textContent).toContain("PNG أو JPG أو WebP");
+    const big = new File(["x"], "flag.png", { type: "image/png" });
+    Object.defineProperty(big, "size", { value: 6 * 1024 * 1024 });
+    pick(big);
+    expect(screen.getByRole("alert").textContent).toContain("أكبر من 5 ميجا");
+    // A text file renamed .png says it's one: the browser can't open it.
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValueOnce(new Error("no picture")).mockResolvedValue({ close: vi.fn() }));
+    pick(new File(["a note"], "note.png", { type: "image/png" }));
+    expect(await screen.findByText(/الملف ده مش صورة/)).toBeTruthy();
+    pick(new File([new Uint8Array([0, 0, 0])], "flag.png", { type: "image/png" }));
+    expect((await screen.findByAltText("العلم")).getAttribute("src")).toBe(FLAG);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings/values", { values: { "moon.flag": FLAG } }));
+    vi.unstubAllGlobals();
+  }, 20_000);
+
+  it("opens the page at the first thing still to write", async () => {
+    mount("/settings", answer({}, ["moon.motto", "moon.flag"]));
+    const link = await screen.findByRole("button", { name: /^كمّلها/ });
+    expect(link.getAttribute("href")).toBe("/settings/light?at=moon.motto");
   });
 });

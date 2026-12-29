@@ -1,6 +1,6 @@
 // The Simple Studio's words: Arabic first (the key), English beside it. They join the Studio's
 // one catalogue (uiStrings.t), so the language switch and the fallback rules are the same.
-import {addStrings,t} from '../studio/uiStrings';
+import {addStrings,erpLang,t} from '../studio/uiStrings';
 import {PUBLISH_STRINGS} from './publishStrings';
 import {PHASE3_STRINGS} from './phase3Strings';
 import {TODAY_STRINGS} from './todayStrings';
@@ -9,6 +9,7 @@ import {DELIVERY_STRINGS} from './deliveryStrings';
 import {STOREFRONT_STRINGS} from './storefrontStrings';
 import {ROUND6_STRINGS} from './round6Strings';
 import {SEARCH_STRINGS} from './searchStrings';
+import {EDITOR_STRINGS} from './editor/editorStrings';
 
 export const SIMPLE_STRINGS:Record<string,string>={
  // frame
@@ -163,6 +164,8 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'المنتجات اللي في الموقع':'Products on the site','تمام':'Done','{n} من {m} منتج في الموقع. الموقع بيعرض لحد {limit} منتج.':'{n} of {m} products are on the site. The site shows up to {limit} products.',
  'دوّر على منتج':'Search for a product','اعرض':'Show','الكل':'All','من غير صورة':'No photo','مش في الموقع':'Not on the site','يظهر في الموقع':'Shows on the site',
  'مقدرناش نحمّل المنتجات. جرّب تاني.':'We could not load the products. Try again.','مفيش منتجات هنا.':'No products here.',
+ 'دوا مراقب، مش بيظهر في الموقع':'Controlled medicine, never on the site',
+ 'بروشتة: بيظهر في الموقع من غير طلب':'By prescription: on the site, not ordered there',
  'المنتج ده مش نشط في المخزن، فمش هيظهر في الموقع.':'This product is not active in stock, so it will not show on the site.',
  'الموقع اتغيّر من مكان تاني. افتح الاستوديو تاني.':'The site was changed somewhere else. Open the Studio again.',
  'المنتج اتساب زي ما هو. جرّب تاني.':'The product was left as it was. Try again.',
@@ -177,7 +180,7 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'الحاجات الكبيرة (الطبقات والأعمدة والحركة) من الوضع المتقدّم.':'The bigger things (layers, columns and motion) are in advanced mode.',
 };
 Object.assign(SIMPLE_STRINGS,PUBLISH_STRINGS,PHASE3_STRINGS,TODAY_STRINGS,ROUND5_STRINGS,ROUND6_STRINGS,STOREFRONT_STRINGS,DELIVERY_STRINGS,
- SEARCH_STRINGS);
+ SEARCH_STRINGS,EDITOR_STRINGS);
 addStrings(SIMPLE_STRINGS);
 
 export {t};
@@ -186,18 +189,10 @@ export {t};
 export const SIMPLE_LANG_KEY='mizan.simple.ui-lang';
 function stored(key:string):string|null{try{return typeof localStorage==='undefined'?null:localStorage.getItem(key)}catch{return null}}
 
-/**
- * The language the Simple Studio (and its opt-in card) opens in: the owner's own choice in it,
- * else Arabic when the site or the workspace is Arabic-first or the browser prefers Arabic, else
- * English. The ERP's own language counts as the workspace's (it is Arabic unless set to English).
- */
-export function simpleDefaultLang(siteArabicFirst=false,env:{erp?:string|null;browser?:readonly string[]}={}):'ar'|'en'{
+/** The language the Simple Studio (and its opt-in card) opens in: the owner's own choice in it, else the ERP's. */
+export function simpleDefaultLang(erp?:string|null):'ar'|'en'{
  const mine=stored(SIMPLE_LANG_KEY);
- if(mine==='ar'||mine==='en')return mine;
- const erp=env.erp!==undefined?env.erp:stored('mizan.locale');
- const browser=env.browser??(typeof navigator==='undefined'?[]:(navigator.languages?.length?navigator.languages:[navigator.language]));
- const browserArabic=(browser[0]??'').toLowerCase().startsWith('ar');
- return siteArabicFirst||browserArabic||erp!=='en'?'ar':'en';
+ return mine==='ar'||mine==='en'?mine:erpLang(erp);
 }
 
 export function rememberSimpleLang(lang:'ar'|'en'){try{localStorage.setItem(SIMPLE_LANG_KEY,lang)}catch{/* private mode */}}

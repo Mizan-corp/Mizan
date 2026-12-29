@@ -8,28 +8,33 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_change, must_read, readable
-from app.dependencies import allowed_after_end, decides_after_end, require_perm, verify_warehouse_access
+from app.dependencies import allowed_after_end, decides_after_end, require_open_period, require_perm, verify_warehouse_access
 from app.activities.general.modules.pos.models import DrawerTransaction, Shift, ShiftStatus
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos.schemas import (
     CloseWithManagerRequest,
     DrawerTxCreate,
     DrawerTxOut,
+    LeftInDrawer,
     RevenueDeliveryRequest,
     ShiftClose,
     ShiftCount,
     ShiftOpen,
     ShiftOut,
     ShiftSummary,
+    StoppedCashier,
     TransferDrawerRequest,
 )
-from app.activities.general.modules.pos import service as shift_service, uncounted
+from app.activities.general.modules.pos import service as shift_service, stopped_till, uncounted
+from app.activities.general.modules.pos.left_in_drawer import left_in_drawer
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
 # Reading a drawer (the current shift, its summary and rows, the last amount left): the shifts
 # screen or the POS (POS-10); a shift of someone else only for managers and supervisors.
-_read = require_perm("shifts", "pos")
+_read = require_perm("shifts", "shifts:own", "pos")
+# `shifts:own`: whoever takes money at a desk opens and closes his own shift, and sees no one else's.
+_own = require_perm("shifts", "shifts:own")
 
 
 async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_change) -> Shift:
@@ -45,30 +50,41 @@ async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_c
 
 @router.post("/open", response_model=ShiftOut)
 @decides_after_end
-async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), current_user: User = Depends(_own)):
+    from app.activities.general.modules.pos.offline import till_takes
     from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
 
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
-    await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=datetime.min.replace(tzinfo=UTC))
+    before = datetime.min.replace(tzinfo=UTC)
+    await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=before)
+    # While the till is off: one a till opened before that, or one for the sales it saved. Each sale proves its own time.
+    await till_takes(db, before if data.for_saved_sales else data.opened_at)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
-    shift = await shift_service.open_shift(db, current_user.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at)
+    cashier, by = current_user, None
+    if data.cashier_id and data.cashier_id != current_user.id:
+        cashier, by = await stopped_till.stand_in(db, current_user, data.cashier_id), current_user
+    name = cashier.full_name
+    shift = await shift_service.open_shift(db, cashier.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at,
+                                           by=by, cashier_opened=data.cashier_opened)
     out = ShiftOut.model_validate(shift)
-    out.cashier_name = current_user.full_name
+    out.cashier_name = name
     return out
+
+
+@router.get("/stopped-cashiers", response_model=list[StoppedCashier])
+async def stopped_cashiers(ids: list[uuid.UUID] = Query(max_length=50), db: AsyncSession = Depends(get_db),
+                           current_user: User = Depends(require_perm("shifts", "supervise"))):
+    """Of the colleagues whose sales this device holds, those who can't sign in to send them, for whoever may
+    send them instead (stopped_till.py)."""
+    return await stopped_till.stopped_among(db, current_user, ids)
 
 
 # ── Last drawer amount ─────────────────────────────────────────────────────────
 
-@router.get("/last-drawer")
+@router.get("/last-drawer", response_model=LeftInDrawer)
 async def last_drawer_amount(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     await verify_warehouse_access(db, current_user, warehouse_id)
-    result = await db.execute(
-        select(Shift.next_day_drawer)  # nothing after a shift nobody counted, not what an older one left
-        .where(Shift.status == ShiftStatus.closed, Shift.warehouse_id == warehouse_id)
-        .order_by(Shift.closed_at.desc()).limit(1)
-    )
-    val = result.scalar_one_or_none()
-    return {"amount": float(val) if val is not None else 0.0}
+    return await left_in_drawer(db, warehouse_id, current_user.id)
 
 
 # ── Current shift ──────────────────────────────────────────────────────────────
@@ -98,7 +114,7 @@ async def get_current_shift(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
 
 @router.post("/{shift_id}/close")
 @allowed_after_end
-async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = Depends(get_db), current_user: User = Depends(_own)):
     await _shift(db, shift_id, current_user)
     return await shift_service.close_shift(db, shift_id, data.closing_balance, data.next_day_drawer, data.notes, current_user.id)
 
@@ -112,8 +128,10 @@ async def count_shift(shift_id: uuid.UUID, data: ShiftCount, db: AsyncSession = 
 
 @router.post("/{shift_id}/close-with-manager")
 @allowed_after_end
-async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    await _shift(db, shift_id, current_user)
+async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(_own)):
+    shift = await _shift(db, shift_id, current_user)
+    if shift.cashier_id != current_user.id and not can(current_user, "shifts"):
+        raise HTTPException(status_code=403, detail="الوردية دي بتاعة موظف آخر")
     return await shift_service.close_shift_with_manager(db, shift_id, data, current_user)
 
 
@@ -132,7 +150,8 @@ async def transfer_drawer(shift_id: uuid.UUID, data: TransferDrawerRequest, db: 
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     # Pass None as from_user_id so service skips ownership check for privileged users
     ownership_id = None if is_privileged else current_user.id
-    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id)
+    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id,
+                                                    sales_waiting=data.sales_waiting)
     out = ShiftOut.model_validate(new_shift)
     name = (await db.execute(text("SELECT full_name FROM users WHERE id=:id"), {"id": new_shift.cashier_id})).scalar()
     out.cashier_name = name
@@ -198,7 +217,7 @@ async def list_shifts(
     cashier_id: uuid.UUID | None = None,
     open_only: bool = False,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_perm("shifts")),
+    current_user: User = Depends(_own),
 ):
     """The shifts of the branches the user reads (or of `warehouse_id`), newest first."""
     branches = await readable(db, current_user, warehouse_id)
@@ -209,6 +228,8 @@ async def list_shifts(
         q = q.where(Shift.cashier_id == cashier_id)
     if open_only:
         q = q.where(Shift.status == ShiftStatus.open)
+    if not can(current_user, "shifts"):
+        q = q.where(Shift.cashier_id == current_user.id)
     q = q.order_by(Shift.started_at.desc()).limit(limit).offset(offset)
     out = []
     for shift, cashier_name in (await db.execute(q)).all():
@@ -222,13 +243,7 @@ async def list_shifts(
 
 @router.delete("/transactions/{tx_id}", status_code=204)
 async def delete_drawer_transaction(tx_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                                    current_user: User = Depends(require_perm("shifts", "supervise"))):
+                                    current_user: User = Depends(require_perm("shifts", "supervise")), _=Depends(require_open_period)):
     """Cancel a drawer row entered by hand: those who approve at the counter (`supervise`, or a
-    manager with `shifts`: can_approve), in a branch they reach."""
-    if not shift_service.can_approve(current_user):
-        raise HTTPException(status_code=403, detail="إلغاء حركات الدرج للمشرف أو المدير فقط")
-    tx = await db.get(DrawerTransaction, tx_id)
-    if tx is None:
-        raise HTTPException(status_code=404, detail="العملية غير موجودة")
-    await must_change(db, current_user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة", what="الحركة دي")
-    await shift_service.delete_drawer_transaction(db, tx_id, current_user.id)
+    manager with `shifts`: can_approve), in a branch they reach. Refused in a closed month."""
+    await shift_service.cancel_movement(db, tx_id, current_user)

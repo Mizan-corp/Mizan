@@ -47,6 +47,8 @@ export interface ModuleFamily {
 }
 
 interface ModulesState {
+  /** The shop's own activity, by its name; null for a workspace without one. */
+  activity: { name: string; name_en: string } | null;
   activePreset: string;
   activeModules: string[];
   catalog: ModuleManifest[];
@@ -61,9 +63,11 @@ interface ModulesState {
   toggleModule: (moduleId: string, enabled: boolean) => Promise<string[]>;
 }
 
-const DEFAULT_ACTIVE = ["core", "inventory", "pos", "finance", "hr"];
+/** What every shop starts with, for a device that has never had the list: no page closes on a guess. */
+const DEFAULT_ACTIVE = ["core", "contacts", "inventory", "operations", "sales", "purchases", "finance", "pos", "hr"];
 
 export const useModulesStore = create<ModulesState>((set, get) => ({
+  activity: null,
   activePreset: localStorage.getItem("mizan.active_preset") || localStorage.getItem("vendora.active_preset") || "retail",
   activeModules: (() => {
     try {
@@ -83,6 +87,7 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
     try {
       set({ isLoading: true });
       const data = await api.get<{
+        activity: { name: string; name_en: string } | null;
         active_preset: string;
         active_modules: string[];
         catalog: ModuleManifest[];
@@ -94,6 +99,7 @@ export const useModulesStore = create<ModulesState>((set, get) => ({
       localStorage.setItem("mizan.active_modules", JSON.stringify(data.active_modules));
 
       set({
+        activity: data.activity ?? null,
         activePreset: data.active_preset,
         activeModules: data.active_modules,
         catalog: data.catalog,

@@ -5,16 +5,16 @@ import { nextStep, typedAmount } from "./ticketView";
 
 describe("typedAmount", () => {
   it("reads an amount as people type it, and never rounds one", () => {
-    for (const [typed, amount] of [["1850", "1850"], [" 1,850.5 ", "1850.5"], ["١٨٥٠", "1850"], ["١٬٨٥٠٫٥٠", "1850.50"], ["۲۵۰", "250"]]) {
+    for (const [typed, amount] of [["1850", "1850"], [" 1,850.5 ", "1850.5"], ["١٨٥٠", "1850"], ["١٬٨٥٠٫٥٠", "1850.5"], ["۲۵۰", "250"]]) {
       expect(typedAmount(typed), typed).toBe(amount);
     }
     // A comma is the decimal point unless it groups thousands: «33,5» was saved as 335, and asked of the customer.
-    for (const [typed, amount] of [["33,5", "33.5"], ["٣٣,٥", "33.5"], ["٣٣٬٥", "33.5"], ["1850,50", "1850.50"], ["1,850", "1850"],
+    for (const [typed, amount] of [["33,5", "33.5"], ["٣٣,٥", "33.5"], ["٣٣٬٥", "33.5"], ["1850,50", "1850.5"], ["1,850", "1850"],
       ["1,234,567.89", "1234567.89"]]) {
       expect(typedAmount(typed), typed).toBe(amount);
     }
     // No group of thousands starts with 0, so this comma is the decimal point: never 500.
-    for (const [typed, amount] of [["0,50", "0.50"], ["٠٫٥", "0.5"], ["0,500", null], ["0,500.00", null], ["00,500", null], ["012,500", null]]) {
+    for (const [typed, amount] of [["0,50", "0.5"], ["٠٫٥", "0.5"], ["0,500", "0.5"], ["0,500.00", null], ["00,500", "0.5"], ["012,500", "12.5"]]) {
       expect(typedAmount(typed!), typed!).toBe(amount);
     }
     for (const typed of ["1,2,3", "12,34,567", "1,8500", "1.850,5"]) expect(typedAmount(typed), typed).toBeNull();
@@ -40,7 +40,7 @@ describe("nextStep", () => {
   it("passes over what this person can't do, and what a finished ticket no longer needs", () => {
     expect(nextStep(at("received"), stages, false, without("repairs:price"))).toBe("stage");
     expect(nextStep(at("received", "asked"), stages, false, without("repairs:manage"))).toBeNull();
-    expect(nextStep(at("delivered", undefined, []), stages, false, all)).toBeNull();
+    expect(nextStep(at("delivered"), stages, false, all)).toBeNull(); // it may go back, and nothing is left to do
     expect(nextStep(at("delivered", undefined, []), stages, true, all)).toBe("message");
   });
 });

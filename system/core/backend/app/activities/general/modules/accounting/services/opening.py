@@ -10,6 +10,7 @@ date. It is built from the balances the screens already keep:
   movements), debit;
 - the stock: Σ on-hand quantity × average cost, per branch, debit inventory (a product with no cost
   is skipped and listed);
+- money taken before there is a bill (sales/services/held.py): customer deposits, credit for what is still held;
 - the difference goes to opening balance equity (role `opening_equity`).
 
 Each figure is the operational balance **less what the ledger already holds** for that same account
@@ -82,7 +83,8 @@ async def blockers(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> tuple[li
 
 async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
     """The lines the opening entry would have, and the products it skips. Writes nothing (apart from
-    copying the standard chart the first time)."""
+    copying the standard chart the first time, or the accounts it gained since)."""
+    await chart_service.ensure_chart(db, tenant_id, complete=True)
     chart = await reports.load_chart(db, tenant_id)
     role = lambda r: chart.by_id[chart.by_role[r]]  # noqa: E731
     receivables, payables = role("receivables"), role("payables")
@@ -110,8 +112,16 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                    account=_account(acc), debit_side=sign > 0, party_type=party_type, party_id=r.id,
                                    operational=_q(r.operational), ledger=_q(r.ledger)))
 
-    # Safes, banks and wallets: each one's money account.
     ledger_by_account = {a: _q(d) - _q(c) for a, (d, c) in (await reports.account_sums(db, tenant_id)).items()}
+
+    # Money taken before there is a bill: what is in the drawers and wallets below isn't all the shop's.
+    deposits = role("customer_deposits")
+    held, ledger = _q(await reports.held_total(db, tenant_id)), -ledger_by_account.get(deposits["id"], ZERO)
+    if held != ledger:
+        lines.append(_item("customer_deposits", "فلوس مدفوعة قبل الفاتورة", "Paid before the bill", held - ledger, account=_account(deposits),
+                           debit_side=False, operational=held, ledger=ledger))
+
+    # Safes, banks and wallets: each one's money account.
     for kind, table, section in (("safe", "safes", "safes"), ("wallet", "payment_wallets", "wallets")):
         rows = (await db.execute(text(f"""
             SELECT s.id, COALESCE(s.balance, 0) AS balance, m.account_id FROM {table} s
@@ -150,12 +160,15 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                delta, ref={"kind": "drawer", "id": r.warehouse_id}, warehouse_id=r.warehouse_id,
                                account=_account(chart.by_id[row]) if row else None, operational=_q(r.cash), ledger=ledger))
 
-    # Stock at average cost, per branch, and the products that have stock but no cost.
-    stock = (await db.execute(text("""
-        SELECT sb.warehouse_id, w.name AS warehouse, SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)) AS value
-        FROM stock_balances sb JOIN products p ON p.id = sb.product_id LEFT JOIN warehouses w ON w.id = sb.warehouse_id
-        WHERE sb.tenant_id = :t AND p.tenant_id = :t AND sb.qty > 0 GROUP BY sb.warehouse_id, w.name
-    """), {"t": tenant_id})).all()
+    # Stock at average cost, per branch: on its shelves, on the way to another branch, and what left for a repair or an
+    # order that has no invoice yet. And the products that have stock but no cost.
+    out = await reports.goods_out(db, tenant_id)
+    stock = (await db.execute(text(f"""
+        SELECT w.id AS warehouse_id, w.name AS warehouse, COALESCE(SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) AS value
+        FROM warehouses w LEFT JOIN {reports.HELD} sb ON sb.warehouse_id = w.id
+        LEFT JOIN products p ON p.id = sb.product_id AND p.tenant_id = :t
+        WHERE w.tenant_id = :t GROUP BY w.id, w.name HAVING COUNT(p.id) > 0 OR w.id = ANY(:out)
+    """), {"t": tenant_id, "out": list(out)})).all()
     ledger_stock = {r.warehouse_id: _q(r.bal) for r in (await db.execute(text(
         "SELECT warehouse_id, SUM(debit - credit) AS bal FROM acc_lines WHERE tenant_id = :t AND account_id = :a "
         "GROUP BY warehouse_id"), {"t": tenant_id, "a": inventory["id"]})).all()}
@@ -163,18 +176,19 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
     for r in sorted(stock, key=lambda r: r.warehouse or ""):
         seen.add(r.warehouse_id)
         ledger = ledger_stock.get(r.warehouse_id, ZERO)
-        delta = _q(r.value) - ledger
+        value = _q(r.value + out.get(r.warehouse_id, ZERO))
+        delta = value - ledger
         if delta:
             lines.append(_item("inventory", f"مخزون بمتوسط التكلفة — {r.warehouse or ''}".strip(" —"),
                                f"Stock at average cost — {r.warehouse or ''}".strip(" —"), delta, account=_account(inventory),
-                               warehouse_id=r.warehouse_id, operational=_q(r.value), ledger=ledger))
+                               warehouse_id=r.warehouse_id, operational=value, ledger=ledger))
     for wh, ledger in ledger_stock.items():  # the ledger holds stock where the shelves hold none
         if wh not in seen and ledger:
             lines.append(_item("inventory", "تسوية مخزون الدفاتر", "Ledger stock adjustment", -ledger, account=_account(inventory),
                                warehouse_id=wh, operational=ZERO, ledger=ledger))
-    no_cost = [{"product_id": r.id, "name": r.name, "code": r.code, "qty": float(r.qty)} for r in (await db.execute(text("""
-        SELECT p.id, p.name, p.code, SUM(sb.qty) AS qty FROM stock_balances sb JOIN products p ON p.id = sb.product_id
-        WHERE sb.tenant_id = :t AND p.tenant_id = :t AND sb.qty > 0 AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
+    no_cost = [{"product_id": r.id, "name": r.name, "code": r.code, "qty": float(r.qty)} for r in (await db.execute(text(f"""
+        SELECT p.id, p.name, p.code, SUM(sb.qty) AS qty FROM {reports.HELD} sb JOIN products p ON p.id = sb.product_id
+        WHERE p.tenant_id = :t AND COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0) = 0
         GROUP BY p.id, p.name, p.code ORDER BY p.name
     """), {"t": tenant_id})).all()]
 

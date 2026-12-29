@@ -54,10 +54,11 @@ class CustomerPaymentCreate(BaseModel):
     note: str | None = Field(None, max_length=500)
     sale_id: _uuid.UUID | None = None
     # Where the money went: a safe (bank accounts are safes of type bank) or a wallet. Cash with
-    # neither goes into the receiving cashier's open drawer.
+    # neither goes into the receiving cashier's open drawer in `warehouse_id`, the branch he works in.
     method: PaymentMethod | None = None
     safe_id: _uuid.UUID | None = None
     wallet_id: _uuid.UUID | None = None
+    warehouse_id: _uuid.UUID | None = None
     # The attempt's id: sending the same one again returns the first receipt (or Idempotency-Key).
     client_id: _uuid.UUID | None = None
 
@@ -72,7 +73,43 @@ class OpenInvoice(BaseModel):
 
 
 class PaymentReverse(BaseModel):
+    """`safe_id` or `shift_id` (an open drawer): where the money leaves from, for a payment into a drawer that was closed since.
+    `never_taken`: nobody took that payment's money, so none leaves (GET .../never-taken says what it changes)."""
     reason: str = Field(..., min_length=3, max_length=500)
+    safe_id: _uuid.UUID | None = None
+    shift_id: _uuid.UUID | None = None
+    never_taken: bool = False
+
+
+class NeverTaken(BaseModel):
+    """What cancelling a payment nobody took would do (pos/never_taken.py)."""
+    shortage: Decimal  # what is left of the shift's
+    corrected_before: bool  # another payment of that shift was found never taken before
+    over: Decimal  # more than the shortage: a surplus in the drawer
+    pays_back: Decimal  # to the cashier
+    left: bool  # he left: it is a draft expense, not in a salary
+    unsure: bool  # a deduction that names no shift may be this one's: nothing goes back to him, it is put right in payroll
+    refusal: str | None
+
+
+class SafeToGiveFrom(BaseModel):
+    id: _uuid.UUID
+    name: str
+    balance: Decimal
+
+
+class DrawerToGiveFrom(BaseModel):
+    """An open drawer: `id` is its shift, `cash` what it should hold."""
+    id: _uuid.UUID
+    branch: str | None
+    cashier: str | None
+    cash: Decimal
+
+
+class GiveBackFrom(BaseModel):
+    strict: bool
+    safes: list[SafeToGiveFrom]
+    drawers: list[DrawerToGiveFrom]
 
 
 class SetBalanceRequest(BaseModel):

@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import type { SettingsViewProps } from "./settings/types";
 
@@ -17,7 +18,8 @@ export type ModuleStatus = "active" | "planned";
 export interface ModuleRoute {
   path: string;
   perm: string;
-  /** The module that must be active in the workspace (omit when the guard only checks `perm`). */
+  /** The page's own module, which must be on in the workspace. Several ("sales|pos"): any of them, for a page more than
+   * one has. Left out: a page every workspace has. */
   module?: string;
   component: ComponentType;
   /** Shown instead while `module` is off: the page that switches it on (its screen has `"offer": true`
@@ -37,6 +39,14 @@ export interface ModuleSamples {
   }) => string;
 }
 
+export interface HomeStart {
+  label: string;
+  label_en: string;
+  icon: LucideIcon;
+  to: string;
+  perm: string;
+}
+
 export interface ModuleDefinition {
   id: string;
   activity: string;
@@ -44,11 +54,23 @@ export interface ModuleDefinition {
   status: ModuleStatus;
   screens: Record<string, ComponentType>;
   widgets: Record<string, ComponentType>;
+  /** What waits on a screen that is some role's first, by the screen's id: one plain line, for the home's card that opens it. */
+  waiting?: Record<string, ComponentType>;
+  /** What is started from a screen all day, by the screen's id: a button at the top of the home, for whoever has the screen and `perm`. */
+  start?: Record<string, HomeStart>;
+  /** Widgets that are rows of one card on a phone, when the layout has them side by side. Each draws its own row below `sm`. */
+  phoneRows?: string[];
   /** Routes this module registers in the ERP; App.tsx builds the route table from every module's list. */
   routes?: ModuleRoute[];
   /** What it draws itself on the settings pages, by the name its settings.json gives the page's or the
    * section's `view` ("<owner>.<name>"). Settings of the usual types need nothing here. */
   settings?: Record<string, ComponentType<SettingsViewProps>>;
+  /** The page of one of its records, for a list that names records of any module (money paid before an
+   * invoice). Without it the record is named and not linked. */
+  recordPath?: (record: string) => string;
+  /** In the window that turns the module off: what this device still holds of its work, or nothing. What the server
+   * knows comes from the module's `open_work.py`. */
+  openWork?: ComponentType;
   /** The samples its seeder writes, for the sample-data bar and its dialog. */
   samples?: ModuleSamples;
 }

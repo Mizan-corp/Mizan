@@ -9,9 +9,11 @@ import { api } from "@/lib/api";
 import { money } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Button, Input, Select } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import type { AccountingState, AccountNode, Branch, PartyType } from "../api";
-import { type AccountInfo, type Cell, type ChartRow, downloadCsv, flattenChart, openPrint, TYPE_LABEL } from "../lib";
+import { type AccountInfo, type Cell, type ChartRow, downloadCsv, flattenChart, openPrint, PARTY_LABEL, TYPE_LABEL } from "../lib";
+import "../accountingStrings";
 
 export const PERM = {
   view: "accounting:view",
@@ -49,6 +51,7 @@ export function useBranches() {
 }
 
 export function AccountingHeader({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
+  const { t } = useErpText();
   const can = useAuth((s) => s.can);
   const { tenantTo } = useTenantNav();
   const location = useLocation();
@@ -63,21 +66,21 @@ export function AccountingHeader({ title, subtitle, actions }: { title: string; 
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      <nav className="no-print flex flex-wrap gap-2" aria-label="أقسام المحاسبة">
-        {TABS.filter((t) => can(t.perm)).map((t) => {
-          const Icon = t.icon;
-          const active = location.pathname.endsWith(t.path);
+      <nav className="no-print flex flex-wrap gap-2" aria-label={t("أقسام المحاسبة")}>
+        {TABS.filter((tab) => can(tab.perm)).map((tab) => {
+          const Icon = tab.icon;
+          const active = location.pathname.endsWith(tab.path);
           return (
             <Link
-              key={t.path}
-              to={tenantTo(t.path)}
+              key={tab.path}
+              to={tenantTo(tab.path)}
               aria-current={active ? "page" : undefined}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                 active ? "bg-primary text-primary-foreground shadow-sm shadow-primary/25" : "border border-line/80 bg-card text-muted hover:bg-elevated hover:text-ink"
               }`}
             >
               <Icon className="size-4" />
-              {t.label}
+              {t(tab.label)}
             </Link>
           );
         })}
@@ -86,17 +89,16 @@ export function AccountingHeader({ title, subtitle, actions }: { title: string; 
         <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
           <span className="flex items-center gap-2">
             <Sparkles className="size-4 shrink-0" />
-            لم يُسجَّل القيد الافتتاحي بعد: تبدأ الدفاتر من أرصدة العملاء والموردين والخزائن والمخزون الحالية، وحتى تسجيله
-            تظهر فروق في المطابقة.
+            {t("لم يُسجَّل القيد الافتتاحي بعد: تبدأ الدفاتر من أرصدة العملاء والموردين والخزائن والمخزون الحالية، وحتى تسجيله تظهر فروق في المطابقة.")}
           </span>
           {can(PERM.settings) ? (
             <Button asChild>
               <Link to={tenantTo("/accounting/opening")} className="inline-flex h-9 items-center rounded-md px-4 text-sm font-medium">
-                تسجيل القيد الافتتاحي
+                {t("تسجيل القيد الافتتاحي")}
               </Link>
             </Button>
           ) : (
-            <span className="text-xs text-muted">يسجله من يملك صلاحية إعداد الحسابات</span>
+            <span className="text-xs text-muted">{t("يسجله من يملك صلاحية إعداد الحسابات")}</span>
           )}
         </div>
       )}
@@ -119,25 +121,26 @@ export interface Range {
 export function RangeFilters({ value, onChange, single = false, branch = true, children }: {
   value: Range; onChange: (r: Range) => void; single?: boolean; branch?: boolean; children?: ReactNode;
 }) {
+  const { t, lang } = useErpText();
   const branches = useBranches();
   return (
     <div className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
       {!single && (
         <div>
-          <label htmlFor="acc-from" className="mb-1 block text-xs font-medium text-muted">من تاريخ</label>
+          <label htmlFor="acc-from" className="mb-1 block text-xs font-medium text-muted">{t("من تاريخ")}</label>
           <Input id="acc-from" type="date" className="w-40" value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} />
         </div>
       )}
       <div>
-        <label htmlFor="acc-to" className="mb-1 block text-xs font-medium text-muted">{single ? "في تاريخ" : "إلى تاريخ"}</label>
+        <label htmlFor="acc-to" className="mb-1 block text-xs font-medium text-muted">{single ? t("في تاريخ") : t("إلى تاريخ")}</label>
         <Input id="acc-to" type="date" className="w-40" value={value.to} onChange={(e) => onChange({ ...value, to: e.target.value })} />
       </div>
       {branch && (
         <div>
-          <label htmlFor="acc-branch" className="mb-1 block text-xs font-medium text-muted">الفرع</label>
+          <label htmlFor="acc-branch" className="mb-1 block text-xs font-medium text-muted">{t("الفرع")}</label>
           <Select id="acc-branch" className="w-44" value={value.warehouse_id} onChange={(e) => onChange({ ...value, warehouse_id: e.target.value })}>
-            <option value="">كل الفروع</option>
-            {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            <option value="">{t("كل الفروع")}</option>
+            {branches.data?.map((b) => <option key={b.id} value={b.id} lang={lang(b.name)}>{b.name}</option>)}
           </Select>
         </div>
       )}
@@ -149,32 +152,34 @@ export function RangeFilters({ value, onChange, single = false, branch = true, c
 export function ExportButtons({ filename, title, subtitle, columns, rows, disabled }: {
   filename: string; title: string; subtitle: string; columns: string[]; rows: Cell[][]; disabled?: boolean;
 }) {
+  const { t } = useErpText();
   return (
     <div className="no-print flex gap-2">
       <Button variant="outline" size="sm" disabled={disabled || !rows.length} onClick={() => downloadCsv(filename, columns, rows)}>
         <Download className="size-4" /> CSV
       </Button>
       <Button variant="outline" size="sm" disabled={disabled || !rows.length} onClick={() => openPrint(title, subtitle, columns, rows)}>
-        <Printer className="size-4" /> طباعة
+        <Printer className="size-4" /> {t("طباعة")}
       </Button>
     </div>
   );
 }
 
 /** A select of accounts grouped by type. `rows` decides which accounts are offered. */
-export function AccountSelect({ id, value, onChange, rows, placeholder = "— اختر الحساب —", className = "" }: {
+export function AccountSelect({ id, value, onChange, rows, placeholder, className = "" }: {
   id?: string; value: string; onChange: (id: string) => void; rows: ChartRow[]; placeholder?: string; className?: string;
 }) {
+  const { t, named } = useErpText();
   const groups = (Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[])
     .map((type) => ({ type, items: rows.filter((r) => r.type === type) }))
     .filter((g) => g.items.length);
   return (
     <Select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{placeholder}</option>
+      <option value="">{placeholder ?? t("— اختر الحساب —")}</option>
       {groups.map((g) => (
-        <optgroup key={g.type} label={TYPE_LABEL[g.type]}>
+        <optgroup key={g.type} label={t(TYPE_LABEL[g.type])}>
           {g.items.map((r) => (
-            <option key={r.id} value={r.id}>{`${r.code} — ${r.name}${r.is_group ? " (تجميعي)" : ""}`}</option>
+            <option key={r.id} value={r.id}>{`${r.code} — ${named(r.name, r.name_en)}${r.is_group ? ` (${t("تجميعي")})` : ""}`}</option>
           ))}
         </optgroup>
       ))}
@@ -200,33 +205,35 @@ export function useParties(type: PartyType | "", q = "", id = "") {
 export function PartySelect({ id, type, value, onChange, className = "" }: {
   id?: string; type: PartyType; value: string; onChange: (id: string) => void; className?: string;
 }) {
+  const { t, tf, lang } = useErpText();
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setQ(typed.trim()), 300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setQ(typed.trim()), 300);
+    return () => clearTimeout(timer);
   }, [typed]);
   const parties = useParties(type, q, value);
-  const label = { customer: "العميل", supplier: "المورد", employee: "الموظف" }[type];
+  const label = t(PARTY_LABEL[type]);
   const empty = parties.isSuccess && !parties.data.length;
   return (
     <div className={`flex gap-1 ${className}`}>
-      <Input className="w-28 text-xs" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="بحث…"
-             aria-label={`بحث عن ${label}`} />
+      <Input className="w-28 text-xs" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("بحث…")}
+             aria-label={tf("بحث عن {party}", { party: label })} />
       <Select id={id} className="min-w-0 flex-1" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}
               disabled={parties.isLoading}>
         <option value="">
-          {parties.isLoading ? "جارٍ التحميل…" : parties.isError ? "تعذر التحميل" : empty ? "لا نتائج" : `— ${label} —`}
+          {parties.isLoading ? t("جارٍ التحميل…") : parties.isError ? t("تعذر التحميل") : empty ? t("لا نتائج") : `— ${label} —`}
         </option>
-        {parties.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        {parties.data?.map((p) => <option key={p.id} value={p.id} lang={lang(p.name)}>{p.name}</option>)}
       </Select>
     </div>
   );
 }
 
 export function SkeletonRows({ n = 6 }: { n?: number }) {
+  const { t } = useErpText();
   return (
-    <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+    <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
       {Array.from({ length: n }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
     </div>
   );

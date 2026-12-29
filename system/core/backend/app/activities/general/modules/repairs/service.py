@@ -6,9 +6,10 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, and_, false, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.repairs import parts
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairPrice, RepairTicket
 from app.activities.general.modules.repairs.schemas import CancelIn, CustomerIn, PriceAnswerIn, PriceIn, StageMoveIn, TicketIn
@@ -86,7 +87,8 @@ def out(t: RepairTicket, stages: list[dict], mask, price: RepairPrice | None = N
         "id": str(t.id), "tracking_code": t.tracking_code, "customer_name": t.customer_name,
         "customer_phone": t.customer_phone, "device_label": t.device_label, "fault": t.fault,
         "stage": stage, "step": t.step, "step_key": stage, "extra": mask(t.extra) or {},
-        "price": P.out(price), "moves": S.moves_from(stages, stage), "public_note": t.public_note, "internal_note": t.internal_note,
+        "price": P.out(price), "unbilled": t.unbilled_at and {"reason": t.unbilled_reason, "by": t.unbilled_by_name, "at": t.unbilled_at.isoformat()},
+        "moves": S.moves_from(stages, stage), "public_note": t.public_note, "internal_note": t.internal_note,
         "cancelled": t.cancelled_at is not None,
         "created_at": t.created_at.isoformat() if t.created_at else None,
         "updated_at": t.updated_at.isoformat() if t.updated_at else None,
@@ -97,6 +99,15 @@ async def _written(db: AsyncSession, t: RepairTicket, stages: list[dict], user) 
     await queue.offer(db, RECORD, t)
     await db.commit()
     return await _answer(db, t, stages, user)
+
+
+async def written(db: AsyncSession, t: RepairTicket, user) -> dict:
+    """Keep what the parts and invoice (bill.py) did to a ticket, and answer with it."""
+    return await _written(db, t, await stages_of(db), user)
+
+
+async def answer(db: AsyncSession, t: RepairTicket, user) -> dict:
+    return await _answer(db, t, await stages_of(db), user)
 
 
 async def _price(db: AsyncSession, t: RepairTicket) -> RepairPrice | None:
@@ -122,13 +133,42 @@ async def own_ticket(db: AsyncSession, ticket_id: uuid.UUID, user, *, lock: bool
     return ticket
 
 
-async def list_tickets(db: AsyncSession, user, *, stage: str | None, search: str | None, page: int, page_size: int) -> dict:
+OPEN = ("ready", "answer", "workshop")
+
+
+async def _open(db: AsyncSession, stages: list[dict]) -> dict[str, ColumnElement[bool]]:
+    """What puts an open ticket in each of OPEN. A shop names, hides and adds stages, so only what no shop can change is
+    read: `ready` is a stage every shop keeps, and a price waits until the customer answers the last one given."""
+    live = and_(RepairTicket.cancelled_at.is_(None), RepairTicket.stage.not_in([s["id"] for s in stages if s["kind"] in ("done", "cancelled")]))
+    ready = RepairTicket.stage == "ready"
+    unanswered = select(RepairPrice.decision.is_(None)).where(
+        RepairPrice.tenant_id == RepairTicket.tenant_id, RepairPrice.ticket_id == RepairTicket.id
+    ).order_by(RepairPrice.number.desc()).limit(1).correlate(RepairTicket).scalar_subquery()
+    asked = func.coalesce(unanswered, false())
+    if stage := (await P.stage_ids(db)).get(P.ASKED):  # an activity's own stage for it, which someone may pick by hand
+        asked = or_(asked, RepairTicket.stage == stage)
+    return {"ready": and_(live, ready), "answer": and_(live, not_(ready), asked), "workshop": and_(live, not_(ready), not_(asked))}
+
+
+async def open_tickets(db: AsyncSession, user) -> dict[str, int]:
+    where = await _open(db, await stages_of(db))
+    counts = (await db.execute(select(*[func.count().filter(where[k]).label(k) for k in OPEN]).select_from(RepairTicket)
+                               .where(RepairTicket.tenant_id == _tenant(user)))).one()
+    return dict(counts._mapping)
+
+
+async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | None, search: str | None, unbilled: bool = False,
+                       page: int, page_size: int) -> dict:
     stages, fields = await stages_of(db), await fields_of(db)
     stmt = select(RepairTicket).where(RepairTicket.tenant_id == _tenant(user))
     if stage and stage != "all":
         if S.by_id(stages, stage) is None:
             raise HTTPException(status_code=422, detail=S.UNKNOWN)
         stmt = stmt.where(RepairTicket.stage == stage)
+    if now:
+        stmt = stmt.where((await _open(db, stages))[now])
+    if unbilled:
+        stmt = stmt.where(RepairTicket.unbilled_at.is_not(None))
     if search and search.strip():
         like = f"%{search.strip()}%"
         stmt = stmt.where(or_(
@@ -148,7 +188,7 @@ async def ticket_detail(db: AsyncSession, ticket_id: uuid.UUID, user) -> dict:
     stages, fields = await stages_of(db), await fields_of(db)
     prices = await P.of_ticket(db, ticket.tenant_id, ticket.id)
     return {"item": out(ticket, stages, await F.masker(db, RECORD, user), prices[0] if prices else None),
-            "prices": [P.out(p) for p in prices], **await _page(db, stages, fields)}
+            "prices": [P.out(p) for p in prices], "has_bill": await parts.shown(db, ticket), **await _page(db, stages, fields)}
 
 
 async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:
@@ -227,32 +267,42 @@ async def move_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: StageMoveIn,
         named = await P.stage_ids(db) if price is not None else {}
         if data.stage in (named.get("approved"), named.get("declined")) and data.stage != named.get(P.state(price)):
             raise HTTPException(status_code=409, detail=PRICE_ANSWER_FIRST)
-        to = await S.move(db, RECORD, ticket.id, ticket.stage, data.stage, user=user,
-                          public_note=changed.get("public_note"), internal_note=changed.get("internal_note"),
-                          stages=stages)
-        ticket.stage = data.stage
-        if to["kind"] == "cancelled":
-            ticket.cancelled_at = datetime.now(UTC)
-        else:
-            ticket.step = step_of(stages, data.stage)
+        await to_stage(db, ticket, stages, data.stage, user, unbilled_reason=data.unbilled_reason,
+                       public_note=changed.get("public_note"), internal_note=changed.get("internal_note"))
     for field, value in notes.items():
         setattr(ticket, field, value)
     return await _written(db, ticket, stages, user)
 
 
+async def to_stage(db: AsyncSession, ticket: RepairTicket, stages: list[dict], stage: str, user, *, unbilled_reason: str | None = None,
+                   **notes) -> None:
+    """Move a locked ticket, by S.check_move's rules. It doesn't close over parts nobody paid for, nor without the
+    invoice of an agreed price unless they said why, which the ticket and the activity log keep (parts.py)."""
+    to = await S.move(db, RECORD, ticket.id, ticket.stage, stage, user=user, stages=stages, **notes)
+    if to["kind"] in S.CLOSED:
+        await parts.check_closing(db, ticket, to["kind"])
+    parts.gone_unbilled(ticket)
+    if to["kind"] == "done" and await parts.check_billed(db, ticket, await _price(db, ticket), unbilled_reason):
+        parts.gone_unbilled(ticket, unbilled_reason, user)
+        await audit_log(db, RECORD, "update", user.id, user.full_name, ticket.id,
+                        {"invoice": {"old": None, "new": f"من غير فاتورة: {unbilled_reason}"}}, ticket.tracking_code)
+    ticket.stage = stage
+    if to["kind"] == "cancelled":
+        ticket.cancelled_at = datetime.now(UTC)
+    else:
+        ticket.step = step_of(stages, stage)
+
+
 async def cancel_ticket(db: AsyncSession, ticket_id: uuid.UUID, data: CancelIn | None, user) -> dict:
     """Cancel a ticket; a second cancel changes nothing."""
-    ticket = await own_ticket(db, ticket_id, user)
+    ticket = await own_ticket(db, ticket_id, user, lock=True)
     stages = await stages_of(db)
     if ticket.cancelled_at is not None:
         return await _answer(db, ticket, stages, user)
     target = next((s["id"] for s in stages if s["kind"] == "cancelled"), None)
     if target is None:
         raise HTTPException(status_code=409, detail=NO_CANCEL)
-    await S.move(db, RECORD, ticket.id, ticket.stage, target, user=user,
-                 internal_note=data.internal_note if data else None, stages=stages)
-    ticket.stage = target
-    ticket.cancelled_at = datetime.now(UTC)
+    await to_stage(db, ticket, stages, target, user, internal_note=data.internal_note if data else None)
     return await _written(db, ticket, stages, user)
 
 
@@ -276,6 +326,7 @@ async def set_price(db: AsyncSession, ticket_id: uuid.UUID, data: PriceIn, user)
     stages = await stages_of(db)
     if closed(ticket, stages):
         raise HTTPException(status_code=409, detail=PRICE_CLOSED)
+    await parts.refuse_billed(db, ticket)
     last = await _price(db, ticket)
     note = (data.note or "").strip() or None
     if data.clear_public_note:
@@ -312,6 +363,7 @@ async def answer_price(db: AsyncSession, ticket_id: uuid.UUID, data: PriceAnswer
         raise HTTPException(status_code=409, detail=PRICE_CHANGED)
     if price.decision == data.answer:
         return await _answer(db, ticket, stages, user)
+    await parts.refuse_billed(db, ticket)
     db.add(_answered(price, data.answer, data.via, user))
     await _priced(db, ticket, stages, data.answer, user)
     return await _written(db, ticket, stages, user)

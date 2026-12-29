@@ -69,7 +69,7 @@ export function DeliverySheet({client,view,onChange,onClose}:{client:DeliveryCli
     <p className="sm-hint">{t('اختياري: لو كتبته بيظهر للعميل «يصلك خلال 1–2 أيام». 0 يعني في نفس اليوم.')}</p>
     <label className="sm-shop-show"><span className="sm-tgl"><input type="checkbox" role="switch" checked={editing.draft.active} onChange={e=>setEditing({...editing,draft:{...editing.draft,active:e.target.checked}})}/><span/></span>
      <span><b>{t('شغّالة')}</b><small>{editing.draft.active?t('بتظهر للعميل وهو بيطلب.'):t('مقفولة: مش بتظهر للعميل.')}</small></span></label>
-    {problem&&editing.draft.name&&<p className="sm-err" role="alert">{problem}</p>}
+    {problem&&(editing.draft.name?<p className="sm-err" role="alert">{problem}</p>:<p className="sm-hint">{problem}</p>)}
     <div className="sm-row-btns">
      <button type="submit" className="mz-btn primary" disabled={busy||!!problem}>{busy?t('بنحفظ…'):t('احفظ المنطقة')}</button>
      {view.zones.length>0&&<button type="button" className="mz-btn ghost" onClick={()=>setEditing(null)}>{t('إلغاء')}</button>}

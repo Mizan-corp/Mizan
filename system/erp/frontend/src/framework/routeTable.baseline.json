@@ -72,6 +72,12 @@
     "component": "ArchivePage"
   },
   {
+    "path": "audit",
+    "perm": "audit",
+    "module": null,
+    "component": "ActivityPage"
+  },
+  {
     "path": "clinic",
     "perm": "",
     "module": "healthcare_clinic",
@@ -86,7 +92,7 @@
   {
     "path": "customers",
     "perm": "customers",
-    "module": null,
+    "module": "contacts",
     "component": "CustomersPage"
   },
   {
@@ -96,9 +102,21 @@
     "component": "DashboardPage"
   },
   {
+    "path": "eta",
+    "perm": "settings",
+    "module": null,
+    "component": "EtaSetupPage"
+  },
+  {
+    "path": "eta/codes",
+    "perm": "settings",
+    "module": null,
+    "component": "EtaCodesPage"
+  },
+  {
     "path": "finance",
     "perm": "finance",
-    "module": null,
+    "module": "finance",
     "component": "FinancePage"
   },
   {
@@ -110,13 +128,13 @@
   {
     "path": "hr",
     "perm": "payroll",
-    "module": null,
+    "module": "hr",
     "component": "HrPage"
   },
   {
     "path": "hr/payroll",
     "perm": "payroll",
-    "module": null,
+    "module": "hr",
     "component": "PayrollPage"
   },
   {
@@ -128,56 +146,92 @@
   {
     "path": "inventory",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryPage"
   },
   {
     "path": "inventory/adjustments",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryAdjustmentsPage"
   },
   {
     "path": "inventory/categories",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryCategoriesPage"
   },
   {
     "path": "inventory/collections",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryCollectionsPage"
   },
   {
     "path": "inventory/stocktakes",
-    "perm": "inventory:count|inventory:approve_count",
-    "module": null,
+    "perm": "inventory:count|inventory:approve_count|reports:finance",
+    "module": "inventory",
     "component": "StocktakesPage"
   },
   {
     "path": "inventory/stocktakes/start",
     "perm": "inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "StartPage"
   },
   {
     "path": "inventory/stocktakes/unfinished",
     "perm": "inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "UnfinishedPage"
   },
   {
     "path": "inventory/stocktakes/:id/count",
     "perm": "inventory:count|inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "CountPage"
   },
   {
     "path": "inventory/stocktakes/:id",
-    "perm": "inventory:approve_count",
-    "module": null,
+    "perm": "inventory:approve_count|reports:finance",
+    "module": "inventory",
     "component": "ReviewPage"
+  },
+  {
+    "path": "inventory/transfers",
+    "perm": "operations:receive|operations|operations:approve",
+    "module": "inventory",
+    "component": "TransfersPage"
+  },
+  {
+    "path": "inventory/transfers/new",
+    "perm": "operations",
+    "module": "inventory",
+    "component": "SendPage"
+  },
+  {
+    "path": "inventory/transfers/ask",
+    "perm": "operations",
+    "module": "operations",
+    "component": "AskPage"
+  },
+  {
+    "path": "inventory/transfers/requests/:id",
+    "perm": "operations|operations:approve",
+    "module": "operations",
+    "component": "RequestPage"
+  },
+  {
+    "path": "inventory/transfers/:id/receive",
+    "perm": "operations:receive|operations",
+    "module": "inventory",
+    "component": "ReceivePage"
+  },
+  {
+    "path": "inventory/transfers/:id",
+    "perm": "operations:receive|operations|operations:approve",
+    "module": "inventory",
+    "component": "TransferPage"
   },
   {
     "path": "inventory/warehouses",
@@ -200,7 +254,7 @@
   {
     "path": "operations",
     "perm": "operations",
-    "module": null,
+    "module": "operations",
     "component": "OperationsPage"
   },
   {
@@ -212,7 +266,7 @@
   {
     "path": "pos",
     "perm": "pos",
-    "module": null,
+    "module": "pos",
     "component": "PosPage"
   },
   {
@@ -224,31 +278,31 @@
   {
     "path": "products",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "ProductsPage"
   },
   {
     "path": "purchases",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchasesPage"
   },
   {
     "path": "purchases/:id",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchaseOrderPage"
   },
   {
     "path": "purchases/price-history",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchasePriceHistoryPage"
   },
   {
     "path": "purchases/suggestions",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchaseSuggestionsPage"
   },
   {
@@ -276,6 +330,12 @@
     "component": "KitchenDisplayPage"
   },
   {
+    "path": "restaurant/setup/:part?",
+    "perm": "restaurant:setup",
+    "module": "restaurant",
+    "component": "SetupPage"
+  },
+  {
     "path": "restaurant/tables",
     "perm": "restaurant:serve|restaurant:recipes|restaurant:waste",
     "module": "restaurant",
@@ -284,7 +344,7 @@
   {
     "path": "sales",
     "perm": "sales",
-    "module": null,
+    "module": "sales|pos",
     "component": "SalesPage"
   },
   {
@@ -295,14 +355,14 @@
   },
   {
     "path": "shifts",
-    "perm": "shifts",
-    "module": null,
+    "perm": "shifts|shifts:own",
+    "module": "pos",
     "component": "ShiftsPage"
   },
   {
     "path": "suppliers",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases|finance",
     "component": "SuppliersPage"
   },
   {

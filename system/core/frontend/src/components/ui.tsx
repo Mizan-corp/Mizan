@@ -1,10 +1,11 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, Inbox, X, XCircle } from "lucide-react";
 import * as React from "react";
 import {
   createContext, useCallback, useContext, useEffect, useState,
   type ReactNode,
 } from "react";
+import { EDGE } from "@/components/kit/button";
 import { spring } from "@/components/motion";
 import { useTranslation } from "@/i18n";
 import { sound } from "@/lib/sound";
@@ -40,7 +41,7 @@ export function Button({
     default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
     ghost: "hover:bg-accent hover:text-accent-foreground",
     danger: "bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90",
-    outline: "border border-input bg-card shadow-xs hover:bg-accent hover:text-accent-foreground",
+    outline: `border ${EDGE} bg-card shadow-xs hover:bg-accent hover:text-accent-foreground`,
   }[normalizedVariant];
 
   const sizeStyle = size === "sm" ? "h-8 px-3 text-xs" : size === "lg" ? "h-10 px-6 text-base" : "";
@@ -124,6 +125,7 @@ export function Modal({
   mustRead?: boolean;
 }) {
   const { t } = useTranslation();
+  const still = useReducedMotion(); // MotionConfig alone would show it out of place for a frame, then jump
   useEffect(() => {
     if (!open) return;
     const originalOverflow = document.body.style.overflow;
@@ -174,9 +176,9 @@ export function Modal({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            initial={still ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            exit={still ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
             transition={spring}
           >
             {/* Pinned Sticky Header */}
@@ -216,6 +218,8 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   danger = true,
+  backLabel,
+  error,
 }: {
   open: boolean;
   onConfirm: () => void;
@@ -224,32 +228,40 @@ export function ConfirmDialog({
   message: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** What leaves without doing it, where "Cancel" would read as the act itself. */
+  backLabel?: string;
+  /** Why it was refused, in place of the message: the way out is then the only button. */
+  error?: string;
 }) {
   const { t } = useTranslation();
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground leading-relaxed">{message}</p>
+        {error ? <ErrorBox message={error} /> : <p className="text-sm text-muted-foreground leading-relaxed">{message}</p>}
         <div className="flex gap-2.5 pt-2">
+          {!error && (
+            <Button
+              variant={danger ? "danger" : "default"}
+              className="flex-1 h-10 font-bold"
+              onClick={() => {
+                sound.click();
+                onConfirm();
+              }}
+            >
+              {confirmLabel ?? t("common.confirm")}
+            </Button>
+          )}
           <Button
-            variant={danger ? "danger" : "default"}
-            className="flex-1 h-10 font-bold"
-            onClick={() => {
-              sound.click();
-              onConfirm();
-            }}
-          >
-            {confirmLabel ?? t("common.confirm")}
-          </Button>
-          <Button
-            variant="ghost"
+            key={error ? "refused" : "asked"}
+            autoFocus={!!error}
+            variant={error ? "outline" : "ghost"}
             className="flex-1 h-10 font-medium"
             onClick={() => {
               sound.click();
               onClose();
             }}
           >
-            {t("common.cancel")}
+            {backLabel ?? t("common.cancel")}
           </Button>
         </div>
       </div>
@@ -292,11 +304,21 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 type ToastKind = "success" | "error" | "warning" | "info";
 interface Toast { id: number; kind: ToastKind; message: string }
 
+/** Solid: a message may lie over a window's dark layer, which would show through a tint alone and hide the words. */
+const TINTED = "bg-[color-mix(in_srgb,var(--tint)_15%,var(--card))] dark:bg-[color-mix(in_srgb,var(--tint)_20%,var(--card))] dark:text-[color-mix(in_srgb,var(--tint)_60%,white)]";
+const TOAST_LOOK: Record<ToastKind, string> = {
+  success: `border-success/30 text-success-ink [--tint:var(--success)] ${TINTED}`,
+  error: `border-destructive/30 text-destructive-ink [--tint:var(--destructive)] ${TINTED}`,
+  warning: `border-warning/40 text-warning-ink [--tint:var(--warning)] ${TINTED}`,
+  info: "border-border/80 bg-popover text-popover-foreground",
+};
+
 const ToastCtx = createContext<{ toast: (kind: ToastKind, message: string) => void }>({ toast: () => {} });
 export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const { t: tr } = useTranslation();
+  const still = useReducedMotion();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toast = useCallback((kind: ToastKind, message: string) => {
     if (kind === "success") {
@@ -315,31 +337,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <ToastCtx.Provider value={{ toast }}>
+    // One place for the whole app: a device that asks for less motion gets fades only; our CSS rule doesn't reach motion/react.
+    <MotionConfig reducedMotion="user"><ToastCtx.Provider value={{ toast }}>
       {children}
       <div className="pointer-events-none fixed inset-x-0 top-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
               key={t.id}
-              initial={{ opacity: 0, y: -16, scale: 0.97 }}
+              initial={still ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -10, scale: 0.98 }}
+              exit={still ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
               transition={spring}
               onClick={() => {
                 sound.click();
                 setToasts((all) => all.filter((x) => x.id !== t.id));
               }}
               role="status"
-              className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-md cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] ${
-                t.kind === "success"
-                  ? "border-success/30 bg-success/15 text-success-ink dark:bg-success/20"
-                  : t.kind === "error"
-                    ? "border-destructive/30 bg-destructive/15 text-destructive-ink dark:bg-destructive/20"
-                    : t.kind === "warning"
-                      ? "border-warning/40 bg-warning/15 text-warning-ink dark:bg-warning/20"
-                      : "border-border/80 bg-popover/95 text-popover-foreground"
-              }`}
+              className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] ${TOAST_LOOK[t.kind]}`}
             >
               {t.kind === "success" ? <CheckCircle2 size={16} className="shrink-0" /> : t.kind === "error" ? <XCircle size={16} className="shrink-0" /> : t.kind === "warning" ? <AlertTriangle size={16} className="shrink-0" /> : <Info size={16} className="shrink-0" />}
               <span className="flex-1 leading-snug">{t.message}</span>
@@ -359,6 +374,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           ))}
         </AnimatePresence>
       </div>
-    </ToastCtx.Provider>
+    </ToastCtx.Provider></MotionConfig>
   );
 }

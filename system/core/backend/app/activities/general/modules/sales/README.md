@@ -34,7 +34,7 @@ Whatever the client sends:
   price needs the POS setting `allow_price_override` **and** `sales:override_price` (managers).
   Discounts need `sales:discount` and stay within the role's maximum (`services/discounts.py`), a
   percentage of each line for its own discount and of the whole sale for everything taken off; the
-  maximums are per workspace (`PUT /sales/discount-limits`, for `users`). Turning
+  maximums are per workspace, one for each role that may give discounts, set in Settings › Staff › Roles by who has `users` (`settings.json`, `discount_limits`). Turning
   `allow_manual_discount` off stops them for everyone without `sales:override_price`. The amounts are
   the lines' `discount` and the sale's `discount_amount`, on the goods only; what a manager agreed on
   a quotation is sold as agreed, whoever confirms it.
@@ -52,6 +52,48 @@ Whatever the client sends:
 - **Branch**: writes check `verify_warehouse_access`; lists show only the user's branches
   (managers and `supervise`: all); reading needs `sales` or `pos`.
 - **Ids** (branch, customer, wallets, products) are found in the workspace first (404 in Arabic).
+
+## A sale made by a module (`services/record.py`)
+A repair, a visit or a table ends in an invoice through `record_sale`, the function the till's own sales go through
+(`create_sale` only calls it). Its docstring is the contract; in short:
+- **It never commits.** The module calls it last in its own transaction, commits, then calls `after_sale` (the plan's
+  invoice notice, goods running low). If the module fails after the call, nothing of the sale is left.
+- **Two keys.** `Source` (module, record, part) says what is billed, and `request`, an id made by the screen, which
+  press of the button it was. The same request always gets its first sale back, even with other figures: `Recorded.new`
+  is false, and `payments` say what was taken. Another request for a record that has a live sale is refused (409,
+  `AlreadyBilled`) with that sale's number and how it was paid. A sale is live until it is cancelled or returned in full; a part return keeps it live. Work
+  added after the bill is another part. The answers give `from_module`, `from_record` and `from_part`.
+- **Prices** are the module's. One under `list_price` counts against the seller's discount limit, unless the customer
+  `Agreed` to it (who and when go to the audit log). Everything sold is a product: labour is a service item.
+- **Goods that already left** (a part put on a repair) are named by their stock movement (`Line.left`): they don't
+  leave twice, and the line costs what the movement did.
+- **Money** taken goes into the user's open shift; a sale that takes none needs no shift. With `work_done` the credit
+  limit only warns, and the sale keeps by how much (`over_credit_limit`).
+- **Undoing**: `undo_sale` is a return like any other. Who made the sale may do it without `sales:return` while the
+  shift is open and his, and the work hasn't started. Such a sale can't be cancelled from this screen.
+- **A buyer who isn't a customer** is kept as text (`buyer_name`, `buyer_phone`, `buyer_national_id`).
+
+## Money before there is a bill (`services/held.py`)
+A deposit on a repair, a visit paid at the door, a table's share: money taken for a module's record that has no
+invoice yet. The module's own route takes it, corrects it and gives it back, and decides who may; the docstrings
+are the contract. In short:
+- **Nobody's income until a sale uses it.** It is owed to whoever paid: account 25 in the books, and never on the
+  customer's balance, where it would pay his oldest debt.
+- **`take_payment`** puts it in the taker's open drawer, in a wallet, or in the bank. No customer record is needed: a
+  name and a phone are kept as text. The label the module sends («عربون صيانة MNT-…») is what every list, report and
+  receipt says it is for.
+- **`record_sale` finds it.** What is held for the record comes off the bill first, the oldest first, then what is held
+  for the records named in `held_also`, of the same customer. Its payment line is `held`; a caller can't send that
+  method. What the bill doesn't need stays held. A return or a cancelled sale puts it back where it was.
+- **`correct_payment`**: only by who took it, while his shift is still open and none of it was used, with a reason. The
+  wrong line stays, cancelled, and the new one names it.
+- **`give_back`**: by the way it came, the newest payment first. Who took it may, while the work hasn't started and the
+  shift it went into is still open; anyone else needs `sales:return`. Cash needs an open shift.
+- **`put_on_account`** leaves it on the customer's account instead, as a receipt that moves no cash.
+- `GET /sales/held` lists what is held with no invoice, over the sales screen while there is any. A module's
+  `recordPath` (its `index.ts`) links each line to its record.
+- `GET /sales/held/{id}/receipt` prints a payment receipt on the till's roll. It says it isn't an invoice, and
+  nothing about tax.
 
 ## Website orders (M2-20, ADR-022 D4)
 Completing a website order makes its invoice (`services/orders.py`, a listener of `site_order.completed`), so
@@ -71,12 +113,15 @@ it is in the reports, the books and the plan's count like any sale.
 
 ## Offline and retries
 The POS sends `local_id`, a UUID made on the device and kept across retries and the offline queue
-(`system/erp/frontend/src/lib/offline.ts`). It is stored in `sales.local_id`, unique per (workspace,
-cashier); a sale sent again returns the sale already recorded.
+(`system/erp/frontend/src/lib/offline.ts`). It is stored in `sales.local_id`, unique in the
+workspace whoever sends it; a sale sent again returns the sale already recorded.
 
 `created_at` is when a sale was made, `received_at` when it reached the server: the same, except for one
 made without a connection (`services/sold_at.py`). Its stock, payments, drawer and wallet rows and its ledger
 entry are dated when it was made, so it counts in that day's reports. Its number follows the order of arrival.
+
+A quotation or a draft is a sale of the moment it is confirmed: that becomes its `created_at`, and the day it was
+written stays in `drafted_at`. It can't be confirmed while the current month is closed, like any sale.
 
 ## Numbers
 Per workspace (`app/platform/archive/numbering.py`): `INV-000001` invoices, `RET-` returns, `QUO-`
@@ -95,7 +140,9 @@ quotations, `DRF-` drafts (a draft gets its invoice number only when it is confi
   user's own open shift in the quotation's branch), `safe` (`safe_id`, through the finance safes
   service), `wallet` (`wallet_id`, a wallet movement and a `wallet` payment line, posted to the
   wallet's account) or `credit` (the customer's account). Confirming a draft takes the money as the
-  draft was saved, into the confirming user's own open shift.
+  draft was saved, into the confirming user's own open shift. A quotation's sale is in that shift too when its
+  money goes to the drawer, a wallet or the customer's account (the last two also without an open shift); one
+  paid into a safe is in none.
 - **Editing** (`PUT /sales/{id}`) and **deleting** (`DELETE /sales/{id}`) a draft or a quotation: a
   quotation by `quotations` or `sales` holders, a draft by `sales` or `pos` holders; confirmed
   documents are cancelled or returned, never edited. A line sent without `unit_price` is priced at
@@ -106,6 +153,9 @@ quotations, `DRF-` drafts (a draft gets its invoice number only when it is confi
 ## Cancel and return
 `sales:cancel` (manager, admin) cancels; `sales:return` (cashier, manager, admin) returns, refunding
 cash from the user's own open shift in the sale's branch — never another cashier's.
+A partial return names the line (`line_id`), so two lines of one product are each refunded at their own price; a
+`product_id` alone is taken from whichever of its lines have some left. The return's line keeps the line it takes back
+(`sale_items.return_of_item_id`; empty on older returns, which count on the product's lines in order).
 
 A return is dated today, whatever month the sale is of. A sale of a closed month is returned, never cancelled
 (nor its website order taken back a step): cancelling would change that month's reports. While this month is

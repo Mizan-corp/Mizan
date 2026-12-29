@@ -13,33 +13,36 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
 import { movementLabel } from "../lib";
-import { approve, cancel, type Decision, decide, KEYS, type Left, type Line, recount, type Review, sayDone, useHistory, useReview, useStocktake } from "./api";
+import { approve, cancel, type Decision, decide, KEYS, type Left, type Line, type Phone, recount, type Review, useHistory, useReview, useStocktake } from "./api";
+import { HeldHere } from "./HeldHere";
 import { Changes, Haves } from "./lists";
 import { Box, Failed, FOOT, GoTo, Head, Notice, Num, PAD, PAGE, Panel, ROW, Signed, SignedMoney, SMALL, Sum, TAP, Waiting } from "./parts";
-import { Record } from "./RecordPage";
+import { LateCounts, Record } from "./RecordPage";
+import { useQueue } from "./queue";
 import { countUrl, HOME } from "./StocktakesPage";
 import { useSender } from "./useCounting";
 import { num, useWords } from "./words";
 
 export default function ReviewPage() {
   const { id = "" } = useParams();
-  const { t, tf, items, title, name, names, money, worth, lang } = useWords();
+  const { t, tf, items, title, name, names, joined, money, worth, lang, phone, when } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate();
   const client = useQueryClient();
   const { toast } = useToast();
   const me = useAuth((x) => x.user?.id);
-  useSender(); // his own counts, if this device still holds some
+  const sender = useSender(); // his own counts, if this device still holds some
   const stocktake = useStocktake(id), review = useReview(id);
   const [box, setBox] = useState<Line | "nones" | "approve" | "cancel" | null>(null);
   const [busy, setBusy] = useState(false);
   const [just, setJust] = useState(false);
+  const [without, setWithout] = useState(""); // the phones he said he approves without: another one asks again
   const s = stocktake.data, r = review.data;
 
   if (review.isError && !r) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(review.error as Error).message} onRetry={() => { void review.refetch(); void stocktake.refetch(); }} />;
   if (!r || !s) return <Waiting boxes={["h-12", "h-40", "h-96"]} />;
   if (r.status === "approved") return <Record s={s} r={r} just={just} />;
-  if (r.status === "cancelled") return <div className="grid gap-4"><Head back={HOME} title={tf("جرد رقم {n}", { n: s.number })} sub={title(s)} /><Panel><p className={cn(PAD, "text-[15px]")}>{t("الجرد ده اتلغى. الرصيد ما اتغيّرش.")}</p></Panel></div>;
+  if (r.status === "cancelled") return <div className="grid gap-4"><Head back={HOME} title={tf("جرد رقم {n}", { n: s.number })} sub={title(s)} /><Panel><p className={cn(PAD, "text-[15px]")}>{t("الجرد ده اتلغى. الرصيد ما اتغيّرش.")}</p></Panel><LateCounts r={r} /></div>;
 
   const put = (next: Review) => client.setQueryData(KEYS.review(id), next);
   /** Runs one step; what the server refuses is said, and the review is read again. */
@@ -48,21 +51,25 @@ export default function ReviewPage() {
     try {
       await step();
     } catch (e) {
-      toast("error", e instanceof ApiError ? e.message : String(e));
+      toast("error", e instanceof ApiError || e instanceof Error ? t(e.message) : String(e));
       await review.refetch();
     } finally {
       setBusy(false);
     }
   };
-  const choose = (product: string, decision: Decision) => act(async () => { put(await decide(id, [{ product_id: product, decision }])); setBox(null); });
+  const choose = (product: string, decision: Decision, counted?: string) => act(async () => { put(await decide(id, [{ product_id: product, decision, ...(counted !== undefined && { counted }) }])); setBox(null); });
+  const right = (l: Line) => choose(l.product_id, "keep", l.counted); // of the number he sees: another count of it asks again
   const again = (product: string) => act(async () => {
     await recount(id, product);
     void client.invalidateQueries({ queryKey: KEYS.one(id) });
     navigate(tenantTo(`${countUrl(id)}?product=${product}`));
   });
   const yes = () => act(async () => {
+    const mine = () => useQueue.getState().entries.filter((e) => e.stocktake_id === id && e.user_id === me && !e.refused).length;
+    if (mine()) await sender.send();
+    if (mine()) throw new Error(t("اللي عدّيته على الجهاز ده لسه ما وصلش. استنى النت واعتمد تاني."));
     setBox(null);
-    const next = await approve(id, r.version);
+    const next = await approve(id, r.version, r.phones.length > 0 || !r.phones_known);
     setJust(true);
     put(next);
     window.scrollTo(0, 0);
@@ -74,22 +81,27 @@ export default function ReviewPage() {
     navigate(tenantTo(HOME));
   });
 
+  const phones = r.phones, asked = `${r.phones_known}${phones.map((p) => p.user_id + p.device_id).join()}`, doubt = phones.length > 0 || !r.phones_known, agreed = !doubt || without === asked;
+  const told = (p: Phone) => tf("{who} ({phone})", { who: names([p.full_name]), phone: phone(p.kind) });
   const who = (user: string) => r.people.find((p) => p.user_id === user)?.full_name ?? "";
+  /** «منى عدّت 5», with the phone when the same person counted it on two. */
+  const place = (l: Line) => (p: Line["parts"][number]) => tf(p.kind && l.parts.filter((x) => x.user_id === p.user_id).length > 1 ? "{who} عدّ {n} على {phone}" : "{who} عدّ {n}", { who: names([who(p.user_id)]), n: num(p.qty), phone: phone(p.kind ?? "unknown") });
   const first = r.lines.filter((l) => l.status === "first"), changed = r.lines.filter((l) => !l.first && (l.status === "difference" || l.status === "none_left"));
   const gone = r.left.filter((l) => l.none_left), left = r.left.filter((l) => !l.none_left), skipped = r.lines.filter((l) => l.status === "skipped");
   const posted = r.lines.filter((l) => l.status !== "look" && l.status !== "skipped");
   const noPrice = posted.filter((l) => l.needs_price).length, noCost = posted.filter((l) => l.needs_cost).length, missing = posted.filter((l) => l.needs_price || l.needs_cost).length;
-  const looks = r.lines.filter((l) => l.status === "look"), slips = r.lines.filter((l) => l.ask === "slip"), pairs = r.lines.filter((l) => l.ask === "two_people");
-  const busyPeople = r.people.filter((p) => p.user_id !== me && p.last_entry_at && !p.done_at);
+  const unsure = r.lines.filter((l) => l.ask === "none_left_phones_out"), looks = r.lines.filter((l) => l.status === "look" && l.ask !== "none_left_phones_out"), slips = r.lines.filter((l) => l.ask === "slip"), pairs = r.lines.filter((l) => l.ask === "two_people");
   const net = Number(r.totals.short.value) + Number(r.totals.over.value);
   const small = (label: string, onClick: () => void, plain?: boolean) => <Button key={label} variant={plain ? "ghost" : "outline"} className={SMALL} disabled={busy} onClick={onClick}>{label}</Button>;
   const askAgain = (l: Line) => small(t("عِدّه تاني"), () => again(l.product_id));
   const asks: ReactNode[] = [
+    ...(!r.phones_known ? [<Ask key="unknown" title={t("مش معروف لو فيه جهاز لسه ما خلّصش")} text={t("الجرد ده بدأ قبل ما السيستم يعرف الأجهزة اللي بتعدّ. اسأل كل اللي عدّوا: يفتحوا الجرد وهم متوصلين بالنت لحد ما يبان «محفوظ»، وبعدها اعتمد.")}>{null}</Ask>] : []),
+    ...(phones.length ? [<Ask key="phones" title={t(phones.length > 1 ? "أجهزة لسه ما خلّصتش عد" : "جهاز لسه ما خلّصش عد")} text={t("اللي لسه عليها مش داخل في الأرقام دي. لو اعتمدت من غيرها، الرصيد ممكن يطلع ناقص. الأحسن تفتح الجرد وهي متوصلة بالنت وتدوس «خلّصت».")}>
+      <ul className="grid gap-1.5 text-[14px] lg:text-end">{phones.map((p) => <li key={p.user_id + p.device_id}><b className="font-semibold">{told(p)}</b><small className="block text-[13px] text-muted-foreground">{[tf("آخر اتصال {when}", { when: when(p.last_seen_at) }), p.waiting > 0 ? tf("عليه {n} ما اتبعتش", { n: num(p.waiting) }) : !p.last_entry_at && t("لسه ما وصلش منه حاجة")].filter(Boolean).join(" · ")}</small></li>)}</ul></Ask>] : []),
     ...looks.map((l) => <Ask key={l.product_id} title={name(l)} text={t(l.ask === "sold_more_than_counted" ? "اتباع منه بعد العد أكتر من اللي اتعدّ. غالباً في منه في مكان تاني." : "اتباع منه وانتو بتعدّوه، فالعد مش مؤكد. مش هيتعتمد غير لو عدّيته تاني أو قلت إن العد صح.")}>{askAgain(l)}{small(t("التفاصيل"), () => setBox(l), true)}</Ask>),
-    ...slips.map((l) => <Ask key={l.product_id} title={name(l)} text={l.first ? tf("مكتوب {n}. الرقم ده صح؟", { n: num(l.counted) }) : tf("عدّيتوا {n}، والمفروض {expected}. الرقم ده صح؟", { n: num(l.counted), expected: num(l.expected ?? 0) })}>{askAgain(l)}{small(t("الرقم صح"), () => choose(l.product_id, "keep"))}</Ask>),
-    ...pairs.map((l) => <Ask key={l.product_id} title={name(l)} text={tf("{list}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني.", { list: names(Object.entries(l.by_person).map(([u, q]) => tf("{who} عدّ {n}", { who: who(u), n: num(q) }))), n: num(l.counted) })}>{askAgain(l)}{small(t("من مكانين"), () => choose(l.product_id, "keep"))}</Ask>),
+    ...slips.map((l) => <Ask key={l.product_id} title={name(l)} text={l.first ? tf("مكتوب {n}. الرقم ده صح؟", { n: num(l.counted) }) : tf("عدّيتوا {n}، والمفروض {expected}. الرقم ده صح؟", { n: num(l.counted), expected: num(l.expected ?? 0) })}>{askAgain(l)}{small(t("الرقم صح"), () => right(l))}</Ask>),
+    ...pairs.map((l) => <Ask key={l.product_id} title={name(l)} text={tf(l.expected === null ? "{list}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني." : "{list}، والمفروض {expected}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني.", { list: joined(l.parts.map(place(l))), n: num(l.counted), expected: num(l.expected ?? 0) })}>{askAgain(l)}{small(t("من مكانين"), () => right(l))}</Ask>),
     ...(missing ? [<Ask key="missing" title={tf("ناقص سعر أو تكلفة: {items}", { items: items(missing) })} text={[noPrice && tf("من غير سعر: {items}. مفيش بيع على الكاشير لحد ما تكتبه.", { items: items(noPrice) }), noCost && tf("من غير تكلفة: {items}. القيمة مش محسوبة لسه.", { items: items(noCost) }), t("ينفع بعد الاعتماد.")].filter(Boolean).join(" ")}><GoTo to={`${HOME}/unfinished?from=${id}`} className={SMALL}>{t("كمّل دول")}</GoTo></Ask>] : []),
-    ...busyPeople.map((p) => <Ask key={p.user_id} title={tf("{who}: لسه ما قالش «خلّصت»", { who: p.full_name })} text={tf("آخر عدّة وصلت {when}. ممكن يكون لسه فيه حاجة على موبايله.", { when: formatTime(p.last_entry_at) })}>{small(t("خلّص خلاص"), () => act(async () => { await sayDone(id, p.user_id); await review.refetch(); }))}</Ask>),
   ];
   const label = t(r.first_time ? "ده اللي عندي" : "اعتمد الجرد");
 
@@ -103,7 +115,13 @@ export default function ReviewPage() {
       <Head back={HOME} title={t(r.first_time ? "راجع اللي اتعدّ" : "راجع الفرق")} sub={`${title(s)} · ${s.warehouse_name}`} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+          <HeldHere stocktake={id} />
           {asks.length > 0 && <Panel tone="ask" title={<><CircleAlert className="size-[18px]" aria-hidden />{t("بصّ على دول الأول")}</>}><ul>{asks}</ul></Panel>}
+          {unsure.length > 0 && <Panel tone="ask" title={t(phones.length ? "قلت مفيش منهم، وفيه جهاز لسه ما خلّصش" : "قلت مفيش منهم، وممكن يكون فيه جهاز لسه ما خلّصش")} side={items(unsure.length)}>
+            <p className={cn(PAD, "text-[14px] text-muted-foreground")}>{t("ممكن يكونوا معدودين عليه. مش هيتصفّر غير اللي تأكّده هنا، واحد واحد.")}</p>
+            <ul className="border-t border-line">{unsure.map((l) => <li key={l.product_id} className={cn(ROW, "flex min-h-14 flex-wrap items-center gap-2 px-4 py-2 md:px-5")}>
+              <span className="min-w-0 flex-1 basis-40"><b className="font-semibold [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b>{l.expected !== null && <small className="block text-[13px] text-muted-foreground">{tf("على السيستم {n}", { n: num(l.expected) })}</small>}</span>
+              {small(t("فعلاً مفيش"), () => choose(l.product_id, "gone"))}{small(t("سيبه زي ما هو"), () => choose(l.product_id, null), true)}</li>)}</ul></Panel>}
           {first.length > 0 && <Panel title={t(r.first_time ? "اللي عندك" : "اتعدّوا لأول مرة")} side={items(first.length)}><Haves lines={first} onOpen={setBox} /></Panel>}
           {!r.first_time && <Panel title={t("الفرق، الأكبر الأول")} side={items(changed.length)}>
             {changed.length ? <Changes lines={changed} who={who} onOpen={(l) => l.status !== "none_left" && setBox(l)} onRecount={(l) => again(l.product_id)} /> : <p className={cn(PAD, "text-[15px] text-muted-foreground")}>{t("مفيش ولا فرق. كل اللي اتجرد قبل كده مطابق.")}</p>}</Panel>}
@@ -132,18 +150,23 @@ export default function ReviewPage() {
       </div>
       <div className={cn(FOOT, "lg:hidden")}><Button className={cn(TAP, "flex-1")} disabled={busy || !posted.length} onClick={() => setBox("approve")}>{label}{(!r.first_time || Number(r.totals.first.value) > 0) && <span className="opacity-85">· {r.first_time ? money(r.totals.first.value) : <SignedMoney value={net} />}</span>}</Button></div>
 
-      {box && typeof box === "object" && <Details id={id} line={box} busy={busy} onAgain={() => again(box.product_id)} onChoose={(d) => choose(box.product_id, d)} onClose={() => setBox(null)} />}
+      {box && typeof box === "object" && <Details id={id} line={box} busy={busy} onAgain={() => again(box.product_id)} onChoose={(d) => (d === "keep" ? right(box) : choose(box.product_id, d))} onClose={() => setBox(null)} />}
       {box === "nones" && <Nones left={r.left} busy={busy} onClose={() => setBox(null)} onSave={(list) => act(async () => { if (list.length) put(await decide(id, list)); setBox(null); })} />}
       {box === "cancel" && <Cancel busy={busy} onYes={stop} onClose={() => setBox(null)} />}
       {box === "approve" && (
-        <Box title={t(r.first_time ? "ده اللي عندك؟" : "تعتمد الجرد؟")} onClose={() => setBox(null)} foot={<><Button className={cn(TAP, "flex-1")} disabled={busy} onClick={yes}>{t(r.first_time ? "أيوه، اعتمد" : "اعتمد")}</Button><Button variant="ghost" className={TAP} onClick={() => setBox(null)}>{t("لسه")}</Button></>}>
+        <Box title={t(r.first_time ? "ده اللي عندك؟" : "تعتمد الجرد؟")} onClose={() => setBox(null)} foot={<><Button className={cn(TAP, "flex-1")} disabled={busy || !agreed} onClick={yes}>{t(r.first_time ? "أيوه، اعتمد" : "اعتمد")}</Button><Button variant="ghost" className={TAP} onClick={() => setBox(null)}>{t("لسه")}</Button></>}>
           <ul className="grid gap-2.5">
             {r.first_time ? <li>{tf(Number(r.totals.first.value) ? "هيتسجل {items} بالعدد اللي عدّيتوه، والقيمة {value}." : "هيتسجل {items} بالعدد اللي عدّيتوه.", { items: items(r.totals.first.products), value: money(r.totals.first.value) })}</li> : <>
-              <li>{tf("رصيد {items} هيتعدّل.", { items: items(changed.length) })}</li>
+              {changed.length > 0 && <li>{tf("رصيد {items} هيتعدّل.", { items: items(changed.length) })}</li>}
               {r.totals.first.products > 0 && <li>{tf("هيتسجل رصيد أول المدة لـ{items}.", { items: items(r.totals.first.products) })}</li>}</>}
-            {left.length + looks.length + skipped.length > 0 && <li>{tf(r.first_time ? "لسه ما اتجردش: {items}. البيع شغال عادي." : "هيفضل زي ما هو: {items}.", { items: items(left.length + looks.length + skipped.length) })}</li>}
+            {left.length + looks.length + unsure.length + skipped.length > 0 && <li>{tf(r.first_time ? "لسه ما اتجردش: {items}. البيع شغال عادي." : "هيفضل زي ما هو: {items}.", { items: items(left.length + looks.length + unsure.length + skipped.length) })}</li>}
             {slips.length > 0 && <li className="font-semibold text-warning-ink">{tf("أرقام شكلها غلط: {items}. بصّ عليها قبل ما تعتمد.", { items: items(slips.length) })}</li>}
           </ul>
+          {doubt && <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-warning/50 bg-warning/10 px-4 py-3">
+            <Checkbox className="mt-0.5 size-5 bg-card" checked={agreed} onCheckedChange={(on) => setWithout(on ? asked : "")} />
+            <span className="min-w-0"><b className="block font-semibold">{t(!r.phones_known ? "هوافق من غير أي عدّ لسه ما وصلش" : phones.length > 1 ? "هوافق من غير اللي عليهم" : "هوافق من غير اللي عليه")}</b>
+              {phones.map((p) => <span key={p.user_id + p.device_id} className="block text-[14px] leading-relaxed">{told(p)}</span>)}
+              <span className="block text-[14px] leading-relaxed">{t("اللي هيوصل بعد كده مش هيغيّر الرصيد لوحده: هتقرر فيه صنف صنف.")}</span></span></label>}
           <p className="mt-4 text-[14px] text-muted-foreground">{t("بيتسجل باسمك وما بيتمسحش. لو طلع رقم غلط، اجرد الصنف تاني.")}</p>
         </Box>
       )}
@@ -155,7 +178,7 @@ function Ask({ title, text, children }: { title: string; text: string; children:
   return (
     <li className="grid gap-2.5 border-line px-4 py-3.5 md:px-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center [&+&]:border-t">
       <div><b className="font-semibold [overflow-wrap:anywhere]">{title}</b><p className="text-[14px] leading-relaxed text-muted-foreground">{text}</p></div>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </li>
   );
 }

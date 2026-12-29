@@ -19,13 +19,14 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.accounting.posting.common import role, tenant_of
+from app.activities.general.modules.accounting.posting.common import AHEAD, role, tenant_of
 from app.activities.general.modules.accounting.services.posting import active_source, cr, dr, post, today
 from app.core.exceptions import ConflictError
 
 KINDS = {"adjustment_in": "زيادة جرد", "adjustment_out": "نقص جرد", "damage": "بضاعة تالفة",
          "opening_stock": "رصيد افتتاحي للمخزون"}
-SITE_ORDER = ("site_order", "site_order_cancel")
+# Goods received after a count that already had them go out again (inventory/transfers): off what it was posted to.
+COUNTED = {"transfer_first_count": "opening_equity", "transfer_counted": "other_income"}
 CREDIT_ROLE = {"adjustment_in": "other_income", "opening_stock": "opening_equity"}
 
 
@@ -46,15 +47,16 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
     if not posted:
         return
     tid = tenant_of(posted[0][0])
-    if any(kind == "opening_stock" for _, kind, _ in posted) and not await _opening_in_force(db, tid):
-        posted = [p for p in posted if p[1] != "opening_stock"]
+    at_opening = [p for p in posted if p[1] == "opening_stock" or p[0].ref_type == "transfer_first_count"]
+    if at_opening and not await _opening_in_force(db, tid):
+        posted = [p for p in posted if p not in at_opening]
         if not posted:
             return
     for _, kind, value in posted:
         values[kind] = values.get(kind, Decimal("0")) + value
     inventory, lines = await role(db, tid, "inventory"), []
     for kind, value in values.items():
-        other = await role(db, tid, CREDIT_ROLE.get(kind, "inventory_loss"))
+        other = await role(db, tid, COUNTED.get(posted[0][0].ref_type) or CREDIT_ROLE.get(kind, "inventory_loss"))
         lines += [dr(inventory, value), cr(other, value)] if kind in CREDIT_ROLE else [dr(other, value), cr(inventory, value)]
     first, notes = posted[0][0], {mv.note for mv, _, _ in posted}
     memo = [" + ".join(KINDS[k] for k in values), *(n for n in notes if n and len(notes) == 1)]
@@ -67,7 +69,7 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
 async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=None, **_) -> None:
     """Products that moved without a cost got one: one entry, dated today, brings the ledger to where it would
     be had the cost been known. Per branch, at that cost:
-        Dr  inventory: what is on hand, and what left on website orders that aren't invoiced yet
+        Dr  inventory: what is on hand, and what left for a record that has no invoice yet (reports.goods_out)
         Dr  cost of goods sold: what was sold, less what came back, on invoices the ledger has
         Dr  inventory shortage and damage / Cr other income: what was written off or up since the books began
         Cr  opening balance equity: all of that, which is what was there without a cost
@@ -79,10 +81,11 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
     invoiced = set((await db.execute(text(
         "SELECT source_id FROM acc_entries WHERE tenant_id = :t AND source_type IN ('sale', 'sale_return') AND source_id = ANY(:ids)"),
         {"t": tid, "ids": list({m.sale_id for m in movements if m.sale_id})})).scalars())
-    completed = set((await db.execute(text(
-        "SELECT s.order_id FROM sales s JOIN acc_entries e ON e.tenant_id = :t AND e.source_type = 'sale' AND e.source_id = s.id "
-        "WHERE s.tenant_id = :t AND s.status::text = 'confirmed' AND s.order_id = ANY(:ids)"),
-        {"t": tid, "ids": list({m.ref_id for m in movements if m.ref_type in SITE_ORDER})})).scalars())
+    orders = {o.id: o for o in (await db.execute(text(
+        "SELECT o.id, o.status, EXISTS (SELECT 1 FROM sales s JOIN acc_entries e ON e.tenant_id = :t AND e.source_type = 'sale' "
+        "AND e.source_id = s.id WHERE s.tenant_id = :t AND s.status::text = 'confirmed' AND s.order_id = o.id) AS posted "
+        "FROM storefront_orders o WHERE o.tenant_id = :t AND o.id = ANY(:ids)"),
+        {"t": tid, "ids": list({m.ref_id for m in movements if m.ref_type in AHEAD})}))}
     sums: dict[tuple, Decimal] = {}
 
     def add(name: str, branch, amount: Decimal) -> None:
@@ -94,14 +97,16 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
         # Not the opening stock taken in with an uncounted sale, though it carries the invoice's id too.
         if m.kind in ("sale", "return_in"):
             out = value if m.kind == "sale" else -value
-            if m.sale_id in invoiced or (m.sale_id and later) or (m.ref_type in SITE_ORDER and m.ref_id in completed):
+            order = orders.get(m.ref_id) if m.ref_type in AHEAD else None
+            if m.sale_id in invoiced or (m.sale_id and later) or (order and order.posted):
                 add("cogs", m.warehouse_id, out)
-            elif m.ref_type in SITE_ORDER and later:
+            elif opened is not None and m.ref_type in AHEAD and not m.sale_id and not (order and order.status == "completed"):
                 add("inventory", m.warehouse_id, out)
         elif kept_since is None or m.created_at < kept_since:
             continue
         elif m.kind in ("adjustment_out", "damage"):
-            add("inventory_loss", m.warehouse_id, value)
+            if (name := COUNTED.get(m.ref_type, "inventory_loss")) != "opening_equity":
+                add(name, m.warehouse_id, value)
         elif m.kind == "adjustment_in":
             add("other_income", m.warehouse_id, -value)
     if opened is not None:

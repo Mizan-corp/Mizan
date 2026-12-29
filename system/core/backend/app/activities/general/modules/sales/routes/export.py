@@ -20,6 +20,14 @@ from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/sales", tags=["sales"])
 
+# A document's state in the words of the screen's list (`statusLabel`, the sales module's lib.ts).
+_STATUS = """CASE WHEN s.status::text = 'cancelled' THEN 'ملغاة' WHEN s.status::text = 'quotation' THEN 'عرض سعر'
+                    WHEN s.status::text = 'draft' THEN 'مسودة' WHEN s.status::text = 'returned' THEN 'مستند مرتجع'
+                    WHEN COALESCE(s.returns_total, 0) > 0 AND s.returns_total >= COALESCE(s.net_total, 0) THEN 'مرتجعة بالكامل'
+                    WHEN COALESCE(s.returns_total, 0) > 0 THEN 'مرتجعة جزئياً'
+                    WHEN s.is_credit AND s.net_total - COALESCE(s.paid_amount, 0) > 0 THEN 'متبقي'
+                    WHEN s.payment_method = 'cod' THEN 'مكتملة' ELSE 'مدفوع' END"""
+
 
 @router.get("/export", response_class=StreamingResponse)
 async def export_sales_page(from_date: date | None = None, to_date: date | None = None, warehouse_id: uuid.UUID | None = None,
@@ -33,10 +41,10 @@ async def export_sales_page(from_date: date | None = None, to_date: date | None 
     ids = (await db.execute(select(Sale.id).outerjoin(Customer, Sale.customer_id == Customer.id).where(*listed))).scalars().all()
     params = {"tid": bound_tenant_id(), "ids": ids, "lim": EXPORT_LIMIT}
     data = await sheet(db, f"""
-        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name) as customer,
+        SELECT s.invoice_number, (s.created_at AT TIME ZONE '{TZ_NAME}')::date AS date, COALESCE(c.name, o.customer_name, s.buyer_name) as customer,
                s.total, s.discount_amount, s.net_total, COALESCE(s.tax_amount, 0) AS tax_amount, s.delivery_fee,
                s.source, o.order_number, s.paid_amount, s.is_credit,
-               s.payment_method, u.full_name as cashier, CAST(s.status AS text) AS status, w.name as warehouse, s.extra
+               s.payment_method, u.full_name as cashier, {_STATUS} AS status, w.name as warehouse, s.extra
         FROM sales s
         LEFT JOIN customers c ON c.id = s.customer_id
         LEFT JOIN users u ON u.id = s.cashier_id

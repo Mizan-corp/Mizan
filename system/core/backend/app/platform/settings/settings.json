@@ -50,13 +50,10 @@
       "group": "shop",
       "order": 10,
       "icon": "Store",
-      "permission": "settings",
-      "view": "settings.shop",
       "title": "بيانات المحل",
       "title_en": "Shop details",
       "intro": "اكتبها هنا مرة واحدة. الإيصالات والفواتير وصفحة الدخول والموقع بياخدوا منها.",
-      "intro_en": "Write them once here. Receipts, invoices, the sign-in page and the website read them.",
-      "words": "اسم المحل لوجو شعار تليفون موبايل واتساب عنوان ايميل سجل تجاري فيسبوك انستجرام name logo phone whatsapp address email facebook instagram register"
+      "intro_en": "Write them once here. Receipts, invoices, the sign-in page and the website read them."
     },
     {
       "id": "look",
@@ -121,6 +118,259 @@
   ],
   "sections": [
     {
+      "page": "shop",
+      "id": "name",
+      "order": 10,
+      "permission": "settings",
+      "title": "الاسم واللوجو",
+      "title_en": "Name and logo",
+      "settings": [
+        {
+          "key": "name",
+          "type": "text",
+          "order": 10,
+          "default": "",
+          "max": 120,
+          "label": "اسم المحل",
+          "label_en": "Shop name",
+          "help": "بيتطبع على كل إيصال وفاتورة.",
+          "help_en": "Printed on every receipt and invoice.",
+          "words": "الاسم المنشأة المتجر الشركة النشاط براند company business store brand title",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py",
+            "core/backend/app/platform/printing/sheet.py"
+          ]
+        },
+        {
+          "key": "name_en",
+          "type": "text",
+          "order": 20,
+          "default": "",
+          "max": 120,
+          "ltr": true,
+          "label": "الاسم بالإنجليزي",
+          "label_en": "Name in English",
+          "help": "للصفحات والمستندات الإنجليزي.",
+          "help_en": "For English pages and documents.",
+          "words": "انجليزي اسم المحل english",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "logo_url",
+          "type": "image",
+          "order": 30,
+          "default": "",
+          "label": "اللوجو",
+          "label_en": "Logo",
+          "help": "PNG أو JPG أو WebP، لحد 5 ميجا.",
+          "help_en": "PNG, JPG or WebP, up to 5 MB.",
+          "words": "شعار لوجو صورة علامة brand picture image",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py",
+            "core/backend/app/platform/printing/sheet.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "shop",
+      "id": "reach",
+      "order": 20,
+      "permission": "settings",
+      "title": "التليفون والعنوان",
+      "title_en": "Phone and address",
+      "settings": [
+        {
+          "key": "phone",
+          "type": "text",
+          "order": 10,
+          "default": "",
+          "max": 40,
+          "ltr": true,
+          "label": "التليفون",
+          "label_en": "Phone",
+          "help": "بيتطبع على الإيصال تحت الاسم.",
+          "help_en": "Printed on the receipt, under the name.",
+          "missing": "ناقص، ومكانه فاضي على الإيصال.",
+          "missing_en": "Missing, and its place on the receipt is empty.",
+          "words": "هاتف موبايل رقم تلفون محمول telephone mobile number contact",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py",
+            "core/backend/app/platform/printing/sheet.py"
+          ]
+        },
+        {
+          "key": "whatsapp",
+          "type": "text",
+          "order": 20,
+          "default": "",
+          "max": 40,
+          "ltr": true,
+          "label": "رقم الواتساب",
+          "label_en": "WhatsApp number",
+          "help": "موبايل المحل اللي العميل بيكلّمه عليه.",
+          "help_en": "The shop's mobile that customers write to.",
+          "words": "واتس اب محادثة chat",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "address",
+          "type": "long_text",
+          "order": 30,
+          "default": "",
+          "max": 300,
+          "label": "العنوان",
+          "label_en": "Address",
+          "help": "على الإيصال والفاتورة.",
+          "help_en": "On receipts and invoices.",
+          "missing": "ناقص، ومكانه فاضي على الإيصال.",
+          "missing_en": "Missing, and its place on the receipt is empty.",
+          "words": "عنوان مكان المحل شارع location street place",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py",
+            "core/backend/app/platform/printing/sheet.py"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "shop",
+      "id": "more",
+      "order": 30,
+      "permission": "settings",
+      "advanced": true,
+      "title": "بيانات أكتر",
+      "title_en": "More details",
+      "settings": [
+        {
+          "key": "address_en",
+          "type": "long_text",
+          "order": 10,
+          "default": "",
+          "max": 300,
+          "ltr": true,
+          "label": "العنوان بالإنجليزي",
+          "label_en": "Address in English",
+          "help": "على المستندات الإنجليزي. لو سبته فاضي بنطبع العنوان العربي.",
+          "help_en": "On English documents. Left empty, the Arabic one is printed.",
+          "words": "عنوان انجليزي location street",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py",
+            "core/backend/app/platform/printing/sheet.py"
+          ]
+        },
+        {
+          "key": "phone2",
+          "type": "text",
+          "order": 20,
+          "default": "",
+          "max": 40,
+          "ltr": true,
+          "label": "تليفون تاني",
+          "label_en": "Second phone",
+          "words": "رقم ارضي خط ساخن hotline landline",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "email",
+          "type": "text",
+          "order": 30,
+          "default": "",
+          "max": 200,
+          "ltr": true,
+          "placeholder": "shop@example.com",
+          "label": "الإيميل",
+          "label_en": "Email",
+          "words": "بريد الكتروني ايميل mail",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "map_url",
+          "type": "text",
+          "order": 40,
+          "default": "",
+          "max": 500,
+          "ltr": true,
+          "label": "المكان على خرائط جوجل",
+          "label_en": "Google Maps link",
+          "help": "افتح محلك على خرائط جوجل، «مشاركة»، وانسخ الرابط.",
+          "help_en": "Open your shop in Google Maps, Share, copy the link.",
+          "words": "خريطة لوكيشن location",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "facebook",
+          "type": "text",
+          "order": 50,
+          "default": "",
+          "max": 300,
+          "ltr": true,
+          "placeholder": "facebook.com/…",
+          "label": "صفحة فيسبوك",
+          "label_en": "Facebook page",
+          "words": "سوشيال فيس بوك صفحات social fb",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "instagram",
+          "type": "text",
+          "order": 60,
+          "default": "",
+          "max": 300,
+          "ltr": true,
+          "placeholder": "instagram.com/…",
+          "label": "حساب إنستجرام",
+          "label_en": "Instagram account",
+          "words": "سوشيال انستا صفحات social ig",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "review_url",
+          "type": "text",
+          "order": 70,
+          "default": "",
+          "max": 500,
+          "ltr": true,
+          "label": "رابط تقييم جوجل",
+          "label_en": "Google review link",
+          "help": "من حساب محلك على جوجل: «اطلب مراجعات»، وانسخ الرابط.",
+          "help_en": "In your shop's Google profile: Ask for reviews, copy the link.",
+          "words": "تقييم مراجعات نجوم رأي العملاء rating stars reviews",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        },
+        {
+          "key": "commercial_register",
+          "type": "text",
+          "order": 80,
+          "default": "",
+          "max": 40,
+          "ltr": true,
+          "label": "رقم السجل التجاري",
+          "label_en": "Commercial register number",
+          "words": "سجل تجاري رخصة قانوني legal licence",
+          "read_by": [
+            "core/backend/app/platform/settings/business_profile.py"
+          ]
+        }
+      ]
+    },
+    {
       "page": "look",
       "id": "sign_in",
       "order": 30,
@@ -128,7 +378,7 @@
       "view": "settings.sign-in",
       "title": "صفحة الدخول",
       "title_en": "Sign-in page",
-      "words": "تسجيل دخول لوجين ترحيب غلاف مساعدة login sign in welcome cover help"
+      "words": "شكل شاشة الدخول تسجيل دخول لوجين اسمك كارت لون ترحيب غلاف صورة مساعدة login sign in look names card colour welcome cover picture help"
     },
     {
       "page": "tax",
@@ -181,6 +431,7 @@
           "type": "boolean",
           "order": 30,
           "default": true,
+          "needs": "settings.vat_registered",
           "label": "أسعارك شاملة الضريبة",
           "label_en": "Your prices include VAT",
           "help": "لو مفتوح، صنف بـ 114 ج.م يبقى 100 قبل الضريبة و14 ضريبة. لو مقفول، الضريبة بتتزود عليه.",
@@ -191,6 +442,14 @@
           ]
         }
       ]
+    },
+    {
+      "page": "tax",
+      "id": "sample",
+      "order": 15,
+      "permission": "settings",
+      "view": "settings.vat-sample",
+      "words": "مثال فاتورة ضريبية حساب الضريبة tax invoice example"
     },
     {
       "page": "tax",

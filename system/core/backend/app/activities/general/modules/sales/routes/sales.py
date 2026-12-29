@@ -18,14 +18,17 @@ from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_change, must_read, readable
 from app.activities.general.modules.sales.schemas import (
     ConfirmQuotationRequest,
+    PaidBy,
     PartialReturnRequest,
     SaleCreate,
     SaleItemUpdate,
+    SaleMade,
     SaleOut,
     SalesPage,
     SalesSummary,
     UpdateSale,
 )
+from app.activities.general.modules.sales.services import held, numbers, record
 from app.activities.general.modules.sales.services import sales as sale_service
 from app.activities.general.modules.sales.services.checks import PriceChanged
 from app.platform.tenancy.context import bound_tenant_id
@@ -48,11 +51,14 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User, reach
 
 async def _writable(db: AsyncSession, user: User, sale: SaleCreate | None = None) -> None:
     """Refuses a sale in a workspace that is suspended or whose trial or subscription ended, unless a till saved
-    it before the end. The plan's monthly invoices never refuse one: after it, _tell_invoice_limit."""
+    it before the end; and in one whose till is off, unless a till saved it before that. The plan's monthly invoices
+    never refuse one: after it, _tell_invoice_limit."""
     if user.tenant_id:
-        from app.activities.general.modules.pos.offline import saved_at
+        from app.activities.general.modules.pos.offline import saved_at, till_takes
         from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
-        await check_tenant_active_and_writable(db, user.tenant_id, made_at=saved_at(sale) if sale else None)
+        made_at = saved_at(sale) if sale else None
+        await check_tenant_active_and_writable(db, user.tenant_id, made_at=made_at)
+        await till_takes(db, made_at)
 
 
 async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
@@ -62,28 +68,22 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
     await after_sale(db, user.tenant_id)
 
 
-@router.post("", response_model=SaleOut)
+@router.post("", response_model=SaleMade)
 @decides_after_end
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     await _writable(db, current_user, data)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
+    cashier_id = current_user.id
+    if data.sold_by and data.sold_by != current_user.id:
+        from app.activities.general.modules.pos.stopped_till import stand_in
+        cashier_id = (await stand_in(db, current_user, data.sold_by)).id
     try:
-        sale = await sale_service.create_sale(db, data, current_user.id, actor=current_user)
+        done = await sale_service.till_sale(db, data, cashier_id, actor=current_user)
     except PriceChanged as e:
         return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
-    await _tell_invoice_limit(db, current_user)
-
-    # Check stock after sale and notify manager if stock <= reorder_level
-    product_ids = [item.product_id for item in data.items if hasattr(item, "product_id")]
-    if product_ids and data.warehouse_id:
-        try:
-            from app.activities.general.modules.inventory.services.stock import check_low_stock_and_notify
-            await check_low_stock_and_notify(db, current_user.tenant_id, product_ids, data.warehouse_id)
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning("Failed low stock alert check: %s", e)
-
-    return sale
+    await record.after_sale(db, done.sale)
+    return SaleMade.model_validate(done.sale).model_copy(update={
+        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in done.payments]})
 
 
 @router.post("/draft", response_model=SaleOut)
@@ -108,7 +108,7 @@ async def list_drafts(limit: int = Query(100, ge=1, le=200), offset: int = Query
 
 
 @router.put("/{sale_id}/confirm", response_model=SaleOut)
-async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos"))):
+async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     """Confirm a draft sale — deduct stock, assign invoice number."""
     await _sale_in_reach(db, sale_id, current_user)
     await _writable(db, current_user)
@@ -155,8 +155,11 @@ async def sale_filters(db: AsyncSession, user: User, *, from_date=None, to_date=
     where = []
     if search and search.strip():
         term = f"%{search.strip()}%"
-        where.append(or_(Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.order_id.in_(
-            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))))
+        found = [Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.buyer_name.ilike(term), Sale.order_id.in_(
+            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))]
+        if first := numbers.temporary(search):
+            found.append(Sale.local_id.between(*first))
+        where.append(or_(*found))
     branches = (await readable(db, user, warehouse_id)).warehouses
     if branches is not None:
         where.append(Sale.warehouse_id.in_(branches))
@@ -196,10 +199,12 @@ async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
     if all_pids:
         prod_rows = await db.execute(text("SELECT id, name FROM products WHERE id = ANY(:ids)"), {"ids": all_pids})
         pnames = {r.id: r.name for r in prod_rows.fetchall()}
+    before = await held.paid_before(db, [sale.id for sale, *_ in rows])
     result = []
     for sale, cname, order_number in rows:
         d = SaleOut.model_validate(sale).model_dump()
         d["order_number"] = order_number
+        d["paid_before"] = before.get(sale.id, 0)
         d["extra"] = mask(d.get("extra"))
         d["customer_name"] = cname
         d["created_by_name"] = user_names.get(sale.created_by, "")
@@ -212,7 +217,7 @@ async def _rows_out(db: AsyncSession, rows, user=None) -> list[dict]:
 def _listing(where: list):
     from app.activities.general.modules.contacts.models.party import Customer
 
-    return (select(Sale, func.coalesce(Customer.name, _ORDERS.c.customer_name).label("customer_name"), _ORDERS.c.order_number)
+    return (select(Sale, func.coalesce(Customer.name, _ORDERS.c.customer_name, Sale.buyer_name).label("customer_name"), _ORDERS.c.order_number)
             .outerjoin(Customer, Sale.customer_id == Customer.id).outerjoin(_ORDERS, _ORDERS.c.id == Sale.order_id)
             .where(*where))
 
@@ -307,7 +312,7 @@ async def sales_summary(
                          - func.coalesce(Sale.paid_amount, 0), 0)
     row = (await db.execute(
         select(
-            func.count().filter(confirmed).label("invoices"),
+            func.count().filter(confirmed, ~Sale.nothing_paid).label("invoices"),
             func.count().filter(is_return).label("returns"),
             func.count().filter(Sale.status == SaleStatus.cancelled).label("cancelled"),
             func.count().filter(Sale.status == SaleStatus.quotation).label("quotations"),
@@ -342,7 +347,7 @@ async def create_quotation(data: SaleCreate, db: AsyncSession = Depends(get_db),
 
 
 @router.post("/{sale_id}/confirm-quotation", response_model=SaleOut)
-async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | None = None, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("quotations", "sales"))):
+async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | None = None, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("quotations", "sales")), _=Depends(require_open_period)):
     """A quotation becomes a confirmed sale; its money goes into the user's own open shift's
     drawer, a safe, a wallet, or the customer's account."""
     await _sale_in_reach(db, sale_id, current_user)
@@ -434,12 +439,12 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
 
     from app.activities.general.modules.contacts.models.customer_payment import CustomerPayment
     row = await db.execute(sqlt("""
-        SELECT s.*, COALESCE(c.name, o.customer_name) as customer_name, o.order_number,
+        SELECT s.*, COALESCE(c.name, o.customer_name, s.buyer_name) as customer_name, o.order_number,
                 COALESCE(json_agg(json_build_object(
                  'id', si.id, 'product_id', si.product_id, 'product_name', p.name,
                  'qty', si.qty, 'unit_price', si.unit_price, 'unit_cost', si.unit_cost,
                  'discount', si.discount, 'tax_code', si.tax_code, 'tax_rate', si.tax_rate,
-                 'tax_amount', si.tax_amount, 'net_amount', si.net_amount
+                 'tax_amount', si.tax_amount, 'net_amount', si.net_amount, 'note', si.note, 'list_price', si.list_price
                 )) FILTER (WHERE si.id IS NOT NULL), '[]'::json) as items
         FROM sales s
         LEFT JOIN customers c ON c.id = s.customer_id
@@ -466,6 +471,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         "note": p.note,
         "created_at": p.created_at.isoformat() if p.created_at else None,
     } for p in payments]
+    result["paid_before"] = float((await held.paid_before(db, [sale_id])).get(sale_id, 0))
     # Returns are their own documents (ADR-014 D4): the sale lists them and how much of each
     # product came back; a return names the sale it returns.
     returns = (await db.execute(sqlt(
@@ -474,16 +480,14 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
     ), {"tid": bound_tenant_id(), "id": sale_id})).fetchall()
     result["returns"] = [{"id": str(r.id), "invoice_number": r.invoice_number, "net_total": float(r.net_total or 0),
                           "created_at": r.created_at.isoformat() if r.created_at else None} for r in returns]
-    returned_qty = dict((await db.execute(sqlt(
-        "SELECT si.product_id, SUM(si.qty) FROM sale_items si JOIN sales r ON r.id = si.sale_id "
-        "WHERE si.tenant_id = :tid AND r.return_of = :id AND r.status = 'returned' GROUP BY si.product_id"
-    ), {"tid": bound_tenant_id(), "id": sale_id})).fetchall())
-    left = {str(k): float(v) for k, v in returned_qty.items()}
+    returned = {str(k): float(v) for k, v in (await sale_service.returned_by_line(db, await db.get(
+        Sale, sale_id, options=[selectinload(Sale.items)]))).items()}
     for item in result["items"]:
-        pid = str(item["product_id"])
-        taken = min(float(item["qty"]), left.get(pid, 0.0))
-        left[pid] = left.get(pid, 0.0) - taken
-        item["returned_qty"] = taken
+        item["returned_qty"] = returned.get(str(item["id"]), 0.0)
+    if result["sent_by"]:
+        names = dict((await db.execute(sqlt("SELECT id, full_name FROM users WHERE tenant_id = :tid AND id = ANY(:ids)"),
+                                       {"tid": bound_tenant_id(), "ids": [result["cashier_id"], result["sent_by"]]})).fetchall())
+        result["sold_by_name"], result["sent_by_name"] = names.get(result["cashier_id"]), names.get(result["sent_by"])
     result["return_of_number"] = (await db.execute(sqlt("SELECT invoice_number FROM sales WHERE id = :id"),
                                                    {"id": result["return_of"]})).scalar() if result.get("return_of") else None
     # returns_total is kept on the sale by every return.
@@ -524,7 +528,7 @@ async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @router.post("/{sale_id}/partial-return")
 async def partial_return(sale_id: uuid.UUID, data: PartialReturnRequest, db: AsyncSession = Depends(get_db),
                          current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
-    """مرتجع جزئي — body: {items:[{product_id,qty}], shift_id?}"""
+    """مرتجع جزئي — body: {items:[{line_id | product_id, qty}], shift_id?}"""
     await _sale_in_reach(db, sale_id, current_user)
     return await sale_service.partial_return_sale(db, sale_id, data.model_dump(), current_user.id, actor=current_user)
 

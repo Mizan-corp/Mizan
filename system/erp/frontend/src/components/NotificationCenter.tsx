@@ -7,7 +7,7 @@
  * - Trial expiry & billing alerts.
  * - Shift & Cashier alerts.
  */
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bell,
@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ShoppingBag,
   MessageSquare,
+  Truck,
   Wrench,
   AlertTriangle,
   CreditCard,
@@ -28,6 +29,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { sound } from "@/lib/sound";
+import { useScrollRow } from "@/lib/useScrollRow";
 import { useTenantNav } from "@app/lib/tenant";
 import { counted, type CountForms } from "@app/lib/countForm";
 import { dataLang, erpNamed } from "@app/lib/erpStrings";
@@ -42,7 +44,7 @@ import { toast } from "sonner";
 
 export interface InAppNotification {
   id: string;
-  type: "storefront_order" | "low_stock" | "invoice_overdue" | "shift_alert" | "billing_alert" | "site_message" | "site_request" | "system";
+  type: "storefront_order" | "low_stock" | "invoice_overdue" | "shift_alert" | "billing_alert" | "site_message" | "site_request" | "transfer_coming" | "transfer_difference" | "request_new" | "request_refused" | "request_lowered" | "request_cancelled" | "system";
   severity: "info" | "warning" | "error" | "success";
   title: string;
   body: string;
@@ -84,6 +86,10 @@ function formatRelativeTime(dateStr: string, en = false): string {
   } catch {
     return "";
   }
+}
+
+function FilterRow({ chosen, ...props }: { chosen: string } & ComponentProps<"div">) {
+  return <div ref={useScrollRow<HTMLDivElement>(chosen)} {...props} />;
 }
 
 export function NotificationCenter() {
@@ -182,6 +188,9 @@ export function NotificationCenter() {
     }
     if (type === "low_stock") {
       return <AlertTriangle aria-hidden="true" className="size-4 text-amber-500" />;
+    }
+    if (type.startsWith("transfer_") || type.startsWith("request_")) {
+      return <Truck aria-hidden="true" className={severity === "warning" ? "size-4 text-amber-500" : "size-4 text-primary"} />;
     }
     if (type === "billing_alert") {
       return <CreditCard aria-hidden="true" className="size-4 text-primary" />;
@@ -282,7 +291,7 @@ export function NotificationCenter() {
         </div>
 
         {/* Filter Pills */}
-        <div className="px-3 pt-2.5 pb-2 max-lg:py-1.5 flex items-center gap-1.5 overflow-x-auto text-[11px] border-b border-border/60 bg-muted/10 no-scrollbar">
+        <FilterRow chosen={filterType} className="px-3 pt-2.5 pb-2 max-lg:py-1.5 flex items-center gap-1.5 overflow-x-auto text-[11px] border-b border-border/60 bg-muted/10 no-scrollbar">
           {[
             { id: "all", label: L("الكل", "All"), count: items.length },
             { id: "unread", label: L("غير مقروءة", "Unread"), count: unreadCount },
@@ -296,6 +305,7 @@ export function NotificationCenter() {
                 sound.click();
                 setFilterType(tab.id);
               }}
+              aria-pressed={filterType === tab.id}
               className={`px-2.5 py-1 max-lg:min-h-11 max-lg:min-w-11 rounded-lg font-bold transition-all whitespace-nowrap ${
                 filterType === tab.id
                   ? "bg-primary text-primary-foreground shadow-xs"
@@ -310,7 +320,7 @@ export function NotificationCenter() {
               )}
             </button>
           ))}
-        </div>
+        </FilterRow>
 
         {/* Notification Items List */}
         <div className="max-h-[380px] overflow-y-auto divide-y divide-border/60">

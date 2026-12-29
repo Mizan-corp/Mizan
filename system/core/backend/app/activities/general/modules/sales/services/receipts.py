@@ -11,7 +11,8 @@ from app.activities.general.modules.sales.services import papers
 from app.activities.general.modules.sales.services.papers import Paper, way
 from app.platform.printing import receipt as roll_parts
 from app.platform.printing.roll import DEFAULT_WIDTH, WIDTHS, receipt_words, roll_width, said_in
-from app.platform.printing.sheet import Html, Line, Shop, code, h, shop_on_paper
+from app.platform.printing.sheet import UNITS_EN, Html, Line, Shop, code, currency, h, shop_on_paper
+from app.platform.printing.sheet import WORDS as SHEET_WORDS
 from app.platform.settings.vat import line_tax, vat_settings
 from app.platform.tenancy import clock
 
@@ -52,7 +53,24 @@ def page(p: Paper, shop: Shop, notes: tuple[str | None, str | None], width: str,
 
 async def receipt(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> str:
     p = await papers.read(db, sale_id, lang)
-    return page(p, await shop_on_paper(db, p.lang, black=True), await receipt_words(db, p.lang), await roll_width(db))
+    return page(p, papers.at_branch(await shop_on_paper(db, p.lang, black=True), p), await receipt_words(db, p.lang), await roll_width(db))
+
+
+SOLD = "<!--sold-->"  # where the till writes the sale
+TEMPORARY = ("temporary", "temporary_void", "gross", "subtotal", "less", "rounding", "vat", "total", "how", "owed_by", "owed", "customer")
+
+
+async def blank(db: AsyncSession, lang: str) -> dict:
+    """The shop's receipt with no sale on it. The till keeps it, and fills it for a sale made without a connection
+    (the frontend's pos/temporaryReceipt.ts writes the same parts as printing/receipt.py). Not an invoice, so
+    it has no tax number."""
+    width, shop = await roll_width(db), await shop_on_paper(db, lang, black=True)
+    above, below = await receipt_words(db, lang)
+    w = papers.WORDS[shop.lang]
+    return {"lang": shop.lang, "width_mm": WIDTHS[width], "currency": currency(shop), "units": UNITS_EN if shop.lang == "en" else {},
+            "words": {**{k: w[k] for k in TEMPORARY}, "off": roll_parts.LESS[shop.lang], "am": SHEET_WORDS[shop.lang]["am"], "pm": SHEET_WORDS[shop.lang]["pm"]},
+            "page": roll_parts.page(shop, w["temporary"], "", roll_parts.heading(shop, above), SOLD, roll_parts.foot(below, "", width),
+                                    width=width, dialog=False)}
 
 
 async def sample(db: AsyncSession, *, width: str, lang: str, notes: tuple[str | None, str | None], cashier: str) -> str:

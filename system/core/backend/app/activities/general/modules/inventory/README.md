@@ -26,6 +26,10 @@ Documents copy it onto their lines when they are made; changing it never changes
   Exceptions: the workspace switched off `prevent_negative_stock`, or the calling document passes
   `allow_negative` (offline sale sync). Transfers and dispatches always need the stock, whatever the
   setting. What a branch hasn't counted sells freely (below).
+- **One lock order for what sells**, so that two documents never wait for each other in a circle (Postgres ends one of them and
+  the cashier reads a 500): the customer, the document, the balances of all its products (`stock.lock_balances`,
+  before the first one moves), the invoice's number, the wallet or the safe, then the ledger's entry number, which is
+  held from the first movement that posts. `test_sale_lock_order.py` crosses each pair.
 - **By hand** (`POST /stock/movements`, `POST /stock/adjustment/bulk`): only `adjustment_in`,
   `adjustment_out` and `damage` (posted to the ledger as `stock.adjusted`), and `opening_stock` with
   the `inventory:opening` permission. Purchases, sales, returns and transfers are refused (400): they
@@ -35,6 +39,9 @@ Documents copy it onto their lines when they are made; changing it never changes
 - **Opening stock** is not posted while the ledger has no opening entry (the opening entry takes the
   stock in at average cost, ADR-014 D10); entered after it, it posts Dr inventory / Cr opening balance
   equity.
+- **Goods that leave before their invoice** (`services/ahead.py`): a part put on a repair (`leave`, and `come_back` when
+  it is taken off). The movement is a `sale` named after its record, and the invoice takes that movement
+  (`put_on_sale`) instead of moving the goods again. Until then they are off the shelf and still the shop's in the books.
 - **Goods and services:** `products.kind` is `stocked` or `service`. A service has no movement, no balance,
   no count and no line in any stock report. (`product_type` is something else: a garment's cut.)
 - **Counted, per branch** (`warehouse_product_status`, v177): `tracked` means the branch knows its balance,
@@ -61,9 +68,16 @@ Documents copy it onto their lines when they are made; changing it never changes
   sales, which correct theirs. A later price for a product that has a cost changes nothing already recorded.
 - **A sale made offline before a count and sent after it** (`apply_movement(happened_at=)`) doesn't lower the
   counted number: `stock.missed_by_count`.
-- **Transfers** (`POST /stock/transfer`): two different active warehouses, both reachable by the user;
-  a `transfer_out` and its `transfer_in` with one reference (the same batches arrive), audited; the
-  route commits.
+- **Transfers** (`transfers/`, `/inventory/transfers`): sent (`operations`, from a branch he works in), on the way, then
+  received (`operations:receive` or `operations`, in the branch they went to), whole or in part. On the way = sent − arrived − back − lost: in
+  no branch's stock and still the company's, so every sum of its stock adds `stock.ON_THE_WAY`, against the branch that sent it.
+  What hasn't arrived can be taken back. A difference waits for `operations:approve`: found, never left, or lost, which
+  is written off from the sending branch beside who is responsible. Each step sends the `version` it saw (409 when it changed).
+  Goods the receiving branch had already counted (`in_count`) come in and go out again, off the account that count was posted to.
+  `arrived: true` sends and receives in one step, as `POST /stock/transfer` and `/operations/dispatch` do.
+  While goods are on the way neither branch can be stopped, and the product can't become a service.
+  One message for each event (`transfers/messages.py`): goods coming, to who receives there, or to who reaches every branch when
+  nobody does; a difference, to who may decide it. The note (`transfers/printing.py`, `/print/{id}`) is A4 or the roll, with no prices.
 - **Stock reset** (`DELETE /stock/movements?warehouse_id=`): only while every movement of the
   warehouse is opening stock, an adjustment or damage, and none is in the ledger (the accounting
   module refuses through `stock.resetting` when one is posted or the opening entry is in force).
@@ -82,6 +96,9 @@ Documents copy it onto their lines when they are made; changing it never changes
 - Costs (`cost_price`, `avg_cost`, and the items' `cost_price` and `avg_cost` in collections) only to `inventory`,
   `purchases` or `reports` (`COST_PERMISSIONS`); for the others they are `null`. The till's scan
   (`/pos/scan/{code}`) follows the same rule.
+- `current_qty` is what the branch has. For the till (`for_sale=true`, `/pos/scan`, `/pos/offline`) it is what can be sold:
+  what an activity's batches hold that is expired or quarantined (the hook `inventory.not_for_sale`) is left out and
+  given beside it, in `expired_qty` and `held_qty`.
 - A product's movement log (`/products/{id}/movements`, with costs) needs `inventory`; its dates are
   `from_date` / `to_date` (`YYYY-MM-DD`, `to_date` included whole).
 
@@ -104,7 +121,7 @@ Documents copy it onto their lines when they are made; changing it never changes
 ## Screens (phase C, INV-9)
 The inventory tabs (`InventoryHeader`): balances and valuation (`/inventory`), products (`/products`),
 categories (`/inventory/categories`), adjustments and transfers (`/inventory/adjustments`),
-collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, `settings`).
+collections (`/inventory/collections`), and a link to the branches' settings page (`/settings/branches`, `settings`).
 - **Products:** filter by category and active / stopped (`GET /products?status=active|inactive|all`;
   stopped ones only for `inventory`, 403 otherwise). A product may have no category
   (`subcategory_id` optional on create; `clear_subcategory` on update takes it out of one); the
@@ -115,13 +132,17 @@ collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, 
   (`PUT is_active`). `ProductOut` carries `image_url` (the till shows it).
 - **Categories:** add, rename, move a subcategory to another category, delete one no active product
   uses (stopped products are left without a category).
-- **Warehouses:** `GET /stock/warehouses?include_inactive=true` (`settings`) lists stopped ones too,
-  each with `is_active`. Add (audited), edit, stop (`PUT is_active=false`: refused while it holds
+- **Branches and stores** (a settings page, declared in `settings.json`): `GET /inventory/branches` (`settings`) lists them, stopped
+  ones last, with who works in each, its own address and phone (printed instead of the shop's on what it sells), what keeps it from
+  being stopped, and how many the plan has. They are changed through `/stock/warehouses`: add (audited; it gets a code by itself), edit, stop (`PUT is_active=false`: refused while it holds
   stock or an open shift) and bring back; bringing one back counts against the plan's branches like
   adding one (403 past the limit).
-- **Adjustments and transfers:** adjustment in / out, damage (reason required), opening stock (with
-  `inventory:opening`), batch and expiry for stock coming in; a transfer between two branches with
-  the source's available quantity shown; the branch's latest movements.
+- **Transfers** (a tab of their own, `/inventory/transfers`; `transfers/` in the ERP): the list starts with what waits for this person (a decision, goods to receive, a
+  branch's request), then what is on the way, then the past. In the menu and the tabs from the second place on (the screen's
+  `needs: "branches"`). Someone who works in both places, with nobody else to receive, moves goods in one tap.
+- **Adjustments:** adjustment in / out, damage (reason required), opening stock (with
+  `inventory:opening`), batch and expiry for stock coming in; the branch's latest movements.
+  Who has only `inventory`, not `operations`, still moves one product between two branches here.
 - **Collections:** add, edit, delete, what one costs (its items at average cost, for those who see
   costs) and how many can be assembled in a branch. No selling price (see Collections).
 

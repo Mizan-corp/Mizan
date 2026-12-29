@@ -45,6 +45,11 @@ class RepairTicket(TenantScoped, Base):
     public_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     internal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Handed over without the invoice of its agreed price: why, who said so and when (parts.gone_unbilled). Empty again
+    # once it is billed, or moves from there.
+    unbilled_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    unbilled_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    unbilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Values of the fields variants and the workspace add (app/framework/fields.py).
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -86,3 +91,35 @@ class RepairPrice(TenantScoped, Base):
     decided_via: Mapped[str | None] = mapped_column(String(16), nullable=True)
     decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     decided_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class RepairPart(TenantScoped, Base):
+    """Something of the shop's put on a ticket: a part, or a service it sells. A part leaves the shelf when it goes on
+    (`movement_id`) and comes back when it is taken off. The row stays then, so a late copy of the same request adds
+    nothing. Its names are as they were that day."""
+
+    __tablename__ = "repair_parts"
+    __table_args__ = (
+        Index("ix_repair_parts_ticket", "tenant_id", "ticket_id"),
+        CheckConstraint("qty > 0", name="ck_repair_parts_qty"),
+        CheckConstraint("price >= 0 AND price <= list_price", name="ck_repair_parts_price"),
+    )
+
+    # Made by the screen: the same request again finds the same part.
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("repair_tickets.id", ondelete="CASCADE"),
+                                                 nullable=False)
+    product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id"), nullable=False)
+    warehouse_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id"), nullable=False)
+    movement_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("stock_movements.id"), nullable=True)
+    name: Mapped[str] = mapped_column(String(256), nullable=False)
+    name_en: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    qty: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    list_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    user_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    removed_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)

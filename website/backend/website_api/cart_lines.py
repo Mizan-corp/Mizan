@@ -11,8 +11,8 @@ from app.framework.storefront_runtime import SourceContext
 
 MAX_ITEMS, MAX_QTY = 50, 999
 
-# Hidden from the site or deleted; its price removed; none left; more asked for than there is.
-GONE, NO_PRICE, SOLD_OUT, TOO_MANY = "gone", "price", "sold_out", "too_many"
+# Hidden from the site or deleted; its price removed; none left; more asked for than there is; sold in the pharmacy, by prescription.
+GONE, NO_PRICE, SOLD_OUT, TOO_MANY, PRESCRIPTION = "gone", "price", "sold_out", "too_many", "prescription"
 
 
 def stored(items) -> list[tuple[str, int]]:
@@ -24,7 +24,7 @@ def stored(items) -> list[tuple[str, int]]:
 async def read(db, tenant_id, language: str, active_modules, items, *, image: bool = False) -> list[dict]:
     """The stored `items` as lines, each through the consent-checked route reader: `id`, `qty`, `name`
     (None when the product is gone altogether), `names`, `unit` and `currency` when it has a price,
-    `image`, and `problem` (None: it can be ordered as it is)."""
+    `image`, `problem` (None: it can be ordered as it is), and `left`, how many there are when more is asked for."""
     from app.activities.general.modules.inventory.storefront import cards, stock
 
     lines, currency = [], None
@@ -32,20 +32,23 @@ async def read(db, tenant_id, language: str, active_modules, items, *, image: bo
         ctx = SourceContext(tenant_id, language, active_modules, audience="public", route_item=key)
         item = None
         # A photo that can't be shown never costs the line.
-        for fields in ([("name", "names", "price", "image")] if image else []) + [("name", "names", "price")]:
+        for fields in ([("name", "names", "price", "prescription", "image")] if image else []) + [("name", "names", "price", "prescription")]:
             try:
                 item = await cards.read_route_item(db, ctx, key, fields)
                 break
             except ValueError:  # SourceUnavailable and ProjectionInvalid among them
                 continue
         line = {"id": key, "qty": qty, "name": None, "names": {}, "unit": None, "currency": None, "image": None,
-                "problem": GONE}
+                "problem": GONE, "left": None}
         lines.append(line)
         if item is None or not isinstance(item.get("name"), str):
             continue
         picture = item.get("image")
         line.update(name=item["name"], names=item["names"] if isinstance(item.get("names"), dict) else {},
                     image=picture.get("src") if isinstance(picture, dict) else None)
+        if item.get("prescription"):
+            line["problem"] = PRESCRIPTION
+            continue
         price = item.get("price") if isinstance(item.get("price"), dict) else {}
         try:
             unit = Decimal(str(price.get("amount")))
@@ -60,7 +63,7 @@ async def read(db, tenant_id, language: str, active_modules, items, *, image: bo
         line.update(unit=unit, currency=cur, problem=None)
         available, backorder = await stock.stock_state(db, tenant_id, uuid.UUID(key))
         if stock.exceeds_available(available, qty, backorder):
-            line["problem"] = TOO_MANY if available > 0 else SOLD_OUT
+            line.update({"problem": TOO_MANY, "left": available} if available > 0 else {"problem": SOLD_OUT})
     nameless = [line["id"] for line in lines if line["name"] is None]
     if nameless:
         # The visitor put it in the cart while the shop showed it: its name says which one it was.

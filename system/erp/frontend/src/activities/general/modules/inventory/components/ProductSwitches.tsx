@@ -7,11 +7,13 @@
  * declares that field. A switch that is off sends `false`, not nothing: turning it off has to reach the
  * server.
  */
+import { latinDigits } from "@/lib/format";
 import { Switch } from "@/components/kit/switch";
 import type { Locale } from "@/i18n";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { erpFormat, erpText, useErpText } from "@app/lib/erpStrings";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { Input, Select } from "@/components/ui";
-import { parseNumber } from "../lib";
 import "../inventoryStrings";
 
 function SettingSwitch({ checked, onChange, id }: {
@@ -54,11 +56,12 @@ export function NeverCountSwitch({ value, onChange, id }: {
 }
 
 /** A new product's first count. Empty is not zero: the product sells, and its count is asked for later. */
-export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: {
-  id: string; qty: string; warehouseId: string; warehouses: { id: string; name: string }[]; onChange: (qty: string, warehouseId: string) => void;
+export function OpeningQtyField({ id, qty, unit, warehouseId, warehouses, onChange }: {
+  id: string; qty: string; unit: string; warehouseId: string; warehouses: { id: string; name: string }[]; onChange: (qty: string, warehouseId: string) => void;
 }) {
   const { t, lang } = useErpText();
-  const wrong = !!qty.trim() && parseNumber(qty) === null;
+  const twoWays = readsTwoWays(qty, unit);
+  const wrong = !!qty.trim() && readQuantity(qty, unit) === null;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
@@ -70,9 +73,23 @@ export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: 
           </Select>
         )}
       </div>
-      {wrong
-        ? <p className="text-xs text-destructive" role="alert">{t("اكتب رقم، أو سيبها فاضية.")}</p>
+      {twoWays ? <TwoReadings typed={qty} unit={unit} onPick={(q) => onChange(q, warehouseId)} />
+        : wrong ? <p className="text-xs text-destructive" role="alert">{t("اكتب رقم، أو سيبها فاضية.")}</p>
         : <p className="text-xs text-muted-foreground">{t("مش عارف العدد؟ سيبها فاضية وعدّه بعدين.")}</p>}
+    </div>
+  );
+}
+
+/** How few of it, in all branches together, needs a new order. Empty: no point, so it is only told of once it runs out. */
+export function ReorderPointField({ id, value, unit, onChange }: { id: string; value: string; unit: string; onChange: (v: string) => void }) {
+  const { t } = useErpText();
+  const wrong = !!value.trim() && readQuantity(value, unit) === null;
+  return (
+    <div className="flex flex-col gap-1">
+      <Input id={id} className="num" inputMode="decimal" value={value} aria-invalid={wrong || undefined} onChange={(e) => onChange(e.target.value)} />
+      {readsTwoWays(value, unit) ? <TwoReadings typed={value} unit={unit} onPick={onChange} />
+        : wrong ? <p className="text-xs text-destructive" role="alert">{t("اكتب رقم، أو سيبها فاضية.")}</p>
+        : <p className="text-xs text-muted-foreground">{t("ننبّهك لما اللي في كل الفروع يوصل للعدد ده. فاضية: ننبّهك لما يخلص بس.")}</p>}
     </div>
   );
 }
@@ -87,7 +104,7 @@ export function BackorderSwitch({ value, onChange, id }: {
 const DAYS = /^\d{1,2}$/;
 export const LEAD_DAYS_MAX = 90;
 /** «٣» typed on an Arabic keyboard reads as 3. */
-const ascii = (v: string) => v.trim().replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+const ascii = (v: string) => latinDigits(v).trim();
 
 /** What is wrong with a typed preparation time, or null. Both empty is fine (not said). */
 export function leadDaysProblem(lo: string, hi: string, locale: Locale = "ar"): string | null {
