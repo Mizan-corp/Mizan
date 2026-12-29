@@ -29,8 +29,8 @@ async def test_records_need_the_site_permission_and_an_offered_source(workspace)
         async def ask(**what):
             return await client.get("/site/records", params=what)
 
-        for source in ("inventory.products", "nobody.things"):  # the module is off, or there is none
-            assert (await ask(source=source)).json() == {"offered": False, "items": []}
+        assert (await ask(source="inventory.products")).json() == {"offered": True, "items": []}  # a shop with no products yet
+        assert (await ask(source="nobody.things")).json() == {"offered": False, "items": []}
         assert (await ask(source="products")).status_code == 422
         perms.clear()
         assert (await ask(source="inventory.products")).status_code == 403

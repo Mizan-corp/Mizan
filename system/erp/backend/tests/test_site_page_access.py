@@ -15,7 +15,7 @@ async def rows(db):
 
 @pytest.fixture
 async def shop(workspace, monkeypatch):  # noqa: F811
-    from app.config import settings
+    from app.core.config import settings
     from app.db.base import AsyncSessionLocal
     from app.platform.tenancy.context import bound_tenant_id
 

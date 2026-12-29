@@ -156,7 +156,8 @@ class CollectionRuntime:
             items=await self.items(context,module,source,c['max_items'])
             return tuple(i for i in items if words.casefold() in str(i.values.get('name') or '').casefold())
         keys=tuple(await find(context,words,c['max_items']))
-        return await self.items(context,module,source,c['max_items'],keys) if keys else ()
+        found={i.key:i for i in await self.items(context,module,source,c['max_items'],keys)} if keys else {}
+        return tuple(found[k] for k in keys if k in found)
 
     async def item_links(self,context:SourceContext,module:str,source:str,items:tuple[ItemContext,...]) -> dict:
         """Public address segments for checked items of one source; {} without a resolver."""

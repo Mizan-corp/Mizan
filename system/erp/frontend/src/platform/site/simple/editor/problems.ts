@@ -14,6 +14,7 @@ const SAYS: [RegExp, string][] = [
   [/^holds at most (\d+)/, 'أقصى عدد {n}'],
   [/^is empty in this language$|^has no label in this language$/, 'مش مكتوب باللغة دي'],
   [/^has no alt text$/, 'محتاج وصف للصورة'],
+  [/^still has our example words$/, 'القسم ده لسه فيه كلام المثال'],
 ];
 const LANGUAGE: Record<string, string> = { ar: 'عربي', en: 'English' };
 
