@@ -1,10 +1,11 @@
-"""What a shop registered with the tax authority: itself, its branches and its tills."""
+"""What a shop registered with the tax authority: itself, its branches and its tills, and the codes of
+what it sells."""
 from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, UniqueConstraint, func, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, String, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -55,3 +56,35 @@ class EtaTill(TenantScoped, Base):
     # Switched on at the authority's side, as the shop says; NULL while it is "pending" there.
     active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class EtaItemCode(TenantScoped, Base):
+    """The authority's code of a product, of a category (for its products with none of their own), or of
+    delivery (neither)."""
+    __tablename__ = "eta_item_codes"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(category_id, product_id) <= 1", name="ck_eta_item_codes_owner"),
+        CheckConstraint("code_type IN ('GS1', 'EGS')", name="ck_eta_item_codes_type"),
+        UniqueConstraint("category_id", name="uq_eta_item_codes_category"),
+        UniqueConstraint("product_id", name="uq_eta_item_codes_product"),
+        Index("uq_eta_item_codes_delivery", "tenant_id", unique=True, postgresql_where=text("category_id IS NULL AND product_id IS NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
+                                          server_default=text("gen_random_uuid()"))
+    category_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("categories.id", ondelete="CASCADE"), nullable=True)
+    product_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), nullable=True)
+    code_type: Mapped[str] = mapped_column(String(8), nullable=False)
+    code: Mapped[str] = mapped_column(String(100), nullable=False)
+    # An EGS code waits for the authority; a GS1 one doesn't.
+    approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class EtaUnit(TenantScoped, Base):
+    """The authority's code for a unit as the shop writes it."""
+    __tablename__ = "eta_units"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True)
+    unit: Mapped[str] = mapped_column(String(32), primary_key=True)
+    code: Mapped[str] = mapped_column(String(8), nullable=False)
