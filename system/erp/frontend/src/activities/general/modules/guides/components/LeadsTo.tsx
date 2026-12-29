@@ -20,7 +20,7 @@ export default function LeadsTo({ record, site, wrong, onChoose }: { record: Gui
   const noButton = !site.services_have_button && (record ? service && record.on_site : site.sources.some((s) => s.kind === "service")) && (
     <>
       {t("موقعك مفيهوش نموذج طلب ولا واتساب ولا تليفون، فالخدمة هتظهر من غير زرار.")}{" "}
-      {can("settings") && <TenantLink to="/settings/shop?at=settings.whatsapp" className="inline-flex items-center font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11">{t("ضيف رقمك")}</TenantLink>}
+      {can("settings") && <TenantLink to="/settings/shop?at=settings.whatsapp" className="inline-flex items-center font-medium text-primary underline underline-offset-4 pointer-coarse:-my-3 pointer-coarse:min-h-11">{t("ضيف رقمك")}</TenantLink>}
     </>
   );
   return (
