@@ -25,6 +25,10 @@ export function inUnits(n: Decimal, typed: string, the = false): string {
   return `${the ? "الـ" : ""}${fq(n)}${unit === "عدد" ? "" : ` ${form === 2 ? UNITS[unit]!.few : unit}`}`;
 }
 
+/** All that the branch has of it is expired or on hold: it can't go on a bill. Out of stock is another matter. */
+export const nothingToSell = (left: string | number | null | undefined, p: NotForSale): boolean =>
+  left != null && D(left).lte(0) && (D(p.expired_qty).gt(0) || D(p.held_qty).gt(0));
+
 /** What a branch can sell of a product and what it has beside that. With its `name`, a sentence of its own. */
 export function stockWords(left: Decimal, unit: string, p: NotForSale, en: boolean, name?: string): string {
   const cut = (["expired_qty", "held_qty"] as const).map((why) => ({ why, n: D(p[why]) })).filter((x) => x.n.gt(0));

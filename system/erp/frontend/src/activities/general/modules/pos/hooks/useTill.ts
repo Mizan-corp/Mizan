@@ -12,7 +12,7 @@ import { ACCESS_KEY, useAccess } from "@app/lib/access";
 import { useBarcodeReader } from "@app/lib/barcodeReader";
 import { checkConnection, isReachable, noteConnection, REMEMBERED, remembered, useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
-import { stockWords } from "@app/lib/unitWords";
+import { nothingToSell, stockWords } from "@app/lib/unitWords";
 import { type NewSale, newLocalId, NotKept } from "@app/lib/offline";
 import { checkDeviceKeeps, checkout as recordAtTill, LOCAL_SHIFT, savePendingShift, sendWaiting, shiftHere, told, useSaleQueue } from "@app/lib/saleSync";
 import { useHasKeys } from "@/lib/keyboard";
@@ -241,6 +241,12 @@ export function useTill() {
 
   /** Adds a product, or says why not (false); `qty` is 1, a quantity typed before the code, or a weight from a scale label. */
   function addToCart(p: Product, qty = "1", available?: string | null, price?: string): boolean {
+    const left = available ?? p.current_qty;
+    if (nothingToSell(left, p)) {
+      sound.error();
+      toast("warning", tf("{why}. ما اتضافش للفاتورة.", { why: stockWords(D(left), p.unit, p, en, p.name) }));
+      return false;
+    }
     const line = cart.find((x) => x.product.id === p.id);
     if (!price && !(line ? unitPrice(line).gt(0) : hasPrice(p, mode))) {
       sound.error();
