@@ -474,16 +474,17 @@ function ChangeLines({ people, cur }: { people: Changed[]; cur: string }) {
 }
 
 /** What changed after the month was calculated, and for whom, in place of the month's next step. */
-/** Not a setting the shop changed: the release did (recalculation.py). */
-const COUNTED_ONCE = "missed_punch_counted_once";
+/** Not settings the shop changed: a release did (recalculation.py). */
+const COUNTED_ONCE = "missed_punch_counted_once", AWAY_COUNTED = "days_away_counted";
 
 function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string[]; cur: string }) {
   const { L } = useText();
-  const theirs = rules.filter((k) => k !== COUNTED_ONCE);
+  const theirs = rules.filter((k) => k !== COUNTED_ONCE && k !== AWAY_COUNTED);
   return (
     <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
       <p className="font-semibold">{L("في حاجة اتغيرت بعد الحساب", "Something changed after the calculation")}</p>
       {rules.includes(COUNTED_ONCE) && <p className="py-1">{L("خصم نسيان البصمة بقى بيتحسب مرة واحدة. كان بيتحسب مرتين لما بصمة الخروج تنقص.", "The deduction for a missed punch is now taken once. A missed check-out used to take it twice.")}</p>}
+      {rules.includes(AWAY_COUNTED) && <p className="py-1">{L("الإجازة والمأمورية اللي متسجلين من غير وقت بقوا بيتحسبوا. كانوا بيتحسبوا غياب.", "A leave or an errand recorded with no time is now counted. It used to be taken for an absence.")}</p>}
       {theirs.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(theirs.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
       <ChangeLines people={people} cur={cur} />
     </div>

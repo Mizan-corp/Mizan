@@ -2,7 +2,7 @@
 {% from "partials/heading.html" import section_heading with context %}
 {% from "partials/link.html" import link_to with context %}
 <div class="mz-wrap">
-{{ section_heading(c, h.title, ids.title, "h3") }}
+{{ section_heading(c, h.title, ids.title) }}
 <ul class="mz-lc-grid mz-lc-grid--{{ s.settings.columns }}" data-mz-items>
 {%- for it in c["items"] or [] %}
 {%- set to = target(it.link.to) if it.link else None %}
