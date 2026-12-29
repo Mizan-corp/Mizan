@@ -4,7 +4,8 @@ The details documents print stay in the settings they always were (`store_name`,
 `store_address`, `tax_number`, the logo, the names of the sign-in page), so invoices and receipts read
 them as before; the others, and which details are shown, are the JSON setting `business_profile`.
 
-Each detail has its own switch, off until the owner turns it on: they were typed for invoices, not for
+The details are written on the shop's own settings page (settings.py). Each has its own switch, declared
+by the website module and off until the owner turns it on: they were typed for invoices, not for
 strangers (docs/core-site-reflection-scope.md). `published()` is the only reader for the public site
 and returns the switched-on details alone. A detail emptied is switched off, so writing another one
 there later doesn't publish it.
@@ -18,18 +19,19 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.framework.settings import Refused, picture
 from app.platform.settings import vat
 from app.platform.settings.countries import phone as phones
 from app.platform.settings.countries import workspace_country
+from app.platform.tenancy.context import bound_tenant_id
 
 KEY = "business_profile"
 # Kept in the setting the documents read.
 SETTINGS = {"name": "store_name", "name_ar": "company_name_ar", "name_en": "company_name_en", "logo_url": "logo_url",
             "phone": "store_phone", "address": "store_address", "tax_number": "tax_number"}
-# Kept in the profile's own setting, with the longest each may be.
-OWN = {"phone2": 40, "whatsapp": 40, "greeting_ar": 300, "greeting_en": 300, "email": 200, "address_en": 300, "map_url": 500,
-       "facebook": 300, "instagram": 300, "review_url": 500, "commercial_register": 40}
-LONGEST = {"name": 120, "name_ar": 120, "name_en": 120, "logo_url": 500, "phone": 40, "address": 300, "tax_number": 20, **OWN}
+# Kept in the profile's own setting.
+OWN = ("phone2", "whatsapp", "greeting_ar", "greeting_en", "email", "address_en", "map_url", "facebook", "instagram",
+       "review_url", "commercial_register")
 # What each switch shows; it can be on only while one of these is written.
 DETAILS = {"name": ("name", "name_ar", "name_en"), "logo": ("logo_url",), "phone": ("phone",), "phone2": ("phone2",),
            "whatsapp": ("whatsapp",), "email": ("email",), "address": ("address", "address_en"), "map": ("map_url",),
@@ -40,29 +42,16 @@ _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 _PHONE = re.compile(r"^[+()\d٠-٩][\d٠-٩\s()\-/+]*$")
 
 PROBLEMS = {
-    "long": ("{field}: أقصى طول {n} حرف", "{field}: at most {n} characters"),
-    "unknown": ("خانة غير معروفة: {field}", "Unknown field: {field}"),
-    "phone": ("اكتب رقم التليفون أرقام بس، زي 062 333 4444 أو 19123", "Write the phone number in digits, like 062 333 4444 or 19123"),
-    "whatsapp": ("رقم الواتساب لازم يكون موبايل، زي 01012345678، أو رقم دولي يبدأ بـ +",
-                 "The WhatsApp number must be a mobile, like 01012345678, or an international number starting with +"),
-    "email": ("اكتب البريد كامل، زي shop@example.com", "Write the full email, like shop@example.com"),
-    "map_url": ("انسخ رابط المحل من خرائط جوجل (زرار «مشاركة»)", "Copy the shop's link from Google Maps (its Share button)"),
-    "facebook": ("الرابط لازم يكون صفحة على فيسبوك", "The link must be a Facebook page"),
-    "instagram": ("الرابط لازم يكون حساب على إنستجرام", "The link must be an Instagram account"),
-    "review_url": ("انسخ رابط التقييم من حساب المحل على جوجل", "Copy the review link from the shop's Google profile"),
-    "tax_number": ("رقم التسجيل الضريبي يتكون من 9 أرقام، زي 123-456-789", "The tax number is 9 digits, like 123-456-789"),
-    "vat": ("المحل مسجل في ضريبة القيمة المضافة: الرقم الضريبي ماينفعش يبقى فاضي",
-            "The shop is registered for VAT, so the tax number can't be empty"),
-    "logo_url": ("ارفع الشعار من زرار الرفع", "Upload the logo with its button"),
+    "name": ("اكتب اسم المحل.", "Write the shop's name."),
+    "phone": ("اكتب رقم التليفون أرقام بس، زي 062 333 4444 أو 19123.", "Write the phone number in digits, like 062 333 4444 or 19123."),
+    "whatsapp": ("رقم الواتساب لازم يكون موبايل، زي 01012345678، أو رقم دولي يبدأ بـ +.",
+                 "The WhatsApp number must be a mobile, like 01012345678, or an international number starting with +."),
+    "email": ("اكتب الإيميل كامل، زي shop@example.com.", "Write the full email, like shop@example.com."),
+    "map_url": ("انسخ رابط المحل من خرائط جوجل (زرار «مشاركة»).", "Copy the shop's link from Google Maps (its Share button)."),
+    "facebook": ("الرابط لازم يكون صفحة على فيسبوك.", "The link must be a Facebook page."),
+    "instagram": ("الرابط لازم يكون حساب على إنستجرام.", "The link must be an Instagram account."),
+    "review_url": ("انسخ رابط التقييم من حساب المحل على جوجل.", "Copy the review link from the shop's Google profile."),
 }
-
-
-class ProfileError(ValueError):
-    """A detail that can't be saved: `field`, and why in the screen's language."""
-
-    def __init__(self, field: str, problem: str, lang: str = "ar", **words):
-        self.field = field
-        super().__init__(PROBLEMS[problem][1 if lang == "en" else 0].format(field=field, **words))
 
 
 def _link(value: str) -> str:
@@ -79,37 +68,35 @@ def _whatsapp_digits(value: str, country: str) -> str | None:
     return digits if value.strip().startswith(("+", "00")) and 8 <= len(digits) <= 15 else None
 
 
-def clean(field: str, value: object, country: str, lang: str = "ar") -> str:
-    """One detail, checked and written the way it is kept; '' when empty. Raises ProfileError."""
+def is_phone(value: str) -> bool:
+    return bool(_PHONE.match(value)) and len(re.findall(r"\d", value)) >= 5
+
+
+def clean(field: str, value: str, country: str) -> str | None:
+    """One detail, written the way it is kept; '' when empty, None when it is wrong (PROBLEMS says how)."""
     from app.platform.site import outside_links as links
 
-    if field not in LONGEST:
-        raise ProfileError(field, "unknown", lang)
-    v = str(value if value is not None else "").strip()
-    if len(v) > LONGEST[field]:
-        raise ProfileError(field, "long", lang, n=LONGEST[field])
+    v = value.strip()
     if not v:
-        return ""
-    if field in ("phone", "phone2") and not (_PHONE.match(v) and len(re.findall(r"\d", v)) >= 5):
-        raise ProfileError(field, "phone", lang)
-    if field == "whatsapp" and not _whatsapp_digits(v, country):
-        raise ProfileError(field, "whatsapp", lang)
+        return None if field == "name" else ""
+    if field in ("phone", "phone2"):
+        return v if is_phone(v) else None
+    if field == "whatsapp":
+        return v if _whatsapp_digits(v, country) else None
     if field == "email":
-        v = v.lower()
-        if not _EMAIL.match(v):
-            raise ProfileError(field, "email", lang)
-    for name, allowed in (("map_url", links.google_maps_link), ("facebook", links.facebook_link),
-                          ("instagram", links.instagram_link), ("review_url", links.google_review_link)):
-        if field == name:
-            v = _link(v)
-            if not allowed(v):
-                raise ProfileError(field, name, lang)
-    if field == "tax_number":
-        try:
-            v = vat.clean_tax_number(v)
-        except ValueError:
-            raise ProfileError(field, "tax_number", lang) from None
+        return v.lower() if _EMAIL.match(v) else None
+    allowed = {"map_url": links.google_maps_link, "facebook": links.facebook_link, "instagram": links.instagram_link,
+               "review_url": links.google_review_link}.get(field)
+    if allowed:
+        return _link(v) if allowed(_link(v)) else None
     return v
+
+
+def names(values: dict[str, str]) -> tuple[str, str]:
+    """The shop's name in Arabic and in English, as its papers print it ("" when it has none in English).
+    There were three fields: the papers' own name, kept still, and one for each language."""
+    ar = values["name_ar"] or values["name"]
+    return ar, values["name_en"] or (values["name"] if values["name"] != ar else "")
 
 
 def _filled(detail: str, values: dict[str, str]) -> bool:
@@ -144,30 +131,42 @@ async def _read(db: AsyncSession, tenant_id: uuid.UUID) -> tuple[dict[str, str],
                                          {"t": tenant_id, "keys": [KEY, *SETTINGS.values()]})).all()))
 
 
-async def load(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
-    """What the settings screen shows: every detail, and which are on the site."""
-    values, show = await _read(db, tenant_id)
-    return {"values": {**values, "tax_number": vat.format_tax_number(values["tax_number"])}, "show": show}
+async def load(db: AsyncSession) -> tuple[dict[str, str], dict[str, bool]]:
+    """Every detail, and which of them the site shows."""
+    return await _read(db, bound_tenant_id())
 
 
-async def save(db: AsyncSession, tenant_id: uuid.UUID, values: dict, show: dict, lang: str = "ar") -> None:
-    """Write the details and switches given, leaving the others. All of it or, on a ProfileError, none."""
-    from app.platform.settings.branding import upsert_setting
+async def save(db: AsyncSession, values: dict[str, str]) -> None:
+    """Write the details given (a "logo_url" as the new picture, or ""), leaving the others and the
+    switches. All of them or, Refused, none; the caller commits."""
+    from app.platform.settings.branding import store_logo, upsert_setting
 
-    country = await workspace_country(db, tenant_id)
-    now, shown = await _read(db, tenant_id)
-    new = {field: clean(field, value, country, lang) for field, value in values.items()}
-    for detail in show:
-        if detail not in DETAILS:
-            raise ProfileError(detail, "unknown", lang)
-    if new.get("logo_url") and new["logo_url"] != now["logo_url"]:
-        raise ProfileError("logo_url", "logo_url", lang)  # only its upload writes one
-    if new.get("tax_number") == "" and now["tax_number"] and (await vat.vat_settings(db)).registered:
-        raise ProfileError("tax_number", "vat", lang)
+    country = await workspace_country(db, bound_tenant_id())
+    now, shown = await load(db)
+    new = {field: clean(field, value, country) for field, value in values.items() if field != "logo_url"}
+    if wrong := {field: PROBLEMS["phone" if field == "phone2" else field] for field, value in new.items() if value is None}:
+        raise Refused(wrong)
+    if "name" in new or "name_en" in new:
+        ar, en = names(now)
+        new["name"] = new["name_ar"] = new.get("name", ar)
+        new.setdefault("name_en", en)
+    if "logo_url" in values:
+        new["logo_url"] = await store_logo(db, *picture(values["logo_url"])) if values["logo_url"] else ""
     for field, key in SETTINGS.items():
         if field in new and new[field] != now[field]:
             await upsert_setting(db, key, new[field])
-    await _write(db, {**now, **new}, {**shown, **{d: value is True for d, value in show.items()}})
+    await _write(db, {**now, **new}, shown)
+    await db.flush()
+
+
+async def show(db: AsyncSession, switches: dict[str, bool]) -> None:
+    """Show these details on the site, or not. One with nothing to show is Refused."""
+    values, shown = await load(db)
+    if empty := {d: ("اكتبه الأول.", "Write it first.") if d != "logo" else ("ارفعه الأول.", "Upload it first.")
+                 for d, on in switches.items() if on and not _filled(d, values)}:
+        raise Refused(empty)
+    await _write(db, values, {**shown, **switches})
+    await db.flush()
 
 
 async def _write(db: AsyncSession, values: dict, show: dict) -> None:
@@ -178,7 +177,7 @@ async def _write(db: AsyncSession, values: dict, show: dict) -> None:
 
 
 async def settle(db: AsyncSession, tenant_id: uuid.UUID) -> None:
-    """After the general settings changed a detail kept there: one emptied is switched off for good."""
+    """After a detail kept in a setting of its own was changed there: one emptied is switched off for good."""
     values, show = await _read(db, tenant_id)
     if any(show.values()) or await db.scalar(text("SELECT 1 FROM store_settings WHERE tenant_id = :t AND key = :k"),
                                              {"t": tenant_id, "k": KEY}):

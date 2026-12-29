@@ -46,6 +46,14 @@ describe("counting what the branch hasn't", () => {
     expect((screen.getByLabelText("الموجود من كابل") as HTMLInputElement).value).toBe("");
   });
 
+  it("says what to write when nothing is, and saves nothing", async () => {
+    mount();
+    await screen.findByLabelText("الموجود من كابل");
+    fireEvent.click(screen.getByRole("button", { name: "احفظ الجرد" }));
+    expect(state.toast).toHaveBeenCalledWith("error", "اكتب العدد الموجود قدام صنف واحد على الأقل");
+    expect(state.post).not.toHaveBeenCalled();
+  });
+
   it("won't save a number it can't read", async () => {
     mount();
     fireEvent.change(await screen.findByLabelText("الموجود من كابل"), { target: { value: "كتير" } });

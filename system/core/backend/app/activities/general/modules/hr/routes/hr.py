@@ -5,21 +5,22 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
-from app.dependencies import get_print_user, require_perm
+from app.dependencies import get_print_user, require_open_period, require_perm
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
+from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.schemas import (
     MONTH_PATTERN,
     AdvanceCancel,
     AdvanceCreate,
     AttendanceCreate,
-    EarlierAdvance,
-    EarlierAdvanceDecided,
+    EarlierRecord,
+    EarlierRecordDecided,
     EmployeeCreate,
     EmployeeUpdate,
     HRSettingsUpdate,
@@ -31,11 +32,11 @@ from app.activities.general.modules.hr.schemas import (
 )
 from app.activities.general.modules.hr.services import advances as advances_service
 from app.activities.general.modules.hr.services import employees as employees_service
-from app.activities.general.modules.hr.services import full_salary
+from app.activities.general.modules.hr.services import attendance_file, full_salary
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
-from app.activities.general.modules.hr.services import earlier_advances, payslips, recalculation
+from app.activities.general.modules.hr.services import earlier_records, payslips, recalculation
 from app.activities.general.modules.hr.services.audit import audit, changes
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -244,14 +245,22 @@ async def add_attendance(data: AttendanceCreate, db: AsyncSession = Depends(get_
     return {"detail": "saved", "id": str(att_id)}
 
 
+@router.get("/attendance/sample-file", response_class=Response)
+async def attendance_sample_file(_: User = Depends(require_perm(PAYROLL))):
+    """An example of the attendance file, with every column it reads explained (attendance_file.py)."""
+    return Response(attendance_file.sample(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": "attachment; filename=attendance-sample.xlsx"})
+
+
 @router.post("/attendance/import-csv")
 async def import_attendance_csv(
     file: UploadFile = File(...),
+    lang: Annotated[str, Query(pattern="^(ar|en)$")] = "ar",
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(PAYROLL)),
 ):
-    content = await file.read(hr_attendance_service.MAX_CSV_BYTES + 1)
-    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user)
+    content = await file.read(hr_attendance_service.MAX_BYTES + 1)
+    return await hr_attendance_service.import_attendance_csv_stream(db, content, current_user, file.filename or "", lang)
 
 
 # ── Payroll ────────────────────────────────────────────────────────────────
@@ -294,29 +303,32 @@ async def calculate_payroll(
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
-    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it; `changed`:
-    the employees something changed for since it was calculated, and what (recalculation.py); `earlier_advances`:
-    those from earlier months it would collect, until it is approved (earlier_advances.py)."""
+    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it; `changed`
+    and `changed_rules`: the employees something changed for since it was calculated, and what, and the shop's rules
+    (recalculation.py); `earlier_records`: the advances, deductions and bonuses from earlier months it would count,
+    until it is approved (earlier_records.py); `month_closed`: its books are closed, so approving it is an expense of
+    today, titled `expense_title`."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
                                {"tid": bound_tenant_id(), "s": start, "e": end})
     period = await payroll_service.get_period(db, month)
-    return {**period, "attendance_days": recorded, "changed": await recalculation.changed(db, period, month),
-            "earlier_advances": await earlier_advances.listed(db, period, month),
+    return {**period, "attendance_days": recorded, **await recalculation.changed(db, period, month),
+            "earlier_records": await earlier_records.listed(db, period, month),
+            "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month),
             "basis": await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))}
 
 
-@router.post("/payroll/period/earlier-advances/{advance_id}", response_model=EarlierAdvanceDecided)
-async def decide_earlier_advance(
+@router.post("/payroll/period/earlier-records/{advance_id}", response_model=EarlierRecordDecided)
+async def decide_earlier_record(
     advance_id: uuid.UUID,
-    data: EarlierAdvance,
+    data: EarlierRecord,
     month: Month,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(PAYROLL)),
 ):
-    """Collect an advance from an earlier month in this one, leave it out of it, or mark it as settled; its
+    """Count a record from an earlier month in this one, leave it out of it, or mark it as settled; its
     employee's pay is calculated again."""
-    await earlier_advances.decide(db, month, advance_id, data.state, data.reason or None, str(current_user.id))
+    await earlier_records.decide(db, month, advance_id, data.state, data.reason or None, str(current_user.id))
     return {"id": advance_id, "state": data.state}
 
 
@@ -335,6 +347,7 @@ async def approve_payroll_period(
     month: Month,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(APPROVE)),
+    _=Depends(require_open_period),
 ):
     total = await payroll_service.approve_payroll_period(db, month, str(current_user.id))
     return {"detail": "approved", "total": float(total)}
@@ -359,6 +372,7 @@ async def reopen_payroll_period(
     month: Month,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(APPROVE)),
+    _=Depends(require_open_period),
 ):
     await payroll_service.reopen_payroll_period(db, month, str(current_user.id))
     return {"detail": "reopened"}

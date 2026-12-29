@@ -44,6 +44,12 @@ describe("AwayNote", () => {
     expect(says(["1", "0", "2", null], "القيد ده")).toBe("القيد ده على فرع المعادي والمخزن الرئيسي، وانت مش مضاف عليهم. اطلب من المدير يضيفك.");
     expect(says(["0"])).toBe("انت مش مضاف على فرع المعادي. اطلب من المدير يضيفك.");
   });
+  it("says it in English, with the names as the shop wrote them", () => {
+    useI18nStore.setState({ locale: "en" });
+    expect(says(["0"])).toBe("You aren't added to \u2068المعادي\u2069. Ask your manager to add you.");
+    expect(says(["0"], "This expense")).toBe("This expense belongs to \u2068المعادي\u2069, and you aren't added to it. Ask your manager to add you.");
+    expect(says(["0", "2"], "This entry")).toBe("This entry belongs to \u2068المعادي\u2069 and \u2068المخزن الرئيسي\u2069, and you aren't added to them. Ask your manager to add you.");
+  });
   it("is silent on their own branch, on the company's records, and when the answer doesn't say", () => {
     for (const branches of [["1"], [null], ["3"], []]) expect(says(branches, "المصروف ده")).toBe("");
   });

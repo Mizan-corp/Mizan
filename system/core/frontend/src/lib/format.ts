@@ -7,24 +7,33 @@ export const D = (v: string | number | Decimal | null | undefined): Decimal =>
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
-/** A quantity or amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point. A comma or "٬" that
- * groups thousands is left out ("1,234" is 1234), and no group follows a 0: "0,500" is half, not 500.
- * null: not a number, negative, or more decimals than `places`. "" is null too (nothing typed). */
-export function parseNumber(raw: string | null | undefined, places = 3): Decimal | null {
-  let s = (raw ?? "").trim();
-  if (!s) return null;
-  s = latinDigits(s.replace(/٬/g, ",")).replace(/\s/g, "");
-  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+/** The one reader of numbers typed by hand (an amount, a quantity): Arabic or Persian digits, "٫" or "," as the decimal
+ * point. A comma or "٬" that groups thousands is left out ("1,234" is 1234, but "0,500" is half); any other is the
+ * decimal point. null when it can't be read: not a number, negative, more than `places` decimals, or empty.
+ * What it can't read is never saved as another figure: the box says so (AmountInput). */
+export function readAmount(raw: string | null | undefined, places = 3): Decimal | null {
+  let s = latinDigits(raw ?? "").replace(/\s/g, "");
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, "");
+  else if (/,\d{4}/.test(s)) return null; // "1,8500": 1.85, or a slip in 1,850?
   else s = s.replace(/,/g, ".");
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const v = D(s);
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const v = D(s.replace(/\.$/, ""));
   return v.decimalPlaces() > places ? null : v;
+}
+
+/** Its old name, which the till (#742) and the clinic (#746) still import. */
+export const parseNumber = readAmount;
+
+/** The same where a minus means something: a customer's credit, a drawer that came up short. */
+export function readSignedAmount(raw: string | null | undefined, places = 3): Decimal | null {
+  const s = (raw ?? "").replace(/[\u200e\u200f\u061c]/g, "").trim().replace(/^[−–]/, "-");
+  return s.startsWith("-") ? readAmount(s.slice(1), places)?.neg() ?? null : readAmount(s, places);
 }
 
 /** Text typed in a number box with its Arabic or Persian digits and marks as the server reads them; the rest is left as typed. */
 export const latinDigits = (raw: string): string => raw
   .replace(/[٠-٩]/g, (c) => String(ARABIC_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(PERSIAN_DIGITS.indexOf(c)))
-  .replace(/٬/g, "").replace(/٫/g, ".");
+  .replace(/٬/g, ",").replace(/٫/g, ".");
 
 const LOC = "ar-EG-u-nu-latn"; // Arabic locale, Western (Latin) digits — matches spec & tabular-nums
 const LOC_EN = "en-GB";

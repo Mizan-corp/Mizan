@@ -11,7 +11,7 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   settings: {
-    "settings.shop": lazy(() => import("./screens/BusinessProfile")),
+    "settings.vat-sample": lazy(() => import("./screens/VatSample")),
     "settings.sign-in": lazy(() => import("./screens/SignInSettings")),
     "settings.fields": lazy(() => import("./screens/FieldsSettings")),
     "settings.stages": lazy(() => import("./screens/StagesSettings")),

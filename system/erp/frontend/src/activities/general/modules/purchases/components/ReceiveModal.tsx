@@ -10,7 +10,7 @@ import { useAuth } from "@/stores/auth";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useVat } from "@app/lib/vat";
-import { parseNumber } from "@activities/general/modules/inventory/lib";
+import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
 
@@ -35,15 +35,15 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
     setInclusive(order.prices_include_vat);
   }, [order]);
 
-  const paying = canPay && (parseNumber(paid, 2)?.gt(0) ?? false);
+  const paying = canPay && (readAmount(paid, 2)?.gt(0) ?? false);
   const issues = receiveIssues(rows);
-  if (paid.trim() && parseNumber(paid, 2) === null) issues.push("المبلغ المدفوع غير صحيح");
+  if (paid.trim() && readAmount(paid, 2) === null) issues.push("المبلغ المدفوع غير صحيح");
   const set = (i: number, patch: Partial<ReceiveRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const receive = useMutation({
     mutationFn: () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
       items: receivePayload(rows),
-      amount_paid: paying ? parseNumber(paid, 2)!.toString() : "0",
+      amount_paid: paying ? readAmount(paid, 2)!.toString() : "0",
       ...(paying ? sourceFields(source) : {}),
       notes: notes.trim() || null,
       ...(vat.data?.vat_registered ? { prices_include_vat: inclusive ?? vat.data.prices_include_vat } : {}),

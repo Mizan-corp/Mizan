@@ -76,6 +76,7 @@ async def test_cash_flow_comes_from_the_ledgers_money_accounts():
         by_kind.setdefault(a["kind"], []).append(a)
     wallet = by_kind["wallet"][0]
     assert (wallet["in"], wallet["out"], wallet["closing"]) == ("100.00", "100.00", "0.00")
+    assert "name_en" in wallet  # what an English screen shows
     # The branch: its own drawer and the wallet sale made there.
     assert _lines(branch)["sale"] == (D("380.00"), D("0.00"))
 

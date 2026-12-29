@@ -58,8 +58,11 @@ holds the button the visitor pressed:
 - an add answers `cart_error=stock`, drawn next to the add button that did nothing;
 - a quantity changed in the cart answers `cart_error=cart_stock`, drawn in the cart;
 - a refused checkout answers `cart_error=checkout_items`, drawn in the checkout
-  form above its fields: each product, why, and «كمّل الطلب من غيره», which sends the
-  form with `without=<ids>`. Those products leave the cart and the rest is ordered. The
+  form above its fields: each product, why, and the ways on. When more was asked for than
+  there is, it says how many are left and the first button, «كمّل الطلب بالمتاح (3)», sends
+  the form with `left=<id>:<how many>`: the cart is lowered to that, never raised, and
+  ordered. «كمّل الطلب من غيره» sends `without=<ids>`: those products leave the cart and the
+  rest is ordered. The
   form says the same before the order is sent, when the page is opened with such a cart.
   What the visitor typed stays in their own browser until they order or half an hour
   passes, so they can go to the cart and back.
@@ -69,8 +72,9 @@ and a checkout form, the same sentence used to appear three times.
 
 The cart keeps listing what the shop can't sell, as «مش متاح دلوقتي» with the reason and
 a way to take it out, and leaves it out of the total. The cart's number on every page is
-the quantity stored in the cart, so it counts what the cart lists. No refusal names how
-many are left.
+the quantity stored in the cart, so it counts what the cart lists. How many are left is
+said to a visitor who already asked for more, in the cart and the checkout; the add button's
+refusal and the product's page don't say it.
 
 A refusal on a product template returns to that product's own address
 (`/site/<slug>/product/<slug>?cart_error=stock`), not to the bare template. The

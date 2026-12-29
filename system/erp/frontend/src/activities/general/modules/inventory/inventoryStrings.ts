@@ -12,7 +12,7 @@ addErpStrings({
   "التصنيفات": "Categories",
   "التسويات والتحويلات": "Adjustments and transfers",
   "المجموعات": "Bundles",
-  "المخازن والفروع": "Warehouses and branches",
+  "الفروع والمخازن": "Branches and stores",
 
   // Low stock: the home's cards, the inventory page's list and the marks in its table
   "الأصناف تحت حد الطلب": "Low stock",
@@ -63,7 +63,6 @@ addErpStrings({
   "في أنهي فرع": "In which branch",
   "اكتب رقم، أو سيبها فاضية.": "Write a number, or leave it empty.",
   "مش عارف العدد؟ سيبها فاضية وعدّه بعدين.": "Not sure? Leave it empty and count it later.",
-  "اكتب السعر بالأرقام، زي 33.50.": "Write the price in digits, like 33.50.",
   "راجع الأرقام في: {fields}": "Check the numbers in: {fields}",
   "مش هيتباع لحد ما تكتب له سعر.": "It can't be sold until you give it a price.",
   "هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.": "It sells wholesale only, until you write the retail price.",
@@ -356,4 +355,26 @@ addErpStrings({
   "الأصناف {n}: بتتطبع على دفعات": "{n} products, printed in parts",
   "من {from} لـ {to}": "{from} to {to}",
   "أصناف موقوفة مالهاش ملصق: {n}.": "Inactive products, which have no label: {n}.",
+
+  // The stock page: its top, tabs, filters and choosing
+  "المخزون والتقييم": "Stock",
+  "أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب": "Stock in each branch, its value at cost and at selling price, and reorder points",
+  "تحديد الفرع أو المخزن": "Choose a branch or store",
+  "طباعة كشف الجرد": "Print the stock sheet",
+  "العمليات المخزنية": "Stock operations",
+  "اختيار أصناف لحد الطلب": "Choose products for a reorder point",
+  "قيمة المخزون بالتكلفة": "Value at cost",
+  "قيمة المخزون بالبيع": "Value at selling price",
+  "الربح المتوقع لو اتباع كله": "Profit if all of it sells",
+  "الأرصدة والتقييم التفصيلي": "Balances",
+  "سجل حركات المخزون": "Stock movements",
+  "ابحث بالاسم أو الكود أو الباركود...": "Search by name, code or barcode...",
+  "كافة الحالات": "Every status",
+  "متوفر فقط": "In stock only",
+  "تحديث البيانات": "Refresh",
+  "إلغاء التحديد": "Clear selection",
+  "حد إعادة الطلب الجديد:": "New reorder point:",
+  "جارٍ الحفظ…": "Saving…",
+  "تطبيق حد إعادة الطلب للمحدد": "Set it for the selected",
+  "اكتب العدد الموجود قدام صنف واحد على الأقل": "Write how many there are beside at least one product",
 });

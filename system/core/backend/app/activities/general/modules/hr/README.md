@@ -28,6 +28,10 @@ paid one never.
   save → 409; CSV rows of that month are skipped and listed) and advances/deductions/bonuses (add or
   cancel → 409) can't change until the month is reopened. Writers lock the period `FOR SHARE`, so
   the month can't be approved under them.
+- The salaries' expense is dated the month's first day. Approved after that month's books closed, it is
+  an expense of today; its title names the month either way (`expense_title`), and the page says so before
+  the approval. When its expense is in a closed month, an approved month isn't reopened: the difference is
+  corrected in the next month's salaries.
 - Approve records the salaries as one approved expense (`payment_method = 'payroll'`) and the
   period's `approved_amount`, and posts `payroll.approved`. Pay moves exactly `approved_amount` out of
   the chosen safe or wallet (refused with 409 if the entries no longer add up to it) and leaves the
@@ -85,26 +89,27 @@ UTC marker (the engine drops the zone). CSV: UTF-8, up to 5 MB; an unreadable fi
 
 ## A month is approved on what is there, and paid as approved
 
-Each entry keeps what it was calculated from (`hr_payroll_entries.calculated_from`: the salary, the records and
-a digest of the attendance). Submitting and approving compare it with what is there now and answer 409
+Each entry keeps what it was calculated from (`hr_payroll_entries.calculated_from`: the salary, the records, a digest
+of the attendance, the shift, the start date and the shop's rules). Submitting and approving compare it with what is there now and answer 409
 with who and what if anything changed (`services/recalculation.py`); `GET /hr/payroll/period` gives the same in
-`changed`, and the page offers one button: calculate again. That keeps what was typed on a salary (bonus,
+`changed` and `changed_rules`, and the page offers one button: calculate again. That keeps what was typed on a salary (bonus,
 deductions, drawer difference, notes). An approved month's figures are frozen and paying never compares: a month of
 closed books can't be reopened, so its salaries would be stuck. The page says what changed since, for the next month.
 
-An advance is collected once: by the first month approved that ends after its date, whatever month that is
+A record counts once: in the first month approved that ends after its date, whatever month that is
 (`hr_advances.collected_in_period_id`, emptied when the month is reopened). So one can be given in a month already
-approved or paid, and it can't be cancelled once collected. Those from earlier months are listed before the approval
-(`earlier_advances` of the period), and each can be left out of this month or marked as settled outside the payroll,
-with a reason (`services/earlier_advances.py`). Settling moves no cash and posts nothing: in the ledger the employee
-still owes it until an accountant's entry. Deductions and bonuses belong to the month of their date. The slip lists
-the records its pay was calculated from, each with its date.
+approved or paid, and it can't be cancelled once counted. A deduction or a bonus of a month nobody ran stays that
+month's: only one recorded after its month was approved (a till shortage at the end of a shift, say) goes to the
+next. Those from earlier months are listed before the approval
+(`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
+with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
+still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
 
 ## Advances, deductions, bonuses (`hr_advances`)
 
 `record_type` is `سلفة` (cash paid now from a safe or wallet, posted `hr_advance.paid`, deducted from
 the month's salary), `خصم` or `مكافأة` (change the salary only). The employee is checked in the
-workspace before any money moves. `POST /hr/advances/{id}/cancel` cancels a record of an open month:
+workspace before any money moves. `POST /hr/advances/{id}/cancel` cancels a record no month has counted:
 an advance's cash goes back to its safe or wallet (`hr_advance_cancel`) and its entry is reversed
 (`hr_advance.cancelled`); payroll ignores cancelled records.
 
@@ -116,6 +121,20 @@ an advance's cash goes back to its safe or wallet (`hr_advance_cancel`) and its 
 code), and `include_inactive=true` lists the stopped employees too (with `payroll`), each with its
 shift's name. The screen's pickers (attendance, advances) list the first 200 active employees by
 name. Month filters are ranges on the indexed date columns (`work_date`, `date`), never `TO_CHAR`.
+
+## The attendance file (`services/attendance_file.py`)
+
+`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt` or `.xlsx` (up to 5 MB), read by the shared import reader
+(`platform/imports`). `GET /hr/attendance/sample-file` is an example of it. A row is a day (date, check-in, check-out) or, from a
+device's log, one punch (a time with its date); titles are matched in Arabic and English by `COLUMNS`, so a new device's
+title is one more alias there.
+
+- A day's check-in is its first punch and its check-out the last; punches within five minutes are one. Which day a punch
+  belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
+- `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
+- A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
+- A row with a date or time that can't be read is left out and said, never saved as a missed punch. A missing column
+  refuses the file by its name.
 
 ## Performance (HR-13)
 
@@ -168,7 +187,9 @@ The deduction rules have no default: `grace_period_minutes`, `late_penalty_multi
 `missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop
 sets them, and a `null` sent for one removes it. With no late rule, lateness and early leave are shown,
 the time is paid (`credited_hours` of a day) and the payslip says it wasn't deducted; with no missed-punch
-rule, a day with one punch counts as the shift. With a late rule, the late time isn't paid and the
+rule, a day with one punch counts as the shift. With one, a missed check-in and a missed check-out cost the same: the
+shift counts to its start or its end, and the rule's hours are deducted once. An entry not yet approved whose day took
+them twice (`افتراض خروج مبكر` in its note) asks to be calculated again (`missed_punch_counted_once` in `changed_rules`). With a late rule, the late time isn't paid and the
 multiplier's hours are deducted on top. `default_shift_start_hour` / `default_shift_end_hour` (for an
 employee without a shift) are empty too. An employee with no shift at all (or one that can't be read) has no
 hours, and none are made up: each day attended is one day's pay (`no_shift`), with no overtime, no lateness

@@ -10,11 +10,12 @@ keep money consistent with the ledger.
   the next month as an open advance (`hr_advances.carried_from_period_id`), made when the month is
   approved and cancelled when it is reopened; the ledger recovers only what was deducted, so the
   employee's advance balance stays open for the rest.
-- An advance is collected once, by the first month approved that ends after its date
-  (`hr_advances.collected_in_period_id`); deductions and bonuses belong to the month of their date.
+- An advance, a deduction or a bonus counts once, in the first month approved that ends after its date
+  (`hr_advances.collected_in_period_id`). A deduction or a bonus of a month nobody ran stays that month's: only one
+  recorded after its month was approved (a till shortage, say) goes to the next.
 - A month whose inputs changed after it was calculated isn't submitted or approved (recalculation.py). Once
   approved its figures are frozen: what changes after is the next month's, and it is paid as approved.
-- Advances from earlier months are shown before the approval; each can be left out or settled (earlier_advances.py).
+- Records from earlier months are shown before the approval; each can be left out or settled (earlier_records.py).
 - A shop that doesn't record attendance pays whole salaries (pay_basis, full_salary.py).
 """
 import asyncio
@@ -29,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.framework.events import notify
+from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.services import full_salary, recalculation
 from app.activities.general.modules.hr.services.audit import audit
 from app.activities.general.modules.hr.services.payroll_engine import calculate_payroll as calc_engine
@@ -231,8 +233,9 @@ def _no_records() -> dict[str, Decimal]:
 
 async def load_records(db: AsyncSession, month: str, employee_id=None) -> dict:
     """What the month's pay takes in, of every employee (or one) in one query (HR-13): employee id → its
-    records, by date. Its own deductions and bonuses, and every advance dated up to its end that no other month
-    has collected, less those left out of it or settled (earlier_advances.py). Cancelled ones are out."""
+    records, by date. Every advance dated up to its end, its own deductions and bonuses, and those recorded in an
+    earlier month after it was approved: what no other month has counted, less those left out of it or settled
+    (earlier_records.py). Cancelled ones are out."""
     start, end = month_range(month)
     rows = (await db.execute(
         text("""
@@ -240,9 +243,12 @@ async def load_records(db: AsyncSession, month: str, employee_id=None) -> dict:
             FROM hr_advances a LEFT JOIN hr_payroll_periods p ON p.tenant_id = :tid AND p.month = :month
             WHERE a.tenant_id = :tid AND a.date < :end AND a.status <> 'cancelled'
               AND (CAST(:eid AS uuid) IS NULL OR a.employee_id = :eid)
-              AND CASE WHEN a.record_type = ANY(:monthly) THEN a.date >= :start
-                       ELSE (a.collected_in_period_id IS NULL OR a.collected_in_period_id = p.id) AND a.settled_in_period_id IS NULL
-                            AND NOT COALESCE(jsonb_exists(p.left_out, CAST(a.id AS text)), FALSE) END
+              AND (a.collected_in_period_id IS NULL OR a.collected_in_period_id = p.id) AND a.settled_in_period_id IS NULL
+              AND NOT COALESCE(jsonb_exists(p.left_out, CAST(a.id AS text)), FALSE)
+              AND (a.date >= :start OR (a.record_type = ANY(:monthly)) IS NOT TRUE OR EXISTS (
+                  SELECT 1 FROM hr_payroll_periods own WHERE own.tenant_id = :tid
+                  AND own.status IN ('approved', 'paid')
+                  AND a.date >= to_date(own.month, 'YYYY-MM') AND a.date < to_date(own.month, 'YYYY-MM') + INTERVAL '1 month'))
             ORDER BY a.date, a.created_at, a.id
         """),
         {"tid": bound_tenant_id(), "month": month, "eid": employee_id, "start": start, "end": end,
@@ -381,7 +387,7 @@ async def calculate_month(db: AsyncSession, month: str, employees: list[dict], s
         None, partial(_run_engine, employees, attendance, {e: _sums(r) for e, r in records.items()}, settings, shifts_map, month))
     for emp, result in zip(employees, results, strict=True):
         result["calculated_from"] = recalculation.calculated_from(
-            emp["monthly_salary"], records.get(emp["id"], []), (attendance or {}).get(emp["id"]), attendance is not None)
+            emp, records.get(emp["id"], []), (attendance or {}).get(emp["id"]), settings, shifts_map, basis)
     return results
 
 
@@ -489,10 +495,15 @@ async def _payroll_total(db: AsyncSession, month: str) -> Decimal:
     return Decimal(str(total or 0))
 
 
+def expense_title(month: str) -> str:
+    return f"مرتبات {full_salary.MONTHS[int(month[5:]) - 1]} {month[:4]}"
+
+
 async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: str) -> float:
     """Approve the month's salaries: records them as an approved expense whose payment is still
     pending, and keeps the approved total on the period. No money moves here; paying the month
-    (pay_payroll_period) moves exactly that total, once."""
+    (pay_payroll_period) moves exactly that total, once. The expense is dated the month's first day,
+    or today when that month's books are closed; its title says which month it is either way."""
     period = await _lock_period(db, month)
     status = (period or {}).get("status") or "draft"
     if status != "review":
@@ -526,6 +537,7 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
                              + COALESCE(bonus_payment, 0) + COALESCE(bonus, 0) > 0)
     """), {"tid": bound_tenant_id(), "p": period["id"]}))
     if expense_id is None and earned:
+        first_day = month_range(month)[0]
         expense_id = (await db.execute(
             text("""
                 INSERT INTO expenses (category_id, amount, description, date, status, payment_method, created_by,
@@ -536,15 +548,15 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
             {
                 "cid": cat_id,
                 "amt": total,
-                "desc": f"رواتب شهر {month}",
-                "dt": month_range(month)[0],
+                "desc": expense_title(month),
+                "dt": clock.today() if await is_closed(db, bound_tenant_id(), first_day) else first_day,
                 "by": current_user_id,
                 "notes": marker,
             },
         )).scalar_one()
     await db.execute(text("UPDATE hr_payroll_periods SET expense_id=:e, approved_amount=:t WHERE id=:p"),
                      {"e": expense_id, "t": total, "p": period["id"]})
-    await _collect_advances(db, period["id"], records)
+    await _collect(db, period["id"], records)
     await _carry_advances(db, period["id"], month, current_user_id)
 
     # The ledger posts the month's salaries in this transaction, keyed by the expense of this approval
@@ -559,13 +571,13 @@ async def approve_payroll_period(db: AsyncSession, month: str, current_user_id: 
     return float(total)
 
 
-async def _collect_advances(db: AsyncSession, period_id, records: dict) -> None:
-    """The advances the month deducted (`records`, as the approval compared them) are its own from now on: no
-    other month collects them. One that another month took, or that was cancelled or settled, while this one was
+async def _collect(db: AsyncSession, period_id, records: dict) -> None:
+    """What the month counted (`records`, as the approval compared them) is its own from now on: no
+    other month counts it. One that another month took, or that was cancelled or settled, while this one was
     being approved stops the approval; one given meanwhile waits for the next month."""
     paid = set((await db.execute(text("SELECT employee_id FROM hr_payroll_entries WHERE tenant_id = :tid AND period_id = :p"),
                                  {"tid": bound_tenant_id(), "p": period_id})).scalars())
-    ids = [r["id"] for eid, of_one in records.items() if eid in paid for r in of_one if r["kind"] == "advance"]
+    ids = [r["id"] for eid, of_one in records.items() if eid in paid for r in of_one]
     if not ids:
         return
     taken = await db.execute(text("""
@@ -574,7 +586,7 @@ async def _collect_advances(db: AsyncSession, period_id, records: dict) -> None:
           AND status <> 'cancelled'
     """), {"tid": bound_tenant_id(), "p": period_id, "ids": ids})
     if taken.rowcount != len(ids):
-        raise ConflictError("في سلفة اتغيرت بعد الحساب. احسب تاني.")
+        raise ConflictError("في سلفة أو خصم أو مكافأة اتغيرت بعد الحساب. احسب تاني.")
 
 
 CARRIED_NOTE = "سلفة مرحّلة من رواتب شهر {month} (لم يغطها صافي الراتب)"
@@ -665,13 +677,21 @@ async def pay_payroll_period(db: AsyncSession, month: str, current_user_id: str,
 
 async def reopen_payroll_period(db: AsyncSession, month: str, current_user_id: str | None = None) -> None:
     """Reopen a month for recalculation. A paid month can't be reopened (its money has left);
-    reopening an approved month cancels its pending salaries expense."""
+    reopening an approved month cancels its pending salaries expense, so not when that expense is in
+    a closed month."""
     period = await _lock_period(db, month)
     status = (period or {}).get("status")
     if status == "paid":
         raise BusinessError("لا يمكن إعادة فتح شهر تم صرفه")
     if period is None:
         return
+    # The month's pending salaries expense (expenses approved before v81 are found by their marker).
+    pending = "status='approved' AND (id = :id OR (CAST(:id AS uuid) IS NULL AND notes = :marker))"
+    which = {"tid": bound_tenant_id(), "id": period.get("expense_id"), "marker": f"HR payroll month {month}"}
+    booked = await db.scalar(text(f"SELECT min(date) FROM expenses WHERE tenant_id = :tid AND {pending}"), which)
+    if booked and await is_closed(db, bound_tenant_id(), booked):
+        raise BusinessError(f"{expense_title(month)} متسجلة في شهر {booked:%Y-%m}، وهو مغلق، فمش هتتفتح تاني. "
+                            "صحّح الفرق في مرتبات الشهر الجاي: مكافأة للي ناقص له، وخصم للي زاد له.")
     if status == "approved":
         await _cancel_carried(db, period["id"], month, current_user_id)
         await db.execute(text("UPDATE hr_advances SET collected_in_period_id = NULL, updated_at = now() "
@@ -682,12 +702,11 @@ async def reopen_payroll_period(db: AsyncSession, month: str, current_user_id: s
     if status == "approved" and period.get("expense_id"):
         await notify("payroll.reopened", db, period_id=period["id"], month=month, expense_id=period["expense_id"],
                      user_id=current_user_id)
-    # The month's pending salaries expense (expenses approved before v81 are found by their marker).
-    await db.execute(text("""
+    await db.execute(text(f"""
         UPDATE expenses SET status='cancelled', cancelled_at=now(), cancelled_by=:by,
             cancel_reason='إعادة فتح شهر الرواتب'
-        WHERE status='approved' AND (id = :id OR (CAST(:id AS uuid) IS NULL AND notes = :marker))
-    """), {"by": current_user_id or None, "id": period.get("expense_id"), "marker": f"HR payroll month {month}"})
+        WHERE tenant_id = :tid AND {pending}
+    """), {"by": current_user_id or None, **which})
     await db.execute(text("""
         UPDATE hr_payroll_periods SET status='draft', expense_id=NULL, approved_amount=NULL, approved_by=NULL,
             approved_at=NULL, updated_at=now()

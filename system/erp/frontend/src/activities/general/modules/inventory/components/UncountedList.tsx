@@ -13,7 +13,7 @@ import { qty as fq } from "@/lib/format";
 import { SampleTag } from "@app/components/SampleTag";
 import { useErpText } from "@app/lib/erpStrings";
 import { type CountedLine, type Paged, STOCK_KEYS, type UncountedProduct, saveCount } from "../api";
-import { parseNumber } from "../lib";
+import { readAmount } from "../lib";
 import "../inventoryStrings";
 
 const PAGE = 50;
@@ -41,13 +41,13 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
   useEffect(() => { if (jump && loaded) top.current?.scrollIntoView({ block: "start" }); }, [jump, loaded]);
   const rows = list.data?.items ?? [];
   const written = Object.entries(typed).filter(([, v]) => v.trim());
-  const wrong = written.filter(([, v]) => parseNumber(v) === null);
+  const wrong = written.filter(([, v]) => readAmount(v) === null);
 
   const save = useMutation({
     mutationFn: (none: boolean) => saveCount({
       warehouse_id: wid, first_only: true,
       items: none ? ticked.map((product_id) => ({ product_id, qty: "0" }))
-        : written.map(([product_id, v]) => ({ product_id, qty: parseNumber(v)!.toString() })),
+        : written.map(([product_id, v]) => ({ product_id, qty: readAmount(v)!.toString() })),
     }),
     onSuccess: ({ items }) => {
       const done = new Set(items.filter((i) => i.status !== "needs_approval").map((i) => i.product_id));
@@ -98,7 +98,8 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
         <Button variant="outline" disabled={!ticked.length || save.isPending} onClick={() => setConfirmNone(true)}>
           {ticked.length ? tf("مفيش منهم هنا ({n})", { n: ticked.length }) : t("مفيش منهم هنا")}
         </Button>
-        <Button disabled={!written.length || wrong.length > 0 || save.isPending} onClick={() => save.mutate(false)}>
+        <Button disabled={wrong.length > 0 || save.isPending}
+                onClick={() => (written.length ? save.mutate(false) : toast("error", t("اكتب العدد الموجود قدام صنف واحد على الأقل")))}>
           {written.length ? tf("احفظ الجرد ({n})", { n: written.length }) : t("احفظ الجرد")}
         </Button>
       </div>
@@ -119,7 +120,7 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
                            const here = rows.map((r) => r.product_id);
                            setTicked(e.target.checked ? Array.from(new Set([...ticked, ...here])) : ticked.filter((id) => !here.includes(id)));
                          }}
-                         className="size-4 cursor-pointer rounded border-border accent-primary" />
+                         className="size-4 cursor-pointer rounded max-md:size-6 border-border accent-primary" />
                 </TableHead>
                 <TableHead className="p-3 text-start">{t("الصنف")}</TableHead>
                 <TableHead className="hidden p-3 text-center sm:table-cell">{t("اتباع منه")}</TableHead>
@@ -135,7 +136,7 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
                     <TableCell className="w-10 p-3 text-center">
                       <input type="checkbox" aria-label={tf("تحديد {name}", { name })} checked={ticked.includes(r.product_id)}
                              onChange={(e) => { remember(r); setTicked(e.target.checked ? [...ticked, r.product_id] : ticked.filter((id) => id !== r.product_id)); }}
-                             className="size-4 cursor-pointer rounded border-border accent-primary" />
+                             className="size-4 cursor-pointer rounded max-md:size-6 border-border accent-primary" />
                     </TableCell>
                     <TableCell className="w-full max-w-0 whitespace-normal p-3">
                       <span className="line-clamp-2 break-words font-semibold text-foreground" lang={lang(name)}>{name}</span>
@@ -149,8 +150,8 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
                     <TableCell className="num hidden p-3 text-center text-muted-foreground sm:table-cell">{Number(r.sold) > 0 ? fq(r.sold) : "—"}</TableCell>
                     <TableCell className="p-3">
                       <span className="flex items-center gap-1.5">
-                        <Input className="num h-9 w-20" inputMode="decimal" value={value} aria-label={tf("الموجود من {name}", { name })}
-                               aria-invalid={(!!value.trim() && parseNumber(value) === null) || undefined}
+                        <Input className="num h-9 w-20 max-md:h-11" inputMode="decimal" value={value} aria-label={tf("الموجود من {name}", { name })}
+                               aria-invalid={(!!value.trim() && readAmount(value) === null) || undefined}
                                onChange={(e) => { remember(r); setTyped({ ...typed, [r.product_id]: e.target.value }); }} />
                         <span className="text-[10px] text-muted-foreground" lang={lang(r.unit)}>{r.unit}</span>
                       </span>

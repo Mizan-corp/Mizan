@@ -1,8 +1,11 @@
 // Accounting: the screens' logic that isn't drawing (tested in __tests__/lib.test.ts): the manual
 // entry's totals and checks (the same rules the server applies when posting, ADR-014 D9), the
 // chart as rows, months and fiscal years, source labels, and CSV / print export.
+import { amountProblem, UNREAD_AMOUNT } from "@app/lib/amount";
 import type Decimal from "decimal.js";
-import { D } from "@/lib/format";
+import { D, readAmount } from "@/lib/format";
+import { type Locale, useI18nStore } from "@/i18n";
+import { erpFormat, erpNamed, erpText } from "@app/lib/erpStrings";
 import type { AccountNode, AccountType, DraftPayload, PartyType } from "./api";
 
 // ── the manual entry form ────────────────────────────────────────────────────────────────────
@@ -23,21 +26,14 @@ export function emptyLine(): LineForm {
   return { key: `l${seq}-${Date.now()}`, account_id: "", debit: "", credit: "", party_type: "", party_id: "", warehouse_id: "" };
 }
 
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+/** A side of a line as typed: empty is 0, null can't be read. */
+export const parseAmount = (raw: string): Decimal | null => ((raw ?? "").trim() ? readAmount(raw, 2) : D(0));
 
-/** An amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point, spaces. null: not a number. */
-export function parseAmount(raw: string): Decimal | null {
-  let s = (raw ?? "").trim();
-  if (!s) return D(0);
-  s = s.replace(/[٠-٩]/g, (c) => String(ARABIC_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(PERSIAN_DIGITS.indexOf(c)));
-  s = s.replace(/٬/g, "").replace(/\s/g, "").replace(/٫/g, ".");
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
-  else s = s.replace(/,/g, ".");
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const v = D(s);
-  return v.decimalPlaces() > 2 ? null : v;
-}
+/** A draft would lose a line: its amount can't be read, or has no account. It waits; lineIssues says which. */
+export const losesLine = (lines: LineForm[]): boolean => lines.some((ln) => {
+  const d = parseAmount(ln.debit), c = parseAmount(ln.credit);
+  return !d || !c || (!ln.account_id && (d.gt(0) || c.gt(0)));
+});
 
 export interface Totals {
   debit: Decimal;
@@ -68,6 +64,7 @@ export interface AccountInfo {
   id: string;
   code: string;
   name: string;
+  name_en?: string | null;
   type: AccountType;
   is_group: boolean;
   active: boolean;
@@ -93,42 +90,44 @@ export const PARTY_LABEL: Record<PartyType, string> = { customer: "العميل"
 
 /** What stops these lines from being posted, worked out in the browser as the form is filled in
  *  (the server checks again, and also the date: closed month, future, before the opening entry). */
-export function lineIssues(lines: LineForm[], accounts: Map<string, AccountInfo>): string[] {
+export function lineIssues(lines: LineForm[], accounts: Map<string, AccountInfo>, locale: Locale = "ar"): string[] {
   const out: string[] = [];
+  const say = (ar: string, vars: Record<string, string | number> = {}) => erpFormat(locale, ar, vars);
+  const party = (p: PartyType) => { const name = say(PARTY_LABEL[p]); return locale === "en" ? name.toLowerCase() : name; };
   const used = lines.filter((ln) => {
     const d = parseAmount(ln.debit);
     const c = parseAmount(ln.credit);
-    return ln.account_id || (d && d.gt(0)) || (c && c.gt(0));
+    return ln.account_id || !d || !c || d.gt(0) || c.gt(0);
   });
   used.forEach((ln, i) => {
-    const where = `السطر ${i + 1}`;
+    const where = say("السطر {n}", { n: i + 1 });
     const d = parseAmount(ln.debit);
     const c = parseAmount(ln.credit);
-    if (d === null || c === null) out.push(`${where}: المبلغ غير صحيح (رقم موجب بحد أقصى منزلتين عشريتين)`);
-    else if (d.gt(0) && c.gt(0)) out.push(`${where}: السطر إما مدين أو دائن، لا الاثنان معاً`);
-    else if (d.isZero() && c.isZero()) out.push(`${where}: أدخل المبلغ مديناً أو دائناً`);
+    if (d === null || c === null) out.push(`${where}: ${say(amountProblem(ln.debit) ?? amountProblem(ln.credit) ?? UNREAD_AMOUNT)}`);
+    else if (d.gt(0) && c.gt(0)) out.push(say("{line}: السطر إما مدين أو دائن، لا الاثنان معاً", { line: where }));
+    else if (d.isZero() && c.isZero()) out.push(say("{line}: أدخل المبلغ مديناً أو دائناً", { line: where }));
     if (!ln.account_id) {
-      out.push(`${where}: اختر الحساب`);
+      out.push(say("{line}: اختر الحساب", { line: where }));
       return;
     }
     const acc = accounts.get(ln.account_id);
     if (!acc) {
-      out.push(`${where}: الحساب غير موجود في دليل الحسابات`);
+      out.push(say("{line}: الحساب غير موجود في دليل الحسابات", { line: where }));
       return;
     }
-    const label = `${where} (${acc.code} ${acc.name})`;
-    if (acc.is_group) out.push(`${label}: لا يمكن الترحيل على حساب تجميعي، اختر حساباً فرعياً`);
-    if (!acc.active) out.push(`${label}: الحساب موقوف`);
-    if (acc.role === "inventory") out.push(`${label}: لا يُرحَّل على المخزون يدوياً — استخدم تسوية المخزون`);
-    if (acc.money_kind === "drawer") out.push(`${label}: درج الكاشير يتحرك من الوردية فقط`);
+    const line = `${where} (${acc.code} ${erpNamed(locale, acc.name, acc.name_en)})`;
+    if (acc.is_group) out.push(say("{line}: لا يمكن الترحيل على حساب تجميعي، اختر حساباً فرعياً", { line }));
+    if (!acc.active) out.push(say("{line}: الحساب موقوف", { line }));
+    if (acc.role === "inventory") out.push(say("{line}: لا يُرحَّل على المخزون يدوياً — استخدم تسوية المخزون", { line }));
+    if (acc.money_kind === "drawer") out.push(say("{line}: درج الكاشير يتحرك من الوردية فقط", { line }));
     const required = requiredParty(acc.role);
-    if (required && !(ln.party_type === required && ln.party_id)) out.push(`${label}: حدد ${PARTY_LABEL[required]}`);
-    else if (ln.party_type && !allowedParties(acc.role).includes(ln.party_type)) out.push(`${label}: لا يُذكر ${PARTY_LABEL[ln.party_type]} على هذا الحساب`);
-    else if (ln.party_type && !ln.party_id) out.push(`${label}: اختر ${PARTY_LABEL[ln.party_type]}`);
+    if (required && !(ln.party_type === required && ln.party_id)) out.push(say("{line}: حدد {party}", { line, party: party(required) }));
+    else if (ln.party_type && !allowedParties(acc.role).includes(ln.party_type)) out.push(say("{line}: لا يُذكر {party} على هذا الحساب", { line, party: party(ln.party_type) }));
+    else if (ln.party_type && !ln.party_id) out.push(say("{line}: اختر {party}", { line, party: party(ln.party_type) }));
   });
-  if (used.length < 2) out.push("القيد يحتاج سطرين على الأقل: مدين ودائن");
+  if (used.length < 2) out.push(say("القيد يحتاج سطرين على الأقل: مدين ودائن"));
   const t = totals(used);
-  if (!t.difference.isZero()) out.push(`القيد غير متوازن: الفرق ${t.difference.abs().toFixed(2)}`);
+  if (!t.difference.isZero()) out.push(say("القيد غير متوازن: الفرق {amount}", { amount: t.difference.abs().toFixed(2) }));
   return out;
 }
 
@@ -189,10 +188,10 @@ export function natural(type: AccountType, debitMinusCredit: number): number {
 
 export const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 
-/** "2026-03" → "مارس 2026" */
-export function monthLabel(month: string): string {
+/** "2026-03" → "مارس 2026", or "March 2026" in English */
+export function monthLabel(month: string, locale: Locale = "ar"): string {
   const m = Number(month.slice(5, 7));
-  return `${MONTHS_AR[m - 1] ?? month} ${month.slice(0, 4)}`;
+  return `${erpText(locale, MONTHS_AR[m - 1] ?? month)} ${month.slice(0, 4)}`;
 }
 
 /** "2026-02" → the month's first and last day (a VAT return is filed per month). */
@@ -239,9 +238,9 @@ export const SOURCE_LABEL: Record<string, string> = {
   samples: "مسح البيانات التجريبية",
 };
 
-export function sourceLabel(sourceType: string, event?: string): string {
-  const base = SOURCE_LABEL[sourceType] ?? sourceType;
-  return event === "reverse" ? `عكس — ${base}` : base;
+export function sourceLabel(sourceType: string, event?: string, locale: Locale = "ar"): string {
+  const base = erpText(locale, SOURCE_LABEL[sourceType] ?? sourceType);
+  return event === "reverse" ? erpFormat(locale, "عكس — {source}", { source: base }) : base;
 }
 
 /** The screen a document's entry links to (the app has no per-document addresses yet). */
@@ -286,10 +285,10 @@ function esc(s: string): string {
 
 const fmt = new Intl.NumberFormat("ar-EG-u-nu-latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** A printable RTL page of one table (opened in a new window and printed). */
-export function printHtml(title: string, subtitle: string, columns: string[], rows: Cell[][]): string {
+/** A printable page of one table (opened in a new window and printed), in the ERP's language. */
+export function printHtml(title: string, subtitle: string, columns: string[], rows: Cell[][], locale: Locale = "ar"): string {
   const cell = (v: Cell) => (typeof v === "number" ? `<td class="n">${fmt.format(v)}</td>` : `<td>${esc(v == null ? "" : String(v))}</td>`);
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+  return `<!doctype html><html lang="${locale}" dir="${locale === "en" ? "ltr" : "rtl"}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}
 p{margin:0 0 16px;color:#555;font-size:12px}table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{border:1px solid #ccc;padding:4px 6px;text-align:start}th{background:#f3f3f3}td.n{text-align:end;font-variant-numeric:tabular-nums;direction:ltr}
@@ -301,7 +300,7 @@ th,td{border:1px solid #ccc;padding:4px 6px;text-align:start}th{background:#f3f3
 export function openPrint(title: string, subtitle: string, columns: string[], rows: Cell[][]): void {
   const w = window.open("", "_blank");
   if (!w) return;
-  w.document.write(printHtml(title, subtitle, columns, rows));
+  w.document.write(printHtml(title, subtitle, columns, rows, useI18nStore.getState().locale));
   w.document.close();
   w.focus();
   w.print();

@@ -1,0 +1,10 @@
+{#- allwirya.live's small service tiles, in a row of four. -#}
+{% from "partials/heading.html" import section_heading with context %}
+{% from "partials/service_card.html" import service_tiles with context %}
+{% set rows = s.data.get("services") or [] %}
+{%- if rows %}
+<div class="mz-wrap">
+{{ section_heading(c, h.title, ids.title, "h2") }}
+{{ service_tiles(rows, c.service_link, {"h1": "h2", "h2": "h3"}[h.title] if c.title is shown else h.title) }}
+</div>
+{%- endif %}

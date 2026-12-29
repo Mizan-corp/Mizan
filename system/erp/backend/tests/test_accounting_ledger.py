@@ -409,7 +409,7 @@ async def test_posting_into_a_closed_month_is_refused():
         user = await _user(s, env)
         with pytest.raises(BusinessError) as e:
             await expenses.decide(s, eid, True, None, user)
-        assert "مغلقة" in str(e.value.detail if hasattr(e.value, "detail") else e.value)
+        assert "مغلق" in str(e.value.detail if hasattr(e.value, "detail") else e.value)
         await s.rollback()
     # Nothing happened: the expense is still a draft and the safe untouched.
     assert await _count("SELECT count(*) FROM expenses WHERE id = :id AND status = 'draft'", id=eid) == 1
@@ -475,6 +475,7 @@ async def test_trial_balance_balances_and_entries_are_isolated_per_workspace():
     assert tb["balanced"] and tb["total_debit"] == tb["total_credit"] == 480.0
     assert page["total"] == 2 and len(page["items"]) == 1
     assert sum(ln["debit"] for ln in detail["lines"]) == sum(ln["credit"] for ln in detail["lines"])
+    assert all(ln["account_name_en"] for ln in detail["lines"])  # what an English screen shows
 
     other = await _env()  # binds the other workspace
     assert other["tenant_id"] != env["tenant_id"]
