@@ -264,7 +264,7 @@ export function AttendanceTab() {
             <div role="status" className="rounded-xl border border-line bg-elevated/40 p-3 text-sm">
               <p className="font-semibold">{result.saved ? imported(result) : L("في سطور مش هتدخل. لسه ما اتحفظش حاجة.", "Some rows can't be imported. Nothing is saved yet.")}</p>
               {!!result.errors.length && (
-                <ul className="mt-2 list-disc ps-5 text-xs text-danger">{result.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+                <ul className="mt-2 list-disc ps-5 text-xs text-destructive-ink">{result.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
               )}
               {!result.saved && <p className="mt-3">{imported(result)}</p>}
               {!result.saved && result.added + result.updated > 0 && (

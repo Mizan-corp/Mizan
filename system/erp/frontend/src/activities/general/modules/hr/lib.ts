@@ -19,19 +19,10 @@ export const PERIOD_STATUS: Record<string, { label: string; en: string; tone: "s
   paid: { label: "مصروف", en: "Paid", tone: "success" },
 };
 
-export const RECORD_TYPE: Record<string, { label: string; tone: "success" | "warning" | "danger" }> = {
-  "سلفة": { label: "سلفة", tone: "warning" },
-  "خصم": { label: "خصم", tone: "danger" },
-  "مكافأة": { label: "مكافأة", tone: "success" },
-};
-
-export const AUDIT_ACTION: Record<string, string> = {
-  create: "إضافة", update: "تعديل", cancel: "إلغاء", carry: "ترحيل", leave_out: "ترك لشهر تاني", settle: "تسوية", collect: "خصم مع الشهر", delete: "حذف", stop: "إيقاف", start: "إعادة تفعيل",
-  import: "استيراد", calculate: "حساب", submit: "إرسال للمراجعة", approve: "اعتماد", pay: "صرف", reopen: "إعادة فتح",
-};
-export const AUDIT_ENTITY: Record<string, string> = {
-  employee: "موظف", payroll_entry: "راتب", advance: "سلفة / خصم / مكافأة", attendance: "حضور", payroll_period: "شهر الرواتب",
-  payroll_settings: "إعدادات الرواتب",
+export const RECORD_TYPE: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" }> = {
+  "سلفة": { label: "سلفة", en: "Advance", tone: "warning" },
+  "خصم": { label: "خصم", en: "Deduction", tone: "danger" },
+  "مكافأة": { label: "مكافأة", en: "Bonus", tone: "success" },
 };
 
 /** Python's weekday numbers (the server's): Monday 0 … Sunday 6. */
