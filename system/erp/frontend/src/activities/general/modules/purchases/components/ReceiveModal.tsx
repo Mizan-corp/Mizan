@@ -7,8 +7,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
+import { ResponsiveList } from "@/components/app/list";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
-import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
+import { PaySourceSelect, sourceFields, useOnlySource } from "@app/components/PaySourceSelect";
 import { useVat } from "@app/lib/vat";
 import { parseNumber } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
@@ -21,7 +22,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const vat = useVat();
   const [rows, setRows] = useState<ReceiveRow[]>([]);
   const [paid, setPaid] = useState("");
-  const [source, setSource] = useState("");
+  const [chosen, setSource] = useState("");
+  const source = useOnlySource() || chosen;
   const [notes, setNotes] = useState("");
   const [inclusive, setInclusive] = useState<boolean | null>(null);
 
@@ -38,7 +40,16 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const paying = canPay && (parseNumber(paid, 2)?.gt(0) ?? false);
   const issues = receiveIssues(rows);
   if (paid.trim() && parseNumber(paid, 2) === null) issues.push("المبلغ المدفوع غير صحيح");
+  if (paying && !source) issues.push("اختار الفلوس خارجة من أنهي خزنة أو محفظة");
   const set = (i: number, patch: Partial<ReceiveRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const qty = (r: ReceiveRow, i: number, width: string) => (
+    <Input className={`num ${width}`} inputMode="decimal" aria-label={`الكمية المستلمة من ${r.product_name}`} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />);
+  const cost = (r: ReceiveRow, i: number, width: string) => (
+    <Input className={`num ${width}`} inputMode="decimal" aria-label={`تكلفة ${r.product_name}`} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} />);
+  const batch = (r: ReceiveRow, i: number, width: string) => (
+    <Input className={`code ${width}`} dir="ltr" maxLength={64} aria-label={`تشغيلة ${r.product_name}`} value={r.batch_number} onChange={(e) => set(i, { batch_number: e.target.value })} />);
+  const expiry = (r: ReceiveRow, i: number, width: string) => (
+    <Input type="date" className={width} aria-label={`صلاحية ${r.product_name}`} value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} />);
 
   const receive = useMutation({
     mutationFn: () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
@@ -57,37 +68,61 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
 
   return (
     <Modal open={!!order} onClose={onClose} title={`استلام بضاعة — ${order?.po_number ?? ""}`} wide>
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!issues.length && (!paying || source) && !receive.isPending) receive.mutate(); }}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!issues.length && !receive.isPending) receive.mutate(); }}>
         <p className="text-xs text-muted">
           أدخل ما وصل فعلاً: الكمية (0 لما لم يصل بعد، ويبقى لاستلام لاحق)، وتكلفة الوحدة كما في فاتورة المورد، ورقم التشغيلة والصلاحية عند الحاجة.
           تدخل الكميات المخزن ويُضاف قدرها إلى حساب المورد.
         </p>
-        <div className="overflow-x-auto rounded-xl border border-line">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs text-muted">
-                <th className="p-2 text-start">الصنف</th>
-                <th className="p-2 text-start">المتبقي</th>
-                <th className="p-2 text-start">المستلم الآن</th>
-                <th className="p-2 text-start">تكلفة الوحدة</th>
-                <th className="p-2 text-start">التشغيلة</th>
-                <th className="p-2 text-start">الصلاحية</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={r.item_id} className="border-b border-line/60 last:border-0">
-                  <td className="p-2 font-semibold">{r.product_name}</td>
-                  <td className="num p-2 text-xs text-muted">{r.remaining} {r.unit}</td>
-                  <td className="p-2"><Input className="num w-24" inputMode="decimal" aria-label={`الكمية المستلمة من ${r.product_name}`} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} /></td>
-                  <td className="p-2"><Input className="num w-28" inputMode="decimal" aria-label={`تكلفة ${r.product_name}`} value={r.unit_cost} onChange={(e) => set(i, { unit_cost: e.target.value })} /></td>
-                  <td className="p-2"><Input className="code w-28" dir="ltr" maxLength={64} aria-label={`تشغيلة ${r.product_name}`} value={r.batch_number} onChange={(e) => set(i, { batch_number: e.target.value })} /></td>
-                  <td className="p-2"><Input type="date" className="w-40" aria-label={`صلاحية ${r.product_name}`} value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} /></td>
+        <ResponsiveList tableFrom={600} table={
+          <div className="overflow-x-auto rounded-xl border border-line">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-line text-xs text-muted">
+                  <th className="p-2 text-start">الصنف</th>
+                  <th className="p-2 text-start">المتبقي</th>
+                  <th className="p-2 text-start">المستلم الآن</th>
+                  <th className="p-2 text-start">تكلفة الوحدة</th>
+                  <th className="p-2 text-start">التشغيلة</th>
+                  <th className="p-2 text-start">الصلاحية</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.item_id} className="border-b border-line/60 last:border-0">
+                    <td className="p-2 font-semibold">{r.product_name}</td>
+                    <td className="num p-2 text-xs text-muted">{r.remaining} {r.unit}</td>
+                    <td className="p-2">{qty(r, i, "w-24")}</td>
+                    <td className="p-2">{cost(r, i, "w-28")}</td>
+                    <td className="p-2">{batch(r, i, "w-28")}</td>
+                    <td className="p-2">{expiry(r, i, "w-40")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        }>
+          <ul role="list" aria-label="الأصناف" className="rounded-xl border border-line">
+            {rows.map((r, i) => (
+              <li key={r.item_id} className="flex flex-col gap-3 border-b border-line/60 p-3 last:border-0">
+                <div>
+                  <p dir="auto" className="font-semibold ltr:text-left rtl:text-right">{r.product_name}</p>
+                  <p className="text-[13px] text-muted">المتبقي <bdi className="num">{r.remaining}</bdi> {r.unit}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
+                  <label className="flex flex-col gap-1">المستلم الآن{qty(r, i, "h-11 w-full text-foreground")}</label>
+                  <label className="flex flex-col gap-1">تكلفة الوحدة{cost(r, i, "h-11 w-full text-foreground")}</label>
+                </div>
+                <details className="text-[13px] text-muted">
+                  <summary className="flex min-h-11 cursor-pointer items-center font-medium underline underline-offset-4">التشغيلة والصلاحية</summary>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <label className="flex min-w-0 flex-col gap-1">التشغيلة{batch(r, i, "h-11 w-full text-foreground")}</label>
+                    <label className="flex min-w-0 flex-col gap-1">الصلاحية{expiry(r, i, "h-11 w-full text-foreground min-w-0")}</label>
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </ResponsiveList>
         <div className="flex items-center justify-between text-sm">
           <span className="font-semibold text-muted">قيمة هذا الاستلام{vat.data?.vat_registered ? " (قبل حساب الضريبة)" : ""}</span>
           <span className="num text-lg font-black">{moneyEGP(receiveTotal(rows))}</span>
@@ -117,9 +152,9 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
           </div>
         </div>
         {!canPay && <p className="text-[11px] text-muted">الدفع للمورد يسجله من يملك صلاحية المالية؛ يُضاف كامل قيمة الاستلام إلى رصيد المورد.</p>}
-        {issues.length > 0 && <p className="text-xs text-muted">{issues.join("، ")}</p>}
+        {issues.length > 0 && <p id="rc-missing" className="text-[13px] font-medium text-foreground">{issues.join("، ")}</p>}
         {receive.isError && <ErrorBox message={(receive.error as Error).message} />}
-        <Button type="submit" className="h-11 w-full font-bold" disabled={!!issues.length || (paying && !source) || receive.isPending}>
+        <Button type="submit" className="h-11 w-full text-foreground font-bold" aria-describedby={issues.length ? "rc-missing" : undefined} disabled={!!issues.length || receive.isPending}>
           {receive.isPending ? <Spinner /> : "تأكيد الاستلام"}
         </Button>
       </form>
