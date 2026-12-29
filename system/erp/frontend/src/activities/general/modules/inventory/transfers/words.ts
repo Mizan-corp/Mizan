@@ -1,5 +1,5 @@
 // Transfers in English (lib/erpStrings): Arabic first, as the key. Numbers and names are the stocktake's.
-import { dateTime, dayMonth, formatTime } from "@/lib/format";
+import { dateTime, dayMonth, formatTime, moneyEGP } from "@/lib/format";
 import { addErpStrings } from "@app/lib/erpStrings";
 import { num, useWords as useShared } from "../stocktake/words";
 import type { Row, Status } from "./api";
@@ -42,6 +42,8 @@ addErpStrings({
   "بعتها {who}، {when}، مع {carrier}. عِدّها، وغيّر الرقم لو مختلف.": "Sent by {who}, {when}, with {carrier}. Count them, and change a number if it’s different.",
   "بعتها {who}، {when}. عِدّها، وغيّر الرقم لو مختلف.": "Sent by {who}, {when}. Count them, and change a number if it’s different.",
   "الصنف ده اتجرد هنا {when}، بعد ما اتبعت. العد كان فيه البضاعة دي؟": "This product was counted here on {when}, after it was sent. Were these goods in that count?",
+  "اكتب كمية أكبر من صفر، أو شيل الصنف.": "Enter more than zero, or remove the product.", "اكتب وصل كام. لو موصلش حاجة، اكتب صفر.": "Enter how many arrived. If none did, enter 0.",
+  "«{name}» بيتعد بالواحدة. اكتب رقم من غير كسور.": "{name} is counted by the piece. Enter a whole number.",
   "أيوه، اتعدّت": "Yes, counted", "لأ": "No", "ناقص {n}": "{n} missing", "زيادة {n}": "{n} extra",
   "ناقص من {items}.": "{items} short.", "الباقي لسه جاي، ولا ده كل اللي وصل؟": "Is the rest still coming, or is this all there is?",
   "ده كل اللي وصل": "This is all of it", "موصلش حاجة": "Nothing arrived", "الباقي لسه جاي": "The rest is coming",
@@ -55,7 +57,7 @@ addErpStrings({
   "الصنف": "Product", "اتبعت": "Sent", "رجع {n}": "{n} back", "اتشطب {n}": "{n} written off", "في الطريق {n}": "{n} on the way", "تشغيلة {n}": "Batch {n}",
   "مين عمل إيه": "Who did what", "مع": "Carried by", "قيمة اللي ما وصلش": "Value not arrived", "اطبع الإذن": "Print the note",
   "الغي التحويل": "Cancel the transfer", "رجّع الباقي": "Take back the rest", "رجّعها": "Send them back", "طلب": "Request",
-  "بعت البضاعة": "sent the goods", "نقل البضاعة واستلمها": "moved the goods and received them", "استلم الكل": "received everything",
+  "بعت البضاعة": "sent the goods", "نقل البضاعة واستلمها": "moved the goods and received them", "استلم الكل": "received everything", "استلم": "received", "{said}، ووصل زيادة {items}": "{said}, and {items} came extra",
   "استلم جزء، والباقي جاي": "received part; the rest is coming", "استلم، وقال إن ده كل اللي وصل": "received, and said this is all that came",
   "رجّع البضاعة": "took the goods back", "قال إنه وصل": "said it had arrived", "رجّعه للمكان اللي طلع منه": "put it back where it came from",
   "شطبه: ضاع أو اتكسر": "wrote it off as lost or broken", "زوّده على اللي اتبعت": "added it to what was sent", "قال إن الزيادة غلط في العد": "said the extra was miscounted",
@@ -108,5 +110,5 @@ export function useWords() {
   const when = (at: string): string => (new Date(at).getFullYear() === new Date().getFullYear() ? `${dayMonth(at)}${x.en ? ", " : "، "}${formatTime(at)}` : dateTime(at));
   /** A quantity with its unit, unless it is just pieces. */
   const much = (n: string | number, p: { unit: string }): string => `${num(n)} ${x.unit(p)}`.trim();
-  return { ...x, num, place, apart, holder, own, when, much };
+  return { ...x, num, place, apart, holder, own, when, much, money: moneyEGP };
 }

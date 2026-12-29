@@ -183,6 +183,22 @@ describe("sending", () => {
     fireEvent.click(save);
     await waitFor(() => expect(post.mock.calls.map(([, body]) => body)).toContainEqual(expect.objectContaining({ warehouse_id: "a", items: [{ product_id: "p1", qty: "1.5" }] })));
   });
+  it("says why a quantity can't be sent, and sends half a piece only where there is a half", async () => {
+    asks = [ask];
+    show("/inventory/transfers/new?request=r1");
+    const box = await screen.findByLabelText(/^الكمية/), button = () => screen.getByRole("button", { name: "ابعتها" }) as HTMLButtonElement;
+    fireEvent.change(box, { target: { value: "0" } });
+    expect(screen.getByText("اكتب كمية أكبر من صفر، أو شيل الصنف.")).toBeTruthy();
+    expect(button().disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "1.5" } });
+    expect(document.body.textContent).toMatch(/ماوس.*بيتعد بالواحدة/);
+    expect(button().disabled).toBe(true);
+    cleanup();
+    stock = [{ product_id: "p1", counted: true, free: "7.5" }];
+    show("/inventory/transfers/new?request=r1");
+    fireEvent.change(await screen.findByLabelText(/^الكمية/), { target: { value: "1.5" } });
+    await waitFor(() => expect(button().disabled).toBe(false));
+  });
   it("leaves another branch's request to its people", async () => {
     asks = [ask]; places = branches([{ mine: false }]);
     show("/inventory/transfers/new?request=r1");
@@ -195,6 +211,21 @@ describe("receiving", () => {
     show("/inventory/transfers/t1/receive");
     fireEvent.click(await screen.findByRole("button", { name: "وصل كله" }));
     await waitFor(() => expect(sent("/inventory/transfers/t1/receive")).toMatchObject({ version: 1, more_coming: false, lines: [{ line_id: "l1", qty: "10", in_count: null }] }));
+  });
+  it("receives once, and says so once, on a double tap", async () => {
+    show("/inventory/transfers/t1/receive");
+    const all = await screen.findByRole("button", { name: "وصل كله" });
+    fireEvent.click(all); fireEvent.click(all);
+    expect(await screen.findAllByText("استلمتها. بقت في رصيد الفرع.")).toHaveLength(1);
+    expect(post.mock.calls.filter(([p]) => p === "/inventory/transfers/t1/receive")).toHaveLength(1);
+  });
+  it("says what to write when the box is empty or has half a piece", async () => {
+    show("/inventory/transfers/t1/receive");
+    const box = await screen.findByLabelText(/اللي وصل من/);
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.getByText("اكتب وصل كام. لو موصلش حاجة، اكتب صفر.")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "1.5" } });
+    expect(document.body.textContent).toMatch(/ماوس.*بيتعد بالواحدة/);
   });
   it("asks whether the rest is coming when less came", async () => {
     show("/inventory/transfers/t1/receive");
@@ -238,6 +269,21 @@ describe("a transfer", () => {
     fireEvent.click(screen.getByRole("radio", { name: /ضاع أو اتكسر/ }));
     fireEvent.click(screen.getByRole("button", { name: "سجّل القرار" }));
     await waitFor(() => expect(sent("/inventory/transfers/t1/decide")).toMatchObject({ line_id: "l1", decision: "lost", responsible: "carrier", in_count: null }));
+  });
+  it("says in its story how many came over what was sent, whatever was decided after", async () => {
+    const at = "2026-12-28T12:00:00Z", said = { at, by: "هدى", responsible: null, note: null };
+    one = transfer({ status: "received", ended: true, lines: [line({ sent: "3", arrived: "3", on_the_way: "0" })], events: [
+      { ...said, kind: "sent", quantities: { l1: "2" } }, { ...said, kind: "part", quantities: { l1: "1" } }, { ...said, kind: "received", quantities: { l1: "2" } }, { ...said, kind: "sent_more", quantities: { l1: "1" } }] });
+    show("/inventory/transfers/t1");
+    await screen.findByText("مين عمل إيه");
+    expect(document.body.textContent).toMatch(/استلم، ووصل زيادة 1 ×/);
+    expect(document.body.textContent).not.toContain("استلم الكل");
+    expect(document.body.textContent).toContain("استلم جزء، والباقي جاي");
+  });
+  it("writes an amount with both its decimals", async () => {
+    one = transfer({ value: "14.4" });
+    show("/inventory/transfers/t1");
+    expect(await screen.findByText("14.40 ج.م")).toBeTruthy();
   });
   it("offers nothing to who may only look", async () => {
     grant("operations:receive");

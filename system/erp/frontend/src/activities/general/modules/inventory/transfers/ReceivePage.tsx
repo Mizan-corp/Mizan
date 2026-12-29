@@ -17,7 +17,7 @@ import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { Failed, FOOT, Head, PAGE, Panel, ROW, TAP, Waiting } from "../stocktake/parts";
 import { HOME, KEYS, type Line, receive, TOUCHED, type Transfer, useTransfer } from "./api";
-import { Alert, InCount, QTY, STEP } from "./parts";
+import { Alert, HALF, halved, InCount, QTY, STEP, useOnce } from "./parts";
 import { useWords } from "./words";
 
 export default function ReceivePage() {
@@ -46,7 +46,7 @@ function Receive({ x }: { x: Transfer }) {
   // A product in several batches is counted as one: asked once, on its first line with something in it.
   const asks = (l: Line) => !!l.counted_there_at && waiting.find((o) => o.product_id === l.product_id && n(o)?.gt(0))?.id === l.id;
   const less = waiting.filter((l) => n(l)?.lt(l.on_the_way)), more = waiting.filter((l) => n(l)?.gt(l.on_the_way));
-  const bad = waiting.some((l) => { const v = n(l); return !v || v.lt(0) || (asks(l) && counted[l.product_id] === undefined); });
+  const bad = waiting.some((l) => { const v = n(l); return !v || v.lt(0) || halved(v, l.unit, l.on_the_way) || (asks(l) && counted[l.product_id] === undefined); });
   const none = waiting.every((l) => n(l)?.isZero());
 
   const run = useMutation({
@@ -61,8 +61,9 @@ function Receive({ x }: { x: Transfer }) {
       if (!isUnreachable(e)) void qc.invalidateQueries({ queryKey: KEYS.one(x.id) });
     },
   });
+  const go = useOnce(run);
   const button = (label: string, rest = false, main = !rest) => (
-    <Button variant={main ? "default" : "outline"} className={cn(TAP, "flex-1 md:min-w-44 md:flex-none")} disabled={bad || run.isPending} onClick={() => run.mutate(rest)}>{t(label)}</Button>
+    <Button variant={main ? "default" : "outline"} className={cn(TAP, "flex-1 md:min-w-44 md:flex-none")} disabled={bad || run.isPending} onClick={() => go(rest)}>{t(label)}</Button>
   );
   const vars = { who: apart(x.sent_by), when: when(x.sent_at) };
   return (
@@ -83,6 +84,8 @@ function Receive({ x }: { x: Transfer }) {
               <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} disabled={unread(got[l.id], l.unit)} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
             </div>
             {readsTwoWays(got[l.id], l.unit) && <TwoReadings typed={got[l.id]} unit={l.unit} onPick={(qty) => setGot((all) => ({ ...all, [l.id]: qty }))} />}
+            {!v && !readsTwoWays(got[l.id], l.unit) && <p className="text-[14px] text-destructive-ink">{t("اكتب وصل كام. لو موصلش حاجة، اكتب صفر.")}</p>}
+            {halved(v, l.unit, l.on_the_way) && <p className="text-[14px] text-destructive-ink">{tf(HALF, { name: apart(name(l)) })}</p>}
             {asks(l) && <InCount at={l.counted_there_at!} answer={counted[l.product_id]} onAnswer={(yes) => setCounted((all) => ({ ...all, [l.product_id]: yes }))} />}
             {differs && <p className="text-[14px] text-warning-ink">{tf(off.lt(0) ? "ناقص {n}" : "زيادة {n}", { n: much(off.abs().toString(), l) })}</p>}
           </li>

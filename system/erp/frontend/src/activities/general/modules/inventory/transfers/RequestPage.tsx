@@ -13,7 +13,7 @@ import { TwoReadings } from "@app/components/TwoReadings";
 import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { Box, Failed, FOOT, GoTo, Head, PAD, PAGE, Panel, ROW, Sum, TAP, Waiting } from "../stocktake/parts";
 import { approve, type AskedLine, endRequest, HOME, type Request, useRequest } from "./api";
-import { Asked, QTY, QUIET, Route, STEP } from "./parts";
+import { Asked, HALF, halved, QTY, QUIET, Route, STEP, useOnce } from "./parts";
 import { useWords } from "./words";
 
 export default function RequestPage() {
@@ -38,8 +38,9 @@ function Answer({ x }: { x: Request }) {
   const [yes, setYes] = useState<Record<string, string>>(() => Object.fromEntries(x.lines.map((l) => [l.product_id, String(Number(l.asked))])));
   const [refusing, setRefusing] = useState(false);
   const n = (l: AskedLine) => readQuantity(yes[l.product_id], l.unit);
-  const bad = x.lines.some((l) => { const v = n(l); return !v || v.lt(0) || v.gt(l.asked); }), none = x.lines.every((l) => !n(l)?.gt(0));
+  const bad = x.lines.some((l) => { const v = n(l); return !v || v.lt(0) || v.gt(l.asked) || halved(v, l.unit, l.asked); }), none = x.lines.every((l) => !n(l)?.gt(0));
   const run = useMutation({ mutationFn: () => approve(x.id, x.lines.map((l) => ({ product_id: l.product_id, qty: n(l)!.toString() }))), onSuccess: () => done.ok(t("وافقت على الطلب.")), onError: done.no });
+  const go = useOnce(run);
   const who = apart(x.asked_by.split(" ")[0]);
   return (
     <div className={cn(PAGE, "md:max-w-2xl")}>
@@ -59,13 +60,14 @@ function Answer({ x }: { x: Request }) {
               <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} disabled={unread(yes[l.product_id], l.unit) || !!v?.gte(l.asked)} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
             </div>
             {readsTwoWays(yes[l.product_id], l.unit) && <TwoReadings typed={yes[l.product_id]} unit={l.unit} onPick={set} />}
+            {halved(v, l.unit, l.asked) && <p className="text-[14px] text-destructive-ink">{tf(HALF, { name: apart(name(l)) })}</p>}
             {less && <p className="text-[14px] text-warning-ink">{tf("أقل من المطلوب بـ{n}", { n: much(less.toString(), l) })}</p>}
           </li>
         );
       })}</ul></Panel>
       <div className={cn(FOOT, "flex-wrap items-center md:justify-end")}>
         {!x.mine && <p className="basis-full text-[14px] leading-relaxed text-muted-foreground md:flex-1 md:basis-0">{tf("{who} هيشوف الكميات اللي وافقت عليها.", { who })}</p>}
-        <Button className={cn(TAP, "flex-1 md:min-w-36 md:flex-none")} disabled={bad || none || run.isPending} onClick={() => run.mutate()}>{own.yes}</Button>
+        <Button className={cn(TAP, "flex-1 md:min-w-36 md:flex-none")} disabled={bad || none || run.isPending} onClick={() => go()}>{own.yes}</Button>
         <Button variant="outline" className={cn(TAP, "flex-1 md:min-w-36 md:flex-none")} onClick={() => setRefusing(true)}>{t(x.mine ? "الغي الطلب" : "ارفض")}</Button>
       </div>
       {refusing && <End x={x} who={who} onClose={() => setRefusing(false)} />}
@@ -79,9 +81,10 @@ function End({ x, who, onClose }: { x: Request; who: string; onClose: () => void
   const done = useDone();
   const [why, setWhy] = useState("");
   const run = useMutation({ mutationFn: () => endRequest(x.id, why.trim() || null), onSuccess: () => { done.ok(t(x.mine ? "الطلب اتلغى." : "الطلب اترفض.")); onClose(); }, onError: (e: Error) => { done.no(e); onClose(); } });
+  const go = useOnce(run);
   return (
     <Box title={t(x.mine ? "تلغي الطلب؟" : "ترفض الطلب؟")} onClose={onClose} foot={<>
-      <Button className={cn(TAP, "flex-1")} disabled={run.isPending || (!x.mine && !why.trim())} onClick={() => run.mutate()}>{t(x.mine ? "الغي الطلب" : "ارفض الطلب")}</Button>
+      <Button className={cn(TAP, "flex-1")} disabled={run.isPending || (!x.mine && !why.trim())} onClick={() => go()}>{t(x.mine ? "الغي الطلب" : "ارفض الطلب")}</Button>
       <button type="button" className={QUIET} onClick={onClose}>{t("لأ، سيبه")}</button></>}>
       {!x.mine && <><label className="grid gap-1.5 font-medium"><span>{t("ليه؟")}</span><textarea rows={3} maxLength={500} value={why} onChange={(e) => setWhy(e.target.value)} className="w-full resize-none rounded-lg border border-input bg-card px-3 py-2.5 text-base font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm" /></label>
         <p className="mt-2 text-[14px] text-muted-foreground">{tf("{who} هيقرا السبب.", { who })}</p></>}

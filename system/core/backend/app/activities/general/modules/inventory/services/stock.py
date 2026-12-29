@@ -243,6 +243,7 @@ ADJUSTMENT_TYPES = ("adjustment_in", "adjustment_out", "damage")
 # own permission; purchases, sales, returns and transfers only come from their documents.
 HAND_TYPES = ADJUSTMENT_TYPES
 OPENING_TYPE = "opening_stock"
+PIECES = {"عدد", "قطعة", "قطعه", "حبة", "وحدة"}  # units there is no half of
 UNCOUNTED_NOTE = "خرج من غير ما يكون محسوب في الجرد"
 
 

@@ -33,7 +33,6 @@ FIRST, DIFFERENCE, SAME, GONE, LOOK, SKIPPED = "first", "difference", "same", "n
 POSTED = (FIRST, DIFFERENCE, SAME, GONE)
 NONE = (NONE_LEFT, GONE_FOR_SURE)
 SOON_AFTER = timedelta(minutes=15)
-PIECES = {"عدد", "قطعة", "قطعه", "حبة", "وحدة"}
 A_CALL = 5000  # counting.count's limit
 CENT = Decimal("0.01")
 
@@ -136,7 +135,7 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
         else:
             status = FIRST if x.first else DIFFERENCE if x.difference else SAME
             if status != SAME and choice != KEEP:
-                if looks_like_a_slip(t.counted, middle, f.unit.strip() in PIECES, x.expected):
+                if looks_like_a_slip(t.counted, middle, f.unit.strip() in stock.PIECES, x.expected):
                     ask = "slip"
                 elif len(t.parts) > 1:
                     ask = "two_people"

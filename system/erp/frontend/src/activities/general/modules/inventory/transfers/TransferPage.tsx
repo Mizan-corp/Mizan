@@ -12,7 +12,7 @@ import { newLocalId } from "@app/lib/offline";
 import { Box, Failed, GoTo, Head, PAD, Panel, ROW, Sum, TAP, Waiting } from "../stocktake/parts";
 import { type Event, type EventKind, HOME, KEYS, type Line, SEND, takeBack, TOUCHED, type Transfer, useBranches, useTransfer, useWhere } from "./api";
 import { Decide } from "./Decide";
-import { InCount, QUIET, Route, Status } from "./parts";
+import { InCount, QUIET, Route, Status, useOnce } from "./parts";
 import { useWords } from "./words";
 
 const SAID: Record<EventKind, string> = {
@@ -20,6 +20,7 @@ const SAID: Record<EventKind, string> = {
   found: "قال إنه وصل", stayed: "رجّعه للمكان اللي طلع منه", lost: "شطبه: ضاع أو اتكسر", sent_more: "زوّده على اللي اتبعت", miscounted: "قال إن الزيادة غلط في العد",
 };
 const DECISIONS = new Set<EventKind>(["found", "stayed", "lost", "sent_more", "miscounted"]);
+const ARRIVED = new Set<EventKind>(["received", "part", "short"]);
 const HEAD = "px-3 py-2.5 text-start text-[13px] font-medium text-muted-foreground first:ps-4 last:pe-4 md:first:ps-5 md:last:pe-5";
 const CELL = "px-3 py-3 align-top first:ps-4 last:pe-4 md:first:ps-5 md:last:pe-5";
 const END = "text-end whitespace-nowrap tabular-nums";
@@ -34,7 +35,7 @@ export default function TransferPage() {
 }
 
 function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean; others: boolean; here: boolean }) {
-  const { t, tf, items, name, named, apart, much, money, when, holder, own, lang, en } = useWords();
+  const { t, tf, items, name, named, joined, apart, much, money, when, holder, own, lang, en } = useWords();
   const can = useAuth((s) => s.can);
   const [box, setBox] = useState<{ kind: "decide" | "where"; line: Line } | { kind: "back" } | null>(null);
   const open = x.lines.filter((l) => Number(l.extra) > 0 || (x.ended && Number(l.on_the_way) > 0));
@@ -43,10 +44,18 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
     const some = ([["back", "رجع {n}", ""], ["lost", "اتشطب {n}", "text-destructive-ink"], ["extra", "زيادة {n}", "text-warning-ink"], ["on_the_way", x.ended ? "ناقص {n}" : "في الطريق {n}", "text-warning-ink"]] as const).filter(([k]) => Number(l[k]) > 0);
     return some.map(([k, label, tone], at) => <span key={k} className={tone}>{at > 0 && " · "}{tf(label, { n: much(l[k], l) })}</span>);
   };
+  /** What came over what was sent, by the time of this receipt: a decision to send more raises `sent` later. */
+  const extra = (e: Event): string[] => (!ARRIVED.has(e.kind) ? [] : x.lines.flatMap((l) => {
+    if (!Number(e.quantities[l.id])) return [];
+    const sum = (of: Event[]) => of.reduce((all, o) => all.plus(o.quantities[l.id] ?? 0), D(0));
+    const over = sum(x.events.slice(0, x.events.indexOf(e) + 1).filter((o) => ARRIVED.has(o.kind))).minus(l.sent).plus(sum(x.events.filter((o) => o.kind === "sent_more")));
+    return over.gt(0) ? [`${much(over.toString(), l)} × ${apart(named(l.name, l.name_en))}`] : [];
+  }));
   const done = (e: Event): string => {
     const [line, n] = DECISIONS.has(e.kind) ? Object.entries(e.quantities)[0] ?? [] : [];
     const l = x.lines.find((o) => o.id === line);
-    return [t(SAID[e.kind]) + (l && n ? `: ${much(n, l)} × ${apart(named(l.name, l.name_en))}` : ""), e.responsible && tf("المسؤول: {who}", { who: apart(e.responsible) }), e.note && apart(e.note)].filter(Boolean).join(en ? ". " : ". ");
+    const more = extra(e), said = t(e.kind === "received" && more.length ? "استلم" : SAID[e.kind]);
+    return [(more.length ? tf("{said}، ووصل زيادة {items}", { said, items: joined(more) }) : said) + (l && n ? `: ${much(n, l)} × ${apart(named(l.name, l.name_en))}` : ""), e.responsible && tf("المسؤول: {who}", { who: apart(e.responsible) }), e.note && apart(e.note)].filter(Boolean).join(en ? ". " : ". ");
   };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:mx-auto md:max-w-6xl">
@@ -132,9 +141,10 @@ function TakeBack({ x, onClose }: { x: Transfer; onClose: () => void }) {
     onSuccess: () => { for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); toast("success", t("البضاعة رجعت للرصيد.")); onClose(); },
     onError: (e: Error) => { toast("error", e.message); void qc.invalidateQueries({ queryKey: KEYS.one(x.id) }); onClose(); },
   });
+  const go = useOnce(run);
   return (
     <Box title={t(part ? "ترجّع الباقي؟" : "تلغي التحويل؟")} onClose={onClose} foot={<>
-      <Button className={cn(TAP, "flex-1")} disabled={run.isPending || asks.some((l) => said[l.id] === undefined)} onClick={() => run.mutate()}>{part ? own.back : t("الغيه")}</Button>
+      <Button className={cn(TAP, "flex-1")} disabled={run.isPending || asks.some((l) => said[l.id] === undefined)} onClick={() => go()}>{part ? own.back : t("الغيه")}</Button>
       <button type="button" className={QUIET} onClick={onClose}>{t("لأ، سيبه")}</button></>}>
       <p>{tf("{items} هيرجعوا لرصيد {place}. تأكد إن البضاعة عندك فعلًا.", { items: items(new Set(way.map((l) => l.product_id)).size), place: place(x.from_place) })}</p>
       {asks.map((l) => <div key={l.id} className="mt-3 grid gap-1"><b className="font-semibold">{name(l)}</b><InCount at={l.counted_at_source_at!} answer={said[l.id]} onAnswer={(yes) => setSaid((all) => ({ ...all, [l.id]: yes }))} /></div>)}
