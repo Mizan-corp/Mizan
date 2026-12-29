@@ -15,6 +15,7 @@ vi.mock("@app/platform/marketplace/components/StoreSection", () => ({ StoreSecti
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import { useModulesStore } from "@app/stores/modules";
+import "@app/components/shellStrings"; // loaded first, as in the app: its «مسح» is "Clear"
 import ModulesPage from "./ModulesPage";
 
 const module = (id: string, name: string, name_en: string, more = {}) => ({
@@ -194,5 +195,10 @@ describe("turning a module off", () => {
     fireEvent.click(go);
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/inventory/uninstall", { confirm: " مسح ", data: "keep" }));
     expect(await screen.findByText("الوحدات وقفت، وبياناتها محفوظة.")).toBeTruthy();
+    cleanup();
+    useI18nStore.setState({ locale: "en" });
+    const box = within(await open("inventory")).getByRole("textbox"), word = box.closest("label")!.querySelector("strong")!.textContent;
+    fireEvent.change(box, { target: { value: word } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove the modules" }).disabled, `it asks for “${word}”`).toBe(false);
   });
 });

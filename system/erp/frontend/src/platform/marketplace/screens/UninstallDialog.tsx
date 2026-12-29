@@ -117,7 +117,7 @@ export function UninstallDialog({ module, onClose, onDone }: {
               {p.roles.length > 0 && <p className="text-muted-foreground">{tf("الأدوار دي مش هتشوفها: {names}", { names: names(p.roles) })}</p>}
               {ends.length > 0 && (
                 <label className="flex flex-col gap-1">
-                  <span>{t("للتأكيد اكتب")} <strong className="rounded bg-secondary px-1.5">{t("مسح")}</strong></span>
+                  <span>{t("للتأكيد اكتب")} <strong className="rounded bg-secondary px-1.5">{named("مسح", "delete")}</strong></span>
                   <Input dir="auto" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
                 </label>
               )}
