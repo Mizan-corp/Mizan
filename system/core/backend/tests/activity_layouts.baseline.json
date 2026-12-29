@@ -1446,7 +1446,7 @@
     "id": "pharmacy_finance",
     "items": [
      {
-      "label": "عملاء التأمين والنقدي",
+      "label": "العملاء",
       "screen": "finance.customers"
      },
      {
@@ -1470,7 +1470,7 @@
       "screen": "reporting.reports"
      }
     ],
-    "label": "التأمين والمالية"
+    "label": "المالية"
    },
    {
     "id": "pharmacy_admin",
