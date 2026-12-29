@@ -58,11 +58,11 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();setUILang('en')});
 
-async function openChecklist(){
+async function openChecklist(title='كله تمام، وفيه حاجتين تقدر تكمّلها بعدين'){
  render(h(SimpleStudio,{apiBase:'/api',initialState:built}));
  await waitFor(()=>expect(screen.getByText('لسه مش منشور: محدش شايفه غيرك')).toBeTruthy());
  fireEvent.click(screen.getByRole('button',{name:'انشر'}));
- await waitFor(()=>expect(screen.getByRole('heading',{name:'كله تمام، وفيه حاجتين تقدر تكمّلها بعدين'})).toBeTruthy());
+ await waitFor(()=>expect(screen.getByRole('heading',{name:title})).toBeTruthy());
 }
 
 describe('one-button publish',()=>{
@@ -133,7 +133,7 @@ describe('one-button publish',()=>{
   const off:CheckItem={...asked,level:'can_wait',ok:true,may_hide:false,off:true,in_menu:true};
   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,asked],blocking:['services']}});
   routes['POST /site/simple/services/off']=()=>({json:{...before,checklist:[...checklist,off]}});
-  await openChecklist();
+  await openChecklist('فيه حاجة لازم تتصلّح قبل النشر');
   expect((screen.getByRole('button',{name:'انشر الموقع'}) as HTMLButtonElement).disabled).toBe(true);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'مش عايز أعرضها'}))});
   expect(calls.at(-1)).toMatchObject({method:'POST',path:'/site/simple/services/off',body:{state_token:'c'.repeat(64)}});
