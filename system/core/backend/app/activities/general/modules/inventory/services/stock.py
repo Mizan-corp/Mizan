@@ -490,6 +490,18 @@ async def record_movement(db: AsyncSession, data, created_by: uuid.UUID, ref_id=
     return mv
 
 
+async def record_adjustment(db: AsyncSession, user, mv: StockMovement, note: str) -> None:
+    """The audit row of a movement entered by hand, with the branch's balance before and after it."""
+    from app.platform.audit.service import changed, log as audit_log
+
+    after = await get_balance(db, mv.product_id, mv.warehouse_id)
+    before = after - (mv.qty if is_inbound(mv.movement_type) else -mv.qty)
+    await audit_log(db, "stock", "adjustment", user.id, user.full_name, mv.id,
+                    {"product_id": str(mv.product_id), "product": await db.scalar(select(Product.name).where(Product.id == mv.product_id)),
+                     "warehouse_id": str(mv.warehouse_id), "qty": str(mv.qty), "type": str(mv.movement_type),
+                     **changed({"balance": before}, {"balance": after})}, note, branch_id=mv.warehouse_id)
+
+
 async def recompute_avg_cost(db: AsyncSession, product_id: uuid.UUID) -> Decimal:
     """Rebuild products.avg_cost by replaying the product's remaining movements in order, with the same
     rule as _movement_cost (used after movements were removed by a stock reset). A product left with no

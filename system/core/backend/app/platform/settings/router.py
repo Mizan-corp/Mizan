@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.settings.designer import router as designer_router
 from app.platform.settings.fields_router import router as fields_router
@@ -38,6 +39,7 @@ async def upload_logo(
 ):
     """The workspace's logo, and square PWA icons made from it (files service, #114)."""
     from app.platform.settings import branding
+    await audit_log(db, "settings", "change", current_user.id, current_user.full_name, changes={"logo_url": {"hidden": True}})
     return await branding.store_workspace_logo(db, file)
 
 
@@ -53,6 +55,7 @@ async def upload_cover(
     contents, _ = await _read_image(db, file)
     url = await files.store(db, contents, kind="cover", filename=file.filename, content_type=file.content_type)
     await _upsert_setting(db, "login_cover_url", url)
+    await audit_log(db, "settings", "change", current_user.id, current_user.full_name, changes={"login_cover_url": {"hidden": True}})
     await db.commit()
     return {"cover_url": url}
 
@@ -162,6 +165,7 @@ async def update_settings(data: dict[str, Any], db: AsyncSession = Depends(get_d
     if {"core_website_profile_v0", "inventory_website_publication_v0", "inventory_website_cards_v0"}.intersection(items):
         raise HTTPException(422, "Website publication settings require the dedicated reviewed controls.")
     items = await _check_vat_settings(db, dict(items))
+    before = await _stored(db, items)
     for key, value in items.items():
         if key == "settings" and isinstance(value, dict):
             continue
@@ -176,8 +180,24 @@ async def update_settings(data: dict[str, Any], db: AsyncSession = Depends(get_d
     if set(items) & set(business_profile.SETTINGS.values()):
         await db.flush()
         await business_profile.settle(db, user.tenant_id)
+    await _record(db, user, before)
     await db.commit()
     return {"detail": "Settings updated"}
+
+
+async def _stored(db: AsyncSession, keys) -> dict[str, str | None]:
+    """{key: its saved value, or None} of the store settings `keys`."""
+    from app.platform.settings.models import StoreSetting
+
+    rows = dict((await db.execute(select(StoreSetting.key, StoreSetting.value).where(StoreSetting.key.in_(keys)))).tuples().all())
+    return {k: rows.get(k) for k in keys}
+
+
+async def _record(db: AsyncSession, user: User, before: dict[str, str | None]) -> None:
+    """The audit row of the store settings in `before` (_stored, read before they were saved), when any changed."""
+    await db.flush()
+    if changes := changed(before, await _stored(db, before)):
+        await audit_log(db, "settings", "change", user.id, user.full_name, changes=changes)
 
 
 VAT_KEYS = ("vat_registered", "prices_include_vat", "tax_number")
@@ -237,13 +257,14 @@ async def get_product_options(db: AsyncSession = Depends(get_db), _=Depends(get_
 
 
 @router.put("/product-options")
-async def update_product_options(data: dict, db: AsyncSession = Depends(get_db), _=Depends(require_perm("settings"))):
+async def update_product_options(data: dict, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("settings"))):
     """Update one or more option lists. Pass {sizes:[...], companies:[...], ...}"""
     import json as _json
 
     from app.platform.settings.models import StoreSetting
     mapping = {"sizes": "product_options_sizes", "companies": "product_options_companies",
                "materials": "product_options_materials", "units": "product_options_units"}
+    before = await _stored(db, [key for field, key in mapping.items() if field in data])
     for field, db_key in mapping.items():
         if field in data:
             result = await db.execute(select(StoreSetting).where(StoreSetting.key == db_key))
@@ -253,6 +274,7 @@ async def update_product_options(data: dict, db: AsyncSession = Depends(get_db),
                 row.value = val
             else:
                 db.add(StoreSetting(key=db_key, value=val))
+    await _record(db, user, before)
     await db.commit()
     return {"detail": "Product options updated"}
 
@@ -310,11 +332,16 @@ async def put_business_profile(data: BusinessProfileIn, lang: str = "ar", db: As
     """Save the details and switches sent; a wrong one is refused in `lang` and nothing is saved."""
     from app.platform.settings import business_profile
 
+    before = await business_profile.load(db, user.tenant_id)
     try:
         await business_profile.save(db, user.tenant_id, data.values, data.show, lang)
     except business_profile.ProfileError as e:
         await db.rollback()
         raise HTTPException(422, str(e)) from None
+    after = await business_profile.load(db, user.tenant_id)
+    if changes := {**changed(before["values"], after["values"]),
+                   **changed({f"show.{k}": v for k, v in before["show"].items()}, {f"show.{k}": v for k, v in after["show"].items()})}:
+        await audit_log(db, "settings", "change", user.id, user.full_name, changes=changes)
     await db.commit()
     return await _business_profile(db, user.tenant_id)
 
