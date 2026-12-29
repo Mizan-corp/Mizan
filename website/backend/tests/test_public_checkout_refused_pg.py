@@ -239,6 +239,7 @@ class CheckoutRefusedTests(Shop):
     async def test_a_pharmacys_expired_packs_are_not_stock(self):
         """The site said «متوفر» of a drug that had only expired packs left, and took the order."""
         from app.activities.general.modules.inventory.storefront.stock import availability_for
+        from app.platform.tenancy import clock
         from app.platform.tenancy.context import bind_tenant, current_tenant_id
 
         mouse, today = self.p[MOUSE], clock.today()
