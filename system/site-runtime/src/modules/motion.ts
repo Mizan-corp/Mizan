@@ -11,7 +11,7 @@ import type { Runtime } from '../runtime';
 
 export function init(runtime: Runtime): void {
   const win = runtime.root.ownerDocument.defaultView as Win;
-  entrances(win);
-  scrollPhotos(win);
+  const nextPage = [entrances(win), scrollPhotos(win)];
   pointer(win);
+  runtime.on('page', () => nextPage.forEach((start) => start()));
 }
