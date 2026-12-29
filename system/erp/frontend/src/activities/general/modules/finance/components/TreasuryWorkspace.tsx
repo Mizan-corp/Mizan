@@ -6,7 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Banknote, History, Pencil, Plus, Power, RotateCcw, Wallet } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { D, dateTime } from "@/lib/format";
+import { D, dateTime, readAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
@@ -73,10 +74,11 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
     setToSafe("");
   };
 
+  const needs = [move?.kind === "transfer" && !toSafe && "الخزنة المستلمة", !readAmount(amount, 2)?.gt(0) && "المبلغ"].filter(Boolean) as string[];
   const act = useMutation({
     mutationFn: () => {
       sound.click();
-      const a = D(amount).toFixed(2);
+      const a = readAmount(amount, 2)!.toFixed(2);
       const m = move!;
       if (m.kind === "transfer")
         return api.post("/safes/transfer", { from_wallet_id: m.wallet.id, to_safe_id: toSafe, amount: a, note: note || null, client_id: clientId });
@@ -313,7 +315,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
         <form className="flex flex-col gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!act.isPending && amount && (move?.kind !== "transfer" || toSafe)) act.mutate();
+                if (!act.isPending && !needs.length) act.mutate();
               }}>
           {move?.kind === "transfer" && (
             <div>
@@ -326,8 +328,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
           )}
           <div>
             <label htmlFor="move-amount" className="mb-1 block text-xs font-semibold text-muted">المبلغ ({cur}) *</label>
-            <Input id="move-amount" autoFocus className="num text-lg font-bold" inputMode="decimal" value={amount}
-                   onChange={(e) => setAmount(e.target.value)} />
+            <AmountInput id="move-amount" autoFocus className="text-lg font-bold" positive value={amount} onChange={setAmount} />
           </div>
           <div>
             <label htmlFor="move-note" className="mb-1 block text-xs font-semibold text-muted">البيان</label>
@@ -353,8 +354,8 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
             </p>
           )}
           {act.isError && <ErrorBox message={(act.error as Error).message} />}
-          <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl"
-                  disabled={act.isPending || !amount || (move?.kind === "transfer" && !toSafe)}>
+          <StillNeeded items={needs} />
+          <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={act.isPending || needs.length > 0}>
             {act.isPending ? <Spinner /> : "تأكيد العملية"}
           </Button>
         </form>

@@ -60,6 +60,33 @@ describe("collecting a payment", () => {
     expect(await screen.findByText(/سُجّلت الدفعة\. سدّدت INV-\u20601 .*يبقى رصيداً له/)).toBeTruthy();
   });
 
+  it("collects what was typed, 33,5 as 33.50, and says when it can't be read", async () => {
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));
+    const amount = await screen.findByLabelText<HTMLInputElement>(/المبلغ المحصّل/);
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "تأكيد تسجيل الدفعة" });
+    fireEvent.change(amount, { target: { value: "3x" } });
+    expect(screen.getByText("اكتبه بالأرقام، 33.50 مثلًا.")).toBeTruthy();
+    expect([amount.value, save.disabled]).toEqual(["3x", true]);
+    fireEvent.change(amount, { target: { value: "33,5" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/a/payments", expect.objectContaining({ amount: "33.50" })));
+  });
+
+  it("never saves a credit limit it can't read as none, with Enter either", async () => {
+    mount();
+    fireEvent.click((await screen.findAllByRole("button", { name: /عميل جديد/ }))[0]);
+    const limit = document.querySelector<HTMLInputElement>("#f-customer-credit_limit")!, form = limit.closest("form")!;
+    fireEvent.change(form.querySelector("input")!, { target: { value: "منى" } });
+    fireEvent.change(limit, { target: { value: "ألف" } });
+    fireEvent.submit(form);
+    expect(screen.getByText("عشان تكمّل: الحد الائتماني")).toBeTruthy();
+    fireEvent.change(limit, { target: { value: "1,000" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers", expect.objectContaining({ credit_limit: "1000.00" })));
+    expect(calls.post).toHaveBeenCalledTimes(1);
+  });
+
   it("puts it on the invoice chosen, for what is owed on it", async () => {
     mount();
     fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));

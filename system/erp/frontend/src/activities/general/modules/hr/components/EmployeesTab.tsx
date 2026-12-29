@@ -5,12 +5,13 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Pencil, Power, UserPlus, Users } from "lucide-react";
 import { api } from "@/lib/api";
-import { date as fmtDate } from "@/lib/format";
+import { date as fmtDate, readAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { sound } from "@/lib/sound";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
 import { moneyIn, useCurrency } from "@app/lib/currency";
-import { amountOrNull, pageCount } from "../../finance/lib";
+import { pageCount } from "../../finance/lib";
 import { currentMonth, type HrSettings } from "../lib";
 import { EMPLOYEES_PAGE, type Employee, Pager, Rows, useEmployees, useShifts } from "./common";
 
@@ -72,12 +73,12 @@ export function EmployeesTab() {
   }, [atShift]);
   const closeForm = () => { setForm(null); setAtShift(false); };
 
-  const salaryOk = (f: Form) => !f.monthly_salary.trim() || amountOrNull(f.monthly_salary) !== null || Number(f.monthly_salary) === 0;
+  const salaryOk = (f: Form) => !f.monthly_salary.trim() || !!readAmount(f.monthly_salary, 2);
   const save = useMutation({
     mutationFn: (f: Form) => {
       const body = {
         name: f.name.trim(), position: f.position.trim() || null,
-        monthly_salary: f.monthly_salary.trim() ? amountOrNull(f.monthly_salary) ?? "0" : "0",
+        monthly_salary: readAmount(f.monthly_salary, 2)?.toFixed(2) ?? "0",
         hire_date: f.hire_date || null, shift_id: f.shift_id || null,
         shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null,
         ignore_lateness: f.ignore_lateness,
@@ -200,9 +201,7 @@ export function EmployeesTab() {
               </div>
               <div>
                 <label htmlFor="emp-salary" className="mb-1 block text-xs font-semibold text-muted">الراتب الشهري ({cur})</label>
-                <Input id="emp-salary" className="num" inputMode="decimal" value={form.monthly_salary}
-                       onChange={(e) => setForm({ ...form, monthly_salary: e.target.value })} />
-                {!salaryOk(form) && <p className="mt-1 text-[11px] text-danger">رقم موجب بحد أقصى منزلتين عشريتين</p>}
+                <AmountInput id="emp-salary" value={form.monthly_salary} onChange={(monthly_salary) => setForm({ ...form, monthly_salary })} />
               </div>
               <div>
                 <label htmlFor="emp-hire" className="mb-1 block text-xs font-semibold text-muted">تاريخ التعيين</label>
@@ -240,6 +239,7 @@ export function EmployeesTab() {
             </div>
             <p className="text-[11px] text-muted">يُطبَّق الراتب والوردية الجديدان من الحساب التالي؛ الشهر المعتمد يبقى كما اعتُمد. كل تعديل يُسجَّل في سجل التدقيق.</p>
             {save.isError && <ErrorBox message={(save.error as Error).message} />}
+            <StillNeeded items={[!form.name.trim() && "الاسم", !salaryOk(form) && "الراتب"]} />
             <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || !salaryOk(form)}>
               {save.isPending ? <Spinner /> : "حفظ"}
             </Button>
