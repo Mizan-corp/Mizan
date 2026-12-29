@@ -142,13 +142,24 @@ next month.
 ## Settings (`GET` / `PUT /hr/settings`)
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
-(HR-12): `days_in_month` (26; also the reports' month), `grace_period_minutes` (10),
-`late_penalty_multiplier` (2), `missing_checkout_penalty_hours` (2),
-`apply_missing_checkout_penalty`, `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
+(HR-12): `days_in_month` (26; also the reports' month), `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
 weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day),
-`paid_leave_days` (4 a month), `default_shift_start_hour` / `default_shift_end_hour` (9 and 21, for
-an employee without a shift). `GET` returns them all, typed; anything else is a 422, and a bad stored
-value falls back to the default. Each workspace has its own values (`(tenant_id, key)` is unique;
+`paid_leave_days` (4 a month). `GET` returns them all, typed; anything else is a 422, and a bad stored
+value falls back to the default.
+
+The deduction rules have no default: `grace_period_minutes`, `late_penalty_multiplier`,
+`missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop
+sets them, and a `null` sent for one removes it. With no late rule, lateness and early leave are shown,
+the time is paid (`credited_hours` of a day) and the payslip says it wasn't deducted; with no missed-punch
+rule, a day with one punch counts as the shift. With a late rule, the late time isn't paid and the
+multiplier's hours are deducted on top. `default_shift_start_hour` / `default_shift_end_hour` (for an
+employee without a shift) are empty too. An employee with no shift at all (or one that can't be read) has no
+hours, and none are made up: each day attended is one day's pay (`no_shift`), with no overtime, no lateness
+and nothing deducted for a missed punch, as an hour has no start and no price (`hourly_rate` is null). What
+the shop's rules can't count for them is in `GET /hr/payroll`'s `not_counted`, and the payroll page says it
+before approval.
+
+Each workspace has its own values (`(tenant_id, key)` is unique;
 migration `v102_b_platform` removed the baseline's primary key on `key` alone, which let only one
 workspace save a setting of a name). The manifest's unused `standard_work_hours` was removed (the
 hours come from the shifts and the default shift).
@@ -159,7 +170,7 @@ server's.
 
 ## Tests
 
-`system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`,
+`system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_payroll_only_the_shops_rules.py`,
 `test_salary_without_attendance.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
 `e2e/api/test_hr.py`, `test_periods.py`, `test_security.py`, `test_sessions.py`.
 

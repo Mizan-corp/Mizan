@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { EmployeesTab } from "../components/EmployeesTab";
 import { SettingsTab } from "../components/SettingsTab";
 import PayrollPage from "../PayrollPage";
 
@@ -28,7 +29,7 @@ let status = "review";
 let period: object = {};
 let rows: object[] = ENTRIES;
 
-const get = vi.fn(async (path: string) => {
+const served = async (path: string): Promise<unknown> => {
   if (path === "/hr/settings") return { records_attendance: null, days_in_month: 26, paid_leave_days: 4, grace_period_minutes: 10, late_penalty_multiplier: "2",
     missing_checkout_penalty_hours: "2", apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: true, weekend_day: 4, day_start_hour: 5,
     default_shift_start_hour: 9, default_shift_end_hour: 21 };
@@ -36,7 +37,8 @@ const get = vi.fn(async (path: string) => {
   if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, ...period };
   if (path === "/hr/payroll/1/breakdown") return { employee: ENTRIES[0].emp_name, month: "2026-11", period_status: status, breakdown: DAYS, entry: rows[0] };
   return [];
-});
+};
+const get = vi.fn(served);
 const send = vi.fn(async (path: string, body?: unknown) => ({ path, body }));
 const print = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: (p: string) => get(p), put: (p: string, b: unknown) => send(p, b), post: (p: string, b: unknown) => send(p, b) } }));
@@ -57,7 +59,7 @@ const open = async () => {
   return dialog;
 };
 
-const reset = () => { status = "review"; period = {}; rows = ENTRIES; send.mockClear(); };
+const reset = () => { status = "review"; period = {}; rows = ENTRIES; send.mockClear(); get.mockImplementation(served); };
 
 describe("how the month is calculated", () => {
   const whole = (days: number, words: string, from: string | null = null) => ({ working_days: null, without_attendance: { days, of: 30, from, words } });
@@ -136,6 +138,73 @@ describe("how the month is calculated", () => {
   });
 });
 
+describe("employees with attendance and no shift", () => {
+  const without = (n: number) => Array.from({ length: n }, (_, i) => entry(`${i + 1}`, `موظف ${i + 1}`, "6000.00", { not_counted: { overtime: true, lateness: false, missed_punches: 0 } }));
+  const warning = /موظفين ليهم حضور ومالهمش وردية/;
+  beforeEach(reset);
+  afterEach(cleanup);
+
+  it.each(["draft", "review"])("says before approval, in %s, whose overtime isn't counted, and links to each", async (at) => {
+    status = at;
+    rows = [...without(3), entry("9", "سارة علي", "4200.50")];
+    show();
+    expect((await screen.findByText(warning)).textContent).toBe("موظفين ليهم حضور ومالهمش وردية: 3. الإضافي بتاعهم مش محسوب.");
+    const links = screen.getAllByRole("link", { name: /^تحديد وردية/ });
+    expect(links.map((a) => a.textContent)).toEqual(["موظف 1", "موظف 2", "موظف 3"]);
+    const to = new URL(links[0].getAttribute("href")!, "http://x");
+    expect([to.pathname, to.searchParams.get("tab"), to.searchParams.get("employee"), to.searchParams.get("q")]).toEqual(["/hr", "employees", "e1", "موظف 1"]);
+  });
+
+  it("says which parts aren't counted, and who missed a punch", async () => {
+    rows = [entry("1", "سارة علي", "6000.00", { not_counted: { overtime: true, lateness: false, missed_punches: 2 } }), ...without(1)];
+    show();
+    expect((await screen.findByText(warning)).textContent).toBe("موظفين ليهم حضور ومالهمش وردية: 2. مش محسوب ليهم: الإضافي، خصم نسيان البصمة.");
+    expect(screen.getAllByText(/^نسيان بصمة/).map((x) => x.textContent)).toEqual(["نسيان بصمة: 2"]);
+  });
+
+  it("shows five of many, the rest with a tap, and the one setting that answers for all", async () => {
+    rows = [...without(11), entry("99", "كريم حسن", "6000.00", { not_counted: { overtime: true, lateness: false, missed_punches: 2 } })];
+    show();
+    await screen.findByText(warning);
+    const names = screen.getAllByRole("link", { name: /^تحديد وردية/ });
+    expect([names.length, names[0].textContent]).toEqual([5, "كريم حسن"]); // the one who missed punches isn't folded away
+    expect(screen.getByRole("link", { name: "وردية واحدة لكل اللي مالهمش" }).getAttribute("href")).toBe("/hr?tab=settings");
+    fireEvent.click(screen.getByRole("button", { name: "و7 كمان" }));
+    expect(screen.getAllByRole("link", { name: /^تحديد وردية/ })).toHaveLength(12);
+  });
+
+  it("says nothing when everyone has one, or once the month is approved", async () => {
+    show();
+    await screen.findAllByText("سارة علي");
+    expect(screen.queryByText(warning)).toBeNull();
+    cleanup();
+    status = "approved";
+    rows = without(2);
+    show();
+    await screen.findAllByText("موظف 1");
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+
+  it("opens the employee's form from the link at the shift, once", async () => {
+    const mona = { id: "e1", name: "موظف 1", is_active: true, monthly_salary: "6000", shift_schedule: null, shift_id: null };
+    get.mockImplementation(async (path: string) => (path === "/hr/employees" ? { items: [mona], total: 1 }
+      : path === "/hr/settings" ? { default_shift_start_hour: null, default_shift_end_hour: null } : []));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ToastProvider><MemoryRouter initialEntries={["/hr?tab=employees&employee=e1&q=موظف 1"]}><EmployeesTab /></MemoryRouter></ToastProvider>
+      </QueryClientProvider>,
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByDisplayValue("موظف 1")).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("الوردية"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("مش محددة")).toBeTruthy(); // not "the default one": the shop set none
+    fireEvent.click(screen.getByRole("button", { name: /موظف جديد/ }));
+    expect(document.activeElement).toBe(await screen.findByLabelText("الاسم *"));
+  });
+});
+
 describe("the month's payroll on a phone", () => {
   beforeEach(() => { reset(); get.mockClear(); print.mockClear(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -201,7 +270,7 @@ describe("the page in English", () => {
     ["a month with no attendance", { basis: "attendance", attendance_days: 0 }, "Record attendance"],
   ])("has no Arabic of ours in %s", async (_name, p, text) => {
     period = p;
-    rows = [entry("1", "محمد", "5550.00", { overtime_pay: "10.00", lateness_deduction: "5.00", advances_carried: "20.00" })];
+    rows = [entry("1", "محمد", "5550.00", { overtime_pay: "10.00", lateness_deduction: "5.00", advances_carried: "20.00", not_counted: { overtime: true, lateness: true, missed_punches: 2 } })];
     show();
     expect(await screen.findByText(text)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Details of محمد" }));
