@@ -96,7 +96,7 @@ Turns on: `healthcare_clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
 
 ## Pharmacy (`pharmacy`, health)
 
-دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي
+دواء، تشغيلات، تواريخ صلاحية، ورقابة صرف
 
 Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `inventory`, `pos`.
 

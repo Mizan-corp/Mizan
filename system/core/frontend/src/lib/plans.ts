@@ -107,7 +107,7 @@ export interface SectorOption {
 export const SECTOR_OPTIONS: SectorOption[] = [
   { value: "retail", label: "تجارة، تجزئة، وسوبرماركت (Retail)", label_en: "Retail", desc: "سوبرماركت ومحلات ومعارض: بيع بالباركود والميزان، ومخزون وحسابات",
     tagline: "بيع بالباركود والميزان، ومخزون وحسابات لمحلك", tagline_en: "Barcode and scale-label sales, stock and accounts for your shop" },
-  { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", label_en: "Pharmacy", desc: "دواء، تشغيلات، تواريخ صلاحية، رقابة صرف وتأمين صحي",
+  { value: "pharmacy", label: "صيدليات ومستلزمات طبية (Pharmacy)", label_en: "Pharmacy", desc: "دواء، تشغيلات، تواريخ صلاحية، ورقابة صرف",
     tagline: "بيع الأدوية من الأقرب انتهاءً، ومتابعة التشغيلات والمخزون", tagline_en: "Medicines sold nearest expiry first, with batches and stock tracked" },
   // Building trades: a till, stock, purchases and accounts, each on its own card.
   { value: "plumbing", label: "سباكة ومواد بناء", label_en: "Plumbing and building supplies", desc: "أدوات صحية ومواسير ومواد بناء: كاشير ومخزون ومشتريات وحسابات",
