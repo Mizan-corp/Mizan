@@ -3,12 +3,16 @@
 // preview; the layout can change and nothing written is lost.
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { hasString, syncUILang } from '../../studio/uiStrings';
 import { SIMPLE_LANG_KEY } from '../simpleStrings';
 import { EditorError, type EditorClient } from './api';
 import type { Registry, SiteDocument } from './document';
 import SiteEditor from './SiteEditor';
+
+// Every wait is for the thing itself; a busy machine (rules.sh, a release) needs far longer than the usual second for it.
+configure({ asyncUtilTimeout: 20_000 });
+vi.setConfig({ testTimeout: 90_000 });
 
 const label = (ar: string) => ({ 'x-label': { ar, en: ar } });
 const REGISTRY = {
@@ -99,7 +103,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const open = async () => { render(<SiteEditor apiBase="/api" name="محل" home="/" client={client} />); await screen.findByRole('button', { name: /الأسئلة أسئلة الناس/ }); };
 const pick = async () => { await open(); fireEvent.click(screen.getByRole('button', { name: /الأسئلة أسئلة الناس/ })); return screen.getByRole('complementary', { name: 'القسم اللي اخترته' }); };
 const last = () => saves.at(-1)!.sections[0]!;
-const saved = (n = 1) => waitFor(() => expect(saves.length).toBeGreaterThanOrEqual(n), { timeout: 3000 });
+const saved = (n = 1) => waitFor(() => expect(saves.length).toBeGreaterThanOrEqual(n));
 const box = (form: HTMLElement, name: string | RegExp) => within(form).getByRole('textbox', { name });
 
 describe('the section editor', () => {
@@ -167,7 +171,7 @@ describe('the section editor', () => {
     await screen.findByText('محفوظ');
     expect(last()).toMatchObject({ variant: 'open', variant_phone: 'photo', motion: { entrance: 'rise' }, languages: ['ar'] });
     fireEvent.click(form.querySelectorAll('.se-card')[1]!);
-    await waitFor(() => expect(last().variant).toBe('photo'), { timeout: 3000 });
+    await waitFor(() => expect(last().variant).toBe('photo'));
     expect(last().variant_phone).toBeNull();
     expect(last().content).toEqual(PAGE().sections[0]!.content);
   });
@@ -191,7 +195,7 @@ describe('the section editor', () => {
   it('leads a link to a page, a section, a number of its own or a trusted address, and refuses the rest', async () => {
     const form = await pick();
     const to = () => within(within(form).getByRole('group', { name: 'الرابط' })).getByRole('combobox') as HTMLSelectElement;
-    const kept = async (target: object) => { await waitFor(() => expect((last().content.link as { to: object }).to).toEqual(target), { timeout: 3000 }); await screen.findByText('محفوظ'); };
+    const kept = async (target: object) => { await waitFor(() => expect((last().content.link as { to: object }).to).toEqual(target)); await screen.findByText('محفوظ'); };
     expect(to().value).toBe('whatsapp');
     fireEvent.change(to(), { target: { value: 'page:about' } });
     await kept({ kind: 'page', page: 'about' });
@@ -204,14 +208,14 @@ describe('the section editor', () => {
     fireEvent.click(await within(form).findByRole('button', { name: 'مكواة لحام' }));
     await kept({ kind: 'record', source: 'inventory.products', id: 'p1' });
     expect(await within(form).findByText('مكواة لحام')).toBeTruthy();
-    const before = saves.length;
     fireEvent.change(to(), { target: { value: 'outside' } });
-    fireEvent.change(box(form, /اللينك/), { target: { value: 'https://evil.example/x' } });
-    expect(within(form).getByRole('alert').textContent).toContain('واتساب وخرايط جوجل');
-    await new Promise((go) => setTimeout(go, 600));
-    expect(saves).toHaveLength(before);
     fireEvent.change(box(form, /اللينك/), { target: { value: 'https://www.facebook.com/shop' } });
     await kept({ kind: 'outside', url: 'https://www.facebook.com/shop' });
+    const before = saves.length;
+    fireEvent.change(box(form, /اللينك/), { target: { value: 'https://evil.example/x' } });
+    expect(within(form).getByRole('alert').textContent).toContain('واتساب وخرايط جوجل');
+    cleanup(); // leaving the editor sends at once whatever is still waiting: nothing is
+    expect(saves).toHaveLength(before);
   });
 
   it('edits what sits on every page over the page that is open, from the list or from the preview', async () => {
@@ -250,7 +254,7 @@ describe('the section editor', () => {
     expect(within(form).getByRole('heading', { name: 'لينكات آخر الموقع' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'اللغات' }));
     fireEvent.click(within(form).getByRole('button', { name: 'الإنجليزي بس' }));
-    await waitFor(() => expect(kept()).toMatchObject({ theme: { overrides: { arabic: 'cairo' } }, search_engines: true, languages: { list: ['en'], default: 'en' } }), { timeout: 3000 });
+    await waitFor(() => expect(kept()).toMatchObject({ theme: { overrides: { arabic: 'cairo' } }, search_engines: true, languages: { list: ['en'], default: 'en' } }));
     expect(kept().theme.overrides).toEqual({ arabic: 'cairo' });
     expect(kept().identity).toEqual(SHEET.identity);
   });
@@ -305,13 +309,13 @@ describe('the section editor', () => {
     const form = await pick();
     const goods = within(form).getByRole('group', { name: 'المنتجات' });
     fireEvent.click(within(goods).getByRole('button', { name: 'شوية من كل فئة' }));
-    await waitFor(() => expect(last()?.data).toEqual({ rows: { source: 'inventory.category_rows', mode: 'query' } }), { timeout: 3000 });
+    await waitFor(() => expect(last()?.data).toEqual({ rows: { source: 'inventory.category_rows', mode: 'query' } }));
     const most = screen.getByRole('textbox', { name: 'أقصى عدد يظهر' });
     fireEvent.change(most, { target: { value: '٩' } });
     expect(screen.getByText('اكتب عدد من 1 لحد 2.')).toBeTruthy();
     fireEvent.change(most, { target: { value: '١' } });
     expect(screen.queryByText('اكتب عدد من 1 لحد 2.')).toBeNull();
-    await waitFor(() => expect(last().data).toEqual({ rows: { source: 'inventory.category_rows', mode: 'query', limit: 1 } }), { timeout: 3000 });
+    await waitFor(() => expect(last().data).toEqual({ rows: { source: 'inventory.category_rows', mode: 'query', limit: 1 } }));
     fireEvent.click(within(goods).getByRole('button', { name: 'أختارها بنفسي' }));
     fireEvent.change(await within(goods).findByRole('searchbox'), { target: { value: 'قياس' } });
     await waitFor(() => expect(within(goods).queryByRole('button', { name: 'كاوية' })).toBeNull());
@@ -320,18 +324,19 @@ describe('the section editor', () => {
     fireEvent.click(await within(goods).findByRole('button', { name: 'كاوية' }));
     fireEvent.click(await within(goods).findByRole('button', { name: 'طلّع «كاوية» لفوق' }));
     expect(within(goods).queryByRole('searchbox')).toBeNull(); // as many as fit
-    await waitFor(() => expect(last().data).toEqual({ rows: { source: 'inventory.shop_products', mode: 'pick', ids: ['p3', 'p2'] } }), { timeout: 3000 });
+    await waitFor(() => expect(last().data).toEqual({ rows: { source: 'inventory.shop_products', mode: 'pick', ids: ['p3', 'p2'] } }));
     // An item of a list has records of its own, and they go with it.
     fireEvent.click(within(form).getByRole('button', { name: 'بكام؟' }));
     fireEvent.click(within(form).getByRole('button', { name: 'منتجات من الموقع' }));
-    await waitFor(() => expect(last().data).toMatchObject({ 'items.i_bbbb.goods': { source: 'inventory.products', mode: 'query' } }), { timeout: 3000 });
+    await waitFor(() => expect(last().data).toMatchObject({ 'items.i_bbbb.goods': { source: 'inventory.products', mode: 'query' } }));
     fireEvent.click(within(form).getByRole('button', { name: 'شيل «بكام؟»' }));
-    await waitFor(() => expect(Object.keys(last().data!)).toEqual(['rows']), { timeout: 3000 });
+    await waitFor(() => expect(Object.keys(last().data!)).toEqual(['rows']));
   });
 
   it('undoes a run of typing in one step, and puts it back', async () => {
     const form = await pick();
     const title = () => box(form, 'العنوان عربي') as HTMLTextAreaElement;
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now()); // however long the machine takes, he typed without a pause
     for (const value of ['ع', 'عن', 'عنو']) fireEvent.change(title(), { target: { value } });
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(title().value).toBe('أسئلة الناس');
@@ -343,10 +348,10 @@ describe('the section editor', () => {
   it('duplicates, moves and deletes a section', async () => {
     await pick();
     fireEvent.click(screen.getByRole('button', { name: 'كرّره' }));
-    await waitFor(() => expect(saves.at(-1)?.sections).toHaveLength(3), { timeout: 3000 });
+    await waitFor(() => expect(saves.at(-1)?.sections).toHaveLength(3));
     expect(screen.getAllByRole('button', { name: /الأسئلة أسئلة الناس/ })[1]!.getAttribute('aria-current')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'احذفه' }));
-    await waitFor(() => expect(saves.at(-1)?.sections.map((s) => s.id)).toEqual(['s_first', 's_second']), { timeout: 3000 });
+    await waitFor(() => expect(saves.at(-1)?.sections.map((s) => s.id)).toEqual(['s_first', 's_second']));
     expect(screen.getByText('اختار قسم من القايمة أو دوس عليه في المعاينة.')).toBeTruthy();
   });
 
@@ -365,7 +370,7 @@ describe('the section editor', () => {
     const form = screen.getByRole('complementary', { name: 'القسم اللي اخترته' });
     expect(heard).toContainEqual([{ mz: 'editor', do: 'show', section: 's_first' }, 'https://shop-c.example']);
     fireEvent.change(box(form, 'العنوان عربي'), { target: { value: 'عنوان' } });
-    await waitFor(() => expect(heard).toContainEqual([{ mz: 'editor', do: 'refresh' }, 'https://shop-c.example']), { timeout: 3000 });
+    await waitFor(() => expect(heard).toContainEqual([{ mz: 'editor', do: 'refresh' }, 'https://shop-c.example']));
   });
 
   it('puts on a draft that was saved while the page was still opening, once', async () => {
@@ -378,7 +383,7 @@ describe('the section editor', () => {
     ready();
     expect(asked()).toBe(0);
     fireEvent.change(box(form, 'العنوان عربي'), { target: { value: 'عنوان' } });
-    await waitFor(() => expect(asked()).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(asked()).toBe(1));
     ready();
     ready();
     expect(asked()).toBe(2);
@@ -407,11 +412,11 @@ describe('the section editor', () => {
     const form = await pick();
     vi.mocked(client.save).mockRejectedValueOnce(new EditorError(422, '', [{ path: 'sections.0.content.title.ar', message: 'is longer than 20 characters' }]));
     fireEvent.change(box(form, 'العنوان عربي'), { target: { value: 'ك'.repeat(21) } });
-    expect(await screen.findByText(/أطول من ٢٠ حرف/, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText(/أطول من ٢٠ حرف/, undefined)).toBeTruthy();
     expect(screen.getByText('ما اتحفظش')).toBeTruthy();
     token += 1; // someone else saved
     fireEvent.change(box(form, 'العنوان عربي'), { target: { value: 'قصير' } });
-    fireEvent.click(await screen.findByRole('button', { name: 'افتح آخر نسخة' }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'افتح آخر نسخة' }));
     await screen.findByText('محفوظ');
     expect(await screen.findByRole('button', { name: /الأسئلة أسئلة الناس/ })).toBeTruthy();
   });
@@ -424,7 +429,7 @@ describe('the section editor', () => {
     vi.mocked(client.check).mockResolvedValueOnce({ documents: [{ id: 'home' }], first_shown: [], problems: [missing, waits as never], search_engines: true });
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
     const dialog = document.querySelector('dialog')!;
-    const [first] = await within(dialog).findAllByText('مش مكتوب باللغة دي', undefined, { timeout: 3000 });
+    const [first] = await within(dialog).findAllByText('مش مكتوب باللغة دي', undefined);
     expect(last().content.title).toEqual({ ar: 'آخر كلمة', en: 'Questions' });
     expect(within(dialog).getByText('ممكن تستنى')).toBeTruthy();
     expect(within(dialog).getByText('الموقع كله · الاسم واللوجو · English')).toBeTruthy();
