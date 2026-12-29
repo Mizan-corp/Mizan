@@ -23,13 +23,6 @@ import { LanCertificateHelp } from "@app/components/LanCertificateHelp";
 
 const auth = () => useAuth.getState();
 
-/** What the server says when it refuses a sign-in (it says it in Arabic), for the English page. */
-const ENGLISH: Record<string, string> = {
-  "اسم المستخدم أو كلمة المرور غير صحيحة": "The username or password is wrong.",
-  "دخولك متوقّف. كلّم صاحب المحل.": "Your access was stopped. Talk to the shop's owner.",
-  "هذا الحساب موقوف. تواصل مع دعم ميزان.": "This account is suspended. Contact Mizan support.",
-};
-
 interface LoginResponse {
   access_token: string;
   user_id: string;
@@ -114,8 +107,7 @@ export default function LoginPage(props: LoginPageProps = {}) {
       const fallback = isAr
         ? "تعذر تسجيل الدخول، تأكد من صحة البيانات والمحاولة مجدداً"
         : "Couldn't sign in. Check the username and password, and try again.";
-      const said = err instanceof ApiError ? err.message : fallback;
-      setError(isAr ? said : ENGLISH[said] ?? said);
+      setError(err instanceof ApiError ? err.message : fallback);
     } finally {
       setBusy(false);
     }
