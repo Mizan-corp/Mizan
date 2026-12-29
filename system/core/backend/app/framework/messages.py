@@ -17,7 +17,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
-from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -82,11 +81,10 @@ class Messages:
 @lru_cache(maxsize=1)
 def _sources() -> tuple[tuple[str, Messages], ...]:
     """(module id, its MESSAGES), for every module that has them."""
-    from app.framework.loader import module_dirs
+    from app.framework.loader import code_in, module_dirs
 
-    app_root = Path(__file__).resolve().parents[1]
-    found = ((module_id, importlib.import_module(".".join(("app", *path.relative_to(app_root).parts, "messages"))))
-             for module_id, path in sorted(module_dirs().items()) if (path / "messages.py").is_file())
+    found = ((module_id, importlib.import_module(dotted))
+             for module_id, path in sorted(module_dirs().items()) if (dotted := code_in(path, "messages")))
     return tuple((module_id, mod.MESSAGES) for module_id, mod in found if hasattr(mod, "MESSAGES"))
 
 
