@@ -303,7 +303,7 @@ addErpStrings({
   "تُرفع الصورة مع حفظ التصنيف.": "The photo uploads when the category is saved.",
   "من غيرها تظهر صورة أحدث صنف له صورة، فإن لم توجد ظهرت أيقونة. JPEG أو PNG أو WebP حتى 5 ميجابايت.":
     "Without one, the newest product that has a photo lends its own; if none has, an icon shows. JPEG, PNG or WebP up to 5 MB.",
-  "إزالة الصورة": "Remove the photo",
+  "إزالة الصورة": "Remove picture",
   "أُضيف التصنيف الفرعي": "Subcategory added",
   "حُذف": "Deleted",
   "تُرتَّب الأصناف في تصنيفات فرعية داخل تصنيفات رئيسية؛ يُحذف التصنيف إذا لم يرتبط به صنف نشط":

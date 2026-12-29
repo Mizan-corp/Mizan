@@ -312,6 +312,12 @@
     "component": "KitchenDisplayPage"
   },
   {
+    "path": "restaurant/setup/:part?",
+    "perm": "restaurant:setup",
+    "module": "restaurant",
+    "component": "SetupPage"
+  },
+  {
     "path": "restaurant/tables",
     "perm": "restaurant:serve|restaurant:recipes|restaurant:waste",
     "module": "restaurant",

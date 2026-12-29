@@ -1749,6 +1749,9 @@
       "screen": "restaurant.restaurant_kitchen"
      },
      {
+      "screen": "restaurant.setup"
+     },
+     {
       "label": "نقطة بيع المطعم والطلبات",
       "screen": "pos.pos"
      },
