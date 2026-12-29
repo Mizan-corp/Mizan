@@ -79,7 +79,7 @@ describe("editing a draft or a quotation", () => {
 describe("returns and paging", () => {
   it("keeps the quantities above zero", () => {
     expect(returnItems({ a: "1", b: "", c: "0", d: "x", e: "2.5", f: "٠٫١٢٥" }))
-      .toEqual([{ product_id: "a", qty: "1" }, { product_id: "e", qty: "2.5" }, { product_id: "f", qty: "0.125" }]);
+      .toEqual([{ line_id: "a", qty: "1" }, { line_id: "e", qty: "2.5" }, { line_id: "f", qty: "0.125" }]);
   });
   it("counts pages from the total", () => {
     expect(pagesOf(0, 25)).toBe(1);

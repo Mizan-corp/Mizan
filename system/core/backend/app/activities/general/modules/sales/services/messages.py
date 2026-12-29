@@ -47,6 +47,8 @@ async def sale_messages(db: AsyncSession, sale_id: uuid.UUID) -> dict:
                                 {"o": sale.order_id, "t": bound_tenant_id()})).first()
         if who:
             name, phone = who.customer_name, who.customer_phone
+    elif sale.customer_id is None:
+        name, phone = sale.buyer_name, sale.buyer_phone
     country = await countries.workspace_country(db)
     kind = "quotation" if sale.status == "quotation" else "invoice"
     name = (name or "").strip()
