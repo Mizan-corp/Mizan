@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
+import { unitName } from "@app/lib/unitName";
 import { useLowStock } from "./api";
 import { InventoryHeader } from "./components/InventoryHeader";
 import { NoBranch } from "./components/NoBranch";
@@ -69,6 +70,7 @@ const STATUS_WORD: Record<StockStatus, string> = { in_stock: "متوفر", low_s
 interface Movement {
   id: string;
   product_name?: string;
+  product_name_en?: string | null;
   warehouse_name?: string;
   movement_type: string;
   qty: string;
@@ -174,19 +176,19 @@ export default function InventoryPage() {
       </div>
       <div className="grid grid-cols-2 gap-3 max-md:hidden sm:grid-cols-3 lg:grid-cols-5">
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">قيمة المخزون بالتكلفة</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("قيمة المخزون بالتكلفة")}</p>
           <p className="num mt-1 text-xl font-bold tracking-tight text-foreground">
             {moneyEGP(costVal)}
           </p>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">رأس المال المستثمر</p>
+          <p className="mt-1 text-[10px] text-muted-foreground/80">{t("رأس المال المستثمر")}</p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">قيمة المخزون بالبيع</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("قيمة المخزون بالبيع")}</p>
           <p className="num mt-1 text-xl font-bold tracking-tight text-primary">
             {moneyEGP(retailVal)}
           </p>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">العائد البيعي المتوقع</p>
+          <p className="mt-1 text-[10px] text-muted-foreground/80">{t("العائد البيعي المتوقع")}</p>
         </Card>
 
         <Card className="p-4">
@@ -201,7 +203,7 @@ export default function InventoryPage() {
           </div>
           <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground/80">
             <TrendingUp className="size-2.5 text-emerald-500" />
-            هامش التجزئة الإجمالي
+            {t("هامش التجزئة الإجمالي")}
           </p>
         </Card>
 
@@ -219,18 +221,18 @@ export default function InventoryPage() {
         </Card>
 
         <Card className={`p-4 ${lowCount > 0 ? "border-amber-500/40 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}>
-          <p className="text-[11px] font-medium text-muted-foreground">تنبيهات نقص المخزون</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("تنبيهات نقص المخزون")}</p>
           <div className="mt-1 flex items-center gap-2">
             <p className={`num text-xl font-bold tracking-tight ${lowCount > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
               {lowCount}
             </p>
             {lowCount > 0 && (
               <Badge variant="warning" className="h-5 px-1.5 text-[10px] font-bold">
-                تحت الحد
+                {t("تحت الحد")}
               </Badge>
             )}
           </div>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">تحتاج لإعادة طلب سريع</p>
+          <p className="mt-1 text-[10px] text-muted-foreground/80">{t("تحتاج لإعادة طلب سريع")}</p>
         </Card>
       </div>
 
@@ -324,7 +326,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 }) {
   const { tenantTo } = useTenantNav();
   const { toast } = useToast();
-  const { t, en, named, lang } = useErpText();
+  const { t, tf, en, named, lang } = useErpText();
   const lowStock = useLowStock(wid);
   const { user, can } = useAuth();
   const isManager = Boolean(
@@ -372,7 +374,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
     },
     onError: (err: any) => {
       sound.error();
-      toast("error", err.message || "فشل تحديث حد إعادة الطلب");
+      toast("error", err.message || t("فشل تحديث حد إعادة الطلب"));
     },
   });
 
@@ -474,7 +476,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 
       {/* Table Container */}
       {productsQuery.isLoading ? (
-        <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+        <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
           <Skeleton className="h-10 w-full rounded-lg" />
           {Array.from({ length: 8 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full rounded-lg" />
@@ -486,9 +488,9 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           onRetry={() => productsQuery.refetch()}
         />
       ) : rows.length === 0 ? (
-        statusFilter !== "all" || search ? <Empty text="لا توجد أصناف مطابقة" hint="جرّب تغيير كلمات البحث أو مسح الفلاتر" /> : (
-          <Empty text="لسه مفيش أصناف" hint="ضيف أصنافك الأول، وبعدها رصيدها هيظهر هنا."
-            action={<Button nativeButton={false} render={<Link to={tenantTo("/products")} />}>روح للأصناف</Button>} />
+        statusFilter !== "all" || search ? <Empty text={t("لا توجد أصناف مطابقة")} hint={t("جرّب تغيير كلمات البحث أو مسح الفلاتر")} /> : (
+          <Empty text={t("لسه مفيش أصناف")} hint={t("ضيف أصنافك الأول، وبعدها رصيدها هيظهر هنا.")}
+            action={<Button nativeButton={false} render={<Link to={tenantTo("/products")} />}>{t("روح للأصناف")}</Button>} />
         )
       ) : (
         <div className="overflow-hidden rounded-xl md:border md:border-border/80 md:bg-card md:shadow-xs">
@@ -500,7 +502,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                     <TableHead className="w-10 p-3 text-center">
                       <input
                         type="checkbox"
-                        aria-label="تحديد كافة أصناف الصفحة"
+                        aria-label={t("تحديد كافة أصناف الصفحة")}
                         checked={rows.length > 0 && rows.every((r) => selectedIds.includes(r.id))}
                         onChange={(e) => {
                           if (e.target.checked) {
@@ -513,13 +515,13 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                       />
                     </TableHead>
                   )}
-                  <TableHead className="p-3 text-start">الصنف / الكود</TableHead>
-                  <TableHead className="p-3 text-center">الرصيد المتاح</TableHead>
-                  <TableHead className="p-3 text-center">حد إعادة الطلب</TableHead>
-                  <TableHead className="p-3 text-start">متوسط التكلفة</TableHead>
-                  <TableHead className="p-3 text-start">سعر البيع</TableHead>
-                  <TableHead className="p-3 text-start">إجمالي التقييم (تكلفة)</TableHead>
-                  <TableHead className="p-3 text-center">حالة المخزون</TableHead>
+                  <TableHead className="p-3 text-start">{t("الصنف / الكود")}</TableHead>
+                  <TableHead className="p-3 text-center">{t("الرصيد المتاح")}</TableHead>
+                  <TableHead className="p-3 text-center">{t("حد إعادة الطلب")}</TableHead>
+                  <TableHead className="p-3 text-start">{t("متوسط التكلفة")}</TableHead>
+                  <TableHead className="p-3 text-start">{t("سعر البيع")}</TableHead>
+                  <TableHead className="p-3 text-start">{t("إجمالي التقييم (تكلفة)")}</TableHead>
+                  <TableHead className="p-3 text-center">{t("حالة المخزون")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -537,7 +539,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                       <TableCell className="w-10 p-3 text-center" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
-                          aria-label={`تحديد ${r.name}`}
+                          aria-label={tf("تحديد {name}", { name: named(r.name, r.name_en) })}
                           checked={selectedIds.includes(r.id)}
                           onChange={(e) => {
                             if (e.target.checked) setSelectedIds([...selectedIds, r.id]);
@@ -550,7 +552,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                     {/* Product Name & SKU */}
                     <TableCell className="p-3">
                       <div className="flex flex-col">
-                        <span className="flex items-center gap-1.5 font-semibold text-foreground">{r.name}<SampleTag show={r.is_demo} /></span>
+                        <span className="flex items-center gap-1.5 font-semibold text-foreground">{named(r.name, r.name_en)}<SampleTag show={r.is_demo} /></span>
                         <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
                           {r.code && (
                             <span className="num font-mono bg-muted/60 px-1 py-0.5 rounded">
@@ -560,7 +562,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                           {r.barcode && (
                             <span className="num font-mono">{r.barcode}</span>
                           )}
-                          <span>· {r.unit}</span>
+                          <span>· {unitName(r.unit, en)}</span>
                         </div>
                       </div>
                     </TableCell>
@@ -582,7 +584,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                           {r.status && r.status in NO_QUANTITY && <span className="text-[10px] font-normal text-muted-foreground sm:hidden">{t(NO_QUANTITY[r.status as keyof typeof NO_QUANTITY])}</span>}
                         </>}
                       </span>
-                      {r.currentQty !== null && r.currentQty >= 0 && <span className="ms-1 text-[10px] text-muted-foreground">{r.unit}</span>}
+                      {r.currentQty !== null && r.currentQty >= 0 && <span className="ms-1 text-[10px] text-muted-foreground">{unitName(r.unit, en)}</span>}
                     </TableCell>
 
                     {/* Reorder Point */}
@@ -643,7 +645,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                            lead={picking && <PickMark on={picked} />}
                            amount={r.totalValuation !== null && r.totalValuation > 0 && <Money value={r.totalValuation} />}
                            details={[r.is_demo && <SampleTag show />,
-                                     r.currentQty === null ? null : r.currentQty < 0 ? <Shortage qty={r.currentQty} /> : <bdi>{fq(r.currentQty)} <span lang={lang(r.unit)}>{r.unit}</span></bdi>,
+                                     r.currentQty === null ? null : r.currentQty < 0 ? <Shortage qty={r.currentQty} /> : <bdi>{fq(r.currentQty)} <span lang={lang(unitName(r.unit, en))}>{unitName(r.unit, en)}</span></bdi>,
                                      r.status && !(r.currentQty !== null && r.currentQty < 0) && <span className={tone}>{t(STATUS_WORD[r.status])}</span>]} />
                 );
               })}
@@ -653,10 +655,8 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           {/* Table Footer with Summary Counts */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground max-md:border-0 max-md:bg-transparent max-md:px-0">
             <span>
-              عرض <span className="num font-bold text-foreground">{rows.length}</span> صنف
-              {productsQuery.data?.total ? (
-                <> من إجمالي <span className="num font-bold text-foreground">{productsQuery.data.total}</span> صنف مسجل</>
-              ) : null}
+              {tf("المعروض: {n}", { n: rows.length })}
+              {productsQuery.data?.total ? ` · ${tf("إجمالي الأصناف: {n}", { n: productsQuery.data.total })}` : null}
             </span>
 
             {/* Pagination Controls */}
@@ -672,7 +672,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                   }}
                   className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
                 >
-                  السابق
+                  {t("السابق")}
                 </Button>
                 <span className="num px-2 text-xs font-semibold text-foreground">
                   {page} / {productsQuery.data.pages}
@@ -687,7 +687,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                   }}
                   className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
                 >
-                  التالي
+                  {t("التالي")}
                 </Button>
               </div>
             )}
@@ -703,7 +703,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
  * Stock Movements Audit Ledger Tab
  */
 function MovementsAuditTab({ wid }: { wid: string }) {
-  const { t, lang } = useErpText();
+  const { t, tf, named, lang } = useErpText();
   const [page, setPage] = useState(1);
   const q = useQuery({
     queryKey: ["movements-ledger", wid, page],
@@ -716,23 +716,10 @@ function MovementsAuditTab({ wid }: { wid: string }) {
     enabled: !!wid,
   });
 
-  const LABEL: Record<string, { label: string; positive: boolean }> = {
-    opening_stock: { label: "رصيد افتتاحي", positive: true },
-    purchase: { label: "فاتورة مشتريات (+)", positive: true },
-    return_in: { label: "مرتجع مبيعات (+)", positive: true },
-    adjustment_in: { label: "تسوية جرد بالزيادة (+)", positive: true },
-    transfer_in: { label: "تحويل وارد من فرع (+)", positive: true },
-    sale: { label: "فاتورة مبيعات (−)", positive: false },
-    damage: { label: "بضاعة تالفة (−)", positive: false },
-    adjustment_out: { label: "تسوية جرد بالنقص (−)", positive: false },
-    transfer_out: { label: "تحويل صادر لفرع (−)", positive: false },
-    return_out: { label: "مرتجع مشتريات للمورد (−)", positive: false },
-  };
-
   const movements = q.data?.items ?? [];
 
   return q.isLoading ? (
-    <div className="flex flex-col gap-2" aria-busy="true" aria-label="جارٍ التحميل">
+    <div className="flex flex-col gap-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
       <Skeleton className="h-10 w-full rounded-lg" />
       {Array.from({ length: 8 }).map((_, i) => (
         <Skeleton key={i} className="h-12 w-full rounded-lg" />
@@ -741,23 +728,23 @@ function MovementsAuditTab({ wid }: { wid: string }) {
   ) : q.isError ? (
     <ErrorBox message={(q.error as Error).message} onRetry={() => q.refetch()} />
   ) : movements.length === 0 ? (
-    <Empty text="لا توجد حركات مخزون مسجلة" hint="لم تتم حركات بيع أو شراء أو تحويلات بعد" />
+    <Empty text={t("لا توجد حركات مخزون مسجلة")} hint={t("لم تتم حركات بيع أو شراء أو تحويلات بعد")} />
   ) : (
     <div className="overflow-hidden rounded-xl md:border md:border-border/80 md:bg-card md:shadow-xs">
       <ResponsiveList tableFrom={700} table={<div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-              <TableHead className="p-3 text-start">نوع الحركة</TableHead>
-              <TableHead className="p-3 text-start">الصنف</TableHead>
-              <TableHead className="p-3 text-center">الكمية</TableHead>
-              <TableHead className="p-3 text-start">التاريخ والوقت</TableHead>
-              <TableHead className="p-3 text-start">الملاحظات</TableHead>
+              <TableHead className="p-3 text-start">{t("نوع الحركة")}</TableHead>
+              <TableHead className="p-3 text-start">{t("الصنف")}</TableHead>
+              <TableHead className="p-3 text-center">{t("الكمية")}</TableHead>
+              <TableHead className="p-3 text-start">{t("التاريخ والوقت")}</TableHead>
+              <TableHead className="p-3 text-start">{t("الملاحظات")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {movements.map((m) => {
-              const meta = LABEL[m.movement_type] ?? { label: m.movement_type, positive: true };
+              const meta = movementLabel(m.movement_type);
               return (
                 <TableRow
                   key={m.id}
@@ -766,26 +753,26 @@ function MovementsAuditTab({ wid }: { wid: string }) {
                   <TableCell className="p-3">
                     <span
                       className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                        meta.positive
+                        meta.inbound
                           ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                           : "bg-red-500/10 text-red-700 dark:text-red-400"
                       }`}
                     >
-                      {meta.label}
+                      {t(meta.label)}
                     </span>
                   </TableCell>
                   <TableCell className="p-3 font-semibold text-foreground">
-                    {m.product_name ?? "—"}
+                    {named(m.product_name ?? "—", m.product_name_en)}
                   </TableCell>
                   <TableCell className="p-3 text-center">
                     <span
                       className={`num font-bold ${
-                        meta.positive
+                        meta.inbound
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-red-600 dark:text-red-400"
                       }`}
                     >
-                      {meta.positive ? "+" : "−"}
+                      {meta.inbound ? "+" : "−"}
                       {fq(m.qty)}
                     </span>
                   </TableCell>
@@ -803,7 +790,7 @@ function MovementsAuditTab({ wid }: { wid: string }) {
       </div>}>
         <ListRows label={t("سجل حركات المخزون")}>
           {movements.map((m) => {
-            const meta = movementLabel(m.movement_type), name = m.product_name ?? "—";
+            const meta = movementLabel(m.movement_type), name = named(m.product_name ?? "—", m.product_name_en);
             return (
               <ListRow key={m.id} title={<span lang={lang(name)}>{name}</span>} wholeName
                        amount={<span className={cn("num", !meta.inbound && "text-destructive-ink")}>{meta.inbound ? "+" : "−"}{fq(m.qty)}</span>}
@@ -817,7 +804,7 @@ function MovementsAuditTab({ wid }: { wid: string }) {
       {q.data && q.data.pages > 1 && (
         <div className="flex items-center justify-between border-t border-border/80 bg-muted/20 px-4 py-2 text-xs max-md:border-0 max-md:bg-transparent max-md:px-0">
           <span className="text-muted-foreground">
-            إجمالي الحركات: <span className="num font-bold text-foreground">{q.data.total}</span>
+            {tf("إجمالي الحركات: {n}", { n: q.data.total })}
           </span>
           <div className="flex items-center gap-1.5">
             <Button
@@ -830,7 +817,7 @@ function MovementsAuditTab({ wid }: { wid: string }) {
               }}
               className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
             >
-              السابق
+              {t("السابق")}
             </Button>
             <span className="num px-2 font-semibold text-foreground">
               {page} / {q.data.pages}
@@ -845,7 +832,7 @@ function MovementsAuditTab({ wid }: { wid: string }) {
               }}
               className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
             >
-              التالي
+              {t("التالي")}
             </Button>
           </div>
         </div>
