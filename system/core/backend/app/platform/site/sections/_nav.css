@@ -1,0 +1,59 @@
+/* From one page to the next (ADR-021 D9, PLAN M1-17): allwirya.live's values. The runtime's `nav` module sets
+   `data-mz-swap` (the theme's `--mz-page`: `app` or `fade`) on <html> only while it changes the page, `data-mz-swapped`
+   once the next one is there, and `data-nav` for the way it goes; nothing here touches a page at rest.
+   The page that leaves and the one that comes have names of their own: under one name the browser would carry the
+   content from where the old page was scrolled to. */
+html[data-mz-wait]::before{content:"";position:fixed;inset:0 0 auto;z-index:100;block-size:3px;background:var(--mz-accent);transform-origin:left;animation:mz-wait 8s cubic-bezier(.1,.6,.2,1) both}
+html[dir=rtl][data-mz-wait]::before{transform-origin:right}
+@media (prefers-reduced-motion:reduce){html[data-mz-wait]::before{animation:none;transform:scaleX(.5)}}
+@media (prefers-reduced-motion:no-preference){
+html[data-mz-swap] main{background:var(--mz-bg);view-transition-name:mz-out}
+html[data-mz-swap] .mz-g--footer{view-transition-name:mz-foot-out}
+html[data-mz-swapped] main{view-transition-name:mz-in}
+html[data-mz-swapped] .mz-g--footer{view-transition-name:mz-foot-in}
+/* the header, the bars and the messages stand still over both, as they are on the next page */
+html[data-mz-swap] :is(.mz-g--plain,.mz-g--header>.mz-s--header){view-transition-name:mz-header}
+html[data-mz-swap] .mz-g--header>.mz-s--announcement-bar{view-transition-name:mz-announcement}
+html[data-mz-swap] .mz-g--header>.mz-s--category-bar{view-transition-name:mz-cats}
+html[data-mz-swap] .mz-s--phone-app-bar{view-transition-name:mz-app-bar}
+html[data-mz-swap] .mz-s--tab-bar{view-transition-name:mz-tab-bar}
+html[data-mz-swap] .mz-toasts{view-transition-name:mz-toasts}
+html[data-mz-swap]::view-transition{pointer-events:none}
+html[data-mz-swap]::view-transition-group(*){animation-duration:0s;z-index:100}
+html[data-mz-swap]::view-transition-old(*){animation:none;display:none;mix-blend-mode:normal}
+html[data-mz-swap]::view-transition-new(*){animation:none;mix-blend-mode:normal}
+html[data-mz-swap]::view-transition-group(root),html[data-mz-swap]::view-transition-group(mz-out),html[data-mz-swap]::view-transition-group(mz-in),
+html[data-mz-swap]::view-transition-group(mz-foot-out),html[data-mz-swap]::view-transition-group(mz-foot-in){z-index:0}
+
+/* a fade: a theme with calm motion, and the phone's tabs */
+html[data-mz-swap]::view-transition-old(mz-out),html[data-mz-swap]::view-transition-old(mz-foot-out){display:block;animation:120ms ease-in both mz-page-out}
+html[data-mz-swap]::view-transition-new(mz-in),html[data-mz-swap]::view-transition-new(mz-foot-in){animation:180ms ease-out both mz-page-fade}
+
+@media (min-width:768px){
+/* a quick fade, and the next page rises in; a page header's title turns into the next one's */
+html[data-mz-swap=app]::view-transition-old(mz-out),html[data-mz-swap=app]::view-transition-old(mz-foot-out){animation-duration:150ms}
+html[data-mz-swap=app]::view-transition-new(mz-in),html[data-mz-swap=app]::view-transition-new(mz-foot-in){animation:320ms var(--mz-ease) 60ms both mz-page-rise}
+html[data-mz-swap=app][data-mz-heading] .mz-s--page-header h1{view-transition-name:mz-title}
+html[data-mz-swap=app]::view-transition-group(mz-title){animation-duration:380ms;animation-timing-function:var(--mz-ease);z-index:1}
+html[data-mz-swap=app]::view-transition-old(mz-title){display:block;animation:140ms ease-in both mz-page-out}
+html[data-mz-swap=app]::view-transition-new(mz-title){animation:300ms ease-out 80ms both mz-page-fade}
+}
+@media (max-width:767.98px){
+/* as in an app: forward pushes the page on, back takes it off again; the other way round for Arabic */
+html[data-mz-swap=app]{--mz-dir:1}
+html[data-mz-swap=app][dir=rtl]{--mz-dir:-1}
+html[data-mz-swap=app][data-nav=forward]::view-transition-old(mz-out),html[data-mz-swap=app][data-nav=forward]::view-transition-old(mz-foot-out){animation:260ms cubic-bezier(.32,.72,0,1) both mz-push-out}
+html[data-mz-swap=app][data-nav=forward]::view-transition-new(mz-in),html[data-mz-swap=app][data-nav=forward]::view-transition-new(mz-foot-in){animation:300ms cubic-bezier(.32,.72,0,1) both mz-push-in}
+html[data-mz-swap=app][data-nav=back]::view-transition-old(mz-out),html[data-mz-swap=app][data-nav=back]::view-transition-old(mz-foot-out){animation:260ms cubic-bezier(.32,.72,0,1) both mz-pop-out}
+html[data-mz-swap=app][data-nav=back]::view-transition-new(mz-in),html[data-mz-swap=app][data-nav=back]::view-transition-new(mz-foot-in){animation:300ms cubic-bezier(.32,.72,0,1) both mz-pop-in}
+html[data-mz-swap=app][data-nav=back]::view-transition-group(mz-out),html[data-mz-swap=app][data-nav=back]::view-transition-group(mz-foot-out){z-index:1}
+}
+}
+@keyframes mz-wait{from{transform:scaleX(0)}to{transform:scaleX(.92)}}
+@keyframes mz-page-out{to{opacity:0}}
+@keyframes mz-page-fade{from{opacity:0}}
+@keyframes mz-page-rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes mz-push-in{from{transform:translateX(calc(var(--mz-dir) * 100%))}}
+@keyframes mz-push-out{to{transform:translateX(calc(var(--mz-dir) * -28%));opacity:.5}}
+@keyframes mz-pop-in{from{transform:translateX(calc(var(--mz-dir) * -28%));opacity:.5}}
+@keyframes mz-pop-out{to{transform:translateX(calc(var(--mz-dir) * 100%))}}

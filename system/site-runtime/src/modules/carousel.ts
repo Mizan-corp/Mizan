@@ -11,10 +11,13 @@ export function init(runtime: Runtime): void {
   const doc = runtime.root.ownerDocument;
   const win = doc.defaultView as (Window & typeof globalThis) | null;
   if (!win) return;
-  for (const strip of doc.querySelectorAll<HTMLElement>('[data-mz-carousel]')) {
+  const known = new WeakSet<Element>();
+  const start = (strip: HTMLElement) => {
+    if (known.has(strip)) return;
+    known.add(strip);
     const track = strip.querySelector<HTMLElement>('[data-mz-track]');
     const arrows = [...strip.querySelectorAll<HTMLButtonElement>('[data-mz-go]')];
-    if (!track || !arrows.length) continue;
+    if (!track || !arrows.length) return;
     const update = () => {
       const most = track.scrollWidth - track.clientWidth;
       const at = Math.abs(track.scrollLeft); // a page read from the right scrolls into negative numbers
@@ -33,5 +36,8 @@ export function init(runtime: Runtime): void {
       for (const box of [track, ...track.children]) sizes.observe(box); // its cards, too: they grow as the page loads
     }
     update();
-  }
+  };
+  const all = () => doc.querySelectorAll<HTMLElement>('[data-mz-carousel]').forEach(start);
+  all();
+  runtime.on('page', all);
 }

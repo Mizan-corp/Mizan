@@ -526,7 +526,7 @@ modules):
 | Module | Does |
 |---|---|
 | `core` | boot, module loader (a section names the modules it needs; only those load), events, haptics, `data-*` state attributes (`data-scrolled`, `data-far`, `data-long`, `data-nav`) |
-| `nav` | soft navigation, view-transition types, history and scroll restoration, prefetch on intent (Speculation Rules where supported) |
+| `nav` | soft navigation with the theme's transitions, history and scroll restoration, prefetch on intent |
 | `motion` | arming, IntersectionObserver fallback, pointer effects |
 | `smooth-scroll` | D9 |
 | `overlay` | D9 overlays |

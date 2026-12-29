@@ -12,7 +12,7 @@ from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.sales.schemas import SaleCreate, SaleItemCreate, SplitPaymentItem
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.db.base import AsyncSessionLocal
-from app.platform.printing import sheet
+from app.platform.printing import receipt, sheet
 from app.platform.printing.amount_words import in_words
 from app.platform.tenancy.context import current_tenant_id
 from tests.test_print_receipt import _till, words
@@ -171,6 +171,24 @@ async def test_a_payment_made_later_is_on_the_invoice_it_settled():
 
 
 @database
+async def test_money_he_had_here_already_is_not_a_later_payment():
+    env = await _till()
+    first, customer = await _on_account(env, cash="200")
+    await _pays(env, customer, "90")
+    sale, _ = await _on_account(env, cash="50", customer=customer)
+    page = await _read(env, sale)
+    assert "مدفوع كاش 50.00 مدفوع من رصيده 90.00 الباقي 60.00" in page and "بعد كده" not in page
+    assert "كاش 50.00 من رصيده 90.00 باقي على مركز المنار 60.00" in await _receipt(env, sale)
+    await _pays(env, customer, "260")
+    assert "Paid in cash 50.00 Paid from account credit 90.00 Paid later 60.00" in await _read(env, sale, "en")
+
+    sale, _ = await _on_account(env, cash="0", customer=customer)  # all of it from the 200 left
+    assert "الدفع مدفوعة بالكامل من رصيده" in (page := await _read(env, sale)) and "بعد كده" not in page
+    await _gives_back(env, sale, "1")
+    assert "من رصيده 160.00 مرتجع −40.00" in await _receipt(env, sale)
+
+
+@database
 async def test_what_came_back_and_what_was_given_back_for_it_add_up():
     """100 cash and 100 on account; 80 comes back, half of it in cash: 60 is owed, not 20."""
     env = await _till()
@@ -303,17 +321,30 @@ async def test_a_long_document_takes_two_pages_and_a_short_one_stays_on_one():
 
 
 def test_the_last_line_the_total_and_the_foot_share_a_page():
+    """The same in Chrome, which breaks pages by rules of its own: e2e/browser/test_sheet_pages.py."""
     from weasyprint import HTML
 
-    shop, pages = sheet.Shop(lang="ar", name="محل النور"), set()
-    for many in (13, 15, 16, 17, 18, 19, 21):
+    shop, pages = sheet.Shop(lang="ar", name="محل النور"), {}
+    for many in (13, 15, 17, 19, 21, 38, 40, 42, 43, 44, 45, 47):
         page = sheet.page(shop, "فاتورة", "INV-1", sheet.heading(shop, "فاتورة", "INV-1"), sheet.party("إلى", "عميل نقدي"),
-                          sheet.lines([sheet.Line(name="أرز", qty=1, price=40)] * many, "ar"),
-                          sheet.sums(shop, [], "الإجمالي", 40 * many), sheet.foot(words="البضاعة المباعة ترد وتستبدل", number="INV-1"), many=True)
-        drawn = HTML(string=page).render().pages
-        pages.add(len(drawn))
-        assert {"td", "section", "footer"} <= {box.element_tag for box in drawn[-1]._page_box.descendants()}, many
-    assert pages == {1, 2}
+                          sheet.lines([sheet.Line(name="أرز", qty=1, price=40)] * many, "ar", end=(
+                              sheet.sums(shop, [], "الإجمالي", 40 * many), sheet.foot(words="البضاعة المباعة ترد وتستبدل", number="INV-1"))), many=True)
+        drawn = [{(box.element_tag, box.element.get("class")) for box in p._page_box.descendants() if box.element is not None} for p in HTML(string=page).render().pages]
+        assert {("td", "nm"), ("section", "sum"), ("footer", "foot")} <= drawn[-1], many
+        assert not any(("section", "sum") in p for p in drawn[:-1])
+        pages[many] = len(drawn)
+    assert (pages[13], pages[21], pages[45]) == (1, 2, 3)
+
+
+@pytest.mark.parametrize("unit, qty, arabic, english", [
+    ("قطعة", 20, "قطعة", "pcs"), ("قطعة", 1, "قطعة", "pc"), ("Piece", 3, "قطعة", "pcs"), ("كيلو", "0.333", "كيلو", "kg"), ("م2", 4, "م2", "m²"),
+    ("كرتونة 24", 2, "كرتونة 24", "كرتونة 24"), ("عدد", 2, "", ""), ("", 2, "", "")])
+def test_our_own_units_are_in_the_papers_language_and_the_shops_as_typed(unit, qty, arabic, english):
+    line = sheet.Line(name="س", qty=qty, price=1, unit=unit)
+    assert (sheet.unit(line, "ar"), sheet.unit(line, "en")) == (arabic, english)
+    for lang, said in (("ar", arabic), ("en", english)):
+        assert ">" + said + "<" in sheet.lines([line], lang) if said else "<small>" not in sheet.lines([line], lang)
+        assert f"{qty}</bdi> {said}".rstrip() in receipt.items([line], lang)
 
 
 @database
