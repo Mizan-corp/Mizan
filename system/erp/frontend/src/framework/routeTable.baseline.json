@@ -187,13 +187,13 @@
   },
   {
     "path": "inventory/transfers",
-    "perm": "operations:receive|operations|operations:approve",
+    "perm": "operations:receive|operations|inventory|operations:approve",
     "module": null,
     "component": "TransfersPage"
   },
   {
     "path": "inventory/transfers/new",
-    "perm": "operations",
+    "perm": "operations|inventory",
     "module": null,
     "component": "SendPage"
   },
@@ -211,13 +211,13 @@
   },
   {
     "path": "inventory/transfers/:id/receive",
-    "perm": "operations:receive|operations",
+    "perm": "operations:receive|operations|inventory",
     "module": null,
     "component": "ReceivePage"
   },
   {
     "path": "inventory/transfers/:id",
-    "perm": "operations:receive|operations|operations:approve",
+    "perm": "operations:receive|operations|inventory|operations:approve",
     "module": null,
     "component": "TransferPage"
   },

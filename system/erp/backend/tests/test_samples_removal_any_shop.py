@@ -123,7 +123,8 @@ async def _work(c, h, tid, rnd, steps):
 
     async def transfer():
         a, b = rnd.sample(branches, 2) if len(branches) > 1 else (branches[0], branches[0])
-        return await c.post("/stock/transfer", headers=h, json={"product_id": (await product())[0], "from_warehouse_id": str(a), "to_warehouse_id": str(b), "qty": str(rnd.randint(1, 15))})
+        return await c.post("/inventory/transfers", headers=h, json={"from_warehouse_id": str(a), "to_warehouse_id": str(b), "arrived": True,
+                                                                         "items": [{"product_id": (await product())[0], "qty": str(rnd.randint(1, 15))}]})
 
     async def adjust():
         return await c.post("/stock/movements", headers=h, json={"product_id": (await product())[0], "warehouse_id": str(rnd.choice(branches)),

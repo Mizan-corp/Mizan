@@ -4,8 +4,8 @@ import { api } from "@/lib/api";
 import { STOCK_KEYS } from "../api";
 
 export const HOME = "/inventory/transfers";
-export const SEND = "operations", RECEIVE = `operations:receive|${SEND}`, DECIDE = "operations:approve";
-export const SEE = `${RECEIVE}|${DECIDE}`;
+/** `MOVE`: who has the stock permission without SEND moves goods too, between the branches they work in. */
+export const SEND = "operations", MOVE = `${SEND}|inventory`, DECIDE = "operations:approve";
 
 export interface Place { id: string; name: string }
 export interface Branch extends Place { mine: boolean; others_receive: boolean }

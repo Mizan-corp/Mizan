@@ -1,10 +1,9 @@
 // Stock entered by hand (INV-9): a count of what is on the shelf, adjustments, damage (with its reason),
-// opening stock (its own permission). Whoever may send goods to a branch does it from the transfers; the form here
-// is for who only has the stock permission. Adjustments and damage post to
-// the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
+// opening stock (its own permission). Goods move between branches from the transfers (../transfers) and nowhere else.
+// Adjustments and damage post to the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, ClipboardEdit, X } from "lucide-react";
+import { ClipboardEdit, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { dateTime, qty as fq } from "@/lib/format";
@@ -62,7 +61,7 @@ export default function AdjustmentsPage() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <AdjustmentForm canOpening={can("inventory:opening")} />
-          {(warehouses.data?.length ?? 0) > 1 && (can("operations") ? <ToTransfers /> : <TransferForm />)}
+          {(warehouses.data?.length ?? 0) > 1 && <ToTransfers />}
         </div>
       )}
       <section className="flex flex-col gap-3">
@@ -192,83 +191,6 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       <Button className="h-10 w-full font-bold" disabled={issues.length > 0 || uncounted || send.isPending} onClick={() => send.mutate()}>
         {send.isPending ? <Spinner /> : f.type === "count" ? t("احفظ الجرد") : "تسجيل الحركة"}
       </Button>
-    </Card>
-  );
-}
-
-function TransferForm() {
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const { t } = useErpText();
-  const warehouses = useWarehouses();
-  const list = warehouses.data ?? [];
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [qtyText, setQty] = useState("");
-  const [note, setNote] = useState("");
-  const [product, setProduct] = useState<ProductRow | null>(null);
-  const { branchId } = useBranch();
-  const source = from || branchId || list[0]?.id || "";
-  const target = to || list.find((w) => w.id !== source)?.id || "";
-  const available = useAvailable(product?.id, source);
-  const q = readAmount(qtyText);
-  const same = !!source && source === target;
-  const ready = !!product && !!q && q.gt(0) && !same && !!target && available !== null;
-
-  const send = useMutation({
-    mutationFn: () => api.post<{ detail: string }>("/stock/transfer", {
-      product_id: product!.id, from_warehouse_id: source, to_warehouse_id: target, qty: q!.toString(), note: note.trim() || null,
-    }),
-    onSuccess: () => {
-      toast("success", "تم التحويل");
-      setQty(""); setNote(""); setProduct(null);
-      for (const k of STOCK_KEYS) qc.invalidateQueries({ queryKey: [k] });
-    },
-  });
-
-  return (
-    <Card className="flex flex-col gap-4 p-4">
-      <p className="flex items-center gap-2 font-bold"><ArrowLeftRight className="size-5" /> تحويل بين الفروع</p>
-      {list.length < 2 ? (
-        <Empty text="يلزم فرعان على الأقل" hint="أضف مخزناً أو فرعاً آخر من «الفروع والمخازن» لتنقل البضاعة بينهما." />
-      ) : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="tr-from" className="mb-1 block text-xs font-semibold text-muted">من</label>
-              <Select id="tr-from" value={source} onChange={(e) => setFrom(e.target.value)}>
-                {list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </Select>
-            </div>
-            <div>
-              <label htmlFor="tr-to" className="mb-1 block text-xs font-semibold text-muted">إلى</label>
-              <Select id="tr-to" value={target} onChange={(e) => setTo(e.target.value)}>
-                {list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </Select>
-            </div>
-          </div>
-          {same && <p className="text-xs text-destructive">اختر مخزناً آخر للوجهة.</p>}
-          {product
-            ? <PickedProduct product={product} onClear={() => setProduct(null)} available={available} />
-            : <ProductPicker id="tr-product" onPick={setProduct} />}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="tr-qty" className="mb-1 block text-xs font-semibold text-muted">الكمية *</label>
-              <AmountInput id="tr-qty" places={3} positive value={qtyText} onChange={setQty} />
-            </div>
-            <div>
-              <label htmlFor="tr-note" className="mb-1 block text-xs font-semibold text-muted">ملاحظة</label>
-              <Input id="tr-note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-            </div>
-          </div>
-          {available === null && product?.kind !== "service" && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.")}</p>}
-          <p className="text-[11px] text-muted">التحويل لا يغيّر قيمة المخزون في الدفاتر.</p>
-          {send.isError && <ErrorBox message={(send.error as Error).message} />}
-          <Button className="h-10 w-full font-bold" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
-            {send.isPending ? <Spinner /> : "تحويل"}
-          </Button>
-        </>
-      )}
     </Card>
   );
 }

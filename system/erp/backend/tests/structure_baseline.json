@@ -472,7 +472,6 @@
   "POST /stock/adjustment/bulk",
   "POST /stock/balance/bulk",
   "POST /stock/balance/total",
-  "POST /stock/transfer",
   "POST /suppliers",
   "POST /suppliers/{}/activate",
   "POST /suppliers/{}/deactivate",

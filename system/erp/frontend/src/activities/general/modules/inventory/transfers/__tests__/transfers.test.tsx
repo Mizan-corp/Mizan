@@ -84,6 +84,18 @@ describe("the list", () => {
     expect(await screen.findByText("التحويلات ما فتحتش")).toBeTruthy();
     expect(screen.getByText("مالكش صلاحية هنا")).toBeTruthy();
   });
+  it("lets the stock permission alone move goods between one's own branches, and ask for none", async () => {
+    grant("inventory");
+    show("/inventory/transfers");
+    expect(await screen.findByText("تحويل جديد")).toBeTruthy();
+    expect(screen.queryByText("اطلب بضاعة")).toBeNull();
+    expect(screen.queryByRole("button", { name: "أوامر تانية" })).toBeNull();
+    expect(get.mock.calls.some(([p]) => p === "/operations/")).toBe(false);
+    cleanup();
+    places = branches([{}, { mine: false }]);
+    show("/inventory/transfers/new");
+    expect(await screen.findByText("انت مضاف على مكان واحد بس. اطلب من المدير يضيفك على المكان التاني.")).toBeTruthy();
+  });
   it("offers no new transfer to who only receives", async () => {
     grant("operations:receive");
     show("/inventory/transfers");

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
 import { Failed, GoTo, Notice, PAD, Panel, ROW, Waiting } from "../stocktake/parts";
-import { DECIDE, HOME, type Ask, type Row, REQUESTS, SEND, useAsks, useBranches, useOpen, usePast, wanted } from "./api";
+import { DECIDE, HOME, type Ask, type Row, MOVE, REQUESTS, SEND, useAsks, useBranches, useOpen, usePast, wanted } from "./api";
 import { Asked, Card, Route, Status } from "./parts";
 import { useWords } from "./words";
 
@@ -16,7 +16,7 @@ export default function TransfersPage() {
   const { t, tf, items, num, much, named, place, apart, holder, own, when, money } = useWords();
   const can = useAuth((s) => s.can);
   const navigate = useNavigate(), { tenantTo } = useTenantNav();
-  const sends = can(SEND);
+  const sends = can(SEND), moves = can(MOVE);
   const branches = useBranches(), open = useOpen(), past = usePast(), asks = useAsks("approved", sends), pending = useAsks("pending", sends), refused = useAsks("cancelled", sends);
   const me = useAuth((s) => s.user?.id);
   const failed = [branches, open, past].find((q) => q.isError && !q.data);
@@ -44,16 +44,16 @@ export default function TransfersPage() {
     return [[tf(r.gap.extra ? "وصل زيادة {n} من {name}" : "ناقص {n} من {name}", { n, name }), more].filter(Boolean).join(" "), !r.gap.extra && tf("على {who}", { who: holder(r) })].filter(Boolean).join(" · ");
   };
   const list = (rows: Row[]) => <ul>{rows.map((r) => <Moved key={r.id} r={r} />)}</ul>;
-  const several = branches.data.length > 1;
+  const several = (sends ? branches.data : branches.data.filter((b) => b.mine)).length > 1;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:mx-auto md:max-w-6xl">
       <header className={cn("flex items-center justify-between gap-3", !everywhere && sends && several && "max-md:grid")}>
         <div className="min-w-0"><h1 className="text-xl font-bold tracking-tight sm:text-2xl">{t("التحويلات")}</h1><p className="text-[14px] text-muted-foreground">{t("البضاعة اللي بتتنقل بين فروعك.")}</p></div>
-        {sends && several && <div className="flex shrink-0 gap-2">
-          {!everywhere && <GoTo to={`${HOME}/ask`} className="max-md:flex-1">{t("اطلب بضاعة")}</GoTo>}
+        {moves && several && <div className="flex shrink-0 gap-2">
+          {sends && !everywhere && <GoTo to={`${HOME}/ask`} className="max-md:flex-1">{t("اطلب بضاعة")}</GoTo>}
           <GoTo primary to={`${HOME}/new`} className="max-md:flex-1"><Plus className="size-5" aria-hidden />{t("تحويل جديد")}</GoTo>
           {/* Who works in every branch mostly moves goods himself; he can still ask a store to prepare them. */}
-          {everywhere && <DropdownMenu>
+          {sends && everywhere && <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" className="size-12 p-0 md:size-10" aria-label={t("أوامر تانية")} />}><Ellipsis className="size-5" aria-hidden /></DropdownMenuTrigger>
             <DropdownMenuContent align="end"><DropdownMenuItem className="min-h-11" onClick={() => navigate(tenantTo(`${HOME}/ask`))}>{t("اطلب بضاعة")}</DropdownMenuItem></DropdownMenuContent>
           </DropdownMenu>}

@@ -10,7 +10,7 @@ import { useAuth } from "@/stores/auth";
 import { printDocument } from "@app/lib/documents";
 import { newLocalId } from "@app/lib/offline";
 import { Box, Failed, GoTo, Head, PAD, Panel, ROW, Sum, TAP, Waiting } from "../stocktake/parts";
-import { type Event, type EventKind, HOME, KEYS, type Line, SEND, takeBack, TOUCHED, type Transfer, useBranches, useTransfer, useWhere } from "./api";
+import { type Event, type EventKind, HOME, KEYS, type Line, MOVE, SEND, takeBack, TOUCHED, type Transfer, useBranches, useTransfer, useWhere } from "./api";
 import { Decide } from "./Decide";
 import { InCount, QUIET, Route, Status } from "./parts";
 import { useWords } from "./words";
@@ -30,10 +30,10 @@ export default function TransferPage() {
   const q = useTransfer(id), branches = useBranches();
   if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={q.error.message} onRetry={() => void q.refetch()} />;
   if (!q.data || !branches.data) return <Waiting boxes={["h-12", "h-40", "h-40"]} />;
-  return <One x={q.data} everywhere={branches.data.every((b) => b.mine)} others={!!branches.data.find((b) => b.id === q.data.to_place.id)?.others_receive} here={!!branches.data.find((b) => b.id === q.data.to_place.id)?.mine} />;
+  return <One x={q.data} everywhere={branches.data.every((b) => b.mine)} others={!!branches.data.find((b) => b.id === q.data.to_place.id)?.others_receive} mine={(at) => !!branches.data.find((b) => b.id === at)?.mine} />;
 }
 
-function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean; others: boolean; here: boolean }) {
+function One({ x, everywhere, others, mine }: { x: Transfer; everywhere: boolean; others: boolean; mine: (at: string) => boolean }) {
   const { t, tf, items, name, named, apart, much, money, when, holder, own, lang, en } = useWords();
   const can = useAuth((s) => s.can);
   const [box, setBox] = useState<{ kind: "decide" | "where"; line: Line } | { kind: "back" } | null>(null);
@@ -91,7 +91,7 @@ function One({ x, everywhere, others, here }: { x: Transfer; everywhere: boolean
             {x.may.receive && <GoTo primary={!(everywhere && others)} to={`${HOME}/${x.id}/receive`}>{t("استلم")}</GoTo>}
             <Button variant="outline" className={TAP} onClick={() => void printDocument(`${HOME}/print/${x.id}`, { lang: en ? "en" : "ar" })}><Printer className="size-[18px]" aria-hidden />{t("اطبع الإذن")}</Button>
             {x.may.take_back && <button type="button" className={QUIET} onClick={() => setBox({ kind: "back" })}>{t(x.status === "partly" ? "رجّع الباقي" : "الغي التحويل")}</button>}
-            {(x.status === "received" || x.status === "less") && here && can(SEND) && <GoTo to={`${HOME}/new?back=${x.id}`} className="border-transparent bg-transparent text-primary">{t("رجّعها")}</GoTo>}
+            {(x.status === "received" || x.status === "less") && mine(x.to_place.id) && (can(SEND) || (can(MOVE) && mine(x.from_place.id))) && <GoTo to={`${HOME}/new?back=${x.id}`} className="border-transparent bg-transparent text-primary">{t("رجّعها")}</GoTo>}
           </div>
         </Panel>
       </div>

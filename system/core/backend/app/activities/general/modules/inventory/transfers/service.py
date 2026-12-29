@@ -30,10 +30,13 @@ from app.platform.archive.models import ArchivedDocument, DocType
 from app.platform.archive.numbering import next_number
 from app.platform.audit.service import log
 from app.platform.auth.models.user import User
+from app.platform.permissions.access import can
 from app.platform.permissions.branches import must_read, must_work_in
 from app.platform.tenancy.context import bound_tenant_id
 
 SEND, DECIDE = "operations", "operations:approve"
+# With only the stock permission, goods move between the branches one works in, and no further.
+STOCK = "inventory"
 RECEIVE = ("operations:receive", SEND)  # whoever moves stock receives it too, so roles a shop made need no change
 ZERO = Decimal("0")
 # The events of a transfer.
@@ -161,7 +164,7 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
     """The goods leave the source. With `arrived` they join the destination in the same step."""
     source, destination = await place(db, data.from_warehouse_id), await place(db, data.to_warehouse_id)
     await must_work_in(db, user, source.id)
-    if data.arrived:
+    if data.arrived or not can(user, SEND):
         await must_work_in(db, user, destination.id)
     wanted: dict[uuid.UUID, Decimal] = {}
     notes: dict[uuid.UUID, str | None] = {}
@@ -218,7 +221,7 @@ async def undo(db: AsyncSession, transfer_id: uuid.UUID, user, reason: str | Non
 
 async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, user) -> StockTransfer:
     t, lines = await _to_change(db, transfer_id, data.version, user)
-    await must_work_in(db, user, t.to_warehouse_id, what="استلام التحويل ده")
+    await must_work_in(db, user, t.to_warehouse_id, None if can(user, *RECEIVE) else t.from_warehouse_id, what="استلام التحويل ده")
     waiting = {x.id: x for x in lines if x.on_the_way}
     if t.status not in OPEN or t.ended or not waiting:
         raise ConflictError("مفيش حاجة مستنية استلام في التحويل ده.")
@@ -258,7 +261,7 @@ def _answers(lines: list[StockTransferLine], said: dict[uuid.UUID, bool | None])
 async def take_back(db: AsyncSession, transfer_id: uuid.UUID, data: TakeBackIn, user) -> StockTransfer:
     """Cancels what hasn't arrived: it returns to the source."""
     t, lines = await _to_change(db, transfer_id, data.version, user)
-    await must_work_in(db, user, t.from_warehouse_id, what="الرجوع في التحويل ده")
+    await must_work_in(db, user, t.from_warehouse_id, None if can(user, SEND) else t.to_warehouse_id, what="الرجوع في التحويل ده")
     waiting = [x for x in lines if x.on_the_way]
     if t.ended or not waiting:
         raise ConflictError("مفيش حاجة في الطريق ترجع.")

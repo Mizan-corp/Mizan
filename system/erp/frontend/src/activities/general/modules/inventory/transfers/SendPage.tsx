@@ -18,7 +18,7 @@ import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { saveCount } from "../api";
 import { Box, Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
-import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer, wanted } from "./api";
+import { type Ask, type Branch, fulfil, HOME, SEND, send, TOUCHED, useAsks, useBranches, useStock, useTransfer, wanted } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
 import { Alert, FIELD, PICK, Pick, QUIET } from "./parts";
 import { useWords } from "./words";
@@ -32,7 +32,7 @@ export default function SendPage() {
   const [query] = useSearchParams();
   const request = query.get("request"), back = query.get("back"), one = query.get("product");
   const branches = useBranches(), asks = useAsks("approved", !!request), returned = useTransfer(back);
-  const { branchId } = useBranch();
+  const { branchId } = useBranch(), can = useAuth((s) => s.can);
   const ask = asks.data?.find((a) => a.id === request) ?? null;
   const asked = useQuery({
     queryKey: ["products", "asked", request ?? one], enabled: !!ask || !!one,
@@ -47,17 +47,18 @@ export default function SendPage() {
   const mine = branches.data.filter((b) => b.mine);
   const source = ask && branches.data.find((b) => b.id === ask.metadata.from_id);
   if (source && !source.mine) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={ask.doc_number} text={words.tf("الطلب ده بيجهّزه اللي شغال في {place}.", { place: words.place(source) })} /></>;
-  if (branches.data.length < 2 || !mine.length) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={t("تحويل جديد")} text={t("التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.")} /></>;
+  const reach = can(SEND) ? branches.data : mine; // the stock permission alone moves goods between one's own branches
+  if (reach.length < 2 || !mine.length) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={t("تحويل جديد")} text={t(branches.data.length < 2 ? "التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول." : "انت مضاف على مكان واحد بس. اطلب من المدير يضيفك على المكان التاني.")} /></>;
   const wants = ask?.metadata.to_id ?? returned.data?.from_place.id ?? query.get("to");
   const from = ([ask?.metadata.from_id, returned.data?.to_place.id, branchId].map((id) => mine.find((b) => b.id === id && id !== wants)).find(Boolean) ?? mine.find((b) => b.id !== wants) ?? mine[0]).id;
-  const to = [wants].find((id) => id && id !== from && branches.data!.some((b) => b.id === id)) ?? branches.data.find((b) => b.id !== from)!.id;
+  const to = [wants].find((id) => id && id !== from && reach.some((b) => b.id === id)) ?? reach.find((b) => b.id !== from)!.id;
   const unit = new Map((asked.data ?? []).map((p) => [p.id, p]));
   const items: Item[] = ask ? wanted(ask).map((i) => ({ product: unit.get(i.product_id) ?? { id: i.product_id, name: i.name, name_en: null, unit: "" }, qty: String(i.qty) }))
     : one ? (asked.data ?? []).map((product) => ({ product, qty: "" })) : Object.values((returned.data?.lines ?? []).reduce<Record<string, Item>>((all, l) => {
       if (Number(l.arrived)) all[l.product_id] = { product: { id: l.product_id, name: l.name, name_en: l.name_en, unit: l.unit }, qty: D(all[l.product_id]?.qty ?? 0).plus(l.arrived).toString() };
       return all;
     }, {}));
-  return <Form key={`${request}|${back}|${one}`} branches={branches.data} start={{ from, to, items, ask }} />;
+  return <Form key={`${request}|${back}|${one}`} branches={reach} start={{ from, to, items, ask }} />;
 }
 
 function Form({ branches, start }: { branches: Branch[]; start: Start }) {

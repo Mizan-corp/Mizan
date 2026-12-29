@@ -242,9 +242,9 @@ async def test_reset_refuses_posted_or_document_movements_and_rebuilds_the_avera
 
     # A transfer's other half is elsewhere: no reset.
     async with _client() as c:
-        r = await c.post("/stock/transfer", json={"product_id": str(env["product"]), "from_warehouse_id": str(env["a"]),
-                                                  "to_warehouse_id": str(env["b"]), "qty": "2"}, headers=env["h"]["manager"])
-        assert r.status_code == 200, r.text
+        r = await c.post("/inventory/transfers", headers=env["h"]["manager"], json={
+            "from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env["b"]), "items": [{"product_id": str(env["product"]), "qty": "2"}], "arrived": True})
+        assert r.status_code == 201, r.text
         r = await c.delete("/stock/movements", params={"warehouse_id": str(env["b"])}, headers=env["h"]["manager"])
         assert r.status_code == 409
 
@@ -262,16 +262,16 @@ async def test_reset_refuses_movements_in_the_ledger():
 
 async def test_transfers_need_two_warehouses_the_user_works_in_and_are_audited():
     env = await _env()
-    body = {"product_id": str(env["product"]), "from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env["a"]), "qty": "1"}
     async with _client() as c:
-        r = await c.post("/stock/transfer", json=body, headers=env["h"]["manager"])
-        assert r.status_code == 400 and "نفسه" in r.json()["detail"]
-        r = await c.post("/stock/transfer", json={**body, "to_warehouse_id": str(env["b"])}, headers=env["h"]["storekeeper"])
-        assert r.status_code == 403
-        r = await c.post("/stock/transfer", json={**body, "to_warehouse_id": str(env["b"]), "qty": "50"}, headers=env["h"]["manager"])
+        async def move(who, to, qty):
+            return await c.post("/inventory/transfers", headers=env["h"][who], json={
+                "from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env[to]), "items": [{"product_id": str(env["product"]), "qty": qty}], "arrived": True})
+        assert (await move("manager", "a", "1")).status_code == 422
+        assert (await move("storekeeper", "b", "1")).status_code == 403
+        r = await move("manager", "b", "50")
         assert r.status_code == 400 and "الرصيد غير كافٍ" in r.json()["detail"]
-        r = await c.post("/stock/transfer", json={**body, "to_warehouse_id": str(env["b"]), "qty": "4"}, headers=env["h"]["manager"])
-        assert r.status_code == 200, r.text
+        r = await move("manager", "b", "4")
+        assert r.status_code == 201, r.text
     assert await _balance(env, env["product"], env["a"]) == D("6")
     assert await _balance(env, env["product"], env["b"]) == D("4")
     assert await _scalar(env, "SELECT count(*) FROM audit_log WHERE entity_type = 'transfer' AND action_type = 'moved'") == 1

@@ -101,11 +101,3 @@ class StockBalance(BaseModel):
     product_id: uuid.UUID
     warehouse_id: uuid.UUID
     current_qty: Decimal
-
-
-class TransferRequest(BaseModel):
-    product_id: uuid.UUID
-    from_warehouse_id: uuid.UUID
-    to_warehouse_id: uuid.UUID
-    qty: Decimal = Field(..., gt=0, le=Decimal("999999999"))
-    note: str | None = Field(None, max_length=1000)

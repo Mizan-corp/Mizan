@@ -71,7 +71,7 @@ Documents copy it onto their lines when they are made; changing it never changes
   What hasn't arrived can be taken back. A difference waits for `operations:approve`: found, never left, or lost, which
   is written off from the sending branch beside who is responsible. Each step sends the `version` it saw (409 when it changed).
   Goods the receiving branch had already counted (`in_count`) come in and go out again, off the account that count was posted to.
-  `arrived: true` sends and receives in one step, as `POST /stock/transfer` and `/operations/dispatch` do.
+  `arrived: true` sends and receives in one step, as `/operations/dispatch` does. Who has `inventory` and not `operations` sends, receives and takes back only between branches he works in.
   While goods are on the way neither branch can be stopped, and the product can't become a service.
   One message for each event (`transfers/messages.py`): goods coming, to who receives there, or to who reaches every branch when
   nobody does; a difference, to who may decide it. The note (`transfers/printing.py`, `/print/{id}`) is A4 or the roll, with no prices.
