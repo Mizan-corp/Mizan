@@ -24,7 +24,7 @@ export function useMoneyTo(warehouse_id: string | null | undefined) {
 /** Says which drawer before the money is taken, or asks for the safe or the wallet. */
 export default function MoneyTo({ id, to }: { id: string; to: ReturnType<typeof useMoneyTo> }) {
   const { L } = useSay();
-  const canOpen = useAuth((s) => s.can)("shifts");
+  const canOpen = useAuth((s) => s.can)("shifts|shifts:own");
   const branch = to.drawer?.branch ? <bdi>{to.drawer.branch}</bdi> : L("الفرع ده", "this branch");
   if (!to.asks) {
     return <p aria-live="polite" className="text-sm text-muted">{to.drawer && <>{L("الكاش هيدخل درج ورديتك المفتوحة في ", "The cash goes into your open shift's drawer at ")}{branch}.</>}</p>;
