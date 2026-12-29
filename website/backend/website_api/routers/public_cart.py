@@ -186,16 +186,15 @@ async def _shop_of_cart(db: AsyncSession, host: str, slug: str, page_path: str, 
 
 async def _lower(db: AsyncSession, tid, token: str, most: dict[str, int]) -> None:
     """Leave at most so many of each product in the visitor's open cart, and take out a product left with 0.
-    A quantity never goes up, and it is one statement: a double press changes nothing more."""
+    A quantity never goes up. The cart is held meanwhile, so a double press changes nothing more."""
     await bind_tenant(db, tid)
-    await db.execute(text(
-        "UPDATE site_carts SET updated_at = now(), items = (SELECT coalesce(jsonb_agg("
-        "CASE WHEN m.n IS NULL THEN i.line ELSE jsonb_set(i.line, '{q}', to_jsonb(least((i.line->>'q')::int, m.n))) END"
-        " ORDER BY i.at), '[]'::jsonb) FROM jsonb_array_elements(items) WITH ORDINALITY i(line, at)"
-        " LEFT JOIN (SELECT key, value::int AS n FROM jsonb_each_text(CAST(:most AS jsonb))) m ON m.key = i.line->>'p'"
-        " WHERE m.n IS NULL OR m.n > 0)"
-        " WHERE tenant_id = :t AND token_hash = :h AND status = 'open'"
-    ), {"most": json.dumps(most), "t": tid, "h": _token_hash(token)})
+    cart = (await db.execute(text(
+        "SELECT id, items FROM site_carts WHERE tenant_id = :t AND token_hash = :h AND status = 'open' FOR UPDATE"
+    ), {"t": tid, "h": _token_hash(token)})).first()
+    if cart is not None:
+        items = [{**line, "q": min(int(line["q"]), most.get(line["p"], int(line["q"])))} for line in cart.items]
+        await db.execute(text("UPDATE site_carts SET items = CAST(:items AS jsonb), updated_at = now() WHERE tenant_id = :t AND id = :id"),
+                         {"items": json.dumps([line for line in items if line["q"] > 0]), "t": tid, "id": cart.id})
     await db.commit()
 
 
