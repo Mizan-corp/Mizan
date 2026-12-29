@@ -16,7 +16,6 @@ addErpStrings({
   "ما اتضافش: مفيش منتج عليه الباركود ده.": "wasn’t added: no product has this barcode.",
   "ما اتضافش، لأننا ما عرفناش ندوّر عليه: {why}": "wasn’t added, because it couldn’t be looked up: {why}",
   "شيل {code} من هنا": "Dismiss {code}",
-  "المبلغ ده مش مفهوم. اكتبه بالأرقام، وبقرشين بالأكتر، زي 33.50.": "This amount can’t be read. Type it in digits, with two decimals at most, like 33.50.",
   "في مبلغ مش مفهوم": "An amount can’t be read",
   "سعر {name}": "Price of {name}",
   "المبلغ": "Amount",

@@ -24,6 +24,14 @@ describe("what the counting screen shows", () => {
     expect(typed.waiting).toBe(true);
   });
 
+  it("replaces only what this phone knew of when the person counts on another one too", () => {
+    const p = product({ counted: { me: "10" }, elsewhere: { me: "10" } });
+    expect(shown([p], [entry("set", "12", { elsewhere: "10" })]).counted).toEqual({ me: "12" });
+    // Typed when the screen still showed nothing of the other phone's ten.
+    expect(shown([p], [entry("set", "5", { elsewhere: "0" }), entry("add", "1")]).counted).toEqual({ me: "16" });
+    expect(shown([p], [entry("set", "5")]).counted).toEqual({ me: "5" }); // kept from before phones were told apart
+  });
+
   it("leaves out an old round after a recount, and what the server refused", () => {
     expect(shown([product({ round: 1 })], [entry("set", "9")]).counted).toEqual({});
     expect(shown([product({ round: 1 })], [entry("set", "4", { round: 1 })]).counted).toEqual({ me: "4" });

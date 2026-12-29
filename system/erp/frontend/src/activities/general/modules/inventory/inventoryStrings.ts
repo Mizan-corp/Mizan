@@ -63,7 +63,6 @@ addErpStrings({
   "في أنهي فرع": "In which branch",
   "اكتب رقم، أو سيبها فاضية.": "Write a number, or leave it empty.",
   "مش عارف العدد؟ سيبها فاضية وعدّه بعدين.": "Not sure? Leave it empty and count it later.",
-  "اكتب السعر بالأرقام، زي 33.50.": "Write the price in digits, like 33.50.",
   "راجع الأرقام في: {fields}": "Check the numbers in: {fields}",
   "مش هيتباع لحد ما تكتب له سعر.": "It can't be sold until you give it a price.",
   "هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.": "It sells wholesale only, until you write the retail price.",

@@ -3,7 +3,7 @@
 // them), the body of a quotation's confirmation and of a draft's or quotation's edit.
 import { D } from "@/lib/format";
 import { erpFormat } from "@app/lib/erpStrings";
-import { parseNumber } from "../inventory/lib";
+import { readAmount } from "../inventory/lib";
 import type { Destination, SaleRow } from "./api";
 
 export type Can = (perm: string) => boolean;
@@ -110,21 +110,21 @@ export interface EditLine {
   discount: string;
 }
 
-/** Valid quantity, price and discount of a line (Latin digits). */
+/** What can't be read or doesn't fit in a line: its quantity, price or discount. */
 export function lineIssue(l: EditLine, say = (ar: string, vars: Record<string, string>) => erpFormat("ar", ar, vars)): string | null {
   const name = l.product_name;
-  const q = Number(l.qty), p = Number(l.unit_price), d = Number(l.discount || 0);
-  if (!Number.isFinite(q) || q <= 0) return say("كمية «{name}» غير صحيحة", { name });
-  if (!Number.isFinite(p) || p < 0) return say("سعر «{name}» غير صحيح", { name });
-  if (!Number.isFinite(d) || d < 0) return say("خصم «{name}» غير صحيح", { name });
-  if (D(d).gt(D(q).times(p))) return say("خصم «{name}» أكبر من قيمة البند", { name });
+  const q = readAmount(l.qty), p = readAmount(l.unit_price, 2), d = l.discount.trim() ? readAmount(l.discount, 2) : D(0);
+  if (!q?.gt(0)) return say("كمية «{name}» غير صحيحة", { name });
+  if (!p) return say("سعر «{name}» غير صحيح", { name });
+  if (!d) return say("خصم «{name}» غير صحيح", { name });
+  if (d.gt(q.times(p))) return say("خصم «{name}» أكبر من قيمة البند", { name });
   return null;
 }
 
 /** The document's value before VAT is worked out (the server recomputes it on saving). */
 export function editTotal(lines: EditLine[], discount: string): string {
-  const gross = lines.reduce((s, l) => s.plus(D(Number(l.qty) || 0).times(Number(l.unit_price) || 0)).minus(Number(l.discount) || 0), D(0));
-  return gross.minus(Number(discount) || 0).toFixed(2);
+  const read = (v: string) => readAmount(v) ?? D(0);
+  return lines.reduce((s, l) => s.plus(read(l.qty).times(read(l.unit_price))).minus(read(l.discount)), D(0)).minus(read(discount)).toFixed(2);
 }
 
 /** The body of PUT /sales/{id}. Without the right to another price, lines go without one and
@@ -133,11 +133,11 @@ export function editBody(form: { lines: EditLine[]; discount: string; notes: str
   return {
     items: form.lines.map((l) => ({
       product_id: l.product_id,
-      qty: l.qty,
-      discount: l.discount || "0",
-      ...(overridePrice ? { unit_price: l.unit_price } : {}),
+      qty: readAmount(l.qty)!.toString(),
+      discount: readAmount(l.discount, 2)?.toString() ?? "0",
+      ...(overridePrice ? { unit_price: readAmount(l.unit_price, 2)!.toString() } : {}),
     })),
-    discount_amount: form.discount || "0",
+    discount_amount: readAmount(form.discount, 2)?.toString() ?? "0",
     notes: form.notes.trim() || null,
     customer_id: form.customer_id || null,
   };
@@ -146,7 +146,7 @@ export function editBody(form: { lines: EditLine[]; discount: string; notes: str
 /** The quantities typed for a partial return, those above zero. */
 export function returnItems(qty: Record<string, string>): { product_id: string; qty: string }[] {
   return Object.entries(qty).flatMap(([product_id, typed]) => {
-    const q = parseNumber(typed);
+    const q = readAmount(typed);
     return q?.gt(0) ? [{ product_id, qty: q.toString() }] : [];
   });
 }
