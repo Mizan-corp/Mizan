@@ -56,6 +56,7 @@ function Item({item,onFix,onAction,busy}:{item:CheckItem;onFix:(fix:SimpleFix)=>
             onClick={()=>onAction({kind:'action',action:'title_bands',page_id:p.id})}>{t('حطّ شريط العنوان')}</button>
    </li>)}</ul>}
    {item.may_hide&&<button type="button" className="sm-textbtn sm-ck-no" disabled={busy} onClick={()=>onAction({kind:'action',action:'services_off'})}>{t('مش عايز أعرضها')}</button>}
+   {item.off&&(item.in_menu||item.taken_out)&&<button type="button" className="sm-textbtn sm-ck-no" disabled={busy} onClick={()=>onAction({kind:'action',action:'services_menu',shown:!item.in_menu})}>{t(item.in_menu?'شيلها من القائمة':'رجّعها')}</button>}
   </span>
   {action}
  </li>;
@@ -131,6 +132,9 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
     setNote(t(line?.left&&s.published?'كل خدماتك بقت على الموقع.':'خدماتك هتظهر للناس لما تنشر.'));
    }else if(fix.action==='services_off'){
     setState(await client.hideServices(s.state_token));
+   }else if(fix.action==='services_menu'){
+    setState(await client.servicesInMenu(s.state_token,fix.shown));
+    if(s.published)setNote(t('القائمة اتعدّلت. التعديل بيظهر للناس لما تنشر.'));
    }else if(fix.action==='google'){
     setState(await client.google(s.state_token,!s.checklist.find(i=>i.id==='google')?.on));
    }else if(fix.action==='title_bands'){

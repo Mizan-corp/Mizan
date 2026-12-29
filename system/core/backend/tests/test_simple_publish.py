@@ -297,10 +297,10 @@ class Checklist(Base):
             self.assertEqual((item['level'], item['ok'], item['may_hide']), ('must', False, True))
             snap.services_off = True
             item = pub._services_item(snap, owner)
-            self.assertEqual((item['level'], item['ok'], item['off'], item['page_left']), ('can_wait', True, True, False))
+            self.assertEqual((item['level'], item['ok'], item['off'], item['in_menu']), ('can_wait', True, True, False))
             self.assertIn(fix, item['fix'].values(), 'he can still change his mind')
-            snap.pages.append(page('services'))
-            self.assertTrue(pub._services_item(snap, owner)['page_left'])
+            snap.settings_value = {'header': {'links': [{'label': 'الخدمات', 'href': '/services'}]}}
+            self.assertTrue(pub._services_item(snap, owner)['in_menu'])
         # Once some show, what he said before no longer counts.
         snap.helpdesk_catalog_on, on = True, uuid.uuid4()
         snap.offerings = [on]
