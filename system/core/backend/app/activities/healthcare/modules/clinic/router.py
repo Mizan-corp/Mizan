@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date, datetime, timedelta, UTC
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal
 from typing import Any
 
@@ -67,6 +67,7 @@ from app.activities.healthcare.modules.clinic.guards import (  # noqa: F401 (re-
     require_clinic_view,
     require_clinic_ward,
 )
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 
@@ -407,7 +408,7 @@ async def get_clinic_summary(
     current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Overview operational & financial KPIs for Clinic / Hospital operations."""
-    today = date.today().isoformat()
+    today = clock.today().isoformat()
 
     patients_count = (await db.execute(
         select(func.count(ClinicPatient.id)).where(ClinicPatient.tenant_id == tenant_id)
@@ -1415,7 +1416,7 @@ async def dispense_prescription(
                                          ref_type="clinic_dispense", note=f"صرف روشتة عيادة: {rx.medication_name}")
             db.add(PharmacyPrescription(
                 tenant_id=tenant_id,
-                rx_number=f"PH-RX-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}",
+                rx_number=f"PH-RX-{clock.today():%Y%m%d}-{uuid.uuid4().hex[:4].upper()}",
                 patient_name=rx.patient_name, patient_phone="", doctor_name=rx.doctor_name,
                 doctor_license="MED-LIC-AUTO", diagnosis="صرف عيادات خارجية", insurance_company="",
                 copay_percentage=0.0, total_amount=round(unit_price * qty_dispensed, 2),
@@ -1665,7 +1666,7 @@ async def admit_bed(
     bed.status = "occupied"
     bed.current_patient_id = patient.id if patient else None
     bed.current_patient_name = patient.full_name if patient else payload.patient_name
-    bed.admission_date = payload.admission_date or date.today().isoformat()
+    bed.admission_date = payload.admission_date or clock.today().isoformat()
     bed.updated_by = current_user.full_name
 
     await audit_log(
@@ -1706,7 +1707,7 @@ async def discharge_bed(
     days = 1
     try:
         adm = datetime.fromisoformat(bed.admission_date).date()
-        days = max(1, (date.today() - adm).days)
+        days = max(1, (clock.today() - adm).days)
     except Exception:
         days = 1
 

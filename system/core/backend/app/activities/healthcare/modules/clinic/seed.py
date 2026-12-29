@@ -2,10 +2,10 @@
 clinic workspace (also offered by POST /clinic/seed). Does nothing if the clinic has patients. The
 caller commits."""
 import uuid
-from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.framework import samples
+from app.platform.tenancy import clock
 from app.activities.healthcare.modules.clinic.models import ClinicAppointment, ClinicInpatientBed, ClinicInsuranceClaim, ClinicInvoice, ClinicPatient
 
 
@@ -81,7 +81,7 @@ async def seed_clinic_records(db: AsyncSession, tenant_id: str) -> bool:
     db.add_all([p1, p2, p3, p4])
     await db.flush()
 
-    today_str = date.today().isoformat()
+    today_str = clock.today().isoformat()
 
     a1 = ClinicAppointment(
         tenant_id=tenant_id,
