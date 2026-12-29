@@ -143,6 +143,12 @@ def build_server_app(api: FastAPI) -> FastAPI:
     root = FastAPI(title=f"Mizan ({settings.MIZAN_MODE})", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     root.mount("/api", api)
 
+    async def pictures(scope, receive, send):
+        await api({**scope, "root_path": ""}, receive, send)
+
+    # A stored file's address is /uploads/…: the cloud's nginx answers it on the app's own address, so this server does too.
+    root.mount("/uploads", pictures)
+
     @root.get("/{path:path}", include_in_schema=False)
     async def web(path: str):
         if web_dir is None or not (web_dir / "index.html").exists():

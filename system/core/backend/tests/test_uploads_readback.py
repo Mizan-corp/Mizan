@@ -94,6 +94,37 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         resp = await ur.serve_workspace_upload(LOGO_PATH, request_anon(), db)
         self.assertEqual(resp.status_code, 200)
 
+    async def _on_installed(self, path, db):
+        """GET `path` from a shop's own server, whose every other address is the app's page."""
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+
+        from app.db.base import get_db
+        from app.onprem.server import build_server_app
+
+        api = FastAPI()
+        api.include_router(ur.router)
+        api.dependency_overrides[get_db] = lambda: db
+        web = Path(self._dir.name, "web")
+        web.mkdir(exist_ok=True)
+        (web / "index.html").write_text("<html>the app</html>", encoding="utf-8")
+        with patch.object(settings, "MIZAN_WEB_DIR", str(web)):
+            root = build_server_app(api)
+        async with AsyncClient(transport=ASGITransport(root), base_url="http://shop") as c:
+            return await c.get(path)
+
+    async def test_an_installed_server_answers_a_pictures_own_address(self):
+        """The logo is drawn from /uploads/…: with the app's page for an answer, the menu showed a letter in its place."""
+        for path in ("/uploads/", "/api/uploads/"):
+            r = await self._on_installed(path + LOGO_PATH, FakeDB(file_row(LOGO_PATH), branding_hit=True))
+            self.assertEqual((r.status_code, r.content), (200, b"png-bytes"), path)
+        r = await self._on_installed("/products", FakeDB())
+        self.assertIn("the app", r.text)
+
+    async def test_an_installed_server_keeps_the_rest_behind_a_session(self):
+        r = await self._on_installed("/uploads/" + PO_PATH, FakeDB(file_row(PO_PATH)))
+        self.assertEqual(r.status_code, 401)
+
     async def test_recorded_but_not_current_branding_needs_session(self):
         db = FakeDB(file_row(LOGO_PATH), branding_hit=False)
         with self.assertRaises(HTTPException) as ctx:
