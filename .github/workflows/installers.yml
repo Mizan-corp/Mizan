@@ -29,7 +29,7 @@ jobs:
           - { os: ubuntu-22.04, platform: linux }
           - { os: windows-latest, platform: windows }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -70,8 +70,8 @@ jobs:
       - name: Build
         run: python installer/build.py
 
-      - name: Smoke test (everything the checkout has, install, run, sign in, products and sales · single device and LAN · update to a newer release)
-        timeout-minutes: 25
+      - name: Smoke test (everything the checkout has · single device and LAN · a shop's work, new and updated from the published version)
+        timeout-minutes: 40
         run: python installer/ci_smoke.py
 
       - name: A failed update puts the old version back (real background service)
