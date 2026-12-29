@@ -213,7 +213,7 @@ describe('a service, its price and its icon', () => {
     fireEvent.click(screen.getByRole('button', {name: 'مفتاح صيانة'}));
     fireEvent.click(screen.getByRole('button', {name: 'إضافة الخدمة'}));
     await waitFor(() => expect(state.post).toHaveBeenCalledWith('/helpdesk/offerings', {name: 'سباكة', name_en: 'Plumbing', description: 'كشف تسريب',
-      description_en: 'Leak check', starting_amount: '200', currency: 'EGP', price_kind: 'starting_at', icon: 'Wrench'}));
+      description_en: 'Leak check', starting_amount: '200.00', currency: 'EGP', price_kind: 'starting_at', icon: 'Wrench'}));
   });
 
   it('asks for no amount when the price comes after a look', async () => {
@@ -240,7 +240,7 @@ describe('a service, its price and its icon', () => {
     fireEvent.click(screen.getByRole('button', {name: 'مروحة'}));  // the picked icon, pressed again: none
     fireEvent.click(screen.getByRole('button', {name: 'حفظ التعديل'}));
     await waitFor(() => expect(state.patch).toHaveBeenCalledWith('/helpdesk/offerings/s1',
-      {expected: values, values: {...values, price_kind: 'fixed', starting_amount: '0', icon: ''}}));
+      {expected: values, values: {...values, price_kind: 'fixed', starting_amount: '0.00', icon: ''}}));
     expect(await screen.findByRole('button', {name: 'إضافة الخدمة'})).toBeTruthy();  // back to adding
   });
 

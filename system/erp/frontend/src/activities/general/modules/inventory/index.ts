@@ -1,4 +1,5 @@
 import { lazy } from "react";
+import { movedTo } from "@app/framework/moved";
 import type { ModuleDefinition } from "@app/framework/types";
 import { samples } from "./samples";
 
@@ -29,12 +30,17 @@ const definition: ModuleDefinition = {
     { path: "inventory/stocktakes/:id", perm: APPROVE, component: lazy(() => import("./stocktake/ReviewPage")) },
     { path: "inventory/transfers", perm: SEE, component: lazy(() => import("./transfers/TransfersPage")) },
     { path: "inventory/transfers/new", perm: SEND, component: lazy(() => import("./transfers/SendPage")) },
+    { path: "inventory/transfers/ask", perm: SEND, component: lazy(() => import("./transfers/AskPage")) },
+    { path: "inventory/transfers/requests/:id", perm: `${SEND}|operations:approve`, component: lazy(() => import("./transfers/RequestPage")) },
     { path: "inventory/transfers/:id/receive", perm: RECEIVE, component: lazy(() => import("./transfers/ReceivePage")) },
     { path: "inventory/transfers/:id", perm: SEE, component: lazy(() => import("./transfers/TransferPage")) },
     { path: "inventory/collections", perm: "inventory", component: lazy(() => import("./screens/CollectionsPage")) },
-    { path: "inventory/warehouses", perm: "settings", component: lazy(() => import("./screens/WarehousesPage")) },
+    { path: "inventory/warehouses", perm: "settings", component: movedTo("/settings/branches") },
   ],
   samples,
+  settings: {
+    "inventory.branches": lazy(() => import("./settings/Branches")),
+  },
 };
 
 export default definition;

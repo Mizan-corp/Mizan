@@ -56,8 +56,9 @@ function said(status: number, body: unknown, en: boolean): string | undefined {
   const { detail, detail_en } = (body ?? {}) as { detail?: unknown; detail_en?: unknown };
   if (en && typeof detail_en === "string" && detail_en) return detail_en;
   let text = typeof detail === "string" && status !== 500 ? detail : "";
-  if (Array.isArray(detail)) { // values the validator refused: a check of ours may have written a sentence
-    const own = (detail as { type?: string; msg?: string }[]).find((d) => d?.type === "value_error" && ARABIC.test(d.msg ?? ""));
+  if (Array.isArray(detail)) { // values the server refused: a check of ours, or a number it can't read, says it in words
+    const own = (detail as { msg?: string; msg_en?: string }[]).find((d) => ARABIC.test(d?.msg ?? ""));
+    if (en && own?.msg_en) return own.msg_en;
     text = own?.msg?.replace(/^Value error, /, "") ?? "";
   }
   if (ARABIC.test(text)) return en ? refusalInEnglish(text) : text;

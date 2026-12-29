@@ -7,7 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { ExcelActions } from "@app/components/ExcelActions";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { D, date as fmtDate, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { sound } from "@/lib/sound";
@@ -135,13 +135,16 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
   });
 
   const approve = useMutation({
-    mutationFn: () => api.post(`/expenses/${approving!.id}/approve`, { approved: true, ...sourceFields(approveSource) }),
-    onSuccess: () => {
+    mutationFn: (today: boolean) => api.post(`/expenses/${approving!.id}/approve`,
+      { approved: true, ...sourceFields(approveSource), ...(today && { date_today: true }) }),
+    onSuccess: (_r, today) => {
       setApproving(null);
-      done(t("اعتُمد المصروف وصُرف المبلغ"));
+      done(today ? t("اعتُمد المصروف بتاريخ النهارده وصُرف المبلغ") : t("اعتُمد المصروف وصُرف المبلغ"));
     },
     onError: () => sound.error(),
   });
+  // Its month is closed: the button records it as of today instead.
+  const offersToday = approve.error instanceof ApiError && !!(approve.error.body as { can_date_today?: boolean } | undefined)?.can_date_today;
   const reject = useMutation({
     mutationFn: () => api.post(`/expenses/${rejecting!.id}/approve`, { approved: false, notes: rejectNote || null }),
     onSuccess: () => {
@@ -332,8 +335,8 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
         </div>
       )}
 
-      <Modal open={!!approving} onClose={() => setApproving(null)} title={tf("اعتماد صرف — {name}", { name: approving?.description ?? "" })}>
-        <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!approve.isPending && approveSource) approve.mutate(); }}>
+      <Modal open={!!approving} onClose={() => { setApproving(null); approve.reset(); }} title={tf("اعتماد صرف — {name}", { name: approving?.description ?? "" })}>
+        <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!approve.isPending && approveSource) approve.mutate(offersToday); }}>
           <div className="rounded-xl border border-line bg-elevated/40 p-3 text-xs">
             <span className="text-muted">{t("المبلغ:")} </span>
             <strong className="num text-sm font-bold">{moneyIn(approving?.amount ?? 0, cur)}</strong>
@@ -345,7 +348,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
           </div>
           {approve.isError ? <ErrorBox message={(approve.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[approving?.warehouse_id]} />}
           <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={approve.isPending || !approveSource}>
-            {approve.isPending ? <Spinner /> : t("اعتماد وصرف المبلغ")}
+            {approve.isPending ? <Spinner /> : offersToday ? t("سجّله بتاريخ النهارده") : t("اعتماد وصرف المبلغ")}
           </Button>
         </form>
       </Modal>

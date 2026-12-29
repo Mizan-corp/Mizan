@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The shifts screen of a new shop: opening the drawer leads to the till, in the reader's language.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +27,8 @@ const SUMMARY = {
 };
 let branches: { id: string; name: string; mine: boolean }[];
 let shift: typeof SHIFT | null;
+const NOTHING = { amount: null as string | null, cashier_name: null as string | null, closed_at: null as string | null };
+let left = NOTHING;
 
 async function mount(locale: "ar" | "en") {
   await useI18nStore.getState().setLocale(locale);
@@ -40,10 +42,12 @@ describe("the shifts screen", () => {
     auth.perms = ["pos", "shifts"];
     branches = [{ id: "a", name: "Main shop", mine: true }];
     shift = null;
+    left = NOTHING;
     api.get.mockReset();
     api.get.mockImplementation(async (path: string) => {
       if (path === "/stock/warehouses") return branches;
       if (path === "/shifts/current") return shift;
+      if (path === "/shifts/last-drawer") return left;
       if (path.endsWith("/summary")) return SUMMARY;
       return [];
     });
@@ -60,6 +64,38 @@ describe("the shifts screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "200" }));
     expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+  });
+
+  it("opens with what the last shift left, says whose it was, and keeps what is typed instead", async () => {
+    left = { amount: "419.50", cashier_name: "سارة", closed_at: "2026-12-28T20:00:00Z" };
+    await mount("ar");
+    const amount = await screen.findByLabelText<HTMLInputElement>("العهدة الافتتاحية (ج.م)");
+    await waitFor(() => expect(amount.value).toBe("419.50"));
+    expect(document.activeElement).toBe(amount);
+    expect([amount.selectionStart, amount.selectionEnd]).toEqual([0, 6]); // typing replaces it
+    expect(screen.getByText(/^وردية سارة اللي اتقفلت .* سابت 419\.50 ج\.م في الدرج/)).toBeTruthy();
+    expect(document.getElementById(amount.getAttribute("aria-describedby")!)!.textContent).toMatch(/^وردية سارة/);
+    expect(screen.queryByText(/اتركها 0/)).toBeNull();
+    fireEvent.change(amount, { target: { value: "400" } });
+    fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "400" }));
+  });
+
+  it("sends what was left as it is, in English too", async () => {
+    left = { amount: "419.50", cashier_name: "Sara", closed_at: "2026-12-28T20:00:00Z" };
+    await mount("en");
+    await screen.findByText(/^Sara’s shift, closed .*, left 419\.50 .* in the drawer/);
+    fireEvent.click(screen.getByRole("button", { name: "Open the shift" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "419.5" }));
+  });
+
+  it("starts at 0 and says nothing after a shift nobody counted", async () => {
+    await mount("ar");
+    const amount = await screen.findByLabelText<HTMLInputElement>("العهدة الافتتاحية (ج.م)");
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/shifts/last-drawer", { warehouse_id: "a" }));
+    expect(amount.value).toBe("0");
+    expect(screen.queryByText(/سابت/)).toBeNull();
+    expect(screen.getByText(/اتركها 0/)).toBeTruthy();
   });
 
   it("offers the till only to who may sell", async () => {
@@ -93,6 +129,32 @@ describe("the shifts screen", () => {
     expect(screen.getByText(/A withdrawal doesn't lower the profit/)).toBeTruthy();
     expect(screen.queryByLabelText("This money is")).toBeNull();
     expect(await add("40")).not.toHaveProperty("income");
+  });
+
+  it("keeps the dialog open to say why a movement isn't cancelled and what to enter instead", async () => {
+    const refused = "الحركة دي من شهر 2026-11، وهو مغلق، فمش هتتلغي. سجّل عكسها النهارده في الدرج: «إيداع» بمبلغ 20.00 ج.م، إيراد من غير البيع.";
+    const row = (id: string, amount: string) => ({ id, type: "expense", amount, ref_id: null, note: null, category_id: null, payment_method: "cash",
+      cancelled_at: null, created_at: "2026-11-30T09:00:00Z" });
+    shift = SHIFT;
+    auth.perms = ["shifts", "supervise"];
+    const get = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) => path === "/shifts/s1/transactions" ? [row("t1", "20"), row("t2", "35")] : get(path));
+    api.del.mockRejectedValue(new Error(refused));
+    await mount("ar");
+    const [first, second] = await screen.findAllByRole("button", { name: /^إلغاء الحركة/ }, { timeout: 10000 });
+    fireEvent.click(first);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("button", { name: "إلغاء" })).toBeNull(); // beside «إلغاء الحركة» it would read as the same act
+    expect(within(dialog).getByRole("button", { name: "رجوع" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "إلغاء الحركة" }));
+    await within(dialog).findByText(refused);
+    expect(within(dialog).queryByRole("button", { name: "إلغاء الحركة" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "رجوع" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(second);
+    const other = await screen.findByRole("dialog");
+    expect(within(other).queryByText(refused)).toBeNull();
+    expect(within(other).getByRole("button", { name: "إلغاء الحركة" })).toBeTruthy();
   });
 
   it("leaves choosing the branch to the top bar", async () => {

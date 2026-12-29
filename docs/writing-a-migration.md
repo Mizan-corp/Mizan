@@ -19,6 +19,9 @@ Plain SQL, sent whole in one transaction. Start with `SET LOCAL lock_timeout = '
 It must work with the code that is still running, and on a new database, where the models' tables already exist:
 `IF NOT EXISTS`, `IF EXISTS`.
 
+One that changes rows says how many, by workspace: `RAISE NOTICE '%: % sales moved', slug, n;` is a line in the
+deploy's log. Only the workspace's address and the number go there, never a name or an amount.
+
 One that needs Python is a `.sql` file with a single line, naming an `async def fn(db)` in the owner's folder:
 `python:app.activities.general.modules.sales.fill_received_at:run`
 

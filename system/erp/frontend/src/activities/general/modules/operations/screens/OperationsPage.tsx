@@ -1,84 +1,31 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { StockRequests } from "./StockRequests";
-import { ClipboardList, PackagePlus } from "lucide-react";
+import { PackagePlus } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { D, dateTime } from "@/lib/format";
-import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner } from "@/components/ui";
+import { dateTime } from "@/lib/format";
+import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox } from "@/components/ui";
 import { BranchNote } from "@app/components/BranchNote";
-import { newLocalId } from "@app/lib/offline";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
+import { REQUESTS } from "@activities/general/modules/inventory/transfers/api";
 import { ToTransfers } from "@activities/general/modules/inventory/transfers/ToTransfers";
 
 interface Warehouse { id: string; name: string }
-interface Product { id: string; name: string; code: string | null; cost_price: string }
 interface OpRow { id: string; doc_number: string; doc_type: string; status?: string | null; created_at: string; metadata?: Record<string, unknown> | null }
 interface OpPage { items: OpRow[]; total: number; page: number; pages: number }
-interface Line { product: Product; qty: string; unit_cost: string }
-
-function ProductSearch({ onPick }: { onPick: (p: Product) => void }) {
-  const [q, setQ] = useState("");
-  const found = useQuery({
-    queryKey: ["op-product-search", q],
-    queryFn: () => api.get<{ items: Product[] }>("/products", { search: q, page: 1, page_size: 8 }),
-    enabled: q.trim().length > 1,
-  });
-  return (
-    <div>
-      <Input placeholder="ابحث عن منتج…" value={q} onChange={(e) => setQ(e.target.value)} />
-      {!!found.data?.items.length && (
-        <div className="mt-2 grid gap-1 rounded-lg border border-line p-2">
-          {found.data.items.map((p) => (
-            <button key={p.id} className="rounded-md px-2 py-1.5 text-start text-sm hover:bg-elevated" onClick={() => { onPick(p); setQ(""); }}>
-              {p.name} <span className="num text-xs text-muted">{p.code}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Lines({ lines, setLines, showCost }: { lines: Line[]; setLines: React.Dispatch<React.SetStateAction<Line[]>>; showCost: boolean }) {
-  return (
-    <div className="space-y-2">
-      {lines.map((l, i) => (
-        <div key={l.product.id} className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{l.product.name}</span>
-          <Input
-            className="num w-20" inputMode="decimal" placeholder="كمية" aria-label="الكمية"
-            value={l.qty}
-            onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))}
-          />
-          {showCost && (
-            <Input
-              className="num w-24" inputMode="decimal" placeholder="تكلفة" aria-label="التكلفة"
-              value={l.unit_cost}
-              onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, unit_cost: e.target.value } : x))}
-            />
-          )}
-          <button className="rounded p-1 text-danger" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label="حذف">✕</button>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 export default function OperationsPage() {
-  const [tab, setTab] = useState("requests");
+  const [tab, setTab] = useState("history");
   const several = (useWarehouses().data?.length ?? 0) > 1;
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">طلبات المخزون والسجل</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">سجل المخزون</h1>
       <div className="flex flex-wrap gap-2">
         {[
-          { k: "requests", l: "الطلبات" },
-          { k: "request", l: "طلب مخزون" },
-          { k: "receipt", l: "استلام بضاعة" },
           { k: "history", l: "السجل" },
+          { k: "receipt", l: "استلام بضاعة" },
         ].map((t) => (
           <button
             key={t.k}
@@ -91,9 +38,7 @@ export default function OperationsPage() {
       </div>
       {several && <ToTransfers />}
       {tab === "receipt" && <ReceiptNotice />}
-      {tab === "request" && <RequestForm />}
-      {(tab === "requests" || tab === "history") && <BranchNote />}
-      {tab === "requests" && <StockRequests />}
+      {tab === "history" && <BranchNote />}
       {tab === "history" && <History />}
     </div>
   );
@@ -128,74 +73,6 @@ function ReceiptNotice() {
   );
 }
 
-function RequestForm() {
-  const qc = useQueryClient();
-  const wh = useWarehouses();
-  const warehouses = Array.isArray(wh.data) ? wh.data : [];
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
-  // One id per document being written: a retry (double click, lost answer) returns the same document.
-  const [clientId, setClientId] = useState(newLocalId);
-
-  const effectiveFrom = from || warehouses[0]?.id || "";
-  const effectiveTo = to || (warehouses[1]?.id ?? warehouses[0]?.id ?? "");
-  const isSameWarehouse = Boolean(effectiveFrom && effectiveTo && effectiveFrom === effectiveTo);
-
-  const run = useMutation({
-    mutationFn: () =>
-      api.post("/operations/stock-request", {
-        from_warehouse_id: effectiveFrom,
-        to_warehouse_id: effectiveTo,
-        notes: notes || undefined,
-        items: lines.map((l) => ({ product_id: l.product.id, qty: D(l.qty).toNumber() })),
-        client_id: clientId,
-      }),
-    onSuccess: () => { setLines([]); setNotes(""); setClientId(newLocalId()); qc.invalidateQueries({ queryKey: ["operations"] }); },
-  });
-
-  return (
-    <Card className="max-w-2xl space-y-3">
-      <p className="flex items-center gap-2 font-bold"><ClipboardList size={18} /> طلب مخزون — طلب بضاعة من فرع آخر</p>
-      {warehouses.length < 2 && (
-        <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-500">
-          تنبيه: يتطلب طلب المخزون وجود مستودعين أو فرعين على الأقل للطلب بينهما.
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="text-xs text-muted mb-1 block">طلب من مستودع:</label>
-          <Select value={effectiveFrom} onChange={(e) => setFrom(e.target.value)}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        </div>
-        <div>
-          <label className="text-xs text-muted mb-1 block">إلى مستودع:</label>
-          <Select value={effectiveTo} onChange={(e) => setTo(e.target.value)}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        </div>
-      </div>
-      {isSameWarehouse && warehouses.length > 1 && (
-        <p className="text-xs text-danger font-medium">لا يمكن أن يكون مستودع المصدر ومستودع الوجهة نفس المستودع.</p>
-      )}
-      <ProductSearch onPick={(p) => !lines.find((l) => l.product.id === p.id) && setLines((ls) => [...ls, { product: p, qty: "", unit_cost: p.cost_price }])} />
-      <Lines lines={lines} setLines={setLines} showCost={false} />
-      <Input placeholder="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      {run.isError && <ErrorBox message={(run.error as Error).message} />}
-      {run.isSuccess && <Card className="border-success/40 bg-success/10 p-3 text-sm text-success-ink">أُرسل الطلب؛ يعتمده المدير ثم يُصرف من «الطلبات»</Card>}
-      <Button
-        className="w-full"
-        disabled={run.isPending || !lines.length || lines.some((l) => !l.qty) || isSameWarehouse || warehouses.length < 2}
-        onClick={() => run.mutate()}
-      >
-        {run.isPending ? <Spinner /> : "إرسال الطلب"}
-      </Button>
-    </Card>
-  );
-}
-
 const STATUS_LABELS: Record<string, { label: string; tone: "muted" | "success" | "warning" | "danger" | "brand" }> = {
   done: { label: "تم", tone: "success" },
   pending: { label: "بانتظار الاعتماد", tone: "warning" },
@@ -207,6 +84,7 @@ const STATUS_LABELS: Record<string, { label: string; tone: "muted" | "success" |
 const PAGE_SIZE = 50;
 
 function History() {
+  const { tenantTo } = useTenantNav();
   const qc = useQueryClient();
   const { can } = useAuth();
   const [page, setPage] = useState(1);
@@ -252,7 +130,9 @@ function History() {
               const status = r.status ? STATUS_LABELS[r.status] : undefined;
               return (
                 <tr key={r.id} className="border-b border-line/60 last:border-0 hover:bg-secondary/10 transition-colors">
-                  <td className="num p-3 font-bold text-foreground" dir="ltr">{r.doc_number ?? "—"}</td>
+                  <td className="num p-3 font-bold text-foreground" dir="ltr">
+                    {r.doc_type === "stock_request" ? <Link to={tenantTo(`${REQUESTS}/${r.id}`)} className="underline underline-offset-4">{r.doc_number}</Link> : r.doc_number ?? "—"}
+                  </td>
                   <td className="p-3">
                     <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-foreground">
                       {DOC_TYPE_LABELS[String(r.doc_type)] ?? String(r.doc_type ?? "—")}

@@ -48,11 +48,11 @@ addErpStrings({
     "You can do it yourself: open “Users and permissions”, press “Branches” on your row and pick your branch.",
   "فتح المستخدمين": "Open users",
   "لا يوجد فرع في المنشأة بعد": "The workspace has no branch yet",
-  "البيع يكون من فرع له مخزون. أضف أول فرع من «المخازن والفروع»، وسيعمل فيه كل المستخدمين تلقائيًا.":
-    "Sales come out of a branch’s stock. Add the first branch in “Warehouses and branches”; every user works there at once.",
-  "البيع يكون من فرع له مخزون. اطلب من المدير إضافة أول فرع من «المخازن والفروع»، وسيعمل فيه كل المستخدمين تلقائيًا.":
-    "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Warehouses and branches”; every user works there at once.",
-  "المخازن والفروع": "Warehouses and branches",
+  "البيع يكون من فرع له مخزون. أضف أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.":
+    "Sales come out of a branch’s stock. Add the first branch in “Branches and stores”; every user works there at once.",
+  "البيع يكون من فرع له مخزون. اطلب من المدير إضافة أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.":
+    "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Branches and stores”; every user works there at once.",
+  "الفروع والمخازن": "Branches and stores",
   "إعادة المحاولة": "Try again",
   // Paying
   "المقدّم (نقدًا، إن وُجد)": "Paid now in cash (if any)",
@@ -164,6 +164,7 @@ addErpStrings({
   "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)": "The discount on this sale is over your role’s maximum ({max}%)",
   // Quantities
   "كمية {name}": "Quantity of {name}",
+  "«{name}» لسه ما اتضافش. كتبت {typed}.": "“{name}” isn’t in the cart yet. You typed {typed}.",
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
   "اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر": "Type a quantity above zero, with up to three decimals",
   // Closing a shift with sales still on the device

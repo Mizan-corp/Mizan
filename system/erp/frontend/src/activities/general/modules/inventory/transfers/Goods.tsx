@@ -5,12 +5,13 @@ import { Plus, ScanBarcode, X } from "lucide-react";
 import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { D, latinDigits } from "@/lib/format";
+import { latinDigits } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useDebounced } from "@/lib/useDebounced";
 import { cn } from "@/lib/utils";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { asCode, useBarcodeReader } from "@app/lib/barcodeReader";
-import { parseNumber } from "../lib";
+import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { PAD, Panel, ROW } from "../stocktake/parts";
 import { looksLikeBarcode } from "../stocktake/tally";
 import { FIELD, QTY } from "./parts";
@@ -18,13 +19,15 @@ import { useWords } from "./words";
 
 export interface Product { id: string; name: string; name_en: string | null; unit: string; code?: string | null; barcode?: string | null; kind?: string | null }
 export interface Item { product: Product; qty: string }
-export const amount = (i: Item) => parseNumber(i.qty);
+export const amount = (i: Item) => readQuantity(i.qty, i.product.unit);
 
 /** What is chosen, and the products the typed words find. `paused`: a box over the page takes the keys. */
 export function useGoods(start: Item[], paused = false) {
-  const { t, why } = useWords();
+  const { t, tf, name, apart } = useWords();
   const { toast } = useToast();
   const [items, setItems] = useState(start);
+  const now = useRef(items);
+  now.current = items;
   const [find, setFind] = useState("");
   const box = useRef<HTMLInputElement>(null), last = useRef<HTMLInputElement>(null), typing = useRef(false);
   const text = useDebounced(find.trim(), 250);
@@ -40,7 +43,7 @@ export function useGoods(start: Item[], paused = false) {
   const add = (product: Product, scanned = false) => {
     if (!scanned) typing.current = true;
     setItems((all) => (all.some((i) => i.product.id === product.id)
-      ? all.map((i) => (i.product.id === product.id ? { ...i, qty: (amount(i) ?? D(0)).plus(1).toString() } : i)) : [...all, { product, qty: "1" }]));
+      ? all.map((i) => (i.product.id === product.id ? { ...i, qty: stepped(i.qty, i.product.unit, 1) } : i)) : [...all, { product, qty: "1" }]));
     setFind("");
   };
   const scan = async (raw: string) => {
@@ -50,12 +53,19 @@ export function useGoods(start: Item[], paused = false) {
     try {
       const product = known ?? await api.get<Product>(`/products/barcode/${encodeURIComponent(code)}`);
       if (product.kind === "service") { sound.error(); toast("error", t("ده خدمة، ومالهاش مخزون.")); return; }
+      const line = now.current.find((i) => i.product.id === product.id);
+      if (line && unread(line.qty, line.product.unit)) {
+        sound.error();
+        setFind("");
+        toast("error", tf("ما اتزودش. اكتب كمية «{name}» الأول.", { name: apart(name(line.product)) }));
+        return;
+      }
       sound.scan();
       add(known ?? { ...product, barcode: code }, true);
     } catch (e) {
       sound.error();
       setFind("");
-      toast("error", e instanceof ApiError && e.status === 404 ? t("مفيش صنف بالباركود ده.") : why(e));
+      toast("error", e instanceof ApiError && e.status === 404 ? t("مفيش صنف بالباركود ده.") : (e as Error).message);
     }
   };
   useBarcodeReader((code) => void scan(code), { box, enabled: !paused });
@@ -95,6 +105,7 @@ export function Goods({ of, title, have, bad, under }: {
             <Input ref={at === items.length - 1 ? of.last : undefined} data-cart-number className={QTY} dir="ltr" inputMode="decimal" autoComplete="off" value={i.qty} aria-invalid={bad?.(i) || undefined} aria-label={`${t("الكمية")}: ${name(i.product)}`} onChange={(e) => set(i.product.id, latinDigits(e.target.value))} />
             <button type="button" aria-label={`${t("شيل")}: ${name(i.product)}`} onClick={() => setItems((all) => all.filter((x) => x.product.id !== i.product.id))} className="-me-2 grid size-11 shrink-0 place-items-center rounded-lg hover:bg-background"><X className="size-[18px]" aria-hidden /></button>
           </div>
+          {readsTwoWays(i.qty, i.product.unit) && <TwoReadings typed={i.qty} unit={i.product.unit} onPick={(qty) => set(i.product.id, qty)} className="mt-2" />}
           {under?.(i, (qty) => set(i.product.id, qty))}
         </li>
       ))}</ul>}

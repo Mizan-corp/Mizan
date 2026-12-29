@@ -54,6 +54,7 @@ async def list_branches(db: AsyncSession = Depends(get_db), user: User = Depends
 @router.post("/stock", response_model=list[StockOut])
 async def get_stock(data: StockIn, db: AsyncSession = Depends(get_db), user: User = Depends(sends)):
     """What the branch can send of these products."""
+    await service.place(db, data.warehouse_id)
     await must_work_in(db, user, data.warehouse_id)
     return await overview.sendable(db, data.warehouse_id, data.product_ids)
 

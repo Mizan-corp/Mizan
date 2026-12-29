@@ -15,6 +15,8 @@ export type MessageLang = "ar" | "en";
 export type ReadyMessages = {
   /** The customer's number for wa.me, or null when it can't be one. */
   whatsapp: string | null;
+  /** A sample record: its message can be read, not sent. */
+  sample?: boolean;
   /** The language the customer wrote in; null when they wrote no letters. */
   lang: MessageLang | null;
   /** The one that fits now. */
@@ -30,7 +32,7 @@ export type OpenedMessage = { record: string; record_id: string; message: string
 /** The message that fits and the button that opens WhatsApp with it written. The person sends it: nothing here
  * sends by itself. «تغيير» opens its language and the other messages; `children` are more buttons beside it. */
 export default function CustomerMessages({ messages, lang, onLang, onOpened, langLabel, noNumber, anyChat, hint = true, quiet, children }: {
-  messages: Pick<ReadyMessages, "whatsapp" | "suggested" | "items">;
+  messages: Pick<ReadyMessages, "whatsapp" | "sample" | "suggested" | "items">;
   lang: MessageLang;
   onLang: (lang: MessageLang) => void;
   /** Someone opened WhatsApp with this message. The chat opens whether or not that is saved. Without it, nothing is kept. */
@@ -56,10 +58,10 @@ export default function CustomerMessages({ messages, lang, onLang, onOpened, lan
     <>
       <p className="customer-message" lang={lang} dir={lang === "en" ? "ltr" : "rtl"} aria-label={t("الرسالة")}>{text && messageText(text)}</p>
       {(!messages.whatsapp || hint) && (
-        <p className="m-0 text-xs text-muted-foreground">{messages.whatsapp ? t("تقدر تعدّلها في واتساب قبل ما تبعت.") : noNumber}</p>
+        <p className="m-0 text-xs text-muted-foreground">{messages.sample ? t("دي بيانات تجريبية، فمفيش رسالة بتتبعت منها.") : messages.whatsapp ? t("تقدر تعدّلها في واتساب قبل ما تبعت.") : noNumber}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {(messages.whatsapp || anyChat) && chosen && text && (
+        {(messages.whatsapp || (anyChat && !messages.sample)) && chosen && text && (
           <a className={buttonVariants({ variant: quiet ? "outline" : "default" })} href={`https://wa.me/${messages.whatsapp ?? ""}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
             onClick={() => void onOpened?.(chosen.id, lang).catch(() => {})}>
             <MessageCircle data-icon="inline-start" />

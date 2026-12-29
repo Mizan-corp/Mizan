@@ -52,6 +52,7 @@ import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useAfterScans } from "./hooks/useAfterScans";
+import { useOpeningCash } from "./hooks/useOpeningCash";
 import { usePayment } from "./hooks/usePayment";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
@@ -63,6 +64,7 @@ import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
+import { OpeningCashSource } from "./components/OpeningCashSource";
 import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { useOpenCart } from "./openCart";
@@ -169,7 +171,7 @@ export default function PosPage() {
   });
   const [resumeOpen, setResumeOpen] = useState(false);
   const [openShiftFor, setOpenShiftFor] = useState<Warehouse | null>(null);
-  const [initialAmount, setInitialAmount] = useState("0");
+  const { amount: initialAmount, setAmount: setInitialAmount, left: leftInDrawer } = useOpeningCash("pos-opening", openShiftFor?.id);
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const { toast } = useToast();
@@ -341,6 +343,10 @@ export default function PosPage() {
       const read = times === null ? { qty: D(r.qty).gt(0) ? D(r.qty).toString() : "1" } : readQty(times, inFractions(r.product));
       if ("qty" in read) {
         return addToCart(r.product, read.qty, r.available);
+      }
+      if (read.issue === "two") {
+        miss({ code: whole, why: "two", of: { typed: times!.trim(), name: r.product.name, unit: r.product.unit } });
+        return false;
       }
       sound.error();
       toast("warning", read.issue === "whole"
@@ -789,7 +795,6 @@ export default function PosPage() {
       sound.success();
       void sendWaiting(); // sales that were waiting for an open shift
       setOpenShiftFor(null);
-      setInitialAmount("0");
       qc.invalidateQueries({ queryKey: ["shift"] });
     },
   });
@@ -1037,7 +1042,7 @@ export default function PosPage() {
                 ))}
               </div>
             </div>
-            <MissedCodes codes={missed} onSeen={(code) => { setMissed((m) => m.filter((x) => x.code !== code)); barcodeRef.current?.focus(); }} />
+            <MissedCodes codes={missed} onPick={(code, qty) => scanBarcode(`${qty}*${code}`)} onSeen={(code) => { setMissed((m) => m.filter((x) => x.code !== code)); barcodeRef.current?.focus(); }} />
           </div>
 
           {/* Products grid */}
@@ -1243,7 +1248,7 @@ export default function PosPage() {
 
                         {/* Quantity Stepper & Line Total. The stepper makes room for the line's discount box. */}
                         <div className="flex shrink-0 items-center gap-2">
-                          <div className="flex items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
+                          <div className="flex flex-wrap items-center rounded-lg border border-line bg-secondary/40 p-0.5 group-has-[[data-discount-kind]]/line:hidden">
                             <button
                               type="button"
                               onClick={() => setQty(i.product, stepQty(i.qty, -1))}
@@ -1809,6 +1814,7 @@ export default function PosPage() {
               </InputGroupAddon>
             </InputGroup>
             <Under of="pos-opening" text={readMoney(initialAmount).unread ? UNREAD : null} />
+            <OpeningCashSource left={leftInDrawer} />
           </div>
           {openShift.isError && <ErrorBox message={(openShift.error as Error).message} />}
           <Button className="tactile-btn w-full font-bold" disabled={openShift.isPending}

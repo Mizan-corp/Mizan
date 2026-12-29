@@ -1,7 +1,7 @@
 // Sales & Invoicing: the types of the sales API (historical URLs under /sales), used by its screens.
 
 export interface SaleItemRow {
-  id?: string;
+  id: string;
   product_id: string;
   product_name: string;
   qty: number | string;
@@ -23,6 +23,8 @@ export interface SaleRow {
   created_at: string;
   /** When it reached the server: later than created_at for a sale made without a connection. */
   received_at?: string | null;
+  /** When it was written, if it was a quotation or a draft first: created_at is when it was confirmed. */
+  drafted_at?: string | null;
   customer_id: string | null;
   customer_name: string | null;
   created_by_name?: string | null;

@@ -52,8 +52,8 @@
     {
       "id": "inventory.operations",
       "path": "/operations",
-      "label_en": "Stock requests and log",
-      "label": "طلبات المخزون والسجل",
+      "label_en": "Stock log",
+      "label": "سجل المخزون",
       "icon": "ClipboardList",
       "permission": "operations"
     },
@@ -169,6 +169,11 @@
           "key": "opening_qty",
           "label": "عندك كام منه دلوقتي؟",
           "label_en": "How many do you have now?"
+        },
+        {
+          "key": "reorder_point",
+          "label": "حد إعادة الطلب",
+          "label_en": "Reorder point"
         },
         {
           "key": "category_id",

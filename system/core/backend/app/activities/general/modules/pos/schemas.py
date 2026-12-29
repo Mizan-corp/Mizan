@@ -133,6 +133,13 @@ class ShiftSummary(BaseModel):
     wallet_tx_breakdown: list = []
 
 
+class LeftInDrawer(BaseModel):
+    """What an earlier shift left in the drawer, whose it was and when it closed; no amount when nobody knows."""
+    amount: Decimal | None = None
+    cashier_name: str | None = None
+    closed_at: datetime | None = None
+
+
 class ShiftOut(BaseModel):
     id: uuid.UUID
     cashier_id: uuid.UUID | None = None

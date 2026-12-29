@@ -10,31 +10,30 @@ import { useToast } from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
 import { D, latinDigits } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { useConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
+import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
-import { parseNumber } from "../lib";
 import { Failed, FOOT, Head, PAGE, Panel, ROW, TAP, Waiting } from "../stocktake/parts";
 import { HOME, KEYS, type Line, receive, TOUCHED, type Transfer, useTransfer } from "./api";
-import { Alert, InCount, QTY } from "./parts";
+import { Alert, InCount, QTY, STEP } from "./parts";
 import { useWords } from "./words";
 
 export default function ReceivePage() {
   const { id = "" } = useParams();
-  const { t, why } = useWords();
+  const { t } = useWords();
   const { tenantTo } = useTenantNav();
   const q = useTransfer(id);
-  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={why(q.error)} onRetry={() => void q.refetch()} />;
+  if (q.isError && !q.data) return <Failed title={t("التحويل ما فتحش")} message={q.error.message} onRetry={() => void q.refetch()} />;
   if (!q.data) return <Waiting boxes={["h-12", "h-64"]} />;
   if (!q.data.may.receive) return <Navigate to={tenantTo(`${HOME}/${id}`)} replace />;
   // What was typed is about the transfer as he saw it: when it changed meanwhile, the page starts again.
   return <Receive key={q.data.version} x={q.data} />;
 }
 
-const STEP = "grid size-12 shrink-0 place-items-center rounded-lg border border-input bg-card hover:bg-background disabled:opacity-40 md:size-10";
-
 function Receive({ x }: { x: Transfer }) {
-  const { t, tf, items, name, place, apart, much, when, lang, why } = useWords();
+  const { t, tf, items, name, place, apart, much, when, lang } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), qc = useQueryClient();
   const { toast } = useToast();
@@ -43,7 +42,7 @@ function Receive({ x }: { x: Transfer }) {
   const [got, setGot] = useState<Record<string, string>>(() => Object.fromEntries(waiting.map((l) => [l.id, D(l.on_the_way).toString()])));
   const [counted, setCounted] = useState<Record<string, boolean>>({});
   const [client] = useState(newLocalId);
-  const n = (l: Line) => parseNumber(got[l.id]);
+  const n = (l: Line) => readQuantity(got[l.id], l.unit);
   // A product in several batches is counted as one: asked once, on its first line with something in it.
   const asks = (l: Line) => !!l.counted_there_at && waiting.find((o) => o.product_id === l.product_id && n(o)?.gt(0))?.id === l.id;
   const less = waiting.filter((l) => n(l)?.lt(l.on_the_way)), more = waiting.filter((l) => n(l)?.gt(l.on_the_way));
@@ -58,7 +57,7 @@ function Receive({ x }: { x: Transfer }) {
       navigate(tenantTo(HOME));
     },
     onError: (e: Error) => {
-      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : why(e));
+      toast("error", isUnreachable(e) ? t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.") : e.message);
       if (!isUnreachable(e)) void qc.invalidateQueries({ queryKey: KEYS.one(x.id) });
     },
   });
@@ -73,7 +72,7 @@ function Receive({ x }: { x: Transfer }) {
       {!reachable && <Alert>{t("مفيش نت. الأرقام اللي كتبتها هنا، وتقدر تستلم لما النت يرجع.")}</Alert>}
       <Panel><ul>{waiting.map((l) => {
         const v = n(l), off = v ? v.minus(l.on_the_way) : null, differs = !!off && !off.isZero();
-        const step = (by: number) => setGot((all) => ({ ...all, [l.id]: D(Math.max(0, Number((v ?? D(0)).plus(by)))).toString() }));
+        const step = (by: number) => setGot((all) => ({ ...all, [l.id]: stepped(all[l.id], l.unit, by) }));
         return (
           <li key={l.id} className={cn(ROW, "grid gap-2 px-4 py-3 md:px-5", (differs || asks(l)) && "bg-warning/10")}>
             <div className="flex items-center gap-2">
@@ -81,8 +80,9 @@ function Receive({ x }: { x: Transfer }) {
                 <small className="block text-[13px] text-muted-foreground">{[tf("اتبعت {n}", { n: much(l.on_the_way, l) }), l.batch_number && tf("تشغيلة {n}", { n: apart(l.batch_number) })].filter(Boolean).join(" · ")}</small></span>
               <button type="button" className={STEP} aria-label={`${t("أقل")}: ${name(l)}`} disabled={!v?.gt(0)} onClick={() => step(-1)}><Minus className="size-[18px]" aria-hidden /></button>
               <Input className={cn(QTY, "w-16 bg-card md:w-20")} dir="ltr" inputMode="decimal" autoComplete="off" value={got[l.id]} aria-invalid={!v || undefined} aria-label={tf("اللي وصل من {name}", { name: name(l) })} onChange={(e) => setGot((all) => ({ ...all, [l.id]: latinDigits(e.target.value) }))} />
-              <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
+              <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} disabled={unread(got[l.id], l.unit)} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
             </div>
+            {readsTwoWays(got[l.id], l.unit) && <TwoReadings typed={got[l.id]} unit={l.unit} onPick={(qty) => setGot((all) => ({ ...all, [l.id]: qty }))} />}
             {asks(l) && <InCount at={l.counted_there_at!} answer={counted[l.product_id]} onAnswer={(yes) => setCounted((all) => ({ ...all, [l.product_id]: yes }))} />}
             {differs && <p className="text-[14px] text-warning-ink">{tf(off.lt(0) ? "ناقص {n}" : "زيادة {n}", { n: much(off.abs().toString(), l) })}</p>}
           </li>

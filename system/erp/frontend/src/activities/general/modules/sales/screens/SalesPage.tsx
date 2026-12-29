@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { ConfirmDialog, ErrorBox, Input, Modal, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
@@ -47,7 +48,7 @@ type View = "invoices" | "quotations";
 type Pending =
   | { kind: "cancel"; sale: SaleRow }
   | { kind: "full-return"; sale: SaleRow }
-  | { kind: "partial-return"; sale: SaleRow; items: { product_id: string; qty: string }[] }
+  | { kind: "partial-return"; sale: SaleRow; items: { line_id: string; qty: string }[] }
   | { kind: "delete"; sale: SaleRow };
 
 /** Everything taken off a document: its lines' discounts and its own. */
@@ -315,6 +316,7 @@ export default function SalesPage() {
         )}
       </div>
 
+      <BranchNote />
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
         <ListFilters active={[from, to, source].filter(Boolean).length}
                      search={<SearchField value={searchInput} onChange={setSearchInput} placeholder={t("رقم المستند أو اسم العميل")} />}>
@@ -438,6 +440,7 @@ export default function SalesPage() {
             <SheetDescription>
               {d ? `${t(d.sale_mode === "wholesale" ? "جملة" : "تجزئة")} · ${dateTime(d.created_at)}` : ""}
               {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}</span>}
+              {d?.drafted_at && <span className="block">{tf("اتكتبت {when}", { when: dateTime(d.drafted_at) })}</span>}
             </SheetDescription>
           </SheetHeader>
           {detail.isLoading ? (
@@ -596,8 +599,8 @@ export default function SalesPage() {
                             inputMode="decimal"
                             placeholder="0"
                             disabled={left.lte(0)}
-                            value={returnQty[it.product_id] ?? ""}
-                            onChange={(e) => setReturnQty((r) => ({ ...r, [it.product_id]: e.target.value }))}
+                            value={returnQty[it.id] ?? ""}
+                            onChange={(e) => setReturnQty((r) => ({ ...r, [it.id]: e.target.value }))}
                             aria-label={tf("كمية مرتجع {name} (المتبقي {left})", { name: it.product_name, left: fq(left) })}
                           />
                         </div>
