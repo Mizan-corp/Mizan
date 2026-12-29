@@ -34,7 +34,8 @@ SECTION = SectionType(
         "surface": Surface(default="ink", label=label("الخلفية", "Background")),
         "height": Choice("auto", "screen", default="auto", label=label("الارتفاع", "Height")),
     },
-    data={"cards.*.products": DataSlot(sources=("inventory.products",), modes=("query", "pick"), limit=3)},
+    data={"cards.*.products": DataSlot(sources=("inventory.products",), modes=("query", "pick"), limit=3),
+          "cards.*.services": DataSlot(sources=("helpdesk.service_prices",), modes=("query", "pick"), limit=3, by_hand=False)},
     variants=[
         Variant("split-paths", name=label("طريقين جنب بعض", "Two paths side by side"),
                 renders=("eyebrow", "title", "accent", "lead", "pill", "pill_icon", "cards"),

@@ -188,18 +188,21 @@ def _open_with(document: dict, hero: Mapping, shop: Shop, titles: Mapping[str, W
         opening["content"].pop("lead", None)
     points = [{"id": p["id"], "text": p["title"]} for p in hero["points"]] if all(
         not p["text"] and all(len(v) <= 60 for v in p["title"].values()) for p in hero["points"]) else []
-    cards = []
+    cards, data = [], {}
     if "services" in shop.pages:
         cards.append({"id": "i_does00", "tone": "dark", "icon": "Wrench", "title": titles["services"], "points": points,
                       "actions": [{"id": "i_does01", "link": _link(_template("service-list"), _both("شوف الخدمات", "See the services"), "primary")}]})
+        data["cards.i_does00.services"] = {"source": "helpdesk.service_prices", "mode": "query", "limit": 3}
     if "shop" in shop.pages:
         cards.append({"id": "i_sells0", "tone": "light" if cards else "dark", "icon": "ShoppingBag", "title": titles["shop"], "points": [] if cards else points,
                       "actions": [{"id": "i_sells1", "link": _link(_template("shop"), _both("تسوّق دلوقتي", "Shop now"), "primary")}]})
-        opening["data"] = {"cards.i_sells0.products": {"source": "inventory.products", "mode": "query", "limit": 3}}
+        data["cards.i_sells0.products"] = {"source": "inventory.products", "mode": "query", "limit": 3}
     asked = next((a for a in hero["actions"] if a["to"]["kind"] == "whatsapp"), None)
     if cards and asked:
         cards[0]["actions"].append({"id": "i_does02", "icon": "MessageCircle", "link": asked})
     opening["content"]["cards"] = [{k: v for k, v in c.items() if v} for c in cards]
+    if data:
+        opening["data"] = data
 
 
 def make(pages: Iterable, theme: Mapping, *, served: set[str], whatsapp: bool, details: Mapping, types: Mapping) -> Tried | None:
