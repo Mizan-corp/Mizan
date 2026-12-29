@@ -1,9 +1,11 @@
 """Each page's Excel download holds the rows the page lists with the same search and filters, follows the
 user's permissions and branches, and never turns text into a formula."""
 import io
+import threading
 import uuid
 
 import openpyxl
+from app.framework import sheets
 from tests.test_b_platform import _user
 from tests.test_reporting import _auth, _client, _scenario, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
@@ -198,3 +200,12 @@ async def test_the_sales_file_says_a_document_s_state_as_the_page_does():
             await _sql(env, "UPDATE sales SET status = CAST(:s AS sale_status_enum), net_total = :n, returns_total = :r, paid_amount = :p, is_credit = :c, "
                             "payment_method = :m, invoice_number = 'INV-X' WHERE id = :id AND tenant_id = :t", s=status, n=net, r=returned, p=paid, c=credit, m=method, id=ids[0], t=t)
             assert _values(await c.get("/sales/export", params={"search": "INV-X"}, headers=h), "الحالة") == [word], (word, status, method)
+
+
+async def test_a_file_is_written_beside_the_other_requests(monkeypatch):
+    """A big one takes seconds, and the server's other users don't wait for them."""
+    write, threads = sheets._written, []
+    monkeypatch.setattr(sheets, "_written", lambda *a: (threads.append(threading.current_thread()), write(*a))[1])
+    book = await sheets.to_excel([{"name": "كراسة"}])
+    assert len(threads) == 1 and threads[0] is not threading.main_thread()
+    assert openpyxl.load_workbook(io.BytesIO(book)).active["A2"].value == "كراسة"
