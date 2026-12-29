@@ -10,6 +10,7 @@ Add a step when a module gains something a shop can't do without.
 """
 from __future__ import annotations
 
+import base64
 import json
 import struct
 import urllib.error
@@ -148,10 +149,11 @@ def _pictures(shop: Shop, mine: dict) -> None:
             return e.code, e.headers, e.read()
 
     signed_in = {"Authorization": f"Bearer {shop.token}"}
-    for path, key in (("/settings/upload-logo", "logo_url"), ("/settings/upload-cover", "cover_url")):
-        status, _, body = ask(f"/api{path}", form, **signed_in, **{"Content-Type": f"multipart/form-data; boundary={edge}"})
-        assert status == 200, f"{path} answered {status}: {body[:200]!r}"
-        address = json.loads(body)[key]
+    status, _, body = ask("/api/settings/upload-cover", form, **signed_in, **{"Content-Type": f"multipart/form-data; boundary={edge}"})
+    assert status == 200, f"/settings/upload-cover answered {status}: {body[:200]!r}"
+    logo = {"settings.logo_url": "data:image/png;base64," + base64.b64encode(_png()).decode()}  # saved with the page «الاسم واللوجو»
+    saved = shop("PUT", "/settings/values", {"values": logo})["values"]
+    for key, address in (("the cover", json.loads(body)["cover_url"]), ("the logo", saved["settings.logo_url"])):
         status, headers, body = ask(address)
         got = (status, headers.get("Content-Type"), headers.get("X-Content-Type-Options"), body[:4])
         assert got == (200, "image/png", "nosniff", b"\x89PNG"), f"{key} at its own address: {got}"
