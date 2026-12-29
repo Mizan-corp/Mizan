@@ -5,7 +5,6 @@ import { useToast } from "@/components/ui";
 import { openPrintDoc } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { plainError } from "@app/lib/plainError";
 import { type Review, type Stocktake, useOverview } from "./api";
 import { Changes, Haves } from "./lists";
 import { GoTo, Head, Meter, Num, PAD, Panel, ROW, SignedMoney, Sum, TAP } from "./parts";
@@ -40,7 +39,7 @@ export function Record({ s, r, just }: { s: Stocktake; r: Review; just: boolean 
   const fresh = first.length === posted;
   const next = overview && !overview.open ? smallest(overview) : undefined;
   const nextName = next && (next.category_id ? named(next.name ?? "", next.name_en) : shelf(next.shelf_number));
-  const print = () => openPrintDoc(`${HOME}/print/${s.id}`, { lang: en ? "en" : "ar" }).catch((e: Error) => toast("error", plainError(e)));
+  const print = () => openPrintDoc(`${HOME}/print/${s.id}`, { lang: en ? "en" : "ar" }).catch((e: Error) => toast("error", e.message));
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:mx-auto md:max-w-6xl">
       <Head back={HOME} title={tf("جرد رقم {n}", { n: s.number })} sub={`${title(s)} · ${s.warehouse_name}`} />

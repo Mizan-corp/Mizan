@@ -46,7 +46,7 @@ export class DocumentError extends ApiError {}
 
 function asDocumentError(err: unknown): DocumentError {
   if (err instanceof DocumentError) return err;
-  if (err instanceof ApiError) return new DocumentError(err.status, err.message, err.body);
+  if (err instanceof ApiError) return new DocumentError(err.status, err.message);
   return new DocumentError(0, "تعذر فتح المستند. حاول مرة أخرى.");
 }
 
@@ -244,17 +244,15 @@ export async function downloadExport(path: string, params?: Record<string, strin
   if (!res.ok) {
     // The server's own message (Arabic) when it sent one: "no permission", "branch not found"…
     let msg = `فشل تنزيل الملف (${res.status})`;
-    let body: unknown;
     try {
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const d = await res.json();
-        body = d;
         if (typeof d?.detail === "string") msg = d.detail;
       }
     } catch {
       /* keep the default message */
     }
-    throw new DocumentError(res.status, msg, body);
+    throw new DocumentError(res.status, msg);
   }
   const blob = await res.blob();
   // A printable page instead of the PDF (e.g. receipts where the server can't render PDFs):

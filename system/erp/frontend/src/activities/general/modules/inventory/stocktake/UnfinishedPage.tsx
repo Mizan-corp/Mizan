@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { useBranch } from "@app/components/AppShell";
 import { parseNumber } from "../lib";
 import { STOCK_KEYS } from "../api";
-import { plainError } from "@app/lib/plainError";
 import { type Unfinished, useUnfinished } from "./api";
 import { Failed, Head, Notice, Panel, ROW, Waiting } from "./parts";
 import { HOME } from "./StocktakesPage";
@@ -29,7 +28,7 @@ export default function UnfinishedPage() {
   if (list.data && !first) setFirst([...list.data].sort((a, b) => Number(Number(a.retail_price) > 0) - Number(Number(b.retail_price) > 0)));
   const from = query.get("from");
   const back = from ? `${HOME}/${from}` : HOME;
-  if (list.isError && !first) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={plainError(list.error)} onRetry={() => list.refetch()} />;
+  if (list.isError && !first) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(list.error as Error).message} onRetry={() => list.refetch()} />;
   if (!first) return <Waiting boxes={["h-12", "h-96"]} />;
   const has = (p: Unfinished, field: Field) => Number(saved[p.product_id]?.[field] ?? (field === "retail_price" ? p.retail_price : p.cost)) > 0;
   const left = first.filter((p) => !has(p, "retail_price") || !has(p, "cost_price")).length, noPrice = first.filter((p) => !has(p, "retail_price")).length;
@@ -75,7 +74,7 @@ function Price({ p, field, label, start, onSaved }: { p: Unfinished; field: Fiel
       // The other screens read it again when they are opened; this list stays as it is.
       for (const key of ["stocktakes", ...STOCK_KEYS]) void client.invalidateQueries({ queryKey: [key], refetchType: "none" });
     } catch (e) {
-      setState({ error: plainError(e) });
+      setState({ error: (e as Error).message });
     }
   };
   const enter = (e: KeyboardEvent<HTMLInputElement>) => {

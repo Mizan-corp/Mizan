@@ -59,9 +59,9 @@ describe("what this device counted", () => {
 
   it("keeps everything and says why when the server turns the request away", async () => {
     scan("a");
-    send.mockRejectedValueOnce(new ApiError(403, "مالكش صلاحية تعدّ هنا", { detail: "مالكش صلاحية تعدّ هنا" }));
+    send.mockRejectedValueOnce(new ApiError(403, "no permission"));
     await sendQueue("ahmed", () => {});
     expect(ids()).toHaveLength(1);
-    expect(useQueue.getState().error).toBe("مالكش صلاحية تعدّ هنا");
+    expect(useQueue.getState().error).toBe("no permission");
   });
 });

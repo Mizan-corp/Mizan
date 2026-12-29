@@ -6,7 +6,6 @@ import { Button } from "@/components/kit/button";
 import { Switch } from "@/components/kit/switch";
 import { cn } from "@/lib/utils";
 import { useBranch } from "@app/components/AppShell";
-import { plainError } from "@app/lib/plainError";
 import { useTenantNav } from "@app/lib/tenant";
 import { type Scope, useOverview } from "./api";
 import { Failed, FOOT, Head, PAD, PAGE, Panel, TAP, Waiting } from "./parts";
@@ -26,7 +25,7 @@ export default function StartPage() {
   const [choice, setChoice] = useState<{ scope: "part" | "uncounted" | "all"; part?: string } | null>(null);
   const [show, setShow] = useState(false);
   const o = overview.data;
-  if (overview.isError && !o) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={plainError(overview.error)} onRetry={() => overview.refetch()} />;
+  if (overview.isError && !o) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(overview.error as Error).message} onRetry={() => overview.refetch()} />;
   if (!o) return <Waiting boxes={["h-12", "h-24", "h-72"]} />;
   if (o.open && !busy) return <Navigate to={tenantTo(countUrl(o.open.id))} replace />;
 

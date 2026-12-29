@@ -10,7 +10,6 @@ import { dayMonth, dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
-import { plainError } from "@app/lib/plainError";
 import { useTenantNav } from "@app/lib/tenant";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { APPROVE, type Group, KEYS, type Overview, type Scope, start, type Stocktake, useOverview, usePast } from "./api";
@@ -38,7 +37,7 @@ export function useStart() {
       void client.invalidateQueries({ queryKey: KEYS.all });
       navigate(tenantTo(countUrl(id)));
     } catch (e) {
-      toast("error", plainError(e));
+      toast("error", (e as Error).message);
       setBusy(false);
     }
   };
@@ -65,7 +64,7 @@ export default function StocktakesPage() {
       <InventoryHeader tabs="desk" title={t("الجرد")} subtitle={t("عِدّ المحل حتة حتة. البيع شغال عادي وانت بتعدّ.")}
         actions={o && !first && !o.open && owner ? <GoTo primary to={`${HOME}/start`}><Plus className="size-4" aria-hidden />{t("ابدأ جرد")}</GoTo> : undefined} />
       <HeldHere />
-      {overview.isError && !o ? <Failed title={t("الجرد ما فتحش")} message={plainError(overview.error)} onRetry={() => overview.refetch()} />
+      {overview.isError && !o ? <Failed title={t("الجرد ما فتحش")} message={(overview.error as Error).message} onRetry={() => overview.refetch()} />
         : !o ? (noBranch ? null : <div className="grid gap-4 lg:grid-cols-2"><Waiting boxes={["h-44", "h-52"]} /><Waiting boxes={["h-96"]} /></div>)
           : !owner && !o.open ? <Notice icon={<ClipboardCheck className="size-8" aria-hidden />} title={t("الجرد")} text={t("لسه مفيش جرد مفتوح. صاحب المحل هو اللي بيبدأه، وبعدها هتلاقيه هنا.")} />
             : first ? <First o={o} branch={branchId!} />

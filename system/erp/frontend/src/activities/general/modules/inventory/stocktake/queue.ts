@@ -2,10 +2,9 @@
 // anything else, and leaves only when the server names it, so a dead battery, a closed page or a lost
 // answer loses nothing; one sent twice counts once.
 import { create } from "zustand";
-import { isUnreachable } from "@/lib/api";
+import { ApiError, isUnreachable } from "@/lib/api";
 import { noteConnection } from "@app/lib/connection";
 import { newLocalId } from "@app/lib/offline";
-import { plainError } from "@app/lib/plainError";
 import { type Entry, type NewProduct, send, type Sent } from "./api";
 
 export interface Pending extends Entry {
@@ -129,7 +128,7 @@ export async function sendQueue(user: string, took: (stocktake: string, sent: Pe
     set({ error: null });
   } catch (e) {
     if (isUnreachable(e)) noteConnection(false);
-    else set({ error: plainError(e) });
+    else set({ error: e instanceof ApiError ? e.message : String(e) });
   } finally {
     sending = false;
   }
