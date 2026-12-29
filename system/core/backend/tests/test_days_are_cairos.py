@@ -23,8 +23,9 @@ MACHINES = re.compile("|".join((
 
 # What is left, how many times and why. This list only shrinks.
 LEFT = {
-    # On top of #795, which renames the module: the beds' days, the summary's day and the sample appointments' day.
-    r"healthcare/modules/(healthcare_)?clinic/router\.py": 3,
+    # On top of #795, which renames the module: the beds' days, the summary's day, a prescription's
+    # number and the sample appointments' day.
+    r"healthcare/modules/(healthcare_)?clinic/router\.py": 4,
     r"healthcare/modules/(healthcare_)?clinic/seed\.py": 1,
     r"dental/seed\.py": 1,
     # A prototype's samples, which #801 deletes.

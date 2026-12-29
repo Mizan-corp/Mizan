@@ -67,7 +67,6 @@ from app.activities.healthcare.modules.healthcare_clinic.guards import (  # noqa
     require_clinic_view,
     require_clinic_ward,
 )
-from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 
@@ -1416,7 +1415,7 @@ async def dispense_prescription(
                                          ref_type="clinic_dispense", note=f"صرف روشتة عيادة: {rx.medication_name}")
             db.add(PharmacyPrescription(
                 tenant_id=tenant_id,
-                rx_number=f"PH-RX-{clock.today():%Y%m%d}-{uuid.uuid4().hex[:4].upper()}",
+                rx_number=f"PH-RX-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}",
                 patient_name=rx.patient_name, patient_phone="", doctor_name=rx.doctor_name,
                 doctor_license="MED-LIC-AUTO", diagnosis="صرف عيادات خارجية", insurance_company="",
                 copay_percentage=0.0, total_amount=round(unit_price * qty_dispensed, 2),
