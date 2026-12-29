@@ -11,8 +11,10 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, FileText, Pill, Plus, ShieldAlert, ShoppingCart, Truck } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
-import { dateTime, money } from "@/lib/format";
+import { dateTime, money, readAmount } from "@/lib/format";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { useTenantNav } from "@app/lib/tenant";
 import { useAuth } from "@/stores/auth";
 import { BranchNote } from "@app/components/BranchNote";
@@ -154,7 +156,7 @@ function Formulary() {
     enabled: !!altFor,
   });
   const create = useMutation({
-    mutationFn: () => api.post("/pharmacy/drugs", { ...form, unit_price: form.unit_price || "0" }),
+    mutationFn: () => api.post("/pharmacy/drugs", { ...form, unit_price: readAmount(form.unit_price, 2)?.toFixed(2) ?? "0" }),
     onSuccess: () => {
       setAdding(false); setForm(empty); toast("success", "تمت إضافة الدواء");
       qc.invalidateQueries({ queryKey: ["pharmacy"] });
@@ -248,7 +250,7 @@ function Formulary() {
             </label>
             <label className="text-sm">التركيز<Input dir="ltr" value={form.strength} onChange={(e) => setForm({ ...form, strength: e.target.value })} /></label>
             <label className="text-sm">الباركود<Input dir="ltr" value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} /></label>
-            <label className="text-sm">سعر البيع<Input dir="ltr" inputMode="decimal" value={form.unit_price} onChange={(e) => setForm({ ...form, unit_price: e.target.value })} /></label>
+            <div className="text-sm"><label htmlFor="drug-price">سعر البيع</label><AmountInput id="drug-price" dir="ltr" value={form.unit_price} onChange={(unit_price) => setForm({ ...form, unit_price })} /></div>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.requires_prescription} onChange={(e) => setForm({ ...form, requires_prescription: e.target.checked })} /> يُصرف بروشتة
@@ -257,7 +259,7 @@ function Formulary() {
             <input type="checkbox" checked={form.is_controlled} onChange={(e) => setForm({ ...form, is_controlled: e.target.checked })} /> مادة مراقبة (جدول): تتطلب الرقم القومي للمريض وترخيص الطبيب
           </label>
           {create.isError && <ErrorBox message={(create.error as Error).message} />}
-          <Button type="submit" disabled={!form.trade_name || create.isPending}>{create.isPending ? <Spinner /> : "إضافة"}</Button>
+          <Button type="submit" disabled={!form.trade_name || !!amountProblem(form.unit_price) || create.isPending}>{create.isPending ? <Spinner /> : "إضافة"}</Button>
         </form>
       </Modal>
     </section>
@@ -296,7 +298,7 @@ function Batches() {
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        تُستلم التشغيلات مع أمر الشراء (رقم التشغيلة وتاريخ الصلاحية لكل صنف) فيُضاف المبلغ لحساب المورد ويُرحَّل المخزون للدفاتر؛ رصيد البداية يُسجَّل رصيداً افتتاحياً من «التسويات والتحويلات».
+        تُستلم التشغيلات مع أمر الشراء (رقم التشغيلة وتاريخ الصلاحية لكل صنف) فيُضاف المبلغ لحساب المورد ويُرحَّل المخزون للدفاتر؛ رصيد البداية يُسجَّل رصيداً افتتاحياً من «التسويات».
       </p>
       {lots.isLoading ? <TableSkeleton /> : lots.isError ? (
         <ErrorBox message={(lots.error as Error).message} onRetry={() => lots.refetch()} />

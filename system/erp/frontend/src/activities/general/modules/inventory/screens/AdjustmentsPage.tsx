@@ -1,5 +1,6 @@
 // Stock entered by hand (INV-9): a count of what is on the shelf, adjustments, damage (with its reason),
-// opening stock (its own permission), and transfers between two branches. Adjustments and damage post to
+// opening stock (its own permission). Whoever may send goods to a branch does it from the transfers; the form here
+// is for who only has the stock permission. Adjustments and damage post to
 // the ledger (stock.adjusted); purchases, sales and returns only come from their documents.
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,11 +11,15 @@ import { dateTime, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
 import { Button, Card, Empty, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
+import { AmountInput } from "@app/components/AmountInput";
 import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
+import { ToTransfers } from "../transfers/ToTransfers";
 import { ProductPicker } from "../components/ProductPicker";
 import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, readAmount } from "../lib";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
+import { readsTwoWays } from "@app/lib/quantity";
 import "../inventoryStrings";
 
 const PAGE = 20;
@@ -51,13 +56,13 @@ export default function AdjustmentsPage() {
   const branch = wid || branchId || warehouses.data?.[0]?.id || "";
   return (
     <div className="flex flex-col gap-6">
-      <InventoryHeader title="التسويات والتحويلات" subtitle="جرد الموجود، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب، ونقل البضاعة بين الفروع" />
+      <InventoryHeader title="التسويات" subtitle="جرد الموجود، وتسوية الرصيد والتالف والرصيد الافتتاحي يدوياً بسبب مكتوب" />
       {warehouses.isError ? (
         <ErrorBox message={(warehouses.error as Error).message} onRetry={() => warehouses.refetch()} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <AdjustmentForm canOpening={can("inventory:opening")} />
-          <TransferForm />
+          {(warehouses.data?.length ?? 0) > 1 && (can("operations") ? <ToTransfers /> : <TransferForm />)}
         </div>
       )}
       <section className="flex flex-col gap-3">
@@ -88,7 +93,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   // More or less than what? The server refuses it too.
   const uncounted = available === null && (f.type === "adjustment_in" || f.type === "adjustment_out");
   const types = HAND_MOVEMENTS.filter((m) => m.type !== "opening_stock" || canOpening);
-  const issues = handMovementIssues({ type: f.type, product_id: product?.id ?? "", warehouse_id: warehouseId, qty: f.qty, unit_cost: f.unit_cost, note: f.note });
+  const issues = handMovementIssues({ type: f.type, product_id: product?.id ?? "", warehouse_id: warehouseId, qty: f.qty, unit: product?.unit, unit_cost: f.unit_cost, note: f.note });
 
   const send = useMutation({
     mutationFn: async () => {
@@ -149,12 +154,16 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="adj-qty" className="mb-1 block text-xs font-semibold text-muted">{f.type === "count" ? t("الموجود") : "الكمية"} *</label>
-          <Input id="adj-qty" className="num" inputMode="decimal" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+          <AmountInput id="adj-qty" places={3} positive={f.type !== "count"} value={f.qty} onChange={(qty) => setF({ ...f, qty })}
+                       aria-invalid={readsTwoWays(f.qty, product?.unit) || undefined} />
+          {product && readsTwoWays(f.qty, product.unit) && (
+            <TwoReadings typed={f.qty} unit={product.unit} className="mt-1.5" onPick={(qty) => setF({ ...f, qty })} />
+          )}
         </div>
         {(inbound || f.type === "count") && (
           <div>
             <label htmlFor="adj-cost" className="mb-1 block text-xs font-semibold text-muted">تكلفة الوحدة (فارغة: متوسط التكلفة)</label>
-            <Input id="adj-cost" className="num" inputMode="decimal" value={f.unit_cost} onChange={(e) => setF({ ...f, unit_cost: e.target.value })} />
+            <AmountInput id="adj-cost" value={f.unit_cost} onChange={(unit_cost) => setF({ ...f, unit_cost })} />
           </div>
         )}
         {inbound && (
@@ -245,7 +254,7 @@ function TransferForm() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="tr-qty" className="mb-1 block text-xs font-semibold text-muted">الكمية *</label>
-              <Input id="tr-qty" className="num" inputMode="decimal" value={qtyText} onChange={(e) => setQty(e.target.value)} />
+              <AmountInput id="tr-qty" places={3} positive value={qtyText} onChange={setQty} />
             </div>
             <div>
               <label htmlFor="tr-note" className="mb-1 block text-xs font-semibold text-muted">ملاحظة</label>
@@ -253,7 +262,7 @@ function TransferForm() {
             </div>
           </div>
           {available === null && product?.kind !== "service" && <p className="text-xs text-destructive">{t("الصنف ده لسه ما اتجردش في الفرع اللي هتحوّل منه. اجرده الأول.")}</p>}
-          <p className="text-[11px] text-muted">التحويل لا يغيّر قيمة المخزون في الدفاتر؛ للتحويل بمستند مرقّم استخدم «إذن صرف» في العمليات المخزنية.</p>
+          <p className="text-[11px] text-muted">التحويل لا يغيّر قيمة المخزون في الدفاتر.</p>
           {send.isError && <ErrorBox message={(send.error as Error).message} />}
           <Button className="h-10 w-full font-bold" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
             {send.isPending ? <Spinner /> : "تحويل"}

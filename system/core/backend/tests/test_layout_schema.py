@@ -71,6 +71,7 @@ def test_activity_layouts_resolve_exactly_as_before_the_move():
     general moved their home/menu/dashboard/roles into layout.json. Resolution must not change.
     (Step 8c removed the designer menu entry from the baseline, on purpose: nothing else changed.
     The pharmacy's menu no longer names insurance, which it doesn't have.
+    Transfers between branches joined under the stock, and the page it left lost its old name.
     E1-06b added each label's English, label_en, beside it; test_module_registry checks those.)"""
     from app.catalog import activities
     from app.framework import variants
