@@ -278,7 +278,7 @@
   {
     "path": "restaurant/kitchen",
     "perm": "kitchen_display:orders",
-    "module": "kitchen_display",
+    "module": "restaurant",
     "component": "KitchenDisplayPage"
   },
   {

@@ -62,9 +62,12 @@ describe("module contract", () => {
       ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => [r.path, r.module ?? ""] as const),
     ]);
     const always = ["core", ...all.filter((m) => m.system).map((m) => m.id)];
+    const screens = all.filter((m) => m.status !== "planned")
+      .flatMap((m) => (m.screens ?? []).map((s) => ({ id: m.id, path: s.path.replace(/^\/+|\?.*$/g, "") })));
+    // A page is its screen's: the kitchen's is the restaurant's, and drawn by another module.
     const pages = [
-      ...all.filter((m) => m.status !== "planned").flatMap((m) => (m.screens ?? []).map((s) => ({ id: m.id, path: s.path.replace(/^\/+|\?.*$/g, "") }))),
-      ...moduleDefinitions.flatMap((m) => (m.routes ?? []).map((r) => ({ id: m.id, path: r.path }))),
+      ...screens,
+      ...moduleDefinitions.flatMap((m) => (m.routes ?? []).map((r) => ({ id: m.id, path: r.path }))).filter((r) => !screens.some((s) => s.path === r.path)),
     ].filter((p) => !always.includes(p.id) && !EVERY_SHOP.includes(p.path));
     expect(pages.length).toBeGreaterThan(30);
     expect(pages.filter((p) => !(guard.get(p.path) ?? "").split("|").includes(p.id)).map((p) => `${p.id}: ${p.path}`)).toEqual([]);

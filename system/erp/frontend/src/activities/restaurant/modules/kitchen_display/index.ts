@@ -12,7 +12,7 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   routes: [
-    { path: "restaurant/kitchen", perm: "kitchen_display:orders", module: "kitchen_display", component: lazy(() => import("./KitchenDisplayPage")) },
+    { path: "restaurant/kitchen", perm: "kitchen_display:orders", module: "restaurant", component: lazy(() => import("./KitchenDisplayPage")) },
   ],
 };
 
