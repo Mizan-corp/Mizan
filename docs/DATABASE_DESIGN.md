@@ -6,7 +6,7 @@ Mizan enforces a hybrid, multi-layered isolation model to ensure that no tenant 
 1. **Application-Layer Scoping** (`app/platform/tenancy/context.py`):
    - All tenant-owned models inherit `TenantScoped` (`tenant_id` UUID, references `tenants`, not null, indexed).
    - A `before_flush` hook stamps the bound workspace's `tenant_id` on new rows (and refuses a row carrying another one).
-   - Every ORM select, update and delete gets `tenant_id = <bound workspace>` added (`with_loader_criteria`).
+   - Every ORM select, update and delete gets `tenant_id = <bound workspace>` added (`with_loader_criteria`). Every shape of query, one workspace after the other: `tests/test_tenant_filter_shapes.py`.
 
 2. **Database-Layer Row-Level Security (RLS):**
    - RLS is enabled and forced on every workspace table: `USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')`.
