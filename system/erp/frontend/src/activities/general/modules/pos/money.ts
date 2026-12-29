@@ -1,12 +1,14 @@
 // Money typed at the till, in every box the same way.
 import type Decimal from "decimal.js";
-import { parseNumber } from "../inventory/lib";
+import { readAmount } from "@/lib/format";
+import { UNREAD_AMOUNT } from "@app/lib/amount";
+import "@app/lib/amountStrings";
 
-export const UNREAD = "المبلغ ده مش مفهوم. اكتبه بالأرقام، وبقرشين بالأكتر، زي 33.50.";
+export const UNREAD = UNREAD_AMOUNT;
 
 /** «33,5», «٣٣٫٥» and «33.» are amounts. What isn't one is `unread`, never a part of it; an empty box is neither. */
 export function readMoney(text: string): { amount: Decimal | null; unread: boolean } {
-  const amount = parseNumber(text.trim().replace(/[.,٫]$/, "").replace(/^[.,٫]/, "0$&"), 2);
+  const amount = readAmount(text, 2);
   return { amount, unread: !!text.trim() && !amount };
 }
 

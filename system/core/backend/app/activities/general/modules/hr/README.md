@@ -118,6 +118,20 @@ code), and `include_inactive=true` lists the stopped employees too (with `payrol
 shift's name. The screen's pickers (attendance, advances) list the first 200 active employees by
 name. Month filters are ranges on the indexed date columns (`work_date`, `date`), never `TO_CHAR`.
 
+## The attendance file (`services/attendance_file.py`)
+
+`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt` or `.xlsx` (up to 5 MB), read by the shared import reader
+(`platform/imports`). `GET /hr/attendance/sample-file` is an example of it. A row is a day (date, check-in, check-out) or, from a
+device's log, one punch (a time with its date); titles are matched in Arabic and English by `COLUMNS`, so a new device's
+title is one more alias there.
+
+- A day's check-in is its first punch and its check-out the last; punches within five minutes are one. Which day a punch
+  belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
+- `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
+- A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
+- A row with a date or time that can't be read is left out and said, never saved as a missed punch. A missing column
+  refuses the file by its name.
+
 ## Performance (HR-13)
 
 Calculating a month reads the month's attendance and HR records of every employee in two queries
@@ -175,7 +189,9 @@ The deduction rules have no default: `grace_period_minutes`, `late_penalty_multi
 `missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop
 sets them, and a `null` sent for one removes it. With no late rule, lateness and early leave are shown,
 the time is paid (`credited_hours` of a day) and the payslip says it wasn't deducted; with no missed-punch
-rule, a day with one punch counts as the shift. With a late rule, the late time isn't paid and the
+rule, a day with one punch counts as the shift. With one, a missed check-in and a missed check-out cost the same: the
+shift counts to its start or its end, and the rule's hours are deducted once. An entry not yet approved whose day took
+them twice (`افتراض خروج مبكر` in its note) asks to be calculated again. With a late rule, the late time isn't paid and the
 multiplier's hours are deducted on top. `default_shift_start_hour` / `default_shift_end_hour` (for an
 employee without a shift) are empty too. An employee with no shift at all (or one that can't be read) has no
 hours, and none are made up: each day attended is one day's pay (`no_shift`), with no overtime, no lateness

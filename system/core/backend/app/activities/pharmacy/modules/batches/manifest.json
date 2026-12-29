@@ -7,7 +7,8 @@
   "status": "active",
   "version": "1.0.0",
   "icon": "Blocks",
-  "description": "التشغيلات وتواريخ الصلاحية لكل صنف وفرع؛ البيع من الأقرب انتهاءً (FEFO)، ومنع بيع المنتهي والمحجوز، وتتبّع أين ذهبت كل تشغيلة.",
+  "description": "رقم التشغيلة وتاريخ الصلاحية لكل صنف في كل فرع: البيع من الأقرب انتهاءً، والمنتهي والمحجوز مبيتباعش، وتعرف كل تشغيلة راحت فين.",
+  "description_en": "The batch number and expiry date of each product in each branch: the nearest to expire is sold first, expired and held batches are not sold, and you can see where each batch went.",
   "dependencies": [
     "inventory"
   ],

@@ -86,6 +86,17 @@ describe('«المنتجات»',()=>{
   expect(changed).toHaveBeenCalled();
  });
 
+ it('puts back a file that is not a picture, whatever its name says, with the reason',async()=>{
+  vi.stubGlobal('createImageBitmap',()=>Promise.reject(new Error('not an image')));
+  mount();
+  await screen.findByText('ماوس لوجيتك M90');
+  fireEvent.click(screen.getByRole('button',{name:'+ ضيف منتج'}));
+  const sheet=await screen.findByRole('dialog');
+  fireEvent.change(sheet.querySelector('input[data-gallery]')!,{target:{files:[new File(['a note'],'photo.jpg',{type:'image/jpeg'})]}});
+  expect((await screen.findByRole('alert')).textContent).toContain('الملف ده مش صورة');
+  vi.unstubAllGlobals();
+ });
+
  it('changes many prices only on «احفظ الأسعار», shows each saved, and can put the batch back',async()=>{
   routes['PUT /products/p2']=b=>({json:{id:'p2',name:'فلاشة',retail_price:(b as {retail_price:string}).retail_price,image_url:null}});
   mount();

@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import uuid
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
@@ -31,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.site import service as site_service
 from app.platform.site.data_reads import data_read_sources, has_data_reads
+from app.platform.site.storefront.shop import CATEGORY_PAGE
 from app.platform.tenancy.context import current_tenant_id
 
 from . import contact_phone, kit, menu, search, titles
@@ -649,6 +651,17 @@ async def _publish_one(db: AsyncSession, sv: Survey, entry: Entry, uid) -> dict:
     return {"public": True, "steps": steps}
 
 
+async def _bring_linked_categories(db: AsyncSession, snap: Snapshot, pages) -> None:
+    """A category a published page leads to is on the site when a product of its is, or its card leads nowhere."""
+    if not snap.has_inventory:
+        return
+    from app.activities.general.modules.inventory.storefront import simple as switches
+    linked = {uuid.UUID(m[1]) for page in pages for href in internal_targets(page.published_tree, None)
+              if (m := CATEGORY_PAGE.fullmatch(_path(href)))}
+    if linked:
+        await switches.bring_categories(db, current_tenant_id.get(), categories=linked)
+
+
 async def publish_all(db: AsyncSession, body, user) -> dict:
     from app.platform.audit import service as audit
     from app.platform.site.service import AUDIENCE_POLICY_CONNECTED
@@ -700,6 +713,7 @@ async def publish_all(db: AsyncSession, body, user) -> dict:
             results.append({"id": str(entry.page.id), "slug": entry.page.slug, "role": entry.role,
                             "reason": entry.reason, **done})
         current = None
+        await _bring_linked_categories(db, snap, [p for p, _ in sv.live_pages])
         home = {"id": str(sv.home.id), "slug": sv.home.slug} if sv.home is not None else None
         if home is not None:
             await site_service.set_home_page(db, sv.home.id, commit=False)

@@ -100,6 +100,20 @@ def test_every_declared_permission_is_named_in_both_languages():
     assert not wrong, "\n".join(wrong)
 
 
+def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
+    """The modules page shows these words as they are: nothing of how Mizan is built."""
+    from app.framework.loader import manifest_index
+
+    for m in manifest_index().values():
+        if m.get("status") == "planned" or m["kind"] == "platform":
+            continue
+        ar, en = m.get("description") or "", m.get("description_en") or ""
+        assert re.search("[\u0600-\u06ff]", ar), f"{m['id']}: description in Arabic"
+        assert en and not re.search("[\u0600-\u06ff]", en), f"{m['id']}: description_en in English"
+        for text in (ar, en, m["name"], m["name_en"]):
+            assert not re.search(r"ADR|SRS|API|platform/|site\.|_|محرك|[Ee]ngine", text), f"{m['id']}: {text}"
+
+
 def test_every_built_in_form_field_is_named_in_both_languages():
     """Settings › Fields lists a record's built-in fields, and its form shows them, in the screen's
     language (E1-06b: the 35 built-in fields of products, customers and suppliers were Arabic only)."""

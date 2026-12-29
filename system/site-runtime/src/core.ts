@@ -9,6 +9,11 @@ import type { Runtime, RuntimeModule } from './runtime';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
+/** Modules only some visitors get. */
+const FOR: Record<string, string> = {
+  'smooth-scroll': '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)',
+};
+
 /** A page's window, with the constructors it carries (ResizeObserver, CustomEvent). */
 export type Win = Window & typeof globalThis;
 
@@ -115,7 +120,8 @@ export function backLinks(win: Win): void {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (!(event.target as Element | null)?.closest?.('[data-mz-back]')) return;
-    if (win.history.length < 2 || !doc.referrer || new URL(doc.referrer).origin !== win.location.origin) return;
+    const inside = (win.history.state as { mzAt?: number } | null)?.mzAt; // pages opened in place (`nav`)
+    if (!inside && (win.history.length < 2 || !doc.referrer || new URL(doc.referrer).origin !== win.location.origin)) return;
     event.preventDefault();
     win.history.back();
   });
@@ -128,7 +134,7 @@ const TOP_MS = 1100;
  * content focused for a keyboard. At once with reduced motion or in a theme without any; the visitor's
  * own wheel, touch or key stops it.
  */
-export function backToTop(win: Win): void {
+export function backToTop(win: Win, runtime?: Pick<Runtime, 'glide'>): void {
   const doc = win.document;
   doc.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -140,6 +146,10 @@ export function backToTop(win: Win): void {
       || win.getComputedStyle(doc.documentElement).getPropertyValue('--mz-motion').trim() === '0';
     if (still || typeof win.requestAnimationFrame !== 'function') {
       win.scrollTo(0, 0);
+      return;
+    }
+    if (runtime?.glide) {
+      runtime.glide(0, TOP_MS);
       return;
     }
     const from = win.scrollY;
@@ -156,25 +166,6 @@ export function backToTop(win: Win): void {
     };
     win.requestAnimationFrame(step);
   });
-}
-
-/**
- * Which way a navigation goes, on <html> as `data-nav`, for the page transitions (PLAN M1-17): a
- * link's own `data-nav` (`tab`, `back`), else `forward` for a plain click on a link within the
- * site; `back` on the browser's back button.
- */
-export function navIntent(win: Win): void {
-  const root = win.document.documentElement;
-  win.document.addEventListener('click', (event) => {
-    if (event.defaultPrevented || event.button !== 0) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-    if (!link || link.hasAttribute('download')) return;
-    if (link.target && link.target !== '_self') return;
-    if (link.origin !== win.location.origin) return;
-    root.setAttribute('data-nav', link.dataset.nav || 'forward');
-  });
-  win.addEventListener('popstate', () => root.setAttribute('data-nav', 'back'));
 }
 
 type Importer = (url: string) => Promise<unknown>;
@@ -206,14 +197,24 @@ export function boot(win: Win, base: string, built: readonly string[],
   if (root.hasAttribute('data-mz-js')) return null;
   root.setAttribute('data-mz-js', '');
   const runtime: Runtime = { root, ...events(win.document), haptic: haptics(win) };
-  pageState(win);
-  scrollDirection(win);
-  navIntent(win);
+  const now = [pageState(win), scrollDirection(win)];
   backLinks(win);
-  backToTop(win);
+  backToTop(win, runtime);
   win.document.addEventListener('click', (event) => {
     if ((event.target as Element | null)?.closest?.('[data-mz-haptic]')) runtime.haptic();
   });
-  void load(wanted(win.document, built), base, runtime, importer).then(() => runtime.emit('ready'));
+  const started = new Set<string>();
+  const start = () => {
+    const names = wanted(win.document, built).filter((name) => !started.has(name) && (!FOR[name] || win.matchMedia?.(FOR[name]).matches));
+    names.forEach((name) => started.add(name));
+    return load(names, base, runtime, importer);
+  };
+  // The next page, opened in place: its state, and the modules only it names.
+  runtime.on('page', () => {
+    root.removeAttribute('data-down');
+    now.forEach((update) => update());
+    void start();
+  });
+  void start().then(() => runtime.emit('ready'));
   return runtime;
 }

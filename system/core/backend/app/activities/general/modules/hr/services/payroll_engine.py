@@ -427,21 +427,19 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
                 if current_day == now.date() and now < (shift_end_t + timedelta(hours=2)):
                     note_parts.append('قيد العمل')
                 else:
+                    # As a missed check-in: the shift counts to its end, and the shop's rule is taken from it once.
+                    eff_out = max(shift_end_t, eff_in)
                     if apply_missing_penalty:
-                        eff_out = shift_end_t - timedelta(hours=missing_penalty_hours)
                         missing_mins += int(missing_penalty_hours * 60)
-                        note_parts.append(f'افتراض خروج مبكر {missing_penalty_hours:g} ساعة')
+                        note_parts.append(f'افتراض خروج وخصم {missing_penalty_hours:g} ساعة')
                     else:
-                        eff_out = shift_end_t  # assume full shift, no penalty
                         note_parts.append('لم يسجل خروج')
 
             if eff_in and eff_out:
                 work_hours = (eff_out - eff_in).total_seconds() / 3600
                 # Early leave
                 if eff_out < shift_end_t:
-                    gross_early = int((shift_end_t - eff_out).total_seconds() / 60)
-                    penalty_from_co = int(missing_penalty_hours * 60) if 'افتراض خروج' in ' '.join(note_parts) else 0
-                    early_mins = max(0, gross_early - penalty_from_co)
+                    early_mins = int((shift_end_t - eff_out).total_seconds() / 60)
                     if status == 'excuse' and excuse_no_early:
                         early_mins = 0
                         note_parts.append('عذر (إلغاء الانصراف المبكر)')
