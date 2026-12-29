@@ -37,6 +37,7 @@ export const REFUSALS: Record<string, string> = {
   "«{}» لسه من غير سعر، فما ينفعش يتباع. اطلب من المدير يحط له سعر من المنتجات.": "“{}” has no price yet, so it can't be sold. Ask the manager to give it a price in Products.",
   "«{}» مكتوب هنا بصفر. عدّل المستند وحط سعره الأول.": "“{}” is written here at zero. Edit the document and give it a price first.",
   "«{}» ما يتباعش بصفر. لو هدية، سيب سعره واعمل عليه خصم.": "“{}” can't be sold at zero. If it's a gift, keep its price and discount it.",
+  "الفاتورة فيها {} ({}): أدخل {}": "This invoice has a medicine that needs a prescription. Fill in the prescription's details first.",
   // The words in brackets are the server's own Arabic (framework/units.py), so they are left out.
   "المخزون غير كافي لـ {} ({})": "There isn't enough stock of {} to sell.",
   "تجاوز حد الائتمان (الحد: {}, المتبقي: {})": "This is over the customer's credit limit (limit: {}, left: {}).",
@@ -149,4 +150,11 @@ export const REFUSALS: Record<string, string> = {
   "قيمة غير مقبولة": "One of the values isn't accepted. Check what you typed.",
   "قيمة غير صالحة (نص أطول من المسموح، أو رقم أو تاريخ خارج النطاق)": "One of the values isn't right: a text that is too long, or a number or date out of range.",
   "العملية نفسها قيد التنفيذ. انتظر قليلاً ثم أعد المحاولة": "This is already being done. Wait a moment, then try again.",
+
+  // What a screen asks about, or offers another way out of
+  "المصروف «{}» من شهر {}، وهو مغلق، فمش هيتعتمد بتاريخه. سجّله بتاريخ النهارده، وتاريخه الأصلي هيفضل مكتوب في الملاحظات.": "The expense “{}” is from {}, a closed month, so it can't be approved on its own date. Record it as of today; its original date stays in the notes.",
+  "وردية الدفعة دي اتقفلت. اختار الفلوس رجعت للعميل من أنهي خزنة أو درج مفتوح": "The shift that took this payment is closed. Choose the safe or open drawer the money went back from.",
+  "وردية الدفعة دي لسه مفتوحة، فالمبلغ بيطلع من درجها. حدّث الصفحة وجرّب تاني": "The shift that took this payment is still open, so the money comes out of its drawer. Refresh the page and try again.",
+  "«{}» اتجرد بعد ما البضاعة دي اتبعتت. قول الأول: العد كان فيه البضاعة دي؟": "“{}” was counted after these goods were sent. First say whether that count included them.",
+  "قول الأول: المحل بيسجّل حضور الموظفين ولا لأ؟ المرتبات بتتحسب على أساسها.": "First say whether the shop records attendance. Salaries are worked out from it.",
 };
