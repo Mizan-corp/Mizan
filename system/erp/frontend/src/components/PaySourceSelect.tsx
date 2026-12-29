@@ -25,6 +25,23 @@ export function sourceFields(value: string): { safe_id: string | null; wallet_id
   return { safe_id: kind === "safe" ? id : null, wallet_id: kind === "wallet" ? id : null };
 }
 
+const useSafes = () => useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes") });
+const useWallets = () => useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
+
+/** The one place the shop keeps money in, so that nobody is asked to choose from a single choice; "" when there are more or none. */
+export function useOnlySource(): string {
+  const safes = useSafes().data, wallets = useWallets().data;
+  if (!safes || !wallets || safes.length + wallets.length !== 1) return "";
+  return safes[0] ? `safe:${safes[0].id}` : `wallet:${wallets[0].id}`;
+}
+
+/** What the chosen safe or wallet holds; undefined when none is chosen or the user may not see it. */
+export function useSourceBalance(value: string): string | undefined {
+  const safes = useSafes().data, wallets = useWallets().data;
+  const [kind, id] = value.split(":");
+  return (kind === "wallet" ? wallets : safes)?.find((s) => s.id === id)?.balance;
+}
+
 export function PaySourceSelect({
   id,
   value,
@@ -37,8 +54,8 @@ export function PaySourceSelect({
   emptyLabel?: string;
 }) {
   const { t, lang } = useErpText();
-  const safes = useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes") });
-  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
+  const safes = useSafes();
+  const wallets = useWallets();
   const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank");
   const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank");
 
