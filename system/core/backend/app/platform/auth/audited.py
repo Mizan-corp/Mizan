@@ -8,7 +8,8 @@ AUDITED = {
     "user.update": Action("عدّل بيانات مستخدم", "Changed a user"),
     "user.stop": Action("أوقف مستخدم", "Stopped a user"),
     "user.let_back_in": Action("رجّع دخول مستخدم", "Let a user back in"),
-    "user.reset_password": Action("غيّر كلمة مرور مستخدم", "Reset a user's password"),
-    "user.change_password": Action("غيّر كلمة مروره", "Changed their own password"),
+    "user.reset_password": Action("غيّر كلمة سر مستخدم", "Reset a user's password"),
+    "user.change_password": Action("غيّر كلمة سره", "Changed their own password"),
+    "user.change_work": Action("غيّر شغل موظف وصلاحياته", "Changed what a staff member does"),
     "user.set_branches": Action("حدّد فروع مستخدم", "Set a user's branches"),
 }

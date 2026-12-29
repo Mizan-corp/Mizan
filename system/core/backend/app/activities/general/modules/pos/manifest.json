@@ -25,13 +25,15 @@
   "permissions": [
     {
       "id": "pos",
-      "name": "نقطة البيع",
-      "name_en": "Point of sale"
+      "name": "يبيع على الكاشير",
+      "name_en": "Sell at the till",
+      "area": "selling"
     },
     {
       "id": "shifts",
-      "name": "الورديات والدرج",
-      "name_en": "Shifts and cash drawer"
+      "name": "يفتح ورديته ويقفلها",
+      "name_en": "Open and close their shift",
+      "area": "selling"
     }
   ],
   "screens": [

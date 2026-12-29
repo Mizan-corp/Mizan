@@ -12,21 +12,22 @@
   "dependencies": [
     "core"
   ],
+  "brings_roles": ["receptionist"],
   "permissions": [
     {
       "id": "repairs:view",
-      "name": "عرض تذاكر الصيانة",
-      "name_en": "View repair tickets"
+      "name": "يشوف التذاكر",
+      "name_en": "See tickets"
     },
     {
       "id": "repairs:manage",
-      "name": "استلام الأجهزة وتغيير مراحل التذاكر وإلغاؤها",
-      "name_en": "Book devices, move and cancel repair tickets"
+      "name": "يستلم أجهزة وينقل المراحل ويلغي",
+      "name_en": "Take devices in, move stages and cancel"
     },
     {
       "id": "repairs:price",
-      "name": "تحديد سعر الصيانة",
-      "name_en": "Set the price of a repair"
+      "name": "يحدد سعر الصيانة",
+      "name_en": "Set a repair's price"
     }
   ],
   "screens": [

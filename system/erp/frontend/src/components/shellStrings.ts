@@ -30,7 +30,7 @@ addErpStrings({
   "كهرباء": "Electrical", "سيراميك": "Tiles", "دهانات": "Paints", "عيادة": "Clinic", "محل": "Shop", "صيانة": "Repairs",
   // Top bar
   "فتح القائمة": "Open the menu",
-  "الفروع والمخازن": "Branches and warehouses",
+  "الفروع والمخازن": "Branches and stores",
   "وردية نشطة": "Shift open",
   "بدون وردية": "No shift",
   "بحث شامل (Ctrl+K)": "Search everything (Ctrl+K)",
