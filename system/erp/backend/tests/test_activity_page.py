@@ -158,6 +158,25 @@ async def test_an_old_row_says_its_old_value_is_missing(shop):  # noqa: F811
     assert row["old"] and row["change"] is None and all(d["was"] is None for d in row["details"])
 
 
+async def test_a_late_count_a_payment_never_taken_and_a_supplier_chosen_later(shop):  # noqa: F811
+    async def reads(*row) -> tuple:
+        await _insert(shop, *row)
+        arabic, english = [(await _page(shop, lang=lang))["items"][0] for lang in (None, "en")]
+        return _plain(arabic), _plain(english), arabic["change"]["now"]["text"]
+
+    late = {"number": 7, "product": "مسطرة", "product_id": str(uuid.uuid4()), "counted": "3", "difference": "-2"}
+    assert await reads("stocktake", "late_added", late) == (
+        "إضافة عدّ وصل متأخر لصنف «مسطرة» في الجرد رقم 7", "Added a count that came late for “مسطرة” in stocktake no. 7", "-2")
+    assert (await reads("stocktake", "late_left", late))[0::2] == ("ترك عدّ وصل متأخر لصنف «مسطرة» في الجرد رقم 7", "3")
+    taken = {"customer_id": str(uuid.uuid4()), "amount": 250.0, "reason": "الكاشير سجّلها غلط"}
+    assert await reads("customer_payment", "never_taken", taken) == (
+        "إلغاء تحصيل ما اتاخدش من عميل", "Cancelled a payment never taken from a customer", "250.00")
+    for kind in ("money", "look"):
+        assert (await _page(shop, kind=kind))["items"][0]["reason"] == "الكاشير سجّلها غلط"
+    assert await reads("purchase", "supplier", {"po_number": "PO-9", "supplier": "النور", "amount": "120.00"}) == (
+        "اختيار المورد «النور» لأمر الشراء PO-9", "Chose the supplier “النور” of the purchase order PO-9", "120.00")
+
+
 async def test_what_nobody_declared_is_never_shown(shop):  # noqa: F811
     await _insert(shop, "repair_ticket", "update", {"customer_phone": {"old": "01099988877", "new": "01055544433"}}, "R-1")
     await _insert(shop, "clinic_encounter", "create_encounter", {"encounter_ref": "ENC-1", "patient_name": "أم محمد", "icd10": "E11"},
