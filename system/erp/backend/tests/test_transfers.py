@@ -190,6 +190,35 @@ async def test_who_may_do_what(env):
         assert (await _call(c, env, "GET", "", "cashier"))["total"] == 0
 
 
+async def test_who_reads_and_who_changes_follow_the_one_rule_of_branches(env):
+    async def paper(c, who):
+        docs = (await c.get("/operations", params={"doc_type": "dispatch_order"}, headers=env["h"][who])).json()
+        return [d["doc_number"] for d in docs["items"]]
+
+    async with _client() as c:
+        t = await _send(c, env, {env["product"]: 5})
+        # Both ends read it and its paper from the day it is sent; the end that can't act is told which branch does.
+        await _sql(env, "UPDATE sys_roles SET grants = CAST(:g AS jsonb) WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",
+                   g=json.dumps(["operations"]), u=env["users"]["cashier"])
+        assert t["number"] in await paper(c, "cashier") and t["number"] in await paper(c, "storekeeper")
+        said = await _call(c, env, "POST", f"/{t['id']}/receive", "storekeeper", 403, version=t["version"],
+                           lines=[{"line_id": t["lines"][0]["id"], "qty": "5"}])
+        assert "استلام التحويل ده على" in said["detail"] and "اطلب من المدير يضيفك" in said["detail"]
+        await _call(c, env, "GET", f"?warehouse_id={env['b']}", "storekeeper", 403)
+        assert (await _call(c, env, "GET", f"?warehouse_id={env['b']}", "cashier"))["total"] == 1
+        # Of neither branch: it doesn't exist, whatever he asks of it.
+        await _sql(env, "DELETE FROM user_warehouses WHERE user_id = :u", u=env["users"]["cashier"])
+        await _receive(c, env, t, ok=404)
+        await _back(c, env, t, who="cashier", ok=404)
+        assert t["number"] not in await paper(c, "cashier")
+        # The company's figures open every branch to read, and none to change.
+        await _sql(env, "UPDATE sys_roles SET grants = CAST(:g AS jsonb) WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",
+                   g=json.dumps(["operations", "reports:finance"]), u=env["users"]["cashier"])
+        seen = await _call(c, env, "GET", f"/{t['id']}", "cashier")
+        assert seen["may"] == {"receive": False, "take_back": False, "decide": False}
+        await _receive(c, env, t, ok=403)
+
+
 async def test_a_shops_own_roles_receive_when_they_already_move_stock(env):
     async def grants(who, *held):
         await _sql(env, "UPDATE sys_roles SET grants = CAST(:g AS jsonb) WHERE id IN (SELECT role_id FROM user_role_assignments WHERE user_id = :u)",

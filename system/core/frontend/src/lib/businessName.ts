@@ -23,6 +23,8 @@ export function businessName(
   const ar = (names?.company_name_ar ?? "").trim();
   const en = (names?.company_name_en ?? "").trim();
   const single = (names?.company_name ?? "").trim();
-  const order = isArabic ? [ar, en, single] : [en, ar, single];
+  // Sign-up asks for one name: when it is in Arabic, an Arabic page shows it rather than the English one added later.
+  const written = [single, (fallback ?? "").trim()].find((name) => /[\u0600-\u06FF]/.test(name));
+  const order = isArabic ? [ar, written, en, single] : [en, ar, single];
   return order.find(Boolean) ?? (fallback ?? "").trim();
 }

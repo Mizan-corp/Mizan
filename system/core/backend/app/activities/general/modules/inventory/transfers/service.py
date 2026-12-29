@@ -25,11 +25,11 @@ from app.activities.general.modules.inventory.models.transfer import CANCELLED, 
 from app.activities.general.modules.inventory.schemas.transfer import DecideIn, ReceiveIn, SendIn, TakeBackIn
 from app.activities.general.modules.inventory.services import stock
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
-from app.dependencies import verify_warehouse_access
 from app.platform.archive.models import ArchivedDocument, DocType
 from app.platform.archive.numbering import next_number
 from app.platform.audit.service import log
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import must_read, must_work_in
 from app.platform.tenancy.context import bound_tenant_id
 
 SEND, DECIDE = "operations", "operations:approve"
@@ -43,13 +43,16 @@ REF, REF_BACK, REF_LOST = "dispatch", "transfer_back", "transfer_lost"
 REF_FIRST_COUNT, REF_COUNTED = "transfer_first_count", "transfer_counted"
 
 
+NOT_FOUND = "التحويل ده مش موجود"
+
+
 async def find(db: AsyncSession, transfer_id: uuid.UUID, *, lock: bool = False) -> StockTransfer:
     q = select(StockTransfer).where(StockTransfer.id == transfer_id)
     if lock:
         q = q.with_for_update().execution_options(populate_existing=True)
     found = (await db.execute(q)).scalar_one_or_none()
     if found is None:
-        raise NotFoundError("التحويل ده مش موجود")
+        raise NotFoundError(NOT_FOUND)
     return found
 
 
@@ -58,8 +61,9 @@ async def lines_of(db: AsyncSession, transfer_id: uuid.UUID) -> list[StockTransf
                                   .order_by(StockTransferLine.position))).scalars())
 
 
-async def _to_change(db: AsyncSession, transfer_id: uuid.UUID, version: int) -> tuple[StockTransfer, list[StockTransferLine]]:
+async def _to_change(db: AsyncSession, transfer_id: uuid.UUID, version: int, user) -> tuple[StockTransfer, list[StockTransferLine]]:
     t = await find(db, transfer_id, lock=True)
+    await must_read(db, user, t.from_warehouse_id, t.to_warehouse_id, missing=NOT_FOUND)
     if t.version != version:
         raise ConflictError("التحويل ده اتغيّر بعد ما فتحته. بصّ عليه تاني.")
     return t, await lines_of(db, t.id)
@@ -154,9 +158,9 @@ async def _settle(db: AsyncSession, t: StockTransfer, lines: list[StockTransferL
 async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | None = None) -> StockTransfer:
     """The goods leave the source. With `arrived` they join the destination in the same step."""
     source, destination = await _place(db, data.from_warehouse_id), await _place(db, data.to_warehouse_id)
-    await verify_warehouse_access(db, user, source.id)
+    await must_work_in(db, user, source.id)
     if data.arrived:
-        await verify_warehouse_access(db, user, destination.id)
+        await must_work_in(db, user, destination.id)
     wanted: dict[uuid.UUID, Decimal] = {}
     notes: dict[uuid.UUID, str | None] = {}
     for x in data.items:
@@ -209,8 +213,8 @@ async def undo(db: AsyncSession, transfer_id: uuid.UUID, user, reason: str | Non
 
 
 async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, user) -> StockTransfer:
-    t, lines = await _to_change(db, transfer_id, data.version)
-    await verify_warehouse_access(db, user, t.to_warehouse_id)
+    t, lines = await _to_change(db, transfer_id, data.version, user)
+    await must_work_in(db, user, t.to_warehouse_id, what="استلام التحويل ده")
     waiting = {x.id: x for x in lines if x.on_the_way}
     if t.status not in OPEN or t.ended or not waiting:
         raise ConflictError("مفيش حاجة مستنية استلام في التحويل ده.")
@@ -246,8 +250,8 @@ def _answers(lines: list[StockTransferLine], said: dict[uuid.UUID, bool | None])
 
 async def take_back(db: AsyncSession, transfer_id: uuid.UUID, data: TakeBackIn, user) -> StockTransfer:
     """Cancels what hasn't arrived: it returns to the source."""
-    t, lines = await _to_change(db, transfer_id, data.version)
-    await verify_warehouse_access(db, user, t.from_warehouse_id)
+    t, lines = await _to_change(db, transfer_id, data.version, user)
+    await must_work_in(db, user, t.from_warehouse_id, what="الرجوع في التحويل ده")
     waiting = [x for x in lines if x.on_the_way]
     if t.ended or not waiting:
         raise ConflictError("مفيش حاجة في الطريق ترجع.")
@@ -275,9 +279,8 @@ async def _responsible(db: AsyncSession, t: StockTransfer, who: str) -> str | No
 
 async def decide(db: AsyncSession, transfer_id: uuid.UUID, data: DecideIn, user) -> StockTransfer:
     """A manager's word on what is missing from a line, or came extra."""
-    t, lines = await _to_change(db, transfer_id, data.version)
-    await verify_warehouse_access(db, user, t.from_warehouse_id)
-    await verify_warehouse_access(db, user, t.to_warehouse_id)
+    t, lines = await _to_change(db, transfer_id, data.version, user)
+    await must_work_in(db, user, t.from_warehouse_id, t.to_warehouse_id, what="القرار في التحويل ده")
     line = next((x for x in lines if x.id == data.line_id), None)
     if line is None:
         raise NotFoundError("الصنف ده مش في التحويل")

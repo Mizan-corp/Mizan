@@ -19,7 +19,7 @@ import openpyxl
 from app.platform.imports import engine
 from app.platform.imports.reader import MAX_ROWS, FileProblem, read_table
 from app.platform.imports.spec import Column, Msg, Option, auto_map, checked_mapping, read_cell
-from app.platform.imports.values import clean_phone, clean_text, header_parts, normalize_name, parse_number
+from app.platform.imports.values import Marks, UnclearNumber, clean_phone, clean_text, column_marks, header_parts, normalize_name, parse_number
 from app.platform.imports.workbook import errors_xlsx, template_xlsx
 
 D = Decimal
@@ -52,16 +52,37 @@ COLUMNS = [
 
 class Values(unittest.TestCase):
     def test_numbers_as_people_write_them(self):
-        cases = {"1,250.50": "1250.50", "1.250,50": "1250.50", "١٢٥٠٫٥": "1250.5", "١٬٢٥٠": "1250", " 300 ج.م ": "300",
+        cases = {"1,250.50": "1250.50", "1.250,50": "1250.50", "١٢٥٠٫٥": "1250.5", "١٬٢٥٠٫٥": "1250.5", " 300 ج.م ": "300",
+                 "1٫500": "1.5", "0,500": "0.5", "٠٬٥٠٠": "0.5", "33٬5": "33.5", "1,234,567": "1234567", "1.500": "1.5", "1250,500": "1250.5",
                  "EGP 15": "15", "12,5": "12.5", "(150)": "-150", "150-": "-150", "-7": "-7", "+3": "3", "1 250": "1250",
                  "۴۵": "45"}
         for raw, expected in cases.items():
             self.assertEqual(parse_number(raw), D(expected), raw)
         self.assertEqual(parse_number(45.5), D("45.5"))
         self.assertEqual(parse_number(7), D("7"))
-        for bad in ("abc", "", "1.2.3", "12abc", True, float("nan")):
+        for bad in ("abc", "", "1.2.3", "1,2,3", "1,8500", "0,500.00", "12,50.5", "1|5", "12abc", True, float("nan")):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 parse_number(bad)
+
+    def test_a_comma_that_can_be_read_two_ways_is_never_guessed(self):
+        for text, dot, comma in (("1,500", "1500", "1.5"), ("٢٬٢٥٠", "2250", "2.25"), ("-1,500 ج.م", "-1500", "-1.5"), ("(250,000)", "-250000", "-250")):
+            with self.assertRaises(UnclearNumber, msg=text):
+                parse_number(text)
+            self.assertEqual([parse_number(text, Marks(m)) for m in ("dot", "comma")], [D(dot), D(comma)], text)
+        # The answer is for those only: a number with one reading keeps it.
+        for mark in ("dot", "comma"):
+            self.assertEqual([parse_number(t, Marks(mark)) for t in ("0,500", "12,5", "1,250.50", "1.500")], [D("0.5"), D("12.5"), D("1250.50"), D("1.5")])
+        self.assertEqual(parse_number("1,8500", Marks("comma")), D("1.85"))
+
+    def test_a_column_settles_its_own_commas_when_it_can(self):
+        for column, marks in ((["1,250.50", "1,500", 7, None, "abc"], Marks("dot")), (["1,234,567", "1,500"], Marks("dot")),
+                              (["1,500", "2,000"], Marks()), (["0,500", "1,500"], Marks()), (["1,250.50", "12,5", "1,500"], Marks()),
+                              (["1.250,50", "1,500", "1.500"], Marks(None, dots_group=True)), ([1.5, "1.500", "45"], Marks())):
+            self.assertEqual(column_marks(column), marks, column)
+        # Beside "1.250,50" a dot may group thousands too.
+        with self.assertRaises(UnclearNumber):
+            parse_number("1.500", Marks(None, dots_group=True))
+        self.assertEqual([parse_number("1.500", Marks(m, dots_group=True)) for m in ("dot", "comma")], [D("1.5"), D("1500")])
 
     def test_text_cells(self):
         self.assertIsNone(clean_text("   "))

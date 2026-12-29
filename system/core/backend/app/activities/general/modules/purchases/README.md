@@ -32,7 +32,8 @@ the supplier, in Arabic or English, from the shared parts of a sheet (`platform/
 ordered at what cost, with each product's code. Once some of it arrived it says how much, its value and what was
 paid. A cancelled order says so beside its number (a draft doesn't: no state says an
 order was sent, so the supplier's own copy is a draft), and the notes for the supplier are what the shop wrote in
-the setting `supplier_note`, or nothing. The supplier's own invoice stays on the order's screen, where it was uploaded.
+the setting `supplier_note`, or nothing. Its lines are in the order they were added, as on the screen
+(`purchase_order_items.line_no`; orders from before 28 Dec 2026 go by the product's name). The supplier's own invoice stays on the order's screen, where it was uploaded.
 
 ## Supplier ledger (PUR-5)
 `GET /suppliers/{id}/ledger?page&page_size&newest_first` → `{supplier, items, total, page,

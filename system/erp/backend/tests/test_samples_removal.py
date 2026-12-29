@@ -577,11 +577,46 @@ async def test_a_clinic_keeps_the_patient_it_treated(made):  # noqa: F811
     assert await _count(tid, "clinic_patients") == 4
 
 
-async def _migrate_again(tid):
-    """v185's data steps, on this workspace alone (row-level security limits them to it)."""
-    from app.db.migrations import MIGRATIONS, split_statements
+SAMPLE_CATEGORY = "inventory/20261228_02_sample_products_category.sql"
 
-    sql = dict(MIGRATIONS)["v185_sample_records"]
+
+def _as_the_form_saves(p, **changes):
+    """What the product form sends of the filing: an empty box takes it off."""
+    body = {"name": p["name"], "retail_price": p["retail_price"], "category_id": p["category_id"], "subcategory_id": p["subcategory_id"], **changes}
+    return body | {f"clear_{k}": True for k in ("category", "subcategory") if not p[f"{k}_id"]}
+
+
+@pg
+async def test_a_sample_product_keeps_its_category_when_edited(made):  # noqa: F811
+    tid, h = await _new(made, plan="pro", scale="medium", demo_data=True)
+    filed = "SELECT p.id, s.category_id, s.id FROM products p JOIN subcategories s ON s.id = p.subcategory_id WHERE p.tenant_id = :t AND p.category_id = s.category_id ORDER BY p.id"
+    as_made = await _exec(tid, filed)
+    assert len(as_made) == await _count(tid, "products") > 3
+    async with _client() as c:
+        first = await _ok(c.get(f"/products/{as_made[0][0]}", headers=h))
+        await _ok(c.put(f"/products/{first['id']}", headers=h, json=_as_the_form_saves(first, retail_price="77.5")))
+        assert await _exec(tid, filed) == as_made
+
+        # A shop from before: no category on its samples, nor in the record of how they were made.
+        await _exec(tid, "UPDATE products SET category_id = NULL WHERE tenant_id = :t")
+        await _exec(tid, """UPDATE sample_records SET state = jsonb_set(state, '{category_id}', 'null') WHERE tenant_id = :t AND table_name = 'products'""")
+        for (pid, *_), price in zip(as_made[:2], ("88.5", None), strict=True):  # one with a new price, one saved as it was
+            p = await _ok(c.get(f"/products/{pid}", headers=h))
+            await _ok(c.put(f"/products/{pid}", headers=h, json=_as_the_form_saves(p, **({"retail_price": price} if price else {}))))
+        assert await _one(tid, "SELECT count(*) FROM products WHERE tenant_id = :t AND subcategory_id IS NULL") == 2
+        for _ in range(2):
+            await _migrate_again(tid, SAMPLE_CATEGORY)
+            assert await _exec(tid, filed) == as_made
+        await _remove(c, h)
+    assert await _exec(tid, "SELECT id FROM products WHERE tenant_id = :t") == [(as_made[0][0],)]  # the one he priced
+
+
+async def _migrate_again(tid, migration="v185_sample_records"):
+    """A migration's data steps, on this workspace alone (row-level security limits them to it)."""
+    from app.db.migrations import MIGRATIONS, split_statements
+    from app.framework.migrations import module_migrations
+
+    sql = dict([*MIGRATIONS, *module_migrations()])[migration]
     current_tenant_id.set(None)
     async with AsyncSessionLocal() as db:
         await db.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid)})

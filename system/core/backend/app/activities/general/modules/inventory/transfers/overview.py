@@ -1,5 +1,5 @@
 """What people see of transfers: the list, one of them, and the branches goods can go between. Costs and
-values only for who decides differences; a person sees the transfers of the branches he works in."""
+values only for who decides differences. A transfer is read from either of its branches (permissions/branches.py)."""
 import uuid
 from decimal import Decimal
 
@@ -11,27 +11,24 @@ from app.activities.general.modules.inventory.models.transfer import OPEN
 from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND, ZERO, counted_since, lines_of
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import changes_every_branch, readable
 from app.platform.tenancy.context import bound_tenant_id
 
 CENT = Decimal("0.01")
 
 
-async def reach(db: AsyncSession, user) -> set[uuid.UUID] | None:
-    """The branches he works in; None: all of them (as dependencies.verify_warehouse_access)."""
-    if user.is_manager or can(user, "supervise"):
+async def works_in(db: AsyncSession, user) -> set[uuid.UUID] | None:
+    """The branches he may move goods in; None: all of them."""
+    if changes_every_branch(user):
         return None
     return set((await db.execute(select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user.id))).scalars())
-
-
-def may_see(t: StockTransfer, mine: set[uuid.UUID] | None) -> bool:
-    return mine is None or t.from_warehouse_id in mine or t.to_warehouse_id in mine
 
 
 async def branches(db: AsyncSession, user) -> list[dict]:
     """Every open branch: goods may be sent to one the sender doesn't work in. `others_receive`: someone else who
     works there may confirm what arrives. With nobody, one tap sends and receives for who works in both, and
     anyone else is told that only who manages both can receive."""
-    mine = await reach(db, user)
+    mine = await works_in(db, user)
     staffed = set((await db.execute(text("""
         SELECT DISTINCT uw.warehouse_id FROM user_warehouses uw JOIN users u ON u.id = uw.user_id
           JOIN user_role_assignments a ON a.user_id = u.id AND a.is_active AND (a.valid_from IS NULL OR a.valid_from <= now())
@@ -72,11 +69,9 @@ async def _rows(db: AsyncSession, found: list[StockTransfer], user, mine) -> lis
 
 async def page(db: AsyncSession, user, *, state: str | None, warehouse_id: uuid.UUID | None, number: int, size: int) -> dict:
     """`state`: "open" (on the way, or waiting for a decision; the oldest first) or "past" (the newest first)."""
-    mine, where = await reach(db, user), []
-    if mine is not None:
-        where.append(or_(StockTransfer.from_warehouse_id.in_(mine), StockTransfer.to_warehouse_id.in_(mine)))
-    if warehouse_id:
-        where.append(or_(StockTransfer.from_warehouse_id == warehouse_id, StockTransfer.to_warehouse_id == warehouse_id))
+    read, where = (await readable(db, user, warehouse_id)).warehouses, []
+    if read is not None:
+        where.append(or_(StockTransfer.from_warehouse_id.in_(read), StockTransfer.to_warehouse_id.in_(read)))
     if state:
         where.append(StockTransfer.status.in_(OPEN) if state == "open" else StockTransfer.status.not_in(OPEN))
     total = await db.scalar(select(func.count()).select_from(StockTransfer).where(*where)) or 0
@@ -90,12 +85,12 @@ async def page(db: AsyncSession, user, *, state: str | None, warehouse_id: uuid.
                                           * func.coalesce(func.nullif(Product.avg_cost, 0), Product.cost_price, 0)), 0))
             .select_from(StockTransferLine).join(StockTransfer, StockTransfer.id == StockTransferLine.transfer_id)
             .join(Product, Product.id == StockTransferLine.product_id).where(*where)) or 0).quantize(CENT)
-    return {"items": await _rows(db, found, user, mine) if found else [], "total": total, "page": number,
+    return {"items": await _rows(db, found, user, await works_in(db, user)) if found else [], "total": total, "page": number,
             "pages": max(1, -(-total // size)), "value": value}
 
 
 async def one(db: AsyncSession, t: StockTransfer, user) -> dict:
-    row = (await _rows(db, [t], user, await reach(db, user)))[0]
+    row = (await _rows(db, [t], user, await works_in(db, user)))[0]
     lines, sees = await lines_of(db, t.id), can(user, DECIDE)
     products = {p.id: p for p in (await db.execute(select(
         Product.id, Product.name, Product.name_en, Product.unit, func.coalesce(func.nullif(Product.avg_cost, 0), Product.cost_price, 0).label("cost"))

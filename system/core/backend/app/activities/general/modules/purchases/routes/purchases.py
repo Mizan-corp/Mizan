@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm, verify_warehouse_access
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import must_change, readable
 from app.platform.auth.models.user import User
 from app.activities.general.modules.purchases.schemas.purchase import (
     PurchaseCancel,
@@ -42,16 +43,18 @@ async def purchase_suggestions(db: AsyncSession = Depends(get_db), _=Depends(can
 async def list_purchases(page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
                          status: Literal["draft", "partial", "received", "cancelled"] | None = None,
                          supplier_id: uuid.UUID | None = None, search: str | None = Query(None, max_length=64),
-                         db: AsyncSession = Depends(get_db), _=Depends(can_read)):
-    """Purchase orders, newest first, each with its total (what was received once received in whole or
-    in part); filtered by status, supplier, or a search in the number and the supplier's name."""
-    return await purchase_service.list_purchases(db, page, page_size, status, supplier_id, search)
+                         db: AsyncSession = Depends(get_db), user: User = Depends(can_read)):
+    """The purchase orders of the branches the user reads, newest first, each with its total (what was
+    received once received in whole or in part); filtered by status, supplier, or a search in the number
+    and the supplier's name."""
+    return await purchase_service.list_purchases(db, page, page_size, status, supplier_id, search, branches=await readable(db, user))
 
 
 @router.get("/{po_id}")
-async def get_purchase(po_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(can_read)):
+async def get_purchase(po_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(can_read)):
     """The order, its lines (ordered, received, left), its goods receipts, returns and the movements it
     made on the supplier's account."""
+    await purchase_service.order_in_reach(db, po_id, user)
     return await purchase_service.get_purchase(db, po_id)
 
 
@@ -105,15 +108,16 @@ async def receive_purchase(po_id: uuid.UUID, data: PurchaseReceive = None, db: A
     wallet) also needs `finance`. Refused in a closed month."""
     data = data or PurchaseReceive()
     warehouse_id, planned = await purchase_service.order_warehouse(db, po_id)
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND, what=purchase_service.THIS_ORDER)
     if (data.amount_paid if data.amount_paid is not None else planned) > 0:
         _require_finance(current_user)
     return await purchase_service.receive_purchase(db, po_id, data, current_user)
 
 
 @router.get("/{po_id}/returns")
-async def list_purchase_returns(po_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(can_read)):
+async def list_purchase_returns(po_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(can_read)):
     """The order's returns to the supplier, and what can still be returned per product."""
+    await purchase_service.order_in_reach(db, po_id, user)
     return await purchase_service.list_purchase_returns(db, po_id)
 
 
@@ -123,15 +127,15 @@ async def create_purchase_return(po_id: uuid.UUID, data: PurchaseReturnCreate, d
     """Return received goods to the supplier: stock out at the cost it came in at, and the supplier's
     balance goes down by the value (or a refund goes into a safe or wallet, which needs `finance`)."""
     warehouse_id, _ = await purchase_service.order_warehouse(db, po_id)
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    await must_change(db, current_user, warehouse_id, missing=purchase_service.ORDER_NOT_FOUND, what=purchase_service.THIS_ORDER)
     if data.refund_amount:
         _require_finance(current_user)
     return await purchase_service.create_purchase_return(db, po_id, data, current_user)
 
 
 @router.get("/price-history/{product_id}")
-async def price_history(product_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(can_read)):
-    return await purchase_service.get_price_history(db, product_id)
+async def price_history(product_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(can_read)):
+    return await purchase_service.get_price_history(db, product_id, await readable(db, user))
 
 
 ALLOWED_UPLOAD_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"}
@@ -141,6 +145,7 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 @router.post("/{po_id}/upload-invoice")
 async def upload_invoice_image(po_id: uuid.UUID, file: UploadFile = File(...),
                                 db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("purchases"))):
+    await purchase_service.order_in_reach(db, po_id, current_user, must_change)
     if file.content_type not in ALLOWED_UPLOAD_TYPES:
         raise HTTPException(400, "نوع الملف غير مدعوم. الأنواع المسموحة: JPEG, PNG, GIF, WebP, PDF")
     contents = await file.read()

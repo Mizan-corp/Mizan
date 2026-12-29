@@ -8,11 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.schemas.transfer import BranchOut, DecideIn, ReceiveIn, SendIn, TakeBackIn, TransferOut, TransferPage
 from app.activities.general.modules.inventory.transfers import overview, service
 from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND
-from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm
 from app.framework import idempotency
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import must_read
 
 router = APIRouter(prefix="/inventory/transfers", tags=["transfers"])
 sees, sends = require_perm(*RECEIVE, DECIDE), require_perm(SEND)
@@ -46,8 +46,7 @@ async def list_branches(db: AsyncSession = Depends(get_db), user: User = Depends
 @router.get("/{transfer_id}", response_model=TransferOut)
 async def get_transfer(transfer_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(sees)):
     found = await service.find(db, transfer_id)
-    if not overview.may_see(found, await overview.reach(db, user)):
-        raise NotFoundError("التحويل ده مش موجود")
+    await must_read(db, user, found.from_warehouse_id, found.to_warehouse_id, missing=service.NOT_FOUND)
     return await overview.one(db, found, user)
 
 

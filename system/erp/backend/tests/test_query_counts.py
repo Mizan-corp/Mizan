@@ -48,7 +48,7 @@ async def _workspace(session) -> tuple[uuid.UUID, User]:
     session.add(Tenant(id=tid, name=f"Counts {tid.hex[:6]}", slug=f"counts-{tid.hex[:8]}", status="active"))
     await session.flush()
     user = User(id=uuid.uuid4(), tenant_id=tid, username=f"mgr_{tid.hex[:6]}", full_name="مديرة الوردية",
-                role="admin", password_hash=hash_password("Pass123!"), permissions=["*"], is_active=True)
+                role="admin", password_hash=hash_password("Pass123!"), permissions=["*"], is_active=True, is_manager=True)
     session.add(user)
     await give_roles(session)
     await session.commit()

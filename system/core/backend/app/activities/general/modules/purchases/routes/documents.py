@@ -14,7 +14,7 @@ from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.platform.auth.models.user import User
 from app.platform.printing.fallback import pdf_response
-from app.platform.printing.routes import PrintRoute, guard, not_found
+from app.platform.printing.routes import PrintRoute, allow, guard, not_found
 
 router = APIRouter(tags=["purchases"], route_class=PrintRoute)
 Lang = Literal["ar", "en"]
@@ -22,10 +22,11 @@ Lang = Literal["ar", "en"]
 
 async def printed_order(po_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)) -> uuid.UUID:
     """The order's id, once the user may print it: `purchases`, and its branch."""
+    allow(user, ("purchases",), "ليس لديك صلاحية طباعة المشتريات")
     branch = (await db.execute(select(PurchaseOrder.warehouse_id).where(PurchaseOrder.id == po_id))).first()
     if branch is None:
         raise not_found("أمر الشراء")
-    await guard(db, user, ("purchases",), branch, "ليس لديك صلاحية طباعة المشتريات")
+    await guard(db, user, branch, "أمر الشراء")
     return po_id
 
 

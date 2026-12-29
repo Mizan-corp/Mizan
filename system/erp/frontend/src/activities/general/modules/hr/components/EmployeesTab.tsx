@@ -1,7 +1,8 @@
 // Employees: create, edit (hire date, shift, salary…), stop and bring back; an employee's detailed
 // report or payslip for a month (opened with a print token).
-import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Pencil, Power, UserPlus, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { date as fmtDate } from "@/lib/format";
@@ -10,7 +11,7 @@ import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Sp
 import { printDocument } from "@app/lib/documents";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { amountOrNull, pageCount } from "../../finance/lib";
-import { currentMonth } from "../lib";
+import { currentMonth, type HrSettings } from "../lib";
 import { EMPLOYEES_PAGE, type Employee, Pager, Rows, useEmployees, useShifts } from "./common";
 
 interface Form {
@@ -27,12 +28,12 @@ interface Form {
 }
 
 const empty: Form = { name: "", emp_code: "", position: "", monthly_salary: "", hire_date: "", shift_id: "", shift_schedule: "",
-  ignore_lateness: false, max_lateness: "30" };
+  ignore_lateness: false, max_lateness: "" };
 
 const formOf = (e: Employee): Form => ({
   id: e.id, name: e.name, emp_code: e.emp_code ?? "", position: e.position ?? "", monthly_salary: String(e.monthly_salary ?? ""),
   hire_date: e.hire_date ?? "", shift_id: e.shift_id ?? "", shift_schedule: e.shift_schedule ?? "",
-  ignore_lateness: !!e.ignore_lateness, max_lateness: String(e.max_lateness_before_overtime_cancellation ?? 30),
+  ignore_lateness: !!e.ignore_lateness, max_lateness: String(e.max_lateness_before_overtime_cancellation ?? ""),
 });
 
 export function EmployeesTab() {
@@ -41,13 +42,32 @@ export function EmployeesTab() {
   const cur = useCurrency();
   const [all, setAll] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
+  const [atShift, setAtShift] = useState(false); // opened to set the shift
   const [stopping, setStopping] = useState<Employee | null>(null);
   const [report, setReport] = useState<{ emp: Employee; month: string } | null>(null);
   const [page, setPage] = useState(1);
-  const [q, setQ] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [q, setQ] = useState(params.get("q") ?? "");
   const list = useEmployees(all, page, q);
   const shifts = useShifts();
+  const settings = useQuery({ queryKey: ["hr-settings"], queryFn: () => api.get<HrSettings>("/hr/settings") });
+  const noShift = !settings.data ? "—" : settings.data.default_shift_start_hour == null ? "مش محددة" : "الافتراضية";
   const refresh = () => qc.invalidateQueries({ queryKey: ["hr-employees"] });
+  // A link to one employee (from the payroll run, about their shift) opens their form at it, once.
+  const linked = list.data?.items.find((e) => e.id === params.get("employee"));
+  useEffect(() => {
+    if (!linked) return;
+    setForm(formOf(linked));
+    setAtShift(true);
+    setParams((p) => { p.delete("employee"); p.delete("q"); return p; }, { replace: true });
+  }, [linked, setParams]);
+  useEffect(() => {
+    if (!atShift) return;
+    const shift = document.getElementById("emp-shift");
+    shift?.focus({ preventScroll: true });
+    shift?.scrollIntoView?.({ block: "center" });
+  }, [atShift]);
+  const closeForm = () => { setForm(null); setAtShift(false); };
 
   const salaryOk = (f: Form) => !f.monthly_salary.trim() || amountOrNull(f.monthly_salary) !== null || Number(f.monthly_salary) === 0;
   const save = useMutation({
@@ -58,14 +78,14 @@ export function EmployeesTab() {
         hire_date: f.hire_date || null, shift_id: f.shift_id || null,
         shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null,
         ignore_lateness: f.ignore_lateness,
-        max_lateness_before_overtime_cancellation: Number(f.max_lateness) || 0,
+        max_lateness_before_overtime_cancellation: f.max_lateness.trim() ? Number(f.max_lateness) : null,
       };
       return f.id ? api.put(`/hr/employees/${f.id}`, body) : api.post("/hr/employees", { ...body, emp_code: f.emp_code.trim() || null });
     },
     onSuccess: (_r, f) => {
       sound.success();
       toast("success", f.id ? "حُفظ الموظف" : "أُضيف الموظف");
-      setForm(null);
+      closeForm();
       refresh();
     },
     onError: () => sound.error(),
@@ -127,7 +147,7 @@ export function EmployeesTab() {
                   <td className="num p-3 text-muted" dir="ltr">{e.emp_code ?? "—"}</td>
                   <td className="p-3 font-bold">{e.name}</td>
                   <td className="p-3">{e.position || "—"}</td>
-                  <td className="p-3 text-xs">{e.shift_name ?? (e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : "الافتراضية")}</td>
+                  <td className="p-3 text-xs">{e.shift_name ?? (e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : noShift)}</td>
                   <td className="p-3 text-xs text-muted">{e.hire_date ? fmtDate(e.hire_date) : "—"}</td>
                   <td className="num p-3 text-end font-bold">{moneyIn(e.monthly_salary, cur)}</td>
                   <td className="p-3"><Badge tone={e.is_active ? "success" : "muted"}>{e.is_active ? "نشط" : "موقوف"}</Badge></td>
@@ -156,13 +176,13 @@ export function EmployeesTab() {
         </>
       )}
 
-      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? `تعديل ${form.name}` : "موظف جديد"} wide>
+      <Modal open={!!form} onClose={closeForm} title={form?.id ? `تعديل ${form.name}` : "موظف جديد"} wide>
         {form && (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!save.isPending && form.name.trim() && salaryOk(form)) save.mutate(form); }}>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label htmlFor="emp-name" className="mb-1 block text-xs font-semibold text-muted">الاسم *</label>
-                <Input id="emp-name" autoFocus maxLength={128} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <Input id="emp-name" autoFocus={!atShift} maxLength={128} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </div>
               <div>
                 <label htmlFor="emp-code" className="mb-1 block text-xs font-semibold text-muted">الكود (جهاز البصمة)</label>
@@ -199,7 +219,7 @@ export function EmployeesTab() {
                   <label htmlFor="emp-schedule" className="mb-1 block text-xs font-semibold text-muted">أو مواعيد مكتوبة</label>
                   <Input id="emp-schedule" dir="ltr" className="num" maxLength={64} placeholder="09:00-17:00" value={form.shift_schedule}
                          onChange={(e) => setForm({ ...form, shift_schedule: e.target.value })} />
-                  <p className="mt-1 text-[11px] text-muted">فارغ: الوردية الافتراضية من إعدادات الرواتب.</p>
+                  <p className="mt-1 text-[11px] text-muted">فارغ: الوردية الافتراضية إن حفظتها في إعدادات الرواتب، وإلا فكل يوم حضور يوم كامل من غير إضافي.</p>
                 </div>
               )}
             </div>
@@ -212,6 +232,7 @@ export function EmployeesTab() {
                 <label htmlFor="emp-maxlate" className="mb-1 block text-xs font-semibold text-muted">تأخير يلغي الإضافي (دقائق)</label>
                 <Input id="emp-maxlate" type="number" min={0} max={1440} className="num" value={form.max_lateness}
                        onChange={(e) => setForm({ ...form, max_lateness: e.target.value })} />
+                <p className="mt-1 text-[11px] text-muted">فارغ: التأخير لا يلغي الإضافي.</p>
               </div>
             </div>
             <p className="text-[11px] text-muted">يُطبَّق الراتب والوردية الجديدان من الحساب التالي؛ الشهر المعتمد يبقى كما اعتُمد. كل تعديل يُسجَّل في سجل التدقيق.</p>
