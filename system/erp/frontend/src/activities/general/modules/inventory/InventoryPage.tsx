@@ -121,14 +121,14 @@ export default function InventoryPage() {
 
   if (noBranch) return (
     <div className="flex flex-col gap-6">
-      <InventoryHeader title="المخزون والتقييم" subtitle="أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب" />
+      <InventoryHeader title={t("المخزون")} subtitle={t("أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب")} />
       <NoBranch />
     </div>
   );
   return (
     <div className="flex flex-col gap-6">
       <InventoryHeader
-        title={t("المخزون والتقييم")}
+        title={t("المخزون")}
         subtitle={<><span className="max-md:hidden">{t("أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب")}</span><bdi className="md:hidden">{branch}</bdi></>}
         actions={
           <>
@@ -633,7 +633,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
               </TableBody>
             </Table>
           </div>}>
-            <ListRows label={t("المخزون والتقييم")}>
+            <ListRows label={t("المخزون")}>
               {rows.map((r) => {
                 const name = named(r.name, r.name_en), picked = selectedIds.includes(r.id);
                 const tone = r.status === "out_of_stock" ? "text-destructive-ink" : r.status === "low_stock" ? "text-warning-ink" : "";
