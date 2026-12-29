@@ -34,7 +34,7 @@ WORDS = {
 _SHEET = """<style>.month{font-size:14pt;color:#111}.lines .n{width:34mm;padding-START:4mm}.lines td.n{font-weight:700}.note{margin-top:4mm;color:#4d4d4d;font-size:9.5pt}
 .signs{display:flex;gap:6mm;padding-top:10mm;break-inside:avoid}
 .signs .sign{flex:1;width:auto;margin-top:16mm}.signs .sign b{display:block;font-weight:600}
-.dense .signs{padding-top:4mm}.dense .signs .sign{margin-top:12mm}</style>"""
+.dense .lines>*>tr>td.n{padding-START:4mm}.dense .sum{margin-top:3mm}.dense .signs{padding-top:1mm}.dense .signs .sign{margin-top:12mm}</style>"""
 _ROLL = """.pay{list-style:none;border:solid #000;border-width:.3mm 0;margin:2mm 0 1.5mm;padding:1mm 0}.pay li{padding:1.1mm 0}
 .pay p{display:flex;justify-content:space-between;align-items:baseline;gap:3mm}.pay b{font-weight:600}.pay small{display:block;font-size:8.5pt}
 .sign{border-top:.3mm solid #000;margin-top:13mm;padding-top:1mm;text-align:center;font-size:9pt}"""
