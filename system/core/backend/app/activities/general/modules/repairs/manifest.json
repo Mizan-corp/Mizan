@@ -8,6 +8,7 @@
   "version": "0.1.0",
   "icon": "Wrench",
   "description": "استلام أجهزة العملاء للصيانة ومتابعتها بمراحل نشاطك لحد التسليم، بكود لكل تذكرة. يشتغل لوحده من غير موقع، ولو عندك موقع العميل يتابع جهازه منه.",
+  "description_en": "Take in customers' devices for repair and follow them through your own stages to handover, with a code for each ticket. Works without a website; if you have one, customers follow their device there.",
   "dependencies": [
     "core"
   ],

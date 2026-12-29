@@ -396,8 +396,12 @@ async def test_reopening_an_approved_month_reverses_its_entry_once_and_it_can_be
 
     env = await _env()
     month = posting.today().strftime("%Y-%m")
-    await _payroll(env, month)
+    ids = await _payroll(env, month)
     actor = str(env["cashier_id"])
+    async with AsyncSessionLocal() as s:  # the advance A's pay recovers
+        await s.execute(text("INSERT INTO hr_advances (tenant_id, employee_id, amount, date) VALUES (:t, :e, 500, :d)"),
+                        {"t": env["tenant_id"], "e": ids["a"], "d": posting.today()})
+        await s.commit()
     async with AsyncSessionLocal() as s:
         await payroll.approve_payroll_period(s, month, actor)
     first = await _scalar("SELECT expense_id FROM hr_payroll_periods WHERE month = :m", m=month)

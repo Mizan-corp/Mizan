@@ -18,6 +18,8 @@ from app.activities.general.modules.hr.schemas import (
     AdvanceCancel,
     AdvanceCreate,
     AttendanceCreate,
+    EarlierAdvance,
+    EarlierAdvanceDecided,
     EmployeeCreate,
     EmployeeUpdate,
     HRSettingsUpdate,
@@ -33,7 +35,7 @@ from app.activities.general.modules.hr.services import full_salary
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services import payroll_engine
-from app.activities.general.modules.hr.services import payslips
+from app.activities.general.modules.hr.services import earlier_advances, payslips, recalculation
 from app.activities.general.modules.hr.services.audit import audit, changes
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -292,12 +294,30 @@ async def calculate_payroll(
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
-    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it."""
+    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it; `changed`:
+    the employees something changed for since it was calculated, and what (recalculation.py); `earlier_advances`:
+    those from earlier months it would collect, until it is approved (earlier_advances.py)."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
                                {"tid": bound_tenant_id(), "s": start, "e": end})
-    return {**await payroll_service.get_period(db, month), "attendance_days": recorded,
+    period = await payroll_service.get_period(db, month)
+    return {**period, "attendance_days": recorded, "changed": await recalculation.changed(db, period, month),
+            "earlier_advances": await earlier_advances.listed(db, period, month),
             "basis": await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))}
+
+
+@router.post("/payroll/period/earlier-advances/{advance_id}", response_model=EarlierAdvanceDecided)
+async def decide_earlier_advance(
+    advance_id: uuid.UUID,
+    data: EarlierAdvance,
+    month: Month,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_perm(PAYROLL)),
+):
+    """Collect an advance from an earlier month in this one, leave it out of it, or mark it as settled; its
+    employee's pay is calculated again."""
+    await earlier_advances.decide(db, month, advance_id, data.state, data.reason or None, str(current_user.id))
+    return {"id": advance_id, "state": data.state}
 
 
 @router.post("/payroll/period/submit")
@@ -376,7 +396,8 @@ async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMon
                         page: Page = 1, page_size: PageSize = 50,
                         db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """Advances, deductions and bonuses, newest first, paged: {items, total, page, page_size}."""
-    q = "FROM hr_advances a JOIN hr_employees e ON a.employee_id=e.id WHERE a.tenant_id = :tid"
+    q = ("FROM hr_advances a JOIN hr_employees e ON a.employee_id=e.id "
+         "LEFT JOIN hr_payroll_periods p ON p.id = a.collected_in_period_id WHERE a.tenant_id = :tid")
     params = {"tid": bound_tenant_id()}
     if employee_id:
         q += " AND a.employee_id=:eid"
@@ -384,7 +405,7 @@ async def list_advances(employee_id: uuid.UUID | None = None, month: OptionalMon
     if month:
         q += " AND a.date >= :start AND a.date < :end"
         params['start'], params['end'] = payroll_service.month_range(month)
-    return await _paged(db, "a.*, e.name as emp_name", q, params, "a.date DESC, a.created_at DESC, a.id", page, page_size)
+    return await _paged(db, "a.*, e.name as emp_name, p.month AS collected_month", q, params, "a.date DESC, a.created_at DESC, a.id", page, page_size)
 
 
 @router.post("/advances")

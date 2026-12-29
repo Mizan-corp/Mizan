@@ -6,7 +6,8 @@
   "kind": "business",
   "version": "1.0.0",
   "icon": "ArrowLeftRight",
-  "description": "أذون الصرف بين المخازن والفروع (وإلغاؤها) وطلبات النواقص (اعتمادها وصرفها أو إلغاؤها)، بترقيم مستقل لكل منشأة.",
+  "description": "التحويل بين الفروع والمخازن، وطلبات النواقص واعتمادها وصرفها.",
+  "description_en": "Transfers between branches and warehouses, and requests for what has run short: approved, then sent.",
   "dependencies": [
     "core",
     "inventory"

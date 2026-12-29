@@ -15,30 +15,30 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 
 | Module | Name | Status | What it does |
 |---|---|---|---|
-| `accounting` | Accounting (double-entry ledger) | **active** | دليل الحسابات ودفتر اليومية بالقيد المزدوج: قيود تلقائية للمبيعات والمشتريات والمرتجعات والدرج والخزائن والمحافظ والمصروفات والرواتب،… |
+| `accounting` | Accounting (double-entry ledger) | **active** | القيود بتتسجّل لوحدها من البيع والشراء والخزنة والمصروفات والمرتبات، ومعاها القيود اليدوية وميزان المراجعة وقائمة الدخل والميزانية… |
 | `assets` | Asset management | *planned* |  |
-| `contacts` | Contacts & Partners | **active** | سجل الموردين والعملاء، كشوف الحسابات التفصيلية، حدود الائتمان وسقوف المديونية، وأرصدة الذمم. |
+| `contacts` | Contacts & Partners | **active** | العملاء والموردين: كشف حساب لكل واحد، اللي ليه واللي عليه، وحد البيع بالآجل. |
 | `customer_portal` | Customer portal | *planned* |  |
 | `documents` | Document management | *planned* |  |
-| `finance` | Finance & Treasury | **active** | الخزائن والحسابات البنكية والمحافظ الإلكترونية، المصروفات واعتمادها، بنود الصرف، حركة الخزينة اليومية، وإقفال الفترات الشهرية. |
-| `helpdesk` | Help Desk | **active** | Internal service offerings with independent optional catalog. Request/work compatibility in progress. |
-| `hr` | Human Resources & Payroll | **active** | سجلات الموظفين، مسيرات الرواتب الشهرية، الحضور والانصراف، والسلف والخصومات. |
-| `inventory` | Inventory & Supply | **active** | تتبع الأرصدة اللحظية، إدارة الفروع والمستودعات، تسويات الجرد، وأوامر الشراء والتوريد. |
+| `finance` | Finance & Treasury | **active** | الخزن والحسابات البنكية والمحافظ، والمصروفات واعتمادها، وحركة الفلوس كل يوم، وإقفال الشهر. |
+| `helpdesk` | Help Desk | **active** | قايمة الخدمات اللي بتقدّمها، وطلبات الخدمة اللي بتيجي من عملائك. |
+| `hr` | Human Resources & Payroll | **active** | بيانات الموظفين والحضور والانصراف، ومرتبات كل شهر، والسلف والخصومات. |
+| `inventory` | Inventory & Supply | **active** | منتجاتك وكمياتها في كل فرع ومخزن، والجرد والتسويات. |
 | `loyalty` | Loyalty rewards | *planned* |  |
-| `operations` | Stock Operations | **active** | أذون الصرف بين المخازن والفروع (وإلغاؤها) وطلبات النواقص (اعتمادها وصرفها أو إلغاؤها)، بترقيم مستقل لكل منشأة. |
-| `pos` | Point of Sale (POS) | **active** | إصدار الفواتير الفوري، دعم قارئ الباركود، الشاشات اللمسية، إدارة أدراج الكاشير والورديات. |
+| `operations` | Stock Operations | **active** | التحويل بين الفروع والمخازن، وطلبات النواقص واعتمادها وصرفها. |
+| `pos` | Point of Sale (POS) | **active** | البيع السريع بالباركود أو باللمس، وفتح الوردية وتسليم الدرج. |
 | `pricing` | Pricing engine | *planned* |  |
 | `projects` | Project management | *planned* |  |
-| `purchases` | Purchases & Procurement | **active** | أوامر الشراء، استلام البضائع، سجل أسعار الموردين التاريخية، ومتابعة فواتير الشراء. |
+| `purchases` | Purchases & Procurement | **active** | طلبات الشراء واستلام البضاعة وفواتير الموردين، وأسعار كل مورد قبل كده. |
 | `quality` | Quality management | *planned* |  |
 | `repairs` | Repairs | **active** | استلام أجهزة العملاء للصيانة ومتابعتها بمراحل نشاطك لحد التسليم، بكود لكل تذكرة. يشتغل لوحده من غير موقع، ولو عندك موقع العميل يتابع… |
-| `reporting` | Reporting engine | **active** | تقارير المبيعات والأرباح والمخزون والتدفق النقدي وأعمار الديون، محدودة بفروع المستخدم. |
-| `sales` | Sales & Invoicing | **active** | إصدار أوامر البيع وعروض الأسعار، الفواتير الضريبية، المرتجعات، وتتبع مدفوعات العملاء. |
+| `reporting` | Reports | **active** | المبيعات والأرباح والمخزون وحركة الفلوس والديون، وكل واحد بيشوف فروعه بس. |
+| `sales` | Sales & Invoicing | **active** | الفواتير وعروض الأسعار والمرتجعات، ومين دفع ومين لسه عليه. |
 | `scheduling` | Scheduling engine | *planned* |  |
 | `storefront` | Tenant Storefront & Omnichannel Ordering | *planned* | موقع إلكتروني ومتجر لكل منشأة مع مصمم صفحات وقوالب (ADR-015). النسخة السابقة متوقفة حتى إعادة البناء. |
 | `subscription_billing` | Subscription billing | *planned* |  |
 | `supplier_portal` | Supplier portal | *planned* |  |
-| `website` | Website | **active** | إدارة بيانات الموقع من أي نشاط: الطلبات الواردة من الموقع والمنتجات المنشورة وخصائص الموقع، مع تشغيل الاستوديو في تبويب مستقل (ADR-015).… |
+| `website` | Website | **active** | موقع محلك: الطلبات والرسايل اللي جاية منه، والمنتجات اللي بتظهر فيه، وتصميمه. |
 | `workflow` | Workflow engine | *planned* |  |
 
 ## Dental clinic (`dental`, health)
@@ -77,7 +77,7 @@ Turns on: `healthcare_clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
 | `equipment_maintenance` | Medical Equipment & Maintenance Management | *planned* | سجل الأجهزة الطبية، الصيانة الوقائية، شهادات المعايرة الدورية، وتذاكر الأعطال والإصلاح. |
 | `facility_management` | Healthcare Facility & Organization Management | *planned* | إدارة المنشآت الطبية، المستشفيات، الفروع، الأقسام، العيادات، وساعات العمل والاعتمادات. |
 | `health_insurance` | Insurance & Claims Management | *planned* | شركات التأمين، بوالص المرضى، الموافقات المسبقة، تقديم المطالبات الإلكترونية، والتسوية والرفض. |
-| `healthcare_clinic` | Healthcare & Clinic/Hospital ERP | **active** | السجلات الطبية الإلكترونية (EMR)، حجز المواعيد والكشوفات، الروشتات الرقمية (e-Rx)، الفحوصات والتحاليل، وإدارة غرف وأسِرّة التنويم… |
+| `healthcare_clinic` | Healthcare & Clinic/Hospital ERP | **active** | ملفات المرضى، والمواعيد والكشف، والروشتات، والتحاليل، والتأمين. |
 | `hospital_analytics` | Clinical Analytics & Business Intelligence | *planned* | نسبة إشغال الأسرة (BOR)، متوسط مدة الإقامة (ALOS)، إنتاجية الأطباء، ومؤشرات الجودة ومكافحة العدوى. |
 | `hospital_pharmacy` | Hospital Pharmacy & Medication Management | *planned* | دليل الأدوية والبدائل، صرف الروشتات الرقمية، تتبع الصلاحيات (FEFO)، وسجل الأدوية المراقبة. |
 | `laboratory` | Laboratory Information Management (LIS) | *planned* | دليل الفحوصات، باركود العينات، النتائج المخبرية، المعدلات الطبيعية، والتنبيه بالقيم الحرجة. |
@@ -102,11 +102,11 @@ Turns on: `pharmacy`, `batches`, `inventory`, `pos`, `finance`. Adapts: `invento
 
 | Module | Name | Status | What it does |
 |---|---|---|---|
-| `batches` | Batches and expiry (FEFO) | **active** | التشغيلات وتواريخ الصلاحية لكل صنف وفرع؛ البيع من الأقرب انتهاءً (FEFO)، ومنع بيع المنتهي والمحجوز، وتتبّع أين ذهبت كل تشغيلة. |
+| `batches` | Batches and expiry (FEFO) | **active** | رقم التشغيلة وتاريخ الصلاحية لكل صنف في كل فرع: البيع من الأقرب انتهاءً، والمنتهي والمحجوز مبيتباعش، وتعرف كل تشغيلة راحت فين. |
 | `drug_interactions` | Drug interaction checking | *planned* |  |
 | `drug_master` | Drug master | *planned* |  |
 | `insurance_claims` | Insurance claims | *planned* |  |
-| `pharmacy` | Pharmacy & Medication Dispensing | **active** | منظومة صيدلانية متكاملة: دليل الأدوية بالاسم العلمي والتجاري، تتبع الصلاحيات والتشغيلات (FEFO)، صرف الروشتات، التأمين الطبي، وسجل… |
+| `pharmacy` | Pharmacy & Medication Dispensing | **active** | دليل الأدوية بالاسم العلمي والتجاري، وصرف الروشتات، والتأمين، وسجل الأدوية المراقبة. |
 | `prescriptions` | Prescriptions | *planned* |  |
 | `recalls` | Recalled and quarantined medication | *planned* |  |
 
@@ -119,10 +119,10 @@ Turns on: `restaurant`, `pos`, `inventory`, `finance`. Adapts: `pos`.
 | Module | Name | Status | What it does |
 |---|---|---|---|
 | `delivery` | Delivery platforms | *planned* |  |
-| `kitchen_display` | Kitchen Display System | **active** | شاشات تحضير الطلبات اللحظية لطهاة المطبخ والبار، ترتيب التذاكر حسب الأولوية، ومتابعة أوقات الإعداد. |
+| `kitchen_display` | Kitchen Display System | **active** | الطلبات على شاشة المطبخ والبار أول ما تتسجّل، بالترتيب ووقت التحضير. |
 | `menu` | Menu and modifiers | *planned* |  |
 | `recipes` | Recipes and ingredient BOM | *planned* |  |
-| `restaurant` | Restaurant & Dining Hall | **active** | مخطط صالة الطعام، إدارة وحجز الطاولات، تتبع الجلسات وأوقات الانتظار، وإجمالي حسابات الضيوف الجارية. |
+| `restaurant` | Restaurant & Dining Hall | **active** | خريطة الصالة والطاولات والحجز، وحساب كل طاولة وهي شغّالة. |
 | `tables` | Table management and floor plan | *planned* |  |
 | `waste` | Food waste and spoilage | *planned* |  |
 
@@ -152,9 +152,9 @@ Turns on: `pos`, `inventory`, `sales`, `finance`, `hr`. Adapts: `pos`.
 |---|---|---|
 | `fawry` | Fawry payments |  |
 | `instapay` | InstaPay payments |  |
-| `pos_hardware` | POS Hardware & Thermal Printing | طابعة إيصالات المحل: ورق 80 مم أو 58 مم من الإعدادات أو من الكاشير (F10)، والكلام اللي على الإيصال من الإعدادات. |
+| `pos_hardware` | Receipt printer | طابعة إيصالات المحل: ورق 80 مم أو 58 مم من الإعدادات أو من الكاشير (F10)، والكلام اللي على الإيصال من الإعدادات. |
 | `webhooks` | Integration engine and webhooks |  |
-| `whatsapp_gateway` | WhatsApp Business & Digital Receipt Dispatch | إرسال إيصالات رقمية وفواتير تلقائياً إلى WhatsApp العملاء عند إتمام البيع أو طلب المتجر، مع قوالب رسائل قابلة للتخصيص. |
+| `whatsapp_gateway` | WhatsApp Business | ربط رقم المحل على واتساب للأعمال عشان الإيصالات والرسايل تتبعت منه. |
 
 ## From outside developers
 

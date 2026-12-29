@@ -555,6 +555,33 @@ async def test_permission_sweep_and_no_500():
 
 
 @needs_db
+async def test_every_document_to_print_refuses_who_holds_no_permission():
+    """A print route has no require_perm in its signature, so it asks inside, and before it looks the document
+    up: someone with no permission at all gets a 403 for one that doesn't even exist."""
+    tid = await _workspace()
+    await _all_modules_on(tid)
+    nobody = await _user(tid, "cashier", [])
+    builder = Builder(app.openapi())
+    params = {"/inventory/labels/print": {"items": f"{uuid.uuid4()}:1", "size": "50x30"}}
+    wrong, asked = [], 0
+    async with _client() as c:
+        token = (await c.post("/auth/print-token", headers=nobody, json={})).json()["token"]
+        for method, route in operations(app):
+            if classify(route) != "print":
+                continue
+            asked += 1
+            req = builder.build(method, route)
+            # The old addresses aren't in the schema the builder reads: it leaves their ids as they are written.
+            req["url"] = re.sub(r"\{\w+_id\}", str(uuid.uuid4()), req["url"])
+            req["params"] = {**req["params"], **params.get(route.path, {}), "token": token}
+            r = await _call(c, method, req)
+            if r is None or r.status_code != 403:
+                wrong.append(f"{method} {route.path} → {r.status_code if r else 'timeout'}")
+    assert asked > 20
+    assert not wrong, _report("Documents that don't ask for a permission first (platform/printing/routes: allow)", wrong)
+
+
+@needs_db
 async def test_an_activitys_module_answers_only_workspaces_that_use_the_activity():
     tid = uuid.uuid4()
     current_tenant_id.set(None)

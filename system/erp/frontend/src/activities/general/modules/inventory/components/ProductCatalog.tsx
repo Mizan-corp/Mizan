@@ -15,6 +15,7 @@ import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToas
 import { useErpText } from "@app/lib/erpStrings";
 import { imageSrc } from "../lib";
 import "../inventoryStrings";
+import { NOT_A_PICTURE, opensAsPicture } from "@app/lib/pictures";
 import { PRODUCT_IMAGE_TYPES, pictureProblem } from "./ProductPicture";
 
 export interface Brand { id: string; name: string; name_en: string | null; products: number }
@@ -185,11 +186,12 @@ export function GalleryField({ productId, pending, onPending }: {
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
   const count = saved.length + pending.length;
 
-  function pick(list: FileList | null) {
+  async function pick(list: FileList | null) {
     setProblem(null);
     const files = Array.from(list ?? []);
     const bad = files.map(pictureProblem).find(Boolean);
     if (bad) { setProblem(t(bad)); return; }
+    if ((await Promise.all(files.map(opensAsPicture))).includes(false)) { setProblem(t(NOT_A_PICTURE)); return; }
     const room = MAX_EXTRA_IMAGES - count;
     if (files.length > room) setProblem(tf("الصنف ياخد لحد {n} صورة زيادة.", { n: MAX_EXTRA_IMAGES }));
     const take = files.slice(0, Math.max(room, 0));
