@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
-from sqlalchemy import String, cast, exists, func, or_, select
+from sqlalchemy import String, cast, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models.product import Product
@@ -220,6 +220,42 @@ async def plan_records(db: AsyncSession, tid: uuid.UUID, records: Records, *, ch
     cleaned += [x for x in policy["products"] if x not in on_set and x not in cleaned]
     return Plan(p_value, c_value, on, plan_changed, plan_unchanged, dropped, added, cleaned,
                 [x for x in on if x not in in_c])
+
+
+async def _left_behind(db: AsyncSession, tid: uuid.UUID, products, categories) -> tuple[dict, list[uuid.UUID]]:
+    try:
+        publication = provider.publication_ids(await db.scalar(select(StoreSetting.value).where(
+            StoreSetting.tenant_id == tid, StoreSetting.key == provider.SETTING_KEY)))
+    except SourceUnavailable:
+        return {}, []
+    on_site = [x for x in publication["products"] if products is None or x in products]
+    active = await active_filing(db, tid, on_site)
+    known, missing = set(publication["categories"]), []
+    for cid in (c for pid in on_site for c in active.get(pid, ()) if c is not None):
+        if cid not in known and (categories is None or cid in categories):
+            known.add(cid)
+            missing.append(cid)
+    return publication, missing
+
+
+async def bring_categories(db: AsyncSession, tid: uuid.UUID, *, products=None, categories=None) -> list[uuid.UUID]:
+    """Puts on the site the categories of products that are already there. Switching a product on does this
+    (`plan_records`); a product filed elsewhere afterwards, or a category given its photo, needs it too, or the
+    category's page, its photo and its place in the menu stay missing. Only among `products` or `categories`, and only
+    where the Simple Studio is on: the advanced panel lets an owner leave a category out. The caller commits."""
+    from app.platform.site.simple_flag import simple_studio_enabled
+
+    if not await simple_studio_enabled(db, tid) or not (await _left_behind(db, tid, products, categories))[1]:
+        return []
+    await _lock(db, tid)
+    publication, missing = await _left_behind(db, tid, products, categories)
+    if not missing or len(publication["categories"]) + len(missing) > LIMIT:
+        return []
+    value = {"schema": provider.SCHEMA, "products": _ids(publication["products"]),
+             "categories": _ids([*publication["categories"], *missing])}
+    await db.execute(update(StoreSetting).where(
+        StoreSetting.tenant_id == tid, StoreSetting.key == provider.SETTING_KEY).values(value=_encoded(value)))
+    return missing
 
 
 def _encoded(value: dict) -> str:
