@@ -451,12 +451,17 @@ function ChangeLines({ people, cur }: { people: Changed[]; cur: string }) {
 }
 
 /** What changed after the month was calculated, and for whom, in place of the month's next step. */
+/** Not a setting the shop changed: the release did (recalculation.py). */
+const COUNTED_ONCE = "missed_punch_counted_once";
+
 function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string[]; cur: string }) {
   const { L } = useText();
+  const theirs = rules.filter((k) => k !== COUNTED_ONCE);
   return (
     <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
       <p className="font-semibold">{L("في حاجة اتغيرت بعد الحساب", "Something changed after the calculation")}</p>
-      {rules.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(rules.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
+      {rules.includes(COUNTED_ONCE) && <p className="py-1">{L("خصم نسيان البصمة بقى بيتحسب مرة واحدة. كان بيتحسب مرتين لما بصمة الخروج تنقص.", "The deduction for a missed punch is now taken once. A missed check-out used to take it twice.")}</p>}
+      {theirs.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(theirs.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
       <ChangeLines people={people} cur={cur} />
     </div>
   );

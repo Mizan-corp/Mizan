@@ -20,8 +20,10 @@ DAY = ("work_date", "check_in", "check_out", "status", "edited", "excuse_no_late
        "excuse_allow_overtime", "shift_override")
 NAMED = 3
 # What a day's note said when a missed check-out took the shop's hours twice: off the day and off the pay. A month not yet
-# approved that has one is calculated again.
+# approved that has one is calculated again, and is told so by COUNTED_ONCE among its changed rules: the shop's own setting is
+# as it was.
 TAKEN_TWICE = "افتراض خروج مبكر"
+COUNTED_ONCE = "missed_punch_counted_once"
 # The rules a salary is worked out by, as the settings screen names them. The default shift is in each one's shift.
 RULES = {"records_attendance": "تسجيل الحضور", "days_in_month": "أيام العمل في الشهر", "paid_leave_days": "أيام الإجازة المدفوعة",
          "grace_period_minutes": "سماح التأخير", "late_penalty_multiplier": "خصم التأخير",
@@ -138,8 +140,8 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         if changes := [c for c in _compare(dict(e), now) if not approved or c["what"] in NEXT_MONTHS]:
             out.append({"employee_id": str(e["employee_id"]), "name": e["name"], "changes": changes})
         if not approved:
-            rules |= _rules_changed(e["calculated_from"], now) | ({"missing_checkout_penalty_hours"} if e["taken_twice"] else set())
-    return out, [k for k in RULES if k in rules], records
+            rules |= _rules_changed(e["calculated_from"], now) | ({COUNTED_ONCE} if e["taken_twice"] else set())
+    return out, [k for k in (*RULES, COUNTED_ONCE) if k in rules], records
 
 
 OTHER = {"attendance": "الحضور", "lateness": "إعدادات التأخير بتاعته", "hired": "تاريخ التعيين"}
@@ -163,7 +165,8 @@ async def refuse_if_changed(db: AsyncSession, period: dict, month: str) -> dict:
     and doesn't read them again."""
     people, rules, records = await _changed(db, period, month)
     if people or rules:
-        said = [f"إعداد «{name}»" for name in dict.fromkeys(RULES[k] for k in rules)]
+        said = [f"إعداد «{name}»" for name in dict.fromkeys(RULES[k] for k in rules if k in RULES)]
+        said += ["خصم نسيان البصمة بقى بيتحسب مرة واحدة"] if COUNTED_ONCE in rules else []
         said += [f"{p['name']} ({'، '.join(_say(c) for c in p['changes'])})" for p in people[:NAMED]]
         more = f" و{len(people) - NAMED} كمان" if len(people) > NAMED else ""
         raise ConflictError(f"في حاجة اتغيرت بعد الحساب: {'، '.join(said)}{more}. احسب تاني.")

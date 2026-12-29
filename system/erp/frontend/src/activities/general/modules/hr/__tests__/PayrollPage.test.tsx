@@ -247,6 +247,11 @@ describe("a month something changed in after it was calculated", () => {
     expect(said).toContain("إعدادات الرواتب: مضاعف خصم التأخير، خصم نسيان البصمة (ساعات)كريم حسن"); // named once each
     expect(said).toContain("كريم حسن: الوردية كانت 09:00-17:00 وبقت مش محددة، إعدادات التأخير بتاعته، تاريخ التعيين");
     cleanup();
+    period = { changed_rules: ["missed_punch_counted_once"] }; // ours, not the shop's: its settings are as they were
+    show();
+    expect((await box()).textContent).toContain("خصم نسيان البصمة بقى بيتحسب مرة واحدة");
+    expect((await box()).textContent).not.toContain("إعدادات الرواتب");
+    cleanup();
     period = { changed_rules: ["weekend_day"] };
     show();
     expect((await box()).textContent).toContain("يوم العطلة الأسبوعية");

@@ -6,7 +6,7 @@ import { CalendarClock, Download, FileText, Pencil, Plus, Upload } from "lucide-
 import { api, downloadExport } from "@/lib/api";
 import { date as fmtDate } from "@/lib/format";
 import { sound } from "@/lib/sound";
-import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument, showDocumentError } from "@app/lib/documents";
 import { pageCount } from "../../finance/lib";
 import { ATTENDANCE_STATUS, clockOf, currentMonth, type Paged } from "../lib";
@@ -21,6 +21,7 @@ interface Attendance {
 interface ImportResult { added: number; updated: number; skipped: number; total: number; errors: string[] }
 
 const PAGE_SIZE = 50;
+const NO_REASON = "تعديل يدوي"; // what the server writes when no reason was given
 const emptyForm = { employee_id: "", work_date: "", check_in: "", check_out: "", status: "present", edit_reason: "", notes: "",
   shift_override: "", excuse_no_late: false, excuse_no_early: false, excuse_allow_overtime: false };
 type Form = typeof emptyForm;
@@ -84,6 +85,12 @@ export function AttendanceTab() {
     excuse_no_late: !!a.excuse_no_late, excuse_no_early: !!a.excuse_no_early, excuse_allow_overtime: !!a.excuse_allow_overtime,
   });
 
+  /** What a day has beside its times: another status than present, and the words of whoever typed it. */
+  const note = (a: Attendance): string => {
+    const st = ATTENDANCE_STATUS[a.status];
+    return [a.status !== "present" && (st ? L(st.label, st.en) : a.status), a.edited && L("يدوي", "By hand"), a.edit_reason !== NO_REASON && a.edit_reason, a.notes].filter(Boolean).join(" · ");
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-line bg-card p-3">
@@ -115,7 +122,20 @@ export function AttendanceTab() {
         <Empty text={L("لا توجد سجلات حضور في هذا الشهر", "No attendance recorded this month")} hint={L("استورد ملف جهاز البصمة أو سجّل الأيام يدوياً", "Import the fingerprint device's file, or record the days by hand")} icon={<CalendarClock className="size-10" />} />
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl border border-line bg-card">
+          <ul className="divide-y divide-line rounded-xl border border-line bg-card md:hidden">
+            {rows.map((a) => (
+              <li key={a.id}>
+                <button type="button" className="flex min-h-14 w-full items-start justify-between gap-3 px-4 py-3 text-start" onClick={() => setForm(editOf(a))}>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{a.emp_name}</span>
+                    <span className="block text-sm text-muted">{[fmtDate(a.work_date), note(a)].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span className="num shrink-0" dir="ltr">{a.check_in || a.check_out ? `${clockOf(a.check_in)} – ${clockOf(a.check_out)}` : ""}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="overflow-x-auto rounded-xl border border-line bg-card max-md:hidden">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line text-xs text-muted">
@@ -123,32 +143,25 @@ export function AttendanceTab() {
                   <th className="p-3 text-start">{L("اليوم", "Day")}</th>
                   <th className="p-3 text-start">{L("الحضور", "In")}</th>
                   <th className="p-3 text-start">{L("الانصراف", "Out")}</th>
-                  <th className="p-3 text-start">{L("الحالة", "Status")}</th>
                   <th className="p-3 text-start">{L("ملاحظات", "Notes")}</th>
                   <th className="p-3" />
                 </tr>
               </thead>
               <tbody>
-                {rows.map((a) => {
-                  const st = ATTENDANCE_STATUS[a.status] ?? { label: a.status, en: a.status, tone: "muted" as const };
-                  return (
-                    <tr key={a.id} className="border-b border-line/60 last:border-0 hover:bg-elevated/40">
-                      <td className="p-3 font-bold">{a.emp_name}</td>
-                      <td className="p-3 text-xs text-muted">{fmtDate(a.work_date)}</td>
-                      <td className="num p-3" dir="ltr">{clockOf(a.check_in)}</td>
-                      <td className="num p-3" dir="ltr">{clockOf(a.check_out)}</td>
-                      <td className="p-3"><Badge tone={st.tone}>{L(st.label, st.en)}</Badge></td>
-                      <td className="p-3 text-xs text-muted">
-                        {a.edited && <Badge tone="warning">{L("يدوي", "By hand")}</Badge>} {[a.edit_reason, a.notes].filter(Boolean).join(" · ")}
-                      </td>
-                      <td className="p-3">
-                        <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={L(`تعديل يوم ${a.emp_name}`, `Change the day of ${a.emp_name}`)} onClick={() => setForm(editOf(a))}>
-                          <Pencil className="size-4" />
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {rows.map((a) => (
+                  <tr key={a.id} className="border-b border-line/60 last:border-0 hover:bg-elevated/40">
+                    <td className="p-3 font-semibold">{a.emp_name}</td>
+                    <td className="p-3 text-muted">{fmtDate(a.work_date)}</td>
+                    <td className="p-3"><span className="num" dir="ltr">{clockOf(a.check_in)}</span></td>
+                    <td className="p-3"><span className="num" dir="ltr">{clockOf(a.check_out)}</span></td>
+                    <td className="p-3 text-muted">{note(a)}</td>
+                    <td className="p-3 text-end">
+                      <Button variant="ghost" size="icon" className="size-9 px-0!" aria-label={L(`تعديل يوم ${a.emp_name}`, `Change the day of ${a.emp_name}`)} onClick={() => setForm(editOf(a))}>
+                        <Pencil className="size-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
