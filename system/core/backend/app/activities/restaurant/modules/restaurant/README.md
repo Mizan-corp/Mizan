@@ -1,8 +1,8 @@
 # Restaurant (`restaurant`)
 
-The menu, the hall and its tables, orders, and the kitchen. The activity isn't offered yet: the kitchen's paper and the bill come next.
+The menu, the hall and its tables, orders, and the kitchen. The activity isn't offered yet: the kitchen's paper and splitting a bill come next.
 
-Depends on: core, pos, inventory.
+Depends on: core, pos, sales, inventory.
 
 | Part | Files | What it does |
 |---|---|---|
@@ -11,6 +11,7 @@ Depends on: core, pos, inventory.
 | Halls and tables | `routes/floor.py`, `services/floor.py` | Per branch, behind the feature `restaurant.tables`. A table's name is one in its branch. |
 | Who prepares what | `routes/stations.py`, `services/stations.py` | Per branch. The first station makes whatever no other does, and has no row until it is saved. More of them is the feature `restaurant.stations`. |
 | Orders | `routes/orders.py`, `services/orders.py`, `services/in_use.py` | Sending what is new, carrying it, asking for the bill, cancelling. |
+| The bill | `routes/bill.py`, `services/bill.py` | What an order comes to, the paper for the table, and paying it. |
 | The kitchen | `routes/orders.py`, `services/kitchen.py` | What each station still has to make, oldest first; «جاهز», and calling the last one back. |
 | The old screens | `routes/prototypes.py`, `models/prototypes.py` | Recipes and waste are served until step 6 replaces them; the rest goes one release after its screens. |
 
@@ -28,6 +29,20 @@ when everything on it is cancelled.
   and so is anything else that can't go: nothing goes until all of it can.
 - Lines are added and marked, never rewritten. Cancelling 2 of 5 splits them off as a line of their own, with who and why, and in the audit log.
 
+**Paying** (`POST /restaurant/orders/{id}/pay`) is the sales module's `record_sale` in one transaction with the order, for the whole bill in one
+go. The screen is the till's `PaymentPanel`.
+- `request_id` is the payment's own: the same one again gets what was recorded the first time. Another one, from another device, is refused with the
+  invoice's number and how it was paid.
+- `total` is the one on the screen. If the order comes to something else now, nobody pays: 409 with the new `total`.
+- Each line is a line of the invoice at the price it was sent with, its options and note under it. VAT that the prices don't include is in the
+  order's `total`, and apart in `tax`.
+- A takeaway can be paid as it is ordered (`send`): the kitchen gets it with the money, or not at all. `POST /restaurant/orders/price` says first what
+  it comes to.
+- A paid table is free at once. Only food that a kitchen's screen still has keeps it, until someone says it arrived.
+- The paper for the table says «قبل الدفع», and has no invoice's number. Each print is in the audit trail (who, how much, which time), and a dish
+  cancelled after one says so there.
+- Closing a shift shows what the branch's orders still owe (`listeners.py`, `shift.before_closing`); it stops nobody.
+
 **How a station gets its orders.** On a screen: «جاهز» there, then «الأكل وصلهم». On paper nobody presses «جاهز», so carrying it finishes it. «مش محتاج»:
 no ticket, and the line is with the customer at once.
 
@@ -35,6 +50,6 @@ no ticket, and the line is with the customer at once.
 
 **Permissions.** `restaurant:setup` (managers) changes the menu, the tables and the stations. `restaurant:serve` takes orders.
 `restaurant:kitchen` sees and finishes what is being made, and says what ran out. `restaurant:cancel` cancels what was sent: managers and
-cashiers, and a waiter only if the owner gives it to him.
+cashiers, and a waiter only if the owner gives it to him. Taking the money needs the till's own `pos` as well, and an open shift for cash.
 
-Tests: `tests/test_setup.py`, `tests/test_orders.py`.
+Tests: `tests/test_setup.py`, `tests/test_orders.py`, `tests/test_bill.py`.
