@@ -173,7 +173,7 @@ export default function InventoryPage() {
                      notes={[<>{t("الربح المتوقع لو اتباع كله")} <Money value={expectedProfit} /></>, productsText(valuationQuery.data?.product_count ?? 0, "counted", en)]} />
         {uncounted > 0 && (
           <span className="relative text-[13px]">
-            <RowAction onClick={toUncounted}>{tf("لسه ما اتجردش ومش محسوب في القيمة: {n}", { n: uncounted })}</RowAction>
+            <RowAction onClick={toUncounted}>{tf("لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس", { n: uncounted })}</RowAction>
           </span>
         )}
       </div>
@@ -218,7 +218,7 @@ export default function InventoryPage() {
           {uncounted > 0 ? (
             <button type="button" onClick={toUncounted}
                     className="mt-1 text-start text-[10px] font-semibold text-primary underline underline-offset-2">
-              {tf("لسه ما اتجردش ومش محسوب في القيمة: {n}", { n: uncounted })}
+              {tf("لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس", { n: uncounted })}
             </button>
           ) : <p className="mt-1 text-[10px] text-muted-foreground/80">{t("كل أصناف الفرع معدودة")}</p>}
         </Card>

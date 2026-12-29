@@ -58,7 +58,7 @@ addErpStrings({
   "خدمة": "Service",
   "أصناف اتجردت": "Products counted",
   "كل أصناف الفرع معدودة": "Everything in this branch is counted",
-  "لسه ما اتجردش ومش محسوب في القيمة: {n}": "Not counted yet, and not in the value: {n}",
+  "لسه ما اتجردش: {n}. محسوب منهم اللي اتسجل داخل بس": "Not counted yet: {n}. Only what was recorded coming in is in the value",
 
   // What a product is to the stock, on its form (ProductSwitches)
   "منتج له مخزون": "Product with stock",
