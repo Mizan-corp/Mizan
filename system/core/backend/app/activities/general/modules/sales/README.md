@@ -78,6 +78,9 @@ cashier); a sale sent again returns the sale already recorded.
 made without a connection (`services/sold_at.py`). Its stock, payments, drawer and wallet rows and its ledger
 entry are dated when it was made, so it counts in that day's reports. Its number follows the order of arrival.
 
+A quotation or a draft is a sale of the moment it is confirmed: that becomes its `created_at`, and the day it was
+written stays in `drafted_at`. It can't be confirmed while the current month is closed, like any sale.
+
 ## Numbers
 Per workspace (`app/platform/archive/numbering.py`): `INV-000001` invoices, `RET-` returns, `QUO-`
 quotations, `DRF-` drafts (a draft gets its invoice number only when it is confirmed).
@@ -95,7 +98,9 @@ quotations, `DRF-` drafts (a draft gets its invoice number only when it is confi
   user's own open shift in the quotation's branch), `safe` (`safe_id`, through the finance safes
   service), `wallet` (`wallet_id`, a wallet movement and a `wallet` payment line, posted to the
   wallet's account) or `credit` (the customer's account). Confirming a draft takes the money as the
-  draft was saved, into the confirming user's own open shift.
+  draft was saved, into the confirming user's own open shift. A quotation's sale is in that shift too when its
+  money goes to the drawer, a wallet or the customer's account (the last two also without an open shift); one
+  paid into a safe is in none.
 - **Editing** (`PUT /sales/{id}`) and **deleting** (`DELETE /sales/{id}`) a draft or a quotation: a
   quotation by `quotations` or `sales` holders, a draft by `sales` or `pos` holders; confirmed
   documents are cancelled or returned, never edited. A line sent without `unit_price` is priced at
