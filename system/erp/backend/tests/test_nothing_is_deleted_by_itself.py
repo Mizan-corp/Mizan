@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import event, text
 
 from app.db.base import AsyncSessionLocal, engine
+from app.framework.loader import APP_DIR
 from app.platform.automation_worker.runner import JOB_REGISTRY, run_job
 from app.platform.tenancy import activity_change
 from app.platform.tenancy.context import current_tenant_id
@@ -137,15 +138,31 @@ async def test_what_was_kept_is_there_31_days_later(stop, come_back):
     await stop(env)
     active = (await _sql(env, "SELECT active_modules FROM tenants WHERE id = :t", t=env["tid"]))[0][0]
     assert CLINIC not in active and await _patients(env) == 1
-    kept = (await _sql(env, "SELECT mode, purge_after FROM module_retention WHERE tenant_id = :t AND module_id = :m", t=env["tid"], m=CLINIC))[0]
-    assert tuple(kept) == ("kept", None), "kept, with no date"
+    dates = await _sql(env, "SELECT purge_after FROM module_retention WHERE tenant_id = :t AND mode = 'kept'", t=env["tid"])
 
     await _days_pass(env, 31)
+    # As if a release from before had run again meanwhile, and written its date.
+    await _sql(env, "UPDATE module_retention SET purge_after = now() - interval '1 day' WHERE tenant_id = :t", t=env["tid"])
     await _every_job()
     assert await _patients(env) == 1
     await come_back(env)
     active = (await _sql(env, "SELECT active_modules FROM tenants WHERE id = :t", t=env["tid"]))[0][0]
     assert CLINIC in active and await _patients(env) == 1
+    assert {d for d, in dates} == {None}, "no date is written"
+
+
+async def test_a_release_from_before_finds_nothing_to_delete():
+    """It deletes what is kept with a date that passed. The migration leaves it none."""
+    env = await _env()
+    await _sql(env, "INSERT INTO module_retention (id, tenant_id, module_id, mode, purge_after) "
+                    "VALUES (gen_random_uuid(), :t, :m, 'kept', now() - interval '1 day')", t=env["tid"], m=CLINIC)
+    async with AsyncSessionLocal() as db:
+        await _everywhere(db)
+        await db.execute(text((APP_DIR / "platform/core/migrations/20261230_01_kept_data_has_no_date.sql").read_text(encoding="utf-8")))
+        due = (await db.execute(text("SELECT module_id FROM module_retention WHERE mode = 'kept' AND purge_after < now()"))).all()
+        await db.commit()
+    assert not due
+    assert (await _sql(env, "SELECT mode FROM module_retention WHERE tenant_id = :t", t=env["tid"]))[0][0] == "kept"
 
 
 async def test_no_scheduled_job_deletes_what_a_shop_recorded():

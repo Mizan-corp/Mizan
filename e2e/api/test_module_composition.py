@@ -1,5 +1,5 @@
 """How a workspace is composed (ADR-006 D2): what it may install for its activity, and removing a
-module: preview, typed `delete`, keep the data 30 days (reinstalling restores it) or delete it
+module: preview, typed `delete`, keep the data (reinstalling restores it) or delete it
 now after an export; modules the activity's variants use can't be removed."""
 import gzip
 import json
@@ -47,7 +47,7 @@ def test_uninstall_keeps_then_restores_then_deletes_with_an_export(owner_api, ph
     assert owner_api.post("/modules/healthcare_clinic/uninstall", json={"confirm": "nope", "data": "keep"}).status_code == 422
 
     kept = owner_api.ok(owner_api.post("/modules/healthcare_clinic/uninstall", json={"confirm": "delete", "data": "keep"}))
-    assert "healthcare_clinic" in kept["removed"] and kept["purge_after"]
+    assert "healthcare_clinic" in kept["removed"] and kept["mode"] == "keep"
     assert owner_api.get("/clinic/patients").status_code in (403, 404)  # hidden
     assert db.one("SELECT count(*) FROM clinic_patients WHERE patient_mrn = %s", (mrn,))[0] == 1  # still there
 

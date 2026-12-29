@@ -15,6 +15,12 @@ vi.mock("@app/lib/data", async (importOriginal) => ({
   useMe: () => ({ data: { id: "o1", email_verified: true } }),
   useAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useActivityChange: () => ({ data: { change: null } }),
+  useDeveloperActivities: () => ({ data: { items: [] } }),
+  useWorkspaces: () => ({ data: { offered: ["restaurant"] } }),
+  useActivityPreview: (_: string, to: string) => ({ isPending: false, isError: false, data: to ? {
+    leaving: [{ id: "healthcare_clinic", name: "العيادة", name_en: "Clinic" }], joining: [], variants_changed: [], own_joining: [], own_leaving: [],
+    data: [{ id: "healthcare_clinic", name: "العيادة", name_en: "Clinic", rows: 12, kept_always: false }], theme: null, package: null,
+  } : undefined }),
   useStorage: () => ({ data: { used_bytes: 1024 ** 2, limit_bytes: 1024 ** 3, percent: 0, state: "ok", measured_at: "2026-12-20T09:00:00Z", by_module: [{ module: "sales", name: "المبيعات", bytes: 1024 ** 2, rows: 3, kept: false }] } }),
   usePlans: () => ({
     data: {
@@ -112,5 +118,14 @@ describe("the workspace's page", () => {
     expect(settings.open).toBe(false);
     expect(settings.textContent).toContain("استوديو التخطيط");
     expect(screen.getByText("ما الذي يشغل المساحة").closest("details")!.open).toBe(false);
+  });
+
+  it("keeps what the old activity recorded unless the owner asks to delete it, and says no date", () => {
+    show({});
+    fireEvent.click(screen.getByRole("button", { name: "تغيير النشاط" }));
+    fireEvent.change(screen.getByLabelText("النشاط الجديد"), { target: { value: "restaurant" } });
+    const [keep, remove] = screen.getAllByRole<HTMLInputElement>("radio");
+    expect([keep.closest("label")!.textContent, keep.checked]).toEqual(["خلّيها محفوظة ومخفية، وترجع لو رجّعت النشاط", true]);
+    expect([remove.closest("label")!.textContent, remove.checked]).toEqual(["امسحها دلوقتي بعد ما ناخد نسخة", false]);
   });
 });

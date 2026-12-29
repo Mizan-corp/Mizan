@@ -1,7 +1,7 @@
 /**
  * Turning a module off (ADR-006 D2): what goes with it and what happens to the data. A general module's data
  * is never deleted (`data_kept_always`), so that is a plain yes. Where some can be deleted, the owner chooses to
- * keep it hidden for 30 days (reinstalling restores it) or to delete it now after an export, and types the word.
+ * keep it hidden (reinstalling restores it) or to delete it now after an export, and types the word.
  */
 import { Suspense, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -19,7 +19,6 @@ interface Preview {
   removed: { id: string; name: string; name_en?: string | null }[];
   roles: { name: string; name_en: string | null }[];
   data_kept_always: string[];
-  keep_days: number;
   blocked_by: string[];
   /** What is unfinished in them, each in both languages; `{at}` in it is its `at`. */
   open_work?: { module: string; text: string; text_en: string; at: string }[];
@@ -42,13 +41,11 @@ export function UninstallDialog({ module, onClose, onDone }: {
     retry: false,
   });
   const remove = useMutation({
-    mutationFn: (sent: { confirm: string; data: "keep" | "delete" }) => api.post<{ removed: string[]; purge_after: string | null }>(`/modules/${module!.id}/uninstall`, sent),
+    mutationFn: (sent: { confirm: string; data: "keep" | "delete" }) => api.post<{ removed: string[]; mode: "keep" | "delete" }>(`/modules/${module!.id}/uninstall`, sent),
     onSuccess: (r) => {
       setTyped(""); setMode("keep");
-      onDone(r.purge_after
-        ? tf("اتشالت الوحدة، وبياناتها محفوظة لحد {date}.", { date: r.purge_after.slice(0, 10) })
-        : t(ends.length ? "اتشالت الوحدة واتمسحت بياناتها، ومعاك نسخة تقدر تنزّلها."
-          : r.removed.length > 1 ? "الوحدات وقفت، وبياناتها محفوظة." : "الوحدة وقفت، وبياناتها محفوظة."));
+      onDone(t(r.mode === "delete" ? "اتشالت الوحدة واتمسحت بياناتها، ومعاك نسخة تقدر تنزّلها."
+        : r.removed.length > 1 ? "الوحدات وقفت، وبياناتها محفوظة." : "الوحدة وقفت، وبياناتها محفوظة."));
     },
   });
   const p = preview.data;
@@ -106,12 +103,12 @@ export function UninstallDialog({ module, onClose, onDone }: {
                     <legend className="mb-1 font-medium">{tf("نعمل إيه في بيانات {names}؟", { names: names(ends) })}</legend>
                     <label className="flex items-start gap-2 rounded-lg border border-line p-2.5">
                       <input type="radio" name="data" checked={mode === "keep"} onChange={() => setMode("keep")} className="mt-1" />
-                      <span><strong>{tf("نحتفظ بيها {days} يوم", { days: p.keep_days })}</strong><br />
-                        {t("مخفية. لو شغّلت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.")}</span>
+                      <span><strong>{t("خلّيها محفوظة ومخفية")}</strong><br />
+                        {t("وترجع زي ما كانت لو شغّلت الوحدة تاني.")}</span>
                     </label>
                     <label className="flex items-start gap-2 rounded-lg border border-line p-2.5">
                       <input type="radio" name="data" checked={mode === "delete"} onChange={() => setMode("delete")} className="mt-1" />
-                      <span><strong>{t("نمسحها دلوقتي")}</strong><br />
+                      <span><strong>{t("امسحها دلوقتي")}</strong><br />
                         {t("بعد ما ناخد نسخة تقدر تنزّلها من «وحدات وقّفتها».")}</span>
                     </label>
                   </fieldset>

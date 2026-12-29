@@ -231,7 +231,6 @@ export interface ActivityPreview {
   variants_changed: (ModuleRef & { from: string; to: string })[];
   /** Leaving modules that hold records; core ERP data (kept_always) is never deleted. */
   data: (ModuleRef & { rows: number; kept_always: boolean })[];
-  keep_days: number;
   theme: { from: string | null; to: string } | null;
   /** A developer's activity (ADR-012): its own modules, what they may access, its themes. */
   own_joining: OwnModule[];

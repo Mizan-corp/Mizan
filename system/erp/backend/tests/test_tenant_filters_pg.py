@@ -131,20 +131,6 @@ async def test_removing_a_module_with_delete_now_leaves_the_other_workspaces_row
     assert left == {b: 1}, f"removing the module at one workspace deleted another's rows: {left}"
 
 
-async def test_the_nightly_purge_deletes_only_the_due_workspaces_rows():
-    from app.framework.composition import purge_due
-
-    a, b = await _two_workspaces(modules=("finance",))
-    await _patients(a, b)
-    await _as(a, "INSERT INTO module_retention (id, tenant_id, module_id, mode, purge_after)"
-                 " VALUES (gen_random_uuid(), :t, :m, 'kept', now() - interval '1 day')", t=a, m=CLINIC)
-    async with _without_rls("clinic_patients") as s:
-        await purge_due(s)
-        left = await _by_workspace(s, "SELECT tenant_id, count(*) FROM clinic_patients WHERE tenant_id = ANY(:ids) GROUP BY 1",
-                                   [a, b])
-    assert left == {b: 1}, f"the purge of one workspace's module deleted another's rows: {left}"
-
-
 async def test_the_recurring_job_makes_only_its_workspaces_expenses():
     from app.activities.general.modules.finance.services import recurring
     from app.platform.tenancy import clock

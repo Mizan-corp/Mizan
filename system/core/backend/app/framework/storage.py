@@ -1,7 +1,7 @@
 """Storage quota (ADR-006 D3): what a workspace stores, analysed by module.
 
 What counts: its database rows (each table's rows times that table's average row size), the
-data of removed modules kept for 30 days, exports taken before deleting a module's data, and
+data of removed modules that is kept, exports taken before deleting a module's data, and
 the files its records point to. Limits come from the plan: a warning at 80%; at 100% new
 uploads are refused, while sales and daily work never stop.
 
