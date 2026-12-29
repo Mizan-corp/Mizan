@@ -140,7 +140,7 @@ async def _on_account(env, *, cash: str, customer=None) -> tuple:
 async def _pays(env, customer, amount: str) -> None:
     """Money taken on the Customers screen, into the drawer: it settles his oldest invoices (contacts/settlements.py)."""
     async with _client() as c:
-        r = await c.post(f"/customers/{customer}/payments", json={"amount": amount}, headers=env["headers"])
+        r = await c.post(f"/customers/{customer}/payments", json={"amount": amount, "warehouse_id": str(env["warehouse2_id"])}, headers=env["headers"])
         assert r.status_code < 300, r.text
 
 

@@ -239,16 +239,22 @@ export const MANUAL_TYPES = ["deposit", "expense", "withdrawal"] as const;
 /** Money into the drawer (+) or out of it (−). */
 export const txIn = (type: string): boolean => type === "sale" || type === "deposit";
 
-export interface DrawerTx { id: string; type: string; ref_id: string | null; cancelled_at: string | null }
+export interface DrawerTx { id: string; type: string; ref_id: string | null; cancelled_at: string | null; held_payment_id?: string | null }
+
+/** Money taken before there is a bill, and given back: a deposit and a withdrawal by their type. */
+export const HELD_LABEL = { taken: "اتاخد قبل الفاتورة", back: "اترجع للعميل" } as const;
+export const txLabel = (tx: Pick<DrawerTx, "type" | "held_payment_id">): string =>
+  tx.held_payment_id ? HELD_LABEL[txIn(tx.type) ? "taken" : "back"] : TX_LABEL[tx.type] ?? tx.type;
 
 /** Who approves at the counter (closing with a manager, revenue delivery) and cancels drawer
  * rows: `supervise`, or a manager flag with `shifts` (the server's can_approve). */
 export const canApprove = (isManager: boolean, can: Can): boolean => can("supervise") || (isManager && can("shifts"));
 
 /** A row can be cancelled when it was entered by hand, isn't cancelled, its shift is open and the
- * user approves at the counter; sales and returns are changed through their invoice. */
+ * user approves at the counter; sales and returns are changed through their invoice, and money taken
+ * before a bill through what it was taken for. */
 export const canCancelTx = (tx: DrawerTx, shiftOpen: boolean, approver: boolean): boolean =>
-  approver && shiftOpen && !tx.ref_id && !tx.cancelled_at && (MANUAL_TYPES as readonly string[]).includes(tx.type);
+  approver && shiftOpen && !tx.ref_id && !tx.held_payment_id && !tx.cancelled_at && (MANUAL_TYPES as readonly string[]).includes(tx.type);
 
 /** The count against what the drawer should hold: shortage (−), surplus (+) or none. */
 export function closeDifference(counted: string, expected: string | number): { value: Decimal; label: string } | null {

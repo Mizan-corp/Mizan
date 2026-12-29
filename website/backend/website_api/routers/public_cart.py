@@ -344,12 +344,15 @@ async def _mutate(slug: str, page_path: str, mode: str, request: Request,
                             audience="public", route_item=product_id)
         from app.activities.general.modules.inventory.storefront import cards as inventory_cards
         try:
-            item = await inventory_cards.read_route_item(db, ctx, product_id, ("name", "priced"))
+            item = await inventory_cards.read_route_item(db, ctx, product_id, ("name", "priced", "prescription"))
         except SourceUnavailable:
             item = None
         # Taking a product out of the cart always works: one the shop hid is there to be taken out.
         if item is None and not (mode == "set" and qty == 0):
             return back
+        if item is not None and item.get("prescription") and qty > 0:
+            return await _refused(slug, page_path, lang_suffix, db=db, tenant_id=row.tid,
+                                  product_id=product_id, reason="prescription")
         if item is not None and item.get("priced") is False and qty > 0:
             return await _refused(slug, page_path, lang_suffix, db=db, tenant_id=row.tid,
                                   product_id=product_id, reason="price")

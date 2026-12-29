@@ -6,13 +6,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const here = vi.hoisted(() => ({ mine: [] as unknown[], may: ["pos", "shifts"] }));
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api, ApiError: class extends Error {}, isUnreachable: () => false, openPrintDoc: vi.fn(), signOutSession: vi.fn() }));
 vi.mock("@/stores/auth", () => {
-  const state = () => ({ user: { id: "u1", full_name: "سارة" }, tenant: null, can: (p: string) => ["pos", "shifts"].includes(p) });
+  const state = () => ({ user: { id: "u1", full_name: "سارة" }, tenant: null, can: (p: string) => p.split("|").some((x) => here.may.includes(x)) });
   return { useAuth: Object.assign((sel?: (s: ReturnType<typeof state>) => unknown) => (sel ? sel(state()) : state()), { getState: state }) };
 });
-const here = vi.hoisted(() => ({ mine: [] as unknown[] }));
 vi.mock("@app/lib/access", async (real) => ({ ...(await real<object>()), useAccess: () => ({ trial: false, ends_at: null, pays: true, ended: null }) }));
 vi.mock("@app/lib/saleSync", async (real) => ({
   ...(await real<object>()),
@@ -39,7 +39,7 @@ function mount(Page: typeof TillOff, open: typeof shift | null) {
 }
 
 beforeEach(() => useModulesStore.setState({ activeModules: ["core", "inventory"], isLoaded: true }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); here.mine = []; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); here.mine = []; here.may = ["pos", "shifts"]; });
 
 describe("the till while its module is off", () => {
   it("only says so when nothing is left to finish", async () => {
@@ -60,6 +60,16 @@ describe("the till while its module is off", () => {
 });
 
 describe("the shifts while the till is off", () => {
+  it("counts and closes the shift of whoever has only their own", async () => {
+    here.may = ["shifts:own"];
+    mount(TillOff, shift);
+    expect(await screen.findByRole("button", { name: "اقفل الوردية" })).toBeTruthy();
+    cleanup();
+    mount(ShiftsOff, shift);
+    fireEvent.click(await screen.findByRole("button", { name: "إغلاق الوردية" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
   it("counts and closes the open one, and offers no selling", async () => {
     mount(ShiftsOff, shift);
     expect(await screen.findByRole("button", { name: "إغلاق الوردية" })).toBeTruthy();
