@@ -21,6 +21,7 @@ addErpStrings({
   "فلوس قبل الفاتورة": "Money before an invoice",
   "اتاخد قبل الفاتورة": "Taken before the invoice",
   "اترجع للعميل": "Given back",
+  "اترجع: {way}": "Given back: {way}",
   "مدفوع قبل كده": "Paid before",
   "النقدي منه في الدرج، إلا اللي دخل خزنة تانية. مش مبيعات لسه: بيتخصم من الفاتورة لما تتعمل.":
     "Its cash is in the drawer, except what went into another safe. Not sales yet: it comes off the invoice when it is made.",
@@ -146,7 +147,7 @@ addErpStrings({
   "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.":
     "Only cash is in the drawer; wallets, bank and credit are not.",
   "{n} فاتورة": "{n} invoices",
-  "نقدي": "Cash",
+  "كاش": "Cash",
   "آجل": "On credit",
   "تحويل بنكي": "Bank transfer",
   "كارت": "Card",

@@ -210,10 +210,10 @@ describe("the shifts screen", () => {
     summary = { ...SUMMARY, ...HELD };
     await mount("ar");
     const box = within(await screen.findByRole("region", { name: "فلوس قبل الفاتورة" }));
-    expect(box.getByText("اتاخد قبل الفاتورة: نقدي").parentElement!.textContent).toContain("300.00");
-    expect(box.getByText("اترجع للعميل: نقدي").parentElement!.textContent).toContain("100.00");
-    expect(box.getByText("اتاخد قبل الفاتورة: Vodafone Cash").parentElement!.textContent).toContain("200.00");
-    expect(box.queryByText("اترجع للعميل: Vodafone Cash")).toBeNull();
+    expect(box.getByText("كاش").parentElement!.textContent).toContain("300.00");
+    expect(box.getByText("اترجع: كاش").parentElement!.textContent).toContain("100.00");
+    expect(box.getByText("Vodafone Cash").parentElement!.textContent).toContain("200.00");
+    expect(box.queryByText("اترجع: Vodafone Cash")).toBeNull();
     fireEvent.click(box.getByText("كل دفعة وسببها (3)"));
     for (const words of ["Cheaper part", "One zero too many", "اتصحّحت"]) expect(box.getByText(new RegExp(words))).toBeTruthy();
     expect(screen.getByText("مدفوع قبل كده")).toBeTruthy();

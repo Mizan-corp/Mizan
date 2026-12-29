@@ -88,4 +88,19 @@ describe("money paid with no invoice yet", () => {
       cleanup();
     }
   });
+
+  it("an invoice paid into a named account names it, and one paid in the drawer says the way alone", async () => {
+    const paid = (...paid_by: unknown[]) => Object.assign(SALE, { paid_by });
+    paid({ method: "card", safe_name: "بنك مصر", wallet_name: null, amount: "700.00" }, { method: "wallet", safe_name: null, wallet_name: "محفظة المحل", amount: "300.00" });
+    await show(<SalesPage />);
+    fireEvent.click(await screen.findByText("INV-000012"));
+    const card = await screen.findByText(/كارت —/);
+    expect(card.parentElement!.textContent).toMatch(/كارت — بنك مصر 700.00 ج.م · محفظة — محفظة المحل 300.00 ج.م/);
+    cleanup();
+    paid({ method: "cash", safe_name: null, wallet_name: null, amount: "1000.00" });
+    await show(<SalesPage />);
+    fireEvent.click(await screen.findByText("INV-000012"));
+    const said = await screen.findByText(/كاش/, { selector: "p" });
+    expect(said.textContent).not.toContain("—");
+  });
 });

@@ -66,6 +66,7 @@ addStrings({
   "كاش": "Cash",
   "محفظة": "Wallet",
   "تحويل بنكي": "Bank transfer",
+  "كارت": "Card",
   "على الحساب": "On account",
   "مدفوع قبل كده": "Paid before",
   "فاتورة الصيانة": "Repair invoice",

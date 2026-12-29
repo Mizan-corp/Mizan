@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_print_user
 from app.activities.general.modules.pos.service import compute_summary
+from app.framework.sheets import METHODS
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -22,7 +23,7 @@ def _way(p: dict) -> str:
         return p["wallet_name"]
     if p["safe_name"] and p["method"] == "cash":
         return f"كاش دخل خزنة تانية — {p['safe_name']}"
-    name = {"cash": "نقدي", "bank": "تحويل بنكي", "card": "كارت", "cheque": "شيك"}.get(p["method"], p["method"])
+    name = METHODS.get(p["method"], p["method"])
     return f"{name} — {p['safe_name']}" if p["safe_name"] else name
 
 
@@ -197,7 +198,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
         items, number, when = s2.get("items", []), s2["invoice_number"], s2["created_at"]
         note = ("آجل" if s2["is_credit"] else "أكثر من طريقة" if s2["ways"] > 1
                 else _way(s2 | {"method": s2["payment_method"]}) if s2["safe_name"] or s2["wallet_name"]
-                else {"bank": "بنك", "cheque": "شيك"}.get(s2["payment_method"], ""))
+                else METHODS[s2["payment_method"]] if s2["payment_method"] in ("bank", "card", "cheque") else "")
         for it in items:
             flat_rows.append(row(when, it["product_name"] or "—", note, total=it["line_total"]) | {
                 "qty": ar_qty(it["qty"]), "unit": h(it["unit"]), "price": ar_egp(it["unit_price"])})
@@ -215,7 +216,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
         flat_rows.append(row(r2["created_at"], r2["invoice_number"], "مرتجع", "return", ret=r2["total"]))
     for t2 in txns:
         is_exp = t2["type"] in ("expense", "withdrawal")
-        flat_rows.append(row(t2["created_at"], t2.get("note") or TX_AR.get(t2["type"], t2["type"]), t2.get("wallet_name") or "نقدي",
+        flat_rows.append(row(t2["created_at"], t2.get("note") or TX_AR.get(t2["type"], t2["type"]), t2.get("wallet_name") or METHODS["cash"],
                              "expense" if is_exp else "deposit", **{"expense" if is_exp else "total": t2["amount"]}))
     flat_rows.sort(key=lambda x: x["time"])
     column = {k: sum((r.get(k, Decimal("0")) for r in flat_rows), Decimal("0")) for k in ("total", "expense", "ret")}

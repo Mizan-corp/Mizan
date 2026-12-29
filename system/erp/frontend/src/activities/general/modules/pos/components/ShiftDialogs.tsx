@@ -94,7 +94,7 @@ interface Person { id: string; full_name: string }
 interface People { approvers: Person[]; receivers: Person[] }
 interface SafeRow { id: string; name: string; safe_type: string; is_active?: boolean }
 
-const METHOD_LABEL: Record<string, string> = { cash: "نقدي", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده" };
+const METHOD_LABEL: Record<string, string> = { cash: "كاش", wallet: "محفظة", credit: "آجل", bank: "تحويل بنكي", card: "كارت", cheque: "شيك", held: "مدفوع قبل كده" };
 
 /** A way of paying and the safe or bank account named with it. Cash in a safe is said so: it isn't in this drawer. */
 function wayInto(t: (key: string) => string, p: { method: string; safe_name?: string | null }): string {
@@ -152,7 +152,7 @@ function HeldMoney({ s }: { s: ShiftSummary }) {
       <ul className="flex flex-col gap-1 text-sm">
         {totals.map((p) => (
           <li key={`${p.kind} ${p.way}`} className="flex items-center justify-between gap-2">
-            <span>{t(HELD_LABEL[p.kind])}: {p.way}</span>
+            <span>{p.kind === "back" ? tf("اترجع: {way}", { way: p.way }) : p.way}</span>
             <span className="num shrink-0 whitespace-nowrap font-semibold">{signedMoney(p.kind === "taken" ? "+" : "−", p.amount)} {pound()}</span>
           </li>
         ))}
