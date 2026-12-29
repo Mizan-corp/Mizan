@@ -180,7 +180,7 @@ What stops an order counting twice (all in M2-20, each with a test):
    Three more simply move: the shift and stock print routes to `pos` and `inventory`, and the
    user–warehouse table to `inventory`. The public website's API still calls modules by
    name; that ends with `site/public.py` (D10).
-2. **A module imports only what its `dependencies` name.** An activity's variant may also import what its `uses` names.
+2. **A module imports only what its `dependencies`, or a feature's `needs` (ADR-024), name.** An activity's variant may also import what its `uses` names.
 3. **No cycles.** Declaring today's 23 missing pairs as they are would create some: `contacts` with `sales`
    and `finance`, and `finance` with `purchases` and `accounting`. The order is:
    `contacts`, `finance`, `inventory` → `pos` → `sales` → `repairs`; `purchases` beside `pos`;
@@ -262,7 +262,7 @@ A test in the required "Unit tests" check fails on:
 2. a new top-level segment that isn't the module's id (or the reserved list);
 3. a new route without a response model;
 4. a new import from platform code to an activity's module;
-5. a new import between modules that `dependencies` doesn't name.
+5. a new import between modules that neither `dependencies` nor a feature's `needs` names.
 
 Today's violations are in a checked-in baseline that **only shrinks**: a new one fails, and so does a fixed
 one left in the list. It can't see one module reading another's tables in raw SQL; reviews still check that.

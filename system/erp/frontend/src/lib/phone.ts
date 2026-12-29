@@ -7,8 +7,9 @@ const digitsOf = (text: string) =>
   text.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/\D/g, "");
 
 /** The number as it is kept, or null when nobody could call it: letters, too few or too many digits, or a mobile of the
- * country with a digit missing. `landline`: WhatsApp can't open it. */
-export function callableNumber(typed: string, rule: PhoneRule): { number: string; landline: boolean } | null {
+ * country with a digit missing. `landline`: WhatsApp can't open it. `odd`: it starts as the country's mobiles do and is
+ * none of them (0190000003), so more likely a slip than one of the few landlines written that way (013, Benha). */
+export function callableNumber(typed: string, rule: PhoneRule): { number: string; landline: boolean; odd?: boolean } | null {
   const text = typed.trim();
   if (!/^\+?[\d٠-٩۰-۹\s().-]+$/.test(text)) return null;
   let digits = digitsOf(text);
@@ -24,5 +25,5 @@ export function callableNumber(typed: string, rule: PhoneRule): { number: string
   const national = digits.startsWith(prefix) ? digits.slice(prefix.length) : digits;
   if (local && starts.some((s) => national.startsWith(s))) return null;
   if (digits.length < (abroad ? 8 : 7) || digits.length > 15) return null;
-  return { number: abroad ? `+${digits}` : digits, landline: local };
+  return { number: abroad ? `+${digits}` : digits, landline: local, odd: local && starts.some((s) => s[0] === national[0]) };
 }
