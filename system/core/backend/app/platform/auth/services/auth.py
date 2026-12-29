@@ -152,7 +152,7 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
 
 async def change_password(db: AsyncSession, user: User, current_password: str, new_password: str):
     if not verify_password(current_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="Current password incorrect")
+        raise HTTPException(status_code=400, detail="كلمة المرور الحالية غلط")
     if len(new_password) < 8:
         raise HTTPException(status_code=400, detail="كلمة المرور يجب أن تكون 8 أحرف على الأقل")
     user.password_hash = hash_password(new_password)

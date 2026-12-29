@@ -7,31 +7,49 @@
  * The admin and owner panels (COOKIE_SESSION) have no token: their session is an
  * httpOnly cookie on their API, and writes carry its CSRF token from memory.
  */
-import { english } from "@/lib/format";
+import { CUT_OFF, errorWords, inWords, NOT_OPENED } from "@/lib/errorWords";
 import { COOKIE_SESSION, useAuth } from "@/stores/auth";
 
 // Each app points at its own backend (system / website / admin) via VITE_API_URL,
 // set in that app's .env.development / .env.production.
 const RAW_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
 
+/** A request that failed. `message` is a sentence for the person, in the page's language, to show as it is
+ * (lib/errorWords). Code decides by `status`, `code` or `body`, never by the message. */
 export class ApiError extends Error {
   status: number;
   /** The server's whole answer, when it said more than a message (which field is wrong, and why). */
   body?: unknown;
-  constructor(status: number, message: string, body?: unknown) {
+  /** What came back word for word, for a log; not for the screen. */
+  raw: string;
+  /** The server's code for the refusal, when it gave one. */
+  code?: string;
+  constructor(status: number, message: string, body?: unknown, raw = message) {
     super(message);
     this.status = status;
     this.body = body;
+    this.raw = raw;
+    const code = (body as { code?: unknown } | undefined)?.code;
+    if (typeof code === "string") this.code = code;
   }
 }
 
-/** What to say when the server refused a value: its own sentence when it wrote one (a check, or a number it can't
- * read), never the validator's English or a field's code name. The whole answer stays in ApiError.body. */
-function refusedValue(detail: { type?: string; msg?: string; msg_en?: string }[]): string {
-  const said = detail.find((d) => /[\u0600-\u06FF]/.test(d?.msg ?? ""));
-  if (said) return (english() && said.msg_en) || said.msg!.replace(/^Value error, /, "");
-  return english() ? "One of the values isn't right. Check what you typed and try again." : "فيه خانة مكتوبة غلط. راجع اللي كتبته وجرّب تاني.";
+/** The error of an answer that isn't a success. */
+async function failed(res: Response, Kind: typeof ApiError = ApiError): Promise<ApiError> {
+  let body: unknown;
+  let raw = "";
+  try {
+    if ((res.headers.get("content-type") ?? "").includes("application/json")) body = await res.json();
+    else raw = await res.text();
+  } catch {
+    /* the status is enough */
+  }
+  const detail = (body as { detail?: unknown } | undefined)?.detail;
+  return new Kind(res.status, errorWords(res.status, body), body, (typeof detail === "string" ? detail : detail ? JSON.stringify(detail) : raw) || `HTTP ${res.status}`);
 }
+
+/** The error of a request that got no answer (offline, CORS, DNS, a timeout): what fetch threw is in English. */
+const unanswered = (err: unknown, Kind: typeof ApiError = ApiError) => new Kind(0, errorWords(0), undefined, String(err));
 
 /** No usable answer came: no connection, a timeout, or a server that is down (a gateway's 502-504,
  * Cloudflare's 52x). The request may still have been done. Anything else is the server's answer. */
@@ -46,8 +64,8 @@ export class DocumentError extends ApiError {}
 
 function asDocumentError(err: unknown): DocumentError {
   if (err instanceof DocumentError) return err;
-  if (err instanceof ApiError) return new DocumentError(err.status, err.message);
-  return new DocumentError(0, "تعذر فتح المستند. حاول مرة أخرى.");
+  if (err instanceof ApiError) return new DocumentError(err.status, err.message, err.body, err.raw);
+  return new DocumentError(0, inWords(NOT_OPENED), undefined, String(err));
 }
 
 function isSameOrigin(): boolean {
@@ -100,33 +118,15 @@ async function request<T>(
       credentials: isSameOrigin() ? "same-origin" : "include",
       signal,
     });
-  } catch {
-    // network-level failure (offline / CORS / DNS) — fetch throws TypeError with an English message
-    throw new ApiError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
+  } catch (err) {
+    throw unanswered(err);
   }
 
   if (res.status === 401 && (useAuth.getState().token || (COOKIE_SESSION && useAuth.getState().csrf))) {
     useAuth.getState().logout();
   }
 
-  if (!res.ok) {
-    let msg = `فشل الطلب (${res.status})`;
-    let body: unknown;
-    try {
-      const ct = res.headers.get("content-type") ?? "";
-      if (ct.includes("application/json")) {
-        const d = await res.json();
-        body = d;
-        if (typeof d?.detail === "string" && d.detail.trim()) msg = d.detail;
-        else if (Array.isArray(d?.detail)) {
-          msg = refusedValue(d.detail);
-        }
-      }
-    } catch {
-      /* keep default message */
-    }
-    throw new ApiError(res.status, msg, body);
-  }
+  if (!res.ok) throw await failed(res);
 
   if (opts.raw) return res as unknown as T;
   // No content (204): the server may still label it JSON, and parsing the empty body would throw.
@@ -135,8 +135,8 @@ async function request<T>(
   try {
     if (ct.includes("application/json")) return (await res.json()) as T;
     return (await res.text()) as unknown as T;
-  } catch {
-    throw new ApiError(0, "انقطع الاتصال قبل اكتمال الرد");
+  } catch (err) {
+    throw new ApiError(0, inWords(CUT_OFF), undefined, String(err));
   }
 }
 
@@ -169,10 +169,10 @@ export async function fetchMediaUrl(path: string): Promise<string> {
       headers: authHeaders(),
       credentials: isSameOrigin() ? "same-origin" : "include",
     });
-  } catch {
-    throw new ApiError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
+  } catch (err) {
+    throw unanswered(err);
   }
-  if (!res.ok) throw new ApiError(res.status, `فشل الطلب (${res.status})`);
+  if (!res.ok) throw await failed(res);
   return URL.createObjectURL(await res.blob());
 }
 
@@ -238,22 +238,10 @@ export async function downloadExport(path: string, params?: Record<string, strin
   try {
     // "same-origin" is fetch's default; a panel's session is a cookie on its API's host.
     res = await fetch(url.toString(), { headers: authHeaders(), credentials: COOKIE_SESSION ? "include" : "same-origin" });
-  } catch {
-    throw new DocumentError(0, "تعذر الاتصال بالخادم — تحقق من اتصال الإنترنت");
+  } catch (err) {
+    throw unanswered(err, DocumentError);
   }
-  if (!res.ok) {
-    // The server's own message (Arabic) when it sent one: "no permission", "branch not found"…
-    let msg = `فشل تنزيل الملف (${res.status})`;
-    try {
-      if ((res.headers.get("content-type") ?? "").includes("application/json")) {
-        const d = await res.json();
-        if (typeof d?.detail === "string" && d.detail.trim()) msg = d.detail;
-      }
-    } catch {
-      /* keep the default message */
-    }
-    throw new DocumentError(res.status, msg);
-  }
+  if (!res.ok) throw await failed(res, DocumentError);
   const blob = await res.blob();
   // A printable page instead of the PDF (e.g. receipts where the server can't render PDFs):
   // keep the name, fix the extension so it opens in the browser.
