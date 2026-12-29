@@ -17,7 +17,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { saveCount } from "../api";
 import { parseNumber } from "../lib";
 import { Box, Failed, FOOT, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
-import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer } from "./api";
+import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer, wanted } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
 import { Alert, FIELD, PICK, QUIET } from "./parts";
 import { useWords } from "./words";
@@ -30,12 +30,12 @@ export default function SendPage() {
   const words = useWords(), { t } = words;
   const [query] = useSearchParams();
   const request = query.get("request"), back = query.get("back"), one = query.get("product");
-  const branches = useBranches(), asks = useAsks(!!request), returned = useTransfer(back);
+  const branches = useBranches(), asks = useAsks("approved", !!request), returned = useTransfer(back);
   const { branchId } = useBranch();
   const ask = asks.data?.find((a) => a.id === request) ?? null;
   const asked = useQuery({
     queryKey: ["products", "asked", request ?? one], enabled: !!ask || !!one,
-    queryFn: () => api.get<{ items: Product[] }>("/products", { ids: ask ? (ask.metadata.items ?? []).map((i) => i.product_id).slice(0, 100) : [one!], page_size: 100 }).then((r) => r.items),
+    queryFn: () => api.get<{ items: Product[] }>("/products", { ids: ask ? wanted(ask).map((i) => i.product_id).slice(0, 100) : [one!], page_size: 100 }).then((r) => r.items),
   });
   const failed = [branches, ...(request ? [asks] : []), ...(ask || one ? [asked] : []), ...(back ? [returned] : [])].find((q) => q.isError);
   if (failed) return <Failed title={t("التحويل ما فتحش")} message={(failed.error as Error).message} onRetry={() => { void branches.refetch(); void asks.refetch(); if (back) void returned.refetch(); }} />;
@@ -49,7 +49,7 @@ export default function SendPage() {
   const from = ([ask?.metadata.from_id, returned.data?.to_place.id, branchId].map((id) => mine.find((b) => b.id === id && id !== wants)).find(Boolean) ?? mine.find((b) => b.id !== wants) ?? mine[0]).id;
   const to = [wants].find((id) => id && id !== from && branches.data!.some((b) => b.id === id)) ?? branches.data.find((b) => b.id !== from)!.id;
   const unit = new Map((asked.data ?? []).map((p) => [p.id, p]));
-  const items: Item[] = ask ? (ask.metadata.items ?? []).map((i) => ({ product: unit.get(i.product_id) ?? { id: i.product_id, name: i.name, name_en: null, unit: "" }, qty: String(i.qty) }))
+  const items: Item[] = ask ? wanted(ask).map((i) => ({ product: unit.get(i.product_id) ?? { id: i.product_id, name: i.name, name_en: null, unit: "" }, qty: String(i.qty) }))
     : one ? (asked.data ?? []).map((product) => ({ product, qty: "" })) : Object.values((returned.data?.lines ?? []).reduce<Record<string, Item>>((all, l) => {
       if (Number(l.arrived)) all[l.product_id] = { product: { id: l.product_id, name: l.name, name_en: l.name_en, unit: l.unit }, qty: D(all[l.product_id]?.qty ?? 0).plus(l.arrived).toString() };
       return all;

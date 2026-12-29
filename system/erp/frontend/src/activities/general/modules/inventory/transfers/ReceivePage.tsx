@@ -16,7 +16,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { parseNumber } from "../lib";
 import { Failed, FOOT, Head, PAGE, Panel, ROW, TAP, Waiting } from "../stocktake/parts";
 import { HOME, KEYS, type Line, receive, TOUCHED, type Transfer, useTransfer } from "./api";
-import { Alert, InCount, QTY } from "./parts";
+import { Alert, InCount, QTY, STEP } from "./parts";
 import { useWords } from "./words";
 
 export default function ReceivePage() {
@@ -30,8 +30,6 @@ export default function ReceivePage() {
   // What was typed is about the transfer as he saw it: when it changed meanwhile, the page starts again.
   return <Receive key={q.data.version} x={q.data} />;
 }
-
-const STEP = "grid size-12 shrink-0 place-items-center rounded-lg border border-input bg-card hover:bg-background disabled:opacity-40 md:size-10";
 
 function Receive({ x }: { x: Transfer }) {
   const { t, tf, items, name, place, apart, much, when, lang } = useWords();

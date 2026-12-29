@@ -15,6 +15,12 @@ export function Status({ of }: { of: State }) {
   return <span className={cn("shrink-0 rounded-md px-2 py-1 text-xs font-medium", TONE[of] ?? "bg-chip text-chip-foreground")}>{t(STATUS[of])}</span>;
 }
 
+const ASKED = { pending: "مستني الموافقة", approved: "بيتجهّز", fulfilled: "اتبعت لك", cancelled: "اتلغى", refused: "اترفض" };
+export function Asked({ of }: { of: keyof typeof ASKED }) {
+  const { t } = useWords();
+  return <span className={cn("shrink-0 rounded-md px-2 py-1 text-xs font-medium", of === "refused" || of === "cancelled" ? "bg-muted text-muted-foreground" : "bg-chip text-chip-foreground")}>{t(ASKED[of])}</span>;
+}
+
 export function Route({ from, to }: { from: Place; to: Place }) {
   const { place, en } = useWords();
   const Go = en ? ArrowRight : ArrowLeft;
@@ -36,6 +42,8 @@ export const QUIET = cn(buttonVariants({ variant: "ghost" }), TAP, "text-primary
 export const FIELD = "h-12 text-base md:h-10 md:text-sm";
 export const QTY = "h-12 w-20 text-center text-base tabular-nums md:h-10 md:w-20 md:text-sm";
 export const PICK = "h-12 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:h-10 md:text-sm";
+
+export const STEP = "grid size-12 shrink-0 place-items-center rounded-lg border border-input bg-card hover:bg-background disabled:opacity-40 md:size-10";
 
 /** Were these goods in the count the branch made after they were sent? Only a person there knows. */
 export function InCount({ at, answer, onAnswer }: { at: string; answer: boolean | undefined; onAnswer: (yes: boolean) => void }) {

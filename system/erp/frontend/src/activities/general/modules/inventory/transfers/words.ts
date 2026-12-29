@@ -60,6 +60,17 @@ addErpStrings({
   "شطبه: ضاع أو اتكسر": "wrote it off as lost or broken", "زوّده على اللي اتبعت": "added it to what was sent", "قال إن الزيادة غلط في العد": "said the extra was miscounted",
   "المسؤول: {who}": "Responsible: {who}",
 
+  // Asking another branch
+  "اطلب بضاعة": "Ask for goods", "أوامر تانية": "More actions", "هتطلب من": "Ask", "توصل لـ": "Deliver to", "محتاج إيه؟": "What do you need?", "ابعت الطلب": "Send the request",
+  "فيه كفاية هناك": "Enough there", "الموجود هناك أقل من كده": "Fewer than that there", "الطلب اتبعت. هيوصلك الرد هنا.": "Request sent. The answer will show here.",
+  "طلباتك": "Your requests", "مستني الموافقة": "Waiting for approval", "بيتجهّز": "Being prepared", "اترفض": "Refused", "اتبعت لك": "Sent to you",
+  "محتاج موافقتك": "Needs your approval", "شوف الطلب": "See the request", "الطلب ما فتحش": "The request didn’t open", "طلب {place}": "{place} request",
+  "{who} طلبها، {when}": "{who} asked, {when}", "طلب {n}": "{n} asked", "أقل من المطلوب بـ{n}": "{n} fewer than asked", "هيتبعت من {name}": "To send: {name}",
+  "{who} هيشوف الكميات اللي وافقت عليها.": "{who} will see the quantities you approve.", "ارفض": "Refuse", "وافقت على الطلب.": "Request approved.",
+  "ترفض الطلب؟": "Refuse the request?", "ليه؟": "Why?", "{who} هيقرا السبب.": "{who} will read the reason.", "ارفض الطلب": "Refuse it", "الطلب اترفض.": "Request refused.",
+  "اتطلب": "Asked", "اتوافق على": "Approved", "طلب البضاعة": "asked for the goods", "وافق على الطلب": "approved the request", "وافق، وقلّل كمية {items}": "approved it, with less of {items}",
+  "رفض الطلب": "refused the request", "لغى الطلب": "cancelled the request", "ليه اترفض": "Why it was refused", "الغي الطلب": "Cancel the request", "تلغي الطلب؟": "Cancel the request?", "اطلبها تاني": "Ask again", "الطلب اتلغى.": "Request cancelled.",
+
   // Boxes
   "مش بيتباع لحد ما يوصل": "can’t be sold until it arrives", "كل اللي نعرفه عندك": "All we know you have", "كل اللي عندك": "All you have",
   "تلغي التحويل؟": "Cancel the transfer?", "ترجّع الباقي؟": "Take back the rest?",
@@ -91,7 +102,7 @@ export function useWords() {
   /** Who has the goods on the way: whoever took them, else whoever sent them. */
   const holder = (r: Pick<Row, "carrier" | "sent_by">): string => apart(r.carrier || r.sent_by);
   /** Words that say something else on another screen of the app, whose English is one table. */
-  const own = { past: x.en ? "Past transfers" : "اللي فات", rest: x.en ? "The rest" : "الباقي", back: x.en ? "Take it back" : "رجّعه" };
+  const own = { past: x.en ? "Past transfers" : "اللي فات", rest: x.en ? "The rest" : "الباقي", back: x.en ? "Take it back" : "رجّعه", yes: x.en ? "Approve" : "وافق" };
   /** «28 ديسمبر، 9:40 ص»; the year too, when it isn't this one. */
   const when = (at: string): string => (new Date(at).getFullYear() === new Date().getFullYear() ? `${dayMonth(at)}${x.en ? ", " : "، "}${formatTime(at)}` : dateTime(at));
   /** A quantity with its unit, unless it is just pieces. */

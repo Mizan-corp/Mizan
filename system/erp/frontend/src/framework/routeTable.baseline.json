@@ -192,6 +192,18 @@
     "component": "SendPage"
   },
   {
+    "path": "inventory/transfers/ask",
+    "perm": "operations",
+    "module": null,
+    "component": "AskPage"
+  },
+  {
+    "path": "inventory/transfers/requests/:id",
+    "perm": "operations|operations:approve",
+    "module": null,
+    "component": "RequestPage"
+  },
+  {
     "path": "inventory/transfers/:id/receive",
     "perm": "operations:receive|operations",
     "module": null,

@@ -19,12 +19,15 @@ from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
 from app.activities.general.modules.inventory.services.stock import SERVICE, apply_movement, get_balance, no_stock
 from app.activities.general.modules.inventory.transfers import service as transfers
+from app.activities.general.modules.inventory.transfers.overview import sendable, works_in
+from app.activities.general.modules.operations import messages
 from app.activities.general.modules.operations.schemas import DispatchRequest, OperationItem, StockRequestRequest
 from app.dependencies import verify_warehouse_access
 from app.framework.archived import branches_of, branches_sql
 from app.platform.archive.models import ArchivedDocument, DocType
 from app.platform.audit.service import log as audit_log
-from app.platform.permissions.branches import Branches, must_read
+from app.platform.permissions.access import can
+from app.platform.permissions.branches import Branches, must_read, readable
 
 DOC_TYPES = (DocType.dispatch_order, DocType.goods_receipt, DocType.stock_request)
 DISPATCH_NOT_FOUND, REQUEST_NOT_FOUND = "إذن الصرف غير موجود", "طلب المخزون غير موجود"
@@ -158,13 +161,14 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
 
 # ── Stock requests (OPS-4): pending → approved → fulfilled (a dispatch), or cancelled ──────────
 
+APPROVE = "operations:approve"
 REQUEST_STATUS_LABEL = {"pending": "قيد الانتظار", "approved": "معتمد", "fulfilled": "تم الصرف", "cancelled": "ملغى"}
 
 
-async def _request(db: AsyncSession, doc_id: uuid.UUID, user) -> ArchivedDocument:
+async def _request(db: AsyncSession, doc_id: uuid.UUID, user, *, change: bool = True) -> ArchivedDocument:
     """A stock request with an end in a branch the user reads, locked for the change."""
-    doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.id == doc_id)
-                            .with_for_update())).scalar_one_or_none()
+    query = select(ArchivedDocument).where(ArchivedDocument.id == doc_id)
+    doc = (await db.execute(query.with_for_update() if change else query)).scalar_one_or_none()
     if doc is None or doc.doc_type != DocType.stock_request:
         raise HTTPException(404, REQUEST_NOT_FOUND)
     await must_read(db, user, *await branches_of(db, doc.id), missing=REQUEST_NOT_FOUND)
@@ -184,45 +188,101 @@ def _warehouse_ids(meta: dict) -> tuple[uuid.UUID, uuid.UUID]:
         raise HTTPException(400, "طلب المخزون لا يحدد المخزنين") from None
 
 
-async def approve_request(db: AsyncSession, doc_id: uuid.UUID, user, note: str | None = None) -> dict:
+def _asked(meta: dict, key: str = "items") -> dict[str, Decimal]:
+    out: dict[str, Decimal] = {}
+    for line in meta.get(key) or []:
+        out[str(line["product_id"])] = out.get(str(line["product_id"]), Decimal("0")) + Decimal(str(line["qty"]))
+    return out
+
+
+async def approve_request(db: AsyncSession, doc_id: uuid.UUID, user, note: str | None = None, items: list | None = None) -> dict:
     """Approve a pending request (`operations:approve`, a manager reaching the source warehouse that
-    will give the goods). Audited; nothing moves yet."""
+    will give the goods), whole or with less of some of it (`items`): who asked is told. Audited; nothing moves yet."""
     doc = await _request(db, doc_id, user)
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("pending",), "اعتماد")
     source, _ = _warehouse_ids(meta)
     await verify_warehouse_access(db, user, source)
+    asked = _asked(meta)
+    approved = asked if items is None else {str(i.product_id): i.qty for i in items}
+    for pid, q in approved.items():
+        if pid not in asked:
+            raise HTTPException(400, "الصنف ليس ضمن طلب المخزون هذا")
+        if q > asked[pid]:
+            raise HTTPException(400, f"ما ينفعش توافق على {_qty_text(q)}: المطلوب {_qty_text(asked[pid])}")
+    if not any(approved.values()):
+        raise HTTPException(400, "كل الكميات صفر. لو مش هتبعت حاجة، ارفض الطلب واكتب السبب.")
+    less = sum(1 for pid, q in asked.items() if approved.get(pid, Decimal("0")) < q)
+    if less:
+        meta["approved_items"] = [{"product_id": pid, "qty": float(q)} for pid, q in approved.items() if q]
+        messages.lowered(db, doc, user, less)
     meta.update(status="approved", approved_by=user.full_name, approved_by_id=str(user.id),
                 approved_at=datetime.now(UTC).isoformat(), approve_note=note or "")
     doc.metadata_ = meta
     await audit_log(db, "stock_request", "approve", user.id, user.full_name, doc.ref_id,
-                    {"doc_number": doc.doc_number, "note": note or ""}, f"اعتماد طلب المخزون {doc.doc_number}")
+                    {"doc_number": doc.doc_number, "note": note or "", "lowered": less}, f"اعتماد طلب المخزون {doc.doc_number}")
     return doc_out(doc)
 
 
 async def cancel_request(db: AsyncSession, doc_id: uuid.UUID, user, reason: str | None = None) -> dict:
-    """Cancel (or reject) a request not yet fulfilled: whoever made it while it is pending, or a holder
-    of `operations:approve` (pending or approved). Audited."""
-    from app.platform.permissions.access import can
-
+    """End a request nobody has prepared yet (pending or approved): whoever made it takes it back; a holder of
+    `operations:approve` in the source branch refuses it, says why, and who asked is told. Audited."""
     doc = await _request(db, doc_id, user)
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("pending", "approved"), "إلغاء")
-    approver = can(user, "operations:approve")
-    own = doc.created_by == user.id and (meta.get("status") or "pending") == "pending"
-    if not (approver or own):
-        raise HTTPException(403, "يلغي الطلبَ صاحبه قبل اعتماده، أو من يملك صلاحية اعتماد طلبات المخزون")
-    if approver and not own:
-        source, _ = _warehouse_ids(meta)
-        await verify_warehouse_access(db, user, source)
-    if meta.get("transfer_id"):
-        await transfers.undo(db, doc.ref_id, user, reason)
-    meta.update(status="cancelled", cancelled_by=user.full_name, cancelled_at=datetime.now(UTC).isoformat(),
-                cancel_reason=reason or "")
+    reason, own = (reason or "").strip(), doc.created_by == user.id
+    if not own:
+        if not can(user, APPROVE):
+            raise HTTPException(403, "يلغي الطلبَ صاحبه قبل صرفه، أو من يملك صلاحية اعتماد طلبات المخزون")
+        await verify_warehouse_access(db, user, _warehouse_ids(meta)[0])
+        if not reason:
+            raise HTTPException(400, "اكتب سبب الرفض: اللي طلب البضاعة هيقراه.")
+        messages.refused(db, doc, user, reason)
+    meta.update(status="cancelled", refused=not own, cancelled_by=user.full_name, cancelled_at=datetime.now(UTC).isoformat(),
+                cancel_reason=reason)
     doc.metadata_ = meta
     await audit_log(db, "stock_request", "cancel", user.id, user.full_name, doc.ref_id,
-                    {"doc_number": doc.doc_number, "reason": reason or ""}, f"إلغاء طلب المخزون {doc.doc_number}")
+                    {"doc_number": doc.doc_number, "reason": reason, "refused": not own}, f"إلغاء طلب المخزون {doc.doc_number}")
     return doc_out(doc)
+
+
+async def enough(db: AsyncSession, user, warehouse_id: uuid.UUID, items: list) -> list[dict]:
+    """Whether a branch has these quantities, never how many it has: for who may read that branch. Anyone else gets
+    nothing, and nothing says so. A product it hasn't counted is left out: nobody knows."""
+    if not (await readable(db, user)).cover(warehouse_id):
+        return []
+    stock = {x["product_id"]: x for x in await sendable(db, warehouse_id, [i.product_id for i in items])}
+    return [{"product_id": i.product_id, "enough": stock[i.product_id]["free"] >= i.qty} for i in items
+            if i.product_id in stock and stock[i.product_id]["counted"]]
+
+
+async def request_out(db: AsyncSession, doc_id: uuid.UUID, user) -> dict:
+    """One request as its page shows it, with what was asked and what was approved of each product. What the source
+    has is only for who answers the request."""
+    doc = await _request(db, doc_id, user, change=False)
+    meta = doc.metadata_ or {}
+    source, destination = _warehouse_ids(meta)
+    status, mine = meta.get("status") or "pending", doc.created_by == user.id
+    works = await works_in(db, user)
+    here = works is None or source in works
+    open_ = status in ("pending", "approved")
+    may = {"answer": status == "pending" and here and can(user, APPROVE), "cancel": open_ and mine, "prepare": status == "approved" and here and can(user, "operations")}
+    asked = _asked(meta)
+    ids = [uuid.UUID(pid) for pid in asked]
+    products = {p.id: p for p in (await db.execute(select(Product).where(Product.id.in_(ids)))).scalars()}
+    stock = {x["product_id"]: x["free"] for x in await sendable(db, source, ids) if x["counted"]} if may["answer"] else {}
+    approved = _asked(meta, "approved_items") if meta.get("approved_items") else asked
+    said = {str(x["product_id"]): x["name"] for x in meta.get("items") or []}
+    refused = status == "cancelled" and bool(meta.get("refused"))
+    return {"id": doc.id, "number": doc.doc_number, "status": status, "refused": refused, "mine": mine, "may": may,
+            "from_place": {"id": source, "name": meta.get("from") or ""}, "to_place": {"id": destination, "name": meta.get("to") or ""},
+            "asked_by": meta.get("employee") or "", "asked_at": doc.created_at, "note": meta.get("notes") or None,
+            "answered_by": meta.get("cancelled_by") if status == "cancelled" else meta.get("approved_by"),
+            "answered_at": meta.get("cancelled_at") if status == "cancelled" else meta.get("approved_at"),
+            "reason": meta.get("cancel_reason") or None,
+            "lines": [{"product_id": pid, "name": products[pid].name if pid in products else said[str(pid)], "name_en": getattr(products.get(pid), "name_en", None),
+                       "unit": getattr(products.get(pid), "unit", None) or "", "asked": asked[str(pid)],
+                       "approved": approved.get(str(pid), Decimal("0")) if meta.get("approved_at") else None, "available": stock.get(pid)} for pid in ids]}
 
 
 async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list | None = None,
@@ -236,9 +296,7 @@ async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list 
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("approved",), "صرف")
     source, destination = _warehouse_ids(meta)
-    asked: dict[str, Decimal] = {}
-    for line in meta.get("items") or []:
-        asked[str(line["product_id"])] = asked.get(str(line["product_id"]), Decimal("0")) + Decimal(str(line["qty"]))
+    asked = _asked(meta, "approved_items" if meta.get("approved_items") else "items")  # what was approved, when it is less
     if items is None:
         lines = [OperationItem(product_id=uuid.UUID(pid), qty=q) for pid, q in asked.items()]
     else:

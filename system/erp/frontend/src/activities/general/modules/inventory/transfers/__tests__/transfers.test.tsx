@@ -35,7 +35,7 @@ beforeEach(() => {
   get.mockImplementation(async (path: string, params?: Record<string, unknown>) => {
     if (path === "/inventory/transfers/branches") return places;
     if (path === "/inventory/transfers") { const items = params?.state === "open" ? open : past; return { items, total: items.length, page: 1, pages: 1, value: null }; }
-    if (path === "/operations/") return { items: asks };
+    if (path === "/operations/") return { items: asks.filter((a) => a.status === params?.status) };
     if (path === "/stock/warehouses") return places;
     if (path.startsWith("/products/barcode/")) return { id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" };
     if (path === "/products") return { items: [{ id: "p1", name: "ماوس", name_en: null, unit: "عدد", kind: "stocked" }] };
@@ -87,7 +87,7 @@ describe("the list", () => {
 });
 
 describe("sending", () => {
-  const ask: Ask = { id: "r1", doc_number: "REQ-1", metadata: { from: "الفرع الرئيسي", to: "المعادي", from_id: "a", to_id: "b", items: [{ product_id: "p1", name: "ماوس", qty: 20 }] } };
+  const ask: Ask = { id: "r1", doc_number: "REQ-1", status: "approved", created_by: "u9", created_at: "2026-12-28T10:00:00Z", metadata: { from: "الفرع الرئيسي", to: "المعادي", from_id: "a", to_id: "b", items: [{ product_id: "p1", name: "ماوس", qty: 20 }] } };
   it("fills a branch's request, stops at what is there, and answers the request", async () => {
     asks = [ask];
     show("/inventory/transfers/new?request=r1");
@@ -110,6 +110,11 @@ describe("sending", () => {
     show("/inventory/transfers/new?request=r1");
     expect(await screen.findByRole("button", { name: "اكتب فيه كام" })).toBeTruthy();
     expect((screen.getByRole("button", { name: "ابعتها" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("sends at most what was approved, when that is less", async () => {
+    asks = [{ ...ask, metadata: { ...ask.metadata, approved_items: [{ product_id: "p1", name: "", qty: 7 }] } }];
+    show("/inventory/transfers/new?request=r1");
+    expect(await screen.findByDisplayValue("7")).toBeTruthy();
   });
   it("makes one line of two of a product scanned before the first answered", async () => {
     show("/inventory/transfers/new");
