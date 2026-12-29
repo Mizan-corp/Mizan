@@ -1543,9 +1543,10 @@ def _cart_said(request: Request) -> str | None:
 
 async def section_page(db: AsyncSession, request: Request, row, page, slug: str, page_path: str, *, lang: str | None,
                        canonical_host: str | None = None, at_root: bool = False, indexable: bool = False,
-                       forms: dict | None = None) -> str:
+                       forms: dict | None = None, tried=None) -> str:
     """A page built from sections as this visitor gets it: a view, a form that came back with something to
-    correct (public_forms.py) or the site's not-found page. `row`: its activation; `page`: the page."""
+    correct (public_forms.py) or the site's not-found page. `row`: its activation; `page`: the page; `tried`: the
+    try-out it is part of (website_api/tryout.py)."""
     from app.platform.site.assemble import public_html
     from app.platform.site.render import _whatsapp_href
     from app.platform.site.shop_details import contacts
@@ -1563,7 +1564,7 @@ async def section_page(db: AsyncSession, request: Request, row, page, slug: str,
         served=await _served_paths(db, host, slug, row.tid), allow_data=bool(row.allow_data), indexable=indexable,
         here=_here(request), prefixed=clean, form_base=f"/forms/{slug}/{page_path}", cart_base=f"/cart/{slug}/{page_path}",
         cart_said=_cart_said(request),
-        country=getattr(row, "country", None), forms=forms,
+        country=getattr(row, "country", None), forms=forms, tried=tried,
         counts={"cart": await _cart_quantity(db, (getattr(request, "cookies", None) or {}).get("mizan_cart"))})
 
 
@@ -1613,6 +1614,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
         ), {"p": page_path, "t": row.tid})).first()
         if page is None:
             return await _site_not_found(db, host, slug, request)
+        from website_api.tryout import in_new_look, tried_site
+        tried = await tried_site(db, request, row, host, slug)
+        page = in_new_look(tried, request, page, page_path)
         # The header's brand links to the site root only when the workspace has a home
         # page that address can serve. The home lookup rides along with the page read, so
         # a page view costs no extra round trip.
@@ -1656,8 +1660,9 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
             from app.platform.site.form_posts import State
             sent = request.query_params.get("form_sent")
             html = await section_page(db, request, row, page, slug, page_path, lang=lang_q, canonical_host=host,
-                                      at_root=at_root, indexable=indexable, forms={sent: State(sent=True)} if sent else None)
-            if indexable:
+                                      at_root=at_root, indexable=indexable and tried is None,
+                                      forms={sent: State(sent=True)} if sent else None, tried=tried)
+            if indexable and tried is None:
                 from .public_robots import allow_indexing
                 allow_indexing(request)
             return HTMLResponse(html, headers=_SECTION_HEADERS)
