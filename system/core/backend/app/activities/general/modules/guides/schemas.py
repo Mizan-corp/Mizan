@@ -31,6 +31,22 @@ class GuideIn(BaseModel):
     version: int | None = None
 
 
+class PreviewIn(BaseModel):
+    """The form as it stands, to see it as a visitor would."""
+    language: Literal["ar", "en"]
+    title: str = Field(default="", max_length=120)
+    title_en: str = Field(default="", max_length=120)
+    body: str = Field(default="", max_length=MAX_BODY)
+    body_en: str = Field(default="", max_length=MAX_BODY)
+    photo_url: str | None = Field(default=None, max_length=2048)
+    record: RecordRef | None = None
+    published_at: datetime | None = None  # when it went on the website; not there yet: the page says today
+
+
+class PreviewOut(BaseModel):
+    html: str
+
+
 class RecordOut(RecordRef):
     kind: str
     name: str

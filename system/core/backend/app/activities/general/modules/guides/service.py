@@ -9,14 +9,14 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.guides.models import Guide
-from app.activities.general.modules.guides.schemas import Filter, GuideIn, RecordRef
+from app.activities.general.modules.guides.schemas import Filter, GuideIn, PreviewIn, RecordRef
+from app.activities.general.modules.guides.site.public import PREFIX, page_of
 from app.activities.general.modules.guides.text import BlockTooLong, blocks
 from app.framework import files, rich_text, site_records
 from app.framework.activation import get_active_modules
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
 
-PREFIX = "guides"        # the page of all guides, on the shop's website
 MAX_TEXT = 20_000        # what a visitor reads of one guide
 SEARCH_LIMIT = 50
 PHOTO_KIND = "record_photo"
@@ -138,6 +138,16 @@ async def all_guides(db: AsyncSession, show: Filter, q: str) -> dict:
 
 async def one(db: AsyncSession, guide_id: uuid.UUID) -> dict:
     return await _whole(db, await _guide(db, guide_id))
+
+
+async def preview(db: AsyncSession, data: PreviewIn) -> str:
+    """The guide's page as the website would draw it from the form, saved or not, half written too."""
+    from app.platform.site.module_pages import preview as drawn
+
+    guide = Guide(title=data.title, title_en=data.title_en, body=_text(data.body), body_en=_text(data.body_en), photo_url=data.photo_url,
+                  record_source=data.record.source if data.record else None, record_id=data.record.id if data.record else None,
+                  published_at=data.published_at or datetime.now(UTC))
+    return await drawn(db, PREFIX, page_of(guide, data.language), data.language)
 
 
 # ── Writing ──────────────────────────────────────────────────────────────────────────────────────

@@ -20,6 +20,8 @@ export type GuideIn = {
   title: string; title_en: string; body: string; body_en: string; photo_url: string | null; record: RecordRef | null;
   published: boolean; version?: number;
 };
+/** The form as it stands, in the language to see it in. */
+export type PreviewIn = Omit<GuideIn, "published" | "version"> & { language: "ar" | "en"; published_at: string | null };
 
 const KEY = "guides";
 
@@ -34,6 +36,10 @@ export const useSite = () => useQuery({ queryKey: [KEY, "site"], queryFn: () => 
 
 export const useRecords = (source: string, q: string) =>
   useQuery({ queryKey: [KEY, "records", source, q], queryFn: () => api.get<{ items: GuideRecord[] }>("/guides/records", { source, q: q || undefined }), enabled: !!source });
+
+/** `data`: a PreviewIn as JSON, so the same form asks once. */
+export const usePreview = (data: string) =>
+  useQuery({ queryKey: [KEY, "preview", data], queryFn: () => api.post<{ html: string }>("/guides/preview", JSON.parse(data) as PreviewIn), staleTime: Infinity, gcTime: 0 });
 
 function useRefresh() {
   const client = useQueryClient();

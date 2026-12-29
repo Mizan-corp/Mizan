@@ -1,6 +1,6 @@
 // One guide (/guides/{id}, and /guides/new): what the shop writes, and putting it on the website.
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, ExternalLink } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Eye } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -14,16 +14,18 @@ import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import Choices from "@app/components/Choices";
 import { useLeaving } from "@app/framework/settings/leaving";
+import { useBeside } from "@app/framework/settings/Preview";
 import { useErpText } from "@app/lib/erpStrings";
 import { TenantLink, useTenantNav } from "@app/lib/tenant";
 import "../guidesStrings";
-import { type Changed, type Guide, type Site, changedSince, useDeleteGuide, useGuide, useSaveGuide, useSite } from "../api";
+import { type Changed, type Guide, type PreviewIn, type Site, changedSince, useDeleteGuide, useGuide, useSaveGuide, useSite } from "../api";
 import BodyEditor from "../components/BodyEditor";
 import GuideState from "../components/GuideState";
 import LeadsTo from "../components/LeadsTo";
 import { Field, Panel, Wrong } from "../components/Panel";
 import PhotoField from "../components/PhotoField";
 import RecordPicker from "../components/RecordPicker";
+import SitePreview, { PreviewDialog } from "../components/SitePreview";
 import { EMPTY, type Form, type Need, type Side, bare, bodyOf, formOf, listed, missing, same, titleOf, when } from "../lib";
 
 type Done = "published" | "saved" | "draft" | "off";
@@ -79,7 +81,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
   const [done, setDone] = useState<Done | null>((location.state as { done?: Done } | null)?.done ?? null);
   const [refused, setRefused] = useState<{ what: string; why: string } | null>(null);
   const [theirs, setTheirs] = useState<(Changed & { published: boolean; typed: boolean }) | null>(null);
-  const [open, setOpen] = useState<"record" | "delete" | null>(null);
+  const [open, setOpen] = useState<"record" | "delete" | "preview" | null>(null);
   const [sending, setSending] = useState(false);
   const [to, setTo] = useState<{ path: string; done?: Done } | null>(null);
 
@@ -156,87 +158,105 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
   const otherText = other && (titleOf(form, other).trim() ? 1 : 0) + (bare(bodyOf(form, other)) ? 1 : 0);
   const head = saved ? t("تعديل الدليل") : t("دليل جديد");
   const bar = done || refused || !published || dirty;
+  const beside = useBeside();
+  const seen: PreviewIn = {
+    language: side, title: form.title, title_en: form.title_en, body: form.body, body_en: form.body_en, photo_url: form.photo_url,
+    record: form.record && { source: form.record.source, id: form.record.id }, published_at: saved?.published_at ?? null,
+  };
 
   return (
-    <div className="flex max-w-[680px] flex-col gap-4">
-      <header>
+    <div className="xl:grid xl:grid-cols-[minmax(0,680px)_320px] xl:items-start xl:gap-x-8">
+      <header className="mb-4 max-w-[680px] xl:col-span-2">
         <Back />
-        <h1 className="text-2xl font-semibold tracking-tight">{head}</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{head}</h1>
+          {!beside && <Button variant="ghost" size="icon" className="-me-2 size-11" aria-label={t("شوف شكله على الموقع")} onClick={() => setOpen("preview")}><Eye className="size-5" aria-hidden /></Button>}
+        </div>
         <div className="flex min-h-8 flex-wrap items-center gap-x-4.5">
           <GuideState published={published} />
           {saved?.address && <SiteLink href={saved.address}>{t("افتحه على الموقع")}</SiteLink>}
         </div>
       </header>
 
-      <Panel>
-        {other && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 sm:px-5">
-            <Choices label={t("لغة الكلام")} picked={side} onPick={(next) => { if (next) setSide(next); }}
-                     options={site.languages.map((l) => ({ id: l, name: l === "ar" ? "العربي" : "English", lang: l }))} />
-            <p className="text-[13px] leading-relaxed text-muted-foreground empty:hidden">
-              {otherText === 2 ? "" : otherText ? t(other === "en" ? "كمّل العنوان والكلام عشان يظهر في موقعك الإنجليزي." : "كمّل العنوان والكلام عشان يظهر في موقعك العربي.")
-                : t(other === "en" ? "الإنجليزي اختياري. من غيره الدليل مش هيظهر في موقعك الإنجليزي." : "العربي اختياري. من غيره الدليل مش هيظهر في موقعك العربي.")}
-            </p>
+      <div className="flex max-w-[680px] min-w-0 flex-col gap-4">
+        <Panel>
+          {other && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 sm:px-5">
+              <Choices label={t("لغة الكلام")} picked={side} onPick={(next) => { if (next) setSide(next); }}
+                       options={site.languages.map((l) => ({ id: l, name: l === "ar" ? "العربي" : "English", lang: l }))} />
+              <p className="text-[13px] leading-relaxed text-muted-foreground empty:hidden">
+                {otherText === 2 ? "" : otherText ? t(other === "en" ? "كمّل العنوان والكلام عشان يظهر في موقعك الإنجليزي." : "كمّل العنوان والكلام عشان يظهر في موقعك العربي.")
+                  : t(other === "en" ? "الإنجليزي اختياري. من غيره الدليل مش هيظهر في موقعك الإنجليزي." : "العربي اختياري. من غيره الدليل مش هيظهر في موقعك العربي.")}
+              </p>
+            </div>
+          )}
+          <Field className={cn(other && "first:border-t")}>
+            <label htmlFor="g-title" className="mb-1.5 block text-sm font-medium">{t("العنوان")}</label>
+            <Textarea id="g-title" rows={1} maxLength={120} dir={side === "ar" ? "rtl" : "ltr"} lang={side} placeholder={EXAMPLE[side]} value={titleOf(form, side)}
+                      className="min-h-12 resize-none bg-card px-3.5 py-2.5 text-[17px] leading-relaxed font-medium md:text-[17px]"
+                      aria-invalid={wrong("title") && side === main} aria-describedby={wrong("title") && side === main ? "g-title-wrong" : undefined}
+                      onChange={(e) => write(e.target.value.replace(/\n/g, " "))} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(); }} />
+            {wrong("title") && side === main && <Wrong id="g-title-wrong">{t("اكتب العنوان.")}</Wrong>}
+          </Field>
+          <PhotoField url={form.photo_url} onChange={(photo_url) => change({ photo_url })} onBusy={setSending} />
+          <Field>
+            <span id="g-body-name" className="mb-1.5 block text-sm font-medium">{t("الكلام")}</span>
+            <BodyEditor key={side} id="g-body" side={side} value={bodyOf(form, side)} onChange={(html) => change(side === "en" ? { body_en: html } : { body: html })}
+                        labelledBy="g-body-name" describedBy={wrong("body") && side === main ? "g-body-wrong" : undefined} invalid={wrong("body") && side === main} />
+            {wrong("body") && side === main && <Wrong id="g-body-wrong">{t("اكتب الدليل.")}</Wrong>}
+          </Field>
+        </Panel>
+
+        {(site.sources.length > 0 || form.record) && <LeadsTo record={form.record} wrong={wrong("record")} canChoose={site.sources.length > 0} onChoose={() => setOpen("record")} />}
+
+        {saved && (
+          <Panel>
+            <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
+              <div>
+                <h2 className="text-sm font-medium">{published ? t("شيله من الموقع") : t("امسح الدليل")}</h2>
+                <p className="text-[13px] text-muted-foreground">{published ? t("بيرجع مسودة عندك، وترجّعه وقت ما تحب.") : t("بيتمسح خالص ومش بيرجع.")}</p>
+              </div>
+              {published ? <Button variant="outline" className="h-9 px-3" disabled={busy} onClick={() => void send(false)}>{t("شيله")}</Button>
+                : <Button variant="outline" className="h-9 px-3 text-destructive-ink" disabled={busy} onClick={() => setOpen("delete")}>{t("امسحه")}</Button>}
+            </div>
+          </Panel>
+        )}
+
+        {bar && (
+          <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(38_35_33/0.06)] md:mx-0 md:rounded-t-xl md:border-x">
+            <div role={refused ? "alert" : "status"} className={cn("me-auto min-w-0 text-sm font-medium max-sm:w-full", refused && "text-destructive-ink")}>
+              {refused ? <>{t(refused.what)}<Small>{t(refused.why)}</Small></>
+                : done ? (
+                  <span className="flex flex-wrap items-center gap-x-2.5">
+                    <Check className="size-4.5 text-success-ink" aria-hidden />{t(DONE[done])}
+                    {done === "published" && saved?.address && <SiteLink href={saved.address}>{t("افتحه")}</SiteLink>}
+                  </span>
+                ) : published ? <>{t("فيه تعديل متحفظش")}<Small>{left.length ? tf("ناقص: {what}.", { what: names(left) }) : t("لما تحفظه بيظهر على الموقع على طول.")}</Small></>
+                : left.length ? tf("ناقص عشان يتنشر: {what}", { what: names(left) }) : t("جاهز للنشر")}
+            </div>
+            {published ? dirty && !done && (
+              <>
+                <Button variant="outline" className="h-11 max-sm:flex-1 md:h-10" disabled={busy} onClick={discard}>{t("سيبه زي ما كان")}</Button>
+                <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={busy} onClick={publish}>{save.isPending ? t("بنحفظ…") : refused ? t("جرّب تاني") : t("احفظ")}</Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" className="h-11 max-sm:flex-1 md:h-10" disabled={busy || !dirty} onClick={() => void send(false)}>{t("احفظ المسودة")}</Button>
+                <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={busy} onClick={publish}>{save.isPending ? t("بنحفظ…") : t("انشر")}</Button>
+              </>
+            )}
           </div>
         )}
-        <Field className={cn(other && "first:border-t")}>
-          <label htmlFor="g-title" className="mb-1.5 block text-sm font-medium">{t("العنوان")}</label>
-          <Textarea id="g-title" rows={1} maxLength={120} dir={side === "ar" ? "rtl" : "ltr"} lang={side} placeholder={EXAMPLE[side]} value={titleOf(form, side)}
-                    className="min-h-12 resize-none bg-card px-3.5 py-2.5 text-[17px] leading-relaxed font-medium md:text-[17px]"
-                    aria-invalid={wrong("title") && side === main} aria-describedby={wrong("title") && side === main ? "g-title-wrong" : undefined}
-                    onChange={(e) => write(e.target.value.replace(/\n/g, " "))} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(); }} />
-          {wrong("title") && side === main && <Wrong id="g-title-wrong">{t("اكتب العنوان.")}</Wrong>}
-        </Field>
-        <PhotoField url={form.photo_url} onChange={(photo_url) => change({ photo_url })} onBusy={setSending} />
-        <Field>
-          <span id="g-body-name" className="mb-1.5 block text-sm font-medium">{t("الكلام")}</span>
-          <BodyEditor key={side} id="g-body" side={side} value={bodyOf(form, side)} onChange={(html) => change(side === "en" ? { body_en: html } : { body: html })}
-                      labelledBy="g-body-name" describedBy={wrong("body") && side === main ? "g-body-wrong" : undefined} invalid={wrong("body") && side === main} />
-          {wrong("body") && side === main && <Wrong id="g-body-wrong">{t("اكتب الدليل.")}</Wrong>}
-        </Field>
-      </Panel>
+      </div>
 
-      {(site.sources.length > 0 || form.record) && <LeadsTo record={form.record} wrong={wrong("record")} canChoose={site.sources.length > 0} onChoose={() => setOpen("record")} />}
-
-      {saved && (
-        <Panel>
-          <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
-            <div>
-              <h2 className="text-sm font-medium">{published ? t("شيله من الموقع") : t("امسح الدليل")}</h2>
-              <p className="text-[13px] text-muted-foreground">{published ? t("بيرجع مسودة عندك، وترجّعه وقت ما تحب.") : t("بيتمسح خالص ومش بيرجع.")}</p>
-            </div>
-            {published ? <Button variant="outline" className="h-9 px-3" disabled={busy} onClick={() => void send(false)}>{t("شيله")}</Button>
-              : <Button variant="outline" className="h-9 px-3 text-destructive-ink" disabled={busy} onClick={() => setOpen("delete")}>{t("امسحه")}</Button>}
-          </div>
-        </Panel>
+      {beside && (
+        <aside className="sticky top-22">
+          <h2 className="mb-2 text-[13px] font-medium text-muted-foreground">{t("كده هيبان للزبون")}</h2>
+          <SitePreview data={seen} className="h-[min(46rem,calc(100dvh-15.5rem))]" />
+        </aside>
       )}
 
-      {bar && (
-        <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgb(38_35_33/0.06)] md:mx-0 md:rounded-t-xl md:border-x">
-          <div role={refused ? "alert" : "status"} className={cn("me-auto min-w-0 text-sm font-medium max-sm:w-full", refused && "text-destructive-ink")}>
-            {refused ? <>{t(refused.what)}<Small>{t(refused.why)}</Small></>
-              : done ? (
-                <span className="flex flex-wrap items-center gap-x-2.5">
-                  <Check className="size-4.5 text-success-ink" aria-hidden />{t(DONE[done])}
-                  {done === "published" && saved?.address && <SiteLink href={saved.address}>{t("افتحه")}</SiteLink>}
-                </span>
-              ) : published ? <>{t("فيه تعديل متحفظش")}<Small>{left.length ? tf("ناقص: {what}.", { what: names(left) }) : t("لما تحفظه بيظهر على الموقع على طول.")}</Small></>
-              : left.length ? tf("ناقص عشان يتنشر: {what}", { what: names(left) }) : t("جاهز للنشر")}
-          </div>
-          {published ? dirty && !done && (
-            <>
-              <Button variant="outline" className="h-11 max-sm:flex-1 md:h-10" disabled={busy} onClick={discard}>{t("سيبه زي ما كان")}</Button>
-              <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={busy} onClick={publish}>{save.isPending ? t("بنحفظ…") : refused ? t("جرّب تاني") : t("احفظ")}</Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" className="h-11 max-sm:flex-1 md:h-10" disabled={busy || !dirty} onClick={() => void send(false)}>{t("احفظ المسودة")}</Button>
-              <Button className="h-11 min-w-28 max-sm:flex-1 md:h-10" disabled={busy} onClick={publish}>{save.isPending ? t("بنحفظ…") : t("انشر")}</Button>
-            </>
-          )}
-        </div>
-      )}
-
+      {open === "preview" && <PreviewDialog data={seen} onClose={() => setOpen(null)} />}
       {open === "record" && <RecordPicker sources={site.sources} current={form.record} onPick={(record) => { change({ record }); setOpen(null); }} onClose={() => setOpen(null)} />}
 
       <AlertDialog open={open === "delete"} onOpenChange={(is) => { if (!is) setOpen(null); }}>

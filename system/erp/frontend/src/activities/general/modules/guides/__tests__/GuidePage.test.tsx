@@ -10,7 +10,7 @@ import { useI18nStore } from "@/i18n";
 import { ApiError } from "@/lib/api";
 import { arabicShown } from "@app/testing/arabicShown";
 import { renderWithQuery } from "@app/testing/renderWithQuery";
-import type { Guide, GuideIn, Site } from "../api";
+import type { Guide, GuideIn, PreviewIn, Site } from "../api";
 import GuidePage from "../screens/GuidePage";
 
 configure({ asyncUtilTimeout: 5000 });
@@ -40,7 +40,11 @@ function mount(id: string, locale: "ar" | "en" = "ar") {
 const title = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "العنوان" });
 const type = async (text: string) => fireEvent.change(await title(), { target: { value: text } });
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-const sent = (call = calls.put): GuideIn => call.mock.lastCall![1];
+const sent = (call = calls.put): GuideIn => call.mock.calls.filter(([path]) => path !== "/guides/preview").at(-1)![1];
+/** What the preview was last asked to draw. */
+const seen = (): PreviewIn | undefined => calls.post.mock.calls.filter(([path]) => path === "/guides/preview").at(-1)?.[1];
+/** Too narrow for the preview to stand beside the form. */
+const narrow = () => vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
 
 beforeEach(() => {
   site = SITE; guide = GUIDE;
@@ -52,10 +56,51 @@ beforeEach(() => {
     return guide;
   };
   calls.put.mockImplementation(kept);
-  calls.post.mockImplementation(kept);
+  calls.post.mockImplementation((path: string, data: GuideIn) => (path === "/guides/preview" ? Promise.resolve({ html: `<h1>${data.title}</h1>` }) : kept(path, data)));
   calls.del.mockResolvedValue(undefined);
 });
-afterEach(() => { cleanup(); useI18nStore.setState({ locale: "ar" }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); useI18nStore.setState({ locale: "ar" }); });
+
+describe("how it looks on the website", () => {
+  it("is drawn beside the form from what is typed, in the language being written", async () => {
+    mount("g1");
+    await waitFor(() => expect(seen()).toEqual({
+      language: "ar", title: GUIDE.title, title_en: "", body: GUIDE.body, body_en: "", photo_url: null, record: { source: "helpdesk.services", id: "s1" }, published_at: GUIDE.published_at,
+    }));
+    expect((await screen.findByTitle("شكله على الموقع")).getAttribute("srcdoc")).toBe(`<h1>${GUIDE.title}</h1>`);
+    await type("عنوان تاني");
+    await waitFor(() => expect(seen()?.title).toBe("عنوان تاني"));
+    await waitFor(() => expect([...document.querySelectorAll("iframe")].at(-1)!.getAttribute("srcdoc")).toBe("<h1>عنوان تاني</h1>"));
+    press("English");
+    await waitFor(() => expect(seen()?.language).toBe("en"));
+    expect(calls.put).not.toHaveBeenCalled();
+  });
+
+  it("opens from the eye where there is no room beside, and closing goes back to writing", async () => {
+    narrow();
+    mount("g1");
+    await type("عنوان تاني");
+    expect(seen()).toBeUndefined();
+    press("شوف شكله على الموقع");
+    const dialog = await screen.findByRole("dialog", { name: "كده هيبان للزبون" });
+    await within(dialog).findByTitle("شكله على الموقع");
+    expect(seen()?.title).toBe("عنوان تاني");
+    fireEvent.click(within(dialog).getByRole("button", { name: "كمّل كتابة" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await title()).value).toBe("عنوان تاني");
+  });
+
+  it("says so when it can't be drawn, and the form goes on", async () => {
+    calls.post.mockRejectedValue(new ApiError(500, "x"));
+    mount("g1");
+    await screen.findByText("معرفناش نجيب شكله على الموقع.");
+    expect(document.querySelector("iframe")).toBeNull();
+    calls.post.mockResolvedValue({ html: "<p>تمام</p>" });
+    press("جرّب تاني");
+    await screen.findByTitle("شكله على الموقع");
+    expect((await title()).value).toBe(GUIDE.title);
+  });
+});
 
 describe("writing a new guide", () => {
   beforeEach(() => { guide = { ...GUIDE, version: 0, title: "", body: "", published: false, published_at: null, address: null, record: null }; });
@@ -67,7 +112,7 @@ describe("writing a new guide", () => {
     expect(await screen.findByText("اكتب العنوان.")).toBeTruthy();
     expect(screen.getByText("الدليل محتاج خدمة أو منتج في آخره عشان يتنشر.")).toBeTruthy();
     await waitFor(() => expect(document.activeElement?.id).toBe("g-title"));
-    expect(calls.post).not.toHaveBeenCalled();
+    expect(calls.post.mock.calls.filter(([path]) => path === "/guides")).toEqual([]);
   });
 
   it("keeps a draft with only a title, then is that guide's own page", async () => {
@@ -169,7 +214,7 @@ describe("what was typed isn't lost", () => {
     await type("كلامي أنا");
     press("احفظ");
     const said = await screen.findByRole("alertdialog");
-    expect(said.textContent).toMatch(/فيه نسخة تانية اتحفظت 20 ديسمبر.* باسم منى\. اللي كتبته لسه هنا ومتحفظش/);
+    expect(said.textContent!.replace(/[\u2066-\u2069]/g, "")).toMatch(/فيه نسخة تانية اتحفظت 20 ديسمبر.* باسم منى\. اللي كتبته لسه هنا ومتحفظش/);
     expect((document.getElementById("g-title") as HTMLTextAreaElement).value).toBe("كلامي أنا");
     fireEvent.click(within(said).getByRole("button", { name: "احفظ بتاعتي" }));
     await screen.findByText("اتحفظ، والموقع اتحدّث");

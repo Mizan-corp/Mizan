@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.guides import service
-from app.activities.general.modules.guides.schemas import Filter, GuideIn, GuideOut, GuidesOut, PhotoOut, RecordsOut, SiteOut
+from app.activities.general.modules.guides.schemas import Filter, GuideIn, GuideOut, GuidesOut, PhotoOut, PreviewIn, PreviewOut, RecordsOut, SiteOut
 from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.activation import require_module
@@ -35,6 +35,12 @@ async def find_records(source: str = Query(max_length=64), q: str = Query(defaul
                        _: User = Depends(writes)):
     """The services or products on the website, to choose what a guide leads to."""
     return {"items": await service.search_records(db, source, q)}
+
+
+@router.post("/preview", response_model=PreviewOut)
+async def preview_guide(data: PreviewIn, db: AsyncSession = Depends(get_db), _: User = Depends(writes)):
+    """How the form's guide will look on the website. Nothing is saved."""
+    return {"html": await service.preview(db, data)}
 
 
 @router.post("/photos", response_model=PhotoOut, status_code=201)

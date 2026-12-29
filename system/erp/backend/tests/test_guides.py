@@ -325,7 +325,7 @@ async def test_the_website_has_a_guide_while_it_is_published_in_the_languages_it
         assert ([card.rest for card in page.cards], page.cards_title) == (["بالعربي-بس"], "أدلة تانية")
         english = await ask(pages.read, "اللابتوب-بيسخن-ليه", language="en")
         assert (english.title, english.cards, english.nodes[0]["content"]) == ("Why is it hot?", (), {"en": {"html": '<p dir="auto">Dust.</p>'}})
-        # Written in Arabic only: asked for in English, it answers with what there is and says so.
+        # Written in Arabic only: asked for in English, it answers with what there is, and the website sends the visitor on.
         only = await ask(pages.read, "بالعربي-بس", language="en")
         assert (only.title, only.languages, only.photo) == ("بالعربي بس", ("ar",), photo)
         assert [card.title for card in (await ask(pages.read, "")).cards] == ["بالعربي بس", "اللابتوب بيسخن ليه؟"]
@@ -342,6 +342,28 @@ async def test_the_website_has_a_guide_while_it_is_published_in_the_languages_it
 
         await _put(c, f"/guides/{draft['id']}", _guide(title="بالعربي بس", photo_url=photo, record=record), h)
         assert await ask(pages.read, "بالعربي-بس") is None and await ask(pages.photo_shown, photo) is False
+
+
+async def test_the_form_sees_its_page_as_the_website_draws_it(shops):
+    shop = await shops(owner=["guides:manage"], seller=["sales", "site.design"])
+    h, record = shop["headers"]["owner"], {"source": "helpdesk.services", "id": shop["service"]}
+    async with _client() as c:
+        async def see(language="ar", **form):
+            r = await c.post("/guides/preview", json={"language": language, **form}, headers=h)
+            assert r.status_code == 200, r.text
+            return r.json()["html"]
+
+        page = await see(title="اللابتوب <b>بيسخن</b> ليه؟", body=TEXT, record=record, published_at="2026-12-20T08:00:00Z")
+        assert "اللابتوب &lt;b&gt;بيسخن&lt;/b&gt; ليه؟" in page and "نضّف الفتحات" in page and "20 ديسمبر 2026" in page
+        assert "<script>alert" not in await see(title="س", body="<p>ص</p><script>alert(1)</script>")
+        # Half written, in a language with nothing in it yet, and with a record that is gone.
+        for form in ({}, {"title": "عنوان بس"}, {"body": "<p>كلام بس</p>"}, {"record": {"source": "helpdesk.services", "id": str(uuid.uuid4())}}):
+            assert "<html" in await see(**form) and "<html" in await see("en", **form)
+        assert (await c.post("/guides/preview", json={"language": "ar", "body": f"<ul>{'<li>كلمة</li>' * 2000}</ul>"}, headers=h)).status_code == 422
+        # Seeing it saves nothing, and needs the same permission as writing it.
+        assert (await c.get("/guides", headers=h)).json()["counts"]["all"] == 0
+        assert (await c.post("/guides/preview", json={"language": "ar"}, headers=shop["headers"]["seller"])).status_code == 403
+        assert (await c.post("/guides/preview", json={"language": "ar"})).status_code in (401, 403)
 
 
 async def test_a_photo_waits_for_its_guide_and_goes_with_it(shops):
