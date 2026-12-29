@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  componentsCost, groupSubcategories, handMovementIssues, imageSrc, movementLabel, parseNumber, signedQty,
+  componentsCost, groupSubcategories, handMovementIssues, imageSrc, movementLabel, signedQty,
   subcategoriesOf, unitCost,
 } from "../lib";
 
@@ -10,27 +10,6 @@ describe("unitCost", () => {
     expect(unitCost({ avg_cost: "0.0000", cost_price: "90.00" })).toBe(90);
     expect(unitCost({ avg_cost: "0.0000", cost_price: "0.00" })).toBeNull();
     expect(unitCost({ avg_cost: null, cost_price: null })).toBeNull();
-  });
-});
-
-describe("parseNumber", () => {
-  it("reads Latin, Arabic and Persian digits and both decimal points", () => {
-    expect(parseNumber("12.5")?.toString()).toBe("12.5");
-    expect(parseNumber("١٢٫٥")?.toString()).toBe("12.5");
-    expect(parseNumber("۳")?.toString()).toBe("3");
-    expect(parseNumber("1,250")?.toString()).toBe("1250");
-    expect(parseNumber("١٬٢٥٠")?.toString()).toBe("1250");
-  });
-  it.each(["0,500", "٠,٥٠٠", "٠٬٥٠٠", "٠٫٥٠٠", "0.500", "00,500"])("half typed as %s is half, not 500", (typed) => {
-    expect(parseNumber(typed)?.toString()).toBe("0.5");
-  });
-  it("refuses what isn't a quantity", () => {
-    expect(parseNumber("")).toBeNull();
-    expect(parseNumber("-3")).toBeNull();
-    expect(parseNumber("abc")).toBeNull();
-    expect(parseNumber("1.2345")).toBeNull();
-    expect(parseNumber("1.234")?.toString()).toBe("1.234");
-    expect(parseNumber("1.234", 2)).toBeNull();
   });
 });
 

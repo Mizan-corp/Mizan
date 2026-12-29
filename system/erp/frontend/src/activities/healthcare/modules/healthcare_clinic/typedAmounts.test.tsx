@@ -69,7 +69,7 @@ describe("an amount typed in the clinic", () => {
     type(/^اسم الفحص/, "سكر صائم");
     type(/^القسم/, "كيمياء حيوية سريرية");
     type(/^سعر الفحص/, "33.555");
-    expect(screen.getByRole("alert").textContent).toBe("اكتب السعر بالأرقام، 33.50 مثلًا.");
+    expect(screen.getByRole("alert").textContent).toBe("اكتبه بالأرقام، 33.50 مثلًا.");
     fireEvent.click(screen.getByText("إرسال أمر الفحص"));
     expect(post).not.toHaveBeenCalled();
     type(/^سعر الفحص/, "33,5");
