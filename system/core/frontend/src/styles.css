@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 /* The shared kit lives outside each app's folder; scan it explicitly. */
 @source "./";
 @import "tw-animate-css";

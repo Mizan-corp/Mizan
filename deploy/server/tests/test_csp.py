@@ -5,6 +5,8 @@ origin, ADR-008) ran with no limit. Now every app host and the panels send one, 
 from the app's own files (plus, on the website, its build's inline code by hash and Google's tag),
 and each app's API is named in connect-src, read from the app's own production settings.
 """
+import base64
+import hashlib
 import re
 from pathlib import Path
 
@@ -69,8 +71,11 @@ def test_scripts_run_only_from_the_apps_own_files():
         for loose in ("'unsafe-inline'", "'unsafe-eval'", "*", "https:", "http:", "data:", "blob:"):
             assert loose not in p["script-src"], (name, loose)
         assert p["object-src"] == ["'none'"] and p["base-uri"] == ["'self'"] and p["form-action"] == ["'self'"], name
-    assert policy("panel")["script-src"] == ["'self'"], "the panels load no one else's script"
-    assert policy("erp")["script-src"] == ["'self'"]
+    for name, apps in (("erp", ["system/erp"]), ("panel", ["owner", "admin"])):
+        for app in apps:  # besides its files, only the inline script of its index.html, by hash
+            inline = re.findall(r"<script>(.*?)</script>", (REPO / app / "frontend" / "index.html").read_text(), re.S)
+            hashes = [f"'sha256-{base64.b64encode(hashlib.sha256(s.encode()).digest()).decode()}'" for s in inline]
+            assert policy(name)["script-src"] == ["'self'", *hashes], app
     assert policy("site")["script-src"] == ["'self'", "$mizan_site_inline", "https://www.googletagmanager.com"]
 
 
