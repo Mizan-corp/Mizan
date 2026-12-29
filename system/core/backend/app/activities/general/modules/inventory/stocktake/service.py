@@ -3,10 +3,11 @@
 Devices keep each entry until the server names it, so an answer lists what is kept (`saved`) and what
 never will be (`refused`, with why); nothing is dropped in silence. Functions don't commit.
 """
+import re
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, case, false, func, or_, select, text
+from sqlalchemy import and_, case, exists, false, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +22,7 @@ from app.activities.general.modules.inventory.services import products as catalo
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.counting import APPROVE
 from app.activities.general.modules.inventory.stocktake import devices
-from app.activities.general.modules.inventory.stocktake.tally import Entry, Tally, tally
+from app.activities.general.modules.inventory.stocktake.tally import KEEP, Entry, Tally, tally
 from app.core.exceptions import ConflictError, NotFoundError
 from app.platform.audit.service import log
 from app.platform.auth.models.user import User
@@ -75,10 +76,34 @@ def _corrected(counted_at: datetime, sent_at: datetime, started_at: datetime, no
     return min(max(counted_at + (now - sent_at), started_at), now)
 
 
-async def _made(db: AsyncSession, s: Stocktake, new, user) -> tuple[dict, dict]:
+def _same_name(name: str) -> str:
+    """A name as two people write it: «أرز» and «ارز», «جبنة» and «جبنه», with or without a second space."""
+    for pattern, plain in ((r"[\u064B-\u0652\u0640]", ""), ("[أإآ]", "ا"), ("ى", "ي"), ("ة", "ه"), (r"\s+", " ")):
+        name = re.sub(pattern, plain, name)
+    return name.strip().casefold()
+
+
+async def _named_here(db: AsyncSession, s: Stocktake, name: str, me: devices.Me, sent: set[uuid.UUID], *, bare: bool) -> uuid.UUID | None:
+    """The product added in this stocktake under that name. `bare`: only one with no barcode yet, as two barcodes are
+    two products. Of two with the name, which is meant isn't known: neither. One this same phone counted (`me`), or
+    named among these (`sent`), isn't it either: a number typed for the second would replace the first's."""
+    rows = (await db.execute(select(Product.id, Product.name, Product.barcode.is_not(None) | exists().where(
+        ProductBarcode.product_id == Product.id)).where(Product.is_active, Product.id.in_(
+            select(StocktakeProduct.product_id).where(StocktakeProduct.stocktake_id == s.id)),
+        ~exists().where(StocktakeEntry.stocktake_id == s.id, StocktakeEntry.product_id == Product.id, StocktakeEntry.user_id == me[0],
+                        StocktakeEntry.device_id == me[1])))).all()
+    named = [r for r in rows if r[0] not in sent and _same_name(r[1]) == _same_name(name)]
+    without = [r[0] for r in named if not r[2]]
+    if bare or without:
+        return without[0] if without else None
+    return named[0][0] if len(named) == 1 else None
+
+
+async def _made(db: AsyncSession, s: Stocktake, new, user, device_id: uuid.UUID | None) -> tuple[dict, dict]:
     """The products named while counting: {the device's id: the product}, and {the device's id: why not}.
     A barcode the shop knows is that product, and two phones with the same new barcode, or the same name
-    without one, get one product between them. Whoever counts may add a product here and nowhere else."""
+    (_same_name) with no barcode or on one of them only, get one product between them. Whoever counts may add a
+    product here and nowhere else."""
     made = dict((await db.execute(select(StocktakeProduct.client_id, StocktakeProduct.product_id).where(
         StocktakeProduct.stocktake_id == s.id))).tuples().all())
     refused: dict[uuid.UUID, str] = {}
@@ -107,9 +132,11 @@ async def _made(db: AsyncSession, s: Stocktake, new, user) -> tuple[dict, dict]:
                     continue
                 db.add(ProductBarcode(product_id=found, barcode=n.barcode, is_primary=False))
                 await log(db, "product", "barcode_add", user.id, user.full_name, found, {"barcode": n.barcode}, "إضافة رمز شريطي")
-        if found is None and not n.barcode:
-            found = await db.scalar(select(Product.id).join(StocktakeProduct, StocktakeProduct.product_id == Product.id).where(
-                StocktakeProduct.stocktake_id == s.id, Product.barcode.is_(None), func.lower(Product.name) == n.name.lower()).limit(1))
+        if found is None:
+            found = await _named_here(db, s, n.name, (user.id, device_id), {made[x.id] for x in new if x.id in made}, bare=bool(n.barcode))
+            if found and n.barcode:
+                db.add(ProductBarcode(product_id=found, barcode=n.barcode, is_primary=False))
+                await log(db, "product", "barcode_add", user.id, user.full_name, found, {"barcode": n.barcode}, "إضافة رمز شريطي")
         if found is None:
             found = (await catalogue.add_product(db, ProductCreate(
                 name=n.name, barcode=n.barcode, category_id=s.category_id, shelf_number=s.shelf), user)).id
@@ -126,7 +153,7 @@ async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> 
     s = await find(db, stocktake_id, lock="share")
     now = datetime.now(UTC)
     late = s.status != OPEN
-    made, why = await _made(db, s, data.products, user)
+    made, why = await _made(db, s, data.products, user, data.device_id)
     ids = {e.id: made.get(e.product_id, e.product_id) for e in data.entries}
     known = {r.id: r for r in (await db.execute(select(Product.id, Product.kind, Product.never_count).where(
         Product.id.in_(set(ids.values()))))).all()}
@@ -143,8 +170,11 @@ async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> 
                      "elsewhere": e.elsewhere if e.op == "set" else None,
                      "counted_at": _corrected(e.counted_at, data.sent_at, s.started_at, now)})
     if rows:
-        await db.execute(insert(StocktakeEntry).values(rows).on_conflict_do_nothing(
-            index_elements=[StocktakeEntry.stocktake_id, StocktakeEntry.id]))
+        new = set((await db.execute(insert(StocktakeEntry).values(rows).on_conflict_do_nothing(
+            index_elements=[StocktakeEntry.stocktake_id, StocktakeEntry.id]).returning(StocktakeEntry.product_id))).scalars())
+        if not late and new:  # «the count is right» was said of the number before these
+            await db.execute(update(StocktakeLine).where(StocktakeLine.stocktake_id == s.id, StocktakeLine.product_id.in_(new),
+                                                         StocktakeLine.decision == KEEP).values(decision=None))
         person = insert(StocktakePerson).values(stocktake_id=s.id, user_id=user.id, last_entry_at=now)
         await db.execute(person.on_conflict_do_update(
             index_elements=[StocktakePerson.stocktake_id, StocktakePerson.user_id], set_={"last_entry_at": now}))

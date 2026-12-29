@@ -64,6 +64,12 @@ async def awaited(db: AsyncSession, stocktake_id: uuid.UUID, me: Me | None) -> l
             and (p["last_entry_at"] or p["waiting"] or now - p["last_seen_at"] > ONLINE)]
 
 
+async def kinds(db: AsyncSession, stocktake_id: uuid.UUID) -> dict[Me, str]:
+    d = StocktakeDevice
+    return {(r.user_id, r.device_id): r.kind for r in (await db.execute(
+        select(d.user_id, d.device_id, d.kind).where(d.stocktake_id == stocktake_id))).all()}
+
+
 async def left_out(db: AsyncSession, stocktake_id: uuid.UUID) -> list[dict]:
     """The phones it was approved without."""
     return [dict(r._mapping) for r in (await db.execute(_rows(stocktake_id).where(StocktakeDevice.left_out_at.is_not(None)))).all()]
