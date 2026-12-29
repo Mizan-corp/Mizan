@@ -35,6 +35,7 @@ async def test_what_is_missing_is_a_plain_number(qty, said):
 async def test_a_medicine_stops_being_sold_at_midnight_in_cairo(monkeypatch):
     """Its last day is 31 December. The server's own day went on being that until 2 am, and it was sold."""
     env = await _pharmacy()
+    await _sql(env, "UPDATE tenants SET active_modules = active_modules || '[\"batches\"]' WHERE id = :t", t=env["tenant_id"])
     await _sql(env, "UPDATE batches_lots SET expiry_date = :e WHERE tenant_id = :t", e=date(2026, 12, 31), t=env["tenant_id"])
 
     async def said() -> tuple:
