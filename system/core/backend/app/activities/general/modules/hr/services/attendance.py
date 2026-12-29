@@ -15,13 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.hr.services import attendance_file
 from app.activities.general.modules.hr.services.audit import audit
-from app.activities.general.modules.hr.services.payroll import LOCKED_STATUSES, hr_settings, month_of
+from app.activities.general.modules.hr.services.payroll import LOCKED_STATUSES, hr_settings, load_shifts_map, month_of
+from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, employee_shift, parse_shift
 from app.platform.imports.reader import MAX_BYTES, FileProblem
 from app.platform.imports.spec import Msg
 from app.platform.imports.values import normalize_name
 from app.platform.tenancy.context import bound_tenant_id
 
 SHOWN = 20  # what is wrong with a file, up to this many lines; the rest are counted
+BATCH = 1000  # a device gives every punch it ever kept, each time
 
 
 class _People:
@@ -62,22 +64,23 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
     one row of the HR audit log (how many days were added, updated and skipped)."""
     if len(content) > MAX_BYTES:
         raise HTTPException(400, "الملف أكبر من 5 ميجابايت" if lang == "ar" else "The file is larger than 5 MB")
-    start = (await hr_settings(db))["day_start_hour"]
+    cfg = await hr_settings(db)
     try:
-        days, problems, skipped = await asyncio.to_thread(attendance_file.read, content, filename, start)
+        days, problems, skipped = await asyncio.to_thread(attendance_file.read, content, filename, cfg["day_start_hour"])
     except FileProblem as e:
         raise HTTPException(400, e.message if lang == "ar" else e.message_en) from None
-    people = _People((await db.execute(text("SELECT id, emp_code, name, is_active FROM hr_employees WHERE tenant_id = :tid"),
-                                       {"tid": bound_tenant_id()})).mappings().all())
+    employees = (await db.execute(text("SELECT id, emp_code, name, is_active, shift_id, shift_schedule FROM hr_employees WHERE tenant_id = :tid"),
+                                  {"tid": bound_tenant_id()})).mappings().all()
+    people, listed = _People(employees), await load_shifts_map(db)
+    shifts = {e["id"]: parse_shift(employee_shift(e, listed), listed, default_shift_of(cfg)) for e in employees}
 
-    added = updated = 0
+    write: dict[tuple, dict] = {}
     month_locked: dict[str, bool] = {}
     said: dict[str, Msg] = {}  # one line for an employee or a month, however many days it left out
     for day in days:
         employee, problem = people.find(day.code, day.name)
         if problem:
             said[problem.ar] = problem
-            skipped += 1
             continue
         month = month_of(day.on)
         if month not in month_locked:
@@ -87,20 +90,28 @@ async def import_attendance_csv_stream(db: AsyncSession, content: bytes, user=No
             month_locked[month] = status in LOCKED_STATUSES
         if month_locked[month]:
             said[month] = Msg(f"رواتب شهر {month} معتمدة أو مصروفة — لم تُستورد أيامه", f"The salaries of {month} are approved or paid: its days weren't imported")
-            skipped += 1
             continue
 
         # Wall-clock times marked UTC, as the payroll engine reads them (it drops the zone).
-        first, last = (t and t.replace(tzinfo=UTC) for t in day.times())
+        first, last = (t and t.replace(tzinfo=UTC) for t in day.times(shifts[employee]))
+        write[employee, day.on] = {"e": employee, "d": day.on, "ci": first, "co": last, "st": day.status}
+
+    added = updated = 0
+    rows = list(write.values())
+    for at in range(0, len(rows), BATCH):
+        some = rows[at:at + BATCH]
+        # A day saved by hand stays, and so does one the file says nothing new about.
         new = (await db.execute(text("""
-            INSERT INTO hr_attendance (employee_id, work_date, check_in, check_out, status) VALUES (:e, :d, :ci, :co, :st)
+            INSERT INTO hr_attendance (employee_id, work_date, check_in, check_out, status)
+            SELECT * FROM unnest(CAST(:e AS uuid[]), CAST(:d AS date[]), CAST(:ci AS timestamptz[]), CAST(:co AS timestamptz[]), CAST(:st AS text[]))
             ON CONFLICT (employee_id, work_date) DO UPDATE SET check_in = EXCLUDED.check_in, check_out = EXCLUDED.check_out, status = EXCLUDED.status
             WHERE hr_attendance.edited IS NOT TRUE
+              AND (hr_attendance.check_in, hr_attendance.check_out, hr_attendance.status) IS DISTINCT FROM (EXCLUDED.check_in, EXCLUDED.check_out, EXCLUDED.status)
             RETURNING xmax = 0
-        """), {"e": employee, "d": day.on, "ci": first, "co": last, "st": day.status})).scalar_one_or_none()
-        skipped += new is None  # saved by hand
-        added += new is True
-        updated += new is False
+        """), {k: [r[k] for r in some] for k in ("e", "d", "ci", "co", "st")})).scalars().all()
+        added += sum(new)
+        updated += len(new) - sum(new)
+    skipped += len(days) - added - updated
 
     if added or updated:
         await audit(db, "import", "attendance", None, getattr(user, "id", None), "استيراد حضور من ملف",
