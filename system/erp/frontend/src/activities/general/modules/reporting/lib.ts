@@ -3,7 +3,7 @@
 // Decimal; the export cells are numbers (two decimals in CSV and print).
 import { D } from "@/lib/format";
 import { type Cell, SOURCE_LABEL } from "@activities/general/modules/accounting/lib";
-import type { AgingSide, Bucket, CashFlowReport, ProfitReport } from "./api";
+import type { AgingSide, Bucket, CashFlowReport, OwnLine, ProfitReport } from "./api";
 
 /** Today's change against yesterday in percent, with its sign; null with nothing to compare against
  * (yesterday was nothing, or below zero after returns), where a percent would mislead (sf10). */
