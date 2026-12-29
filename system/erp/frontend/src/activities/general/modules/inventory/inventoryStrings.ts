@@ -102,7 +102,7 @@ addErpStrings({
     "{before} recorded, {counted} found. A manager has to approve this difference; it is not saved yet.",
   "اتحفظ الجرد": "The count is saved",
   "عدّ أو تسوية أو تالف": "Count, adjust or write off",
-  "عدّ صنف واحد": "Count one product", "هتعدّ أكتر من صنف؟": "Counting more than one?", "ابدأ جرد": "Start a count",
+  "جرد": "Count", "أول جرد": "First count", "عدّ صنف واحد": "Count one product", "هتعدّ أكتر من صنف؟": "Counting more than one?", "ابدأ جرد": "Start a count",
   "اكتب الموجود على الرف دلوقتي. أول جرد بيبقى رصيد افتتاحي بالتكلفة، واللي بعده بيعدّل الرصيد المسجل.":
     "Write what is on the shelf now. The first count is opening stock at its cost; later ones correct the recorded stock.",
   "الصنف ده لسه ما اتجردش في المخزن ده، فمفيش رصيد يتعدّل. اختار «عدّ صنف واحد» واكتب الموجود.":

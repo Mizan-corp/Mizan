@@ -58,5 +58,6 @@ it("says Mizan's own notes in the reader's language, and leaves what someone typ
   expect(movementNote({ note: "جرد رقم 6", ref_type: "stocktake", stocktake_number: 6 }, en)).toBe("en:جرد رقم 6");
   expect(movementNote({ note: "عدّ وصل بعد اعتماد جرد رقم 6", ref_type: "stocktake_late", stocktake_number: 6 }, en)).toBe("en:جرد رقم 6 (وصل متأخر)");
   expect(movementNote({ note: "جرد رقم 6", ref_type: "count", stocktake_number: null }, en)).toBe("جرد رقم 6"); // typed by someone
+  expect(movementNote({ note: "جرد" }, en)).toBe("en:جرد"); // one product counted, with no reason typed
   expect(movementNote({ note: null }, en)).toBe("");
 });
