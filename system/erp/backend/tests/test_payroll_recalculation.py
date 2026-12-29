@@ -221,7 +221,8 @@ async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
     async with db:
         await _whole_salaries(db)
         await _run(db, user, MONTH, "calculate")
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('late_penalty_multiplier', '2'), ('days_in_month', '30')"))
+        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('late_penalty_multiplier', '2')"))
+        await db.execute(text("UPDATE hr_settings SET value = '30' WHERE tenant_id = :t AND key = 'days_in_month'"), {"t": ws["tid"]})
         await db.commit()
         assert await now() == {"changed": [], "changed_rules": []}
         await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-15' WHERE tenant_id = :t AND id = :e"),
