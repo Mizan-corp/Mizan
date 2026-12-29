@@ -4,8 +4,9 @@ import { useErpText } from "@app/lib/erpStrings";
 import "../posStrings";
 
 /** A scanned code that added nothing. `unknown`: no product has it. `cut`: none does, and it came with a long pause
- * in it, so it may be a part of one. `error`: it couldn't be looked up. `two`: «1,500*code» of something weighed, where 1,500 may be 1.5. */
-export interface MissedCode { code: string; why: "unknown" | "cut" | "error" | "two"; error?: string; of?: { typed: string; name: string; unit: string } }
+ * in it, so it may be a part of one. `error`: it couldn't be looked up. `two`: «1,500*code» of something weighed, where 1,500 may be 1.5.
+ * `unsold`: all there is of it has expired or is on hold; `code` is its name, and `error` says so. */
+export interface MissedCode { code: string; why: "unknown" | "cut" | "error" | "two" | "unsold"; error?: string; of?: { typed: string; name: string; unit: string } }
 
 /** They stay until the cashier has read them: he looks at the goods while scanning, not at the screen. */
 export function MissedCodes({ codes, onSeen, onPick }: {
@@ -23,7 +24,7 @@ export function MissedCodes({ codes, onSeen, onPick }: {
               <p className="min-w-0">{tf("«{name}» لسه ما اتضافش. كتبت {typed}.", { name: of.name, typed: of.typed })}</p>
               <TwoReadings typed={of.typed} unit={of.unit} onPick={(qty) => onPick(code, qty)} />
             </div>
-          ) : (
+          ) : why === "unsold" ? <p className="min-w-0 flex-1 py-2">{error}</p> : (
             <p className="min-w-0 flex-1 py-2">
               <bdi dir="ltr" className="num font-bold break-all">{code}</bdi>{" "}
               {why === "error" ? tf("ما اتضافش، لأننا ما عرفناش ندوّر عليه: {why}", { why: error ?? "" })

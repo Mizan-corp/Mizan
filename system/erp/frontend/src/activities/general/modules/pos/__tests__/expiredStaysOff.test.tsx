@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A medicine whose every pack has expired was warned about and joined the bill, and only the payment was refused.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -45,10 +45,12 @@ it("a medicine with nothing left to sell stays off the bill, tapped or scanned, 
     fireEvent.keyDown(box, { key: "Enter" });
   };
 
+  const missed = async () => within(await screen.findByRole("alert"));
+
   fireEvent.click(await screen.findByRole("button", { name: /منتهي/ }));
-  await screen.findByText("«منتهي» مفيش منه حاجة تتباع في الفرع ده: الـ3 علب صلاحيتها منتهية. ما اتضافش للفاتورة.");
+  await (await missed()).findByText("«منتهي» مفيش منه حاجة تتباع في الفرع ده: الـ3 علب صلاحيتها منتهية. ما اتضافش للفاتورة.");
   scan("22222222"); // on hold, and with no price: it isn't asked for one
-  await screen.findByText("«محجوز» مفيش منه حاجة تتباع في الفرع ده: العلبتين محجوزين. ما اتضافش للفاتورة.");
+  await (await missed()).findByText("«محجوز» مفيش منه حاجة تتباع في الفرع ده: العلبتين محجوزين. ما اتضافش للفاتورة.");
   expect(screen.queryByRole("textbox", { name: "سعر «محجوز»" })).toBeNull();
   expect(lines()).toHaveLength(0);
 
@@ -56,4 +58,12 @@ it("a medicine with nothing left to sell stays off the bill, tapped or scanned, 
   await waitFor(() => expect(lines()).toHaveLength(1));
   scan("44444444"); // out of stock: warned about, as ever
   await waitFor(() => expect(lines()).toHaveLength(2));
+
+  // The cashier looks at the goods, not at the screen: what was refused is still said after the next scans, until he closes it.
+  expect((await missed()).getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "شيل منتهي من هنا" }));
+  expect((await missed()).getAllByRole("listitem")).toHaveLength(1);
+  // The bill is over: nothing is left from it.
+  while (lines().length) fireEvent.click(lines()[0]!);
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 }, 30_000);

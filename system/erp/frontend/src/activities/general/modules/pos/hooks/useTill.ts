@@ -246,8 +246,9 @@ export function useTill() {
   function addToCart(p: Product, qty = "1", available?: string | null, price?: string): boolean {
     const left = available ?? p.current_qty;
     if (nothingToSell(left, p)) {
-      sound.error();
-      toast("warning", tf("{why}. ما اتضافش للفاتورة.", { why: stockWords(D(left), p.unit, p, en, p.name) }));
+      const error = tf("{why}. ما اتضافش للفاتورة.", { why: stockWords(D(left), p.unit, p, en, p.name) });
+      miss({ code: p.name, why: "unsold", error });
+      toast("warning", error);
       return false;
     }
     const line = cart.find((x) => x.product.id === p.id);
@@ -283,6 +284,12 @@ export function useTill() {
     ).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; });
   }
 
+  /** What added nothing stays on the screen until it is read. */
+  function miss(missedCode: MissedCode) {
+    sound.error();
+    setMissed((m) => [...m.filter((x) => x.code !== missedCode.code), missedCode]);
+  }
+
   const scanBarcode = (typed: string, sure?: boolean, last?: string) => { void scans.scanning((dropped) => addScanned(dropped, typed, sure, last)); };
 
   /** False when it added nothing. */
@@ -293,10 +300,6 @@ export function useTill() {
     // Now, not when the answer comes: the next code may be half typed by then.
     setSearch("");
     barcodeRef.current?.focus();
-    const miss = (missedCode: MissedCode) => {
-      sound.error();
-      setMissed((m) => [...m.filter((x) => x.code !== missedCode.code), missedCode]);
-    };
     try {
       const r = (await lookUp(code)) ?? (behind ? await lookUp(behind) : null);
       if (dropped()) return false;
