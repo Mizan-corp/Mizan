@@ -352,6 +352,24 @@ def test_programs_left_half_replaced_are_backed_up_with_the_new_version_s(tmp_pa
     assert fakes["backup"] == [(False, str(staged))] and cfg.install_dir != str(staged)
 
 
+def test_a_database_its_half_replaced_program_cant_stop_is_stopped_all_the_same(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+    runs = {"on": True}
+
+    def stop(of):
+        if of.install == cfg.install and not (cfg.install / "web").exists():
+            raise postgres.PostgresError("pg_ctl can't run")
+        runs["on"] = False
+
+    def backup_now(of):
+        assert not runs["on"]
+        return tmp_path / "b.dump"
+
+    monkeypatch.setattr(postgres, "stop", stop)
+    monkeypatch.setattr(update, "backup_now", backup_now)
+    assert update.apply(cfg, staged) is True
+
+
 def test_without_a_backup_nothing_is_replaced(tmp_path, fakes, monkeypatch):
     cfg, staged = staged_update(tmp_path)
 

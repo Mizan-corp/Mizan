@@ -256,7 +256,7 @@ def install_over(*, licence_key: str, emit: Emit, data_dir: Path | None = None, 
     if not current or not (cfg.install / "VERSION").exists():
         # Setup writes over what is there: nothing of it may still run.
         service.control(cfg, "stop")
-        update._wait_stopped(cfg)
+        update._wait_stopped(cfg, install_root())
         return None
 
     staged = install_root()

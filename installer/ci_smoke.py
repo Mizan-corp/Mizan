@@ -685,12 +685,13 @@ def check_shop_that_sells(tmp: Path) -> None:
     if contents_of_database(home, install_dir)["the schema"] != tables:
         raise SystemExit(f"{what}: its tables are still there")
 
-    # What a Setup before 1.0.5 left: it wrote over the running programs and stopped half way.
-    subprocess.run([str(server), "stop"], env=env, check=True)
+    # What a Setup before 1.0.5 left: it wrote over the running programs and stopped half way. The shop sells on.
+    what = "a program left half replaced"
     (install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}").write_bytes(b"half")
-    if run(built_setup()).returncode:
-        raise SystemExit("a shop that sells: a half replaced program wasn't mended")
-    whole("a program left half replaced", ours)
+    with selling(what):
+        if run(built_setup()).returncode:
+            raise SystemExit(f"{what}: it wasn't mended")
+    whole(what, ours)
     remove()
 
 

@@ -43,8 +43,11 @@ def _failure(name: str, r: subprocess.CompletedProcess) -> str:
 
 def _run(cfg: Config, cmd: list[str], *, env: dict | None = None, check: bool = True) -> subprocess.CompletedProcess:
     full_env = _env(cfg, {"PGPASSWORD": cfg.db_password, **(env or {})})
-    r = subprocess.run(_as_user(cfg, cmd), capture_output=True, text=True, encoding="utf-8", errors="replace", env=full_env,
-                       creationflags=0x08000000 if IS_WINDOWS else 0)  # CREATE_NO_WINDOW
+    try:
+        r = subprocess.run(_as_user(cfg, cmd), capture_output=True, text=True, encoding="utf-8", errors="replace", env=full_env,
+                           creationflags=0x08000000 if IS_WINDOWS else 0)  # CREATE_NO_WINDOW
+    except OSError as e:  # e.g. half written: Windows doesn't start it at all
+        raise PostgresError(f"{Path(cmd[0]).name} can't run: {e}") from None
     if check and r.returncode != 0:
         raise PostgresError(_failure(Path(cmd[0]).name, r))
     return r

@@ -207,14 +207,15 @@ def _record(outcome: dict) -> None:
     state.update_state(**changes)
 
 
-def _wait_stopped(cfg: Config, timeout: float = 90) -> None:
+def _wait_stopped(cfg: Config, whole: Path | None = None, timeout: float = 90) -> None:
+    """Until the service and its database have stopped. whole: another version's program, whose pg_ctl also stops the
+    database, for when the installed one was left half replaced and its own can't."""
     deadline = time.time() + timeout
     while time.time() < deadline and service.control(cfg, "status"):
         time.sleep(1)
-    try:
-        postgres.stop(cfg)
-    except postgres.PostgresError:
-        pass
+    for program in filter(None, (cfg.install, whole)):
+        with contextlib.suppress(postgres.PostgresError):
+            postgres.stop(dataclasses.replace(cfg, install_dir=str(program)))
 
 
 def _when_let_go(cfg: Config, step: Callable[[], None]) -> None:
@@ -335,7 +336,7 @@ def mend(cfg: Config) -> None:
     _log(cfg, f"An earlier update was cut off; putting {version_of(previous)} back")
     if service.control(cfg, "status"):
         service.control(cfg, "stop")
-    _wait_stopped(cfg)
+    _wait_stopped(cfg, previous)
 
     def put_back() -> None:
         if cfg.install.exists():
@@ -378,7 +379,7 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
     managed = service.control(cfg, "status") or start
     if managed:
         service.control(cfg, "stop")
-    _wait_stopped(cfg)
+    _wait_stopped(cfg, staged)
 
     def unchanged(message: str) -> bool:
         if managed and not service.control(cfg, "start"):
