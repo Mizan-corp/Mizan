@@ -2,6 +2,7 @@
 import { useHasKeys } from "@/lib/keyboard";
 import { Link } from "react-router-dom";
 import { Clock, Receipt, ShoppingCart } from "lucide-react";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { ListState, Money, StatusBadge, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -11,7 +12,7 @@ import { useBranch } from "@app/components/AppShell";
 import { KpiCard, PanelCard } from "@app/framework/widgets";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
-import { statusLabel } from "../sales/lib";
+import { owedOn, statusLabel } from "../sales/lib";
 import "../sales/salesStrings";
 import { useCurrentShift, useRecentSales } from "./api";
 import { SampleTag } from "@app/components/SampleTag";
@@ -84,7 +85,8 @@ export function RecentSales() {
           </Button>
         }
       >
-        <TableShell>
+        {/* The panel is narrow on a computer too: only a phone gets the rows. */}
+        <ResponsiveList tableFrom={400} table={<TableShell>
           <Table>
             <TableHeader>
               <TableRow className="border-b border-border/60 text-[11px]">
@@ -120,7 +122,16 @@ export function RecentSales() {
               ))}
             </TableBody>
           </Table>
-        </TableShell>
+        </TableShell>}>
+          <ListRows label={t("أحدث الفواتير والعمليات")}>
+            {rows.map((inv) => (
+              <ListRow key={inv.id} title={inv.customer_name ? <span lang={lang(inv.customer_name)}>{inv.customer_name}</span> : t("عميل نقدي")}
+                       amount={<Money value={Number(inv.net_total)} className={inv.status === "cancelled" ? "font-normal text-muted-foreground line-through" : ""} />}
+                       details={[inv.is_demo && <SampleTag show />, <bdi className="num">{inv.invoice_number}</bdi>, formatDateTime(inv.created_at)]}
+                       aside={Number(owedOn(inv)) > 0 ? <StatusBadge status="متبقي" tone="warning" label={t("متبقي")} /> : t(statusLabel(inv))} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       </ListState>
     </PanelCard>
   );
