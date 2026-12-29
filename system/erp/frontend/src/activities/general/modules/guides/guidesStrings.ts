@@ -117,6 +117,7 @@ addErpStrings({
   "احفظ واخرج": "Save and leave",
   // What the server answers when it refuses a guide.
   "الكلام أطول من 20000 حرف. قسّمه على دليلين.": "The text is longer than 20,000 characters. Split it into two guides.",
+  "فيه فقرة أو قايمة طويلة أوي. قسّمها.": "One paragraph or list is too long. Split it.",
   "اختار خدمة أو منتج معروض على موقعك": "Choose a service or product that's on your website",
   "ارفع الصورة تاني": "Upload the photo again",
 });

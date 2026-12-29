@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.guides.models import Guide
 from app.activities.general.modules.guides.schemas import Filter, GuideIn, RecordRef
+from app.activities.general.modules.guides.text import BlockTooLong, blocks
 from app.framework import files, rich_text, site_records
 from app.framework.activation import get_active_modules
 from app.platform.audit.service import log as audit_log
@@ -155,7 +156,12 @@ async def _free_slug(db: AsyncSession, title: str) -> str:
 def _text(value: str) -> str:
     if rich_text.visible_length(value) > MAX_TEXT:
         raise HTTPException(422, f"الكلام أطول من {MAX_TEXT} حرف. قسّمه على دليلين.")
-    return rich_text.clean(value) or ""
+    text = rich_text.clean(value) or ""
+    try:
+        blocks(text)
+    except BlockTooLong:
+        raise HTTPException(422, "فيه فقرة أو قايمة طويلة أوي. قسّمها.") from None
+    return text
 
 
 async def _record(db: AsyncSession, guide: Guide, ref: RecordRef | None) -> bool:

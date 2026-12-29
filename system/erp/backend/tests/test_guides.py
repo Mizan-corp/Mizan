@@ -261,6 +261,82 @@ async def test_the_text_is_cut_down_to_what_the_website_draws(shops):
         assert (await c.post("/guides", json={"body": "ا" * 20_001}, headers=shop["headers"]["owner"])).status_code == 422
 
 
+def test_a_text_is_cut_at_its_headings_into_blocks_a_page_can_hold():
+    from app.activities.general.modules.guides.text import MAX_BLOCK, MAX_HEADINGS, BlockTooLong, blocks, nodes, opening
+    from app.platform.site.service import check_tree
+
+    assert blocks(TEXT) == [(0, '<p dir="auto">لو صوت المروحة عالي، نضّف الفتحات.</p>'), (2, "جرّب ده الأول"), (0, '<ol><li dir="auto">اقفله</li></ol>')]
+    assert blocks("سطر\nوسطر & تاني") == [(0, '<p dir="auto">سطر</p><p dir="auto">وسطر &amp; تاني</p>')]  # typed with no marks
+    # Words outside a paragraph, an empty heading, a smaller one, and a link with a ">" in its address.
+    assert blocks('كلام <strong>تقيل</strong><h3><br></h3><h4>أصغر &amp; أدق</h4><p><a href="https://a.example/?x=>1">هنا</a></p>') == [
+        (0, "كلام <strong>تقيل</strong>"), (3, "أصغر & أدق"), (0, '<p dir="auto"><a href="https://a.example/?x=>1" rel="noopener noreferrer">هنا</a></p>')]
+    # Longer than a block, or more headings than a page should have: still all there, and a page takes it.
+    long = "<h3>" + "ع" * 300 + "</h3>" + f"<p>{'كلمة ' * 100}</p>" * 60 + "<h3>عنوان</h3><p>كلام</p>" * (MAX_HEADINGS + 5)
+    cut = blocks(long)
+    assert all(len(value) <= (200 if level else MAX_BLOCK) for level, value in cut) and sum(level > 0 for level, _ in cut) == MAX_HEADINGS
+    assert sum(value.count("كلمة") for _, value in cut) == 6000 and cut[0][1].startswith("<p><strong>ععع")
+    column = {"id": "n_column001", "type": "column", "children": list(nodes(long, "ar"))}
+    check_tree({"id": "n_root0001", "type": "section", "children": [{"id": "n_columns01", "type": "columns", "settings": {"desktop": {"columns": 1}}, "children": [column]}]})
+    with pytest.raises(BlockTooLong):
+        blocks(f"<ul>{'<li>كلمة</li>' * 2000}</ul>")
+    assert opening(TEXT, 100) == "لو صوت المروحة عالي، نضّف الفتحات. اقفله" and opening(TEXT, 24) == "لو صوت المروحة عالي…"
+
+
+async def test_the_website_has_a_guide_while_it_is_published_in_the_languages_it_is_written_in(shops):
+    from app.db.base import AsyncSessionLocal
+    from app.framework import public_pages
+    from app.framework.storefront_runtime import SourceContext
+    from app.platform.site.models import SitePage
+    from app.platform.tenancy.context import bind_tenant
+
+    shop = await shops()
+    h, record = shop["headers"]["owner"], {"source": "helpdesk.services", "id": shop["service"]}
+    modules = frozenset({"core", "website", "inventory", "helpdesk", "guides"})
+    pages = public_pages.at("guides", modules)
+    assert pages.module == "guides" and public_pages.at("guides", modules - {"guides"}) is None
+
+    async def ask(what, *args, language="ar"):
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, shop["id"])
+            return await what(s, SourceContext(shop["id"], language, modules, audience="public"), *args)
+
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, shop["id"])
+        s.add(SitePage(tenant_id=shop["id"], slug="home", titles={"ar": "الرئيسية", "en": "Home"}, status="published", is_home=True))
+        await s.commit()
+    async with _client() as c:
+        photo = (await c.post("/guides/photos", files={"file": ("a.png", PNG, "image/png")}, headers=h)).json()["url"]
+        draft = (await c.post("/guides", json=_guide(title="مسودة", photo_url=photo, record=record), headers=h)).json()
+        # Nothing published: no page of them, no line in the sitemap, nothing in the strip, no photo.
+        assert await ask(pages.read, "") is None and await ask(pages.entries) == [] and await ask(pages.strip.read, 3) == []
+        assert await ask(pages.photo_shown, photo) is False
+
+        both = (await c.post("/guides", json=_guide(title_en="Why is it hot?", body_en="<p>Dust.</p>", record=record, published=True), headers=h)).json()
+        slug = both["address"].rsplit("/", 1)[1] if both["address"] else None
+        await _put(c, f"/guides/{draft['id']}", _guide(title="بالعربي بس", photo_url=photo, record=record, published=True), h)
+        listed = await ask(pages.entries)
+        rests = {e.rest: e.languages for e in listed}
+        assert rests == {"": ("ar", "en"), "اللابتوب-بيسخن-ليه": ("ar", "en"), "بالعربي-بس": ("ar",)}
+        assert slug in (None, "اللابتوب-بيسخن-ليه")
+
+        page = await ask(pages.read, "اللابتوب-بيسخن-ليه")
+        assert (page.title, page.languages, page.record) == ("اللابتوب بيسخن ليه؟", ("ar", "en"), ("helpdesk.services", shop["service"]))
+        assert page.published and [n["type"] for n in page.nodes] == ["text", "heading", "text"] and page.description.startswith("لو صوت المروحة")
+        assert ([card.rest for card in page.cards], page.cards_title) == (["بالعربي-بس"], "أدلة تانية")
+        english = await ask(pages.read, "اللابتوب-بيسخن-ليه", language="en")
+        assert (english.title, english.cards, english.nodes[0]["content"]) == ("Why is it hot?", (), {"en": {"html": '<p dir="auto">Dust.</p>'}})
+        # Written in Arabic only: asked for in English, it answers with what there is and says so.
+        only = await ask(pages.read, "بالعربي-بس", language="en")
+        assert (only.title, only.languages, only.photo) == ("بالعربي بس", ("ar",), photo)
+        assert [card.title for card in (await ask(pages.read, "")).cards] == ["بالعربي بس", "اللابتوب بيسخن ليه؟"]
+        assert [card.title for card in await ask(pages.strip.read, 1, language="en")] == ["Why is it hot?"]
+        assert await ask(pages.photo_shown, photo) is True and await ask(pages.photo_shown, "/uploads/other.png") is False
+        assert await ask(pages.read, "مش-موجود") is None
+
+        await _put(c, f"/guides/{draft['id']}", _guide(title="بالعربي بس", photo_url=photo, record=record), h)
+        assert await ask(pages.read, "بالعربي-بس") is None and await ask(pages.photo_shown, photo) is False
+
+
 async def test_a_photo_waits_for_its_guide_and_goes_with_it(shops):
     from app.db.base import AsyncSessionLocal
 
