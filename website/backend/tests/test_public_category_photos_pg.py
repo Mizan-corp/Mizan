@@ -193,6 +193,22 @@ class CategoryPhotoTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(url, re.search(r'<div class="mz-lst-head">.*?</div>', bare, re.S)[0])
         self.assertIn('Cables</h', bare)
 
+    async def test_a_category_without_a_photo_shows_its_first_product_that_has_one(self):
+        from app.activities.general.modules.inventory.services import products
+
+        own = await self.photo(self.cats[0])
+        for product in self.products[:2]:
+            await self.bound(lambda s, product=product: products.upload_product_image(s, product, picture(), 'item.jpg', 'image/jpeg'))
+        of = [r[0] for r in await self.sql('SELECT image_url FROM products WHERE tenant_id = :t AND image_url IS NOT NULL AND id = :p', p=self.products[1])][0]
+        home = (await self.client.get('/')).text
+        cards = re.findall(r'<div class="mz-cat-photo">(.*?)</div>', home[home.index('mz-cat-row"'):], re.S)
+        tiles = re.findall(r'<a class="mz-cat" .*?</a>', home, re.S)
+        for drawn in (cards, tiles):
+            self.assertEqual([(own in x, of in x, '<img' in x) for x in drawn], [(True, False, True), (False, True, True), (False, False, False)])
+        # The category's page has its own photo or none: its products are right under its name.
+        got = (await self.client.get(f'/category/c/{self.cats[1]}')).text
+        self.assertNotIn('mz-band-cat', re.search(r'<section class="mz-band.*?</section>', got, re.S)[0])
+
     async def test_a_photo_the_site_can_not_show_is_never_named(self):
         url = await self.photo(self.cats[0])
         await self.show(self.cats[1:])

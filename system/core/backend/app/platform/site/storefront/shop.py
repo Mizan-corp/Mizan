@@ -83,7 +83,7 @@ def category_rows(tree) -> list[dict]:
 
 
 async def category_card_photos(db, tree, context) -> dict:
-    """The photo each card of «تسوّق بالفئة» draws over its name: {card id: photo or None}. A row where no category has
+    """The photo each card of «تسوّق بالفئة» draws over its name: {card id: photo or None}. A row where nothing has
     a photo isn't in it and stays as it was; in the others a card without one gets a plate of the same size."""
     rows = category_rows(tree)
     if not rows or "inventory" not in context.active_modules:
@@ -93,7 +93,7 @@ async def category_card_photos(db, tree, context) -> dict:
     wanted = {cid for of in rows for cid in of.values()}
     try:
         shown = [x["id"] for x in await cards.site_categories(db, context, None) if x["id"] in wanted]
-        photos = await catalog.category_photos(db, context, shown) if shown else {}
+        photos = await catalog.category_pictures(db, context, shown) if shown else {}
     except SourceUnavailable as exc:
         logger.warning("category photos unavailable: %s", exc)
         return {}

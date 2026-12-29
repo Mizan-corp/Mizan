@@ -19,6 +19,7 @@ from urllib.parse import quote, urlencode
 
 from app.framework import rich_text
 from app.framework.storefront_values import money_display
+from app.platform.settings.countries import money
 from app.platform.site import render as R
 
 SHOP_TYPES = ("product_listing", "product_detail", "product_rail", "category_tiles", "shop_hero")
@@ -64,6 +65,7 @@ _COPY = {
     "clear_all": ("مسح الكل", "Clear all"),
     "remove": ("إزالة", "Remove"),
     "search_results": ("ابحث في المنتجات", "Search products"),
+    "search_in": ("ابحث في {name}", "Search in {name}"),
     "search": ("ابحث", "Search"),
     "sort": ("الترتيب", "Sort"),
     "sort_new": ("الأحدث", "Newest"),
@@ -424,7 +426,27 @@ def _hidden(items: list[tuple[str, str]], skip: tuple[str, ...]) -> str:
     return "".join(f'<input type="hidden" name="{R._esc(k)}" value="{R._esc(v)}">' for k, v in rows)
 
 
-def _filters_form(data: dict, lang: str, suffix: str, live: bool, sort_select: bool) -> str:
+# A category with fewer products than this has no search of its own: they are all in view, or nearly.
+SEARCH_FROM = 8
+
+
+def _choices(data: dict) -> set[str]:
+    """The filters that would change this list, or that the visitor already set: `brand`, `cat`, `price`, `stock`."""
+    query, facets, total = data.get("query"), data.get("facets") or {}, int(data.get("total") or 0)
+    out = set()
+    for key, values, chosen in (("brand", facets.get("brands"), query and query.brands), ("cat", facets.get("categories"), query and query.categories)):
+        if values and (chosen or any(int(v["count"]) < total for v in values)):
+            out.add(key)
+    price = facets.get("price") if data.get("show_price", True) else None
+    if price and (Decimal(price["min"]) < Decimal(price["max"])
+                  or query and (query.price_min is not None or query.price_max is not None)):
+        out.add("price")
+    if data.get("show_availability") and (facets.get("out_of_stock", True) or query and query.in_stock):
+        out.add("stock")
+    return out
+
+
+def _filters_form(data: dict, lang: str, suffix: str, live: bool, sort_select: bool, choices: set[str]) -> str:
     query = data.get("query")
     items = _query_items(query)
     facets = data.get("facets") or {}
@@ -435,10 +457,10 @@ def _filters_form(data: dict, lang: str, suffix: str, live: bool, sort_select: b
         parts.append(f'<div class="mz-fld"><label class="mz-lbl" for="mz-sort-{suffix}">{R._esc(_t(lang, "sort"))}</label>'
                      + _sort_select(query, lang, f"mz-sort-{suffix}", live) + '</div>')
     price = facets.get("price")
-    if data.get("show_price", True) and price:
+    if "price" in choices:
         pmin = format(query.price_min, "f") if query and query.price_min is not None else ""
         pmax = format(query.price_max, "f") if query and query.price_max is not None else ""
-        cur = R._esc(price.get("currency") or "")
+        cur = R._esc(money.symbol(price["currency"], lang) if price.get("currency") else "")
         parts.append(f'<fieldset><legend>{R._esc(_t(lang, "price"))} <small>{cur}</small></legend><div class="mz-range">'
                      f'<label class="mz-fld"><span class="mz-hint">{R._esc(_t(lang, "from"))}</span>'
                      f'<input class="mz-in" name="min" inputmode="numeric" dir="ltr" value="{R._esc(pmin)}" '
@@ -449,21 +471,21 @@ def _filters_form(data: dict, lang: str, suffix: str, live: bool, sort_select: b
     for key, label, values, chosen in (
             ("brand", "brand", facets.get("brands") or [], {str(b) for b in (query.brands if query else [])}),
             ("cat", "categories", facets.get("categories") or [], {str(c) for c in (query.categories if query else [])})):
-        if not values:
+        if key not in choices:
             continue
         rows = "".join(
             f'<label class="mz-chk"><input type="checkbox" name="{key}" value="{R._esc(v.get("slug") or v["id"])}"'
             f'{" checked" if v["id"] in chosen else ""}{dis}><bdi>{R._esc(v["name"])}</bdi>'
             f'<span class="mz-n">{int(v["count"])}</span></label>' for v in values[:24])
         parts.append(f'<fieldset><legend>{R._esc(_t(lang, label))}</legend>{rows}</fieldset>')
-    if data.get("show_availability"):
+    if "stock" in choices:
         on = " checked" if query and query.in_stock else ""
         parts.append(f'<fieldset><legend>{R._esc(_t(lang, "availability"))}</legend>'
                      f'<label class="mz-chk"><input type="checkbox" name="stock" value="1"{on}{dis}>'
                      f'{R._esc(_t(lang, "in_stock_only"))}</label></fieldset>')
     reset_items = [(k, v) for k, v in items if k in ("q", "sort")]
-    parts.append(f'<div class="mz-filters-acts"><a class="mz-btn mz-btn-line" href="{R._esc(_qs(reset_items))}">'
-                 f'{R._esc(_t(lang, "reset"))}</a><button class="mz-btn mz-btn-primary" type="submit"{dis}>'
+    reset = (f'<a class="mz-btn mz-btn-line" href="{R._esc(_qs(reset_items))}">{R._esc(_t(lang, "reset"))}</a>' if choices else "")
+    parts.append(f'<div class="mz-filters-acts">{reset}<button class="mz-btn mz-btn-primary" type="submit"{dis}>'
                  f'{R._esc(_t(lang, "apply"))}</button></div></form>')
     return "".join(parts)
 
@@ -565,13 +587,15 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
         sample = _sample_cards(lang, 4)
         data = {"items": sample, "total": 4, "page": 1, "pages": 1, "query": ListingQuery(), "show_price": True,
                 "show_availability": True, "scope": None,
-                "facets": {"brands": [{"id": "b", "name": _t(lang, "sample_brand"), "count": 4}],
-                           "categories": [{"id": "c", "name": _t(lang, "sample_category"), "count": 4}],
+                "facets": {"brands": [{"id": "b", "name": _t(lang, "sample_brand"), "count": 3}],
+                           "categories": [{"id": "c", "name": _t(lang, "sample_category"), "count": 3}],
                            "price": {"min": "560", "max": "12500", "currency": "EGP"}}}
     nid = re.sub(r"[^a-zA-Z0-9_-]", "", str(node.get("id") or "l"))[:40] or "l"
     query = data.get("query")
     items = _query_items(query)
-    filters = s.get("filters") is not False
+    choices = _choices(data)
+    offered = s.get("filters") is not False
+    filters, sortable = offered and bool(choices), int(data.get("total") or 0) > 1
     title = c.get("title") if isinstance(c.get("title"), str) and c.get("title").strip() else ""
     if data.get("scope_name"):
         # A category's page: its listing is named for the category, and so is the document.
@@ -585,7 +609,7 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
                 f'{head}</div>')
     pills = ""
     cats = (data.get("facets") or {}).get("categories") or []
-    if cats and not data.get("scope"):
+    if "cat" in choices and not data.get("scope"):
         chosen = {str(x) for x in (query.categories if query else [])}
         rest = [(k, v) for k, v in items if k not in ("cat",)]
         pills = (f'<nav class="mz-lst-cats" aria-label="{R._esc(_t(lang, "categories"))}">'
@@ -595,25 +619,30 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
                            f'{" aria-current=\"true\"" if chosen == {x["id"]} else ""}><bdi>{R._esc(x["name"])}</bdi>'
                            f' <span class="mz-n">{int(x["count"])}</span></a>' for x in cats[:16]) + '</nav>')
     dis = "" if live else " disabled"
-    search = (f'<form class="mz-lst-search" method="get" action="" role="search">{_hidden(items, ("q",))}'
-              f'<label class="mz-sr" for="mz-q-{nid}">{R._esc(_t(lang, "search_results"))}</label>'
+    # A category's own search says where it looks: the header's, right above it on a phone, looks in the whole shop.
+    asks = R._esc(_t(lang, "search_in", name=data["scope_name"]) if data.get("scope_name") else _t(lang, "search_results"))
+    few = data.get("scope") and int(data.get("in_scope") or 0) < SEARCH_FROM and not (query and query.q)
+    search = "" if few else (f'<form class="mz-lst-search" method="get" action="" role="search">{_hidden(items, ("q",))}'
+              f'<label class="mz-sr" for="mz-q-{nid}">{asks}</label>'
               f'<input class="mz-in" id="mz-q-{nid}" name="q" type="search" value="{R._esc(query.q or "") if query else ""}" '
-              f'placeholder="{R._esc(_t(lang, "search_results"))}"{dis}>'
+              f'placeholder="{asks}"{dis}>'
               f'<button type="submit" aria-label="{R._esc(_t(lang, "search"))}"{dis}>{_g("search")}</button></form>')
-    sort = (f'<form class="mz-lst-sort" method="get" action="">{_hidden(items, ("sort",))}'
+    sort = "" if not sortable else (f'<form class="mz-lst-sort" method="get" action="">{_hidden(items, ("sort",))}'
             f'<label class="mz-sr" for="mz-sort-{nid}">{R._esc(_t(lang, "sort"))}</label>'
             + _sort_select(query, lang, f"mz-sort-{nid}", live)
             + f'<button class="mz-btn mz-btn-line" type="submit"{dis}>{R._esc(_t(lang, "apply"))}</button></form>')
     n_active = len([k for k, _ in items if k not in ("q", "sort")])
     sheet = ""
     side = ""
-    if filters:
-        sheet = (f'<details class="mz-lst-sheet"><summary class="mz-btn mz-btn-line">{_g("sliders")}'
-                 f'<span>{R._esc(_t(lang, "filter_sort"))}</span>'
+    if offered and (choices or sortable):
+        opens = R._esc(_t(lang, "filters" if not sortable else "filter_sort" if choices else "sort"))
+        sheet = (f'<details class="mz-lst-sheet"><summary class="mz-btn mz-btn-line" aria-label="{opens}">{_g("sliders")}'
+                 f'<span>{opens}</span>'
                  + (f' <span class="mz-n">({n_active})</span>' if n_active else "")
-                 + f'</summary><div class="mz-lst-sheet-body">{_filters_form(data, lang, nid + "-m", live, True)}</div></details>')
+                 + f'</summary><div class="mz-lst-sheet-body">{_filters_form(data, lang, nid + "-m", live, sortable, choices)}</div></details>')
+    if filters:
         side = (f'<aside class="mz-lst-side" aria-label="{R._esc(_t(lang, "filters"))}">'
-                f'{_filters_form(data, lang, nid + "-s", live, False)}</aside>')
+                f'{_filters_form(data, lang, nid + "-s", live, False, choices)}</aside>')
     total = int(data.get("total") or 0)
     page, pages = int(data.get("page") or 1), int(data.get("pages") or 1)
     summary = (f'<p class="mz-lst-sum" aria-live="polite"><b>{R._esc(_count_text(total, lang))}</b>'
@@ -630,7 +659,7 @@ def listing_html(node: dict, s: dict, c: dict, lang: str) -> str:
     if live:
         _listing_seo(data, items)
     return (f'<div class="mz-lst{" mz-lst-plain" if not filters else ""}">{side}<div class="mz-lst-main">{head}{pills}'
-            f'<div class="mz-lst-tools">{search}{sort}{sheet}</div>{summary}{_cart_notices(cards)}{grid}'
+            + (f'<div class="mz-lst-tools">{search}{sort}{sheet}</div>' if search or sort or sheet else "") + f'{summary}{_cart_notices(cards)}{grid}'
             f'{_pager(data, lang)}{note}</div></div>')
 
 

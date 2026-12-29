@@ -28,6 +28,11 @@ from app.framework.manifest import PAGE_BLOCKS, PAGE_BORDER, PAGE_LANGUAGE, PAGE
 from app.platform.site import shop_details
 from app.platform.site.addresses import LANGUAGES
 from app.platform.site.outside_links import trusted_web_link
+from app.platform.site.simple.kit import node_id as _kit_node_id
+
+# «كل المنتجات» under a category's list. The kit used to write it in the heaviest style, over the page's own buttons;
+# the pages shops already have are drawn in the style it writes now.
+_ALL_PRODUCTS_BUTTON = _kit_node_id("category", "more/button")
 
 # Order codes the checkout block echoes on its confirmation state: what numbering.code_series gives
 # (ORD-2612-0001, an activity's WO-2612-0001), older random codes (ORD-202612-4919) and those v156
@@ -1125,6 +1130,8 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             return ""
         href = _site_link(href, link_base, link_lang)
         style = s.get("style") if s.get("style") in ("primary", "secondary", "ghost", "soft") else "primary"
+        if style == "secondary" and node.get("id") == _ALL_PRODUCTS_BUTTON:
+            style = "ghost"
         return f'<a class="mz-button mz-button-{style}" href="{_esc(href)}"{_new_tab(href)}>{_esc(c.get("label", ""))}</a>'
     if ntype == "icon_list":
         items = []
