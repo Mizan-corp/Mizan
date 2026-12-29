@@ -26,7 +26,8 @@ def pharmacy(platform_admin) -> dict:
         product = api.post("/products", json={"name": name, "unit": "قطعة", "retail_price": "45.00", "barcode": shop[name], "extra": extra})
         product.raise_for_status()
         api.post("/stock/movements", json={"product_id": product.json()["id"], "warehouse_id": branch[0]["id"], "qty": 20,
-                                           "movement_type": "opening_stock", "unit_cost": 20}).raise_for_status()
+                                           "movement_type": "opening_stock", "unit_cost": 20,
+                                           "batch_number": "B1", "expiry_date": "2099-12-31"}).raise_for_status()
     api.post("/shifts/open", json={"warehouse_id": branch[0]["id"], "initial_amount": "0"}).raise_for_status()
     return shop
 
