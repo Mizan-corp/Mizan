@@ -4,7 +4,6 @@ rows. Text is never a formula (core/excel.write_text).
 
 A page's download (`GET /<module>/.../export`) takes the page's search and filters and finds its rows with the
 list's own filter code, so the file holds what the page shows. Costs only with `COSTS`."""
-import asyncio
 import io
 from datetime import date, datetime
 from decimal import Decimal
@@ -32,7 +31,6 @@ TITLES = {
     "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
-    "who": "مين", "what": "عمل إيه", "was": "كان", "now": "بقى", "all_details": "التفاصيل", "reason": "السبب",
     "delivery_fee": "التوصيل", "source": "المصدر", "order_number": "رقم طلب الموقع",
 }
 STATUSES = {"quotation": "عرض سعر", "in_stock": "متوفر", "low_stock": "وصل لحد الطلب", "out_of_stock": "نفد الرصيد",
@@ -76,13 +74,7 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
 
 async def to_excel(rows: list[dict], sheet_name: str = "Sheet1", keys: list[str] | None = None) -> bytes:
     """One sheet, right to left: a header row of Arabic titles (`keys`, else the first row's), then
-    the rows. An export with no row still has its header.
-
-    Written in a thread: thousands of rows take seconds, and the other requests don't wait for them."""
-    return await asyncio.to_thread(_written, rows, sheet_name, keys)
-
-
-def _written(rows: list[dict], sheet_name: str, keys: list[str] | None) -> bytes:
+    the rows. An export with no row still has its header."""
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     wb = openpyxl.Workbook()
