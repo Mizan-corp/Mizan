@@ -3,7 +3,6 @@ import os
 import uuid
 
 import pytest
-from sqlalchemy import text
 
 from app.activities.general.modules.inventory.models.product import Product
 from app.db.base import AsyncSessionLocal
@@ -123,8 +122,7 @@ async def test_the_suppliers_invoice_is_deleted_file_and_all_and_the_log_says_wh
                      (SELECT CONCAT(status, amount_paid) FROM purchase_orders WHERE id = :po)"""
 
     async def now() -> tuple:
-        async with AsyncSessionLocal() as db:
-            return tuple((await db.execute(text(kept), {"po": po, "by": env["users"]["manager"]})).one())
+        return tuple((await _sql(env, kept, po=po, by=env["users"]["manager"]))[0])
 
     async with _client() as c:
         sent = await c.post(f"/purchases/{po}/upload-invoice", headers=admin, files={"file": ("inv.pdf", b"%PDF-1.4 paper", "application/pdf")})
