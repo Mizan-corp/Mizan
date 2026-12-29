@@ -352,7 +352,14 @@ async def test_the_record_prints_for_who_approves():
         # Two lists, and the signatures once, in the last of them: never alone on the next page.
         assert ar.text.count("<table class=\"lines\">") == 2 and ar.text.count("<footer") == 1
         assert ar.text.rindex('<table class="lines">') < ar.text.index("<footer") < ar.text.rindex("</table>")
-        assert (await page("storekeeper")).status_code == 403
+        # It holds costs: refused without the permission, also to who reads every branch (the accountant). Who
+        # may approve opens it in the branch they work in, and in another it doesn't exist.
+        assert [(await page(who)).status_code for who in ("storekeeper", "accountant")] == [403, 403]
+        await _sql(env, "UPDATE sys_roles SET grants = CAST('[\"inventory:approve_count\"]' AS jsonb) WHERE tenant_id = :t AND code LIKE 'storekeeper-%'", t=env["tenant_id"])
+        assert (await page("storekeeper")).status_code == 200
+        await _sql(env, "UPDATE user_warehouses SET warehouse_id = :b WHERE user_id IN (SELECT id FROM users WHERE tenant_id = :t AND role = 'storekeeper')", b=env["b"], t=env["tenant_id"])
+        away = await page("storekeeper")
+        assert (away.status_code, away.json()["detail"]) == (404, "الجرد غير موجود")
 
 
 async def test_why_a_number_is_what_it_is():
