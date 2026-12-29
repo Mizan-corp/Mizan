@@ -271,6 +271,22 @@ async def test_filters_pages_and_the_file(shop):  # noqa: F811
     assert [row[2] for row in file[1:]] == [_plain(r) for r in shown] and (file[1][3], file[1][4]) == (12, 9)
 
 
+async def test_a_file_that_leaves_lines_out_says_so(shop, monkeypatch):  # noqa: F811
+    from app.platform.audit import activity
+
+    await _sales(shop)
+    all_of_it = await _page(shop, page_size=100)
+    total = all_of_it["total"]
+    monkeypatch.setattr(activity, "EXPORT_LIMIT", total)  # it all fits
+    assert (await _page(shop))["in_file"] == total and (await _sheet(shop))[0][0] == "التاريخ"
+    monkeypatch.setattr(activity, "EXPORT_LIMIT", 3)
+    assert (await _page(shop, page_size=100))["in_file"] == 3
+    file = await _sheet(shop)
+    oldest, newest = (f"{file[n][0]:%d/%m/%Y %H:%M}" for n in (-1, 2))
+    assert file[0][0] == f"أحدث 3 سطر من {total}، من {oldest} لحد {newest}. قلّل المدة عشان تاخد الباقي."
+    assert file[1][0] == "التاريخ" and [r[2] for r in file[2:]] == [_plain(r) for r in all_of_it["items"][:3]]
+
+
 async def test_every_declared_record_is_really_there():
     from app.platform.audit import actions
 

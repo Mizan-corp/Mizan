@@ -47,6 +47,7 @@ class ActionOut(BaseModel):
 class ActivityOut(BaseModel):
     items: list[ActionOut]
     total: int
+    in_file: int  # how many of them its Excel file holds
     page: int
     page_size: int
 
