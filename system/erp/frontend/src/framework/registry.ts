@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { ModuleDefinition } from "./types";
+import type { HomeStart, ModuleDefinition } from "./types";
 
 // Every module's definition (activities/<activity>/modules/<module>/index.ts, platform/*, integrations/*).
 const found = import.meta.glob<{ default: ModuleDefinition }>(
@@ -21,3 +21,16 @@ export function widgetComponent(id: string): ComponentType | undefined {
   const module = id.split(".")[0];
   return moduleDefinition(module)?.widgets[id];
 }
+
+/** The line that says what waits on a screen ("<module>.<name>"), when its module has one. */
+export function waitingLine(screenId: string): ComponentType | undefined {
+  return moduleDefinition(screenId.split(".")[0])?.waiting?.[screenId];
+}
+
+/** What is started from a screen ("<module>.<name>"), when its module says. */
+export function homeStart(screenId: string): HomeStart | undefined {
+  return moduleDefinition(screenId.split(".")[0])?.start?.[screenId];
+}
+
+/** Whether a widget is a row of its module's card on a phone. */
+export const isPhoneRow = (widgetId: string): boolean => !!moduleDefinition(widgetId.split(".")[0])?.phoneRows?.includes(widgetId);

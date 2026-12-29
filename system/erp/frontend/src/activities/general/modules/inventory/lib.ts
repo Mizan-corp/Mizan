@@ -2,6 +2,7 @@
 import Decimal from "decimal.js";
 import { D, readAmount } from "@/lib/format";
 import { countForm } from "@app/lib/countForm";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import type { Category, CollectionItem, Subcategory, LowStockRow } from "./api";
 
 export { readAmount };
@@ -44,12 +45,13 @@ export const HAND_MOVEMENTS = [
 export type HandMovement = (typeof HAND_MOVEMENTS)[number]["type"];
 
 /** What a hand movement still lacks before it can be sent (Arabic, empty when ready). */
-export function handMovementIssues(m: { type: HandMovement; product_id: string; warehouse_id: string; qty: string; unit_cost: string; note: string }): string[] {
+export function handMovementIssues(m: { type: HandMovement; product_id: string; warehouse_id: string; qty: string; unit?: string; unit_cost: string; note: string }): string[] {
   const out: string[] = [];
   if (!m.product_id) out.push("اختر الصنف");
   if (!m.warehouse_id) out.push("اختر المخزن");
-  const q = readAmount(m.qty);
-  if (m.type === "count" ? !q : !q || q.lte(0)) out.push(m.type === "count" ? "اكتب الموجود (0 لو مفيش)" : "أدخل كمية أكبر من صفر");
+  const q = readQuantity(m.qty, m.unit);
+  if (readsTwoWays(m.qty, m.unit)) out.push("اختار الكمية");
+  else if (m.type === "count" ? !q : !q || q.lte(0)) out.push(m.type === "count" ? "اكتب الموجود (0 لو مفيش)" : "أدخل كمية أكبر من صفر");
   if (m.unit_cost.trim() && readAmount(m.unit_cost, 2) === null) out.push("تكلفة الوحدة غير صحيحة");
   if ((m.type === "damage" || m.type === "adjustment_out") && !m.note.trim()) out.push("اكتب السبب");
   return out;

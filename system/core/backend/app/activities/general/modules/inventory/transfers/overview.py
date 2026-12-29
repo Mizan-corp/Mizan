@@ -8,7 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models import Product, StockTransfer, StockTransferEvent, StockTransferLine, Warehouse
 from app.activities.general.modules.inventory.models.transfer import OPEN, SHORT
+from app.activities.general.modules.inventory.services.products import PRODUCT_NOT_FOUND
 from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND, ZERO, counted_since, lines_of
+from app.core.exceptions import NotFoundError
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import changes_every_branch, readable
@@ -134,6 +136,8 @@ async def sendable(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list[
 async def where_is(db: AsyncSession, product_id: uuid.UUID, user) -> dict:
     seen = await readable(db, user)
     params: dict = {"t": bound_tenant_id(), "p": product_id}
+    if not await db.scalar(text("SELECT 1 FROM products WHERE tenant_id = :t AND id = :p"), params):
+        raise NotFoundError(PRODUCT_NOT_FOUND)
     places = (await db.execute(text(f"""
         SELECT w.id, w.name, CASE WHEN st.status = 'tracked' THEN COALESCE(b.qty, 0) END AS qty
           FROM warehouses w

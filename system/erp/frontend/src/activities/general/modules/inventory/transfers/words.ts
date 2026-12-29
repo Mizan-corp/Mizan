@@ -24,7 +24,7 @@ addErpStrings({
 
   // Sending
   "من": "From", "إلى": "To", "البضاعة": "Goods", "امسح الباركود أو اكتب الاسم": "Scan a barcode or type a name",
-  "مفيش صنف بالاسم ده.": "No product by that name.", "مفيش صنف بالباركود ده.": "No product has this barcode.", "ده خدمة، ومالهاش مخزون.": "That’s a service: it has no stock.",
+  "مفيش صنف بالاسم ده.": "No product by that name.", "مفيش صنف بالباركود ده.": "No product has this barcode.", "ما اتزودش. اكتب كمية «{name}» الأول.": "Not added. Enter the quantity of “{name}” first.", "ده خدمة، ومالهاش مخزون.": "That’s a service: it has no stock.",
   "المتاح {n}": "{n} available", "لسه ما اتجردش هنا": "Not counted here yet",
   "لازم نعرف فيه كام هنا قبل ما يتنقل.": "We need to know how many are here before moving any.", "اكتب فيه كام": "Enter how many",
   "المتاح {n} بس.": "Only {n} there.", "خليها {n}": "Make it {n}", "الكمية": "Quantity", "شيل": "Remove",
