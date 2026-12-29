@@ -25,7 +25,7 @@ export function useMoneyTo(warehouse_id: string | null | undefined) {
 export default function MoneyTo({ id, to }: { id: string; to: ReturnType<typeof useMoneyTo> }) {
   const { L } = useSay();
   const canOpen = useAuth((s) => s.can)("shifts|shifts:own");
-  const branch = to.drawer?.branch ? <bdi>{to.drawer.branch}</bdi> : L("الفرع ده", "this branch");
+  const branch = to.drawer?.branch ? <bdi className="inline-block">{to.drawer.branch}</bdi> : L("الفرع ده", "this branch");
   if (!to.asks) {
     return <p aria-live="polite" className="text-sm text-muted">{to.drawer && <>{L("الكاش هيدخل درج ورديتك المفتوحة في ", "The cash goes into your open shift's drawer at ")}{branch}.</>}</p>;
   }
