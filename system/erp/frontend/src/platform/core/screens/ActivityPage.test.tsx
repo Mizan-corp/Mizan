@@ -11,7 +11,8 @@ import type { Activity, ActivityFilters } from "../api";
 
 const api = vi.hoisted(() => ({ get: vi.fn() }));
 const downloadFile = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), api, downloadFile }));
+vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), api }));
+vi.mock("@app/lib/documents", async (real) => ({ ...(await real<object>()), downloadFile }));
 
 import ActivityPage from "./ActivityPage";
 import { useI18nStore } from "@/i18n";
