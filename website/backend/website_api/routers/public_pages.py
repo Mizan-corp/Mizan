@@ -1342,12 +1342,15 @@ async def _home_page_path(db: AsyncSession, host: str, slug: str) -> str | None:
 
     Minimum unbound lookup under the request-local bypass, like _activation: the
     activation rows say which workspace owns this (host, slug), and the workspace's
-    home page says which path to serve.
+    home page says which path to serve. On a shop's own host they have to be that shop's, as in
+    _activation: a page another shop left on this address doesn't count.
     """
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     tenant = (await db.execute(text(
-        "SELECT a.tenant_id FROM site_activation a"
-        " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE LIMIT 1"
+        "SELECT a.tenant_id FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
+        " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE"
+        + (" AND t.slug = :s" if _workspace_label(host) is not None else "")
+        + " LIMIT 1"
     ), {"h": host, "s": slug})).scalar()
     if tenant is None:
         return None

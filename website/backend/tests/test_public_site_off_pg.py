@@ -40,6 +40,9 @@ class SiteOffTests(shop.Shop):
     async def close(self):
         await self.modules('inventory', 'storefront')
 
+    async def drop(self, shop_id):
+        await self.sql("DELETE FROM tenants WHERE id = :o", o=shop_id)
+
     async def show_phone(self):
         for key, value in (('store_phone', PHONE), ('business_profile', json.dumps({'values': {}, 'show': {'phone': True}}))):
             await self.sql("INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, :k, :v)", k=key, v=value)
@@ -100,6 +103,23 @@ class SiteOffTests(shop.Shop):
             self.assertEqual((res.status_code, res.json()), (503, {'detail': 'The site is closed right now'}))
             self.assertEqual(await self.orders(), [])
             self.assertEqual(await self.carts(), cart)
+
+    async def test_a_page_another_shop_left_on_the_address_decides_nothing(self):
+        """A site has a row for each of its pages, and the address in a row isn't tied to the shop that has it now."""
+        other = uuid.uuid4()
+        self.addAsyncCleanup(self.drop, other)
+        await self.sql("INSERT INTO tenants (id, name, slug) VALUES (:o, 'محل تاني', :s)", o=other, s=f'{self.slug}-b')
+        for page in ('a-page', 'zz-page'):  # one read before the shop's own, and one after
+            await self.sql("INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled) VALUES (:o, :h, :s, :p, true)",
+                           o=other, h=self.host, s=self.slug, p=page)
+        for mine, theirs, status in ((('website',), ('inventory',), 200), (('inventory',), ('website',), 503)):
+            await self.modules(*mine)
+            await self.sql("UPDATE tenants SET active_modules = CAST(:m AS jsonb) WHERE id = :o", m=json.dumps(theirs), o=other)
+            async with self.client() as c:
+                got = {path: (await c.get(path, headers=A_PAGE)).status_code for path in ('/', '/cart', '/nothing', '/a-page')}
+            missing = 404 if status == 200 else 503
+            self.assertEqual(got, {'/': status, '/cart': status, '/nothing': missing, '/a-page': missing})
+        await self.drop(other)
 
     async def test_a_shop_that_never_chose_its_modules_keeps_its_site(self):
         await self.modules()
