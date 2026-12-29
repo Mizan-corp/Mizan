@@ -631,7 +631,7 @@ async def get_valuation(db: AsyncSession, warehouse_id: uuid.UUID):
             func.sum(StockBalance.qty * Product.retail_price).label("retail_value"),
             func.count(WarehouseProductStatus.product_id).label("product_count"),
         )
-        .join(StockBalance, Product.id == StockBalance.product_id)
+        .select_from(Product).join(StockBalance, Product.id == StockBalance.product_id)
         .outerjoin(WarehouseProductStatus, (WarehouseProductStatus.product_id == StockBalance.product_id)
                    & (WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id) & (WarehouseProductStatus.status == "tracked"))
         .where(StockBalance.warehouse_id == warehouse_id, StockBalance.qty > 0)
