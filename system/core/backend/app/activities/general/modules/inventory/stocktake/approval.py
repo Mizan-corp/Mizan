@@ -1,0 +1,285 @@
+"""The review of a stocktake and its approval.
+
+The review works out each counted product now: a first count is what he has, with nothing to compare;
+any other has the balance at the moment it was counted and a difference. The approval works it out
+again with the products locked, so a sale during the approval is counted once, and posts it with
+counting.count in one transaction. Functions don't commit.
+"""
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from hashlib import md5
+
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.activities.general.modules.inventory.models import Product, Stocktake, StocktakeLine
+from app.activities.general.modules.inventory.models.stocktake import APPROVED
+from app.activities.general.modules.inventory.schemas.stock import CountIn
+from app.activities.general.modules.inventory.services import counting, stock
+from app.activities.general.modules.inventory.stocktake import service
+from app.activities.general.modules.inventory.stocktake.tally import (
+    KEEP, NONE_LEFT, SKIP, ZERO, Tally, line, looks_like_a_slip, middle_count,
+)
+from app.core.exceptions import BusinessError, ConflictError
+from app.platform.audit.service import log
+from app.platform.tenancy.context import bound_tenant_id
+
+# What becomes of a line when the count is approved: the first four are posted.
+FIRST, DIFFERENCE, SAME, GONE, LOOK, SKIPPED = "first", "difference", "same", "none_left", "look", "skipped"
+POSTED = (FIRST, DIFFERENCE, SAME, GONE)
+SOON_AFTER = timedelta(minutes=15)
+PIECES = {"عدد", "قطعة", "قطعه", "حبة", "وحدة"}
+A_CALL = 5000  # counting.count's limit
+CENT = Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class Facts:
+    """A product as the review needs it: its row, what the branch's record says, and whether it was ever
+    counted there."""
+    id: uuid.UUID
+    name: str
+    name_en: str | None
+    code: str | None
+    unit: str
+    shelf_number: str | None
+    kind: str
+    priced: bool
+    cost: Decimal
+    balance: Decimal
+    known: bool
+
+
+async def _facts(db: AsyncSession, s: Stocktake, ids: list[uuid.UUID]) -> dict[uuid.UUID, Facts]:
+    """Three plain reads, not one join: after the approval's own inserts the planner still takes the
+    branch for empty, and a join reads the balances again for each product (30 seconds for 5,000)."""
+    here = {"t": bound_tenant_id(), "w": s.warehouse_id}
+    balance = dict((await db.execute(text(
+        "SELECT product_id, qty FROM stock_balances WHERE tenant_id = :t AND warehouse_id = :w"), here)).tuples().all())
+    known = set((await db.execute(text(
+        "SELECT product_id FROM warehouse_product_status WHERE tenant_id = :t AND warehouse_id = :w AND status = 'tracked'"), here)).scalars())
+    rows = (await db.execute(text(
+        "SELECT id, name, name_en, code, unit, shelf_number, kind, retail_price > 0 AS priced, COALESCE(NULLIF(avg_cost, 0), cost_price, 0) AS cost "
+        "FROM products WHERE tenant_id = :t AND id = ANY(:ids)"), {"t": here["t"], "ids": ids})).all()
+    return {r.id: Facts(**r._mapping, balance=balance.get(r.id, ZERO), known=r.id in known) for r in rows}
+
+
+async def _moved_around(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]) -> dict:
+    """Per product, whether anything moved between two counts of it (nobody can say which came first),
+    and whether it sold within minutes of its last count (it may have been in a customer's hands)."""
+    rows = (await db.execute(text("""
+        SELECT v.product_id, bool_or(m.created_at <= v.last_at) AS meanwhile,
+               bool_or(m.created_at > v.last_at AND m.created_at <= v.last_at + :soon AND m.movement_type::text = 'sale') AS soon
+          FROM unnest(CAST(:ids AS uuid[]), CAST(:first AS timestamptz[]), CAST(:last AS timestamptz[])) AS v(product_id, first_at, last_at)
+          JOIN stock_movements m ON m.tenant_id = :t AND m.warehouse_id = :w AND m.product_id = v.product_id
+                AND m.created_at > v.first_at AND m.note IS DISTINCT FROM :taken_in
+         GROUP BY v.product_id"""), {
+        "t": bound_tenant_id(), "w": s.warehouse_id, "ids": list(tallies), "first": [t.first_at for t in tallies.values()],
+        "last": [t.last_at for t in tallies.values()], "soon": SOON_AFTER, "taken_in": stock.UNCOUNTED_NOTE})).all()
+    return {r.product_id: r for r in rows}
+
+
+async def _decisions(db: AsyncSession, stocktake_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    return dict((await db.execute(select(StocktakeLine.product_id, StocktakeLine.decision).where(
+        StocktakeLine.stocktake_id == stocktake_id, StocktakeLine.decision.is_not(None)))).tuples().all())
+
+
+async def version(db: AsyncSession, stocktake_id: uuid.UUID) -> str:
+    """Changes with every entry, recount and decision: what the owner approves is what he looked at."""
+    entries = await db.scalar(text("SELECT count(*) FROM stocktake_entries WHERE tenant_id = :t AND stocktake_id = :s AND NOT late"),
+                              {"t": bound_tenant_id(), "s": stocktake_id})
+    lines = (await db.execute(select(StocktakeLine.product_id, StocktakeLine.round, StocktakeLine.decision).where(
+        StocktakeLine.stocktake_id == stocktake_id).order_by(StocktakeLine.product_id))).all()
+    return md5(f"{entries}|{[tuple(map(str, x)) for x in lines]}".encode(), usedforsecurity=False).hexdigest()
+
+
+async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally], decided: dict[uuid.UUID, str]) -> list[dict]:
+    gone = [p for p, d in decided.items() if d == NONE_LEFT and p not in tallies]
+    facts = await _facts(db, s, [*tallies, *gone])
+    # Turned into a service since it was counted: it has no stock to set.
+    facts = {k: f for k, f in facts.items() if f.kind != stock.SERVICE}
+    moved = await counting.moved_since(db, s.warehouse_id, {p: t.last_at for p, t in tallies.items()}) if tallies else {}
+    around = await _moved_around(db, s, tallies) if tallies else {}
+    middle, out = middle_count(tallies.values()), []
+    for product_id, f in facts.items():
+        t, choice = tallies.get(product_id), decided.get(product_id)
+        base = {"product_id": product_id, "name": f.name, "name_en": f.name_en, "code": f.code, "unit": f.unit,
+                "shelf_number": f.shelf_number, "first": not f.known, "unit_cost": f.cost, "needs_price": not f.priced,
+                "needs_cost": f.cost <= 0, "ask": None, "sold_soon_after": False, "by_person": {}, "last_at": None}
+        if t is None:
+            expected = f.balance if f.known else None
+            out.append({**base, "status": GONE, "counted": ZERO, "expected": expected, "on_hand": ZERO,
+                        "difference": None if expected is None else -expected})
+            continue
+        near = around.get(product_id)
+        x = line(t, first=not f.known, balance=f.balance, moved_since=moved.get(product_id, ZERO),
+                 moved_while_counting=bool(near and near.meanwhile))
+        ask = None
+        if x.on_hand < 0:
+            status, ask = LOOK, "sold_more_than_counted"
+        elif choice == SKIP:
+            status = SKIPPED
+        elif x.sold_while_counting and choice != KEEP:
+            status, ask = LOOK, "sold_while_counting"
+        else:
+            status = FIRST if x.first else DIFFERENCE if x.difference else SAME
+            if status != SAME and choice != KEEP:
+                if looks_like_a_slip(t.counted, middle, f.unit.strip() in PIECES, x.expected):
+                    ask = "slip"
+                elif x.first and len(t.by_person) > 1:
+                    ask = "two_people"
+        out.append({**base, "status": status, "ask": ask, "counted": t.counted, "expected": x.expected,
+                    "difference": x.difference, "on_hand": x.on_hand, "sold_soon_after": bool(near and near.soon),
+                    "by_person": t.by_person, "last_at": t.last_at})
+    return [_valued(x) for x in out]
+
+
+def _valued(x: dict) -> dict:
+    """A first count is worth all he has; any other, its difference."""
+    amount = x["on_hand"] if x["first"] else x["difference"]
+    x["value"] = ((amount or ZERO) * x["unit_cost"]).quantize(CENT)
+    return x
+
+
+def _totals(lines: list[dict]) -> dict:
+    def group(found: list[dict]) -> dict:
+        return {"products": len(found), "value": sum((x["value"] for x in found), ZERO)}
+
+    posted = [x for x in lines if x["status"] in POSTED]
+    known = [x for x in posted if not x["first"]]
+    return {"first": group([x for x in posted if x["first"]]),
+            "short": group([x for x in known if x["difference"] < 0]),
+            "over": group([x for x in known if x["difference"] > 0]),
+            "same": sum(1 for x in known if not x["difference"]),
+            "left_out": len(lines) - len(posted)}
+
+
+def _biggest_first(lines: list[dict]) -> list[dict]:
+    return sorted(lines, key=lambda x: (-abs(x["value"]), x["name"], str(x["product_id"])))
+
+
+async def review(db: AsyncSession, stocktake_id: uuid.UUID) -> dict:
+    """An open stocktake as it would be approved now; an approved one as it was."""
+    s = await service.find(db, stocktake_id)
+    if s.status == APPROVED:
+        lines, left = await _record(db, s), []
+    else:
+        tallies, decided = await service.counts(db, s.id), await _decisions(db, s.id)
+        lines = await _lines(db, s, tallies, decided)
+        left = [{**r, "none_left": decided.get(r["product_id"]) == NONE_LEFT} for r in await _left(db, s, list(tallies))]
+    return {
+        "id": s.id, "number": s.number, "status": s.status, "version": await version(db, s.id),
+        # Nothing here was ever counted: the whole review is «ده اللي عندك», with no word of differences.
+        "first_time": all(x["first"] for x in lines) and all(x["recorded"] is None for x in left),
+        "lines": _biggest_first(lines), "left": left, "totals": _totals(lines), "people": await service.people(db, s.id),
+        "not_counted": s.not_counted if s.status == APPROVED else sum(1 for x in left if not x["none_left"]),
+        "late": await db.scalar(text("SELECT count(DISTINCT product_id) FROM stocktake_entries WHERE tenant_id = :t AND stocktake_id = :s AND late"),
+                                {"t": bound_tenant_id(), "s": s.id}),
+    }
+
+
+async def _left(db: AsyncSession, s: Stocktake, counted: list[uuid.UUID]) -> list[dict]:
+    """What the stocktake set out to count and nobody has; `recorded` is None when it was never counted here."""
+    rows = (await db.execute(select(Product.id, Product.name, Product.name_en, Product.shelf_number, Product.unit)
+                             .where(service.in_scope(s), Product.id.not_in(counted)).order_by(Product.name, Product.id))).all()
+    facts = await _facts(db, s, [r.id for r in rows])
+    return [{"product_id": r.id, "name": r.name, "name_en": r.name_en, "shelf_number": r.shelf_number, "unit": r.unit,
+             "recorded": facts[r.id].balance if facts[r.id].known else None} for r in rows]
+
+
+async def _record(db: AsyncSession, s: Stocktake) -> list[dict]:
+    """The lines as they were approved, whatever moved or was priced since."""
+    tallies = await service.counts(db, s.id)
+    saved = (await db.execute(select(StocktakeLine).where(
+        StocktakeLine.stocktake_id == s.id, StocktakeLine.counted.is_not(None)))).scalars().all()
+    facts, out = await _facts(db, s, [x.product_id for x in saved]), []
+    for x in saved:
+        f, t = facts[x.product_id], tallies.get(x.product_id)
+        status = (SKIPPED if x.on_hand is None else GONE if t is None else FIRST if x.first
+                  else DIFFERENCE if x.difference else SAME)
+        out.append(_valued({
+            "product_id": x.product_id, "name": f.name, "name_en": f.name_en, "code": f.code, "unit": f.unit,
+            "shelf_number": f.shelf_number, "first": x.first, "unit_cost": x.unit_cost, "status": status, "ask": None,
+            "counted": x.counted, "expected": x.expected, "difference": x.difference, "on_hand": x.on_hand or ZERO,
+            "needs_price": not f.priced, "needs_cost": f.cost <= 0, "sold_soon_after": False,
+            "by_person": t.by_person if t else {}, "last_at": t.last_at if t else None}))
+    return out
+
+
+async def decide(db: AsyncSession, stocktake_id: uuid.UUID, items, user) -> None:
+    """The owner's word on some products: the count is right, leave it as it is, or none left of it."""
+    s = await service.find(db, stocktake_id, lock="share")
+    service.must_be_open(s)
+    wanted = {i.product_id: i.decision for i in items}
+    known = set((await db.execute(select(Product.id).where(Product.id.in_(wanted)))).scalars())
+    if known != set(wanted):
+        raise BusinessError("فيه صنف مش موجود. حدّث الصفحة.")
+    q = insert(StocktakeLine)
+    await db.execute(q.on_conflict_do_update(
+        index_elements=[StocktakeLine.stocktake_id, StocktakeLine.product_id], set_={"decision": q.excluded.decision}),
+        [{"stocktake_id": s.id, "product_id": p, "decision": d} for p, d in sorted(wanted.items(), key=lambda x: str(x[0]))])
+
+
+async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user) -> Stocktake:
+    """Posts the count: the stock of each product becomes what was counted plus what moved since. Once:
+    pressed twice, or by two people, the second gets the first's record."""
+    s = await service.find(db, stocktake_id, lock="update")
+    if s.status == APPROVED:
+        return s
+    service.must_be_open(s)
+    if await version(db, s.id) != seen:
+        raise ConflictError("وصل عد جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.")
+    tallies, decided = await service.counts(db, s.id), await _decisions(db, s.id)
+    # From here nothing moves in these products until this commits.
+    await stock.lock_many(db, s.warehouse_id, [*tallies, *(p for p, d in decided.items() if d == NONE_LEFT)])
+    lines = await _lines(db, s, tallies, decided)
+    posted = [x for x in lines if x["status"] in POSTED]
+    if not posted:
+        raise BusinessError("لسه مفيش عدّ يتعتمد.")
+    for i in range(0, len(posted), A_CALL):
+        part = posted[i:i + A_CALL]
+        said = await counting.count(
+            db, CountIn(warehouse_id=s.warehouse_id, note=f"جرد رقم {s.number}",
+                        items=[{"product_id": x["product_id"], "qty": x["on_hand"]} for x in part]),
+            user, ref_type="stocktake", ref_id=s.id, counted_at={x["product_id"]: x["last_at"] for x in part if x["last_at"]})
+        if any(a["status"] != counting.SAVED for a in said):
+            raise BusinessError("اعتماد الجرد محتاج صلاحية اعتماد الجرد.")
+    q = insert(StocktakeLine)
+    keep = ("first", "counted", "expected", "difference", "on_hand", "unit_cost")
+    await db.execute(q.on_conflict_do_update(
+        index_elements=[StocktakeLine.stocktake_id, StocktakeLine.product_id], set_={k: q.excluded[k] for k in keep}),
+        [{"stocktake_id": s.id, "product_id": x["product_id"], **{k: x[k] for k in keep},
+          "on_hand": x["on_hand"] if x["status"] in POSTED else None} for x in lines])
+    gone = {x["product_id"] for x in lines if x["status"] == GONE}
+    s.not_counted = sum(1 for x in await _left(db, s, list(tallies)) if x["product_id"] not in gone)
+    s.status, s.closed_by, s.closed_at = APPROVED, user.id, datetime.now(UTC)
+    totals = _totals(lines)
+    await log(db, "stocktake", "approve", user.id, user.full_name, s.id, {
+        "number": s.number, "warehouse_id": str(s.warehouse_id), "first": totals["first"]["products"], "same": totals["same"],
+        "short": str(totals["short"]["value"]), "over": str(totals["over"]["value"])}, f"اعتماد جرد رقم {s.number}")
+    await db.flush()
+    return s
+
+
+async def history(db: AsyncSession, stocktake_id: uuid.UUID, product_id: uuid.UUID) -> list[dict]:
+    """Why a number is what it is: who counted what and when, and what moved since the first of it."""
+    s = await service.find(db, stocktake_id)
+    t = (await service.counts(db, s.id)).get(product_id)
+    if t is None:
+        return []
+    now_in = (await service.rounds(db, s.id)).get(product_id, 0)
+    rows = (await db.execute(text("""
+        SELECT e.counted_at AS at, CASE e.op WHEN 'set' THEN 'typed' ELSE 'scanned' END AS what, e.qty, u.full_name AS who, NULL AS ref
+          FROM stocktake_entries e JOIN users u ON u.id = e.user_id
+         WHERE e.tenant_id = :t AND e.stocktake_id = :s AND e.product_id = :p AND e.round = :r AND NOT e.late
+        UNION ALL
+        SELECT m.created_at, m.movement_type::text, m.qty, NULL, x.invoice_number
+          FROM stock_movements m LEFT JOIN sales x ON x.id = m.sale_id
+         WHERE m.tenant_id = :t AND m.warehouse_id = :w AND m.product_id = :p AND m.created_at > :since
+           AND m.note IS DISTINCT FROM :taken_in AND m.ref_id IS DISTINCT FROM :s
+         ORDER BY at"""), {"t": bound_tenant_id(), "s": s.id, "p": product_id, "r": now_in, "w": s.warehouse_id,
+                           "since": t.first_at, "taken_in": stock.UNCOUNTED_NOTE})).mappings().all()
+    return [dict(r) for r in rows]
