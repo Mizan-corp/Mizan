@@ -2,6 +2,7 @@
 // on this device are still here with why they wait, and a shift that was open is still counted and closed.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Lock } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
@@ -19,7 +20,7 @@ function useOpenShifts() {
   const may = useAuth((s) => s.can)("shifts");
   const open = useQuery({
     queryKey: ["shifts", "open"],
-    queryFn: () => api.get<{ id: string }[]>("/shifts", { open_only: true, limit: 1 }),
+    queryFn: () => api.get<{ id: string }[]>("/shifts", { open_only: "true", limit: 1 }),
     enabled: may,
     retry: false,
   });
@@ -58,8 +59,18 @@ export function TillOff() {
 export function ShiftsOff() {
   const saved = useSaleQueue().mine.length;
   const { waiting, any } = useOpenShifts();
+  const { t } = useErpText();
   if (waiting && !saved) return <PageSpinner />;
-  return saved || any ? <ShiftsPage /> : <ModuleOff />;
+  if (!saved && !any) return <ModuleOff />;
+  return (
+    <>
+      <p role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm leading-6">
+        <Lock className="mt-1 size-4 shrink-0 text-warning-ink" aria-hidden />
+        {t(saved ? "نقطة البيع مقفولة. الوردية هنا للفواتير المحفوظة على الجهاز ده بس، وبعدها اقفلها." : "نقطة البيع مقفولة. اقفل الوردية المفتوحة، ومش هتتفتح غيرها.")}
+      </p>
+      <ShiftsPage />
+    </>
+  );
 }
 
 /** In the window that turns the till off: what only this device knows. */
@@ -69,7 +80,8 @@ export function SavedHere() {
   const saved = mine.length + others.length;
   if (!saved) return null;
   return (
-    <p role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3">
+    <p role="alert" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
+      <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warning-ink" aria-hidden />
       {tf("على الجهاز ده فواتير لسه ما اتبعتتش ({n}).", { n: saved })}
     </p>
   );

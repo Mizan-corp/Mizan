@@ -152,6 +152,9 @@ addErpStrings({
   "على الجهاز ده فواتير محفوظة لسه ما اتبعتتش ({n}). اللي اتباع منها قبل ما نقطة البيع تتقفل بيتبعت لوحده.":
     "Invoices saved on this device aren’t sent yet ({n}). Those sold before the till was turned off are sent by themselves.",
   "شوف الفواتير المحفوظة": "See the saved invoices",
+  "نقطة البيع مقفولة. الوردية هنا للفواتير المحفوظة على الجهاز ده بس، وبعدها اقفلها.":
+    "The till is off. A shift here is only for the invoices saved on this device; close it afterwards.",
+  "نقطة البيع مقفولة. اقفل الوردية المفتوحة، ومش هتتفتح غيرها.": "The till is off. Close the open shift; no other can be opened.",
   "على الجهاز ده فواتير لسه ما اتبعتتش ({n}).": "This device has invoices it hasn’t sent yet ({n}).",
   // Discounts
   "خصم": "Discount",

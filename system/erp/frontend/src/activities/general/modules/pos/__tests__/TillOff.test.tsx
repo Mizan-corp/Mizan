@@ -45,7 +45,7 @@ describe("the till while its module is off", () => {
   it("only says so when nothing is left to finish", async () => {
     mount(TillOff, null);
     expect(screen.getByRole("heading", { name: OFF })).toBeTruthy();
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/shifts", { open_only: true, limit: 1 }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/shifts", { open_only: "true", limit: 1 }));
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
@@ -63,6 +63,7 @@ describe("the shifts while the till is off", () => {
   it("counts and closes the open one, and offers no selling", async () => {
     mount(ShiftsOff, shift);
     expect(await screen.findByRole("button", { name: "إغلاق الوردية" })).toBeTruthy();
+    expect(screen.getByText(/نقطة البيع مقفولة. اقفل الوردية المفتوحة/)).toBeTruthy();
     for (const name of ["ابدأ البيع", "توريد إلى خزنة", "تسليم العهدة"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
