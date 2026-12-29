@@ -1188,7 +1188,7 @@ def _summary_aside(summary: dict | None, lang: str, delivery=None) -> str:
     total charged is worked out on the server again when the order is placed."""
     if not isinstance(summary, dict) or not summary.get("lines"):
         return ""
-    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
+    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>×&nbsp;{int(x["qty"])}</small></span>'
                    f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in summary["lines"] if isinstance(x, dict))
     items = (f'<p class="mz-co-sum-items"><span>{R._esc(_t(lang, "subtotal"))}</span>'
              f'<bdi>{R._esc(summary.get("total") or "")}</bdi></p>')
@@ -1249,7 +1249,7 @@ def checkout_steps(fields: list[str], checkout, lang: str) -> tuple[str, str]:
 
 
 def confirmation_html(conf: dict, c: dict, lang: str) -> str:
-    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>× {int(x["qty"])}</small></span>'
+    rows = "".join(f'<li><span dir="auto">{name_html(x["name"], lang)} <small>×&nbsp;{int(x["qty"])}</small></span>'
                    f'<bdi>{R._esc(x["total"])}</bdi></li>' for x in conf.get("lines") or [] if isinstance(x, dict))
     if conf.get("delivery_type") == "pickup":
         where = _t(lang, "pickup_short") + (f' · {conf["pickup_address"]}' if conf.get("pickup_address") else "")

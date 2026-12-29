@@ -13,6 +13,7 @@ required and never silently truncated; checkout posts face a stricter rate
 limit than cart mutations.
 DB is mocked like test_public_cart.py.
 """
+import json
 import types
 from http.cookies import SimpleCookie
 import unittest
@@ -368,7 +369,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ordered=", res.headers["location"])
         sql, params = db.executed[4]
         self.assertIn("status = 'open'", sql)
-        self.assertEqual((params["products"], params["h"]), ([PRODUCT_A], pc._token_hash(TOKEN)))
+        self.assertEqual((json.loads(params["most"]), params["h"]), ({PRODUCT_A: 0}, pc._token_hash(TOKEN)))
 
     async def test_missing_phone_or_name_goes_back_to_the_form_with_what_was_typed(self):
         # sf7 trial: a refusal no longer ends on a bare 400 page; the form comes back filled.
