@@ -7,6 +7,7 @@ import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useI18nStore } from "@/i18n";
 import { useAuth } from "@/stores/auth";
+import { useModulesStore } from "@app/stores/modules";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api")>()), api: { get, post, put: vi.fn() } }));
@@ -20,7 +21,7 @@ let docs: object[], pages: number;
 const grant = (...held: string[]) => useAuth.setState({ user: { id: "me", full_name: "هدى" } as never, can: (p: string) => p.split("|").some((x) => held.includes(x)) });
 const speak = (locale: "ar" | "en") => { useI18nStore.setState({ locale }); document.documentElement.lang = locale; };
 beforeEach(() => {
-  speak("ar"); docs = []; pages = 1; grant("operations", "operations:cancel", "purchases");
+  useModulesStore.setState({ activeModules: ["inventory", "operations", "purchases"] }); speak("ar"); docs = []; pages = 1; grant("operations", "operations:cancel", "purchases");
   get.mockImplementation(async (path: string) => {
     if (path === "/operations/") return { items: docs, total: docs.length, page: 1, pages };
     if (path === "/stock/warehouses") return [{ id: "a", name: "المخزن" }, { id: "b", name: "المعادي" }];
@@ -79,11 +80,19 @@ describe("the stock log", () => {
     expect(await screen.findByText("صفحة 2 من 3")).toBeTruthy();
   });
 
-  it("has no Arabic of its own in English, on either tab, or empty, or failed", async () => {
+  it("leads to purchases for goods from a supplier, only when that page is there to open", async () => {
+    show(); expect((await screen.findByRole("link", { name: "افتح المشتريات" })).getAttribute("href")).toMatch(/\/purchases$/);
+    cleanup(); useModulesStore.setState({ activeModules: ["inventory", "operations"] }); show();
+    await screen.findByRole("link", { name: "افتح التحويلات" }); expect(screen.queryByRole("link", { name: "افتح المشتريات" })).toBeNull();
+    cleanup(); useModulesStore.setState({ activeModules: ["inventory", "operations", "purchases"] }); grant("operations"); show();
+    await screen.findByRole("link", { name: "افتح التحويلات" }); expect(screen.queryByRole("link", { name: "افتح المشتريات" })).toBeNull();
+  });
+
+  it("has no Arabic of its own in English, or empty, or failed", async () => {
     speak("en"); docs = [doc("REQ-1", "cancelled", { from: "Main", to: "Maadi", refused: true }), doc("DSP-1", "sent", { from: "Main", to: "Maadi" }), doc("GRN-1", "done", { from: undefined }, { doc_type: "goods_receipt" })]; pages = 2;
     const arabic = /[\u0600-\u06ff]/;
     show(); expect((await row("REQ-1")).textContent).toContain("Refused"); expect(document.body.textContent).not.toMatch(arabic);
-    fireEvent.click(screen.getByRole("button", { name: "Receiving goods" })); expect(screen.getByText("Open purchases")).toBeTruthy(); expect(document.body.textContent).not.toMatch(arabic);
+    expect(screen.getByText("Open purchases")).toBeTruthy();
     cleanup(); docs = []; show(); await screen.findByText("Nothing in the log yet"); expect(document.body.textContent).not.toMatch(arabic);
     cleanup(); get.mockRejectedValue(new ApiError(500, "Something went wrong.")); show(); await screen.findByText("The stock log didn’t open"); expect(document.body.textContent).not.toMatch(arabic);
   });

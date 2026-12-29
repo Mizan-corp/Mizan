@@ -2,19 +2,21 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Ellipsis, PackagePlus } from "lucide-react";
+import { ClipboardList, Ellipsis, Truck } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/kit/dropdown-menu";
+import { Skeleton } from "@/components/kit/skeleton";
 import { useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { BranchNote } from "@app/components/BranchNote";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
-import { Box, Failed, GoTo, Notice, Panel, ROW, TAP, Waiting } from "@activities/general/modules/inventory/stocktake/parts";
+import { useModulesStore } from "@app/stores/modules";
+import { Box, Failed, Notice, Panel, ROW, TAP } from "@activities/general/modules/inventory/stocktake/parts";
 import { HOME, type Request, REQUESTS, type Status as State, TOUCHED } from "@activities/general/modules/inventory/transfers/api";
 import { Asked, QUIET, Route, Status } from "@activities/general/modules/inventory/transfers/parts";
-import { ToTransfers } from "@activities/general/modules/inventory/transfers/ToTransfers";
+import { Elsewhere, ELSEWHERE, TransfersLine } from "@activities/general/modules/inventory/transfers/ToTransfers";
 import { STATUS, useWords } from "@activities/general/modules/inventory/transfers/words";
 import "../operationsStrings";
 
@@ -27,31 +29,30 @@ const KIND = { dispatch_order: "تحويل", goods_receipt: "استلام من �
 
 export default function OperationsPage() {
   const { t } = useWords();
-  const [tab, setTab] = useState<"log" | "receipt">("log");
+  const can = useAuth((s) => s.can);
   const several = (useQuery({ queryKey: ["warehouses"], queryFn: () => api.get<{ id: string }[]>("/stock/warehouses") }).data?.length ?? 0) > 1;
+  const buys = useModulesStore((s) => s.hasModule("purchases")) && can("purchases|finance"); // as its page is guarded
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:mx-auto md:max-w-6xl">
       <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{t("سجل المخزون")}</h1>
-      <div className="flex flex-wrap gap-2">{([["log", "كل المستندات"], ["receipt", "استلام بضاعة"]] as const).map(([k, label]) => (
-        <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}
-          className={cn("min-h-11 rounded-full px-4 text-sm font-semibold md:min-h-9", tab === k ? "bg-brand text-brand-ink" : "border border-line text-muted-foreground hover:text-foreground")}>{t(label)}</button>
-      ))}</div>
-      {several && <ToTransfers />}
-      {tab === "receipt" ? <Receipt /> : <><BranchNote /><Log /></>}
+      {(several || buys) && <div className={ELSEWHERE}>
+        {several && <TransfersLine />}
+        {buys && <Elsewhere icon={<Truck aria-hidden />} text={t("بضاعة الموردين بتتسجل من المشتريات.")} to="/purchases" go={t("افتح المشتريات")} />}
+      </div>}
+      <BranchNote />
+      <Log />
     </div>
   );
 }
 
-function Receipt() {
-  const { t } = useWords();
-  const can = useAuth((s) => s.can);
-  return (
-    <Notice icon={<PackagePlus className="size-8" aria-hidden />} title={t("استلام بضاعة من مورد")}
-      text={t("بضاعة المورد بتتسجل بأمر شراء من صفحة المشتريات: الكميات بتزيد في المخزن بتكلفتها، والمبلغ بيتضاف على حساب المورد، وكله بيتسجل في الحسابات.")}>
-      {can("purchases") && <GoTo primary to="/purchases">{t("افتح المشتريات")}</GoTo>}
-    </Notice>
-  );
-}
+/** The log's lines before they are here. */
+const Loading = () => (
+  <Panel><ul aria-busy="true">{Array.from({ length: 8 }, (_, i) => (
+    <li key={i} className={cn(ROW, "flex min-h-16 items-center justify-between gap-3 px-4 py-2.5 md:px-5")}>
+      <span className="grid flex-1 gap-2"><Skeleton className="h-4 w-3/5 max-w-56 bg-muted" /><Skeleton className="h-3 w-4/5 max-w-72 bg-muted" /></span><Skeleton className="h-6 w-16 bg-muted" />
+    </li>
+  ))}</ul></Panel>
+);
 
 function Log() {
   const { t, tf, num } = useWords();
@@ -60,7 +61,7 @@ function Log() {
   const [ending, setEnding] = useState<Row | null>(null);
   const q = useQuery({ queryKey: ["operations", "log", page], queryFn: () => api.get<Page>("/operations/", { page, page_size: 50 }), placeholderData: keepPreviousData });
   if (q.isError) return <Failed title={t("سجل المخزون ما فتحش")} message={q.error.message} onRetry={() => void q.refetch()} />;
-  if (!q.data) return <Waiting boxes={["h-96"]} />;
+  if (!q.data) return <Loading />;
   const { items, total, pages } = q.data;
   if (!total) return <Notice icon={<ClipboardList className="size-8" aria-hidden />} title={t("لسه مفيش حاجة في السجل")} text={t("التحويلات وطلبات البضاعة بتظهر هنا.")} />;
   return (
@@ -79,6 +80,9 @@ function Log() {
   );
 }
 
+/** A part of a line, with a dot before it except where a line starts: there the dot falls outside and is cut off. */
+const PART = "whitespace-nowrap ps-3 before:-ms-2 before:inline-block before:w-2 before:content-['·']";
+
 function Line({ r, onEnd }: { r: Row; onEnd?: (r: Row) => void }) {
   const { t, items, when } = useWords();
   const { tenantTo } = useTenantNav();
@@ -90,7 +94,11 @@ function Line({ r, onEnd }: { r: Row; onEnd?: (r: Row) => void }) {
   const line = <>
     <span className="min-w-0 [overflow-wrap:anywhere]">
       {from && to ? <Route from={{ id: "", name: from }} to={{ id: "", name: to }} /> : <b className="font-semibold">{t(KIND[r.doc_type])}</b>}
-      <span className="block text-[13px] text-muted-foreground">{from && to && `${t(KIND[r.doc_type])} `}<bdi dir="ltr" className="whitespace-nowrap tabular-nums">{r.doc_number}</bdi>{!!goods?.length && <> · <span className="whitespace-nowrap">{items(goods.length)}</span></>} · <span className="whitespace-nowrap">{when(r.created_at)}</span></span>
+      <span className="block overflow-hidden text-[13px] text-muted-foreground"><span className="-ms-3 flex flex-wrap">
+        <span className={PART}>{from && to && `${t(KIND[r.doc_type])} `}<bdi dir="ltr" className="tabular-nums">{r.doc_number}</bdi></span>
+        {!!goods?.length && <span className={PART}>{items(goods.length)}</span>}
+        <span className={cn(PART, "max-md:basis-full")}>{when(r.created_at)}</span>
+      </span></span>
     </span>
     {ask ? <Asked of={refused ? "refused" : (r.status ?? "pending") as Request["status"]} mine={r.created_by === String(me)} /> : moved in STATUS && <Status of={moved} />}
   </>;
