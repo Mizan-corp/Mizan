@@ -19,7 +19,7 @@ import { ProductPicker } from "../components/ProductPicker";
 import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, movementNote, readAmount } from "../lib";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
-import { readsTwoWays } from "@app/lib/quantity";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import "../inventoryStrings";
 
 const PAGE = 20;
@@ -211,7 +211,7 @@ function TransferForm() {
   const source = from || branchId || list[0]?.id || "";
   const target = to || list.find((w) => w.id !== source)?.id || "";
   const available = useAvailable(product?.id, source);
-  const q = readAmount(qtyText);
+  const q = readQuantity(qtyText, product?.unit);
   const same = !!source && source === target;
   const ready = !!product && !!q && q.gt(0) && !same && !!target && available !== null;
 
@@ -254,7 +254,8 @@ function TransferForm() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="tr-qty" className="mb-1 block text-xs font-semibold text-muted">الكمية *</label>
-              <AmountInput id="tr-qty" places={3} positive value={qtyText} onChange={setQty} />
+              <AmountInput id="tr-qty" places={3} positive value={qtyText} onChange={setQty} aria-invalid={readsTwoWays(qtyText, product?.unit) || undefined} />
+              {product && readsTwoWays(qtyText, product.unit) && <TwoReadings typed={qtyText} unit={product.unit} className="mt-1.5" onPick={setQty} />}
             </div>
             <div>
               <label htmlFor="tr-note" className="mb-1 block text-xs font-semibold text-muted">ملاحظة</label>

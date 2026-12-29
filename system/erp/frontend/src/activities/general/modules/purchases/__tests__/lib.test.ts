@@ -52,16 +52,20 @@ describe("orders", () => {
   });
 
   it("total and check the order form's lines", () => {
-    const lines = [{ product_id: "a", name: "أ", qty: "2", unit_cost: "12.5" }, { product_id: "b", name: "ب", qty: "1.5", unit_cost: "4" }];
+    const lines = [{ product_id: "a", name: "أ", unit: "قطعة", qty: "2", unit_cost: "12.5" }, { product_id: "b", name: "ب", unit: "كجم", qty: "1.5", unit_cost: "4" }];
     expect(orderTotal(lines).toString()).toBe("31");
     expect(orderIssues(lines)).toEqual([]);
     expect(orderIssues([])).toEqual(["أضف صنفاً واحداً على الأقل"]);
-    expect(orderIssues([{ ...lines[0], qty: "0", unit_cost: "x" }])).toEqual(["كمية «أ»", "تكلفة «أ»"]);
+    expect(orderIssues([{ ...lines[0], qty: "0", unit_cost: "x" }])).toEqual(["كمية «أ» غير صحيحة", "تكلفة «أ» غير صحيحة"]);
+    // «1,500» of a weight waits for the answer (TwoReadings), and of pieces it is 1500.
+    const many = lines.map((l) => ({ ...l, qty: "1,500" }));
+    expect(orderIssues(many)).toEqual(["اختار كمية «ب»"]);
+    expect(orderTotal(many).toString()).toBe("18750");
   });
 
   it("turn a suggestion into a line: its reorder quantity, else back above the point", () => {
     const s: Suggestion = { id: "p", name: "صنف", sku: null, cost_price: "8", reorder_point: "10", reorder_qty: "0", total_stock: "3", unit: "قطعة" };
-    expect(suggestionLine(s)).toEqual({ product_id: "p", name: "صنف", qty: "17", unit_cost: "8" });
+    expect(suggestionLine(s)).toEqual({ product_id: "p", name: "صنف", unit: "قطعة", qty: "17", unit_cost: "8" });
     expect(suggestionLine({ ...s, reorder_qty: "24" }).qty).toBe("24");
     expect(suggestionLine({ ...s, total_stock: "-5", cost_price: null })).toMatchObject({ qty: "25", unit_cost: "0" });
   });
