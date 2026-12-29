@@ -72,6 +72,12 @@
     "component": "ArchivePage"
   },
   {
+    "path": "audit",
+    "perm": "audit",
+    "module": null,
+    "component": "ActivityPage"
+  },
+  {
     "path": "clinic",
     "perm": "",
     "module": "healthcare_clinic",

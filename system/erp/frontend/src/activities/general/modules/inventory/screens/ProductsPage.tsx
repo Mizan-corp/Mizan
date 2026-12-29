@@ -73,7 +73,9 @@ export default function ProductsPage() {
   const soldNoCost = params.get("no_cost") || "";
   const showAll = () => { setParams((p) => { p.delete("no_cost"); return p; }, { replace: true }); setPage(1); };
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A product's own address, from a page that names it: «مين عمل إيه».
+  const openId = params.get("open");
+  const setOpenId = (id: string | null) => setParams((p) => { if (id) p.set("open", id); else p.delete("open"); return p; }, { replace: true });
   const [form, setForm] = useState(EMPTY_FORM);
   const [extra, setExtra] = useState<ExtraValues>({});
   const [picture, setPicture] = useState<File | null>(null);

@@ -120,6 +120,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "label": "إعدادات العيادة",
       "screen": "core.settings"
      },
@@ -233,6 +236,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -498,6 +504,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -748,6 +757,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1011,6 +1023,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      }
     ],
@@ -1135,6 +1150,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "label": "إعدادات العيادات والمجمع",
       "screen": "core.settings"
      }
@@ -1244,6 +1262,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"
@@ -1595,6 +1616,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -1935,6 +1959,9 @@
       "screen": "core.users"
      },
      {
+      "screen": "core.audit"
+     },
+     {
       "screen": "core.settings"
      },
      {
@@ -2175,6 +2202,9 @@
      },
      {
       "screen": "core.users"
+     },
+     {
+      "screen": "core.audit"
      },
      {
       "screen": "core.settings"

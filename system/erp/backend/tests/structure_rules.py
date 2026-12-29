@@ -33,6 +33,7 @@ RESERVED = {
     "system_api": ("platform", "tenants"),
     "integrations/eta_einvoice": ("eta",),
     "platform/archive": ("archive",),
+    "platform/audit": ("audit",),
     "platform/auth": ("auth", "account", "users"),
     "platform/billing": ("billing",),
     "platform/community": ("ext",),
