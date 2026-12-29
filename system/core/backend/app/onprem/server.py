@@ -1,7 +1,7 @@
 """Server mode: one process and one address for the app and the API.
 
-`/api/*` is the system API, everything else is the built ERP (with the SPA
-fallback to index.html). Writes are refused while the licence is expired or
+`/api/*` is the system API, `/uploads/*` a stored file (the API's own guarded route), everything else is
+the built ERP (with the SPA fallback to index.html). Writes are refused while the licence is expired or
 revoked (the workspace stays readable, and an open shift can be closed). In the background the install checks in
 with Mizan Cloud when it's online, and runs the scheduled jobs (jobs.py).
 """
