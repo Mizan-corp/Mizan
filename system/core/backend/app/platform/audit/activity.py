@@ -118,7 +118,7 @@ def _shown_to(user, what: Declared) -> bool:
 async def _where(db: AsyncSession, user, asked: Asked) -> tuple[str, dict]:
     params: dict = {"tid": bound_tenant_id()}
     names = _Names(params)
-    where = "al.tenant_id = :tid"
+    where = ""
     if closed := {n for n, w in actions.declared().items() if ":" not in n and not _shown_to(user, w)}:
         where += f" AND NOT {names.among(closed)}"
     if above := await rights.out_of_reach(db, user):
@@ -147,12 +147,12 @@ async def _where(db: AsyncSession, user, asked: Asked) -> tuple[str, dict]:
     return where, params
 
 
-_FROM = "FROM audit_log al, LATERAL (SELECT CAST(al.details AS jsonb) AS d) AS saved WHERE"
+_FROM = "FROM audit_log al, LATERAL (SELECT CAST(al.details AS jsonb) AS d) AS saved WHERE al.tenant_id = :tid"
 
 
 async def page(db: AsyncSession, user, asked: Asked, lang: str, number: int, size: int) -> dict:
     where, params = await _where(db, user, asked)
-    total = await db.scalar(text(f"SELECT count(*) {_FROM} {where}"), params)  # noqa: S608
+    total = await db.scalar(text(f"SELECT count(*) {_FROM}{where}"), params)  # noqa: S608
     rows = await _rows(db, where, params, size, (number - 1) * size) if total else []
     return {"items": _in_words(rows, user, lang, await _names(db, rows, lang)), "total": total, "page": number, "page_size": size}
 
@@ -160,7 +160,7 @@ async def page(db: AsyncSession, user, asked: Asked, lang: str, number: int, siz
 async def _rows(db: AsyncSession, where: str, params: dict, limit: int, offset: int = 0) -> list[dict]:
     found = await db.execute(text(
         "SELECT al.id, al.created_at, al.entity_type, al.action_type, al.entity_id, al.user_id, al.user_name, al.branch_id, "
-        f"al.reason, al.details {_FROM} {where} ORDER BY al.created_at DESC, al.id DESC LIMIT :limit OFFSET :offset"),  # noqa: S608
+        f"al.reason, al.details {_FROM}{where} ORDER BY al.created_at DESC, al.id DESC LIMIT :limit OFFSET :offset"),  # noqa: S608
         {**params, "limit": limit, "offset": offset})
     out = []
     for r in found.mappings():
