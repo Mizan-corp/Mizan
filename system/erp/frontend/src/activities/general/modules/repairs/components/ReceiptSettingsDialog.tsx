@@ -55,7 +55,7 @@ export default function ReceiptSettingsDialog({ open, api, onClose }: { open: bo
           <DialogHeader>
             <DialogTitle>{t("إيصال الاستلام")}</DialogTitle>
             <DialogDescription className="text-start">
-              {t("الورقة اللي العميل بياخدها لما يسيب جهازه. بتتطبع عليها كل بيانات الجهاز ما عدا الحقول السرية زي الباسورد.")}
+              {t("الورقة اللي العميل بياخدها لما يسيب جهازه، ولما يستلمه. بتتطبع عليها كل بيانات الجهاز ما عدا الحقول السرية زي الباسورد.")}
             </DialogDescription>
           </DialogHeader>
           {value && (

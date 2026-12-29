@@ -11,8 +11,8 @@ def test_list_periods(owner_api):
     assert rows[0]["current"] and not rows[0]["can_close"]
     months = [r["month"] for r in rows]
     assert months == sorted(months, reverse=True)
-    assert sum(1 for r in rows if r["can_close"]) <= 1 and sum(1 for r in rows if r["can_reopen"]) <= 1
-    assert {"month", "status", "can_close", "can_reopen"} <= set(rows[0])
+    assert not any(r["can_close"] for r in rows if r["status"] == "closed") and sum(1 for r in rows if r["can_reopen"]) <= 1
+    assert {"month", "status", "can_close", "closes_with", "can_reopen"} <= set(rows[0])
 
 
 def test_the_current_month_is_never_closed(owner_api):

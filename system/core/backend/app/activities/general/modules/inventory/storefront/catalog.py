@@ -40,6 +40,7 @@ from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 
 from . import cards
+from .medicines import by_prescription, on_site
 
 PER_PAGE = (12, 24)
 SORTS = ("new", "price_asc", "price_desc", "name")
@@ -190,8 +191,8 @@ async def _rows(db, context, c: Consent, ids=None) -> list:
         Product.id, Product.name, Product.name_en, Product.retail_price, Product.compare_at_price, Product.image_url,
         Product.brand_id, Product.category_id, Product.created_at, Product.stock_status, Product.allow_backorder,
         Product.description, Product.description_en, Product.warranty, Product.warranty_en,
-        Product.lead_days_min, Product.lead_days_max,
-    ).where(Product.tenant_id == context.tenant_id, Product.is_active.is_(True), Product.id.in_(wanted)))).all())
+        Product.lead_days_min, Product.lead_days_max, by_prescription().label("by_prescription"),
+    ).where(Product.tenant_id == context.tenant_id, on_site(), Product.id.in_(wanted)))).all())
 
 
 async def _availability(db, context, rows) -> dict:
@@ -330,7 +331,7 @@ async def _cards(db, context, c: Consent, rows) -> list[dict]:
                     "brand_slug": facet_slug(brands[r.brand_id].name_en or brands[r.brand_id].name)
                     if r.brand_id and r.brand_id in brands else None,
                     "specs": specs.get(r.id), "price": price, "compare_at": compare,
-                    "ask_price": not r.retail_price or r.retail_price <= 0,
+                    "ask_price": not r.retail_price or r.retail_price <= 0, "by_prescription": r.by_prescription,
                     "image": media_value(images[r.id], name, context.tenant_id) if r.id in images else None,
                     "availability": availability.get(r.id)})
     return out

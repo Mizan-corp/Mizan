@@ -23,6 +23,27 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   customer said at the counter or on the phone, with who, when and how; on the tracking page they answer
   themselves, with a one-time token that names the price the page showed. An activity whose stages speak
   of the price (`price_stages`, electronics) moves the ticket with it until the work starts.
+- **Parts** (`parts.py`, table `repair_parts`): goods put on a ticket leave stock at once, also when the product isn't
+  counted yet, and come back when taken off; a row taken off stays, with who and when. All of a ticket's parts come from
+  one branch. A part's price may go down, by whoever may give discounts, and never up. The movement names the ticket
+  (`repair_ticket`, inventory's `services/ahead.py`), so the books count the goods as the shop's until they are billed.
+  `/repairs/tickets/{id}/parts/search` is how a technician finds one: name, code, price and what the branch has left,
+  never the cost, on `repairs:manage` alone, as the products' own list asks for a sales or stock permission.
+- **Invoice** (`bill.py`): one sale through sales' `record_sale`, for exactly the price the customer approved. What the
+  parts leave of it is labour, one line of a service the module makes itself (`repairs.labour_product`), which neither the
+  till nor the site offers. It can hand the device over in the same request. Billed, the parts and the price stay as they
+  are until the invoice is returned in full; a ticket with parts on it doesn't close unbilled,
+  and one whose price the customer agreed to asks first (`409 not_billed`, then `unbilled_reason`). The ticket and the
+  activity log keep why, who and when, and `GET /repairs/tickets?unbilled=true` lists them until they are billed. Making it needs
+  `repairs:bill` besides `repairs:manage` (managers by default), so a technician puts parts on and takes no money. A repair for nothing says
+  why, needs `repairs:price`, and its zero invoice isn't counted as a sale nor in the plan's limit. The page's «القطع
+  والفاتورة» card (`BillCard.tsx`) does all of this, and isn't there when the feature is off. `/repairs/tickets/{id}/invoice/print`
+  is the invoice on the paper the intake receipt prints on, for whoever works on tickets.
+- **What it needs.** Tickets need only `core`. Parts and invoice are the feature `repairs.parts_invoice` (ADR-024), which
+  needs `inventory` and `sales`: on wherever a shop has both, and there is nothing to see of it in a shop that has only repairs.
+  It is new and starts on; `why_on` in the manifest says why. Off, no part is put on a ticket, one without parts gets no
+  invoice (404 `feature_off`), and nobody is asked about an invoice at handover. Parts already on a ticket stay on it, and
+  are billed or taken off as before; once the shop has no sales they can only come off.
 - **Intake receipt** (`receipt.py`): `/repairs/tickets/{id}/receipt?lang=`, opened with a print token
   (platform/printing/README.md). It prints the ticket, every visible field that isn't sensitive (never
   the device's password, whoever prints), the shop's own conditions, and the tracking page's address
@@ -30,6 +51,12 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   each when the conditions are long); A5 and the rolls are one copy that both sign. The conditions, and a
   sheet of paper (A5, A4) when the shop chose one, are the setting `repairs.receipt`: `/repairs/settings/receipt`, on `settings`. On a roll it prints on the
   shop's one roll, the till's printer setting, through platform/printing/roll.py.
+- **Handover receipt**: once the ticket is at a closed stage, the same address, paper and button print this instead of the
+  intake receipt, which says the shop has the device. It has the day the device was handed over (the move's own, from the
+  history), the customer, the device and its searchable fields (the serial), the fault, what was done and the price as
+  last given, unless the customer declined it, or how the ticket ended when it wasn't repaired. It never says the
+  price was paid: a shop with this module alone doesn't record that. The shop's conditions stay on it, except when there was
+  no repair (returned unrepaired, or its price declined): they usually say what a repair's guarantee covers.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. The same texts wait in the shop's queue
   (`platform/messaging`). A person sends them: the screen opens WhatsApp. The
@@ -37,7 +64,8 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   answered to being messaged (`platform/messaging`): asked while booking, and `PUT .../consent` when they tell the team
   something else later.
 - **One main button** on a ticket's page, its next step (`nextStep` in the screens' `ticketView.ts`): no price
-  yet, a message waiting, a price the customer hasn't answered, else its next stage. A step this person can't do
+  yet, a message waiting, a price the customer hasn't answered, the invoice when handing over comes next, else its next
+  stage; a ticket that is over has none. A step this person can't do
   is passed over. `message_waiting` in the ticket's answer is what the queue would show.
 - **Tracking code**: `MNT-` and 8 random characters. It is the visitor's key to the ticket
   (docs/studio-maintenance-tracking-design.md D2), so it is never a sequence.

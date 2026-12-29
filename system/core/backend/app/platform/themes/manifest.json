@@ -14,8 +14,9 @@
   "permissions": [
     {
       "id": "themes.manage",
-      "name": "اختيار مظهر المنشأة وتثبيت المظاهر",
-      "name_en": "Choose the workspace theme and install themes"
+      "name": "يختار مظهر المحل ويركّب مظاهر",
+      "name_en": "Choose the shop's theme and install themes",
+      "area": "website"
     }
   ],
   "screens": [],

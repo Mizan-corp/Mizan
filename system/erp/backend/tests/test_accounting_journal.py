@@ -323,8 +323,9 @@ async def test_the_periods_list_runs_from_the_first_entry_and_says_what_can_be_c
         out = r.json()
         months = [m["month"] for m in out["months"]]
         assert months[0] == TODAY.strftime("%Y-%m") and months[-1] == first and out["months"][0]["current"]
-        # Only the earliest open month can be closed (in order); nothing is closed yet.
-        assert [m["month"] for m in out["months"] if m["can_close"]] == [first]
+        # Any past month can be closed, and those before it close with it; nothing is closed yet.
+        assert [m["month"] for m in out["months"] if m["can_close"]] == months[1:]
+        assert out["months"][1]["closes_with"] == sorted(months[2:]) or months[1:] == [first]
         assert not any(m["can_reopen"] for m in out["months"])
         assert out["years"][0]["year"] == TODAY.year and out["years"][0]["over"] is False
         assert (await c.post(f"/periods/{first}/close", headers=h["accountant"])).status_code == 200

@@ -161,6 +161,11 @@ async def test_one_press_publishes_every_changed_document_or_nothing(workspace):
     french = copy.deepcopy(named)
     french["languages"]["list"].append("fr")
     await service.save_draft(db, site_id, tree=french)
+    asked = await service.publish_check(db)
+    assert {d["slug"] or d["kind"] for d in asked["documents"]} == {"site", "faq", "about", "group"}
+    assert asked["problems"][0]["level"] == "must" and asked["search_engines"] is False
+    assert [p["level"] == "can_wait" for p in asked["problems"]] == sorted(p["level"] == "can_wait" for p in asked["problems"])
+    assert (await service.get_page(db, faq_id)).published_tree is None  # asking publishes nothing
     with pytest.raises(HTTPException) as exc:
         await service.publish_site(db, None, "Owner")
     assert exc.value.status_code == 422
@@ -244,5 +249,7 @@ async def test_the_press_route(workspace):
         res = await client.post("/site/publish")
         assert res.status_code == 200 and res.json()["result"] == "published", res.text
         assert (await client.post("/site/publish")).json()["result"] == "nothing_to_publish"
+        assert (await client.get("/site/publish")).json() == {"documents": [], "first_shown": [], "problems": [], "search_engines": False}
         perms.clear()
+        assert (await client.get("/site/publish")).status_code == 403
         assert (await client.post("/site/publish")).status_code == 403

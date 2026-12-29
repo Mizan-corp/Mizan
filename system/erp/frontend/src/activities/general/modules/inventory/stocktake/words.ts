@@ -1,6 +1,7 @@
 // Stocktaking in English (lib/erpStrings): Arabic first, as the key.
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
 import { D, dateTime, formatTime } from "@/lib/format";
+import { unitName } from "@app/lib/unitName";
 import type { Stocktake } from "./api";
 import type { PhoneKind } from "./phone";
 
@@ -138,6 +139,11 @@ addErpStrings({
   "هيتسجل {items} بالعدد اللي عدّيتوه.": "{items} recorded with the quantities you counted.",
   "هيتسجل {items} بالعدد اللي عدّيتوه، والقيمة {value}.": "{items} recorded with the quantities you counted, worth {value}.",
   "لسه ما اتجردش: {items}. البيع شغال عادي.": "Not counted yet: {items}. Selling goes on as usual.",
+  "زيادة ممكن تكون بضاعة تحويل: {items}. بصّ عليها قبل ما تعتمد.": "Surplus that may be a transfer’s goods: {items}. Check them before you approve.",
+  "{n} في تحويل {number} لسه ما دخلوش الرصيد. لو اتعدّوا، يبقوا مش زيادة.": "{n} in transfer {number} aren’t in the stock yet. If they were counted, they’re not a surplus.",
+  "{n} في تحويل {number} لسه ما دخلوش الرصيد.": "{n} in transfer {number} aren’t in the stock yet.", "افتح التحويل {number}": "Open transfer {number}",
+  "{n} من تحويل {number} كانوا في العد، فمش زيادة.": "{n} from transfer {number} were in the count, so they’re not a surplus.",
+  "{n} من تحويل {number} كانوا في العد.": "{n} from transfer {number} were in the count.",
   "أرقام شكلها غلط: {items}. بصّ عليها قبل ما تعتمد.": "Numbers that look wrong: {items}. Check them before you approve.",
   "رصيد {items} هيتعدّل.": "Stock of {items} changes.", "هيتسجل رصيد أول المدة لـ{items}.": "Opening stock is recorded for {items}.", "هيفضل زي ما هو: {items}.": "Left as it is: {items}.",
   "بيتسجل باسمك وما بيتمسحش. لو طلع رقم غلط، اجرد الصنف تاني.": "It’s recorded under your name and can’t be deleted. If a number turns out wrong, count that product again.",
@@ -190,7 +196,7 @@ export function useWords() {
   const worth = (v: string): string => (Number(v) ? money(v) : x.t("من غير تكلفة لسه"));
   const name = (p: { name: string; name_en: string | null }): string => x.named(p.name, p.name_en);
   /** Its unit, unless it is just pieces: a bare number says that. */
-  const unit = (p: { unit: string | null }): string => (p.unit && !PIECES.has(p.unit.trim()) ? p.unit : "");
+  const unit = (p: { unit: string | null }): string => (p.unit && !PIECES.has(p.unit.trim()) ? unitName(p.unit, x.en) : "");
   const joined = (list: string[]): string => list.join(x.t(" و"));
   const names = (list: string[]): string => joined(list.map(apart)); // names only: a sentence set apart takes its first name's direction
   const shelf = (n: string | null | undefined): string => (n ? x.tf("رف {shelf}", { shelf: apart(n) }) : "");

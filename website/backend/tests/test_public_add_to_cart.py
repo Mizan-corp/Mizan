@@ -76,8 +76,8 @@ def page_with(tree, titles=None):
 
 def ok_script(tree=None, titles=None, **row_kw):
     """bypass on, activation, bypass off, bind, page (same shape as
-    test_public_pages.ok_script)."""
-    return [None, activation_row(**row_kw), None, None, page_with(tree or add_tree(), titles)]
+    test_public_pages.ok_script), then which of its products need a prescription."""
+    return [None, activation_row(**row_kw), None, None, page_with(tree or add_tree(), titles), None]
 
 
 class PublicAddToCartTests(unittest.IsolatedAsyncioTestCase):

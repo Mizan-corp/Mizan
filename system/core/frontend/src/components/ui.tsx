@@ -5,6 +5,7 @@ import {
   createContext, useCallback, useContext, useEffect, useState,
   type ReactNode,
 } from "react";
+import { EDGE } from "@/components/kit/button";
 import { spring } from "@/components/motion";
 import { useTranslation } from "@/i18n";
 import { sound } from "@/lib/sound";
@@ -40,7 +41,7 @@ export function Button({
     default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
     ghost: "hover:bg-accent hover:text-accent-foreground",
     danger: "bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90",
-    outline: "border border-input bg-card shadow-xs hover:bg-accent hover:text-accent-foreground",
+    outline: `border ${EDGE} bg-card shadow-xs hover:bg-accent hover:text-accent-foreground`,
   }[normalizedVariant];
 
   const sizeStyle = size === "sm" ? "h-8 px-3 text-xs" : size === "lg" ? "h-10 px-6 text-base" : "";

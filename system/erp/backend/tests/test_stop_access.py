@@ -98,4 +98,4 @@ async def test_letting_back_in_keeps_to_the_plan(shop, monkeypatch):  # noqa: F8
     await shop.ok("boss", "PUT", _access(shop, "cashier"), {"active": False})
     limits = plan_gating.get_plan_limits
     monkeypatch.setattr(plan_gating, "get_plan_limits", lambda plan: {**limits(plan), "max_users": 1})
-    assert "الحد الأقصى" in await shop.refused("boss", "PUT", _access(shop, "cashier"), {"active": True})
+    assert "باقتك فيها موظف واحد" in await shop.refused("boss", "PUT", _access(shop, "cashier"), {"active": True})

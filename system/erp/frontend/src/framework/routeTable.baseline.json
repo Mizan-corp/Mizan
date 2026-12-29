@@ -72,6 +72,12 @@
     "component": "ArchivePage"
   },
   {
+    "path": "audit",
+    "perm": "audit",
+    "module": null,
+    "component": "ActivityPage"
+  },
+  {
     "path": "clinic",
     "perm": "",
     "module": "healthcare_clinic",
@@ -324,6 +330,12 @@
     "component": "KitchenDisplayPage"
   },
   {
+    "path": "restaurant/setup/:part?",
+    "perm": "restaurant:setup",
+    "module": "restaurant",
+    "component": "SetupPage"
+  },
+  {
     "path": "restaurant/tables",
     "perm": "restaurant:serve|restaurant:recipes|restaurant:waste",
     "module": "restaurant",
@@ -343,7 +355,7 @@
   },
   {
     "path": "shifts",
-    "perm": "shifts",
+    "perm": "shifts|shifts:own",
     "module": "pos",
     "component": "ShiftsPage"
   },

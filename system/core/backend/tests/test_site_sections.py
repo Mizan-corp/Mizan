@@ -47,6 +47,9 @@ from app.platform.site.sections.registry import load
 LANGS = ('ar', 'en')
 
 
+OUR_WORDS = 'still has our example words'  # said of a preset nobody has written in yet; it stops nothing
+
+
 def problems(section, publish=False, types=None, langs=LANGS):
     return [str(p) for p in section_problems(section, types or registry().types, site_languages=langs, publish=publish)]
 
@@ -68,7 +71,7 @@ class RegistryTests(unittest.TestCase):
             for version, fx in t.fixtures.items():
                 self.assertEqual(fx['type_version'], version, t.id)
                 self.assertEqual(upgrade_section(t, fx)['type_version'], t.version)
-                self.assertEqual(problems(fx, publish=True), [], f'{t.id} v{version}')
+                self.assertEqual([x for x in problems(fx, publish=True) if x != OUR_WORDS], [], f'{t.id} v{version}')
 
     def test_every_preset_is_a_publishable_section_in_a_current_variant(self):
         for t in registry().types.values():
@@ -78,7 +81,7 @@ class RegistryTests(unittest.TestCase):
                 self.assertIn(p['variant'], {v.id for v in t.live_variants})
                 section = {'id': 's_preset00000', 'type': t.id, 'type_version': t.version,
                            'variant': p['variant'], 'content': p['content'], 'settings': p.get('settings', {})}
-                self.assertEqual(problems(section, publish=True), [], f'{t.id}/{p["id"]}')
+                self.assertEqual([x for x in problems(section, publish=True) if x != OUR_WORDS], [], f'{t.id}/{p["id"]}')
                 self.assertEqual(clean_section(t, section), section, f'{t.id}/{p["id"]} is not stored clean')
 
     def test_fixtures_are_stored_clean(self):
@@ -442,6 +445,21 @@ class ModuleTypeTests(unittest.TestCase):
 class SchemaTests(unittest.TestCase):
     def test_the_export_describes_every_field_variant_and_preset(self):
         out = registry_schema(registry().types.values())
+        from app.platform.site.sections.declare import MOTION_SLOTS
+        self.assertEqual({*MOTION_SLOTS, *(p for ps in MOTION_SLOTS.values() for p in ps)} - {'none', 'off'}, set(out['motion']))
+        self.assertTrue(all(drawing.startswith('<svg') for drawing in out['icons'].values()) and out['icons'])
+
+        def choices(node):
+            if isinstance(node, dict):
+                if isinstance(node.get('enum'), list) and 'x-names' in node:
+                    yield node
+                for value in node.values():
+                    yield from choices(value)
+            elif isinstance(node, list):
+                for value in node:
+                    yield from choices(value)
+        for choice in choices(out['types']):  # an owner never reads an option's id
+            self.assertEqual([], [o for o in choice['enum'] if isinstance(o, str) and not choice['x-names'].get(o, {}).get('ar')])
         json.dumps(out)  # serializable as the API answers it
         by_id = {t['id']: t for t in out['types']}
         faq = by_id['faq']

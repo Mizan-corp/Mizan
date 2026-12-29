@@ -1,4 +1,4 @@
-// Closing the books (ADR-014 D7, D10): the months in order (close; reopen with a reason), the
+// Closing the books (ADR-014 D7, D10): the months (closing one closes those before it; reopen with a reason), the
 // fiscal years (year-end closing and its reversal), the fiscal year's first month, and the
 // opening entry. Months and years: accounting:close; the setting and the opening: accounting:settings.
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { date as fmtDate, dateTime } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { CloseMonth } from "@app/components/CloseMonth";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import type { FiscalYear, PeriodsOverview } from "../api";
@@ -22,6 +23,7 @@ export default function PeriodsPage() {
   const can = useAuth((s) => s.can);
   const { toast } = useToast();
   const canClose = can(PERM.close);
+  const [closing, setClosing] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [yearAction, setYearAction] = useState<{ year: FiscalYear; verb: "close" | "reverse" } | null>(null);
@@ -32,6 +34,7 @@ export default function PeriodsPage() {
   const month = useMutation({
     mutationFn: ({ m, verb }: { m: string; verb: "close" | "reopen" }) =>
       verb === "close" ? api.post(`/periods/${m}/close`) : api.post(`/periods/${m}/reopen`, { reason: reason.trim() }),
+    onSettled: () => setClosing(null),
     onSuccess: (_r, v) => {
       toast("success", v.verb === "close" ? tf("أُقفل {month}", { month: monthLabel(v.m, locale) }) : tf("أُعيد فتح {month}", { month: monthLabel(v.m, locale) }));
       setReopening(null);
@@ -51,7 +54,7 @@ export default function PeriodsPage() {
   return (
     <div className="flex flex-col gap-6">
       <AccountingHeader title={t("إقفال الفترات والسنة المالية")}
-                        subtitle={t("يُقفل الشهر بعد مراجعته وبالترتيب. لا تُسجَّل قيود بتاريخ شهر مغلق من أي شاشة، وإعادة الفتح تتطلب سبباً يُحفظ في السجل.")} />
+                        subtitle={t("يُقفل الشهر بعد مراجعته ومعه كل شهر مفتوح قبله. لا تُسجَّل قيود بتاريخ شهر مغلق من أي شاشة، وإعادة الفتح تتطلب سبباً يُحفظ في السجل.")} />
       <div className="grid gap-4 lg:grid-cols-2">
         <FiscalYearStart />
         <OpeningCard onOpen={setOpenEntry} />
@@ -90,7 +93,7 @@ export default function PeriodsPage() {
                       </td>
                       <td className="p-3 text-end">
                         {canClose && m.can_close && (
-                          <Button variant="danger" size="sm" disabled={month.isPending} onClick={() => month.mutate({ m: m.month, verb: "close" })}>
+                          <Button variant="danger" size="sm" disabled={month.isPending} onClick={() => setClosing(m.month)}>
                             <Lock className="size-3.5" /> {t("إقفال")}
                           </Button>
                         )}
@@ -105,7 +108,7 @@ export default function PeriodsPage() {
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-muted">{t("يُقفل أقدم شهر مفتوح أولاً، ويُعاد فتح آخر شهر مقفل أولاً. الشهر الحالي لا يُقفل قبل انتهائه.")}</p>
+            <p className="text-xs text-muted">{t("إقفال شهر يقفل معه كل شهر مفتوح قبله، ويُعاد فتح آخر شهر مقفل أولاً. الشهر الحالي لا يُقفل قبل انتهائه.")}</p>
           </section>
 
           <section className="flex flex-col gap-3">
@@ -148,6 +151,8 @@ export default function PeriodsPage() {
         </div>
       ) : null}
 
+      <CloseMonth month={closing} rows={overview.data?.months ?? []} onClose={() => setClosing(null)}
+                  onConfirm={() => closing && month.mutate({ m: closing, verb: "close" })} />
       <Modal open={!!reopening} onClose={() => setReopening(null)} title={tf("إعادة فتح {month}", { month: reopening ? monthLabel(reopening, locale) : "" })}>
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (reopening && reason.trim().length >= 3 && !month.isPending) month.mutate({ m: reopening, verb: "reopen" }); }}>
           <p className="text-xs leading-relaxed text-muted">{t("بعد إعادة الفتح يمكن تسجيل قيود بتاريخ هذا الشهر من جديد. يُحفظ السبب ومن أعاد الفتح في سجل المراجعة.")}</p>

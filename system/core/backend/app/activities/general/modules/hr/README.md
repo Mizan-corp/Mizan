@@ -141,13 +141,17 @@ name. Month filters are ranges on the indexed date columns (`work_date`, `date`)
 
 ## The attendance file (`services/attendance_file.py`)
 
-`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt` or `.xlsx` (up to 5 MB), read by the shared import reader
+`POST /hr/attendance/import-csv?lang=ar|en` takes `.csv`, `.txt`, `.xlsx` or a ZKTeco device's `attlog.dat` (up to 5 MB), read by the shared import reader
 (`platform/imports`). `GET /hr/attendance/sample-file` is an example of it. A row is a day (date, check-in, check-out) or, from a
 device's log, one punch (a time with its date); titles are matched in Arabic and English by `COLUMNS`, so a new device's
 title is one more alias there.
 
 - A day's check-in is its first punch and its check-out the last; punches within five minutes are one. Which day a punch
   belongs to follows `day_start_hour`, and a check-out before its check-in is the next morning's.
+- One punch alone in a device's log is the check-out when the device says so, or when it is nearer to the end of the
+  employee's shift than to its start: a device writes "in" by itself when nobody presses a key.
+- `attlog.dat` has no titles and is known by its first line. It holds every punch the device kept, so what is already
+  saved the same is left as it is.
 - `3/2/2025` is 3 February, unless some date in the file can only be read month first: then the whole file is.
 - A device's `00000012` is employee `12`. A name two active employees share is refused, not guessed.
 - A row with a date or time that can't be read is left out and said, never saved as a missed punch. A missing column
@@ -193,6 +197,14 @@ HTML-escaped (`printing.routes.h`). Amounts carry the workspace's currency (stor
 `currency`, an ISO code shown by its Arabic short name; the Egyptian pound when unset); the
 attendance report marks the workspace's weekend day; a payslip shows the advance carried to the
 next month.
+
+The payslip (`report_type=ticket`, `services/slip.py`) is one of the shop's papers: built from `printing/sheet.py` on A4 and
+`receipt.py` on the roll, by the shop's paper setting (or `paper=A4|80mm`), in `lang`. A line for each earning and deduction with its
+reason, the net in figures and in words, and two signatures. It prints the figures the month stored and never works them out again.
+Its lines always add up to the net: what someone changed by hand, what the pay couldn't cover, and, in a month from before all its
+figures were kept, the difference between them and the net are lines too. A month not approved says so.
+The note on a salary changed by hand is printed only when `notes_on_slip` is set: it was written where the screen says it is
+printed. Without it the line says «تعديل من الإدارة» and the amount.
 
 ## Settings (`GET` / `PUT /hr/settings`)
 

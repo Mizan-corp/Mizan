@@ -32,6 +32,8 @@ ZERO = D("0")
 CENT = D("0.01")
 
 DOCS = "(s.status = 'confirmed' OR (s.status = 'returned' AND s.return_of IS NOT NULL))"
+# The invoices counted: work a module billed at zero (Sale.nothing_paid) keeps its costs and is no sale.
+SOLD = "s.status = 'confirmed' AND NOT (s.from_module IS NOT NULL AND s.net_total = 0)"
 SIGN = "(CASE WHEN s.status = 'confirmed' THEN 1 ELSE -1 END)"
 LOCAL_DAY = f"(s.created_at AT TIME ZONE '{TZ_NAME}')::date"
 
@@ -99,7 +101,7 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
     v = await _vat_sql(db)
     params: dict = {"tid": tenant_id or bound_tenant_id(), "start": start, "end": end}
     row = (await db.execute(text(f"""
-        SELECT COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices,
+        SELECT COUNT(*) FILTER (WHERE {SOLD}) AS invoices,
                COUNT(*) FILTER (WHERE s.status = 'returned') AS returns,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
@@ -161,7 +163,7 @@ async def sales_trend(db: AsyncSession, days: int, scope: Scope) -> list[dict]:
     params: dict = {"tid": bound_tenant_id(), "start": day_start(first), "end": day_start(last + timedelta(days=1))}
     rows = (await db.execute(text(f"""
         SELECT {LOCAL_DAY} AS day, COALESCE(SUM({SIGN} * {v['doc']}), 0) AS total,
-               COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices, bool_or(s.is_demo) AS has_samples
+               COUNT(*) FILTER (WHERE {SOLD}) AS invoices, bool_or(s.is_demo) AS has_samples
         FROM sales s
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
         GROUP BY 1
@@ -208,7 +210,7 @@ async def sales_by_cashier(db: AsyncSession, date_from: date, date_to: date, sco
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
     rows = (await db.execute(text(f"""
         SELECT u.id, u.full_name,
-               COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices,
+               COUNT(*) FILTER (WHERE {SOLD}) AS invoices,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
                COALESCE(SUM({SIGN} * {_OFF}) FILTER (WHERE s.source <> 'website'), 0) AS discounts
@@ -353,7 +355,7 @@ async def _profit_from_operations(db: AsyncSession, date_from: date, date_to: da
         LEFT JOIN financial_categories fc ON fc.id = dt.category_id
         WHERE dt.tenant_id = :tid AND dt.cancelled_at IS NULL
           AND (CAST(dt.type AS text) = 'expense' OR (CAST(dt.type AS text) IN ('withdrawal', 'deposit') AND dt.category_id IS NOT NULL))
-          AND dt.ref_id IS NULL AND dt.customer_payment_id IS NULL
+          AND dt.ref_id IS NULL AND dt.customer_payment_id IS NULL AND dt.held_payment_id IS NULL
           AND dt.created_at >= :start AND dt.created_at < :end{scope.sql('sh.warehouse_id', params)}
         GROUP BY 1, 2
     """), params)).all()
@@ -675,7 +677,7 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
     by_method = (await db.execute(text(f"""
         SELECT sp.method, CAST(s.status AS text) AS status, COALESCE(SUM(sp.amount), 0) AS total
         FROM sale_payments sp JOIN sales s ON s.id = sp.sale_id
-        WHERE s.tenant_id = :tid AND {DOCS} AND sp.method NOT IN ('credit', 'cod') AND s.created_at >= :start AND s.created_at < :end
+        WHERE s.tenant_id = :tid AND {DOCS} AND sp.method NOT IN ('credit', 'cod', 'held') AND s.created_at >= :start AND s.created_at < :end
               {scope.sql('s.warehouse_id', params)}
         GROUP BY 1, 2
     """), params)).all()
@@ -692,7 +694,7 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
         SELECT CAST(dt.type AS text) AS kind, COALESCE(SUM(dt.amount), 0) AS total
         FROM drawer_transactions dt JOIN shifts sh ON sh.id = dt.shift_id
         WHERE dt.tenant_id = :tid AND CAST(dt.type AS text) IN ('deposit', 'expense', 'withdrawal') AND dt.cancelled_at IS NULL
-          AND dt.ref_id IS NULL AND dt.customer_payment_id IS NULL
+          AND dt.ref_id IS NULL AND dt.customer_payment_id IS NULL AND dt.held_payment_id IS NULL
           AND dt.created_at >= :start AND dt.created_at < :end{scope.sql('sh.warehouse_id', params)}
         GROUP BY 1"""), params)).all()}
 
@@ -700,7 +702,8 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
     customer_payments = await scalar(
         # Cancelling one whose money nobody took names no safe, wallet or drawer: none moves (pos/never_taken.py).
         "SELECT COALESCE(SUM(amount), 0) FROM customer_payments "
-        "WHERE tenant_id = :tid AND (reverses_id IS NULL OR num_nonnulls(safe_id, wallet_id, shift_id) > 0) AND created_at >= :start AND created_at < :end", p) if whole else ZERO
+        "WHERE tenant_id = :tid AND COALESCE(method, '') <> 'held' AND (reverses_id IS NULL OR num_nonnulls(safe_id, wallet_id, shift_id) > 0) "
+        "AND created_at >= :start AND created_at < :end", p) if whole else ZERO
     supplier_payments = await scalar(
         # A return is a credit too: it takes goods off his account, not money out. So is a journal entry's (below, by hand).
         "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' "
@@ -730,6 +733,15 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
         SELECT COALESCE(SUM(amount) FILTER (WHERE created_at >= :start AND created_at < :end), 0)
              - COALESCE(SUM(amount) FILTER (WHERE status = 'cancelled' AND cancelled_at >= :start AND cancelled_at < :end), 0)
         FROM hr_advances WHERE tenant_id = :tid AND (safe_id IS NOT NULL OR wallet_id IS NOT NULL)""", p) if whole else ZERO
+    # Money taken before there is a bill, and what was given back of it (sales/services/held.py).
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    held_in = await scalar(f"""
+        SELECT COALESCE(SUM(amount), 0) FROM held_payments h WHERE h.tenant_id = :tid AND h.cancelled_at IS NULL
+          AND h.created_at >= :start AND h.created_at < :end{scope.sql('h.warehouse_id', params)}""", params)
+    params = {"tid": bound_tenant_id(), "start": start, "end": end}
+    held_out = await scalar(f"""
+        SELECT COALESCE(SUM(amount), 0) FROM held_uses h WHERE h.tenant_id = :tid AND h.kind = 'back'
+          AND h.created_at >= :start AND h.created_at < :end{scope.sql('h.warehouse_id', params)}""", params)
     params = {"tid": bound_tenant_id(), "df": date_from, "dt": date_to, "payroll_note": "HR payroll month%"}
     expenses_out = await scalar(f"""
         SELECT COALESCE(SUM(e.amount), 0) FROM expenses e
@@ -741,6 +753,7 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
     drawer_out = drawer.get("expense", ZERO) + drawer.get("withdrawal", ZERO)
     flows = {
         "sale": (sales_paid, ZERO), "sale_return": (ZERO, refunds_out), "customer_payment": (customer_payments, ZERO),
+        "held_payment": (held_in, ZERO), "held_back": (ZERO, held_out),
         "purchase_return": (purchase_refunds, ZERO), "drawer_tx": (drawer.get("deposit", ZERO), drawer_out),
         "supplier_tx": (ZERO, supplier_payments), "purchase_no_supplier": (ZERO, no_supplier),
         "expense": (ZERO, expenses_out), "payroll": (ZERO, payroll_paid),

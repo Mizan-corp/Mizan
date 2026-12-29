@@ -43,23 +43,66 @@ def _out(r: dict) -> dict:
             "grants": sorted(r["grants"] or []), "standard": bool(r.get("standard", r.get("tenant_id") is None))}
 
 
-@router.get("/permissions")
+class AreaOut(BaseModel):
+    id: str
+    name: str
+    name_en: str
+
+
+class PermissionOut(BaseModel):
+    id: str
+    name: str
+    name_en: str | None = None
+    module: str
+    installed: bool
+    # What it is listed under.
+    area: AreaOut
+
+
+class RoleOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    name: str
+    name_en: str | None
+    grants: list[str]
+    standard: bool
+    # What it does, in a sentence; none for a role the workspace made.
+    about: str | None
+    about_en: str | None
+    # Its work is here: a doctor's isn't in a shop with no clinic.
+    here: bool
+    # Someone's own: the code of the role it was made from (access.own_role).
+    made_from: str | None
+
+
+@router.get("/permissions", response_model=list[PermissionOut])
 async def list_permissions(db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
-    """Every permission that can be granted, each saying whether its module, and its feature when it is part of
-    one, is on in this workspace (Users › Permissions lists those, and any the role already holds)."""
+    """Every permission that can be granted, area by area, each saying whether its module, and its feature when it is
+    part of one, is on in this workspace (the staff page lists those, and any the person already holds)."""
     from app.framework.features import open_to
     from app.framework.screens import installed
     from app.platform.community.service import workspace_permissions
 
     modules, features = await open_to(db)
     active = {*modules, *features}
-    return ([{**p, "installed": installed(p["module"], active, p.get("feature"))} for p in access.declared_permissions()]
-            + [{**p, "installed": True} for p in await workspace_permissions(db)])
+    found = ([{**p, "installed": installed(p["module"], active, p.get("feature"))} for p in access.declared_permissions()]
+             + [{**p, "installed": True} for p in await workspace_permissions(db)])
+    return sorted(({**p, "area": access.area_of(p)} for p in found), key=lambda p: access.area_order(p["area"]["id"]))
 
 
-@router.get("/roles")
+@router.get("/roles", response_model=list[RoleOut])
 async def list_roles(db: AsyncSession = Depends(get_db), _=Depends(require_perm("users"))):
-    return [_out(r) for r in await access.available_roles(db)]
+    from app.framework.activation import get_active_modules
+    from app.platform.permissions.roles import ROLE_ABOUT
+
+    # One that someone has stays, whatever is on now.
+    here = access.roles_with_work(await get_active_modules(db)) | await access.roles_in_use(db)
+    out = []
+    for r in await access.available_roles(db):
+        about = ROLE_ABOUT.get(r["code"]) if r["standard"] else None
+        out.append({**_out({**r, "grants": await access.grants_of(db, r)}), "about": about and about[0], "about_en": about and about[1],
+                    "here": not r["standard"] or r["code"] in here, "made_from": access.made_from(r["code"])})
+    return out
 
 
 async def _check_grants(db: AsyncSession, grants: list[str], user) -> list[str]:
@@ -186,7 +229,8 @@ async def set_user_position(user_id: uuid.UUID, data: UserPositionIn, db: AsyncS
         raise HTTPException(404, "المستخدم غير موجود")
     await rights.may_change(db, user, target)
     if data.position_id is not None:
-        found = await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND is_active"), {"p": data.position_id})
+        found = await db.scalar(text("SELECT 1 FROM org_positions WHERE id = :p AND (tenant_id = :t OR tenant_id IS NULL) AND is_active"),
+                                {"p": data.position_id, "t": target.tenant_id})
         if not found:
             raise HTTPException(404, "المسمى الوظيفي غير موجود")
     titles = text("SELECT p.name FROM user_positions u JOIN org_positions p ON p.id = u.position_id WHERE u.user_id = :u LIMIT 1")
