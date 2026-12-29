@@ -79,6 +79,12 @@ describe('the wizard answers',()=>{
   // Saved while the wizard still offered «maintenance» (ADR-023): the same shop, whatever its workspace is on.
   expect(a.activity).toBe('electronics');
  });
+ it('fills each name from the shop, and leaves the English one empty when only the Arabic is known',()=>{
+  const names=(name:unknown)=>{const a=initialAnswers({...wirya,prefill:{...wirya.prefill,name} as SimpleState['prefill']},freshSwitches);return [a.nameAr,a.nameEn]};
+  expect(names({ar:'وريا',en:'Wirya'})).toEqual(['وريا','Wirya']);
+  expect(names({ar:' وريا ',en:'وريا'})).toEqual(['وريا','']);
+  expect(names({ar:'Wirya',en:'Wirya'})).toEqual(['Wirya','Wirya']);
+ });
  it('starts from what the site already has: its brand, its logo and its colours',()=>{
   const site={header:{brand:'Wirya',logo:'/uploads/t/w/logo.png'},colors:{light:{primary:'#0b6cf0',dark:'#0A2540',background:'#FFFFFF',card:'#EAF2FE'}}};
   const a=initialAnswers({...wirya,prefill:{...wirya.prefill,name:null}},freshSwitches,site);

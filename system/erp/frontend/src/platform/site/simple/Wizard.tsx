@@ -85,6 +85,7 @@ export default function Wizard(p:WizardProps){
  // «حدّث من بياناتي» re-runs the saved answers and never changes which products are on the site:
  // that is the per-product switch's job once the site exists.
  const [a,setA]=useState<Answers>(()=>{const init=initialAnswers(state,switches,p.site??null);return p.rebuild?{...init,products:{...init.products,selection:'none'}}:init});
+ const [first]=useState(a);
  const [step,setStep]=useState(p.rebuild?BUILD_STEP:1);
  const [problem,setProblem]=useState<StepProblem>('');
  const [logoBusy,setLogoBusy]=useState(false),[logoError,setLogoError]=useState('');
@@ -215,14 +216,17 @@ export default function Wizard(p:WizardProps){
  let main:ReactNode=null;
 
  if(step===1){
-  const prefilled=!!(state.prefill?.name||state.prefill?.phone||p.site?.header?.brand)&&!state.built;
+  const phone=!!state.prefill?.phone;
+  const known=state.built||!(first.nameAr||first.nameEn)?null
+   :p.site?.header?.brand?(phone?t('الاسم جاي من موقعك الحالي، والرقم من بيانات المحل في ميزان. غيّرهم لو محتاج.'):t('الاسم جاي من موقعك الحالي. غيّره لو محتاج.'))
+   :phone?t('الرقم والاسم جايين من بيانات المحل في ميزان. مش محتاج تكتبهم تاني.'):t('الاسم جاي من بيانات المحل في ميزان. مش محتاج تكتبه تاني.');
   main=<>
    <h1>{t('اسم محلك إيه؟')}</h1>
    <p className="sm-lead">{t('الاسم ده هيظهر فوق كل صفحة. تقدر تغيّره بعدين.')}</p>
    <label className="sm-field"><span>{t('بالعربي')}</span><input className="sm-inp" dir="rtl" lang="ar" value={a.nameAr} maxLength={80} onChange={e=>set({nameAr:e.target.value})} autoComplete="organization"/></label>
    <label className="sm-field"><span>{t('بالإنجليزي')} <small>{t('لو هتعمل الموقع بالإنجليزي كمان')}</small></span><input className="sm-inp" dir="ltr" lang="en" value={a.nameEn} maxLength={80} onChange={e=>set({nameEn:e.target.value})}/></label>
    <label className="sm-field"><span>{t('رقم الواتساب اللي العملاء يكلموك عليه')}</span><input className="sm-inp" dir="ltr" inputMode="tel" value={a.whatsapp} maxLength={24} onChange={e=>set({whatsapp:e.target.value})} autoComplete="tel"/></label>
-   {prefilled&&<Known>{p.site?.header?.brand?t('الاسم جاي من موقعك الحالي، والرقم من بيانات المحل في ميزان. غيّرهم لو محتاج.'):t('الرقم والاسم جايين من بيانات المحل في ميزان. مش محتاج تكتبهم تاني.')}</Known>}
+   {known&&<Known>{known}</Known>}
   </>;
  }else if(step===2){
   main=<>
@@ -255,7 +259,7 @@ export default function Wizard(p:WizardProps){
   main=<>
    <h1>{t('هتعرض إيه على الموقع؟')}</h1>
    <label className="sm-field"><span>{t('نشاطك في ميزان')}</span>
-    <select className="sm-inp" value={a.activity} onChange={e=>{const act=e.target.value;set({activity:act,sells:sellsFor(act,{products:canProducts&&productCount>0,services:canServices&&serviceCount>0})})}}>{ACTIVITIES.map(x=><option key={x.id} value={x.id}>{t(x.ar)}</option>)}</select>
+    <select className="sm-inp" value={a.activity} onChange={e=>{const act=e.target.value;set({activity:act,sells:sellsFor(act,{products:canProducts&&productCount>0,services:canServices&&serviceCount>0})})}}>{ACTIVITIES.filter(x=>x.id===a.activity||!state.activities||state.activities.includes(x.id)).map(x=><option key={x.id} value={x.id}>{t(x.ar)}</option>)}</select>
     <small className="sm-field-hint">{t('بنكتب كلام الموقع (البانر، وليه تشتري مننا، والسياسات) على حسب نشاطك. ده مش بيغيّر حاجة في ميزان.')}</small>
    </label>
    <div className="sm-panel">

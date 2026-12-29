@@ -87,6 +87,8 @@ export const SIMPLE_STRINGS:Record<string,string>={
  'اسم المحل بس، من غير صورة':'Just the shop name, no picture',
  'اسم محلك مكتوب بخط واضح مكان الشعار، وتقدر ترفع شعار بعدين':'Your shop name in a clear typeface where the logo goes; you can upload a logo later',
  'اعرف أكتر':'Learn more',
+ 'الاسم جاي من بيانات المحل في ميزان. مش محتاج تكتبه تاني.':'The name comes from your shop details in Mizan; no need to type it again.',
+ 'الاسم جاي من موقعك الحالي. غيّره لو محتاج.':'The name comes from your current site. Change it if you need to.',
  'الاسم جاي من موقعك الحالي، والرقم من بيانات المحل في ميزان. غيّرهم لو محتاج.':'The name comes from your current site and the number from your shop details in Mizan. Change them if you need to.',
  'السلة':'Cart',
  'الشعار اللي ظاهر في موقعك دلوقتي':'The logo your site shows now',
