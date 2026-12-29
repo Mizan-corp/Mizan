@@ -6,10 +6,20 @@ import json
 import uuid
 
 import openpyxl
+import pytest
 from sqlalchemy import text
 
 from app.db.base import engine
+from app.platform.auth.routes import auth
 from tests.test_activity_recording import _user, made, pytestmark, shop  # noqa: F401  (the fixtures)
+
+
+@pytest.fixture(autouse=True)
+def many_sign_in(monkeypatch):
+    from main import app
+
+    # The limiter counts the whole run's sign-ins as one address.
+    monkeypatch.setitem(app.dependency_overrides, auth.login_limiter, lambda: None)
 
 
 async def _page(shop, h=None, status=200, **asked):  # noqa: F811
