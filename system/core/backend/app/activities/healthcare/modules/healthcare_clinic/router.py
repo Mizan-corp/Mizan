@@ -43,6 +43,7 @@ from app.activities.healthcare.modules.healthcare_clinic.schemas import (
     BreakGlassReview,
     CareTeamAdd,
 )
+from app.activities.healthcare.modules.healthcare_clinic import allergies
 from app.activities.healthcare.modules.healthcare_clinic import scheduling as sched
 from app.activities.healthcare.modules.healthcare_clinic.routes import charts as chart_routes
 from app.activities.healthcare.modules.healthcare_clinic.routes import consents as consent_routes
@@ -1317,16 +1318,11 @@ async def create_prescription(
     await access.require_clinical_access(db, current_user, patient.id)
     doctor_id, doctor_name = await access.writing_doctor(db, current_user, payload.doctor_user_id, payload.doctor_name)
 
-    # Drug allergy cross-check
-    if patient.allergies and "لا توجد" not in patient.allergies:
-        med_lower = payload.medication_name.lower().strip()
-        allergy_lower = patient.allergies.lower()
-        # Direct word matching
-        if any(word in allergy_lower for word in med_lower.split() if len(word) > 2) and not payload.allergy_override:
-            raise HTTPException(
-                status_code=400,
-                detail=f"تحذير دوائي: المريض لديه حساسية مسجلة تتطابق مع الدواء ({patient.allergies}). يرجى تفعيل التجاوز الطبي بعد مراجعة الطبيب المعالج.",
-            )
+    if allergies.clashes(patient.allergies, payload.medication_name) and not payload.allergy_override:
+        raise HTTPException(
+            status_code=400,
+            detail=f"تحذير دوائي: المريض لديه حساسية مسجلة تتطابق مع الدواء ({patient.allergies}). يرجى تفعيل التجاوز الطبي بعد مراجعة الطبيب المعالج.",
+        )
 
     ref = f"RX-{uuid.uuid4().hex[:6].upper()}"
     rx = ClinicPrescription(
