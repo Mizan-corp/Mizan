@@ -34,6 +34,7 @@ import { BranchNote } from "@app/components/BranchNote";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useCurrentShift } from "../../pos/api";
+import { temporaryNumber } from "../../pos/temporaryReceipt";
 import type { SaleDetail, SaleRow, SalesPage as Paged, SalesSummary, SaleSource } from "../api";
 import { printReceipt, printSale, receiptParams } from "@app/lib/documents";
 import { fullyReturned, hasReceipt, owedOn, PERM, pagesOf, paymentLabel, returnItems, saleActions, statusLabel } from "../lib";
@@ -449,7 +450,7 @@ export default function SalesPage() {
             </SheetTitle>
             <SheetDescription>
               {d ? `${t(d.sale_mode === "wholesale" ? "جملة" : "تجزئة")} · ${dateTime(d.created_at)}` : ""}
-              {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}</span>}
+              {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}{d.local_id && <> · {t("الرقم المؤقت")} <bdi className="num">{temporaryNumber(d.local_id)}</bdi></>}</span>}
               {d?.drafted_at && <span className="block">{tf("اتكتبت {when}", { when: dateTime(d.drafted_at) })}</span>}
             </SheetDescription>
           </SheetHeader>

@@ -21,6 +21,7 @@ import { useBranch } from "@app/components/AppShell";
 import { useAfterScans } from "./useAfterScans";
 import { useOpeningCash } from "./useOpeningCash";
 import { usePayment } from "./usePayment";
+import { useTemporaryReceipt } from "./useTemporaryReceipt";
 import { discountControlId, WHOLE_SALE } from "../components/DiscountControl";
 import { type MissedCode } from "../components/MissedCodes";
 import { quantityFieldId } from "../components/QuantityField";
@@ -32,6 +33,7 @@ import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { useDiscountLimit, usePosSettings } from "../api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
+import { type Sold, soldFrom } from "../temporaryReceipt";
 import { useNoPrice } from "../noPrice";
 import {
   canOverridePrice, type Discount, discountOf, hasPrice, lineAmount, linePrice, overLimit, paymentGate, readQty, soldInFractions, splitScan, stepQty,
@@ -140,7 +142,8 @@ export function useTill() {
   const reachable = useConnection((s) => s.reachable);
   const keys = useHasKeys();
   const saved = useSaleQueue();
-  const [savedSale, setSavedSale] = useState<{ total: string; change: string } | null>(null);
+  const [savedSale, setSavedSale] = useState<{ id: string; change: string; receipt: Sold } | null>(null);
+  const printTemporary = useTemporaryReceipt();
   useEffect(() => { void checkDeviceKeeps(); }, []);
   const settings = usePosSettings();
   const override = canOverridePrice(settings, can);
@@ -616,6 +619,12 @@ export function useTill() {
     }
   }
 
+  /** The cart and its payment as a temporary receipt tells them. */
+  const receiptNow = (at: string): Sold => soldFrom({
+    at, seller: useAuth.getState().user?.full_name, branch: branchName ?? undefined, customer: customer?.name, sums, payment,
+    lines: cart.map((i, n) => ({ name: i.product.name, qty: String(i.qty), unit: i.product.unit ?? "", price: unitPrice(i).toFixed(2), less: sums.lines[n].off.toFixed(2) })),
+  });
+
   /** The sale as the device keeps it: with the last sync's prices, and the cart. */
   function toKeep(payload: ReturnType<typeof body>, catalogue: Awaited<ReturnType<typeof keptCatalogue>>): NewSale {
     const user = useAuth.getState().user;
@@ -632,6 +641,7 @@ export function useTill() {
         total: payment.due.toFixed(2), cash: payment.cash.toFixed(2), customer: customer?.name ?? null,
         lines: cart.map((i) => ({ name: i.product.name, qty: i.qty, unit: i.product.unit })),
       },
+      receipt: receiptNow(tillTime(catalogue)),
       bill,
     };
   }
@@ -639,7 +649,7 @@ export function useTill() {
   const checkout = useMutation({
     networkMode: "always",
     onMutate: () => setPaying(true),
-    mutationFn: async (): Promise<{ id: string; sale: SaleResult; before: Before | null } | { id: string; saved: { total: string; change: string } }> => {
+    mutationFn: async (): Promise<{ id: string; sale: SaleResult; before: Before | null } | { id: string; saved: { change: string; receipt: Sold } }> => {
       const catalogue = await keptCatalogue(warehouseId);
       const payload = body(tillTime(catalogue));
       const online = isReachable();
@@ -659,7 +669,7 @@ export function useTill() {
       else if (done.why instanceof ApiError && done.why.status === 401) toast("warning", t("انتهت الجلسة. الفاتورة محفوظة على الجهاز، وتُرسل بعد دخولك من جديد."));
       else if (done.why) toast("warning", tf("لم يتأكد تسجيلها، وستُرسل من جديد: {why}", { why: (done.why as Error).message }));
       void navigator.storage?.persist?.().catch(() => undefined);
-      return { id: done.id, saved: { total: payment.due.toFixed(2), change: payment.change.toFixed(2) } };
+      return { id: done.id, saved: { change: payment.change.toFixed(2), receipt: receiptNow(tillTime(catalogue)) } };
     },
     onSuccess: (r) => {
       const before = "sale" in r ? r.before : null;
@@ -668,7 +678,7 @@ export function useTill() {
       clearSale();
       shownRef.current = r.id;
       if ("saved" in r) {
-        setSavedSale(r.saved);
+        setSavedSale({ id: r.id, ...r.saved });
         return;
       }
       setSaleDone({ ...r.sale, before: before && { ...before, missing: before.missing.map((id) => names.get(id) ?? "") } });
@@ -718,8 +728,13 @@ export function useTill() {
     const win = settings.autoPrintReceipt ? window.open("about:blank", "_blank") : null;
     checkout.mutate(undefined, {
       onSuccess: async (r) => {
+        if ("saved" in r) {
+          if (win && printTemporary) printTemporary(r.id, r.saved.receipt, win);
+          else win?.close();
+          return;
+        }
         // Not printed by itself either when it isn't what was confirmed: the cashier reads that first.
-        if ("saved" in r || r.before) { win?.close(); return; }
+        if (r.before) { win?.close(); return; }
         if (!settings.autoPrintReceipt) return;
         if (!win) {
           toast("warning", "تعذر فتح الطباعة التلقائية — اسمح للمتصفح بفتح النوافذ ثم اطبع من زر الطباعة");
@@ -809,6 +824,6 @@ export function useTill() {
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
     setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
-    pay, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
+    pay, printTemporary, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
   };
 }

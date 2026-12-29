@@ -26,6 +26,7 @@ addErpStrings({
   "إجراءات {number}": "Actions for {number}",
   "من الموقع": "From the website",
   "وصلت {when}": "Arrived {when}",
+  "الرقم المؤقت": "Temporary number",
   "المبيعات": "Sales",
   "المزيد": "More",
   "مرتجعة بالكامل": "Fully returned",
