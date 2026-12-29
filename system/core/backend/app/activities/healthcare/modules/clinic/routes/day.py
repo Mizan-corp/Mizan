@@ -184,13 +184,8 @@ class Collected(BaseModel):
 async def drawer(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(require_clinic_billing)):
     """Where cash taken now would go, so the window says it first. Asked of the clinic: a desk takes money without the shifts' own permission."""
     branch = await branches.said(db, user, warehouse_id)
-    try:
-        await billing.own_drawer(db, user.id, branch)
-    except HTTPException:
-        found = False
-    else:
-        found = True
-    return Drawer(branch=await db.scalar(select(Warehouse.name).where(Warehouse.id == branch)) or "", open=found)
+    found = await billing.drawer(db, user, named=branch, needed=False)
+    return Drawer(branch=await db.scalar(select(Warehouse.name).where(Warehouse.id == branch)) or "", open=found is not None)
 
 
 @router.post("/day/{appt_id}/collect", response_model=Collected)
@@ -203,8 +198,8 @@ async def collect(appt_id: str, payload: Collect, db: AsyncSession = Depends(get
         raise HTTPException(status_code=404, detail="الموعد الطبي غير موجود")
     await branches.must_change_visit(db, user, appt)
     bill = await billing.existing(db, appt)
-    if payload.amount > 0 and not (payload.safe_id or payload.wallet_id):
-        await billing.drawer(db, user, _branched(appt, bill), payload.warehouse_id)
+    if payload.amount > 0:
+        await billing.drawer(db, user, _branched(appt, bill), payload.warehouse_id, needed=not (payload.safe_id or payload.wallet_id))
     await db.refresh(appt, with_for_update=True)
     if appt.consultation_fee is None:
         if payload.fee is None:

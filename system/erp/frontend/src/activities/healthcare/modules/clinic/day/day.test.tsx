@@ -37,7 +37,7 @@ beforeEach(() => {
     : url === "/clinic/day" ? { date: "2026-12-28", now: NOW, waits: rows.every((r) => r.waits), doctors: [{ user_id: "d1", name: "د. سارة نبيل" }, { user_id: "d2", name: "د. مي فؤاد" }], rows }
       : url === "/clinic/schedule/slots" ? { has_roster: true, slots: ["10:00", "10:20"].map((time, i) => ({ time, minutes: 20, available: i === 1, department_id: "", room_id: null, room_name: null })) }
         : url === "/clinic/patients" ? { items: [{ id: "p9", full_name: "ليلى كريم", phone: "01001234567" }], total: 1, page: 1, pages: 1 }
-          : url === "/clinic/drawer" ? drawer : url === "/safes" ? [{ id: "s1", name: "الخزنة الرئيسية", safe_type: "permanent" }]
+          : url === "/clinic/drawer" ? drawer : url === "/safes" ? [{ id: "s1", name: "الخزنة الرئيسية", safe_type: "permanent" }, { id: "s2", name: "بنك مصر", safe_type: "bank" }]
             : url === "/wallets" ? [{ id: "w1", name: "فودافون كاش" }] : url === "/settings" ? { currency: "ج.م" } : []));
   post.mockResolvedValue({ left: "0.00", next_id: null });
 });
@@ -99,6 +99,25 @@ it("names the drawer before the money is taken, and with none open there asks wh
   fireEvent.change(where, { target: { value: "wallet:w1" } });
   fireEvent.click(send());
   await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/nadia/collect", { amount: "150.00", next: null, safe_id: null, wallet_id: "w1" }));
+});
+
+it("takes a card or a transfer while a shift is open, and goes back to the drawer", async () => {
+  renderWithQuery(<ClinicDayPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "حصّل 150.00 ج.م" }));
+  const panel = within(screen.getByRole("region", { name: "نادية حسن" }));
+  const other = async () => fireEvent.click(await panel.findByRole("button", { name: "دفع بطريقة تانية" }));
+  await other();
+  const where = panel.getByLabelText("استلمت الفلوس في");
+  await within(where).findByRole("option", { name: "بنك مصر" });
+  expect([document.activeElement, panel.queryByText(/مفيش وردية|الكاش هيدخل/), panel.queryByRole("button", { name: "دفع بطريقة تانية" })]).toEqual([where, null, null]);
+  const send = () => panel.getByRole<HTMLButtonElement>("button", { name: /^حصّل 150.00 ج.م/ });
+  expect([send().textContent, send().disabled]).toEqual(["حصّل 150.00 ج.م", true]);
+  fireEvent.change(where, { target: { value: "safe:s2" } });
+  fireEvent.click(panel.getByRole("button", { name: "كاش في الدرج" }));
+  expect([send().textContent, send().disabled, panel.queryByLabelText("استلمت الفلوس في")]).toEqual(["حصّل 150.00 ج.م كاش", false, null]);
+  await other();
+  fireEvent.click(send());
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/nadia/collect", { amount: "150.00", next: null, safe_id: "s2", wallet_id: null }));
 });
 
 it("takes only the patient's part when an insurer pays the rest of a price written now", async () => {

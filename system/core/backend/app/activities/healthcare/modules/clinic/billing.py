@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.finance.services import payments
@@ -21,6 +21,7 @@ from app.activities.healthcare.modules.clinic.models import ClinicAppointment, C
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
+from app.platform.tenancy.context import bound_tenant_id
 
 
 def split(total: float, percent: float) -> tuple[float, float]:
@@ -57,10 +58,23 @@ async def of_visit(db: AsyncSession, user: User, appt: ClinicAppointment) -> Cli
     return inv
 
 
-async def drawer(db: AsyncSession, user: User, record, named: uuid.UUID | None = None) -> Shift:
-    """The user's own open drawer in the branch of a visit or a bill, held until the money is written; refused with none open there.
-    Asked before anything is locked: closing a shift locks the shift first, and two orders would wait for each other."""
-    return await own_drawer(db, user.id, record.warehouse_id or await branches.said(db, user, named))
+async def drawer(db: AsyncSession, user: User, record=None, named: uuid.UUID | None = None, *, needed: bool = True) -> Shift | None:
+    """The user's own open drawer in the branch of a visit or a bill, else in the one named, held until the money is written. With none open
+    there it is refused, or None when it isn't `needed`. Asked before anything is locked: closing a shift locks the shift first, and two orders
+    would wait for each other."""
+    branch = (record and record.warehouse_id) or await branches.said(db, user, named)
+    try:
+        return await own_drawer(db, user.id, branch)
+    except HTTPException:
+        if needed:
+            raise
+        return None
+
+
+async def _way(db: AsyncSession, safe_id: uuid.UUID | None, wallet_id: uuid.UUID | None) -> str:
+    """How money that went into a safe, a bank account or a wallet was paid: a card or a transfer into a bank account isn't cash."""
+    bank = safe_id and await db.scalar(text("SELECT 1 FROM safes WHERE tenant_id = :t AND id = :i AND safe_type = 'bank'"), {"t": bound_tenant_id(), "i": safe_id})
+    return "bank" if bank else payments.method_of(safe_id, wallet_id)
 
 
 async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, method: str, branch: uuid.UUID | None = None, *,
@@ -69,8 +83,10 @@ async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, m
     Into the safe or the wallet named, else cash into the user's own open drawer in the bill's branch: with none open there it is refused.
     `branch`: the one named, for a bill from before branches were kept."""
     if safe_id or wallet_id:
-        method = payments.method_of(safe_id, wallet_id)
-    shift = await drawer(db, user, inv, branch) if method == "cash" and not safe_id else None
+        method = await _way(db, safe_id, wallet_id)
+    # Cash goes into the drawer; what went into a bank account or a wallet is only on the shift's report, if one is open.
+    in_drawer = method == "cash" and not safe_id
+    shift = None if method == "cash" and safe_id else await drawer(db, user, inv, branch, needed=in_drawer)
     await db.refresh(inv, with_for_update=True)
     await branches.of(db, user, inv, branch)
     remaining = round(inv.patient_amount - inv.paid_amount, 2)
@@ -172,10 +188,10 @@ async def _record(
     note = f"سداد فاتورة {inv.invoice_ref}"
     if safe_id or wallet_id:
         await payments.money_in(db, amount, safe_id=safe_id, wallet_id=wallet_id, ref_type="sale", ref_id=sale.id, note=note, user_id=current_user.id)
-    elif shift:
+    elif shift and method == "cash":
         db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.sale, amount=amount, ref_id=sale.id, created_by=current_user.id, note=note))
-        if not sale.shift_id:
-            sale.shift_id = shift.id
+    if shift and not sale.shift_id:
+        sale.shift_id = shift.id
     # The ledger posts the invoice (once) and this payment, in this transaction (ADR-014 D3).
     await db.flush()
     await notify("clinic.invoice_paid", db, user_id=current_user.id, invoice={

@@ -6,7 +6,7 @@ import { useBranch } from "@app/components/AppShell";
 import type { Invoice } from "../types";
 import type { ClinicActions } from "../useClinicActions";
 import { ClinicModal, ModalActions } from "./ClinicModal";
-import MoneyTo, { useMoneyTo } from "./MoneyTo";
+import MoneyTo, { OtherWay, useMoneyTo } from "./MoneyTo";
 import { labelClass } from "./formStyles";
 
 /** A payment on a bill: how much, and where the money goes. */
@@ -34,7 +34,10 @@ export default function PayInvoiceDialog({ invoice, pay, onClose }: { invoice: I
           <AmountInput id="pay-amount" required positive value={typed} onChange={setTyped} />
           {tooMuch && <p role="alert" className="mt-1 text-xs text-destructive-ink">أكتر من الباقي.</p>}
         </div>
-        <MoneyTo id="pay-to" to={to} />
+        <div>
+          <MoneyTo id="pay-to" to={to} />
+          <OtherWay to={to} className="-mx-3 h-11 text-primary" />
+        </div>
         <ModalActions onCancel={onClose} submitLabel="تسجيل دفع" busy={busy || !amount?.gt(0) || tooMuch || !to.ready} />
       </form>
     </ClinicModal>

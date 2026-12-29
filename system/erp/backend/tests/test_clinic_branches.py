@@ -95,23 +95,26 @@ async def test_reception_takes_money_into_the_visits_branch_or_where_it_says():
         for table in ("sales", "clinic_invoices", "drawer_transactions"):
             assert (await _sql(f"SELECT count(*) FROM {table} WHERE tenant_id = :t", t=tid))[0][0] == 0, table
 
-        safe, wallet = str(uuid.uuid4()), str(uuid.uuid4())
-        await _sql("INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active) VALUES (:i, :t, 'الخزنة', 'permanent', 0, true)", i=safe, t=tid)
+        safe, bank, wallet = (str(uuid.uuid4()) for _ in range(3))
+        for i, name, kind in ((safe, "الخزنة", "permanent"), (bank, "بنك مصر", "bank")):
+            await _sql("INSERT INTO safes (id, tenant_id, name, safe_type, balance, is_active) VALUES (:i, :t, :n, :k, 0, true)", i=i, t=tid, n=name, k=kind)
         await _sql("INSERT INTO payment_wallets (id, tenant_id, name, type, balance, is_active) VALUES (:i, :t, 'فودافون كاش', 'vodafone', 0, true)", i=wallet, t=tid)
         assert (await take(amount=100, safe_id=safe, wallet_id=wallet)).status_code == 400  # one place, not two
         assert (await _ok(take(amount=100, safe_id=safe)))["left"] == "150.00"
         newer = await _ok(c.post("/shifts/open", headers=desk, json={"warehouse_id": env["new"], "initial_amount": "0"}))
         assert await _ok(told()) == {"branch": "المعادي", "open": True}
         assert (await _ok(take(amount=100)))["left"] == "50.00"
-        assert (await _ok(take(amount=50, wallet_id=wallet)))["left"] == "0.00"
+        assert (await _ok(take(amount=30, safe_id=bank)))["left"] == "20.00"  # a card, while the drawer is open
+        assert (await _ok(take(amount=20, wallet_id=wallet)))["left"] == "0.00"
 
-        assert [float((await _sql(f"SELECT balance FROM {t} WHERE id = :i", i=i))[0][0]) for t, i in (("safes", safe), ("payment_wallets", wallet))] == [100, 50]
-        held = [float((await _ok(c.get(f"/shifts/{s['id']}/summary", headers=desk)))["expected_balance"]) for s in (older, newer)]
-        assert held == [0, 100]
+        assert [float((await _sql(f"SELECT balance FROM {t} WHERE id = :i", i=i))[0][0]) for t, i in (("safes", safe), ("safes", bank), ("payment_wallets", wallet))] == [100, 30, 20]
+        old, new = [await _ok(c.get(f"/shifts/{s['id']}/summary", headers=desk)) for s in (older, newer)]
+        assert [float(s["expected_balance"]) for s in (old, new)] == [0, 100]  # only the cash is counted in the drawer
+        assert {p["method"]: float(p["total"]) for p in new["payment_breakdown"] if p["method"] != "cash"} == {"bank": 30, "wallet": 20}
         [sale] = await _sql("SELECT id, warehouse_id, paid_amount FROM sales WHERE tenant_id = :t", t=tid)
         assert (str(sale.warehouse_id), float(sale.paid_amount)) == (env["new"], 250)
         lines = await _sql("SELECT method, amount, safe_id, wallet_id FROM sale_payments WHERE sale_id = :s ORDER BY created_at", s=sale.id)
-        assert [(m, float(a), s and str(s), w and str(w)) for m, a, s, w in lines] == [("cash", 100, safe, None), ("cash", 100, None, None), ("wallet", 50, None, wallet)]
+        assert [(m, float(a), s and str(s), w and str(w)) for m, a, s, w in lines] == [("cash", 100, safe, None), ("cash", 100, None, None), ("bank", 30, bank, None), ("wallet", 20, None, wallet)]
         logged = await _sql("SELECT DISTINCT branch_id FROM audit_log WHERE tenant_id = :t AND action_type = 'pay_invoice'", t=tid)
         assert [str(b) for b, in logged] == [env["new"]]
 

@@ -4,7 +4,7 @@ import { Button, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import { D, parseNumber } from "@/lib/format";
 import { moneyIn, useCurrency } from "@app/lib/currency";
-import MoneyTo, { useMoneyTo } from "../components/MoneyTo";
+import MoneyTo, { OtherWay, useMoneyTo } from "../components/MoneyTo";
 import PickTime from "./PickTime";
 import type { DayRow, When } from "./types";
 import { useChange } from "./useDay";
@@ -33,7 +33,7 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
     (sent) => api.post(`/clinic/day/${row.id}/collect`, sent),
     (sent, got) => {
       const booked = sent.next ? L(` والمعاد الجاي ${sent.next.time}`, `, next visit at ${sent.next.time}`) : "";
-      return D(got.left).gt(0) ? L(`اتحصّل، وباقي ${moneyIn(got.left, cur)}${booked}`, `Taken, ${moneyIn(got.left, cur)} left${booked}`) : L(`اتحصّل${booked}`, `Taken${booked}`);
+      return D(got.left).gt(0) ? L(`اتحصّل، وباقي ${moneyIn(got.left, cur)}${booked}`, `Taken, ${moneyIn(got.left, cur)} still to pay${booked}`) : L(`اتحصّل${booked}`, `Taken${booked}`);
     },
     onDone,
   );
@@ -67,13 +67,16 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
           {D(row.insurer).gt(0) && line(L("على شركة التأمين", "Paid by the insurer"), moneyIn(D(row.insurer).neg(), cur), true)}
           {D(row.paid).gt(0) && line(L("اتدفع قبل كده", "Paid before"), moneyIn(D(row.paid).neg(), cur), true)}
           <div className="flex items-baseline justify-between gap-4 border-b border-line bg-secondary px-4 py-3 text-lg font-semibold">
-            <dt>{L("الباقي", "Left")}</dt><dd className="num">{moneyIn(row.left, cur)}</dd>
+            <dt>{L("الباقي", "Still to pay")}</dt><dd className="num">{moneyIn(row.left, cur)}</dd>
           </div>
         </dl>
       )}
       <div className="px-4 py-3">
         {part === null ? (
-          <Button type="button" variant="ghost" className="-mx-3 h-11 text-primary" disabled={!left || left.eq(0)} onClick={() => setPart("")}>{L("جزء بس", "Only a part")}</Button>
+          <div className="-mx-3 flex flex-wrap">
+            <Button type="button" variant="ghost" className="h-11 text-primary" disabled={!left || left.eq(0)} onClick={() => setPart("")}>{L("جزء بس", "Only a part")}</Button>
+            <OtherWay to={to} className="h-11 text-primary" disabled={!left || left.eq(0)} />
+          </div>
         ) : (
           <>
             <label htmlFor="day-part" className="font-semibold">{L("المدفوع دلوقتي", "Paid now")}</label>
@@ -81,7 +84,8 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
               <Input id="day-part" autoFocus inputMode="decimal" autoComplete="off" value={part} onChange={(e) => setPart(e.target.value)} className="num h-11 w-36" aria-invalid={tooMuch} />
               <Button type="button" variant="ghost" className="h-11 text-primary" onClick={() => setPart(null)}>{L("كل الباقي", "All of it")}</Button>
             </div>
-            {tooMuch && <p role="alert" className="mt-2 text-sm text-destructive-ink">{L("أكتر من الباقي.", "That's more than what is left.")}</p>}
+            <OtherWay to={to} className="-mx-3 mt-1 h-11 text-primary" />
+            {tooMuch && <p role="alert" className="mt-2 text-sm text-destructive-ink">{L("أكتر من الباقي.", "That's more than what is still to pay.")}</p>}
           </>
         )}
       </div>
