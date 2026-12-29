@@ -44,6 +44,8 @@ from app.catalog.sectors import OFFERED
 from app.db.base import AsyncSessionLocal
 from app.dependencies import get_current_user, require_perm
 from app.factory import DB_INPUT_ERRORS
+from app.framework import features
+from app.framework.features import WorkspaceChoice
 from app.framework.loader import manifest_index, registry
 from app.middleware import CSRF_COOKIE, CSRF_HEADER
 from app.platform.auth.models.user import User
@@ -502,6 +504,28 @@ async def _workspace() -> uuid.UUID:
     return tid
 
 
+async def _with_every_feature(tid: uuid.UUID) -> uuid.UUID:
+    """For the sweeps: a feature that is off answers 404 before anyone's permission is asked."""
+    current_tenant_id.set(None)
+    async with AsyncSessionLocal() as s:
+        s.add_all(WorkspaceChoice(tenant_id=tid, name=name, place_id=tid, value="on") for name in features.declared().features)
+        await s.commit()
+    return tid
+
+
+async def _in_a_branch(tid: uuid.UUID) -> None:
+    """The workspace's people work in a branch. A feature that is per branch is off for who reaches none, whatever they may do."""
+    from app.activities.general.modules.inventory.models import Warehouse
+
+    current_tenant_id.set(None)
+    async with AsyncSessionLocal() as s:
+        await s.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+        s.add(branch := Warehouse(id=uuid.uuid4(), tenant_id=tid, code="B", name="Branch"))
+        await s.flush()
+        await s.execute(text("INSERT INTO user_warehouses (user_id, warehouse_id) SELECT id, :b FROM users WHERE tenant_id = :t"), {"b": branch.id, "t": tid})
+        await s.commit()
+
+
 def _report(title: str, rows: list[str]) -> str:
     return f"{title} ({len(rows)}):\n" + "\n".join(rows)
 
@@ -528,8 +552,9 @@ async def test_permission_sweep_and_no_500():
     """A user whose role holds no permission, in a workspace with every module on: permission-checked
     routes answer 401/403, CHECKED_INSIDE routes refuse (4xx), SIGNED_IN and the prototypes' may
     answer. Then the admin calls everything too: nothing answers 500."""
-    tid = await _workspace()
+    tid = await _with_every_feature(await _workspace())
     nobody = await _user(tid, "cashier", [])
+    await _in_a_branch(tid)
     admin = await _user(tid, "admin")
     builder = Builder(app.openapi())
     open_by_design, refused, errors = [], [], []
@@ -571,7 +596,7 @@ async def test_permission_sweep_and_no_500():
 async def test_every_document_to_print_refuses_who_holds_no_permission():
     """A print route has no require_perm in its signature, so it asks inside, and before it looks the document
     up: someone with no permission at all gets a 403 for one that doesn't even exist."""
-    tid = await _workspace()
+    tid = await _with_every_feature(await _workspace())
     await _all_modules_on(tid)
     nobody = await _user(tid, "cashier", [])
     builder = Builder(app.openapi())
@@ -660,6 +685,7 @@ async def _filled_workspace(marker: str) -> dict:
     env = await _books()
     tid = env["tenant_id"]
     await _all_modules_on(tid, name=f"Workspace {marker}")
+    await _with_every_feature(tid)
     admin = await _user(tid, "admin")
     async with _client() as c:
         supplier = (await c.post("/suppliers", headers=admin, json={"name": f"{marker} supplier", "phone": "01012345678"}))
