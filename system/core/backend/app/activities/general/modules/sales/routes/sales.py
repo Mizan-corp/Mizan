@@ -28,7 +28,7 @@ from app.activities.general.modules.sales.schemas import (
     SalesSummary,
     UpdateSale,
 )
-from app.activities.general.modules.sales.services import record
+from app.activities.general.modules.sales.services import numbers, record
 from app.activities.general.modules.sales.services import sales as sale_service
 from app.activities.general.modules.sales.services.checks import PriceChanged
 from app.platform.tenancy.context import bound_tenant_id
@@ -155,8 +155,11 @@ async def sale_filters(db: AsyncSession, user: User, *, from_date=None, to_date=
     where = []
     if search and search.strip():
         term = f"%{search.strip()}%"
-        where.append(or_(Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.buyer_name.ilike(term), Sale.order_id.in_(
-            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))))
+        found = [Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.buyer_name.ilike(term), Sale.order_id.in_(
+            select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))]
+        if first := numbers.temporary(search):
+            found.append(Sale.local_id.between(*first))
+        where.append(or_(*found))
     branches = (await readable(db, user, warehouse_id)).warehouses
     if branches is not None:
         where.append(Sale.warehouse_id.in_(branches))

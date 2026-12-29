@@ -25,6 +25,8 @@ export interface SaleRow {
   received_at?: string | null;
   /** When it was written, if it was a quotation or a draft first: created_at is when it was confirmed. */
   drafted_at?: string | null;
+  /** The id its till gave it; its temporary number comes from it. */
+  local_id?: string | null;
   customer_id: string | null;
   customer_name: string | null;
   created_by_name?: string | null;

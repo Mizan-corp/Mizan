@@ -17,6 +17,7 @@ import {
 import { Skeleton } from "@/components/kit/skeleton";
 import { printDocument, printReceipt } from "@app/lib/documents";
 import { D, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
+import { Money } from "@/components/app/shared";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
@@ -41,6 +42,7 @@ import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { PosKeyboardShortcutsModal } from "./components/PosKeyboardShortcutsModal";
 import { DrugInfo, PrescriptionPanel } from "@activities/pharmacy/variants/pos";
+import { temporaryNumber } from "./temporaryReceipt";
 import "./posStrings";
 import { hasPrice, itemCount, listedPrice, priceChanged, stepQty } from "./lib";
 import { readMoney, UNREAD } from "./money";
@@ -56,7 +58,7 @@ export default function PosPage() {
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
     setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
-    pay, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
+    pay, printTemporary, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
   } = useTill();
 
   if (noBranch) return <NoBranch title="نقطة البيع" />;
@@ -1009,15 +1011,23 @@ export default function PosPage() {
         onPrint={printReceipt}
       />
 
-      <Modal open={!!savedSale} onClose={() => setSavedSale(null)} title={t("حُفظت الفاتورة على هذا الجهاز")}>
+      <Modal open={!!savedSale} onClose={() => setSavedSale(null)} title={t("الفاتورة اتحفظت على الجهاز ده")}>
         <div className="space-y-4 py-2 text-center">
           <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary"><Check size={24} aria-hidden /></div>
-          <p className="text-sm leading-6">{t("ستُرسل وحدها عند عودة الاتصال، وتأخذ رقمها وقتها. لا تسجّلها مرة أخرى.")}</p>
+          <p className="text-sm leading-6">{t("هتتبعت لوحدها لما النت يرجع، وتاخد رقمها ساعتها. ما تسجّلهاش تاني.")}</p>
           <dl className="mx-auto grid max-w-xs grid-cols-2 gap-2 text-sm">
-            <dt className="text-muted-foreground">{t("الإجمالي")}</dt><dd className="num font-mono font-bold">{money(savedSale?.total)}</dd>
-            {D(savedSale?.change).gt(0) && <><dt className="text-muted-foreground">{t("الباقي للعميل")}</dt><dd className="num font-mono font-bold">{money(savedSale?.change)}</dd></>}
+            <dt className="text-muted-foreground">{t("الإجمالي")}</dt><dd><Money value={Number(savedSale?.receipt.total ?? 0)} className="font-bold" /></dd>
+            <dt className="text-muted-foreground">{t("الرقم المؤقت")}</dt><dd className="num font-bold" dir="ltr">{savedSale && temporaryNumber(savedSale.id)}</dd>
+            {D(savedSale?.change).gt(0) && <><dt className="text-muted-foreground">{t("الباقي للعميل")}</dt><dd><Money value={Number(savedSale?.change ?? 0)} className="font-bold" /></dd></>}
           </dl>
-          <Button autoFocus className="tactile-btn h-11 px-8 font-bold" onClick={() => { setSavedSale(null); barcodeRef.current?.focus(); }}>{t("فاتورة جديدة")}</Button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <Button autoFocus className="tactile-btn h-11 px-8 font-bold" onClick={() => { setSavedSale(null); barcodeRef.current?.focus(); }}>{t("فاتورة جديدة")}</Button>
+            {savedSale && printTemporary && (
+              <Button variant="outline" className="tactile-btn h-11 font-bold" onClick={() => { sound.click(); printTemporary(savedSale.id, savedSale.receipt); }}>
+                <Printer size={16} aria-hidden /> {t("طباعة إيصال مؤقت")}
+              </Button>
+            )}
+          </div>
         </div>
       </Modal>
 
