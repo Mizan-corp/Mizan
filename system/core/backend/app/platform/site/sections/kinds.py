@@ -400,6 +400,27 @@ class Icon(Kind):
         return {"enum": list(self.icons)}
 
 
+# What the editor calls each option, whichever choice offers it; a number is its own name.
+OPTION_NAMES: dict[str, dict[str, str]] = {key: {"ar": ar, "en": en} for key, ar, en in (
+    ("default", "زي الصفحة", "As the page"), ("paper", "أبيض", "White"), ("soft", "هادي", "Soft"), ("ink", "غامق", "Dark"),
+    ("brand", "لون المحل", "Shop colour"), ("auto", "تلقائي", "Automatic"), ("s", "صغيرة", "Small"), ("m", "متوسطة", "Medium"),
+    ("l", "كبيرة", "Large"), ("start", "أول السطر", "At the start"), ("end", "آخر السطر", "At the end"),
+    ("landscape", "بالعرض", "Landscape"), ("square", "مربعة", "Square"), ("portrait", "بالطول", "Portrait"),
+    ("photo", "صورة", "Photo"), ("list", "قايمة", "List"), ("example", "مثال", "Example"), ("book", "غلاف كتاب", "Book cover"),
+    ("narrow", "ضيق", "Narrow"), ("normal", "عادي", "Normal"), ("tablet", "التابلت", "Tablets"), ("desktop", "الكمبيوتر", "Computers"),
+    ("light", "فاتح", "Light"), ("dark", "غامق", "Dark"), ("screen", "طول الشاشة", "The whole screen"), ("green", "أخضر", "Green"),
+    ("amber", "أصفر", "Amber"), ("none", "من غير", "None"), ("name", "الاسم", "Name"), ("phone", "الهاتف", "Phone"),
+    ("email", "الإيميل", "Email"), ("text", "سطر", "One line"), ("long_text", "كلام طويل", "Long text"), ("choice", "اختيار", "A choice"),
+    ("date", "تاريخ", "Date"), ("consent", "موافقة", "Consent"), ("whatsapp", "واتساب", "WhatsApp"), ("address", "العنوان", "Address"),
+    ("hours", "المواعيد", "Opening hours"), ("socials", "حسابات التواصل", "Social accounts"), ("search", "البحث", "Search"),
+    ("language", "اللغة", "Language"), ("account", "الحساب", "Account"), ("saved", "المحفوظات", "Saved"), ("compare", "المقارنة", "Compare"),
+    ("cart", "السلة", "Cart"))}
+
+
+def _named(options) -> dict:
+    return {str(o): OPTION_NAMES[o] for o in options if o in OPTION_NAMES}
+
+
 class Choice(Kind):
     kind = "choice"
 
@@ -417,7 +438,7 @@ class Choice(Kind):
             Problem(path, f"must be one of {', '.join(map(str, self.options))}")]
 
     def json_schema(self):
-        out = {"enum": list(self.options)}
+        out = {"enum": list(self.options), "x-names": _named(self.options)}
         if self.default is not None:
             out["default"] = self.default
         return out
@@ -441,7 +462,8 @@ class Options(Kind):
         return []
 
     def json_schema(self):
-        return {"type": "array", "items": {"enum": list(self.options)}, "uniqueItems": True, "maxItems": self.max}
+        return {"type": "array", "items": {"enum": list(self.options), "x-names": _named(self.options)}, "uniqueItems": True,
+                "maxItems": self.max}
 
 
 class Menu(Kind):

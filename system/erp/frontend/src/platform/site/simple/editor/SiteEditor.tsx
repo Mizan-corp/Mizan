@@ -1,0 +1,238 @@
+// The editor of a site made of sections (ADR-021 D18): the page's sections on one side, the page itself in the middle as
+// visitors will get it, and the chosen section's words and look on the other.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { createMediaClient, registerMediaClient } from '../../studio/mediaLibrary';
+import type { PageSummary } from '../../studio/sitePages';
+import { setUILang, syncUILang, uiDir, useUILang } from '../../studio/uiStrings';
+import { LangSwitch } from '../Shell';
+import { rememberSimpleLang, simpleDefaultLang, t, tf } from '../simpleStrings';
+import { createEditorClient, type EditorClient } from './api';
+import { change, duplicate, firstWords, move, pick, remove, type Lang, type Registry, type Section } from './document';
+import { FormContext, type Link } from './fields';
+import Preview, { type Shown } from './Preview';
+import { say, type Problem } from './problems';
+import PublishBox from './PublishBox';
+import SectionForm from './SectionForm';
+import { useDraft, type Draft } from './useDraft';
+import './editor.css';
+
+const WIDTHS = { start: { from: 220, to: 420, normal: 264 }, end: { from: 320, to: 640, normal: 420 } } as const;
+type Side = keyof typeof WIDTHS;
+const WHERE: Record<string, string> = {
+  home: 'الرئيسية', shop: 'المتجر', cart: 'السلة', checkout: 'إتمام الطلب', 'service-list': 'الخدمات', booking: 'الحجز', track: 'المتابعة', account: 'حسابي',
+  search: 'البحث', wishlist: 'المحفوظات', compare: 'المقارنة', 'article-list': 'المقالات',
+  whatsapp: 'واتساب المحل', phone: 'رقم المحل', email: 'إيميل المحل', map: 'مكان المحل على الخريطة', anchor: 'قسم في الصفحة', record: 'منتج أو خدمة',
+};
+
+function storedWidth(side: Side): number {
+  const kept = Number(localStorage.getItem(`mizan.editor.${side}`));
+  const { from, to, normal } = WIDTHS[side];
+  return kept >= from && kept <= to ? kept : normal;
+}
+
+/** The line between two panes: dragged, or moved with the arrow keys. */
+function Divider({ side, width, label, onWidth }: { side: Side; width: number; label: string; onWidth: (width: number) => void }) {
+  const { from, to } = WIDTHS[side];
+  const fit = (n: number) => Math.round(Math.min(to, Math.max(from, n)));
+  // Which way on the screen makes the pane wider: the start pane is on the right in Arabic.
+  const grows = (el: HTMLElement) => ((getComputedStyle(el).direction === 'rtl') === (side === 'start') ? -1 : 1);
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    const el = event.currentTarget, startX = event.clientX, way = grows(el);
+    el.setPointerCapture(event.pointerId);
+    const go = (e: globalThis.PointerEvent) => onWidth(fit(width + (e.clientX - startX) * way));
+    const stop = () => { el.removeEventListener('pointermove', go); el.removeEventListener('pointerup', stop); el.removeEventListener('pointercancel', stop); };
+    el.addEventListener('pointermove', go);
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+  };
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const by = event.key === 'ArrowRight' ? 24 : event.key === 'ArrowLeft' ? -24 : 0;
+    if (!by) return;
+    event.preventDefault();
+    onWidth(fit(width + by * grows(event.currentTarget)));
+  };
+  return <div className="se-divider" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={label} aria-valuemin={from} aria-valuemax={to} aria-valuenow={width} onPointerDown={drag} onKeyDown={keys} />;
+}
+
+const SAVES: Record<Draft['save'], string> = { saved: 'محفوظ', saving: 'بنحفظ…', failed: 'ما اتحفظش', elsewhere: 'الصفحة اتغيّرت من مكان تاني' };
+
+export default function SiteEditor({ apiBase, name, initialPageId, home, client: given }: {
+  apiBase: string; name: string; initialPageId?: string | null; home: string; client?: EditorClient;
+}) {
+  const ui = useUILang();
+  const client = useMemo(() => given ?? createEditorClient(apiBase), [given, apiBase]);
+  const [registry, setRegistry] = useState<Registry | null>(null);
+  const [pages, setPages] = useState<PageSummary[]>([]);
+  const [languages, setLanguages] = useState<Lang[]>(['ar', 'en']);
+  const [failed, setFailed] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [awaited, setAwaited] = useState<Problem | null>(null); // a missing field on another page, opened once that page is
+  const [pageId, setPageId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [lang, setLang] = useState<Lang>('ar');
+  const [shown, setShown] = useState<Shown>('both');
+  const [widths, setWidths] = useState(() => ({ start: storedWidth('start'), end: storedWidth('end') }));
+  const form = useRef<HTMLElement | null>(null);
+  const draft = useDraft(client, pageId);
+
+  const load = () => {
+    setFailed(false);
+    Promise.all([client.registry(), client.pages(), client.site()]).then(([types, all, site]) => {
+      const open = all.filter((p) => p.status !== 'archived').sort((a, b) => Number(!!b.is_home) - Number(!!a.is_home));
+      const list = ((site?.draft_tree ?? site?.published_tree) as { languages?: { list?: Lang[] } } | null)?.languages?.list;
+      setRegistry(types);
+      setPages(open);
+      if (list?.length) { setLanguages(list); setLang(list[0]!); }
+      setPageId((was) => was ?? open.find((p) => p.id === initialPageId)?.id ?? open[0]?.id ?? null);
+    }, () => setFailed(true));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, [client]);
+  useEffect(() => { syncUILang(simpleDefaultLang()); }, []);
+  useEffect(() => { registerMediaClient(createMediaClient({ baseUrl: apiBase })); }, [apiBase]);
+  useEffect(() => { document.documentElement.lang = ui; document.documentElement.dir = uiDir(ui); }, [ui]);
+
+  const { doc, undo, redo, edit } = draft;
+  useEffect(() => {
+    const keys = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
+      event.preventDefault();
+      (event.shiftKey ? redo : undo)?.();
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, [undo, redo]);
+
+  const types = useMemo(() => new Map(registry?.types.map((type) => [type.id, type])), [registry]);
+  const section = doc?.sections.find((s) => s.id === selected);
+  const type = section && types.get(section.type);
+  useEffect(() => {
+    if (!awaited || !doc || (awaited.document && awaited.document.id !== pageId)) return;
+    setSelected(say(awaited, doc, types, ui).section);
+    setAwaited(null);
+  }, [awaited, doc, pageId, types, ui]);
+  const typeName = (s: Section) => pick(types.get(s.type)?.name, ui) || s.type;
+  const says = (s: Section) => firstWords(s, types.get(s.type), ui);
+  const pageTitle = (p: PageSummary) => pick(p.titles, ui) || p.slug;
+
+  function choose(id: string | null) {
+    setSelected(id && doc?.sections.some((s) => s.id === id) ? id : null);
+    if (form.current) form.current.scrollTop = 0;
+  }
+  function resize(side: Side, width: number) {
+    setWidths((was) => ({ ...was, [side]: width }));
+    localStorage.setItem(`mizan.editor.${side}`, String(width));
+  }
+  const context = useMemo(() => ({
+    ui, languages, icons: registry?.icons ?? {}, photo: (file: string) => file,
+    where: ({ to }: Link) => {
+      if (to.kind === 'page') return pages.filter((p) => p.id === to.page).map(pageTitle)[0] ?? t('صفحة اتشالت');
+      if (to.kind === 'outside') return String(to.url);
+      return t(WHERE[to.kind === 'template' ? String(to.template) : to.kind] ?? 'صفحة في الموقع');
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [ui, languages, registry, pages]);
+
+  if (failed || (registry && !pages.length)) {
+    return (
+      <Screen ui={ui}><div className="se-empty" role={failed ? 'alert' : undefined}>
+        <h1>{failed ? t('المحرر ما فتحش') : t('موقعك لسه مفيهوش صفحات')}</h1>
+        <div className="se-row">{failed && <button type="button" className="mz-btn primary" onClick={load}>{t('حاول تاني')}</button>}
+          <a className="mz-btn ghost" href={home}>{t('رجوع')}</a></div>
+      </div></Screen>
+    );
+  }
+  return (
+    <Screen ui={ui}>
+      <header className="se-top">
+        <a className="mz-btn ghost" href={home}>{t('رجوع')}</a>
+        <b className="se-name"><bdi>{name}</bdi></b>
+        <span className={`se-save is-${draft.save}`} role="status">{t(SAVES[draft.save])}
+          {draft.save === 'failed' && <button type="button" className="se-text-button" onClick={draft.retry}>{t('احفظ تاني')}</button>}
+          {draft.save === 'elsewhere' && <button type="button" className="se-text-button" onClick={draft.reload}>{t('افتح آخر نسخة')}</button>}
+        </span>
+        <span className="se-tools">
+          <button type="button" className="mz-btn ghost" disabled={!undo} onClick={undo}>{t('تراجع')}</button>
+          <button type="button" className="mz-btn ghost" disabled={!redo} onClick={redo}>{t('رجّعها')}</button>
+        </span>
+        {languages.length > 1 && <Pick label={t('لغة الموقع في المعاينة')} value={lang} onPick={setLang} options={languages.map((l) => [l, l === 'ar' ? 'عربي' : 'English'])} />}
+        <Pick label={t('الشاشة')} value={shown} onPick={setShown} options={[['both', t('الاتنين')], ['computer', t('كمبيوتر')], ['phone', t('موبايل')]]} />
+        <LangSwitch lang={ui} onPick={(l) => { rememberSimpleLang(l); setUILang(l); }} className="se-ui-lang" />
+        <button type="button" className="mz-btn primary" onClick={() => setPublishing(true)}>{t('انشر')}</button>
+      </header>
+      {draft.refused.length > 0 && (
+        <div className="se-refused" role="alert"><p>{t('آخر تعديل ما اتحفظش:')}</p>
+          <ul>{draft.refused.slice(0, 3).map((problem) => { const { where, what } = say(problem, doc, types, ui); return <li key={problem.path}><bdi>{where}</bdi>: {what}</li>; })}</ul></div>
+      )}
+      <div className="se-panes" style={{ gridTemplateColumns: `${widths.start}px 8px minmax(0,1fr) 8px ${widths.end}px` }}>
+        <nav className="se-pane" aria-label={t('الصفحة وأقسامها')}>
+          <label className="se-field"><span className="se-label">{t('الصفحة')}</span>
+            <select className="se-input" value={pageId ?? ''} onChange={(e) => { setPageId(e.target.value); setSelected(null); }}>
+              {pages.map((p) => <option key={p.id} value={p.id}>{pageTitle(p)}</option>)}
+            </select></label>
+          <h2>{t('أقسام الصفحة')}</h2>
+          {draft.loading === 'loading' && <p className="se-hint" role="status">{t('بنفتح الصفحة…')}</p>}
+          {draft.loading === 'failed' && <p className="se-hint" role="alert">{t('الصفحة ما فتحتش.')} <button type="button" className="se-text-button" onClick={draft.reload}>{t('حاول تاني')}</button></p>}
+          {draft.loading === 'older' && <p className="se-hint">{t('الصفحة دي لسه بالشكل القديم، ومش بتتعدّل من هنا.')}</p>}
+          {doc && !doc.sections.length && <p className="se-hint">{t('الصفحة فاضية.')}</p>}
+          {doc && (
+            <ol className="se-layers">
+              {doc.sections.map((s, n) => {
+                const label = says(s) || typeName(s), on = s.id === selected;
+                return (
+                  <li key={s.id} className={on ? 'is-on' : undefined}>
+                    <button type="button" className="se-layer" aria-current={on || undefined} onClick={() => choose(s.id)}>
+                      <b>{typeName(s)}</b>{says(s) && <> <small><bdi>{says(s)}</bdi></small></>}
+                      {s.show_on.length === 1 && <em>{s.show_on[0] === 'phone' ? t('الموبايل بس') : t('الكمبيوتر بس')}</em>}
+                    </button>
+                    {on && (
+                      <div className="se-layer-tools">
+                        <button type="button" disabled={n === 0} aria-label={tf('طلّع «{name}» لفوق', { name: label })} onClick={() => edit(move(doc, s.id, -1))}>↑</button>
+                        <button type="button" disabled={n === doc.sections.length - 1} aria-label={tf('نزّل «{name}» لتحت', { name: label })} onClick={() => edit(move(doc, s.id, 1))}>↓</button>
+                        <button type="button" onClick={() => { const [next, copy] = duplicate(doc, s.id); edit(next); setSelected(copy); }}>{t('كرّره')}</button>
+                        <button type="button" className="is-remove" onClick={() => { edit(remove(doc, s.id)); setSelected(null); }}>{t('احذفه')}</button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </nav>
+        <Divider side="start" width={widths.start} label={t('عرض قايمة الأقسام')} onWidth={(w) => resize('start', w)} />
+        <main className="se-middle" aria-label={t('المعاينة')}>
+          {pageId && draft.loading === 'ready' && <Preview client={client} pageId={pageId} lang={lang} shown={shown} selected={selected} version={draft.version} onPick={choose} />}
+        </main>
+        <Divider side="end" width={widths.end} label={t('عرض خانات القسم')} onWidth={(w) => resize('end', w)} />
+        <aside className="se-pane" ref={form} aria-label={t('القسم اللي اخترته')}>
+          {doc && section && type ? (
+            <FormContext.Provider value={context}>
+              <h2>{pick(type.name, ui)}</h2>
+              <SectionForm section={section} type={type} ui={ui} onChange={(next, field) => edit(change(doc, section.id, () => next), field)} />
+            </FormContext.Provider>
+          ) : <p className="se-hint">{section ? t('القسم ده من وحدة مقفولة، فمش بيتعدّل دلوقتي.') : t('اختار قسم من القايمة أو دوس عليه في المعاينة.')}</p>}
+        </aside>
+      </div>
+      {publishing && <PublishBox client={client} settle={draft.settle} onClose={() => setPublishing(false)}
+        page={(id) => pages.filter((p) => p.id === id).map(pageTitle)[0] ?? ''}
+        say={(problem) => say(problem, !problem.document || problem.document.id === pageId ? doc : null, types, ui)}
+        onOpen={(problem) => {
+          setPublishing(false);
+          setAwaited(problem);
+          if (problem.document && pages.some((p) => p.id === problem.document?.id)) setPageId(problem.document.id);
+        }} />}
+    </Screen>
+  );
+}
+
+function Screen({ ui, children }: { ui: Lang; children: ReactNode }) {
+  return <div className="mz-home se-app" dir={uiDir(ui)} lang={ui}>{children}</div>;
+}
+
+function Pick<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (value: T) => void }) {
+  return (
+    <span className="sm-seg" role="group" aria-label={label}>
+      {options.map(([id, says]) => <button key={id} type="button" aria-pressed={value === id} className={value === id ? 'on' : ''} onClick={() => onPick(id)}>{says}</button>)}
+    </span>
+  );
+}

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from app.framework.manifest import PAGE_ICONS
+
 from .declare import SectionType, Variant
 
 JSON_SCHEMA = "https://json-schema.org/draft/2020-12/schema"
@@ -45,4 +47,8 @@ def type_schema(t: SectionType) -> dict:
 
 
 def registry_schema(types: Iterable[SectionType]) -> dict:
-    return {"schema": 2, "types": [type_schema(t) for t in sorted(types, key=lambda t: (t.group, t.id))]}
+    """`icons`: the drawings of the icons an owner picks from, by id."""
+    from ..icons import icon
+
+    return {"schema": 2, "types": [type_schema(t) for t in sorted(types, key=lambda t: (t.group, t.id))],
+            "icons": {name: str(icon(name)) for name in PAGE_ICONS}}

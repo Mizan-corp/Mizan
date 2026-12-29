@@ -442,6 +442,19 @@ class ModuleTypeTests(unittest.TestCase):
 class SchemaTests(unittest.TestCase):
     def test_the_export_describes_every_field_variant_and_preset(self):
         out = registry_schema(registry().types.values())
+        self.assertTrue(all(drawing.startswith('<svg') for drawing in out['icons'].values()) and out['icons'])
+
+        def choices(node):
+            if isinstance(node, dict):
+                if isinstance(node.get('enum'), list) and 'x-names' in node:
+                    yield node
+                for value in node.values():
+                    yield from choices(value)
+            elif isinstance(node, list):
+                for value in node:
+                    yield from choices(value)
+        for choice in choices(out['types']):  # an owner never reads an option's id
+            self.assertEqual([], [o for o in choice['enum'] if isinstance(o, str) and not choice['x-names'].get(o, {}).get('ar')])
         json.dumps(out)  # serializable as the API answers it
         by_id = {t['id']: t for t in out['types']}
         faq = by_id['faq']

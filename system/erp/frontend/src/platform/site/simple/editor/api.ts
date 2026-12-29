@@ -1,0 +1,45 @@
+// The editor's calls: the section types, the site's pages, a page's draft and the address of its preview.
+import { SiteApiError, siteRequestHeaders, type PageSummary } from '../../studio/sitePages';
+import type { Registry } from './document';
+import type { Problem } from './problems';
+
+export type PageDetail = PageSummary & { draft_tree: unknown; published_tree: unknown; edit_token: string };
+/** A page's preview is at `<base>/<its id>?lang=ar`, for this many minutes. */
+export type Preview = { base: string; minutes: number };
+export type Published = { result: 'published' | 'nothing_to_publish'; documents: { id: string }[]; can_wait?: Problem[] };
+
+/** A refusal that names the fields it is about. */
+export class EditorError extends SiteApiError {
+  constructor(status: number, detail: string, public problems: Problem[]) { super(status, detail); }
+}
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export function createEditorClient(baseUrl: string, fetchImpl: FetchLike = (input, init) => fetch(input, init)) {
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      method, credentials: 'include', cache: 'no-store',
+      headers: siteRequestHeaders(baseUrl, method, body !== undefined, typeof document === 'undefined' ? '' : document.cookie),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = (data as { detail?: unknown } | null)?.detail;
+      const named = detail && typeof detail === 'object' ? (detail as { message?: string; problems?: Problem[] }) : null;
+      throw new EditorError(response.status, typeof detail === 'string' ? detail : named?.message ?? '', named?.problems ?? []);
+    }
+    return data as T;
+  }
+  return {
+    registry: () => call<Registry>('GET', '/site/sections'),
+    pages: () => call<{ items: PageSummary[] }>('GET', '/site/pages').then((r) => r.items),
+    site: async () => {
+      const [first] = (await call<{ items: PageSummary[] }>('GET', '/site/pages?kind=site')).items;
+      return first ? call<PageDetail>('GET', `/site/pages/${first.id}`) : null;
+    },
+    page: (id: string) => call<PageDetail>('GET', `/site/pages/${id}`),
+    save: (id: string, tree: unknown, token: string) => call<PageDetail>('PUT', `/site/pages/${id}/draft`, { tree, expected_token: token }),
+    publish: () => call<Published>('POST', '/site/publish'),
+    preview: () => call<Preview>('POST', '/site/preview'),
+  };
+}
+export type EditorClient = ReturnType<typeof createEditorClient>;

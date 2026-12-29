@@ -22,18 +22,12 @@ import ProductPicker from './ProductPicker';
 import {createMenuClient} from './menuModel';
 import type {ThemeSpec} from '../studio/treerender';
 import {changeCount,createPublishClient,statusLine} from './publishModel';
-import {createSimpleClient,type BuildResult,type ChoiceProduct,type Me,type PlanItem,type ProductSwitches,type SimpleState} from './simpleApi';
+import {createSimpleClient,shopName,type BuildResult,type ChoiceProduct,type Me,type PlanItem,type ProductSwitches,type SimpleState} from './simpleApi';
 import type {SiteLook} from './wizardModel';
 import './toggle.css';
 import './simple.css';
 
 const ARABIC=/[\u0600-\u06FF]/;
-
-/** The shop's name for the share message, in the language the owner wrote it first. */
-function shopName(s:SimpleState):string{
- const n=s.answers?.name,p=s.prefill?.name;
- return n?.ar||n?.en||(typeof p==='string'?p:p?.ar||p?.en||'')||'';
-}
 
 /** The shop's name in each language, for messages to customers in theirs. */
 function shopNames(s:SimpleState):{ar?:string;en?:string}{
