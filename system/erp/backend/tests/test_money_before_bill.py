@@ -416,7 +416,7 @@ async def test_what_is_over_can_stay_on_his_account_and_pays_his_oldest_debt():
     paid = await _one(env, "SELECT id FROM customer_payments")
     async with _client() as c:
         r = await c.post(f"/customers/payments/{paid}/reverse", json={"reason": "خطأ"}, headers=env["h"]["accountant"])
-    assert r.status_code in (400, 409), r.text
+    assert r.status_code == 409 and "مدفوعة قبل الفاتورة" in r.json()["detail"], r.text
 
 
 async def test_his_account_needs_a_customer_record():
