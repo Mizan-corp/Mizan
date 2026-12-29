@@ -132,21 +132,27 @@ describe('one-button publish',()=>{
   const asked:CheckItem={id:'services',level:'must',ok:false,count:0,module:true,catalog:true,existing:2,agree:true,may_hide:true,fix:{kind:'action',action:'services'}};
   const off:CheckItem={...asked,level:'can_wait',ok:true,may_hide:false,off:true,in_menu:true};
   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,asked],blocking:['services']}});
-  routes['POST /site/simple/services/off']=()=>({json:{...before,checklist:[...checklist,off]}});
+  routes['POST /site/simple/services/off']=()=>{
+   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,off]}});
+   return {json:{shown:false}};
+  };
   await openChecklist('فيه حاجة لازم تتصلّح قبل النشر');
   expect((screen.getByRole('button',{name:'انشر الموقع'}) as HTMLButtonElement).disabled).toBe(true);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'مش عايز أعرضها'}))});
-  expect(calls.at(-1)).toMatchObject({method:'POST',path:'/site/simple/services/off',body:{state_token:'c'.repeat(64)}});
+  expect(calls.at(-2)).toMatchObject({method:'POST',path:'/site/simple/services/off',body:{state_token:'c'.repeat(64)}});
   expect(screen.getByText('خدماتك مش هتظهر في الموقع')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'مش عايز أعرضها'})).toBeNull();
   // The page made for them is still in the menu: out of it, and back, from the same line.
-  const inMenu=(shown:boolean)=>()=>({json:{...before,checklist:[...checklist,{...off,in_menu:shown,taken_out:!shown}]}});
+  const inMenu=(shown:boolean)=>()=>{
+   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,{...off,in_menu:shown,taken_out:!shown}]}});
+   return {json:{shown}};
+  };
   routes['POST /site/simple/services/menu']=inMenu(false);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'شيلها من القائمة'}))});
-  expect(calls.at(-1)).toMatchObject({path:'/site/simple/services/menu',body:{state_token:'c'.repeat(64),shown:false}});
+  expect(calls.at(-2)).toMatchObject({path:'/site/simple/services/menu',body:{state_token:'c'.repeat(64),shown:false}});
   routes['POST /site/simple/services/menu']=inMenu(true);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'رجّعها'}))});
-  expect(calls.at(-1)).toMatchObject({body:{shown:true}});
+  expect(calls.at(-2)).toMatchObject({body:{shown:true}});
   expect(screen.getByRole('button',{name:'شيلها من القائمة'})).toBeTruthy();
   expect(screen.getByRole('button',{name:'اعرضها في الموقع'})).toBeTruthy();
   expect((screen.getByRole('button',{name:'انشر الموقع'}) as HTMLButtonElement).disabled).toBe(false);

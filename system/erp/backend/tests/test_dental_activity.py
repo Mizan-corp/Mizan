@@ -243,7 +243,8 @@ async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes
             off = lambda token: c.post("/site/simple/services/off", json={"state_token": token}, headers=h)  # noqa: E731
             assert (line["may_hide"], "services" in view["blocking"]) == (True, True)
             assert (await off("0" * 64)).status_code == 409  # a stale screen
-            view = (await off(view["state_token"])).json()
+            assert (await off(view["state_token"])).json() == {"shown": False}
+            view = (await c.get("/site/simple/publish", headers=h)).json()
             line = next(i for i in view["checklist"] if i["id"] == "services")
             assert (line["ok"], line["off"], line["in_menu"], view["blocking"]) == (True, True, True, [])
             # Their page leaves the menu and comes back, and stays a page of the site all along.
@@ -253,7 +254,8 @@ async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes
             assert (await move("0" * 64, False)).status_code == 409
             assert (await move(view["state_token"], True)).status_code == 409  # nothing was taken out
             for shown in (False, True, False):
-                view = (await move(view["state_token"], shown)).json()
+                assert (await move(view["state_token"], shown)).json() == {"shown": shown}
+                view = (await c.get("/site/simple/publish", headers=h)).json()
                 line = next(i for i in view["checklist"] if i["id"] == "services")
                 assert (line["in_menu"], line["taken_out"]) == (shown, not shown)
                 now = (await c.get("/site/simple/menu", headers=h)).json()

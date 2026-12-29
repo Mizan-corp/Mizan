@@ -131,9 +131,11 @@ export default function Publish({client,name,onBack,onFix,onPublished,onToday,in
     // A site that already shows some reads its list for every visitor: nothing is left to publish.
     setNote(t(line?.left&&s.published?'كل خدماتك بقت على الموقع.':'خدماتك هتظهر للناس لما تنشر.'));
    }else if(fix.action==='services_off'){
-    setState(await client.hideServices(s.state_token));
+    await client.hideServices(s.state_token);
+    setState(await client.state());
    }else if(fix.action==='services_menu'){
-    setState(await client.servicesInMenu(s.state_token,fix.shown));
+    await client.servicesInMenu(s.state_token,fix.shown);
+    setState(await client.state());
     if(s.published)setNote(t('القائمة اتعدّلت. التعديل بيظهر للناس لما تنشر.'));
    }else if(fix.action==='google'){
     setState(await client.google(s.state_token,!s.checklist.find(i=>i.id==='google')?.on));

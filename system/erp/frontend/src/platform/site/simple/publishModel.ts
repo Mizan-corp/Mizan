@@ -120,10 +120,10 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
   /** «اعرضها في الموقع»: every active service on the site's list; answers the list again. */
   showServices:(stateToken:string,agree=false)=>call<PublishState>('POST',agree?{state_token:stateToken,consent_version:SERVICES_CONSENT_VERSION}:{state_token:stateToken},'/site/simple/services'),
-  /** «مش عايز أعرضها»: the site goes out without the services; answers the list again. */
-  hideServices:(stateToken:string)=>call<PublishState>('POST',{state_token:stateToken},'/site/simple/services/off'),
+  /** «مش عايز أعرضها»: the site goes out without the services. */
+  hideServices:(stateToken:string)=>call<{shown:boolean}>('POST',{state_token:stateToken},'/site/simple/services/off'),
   /** «شيلها من القائمة» / «رجّعها»: the services page's links, the page stays. */
-  servicesInMenu:(stateToken:string,shown:boolean)=>call<PublishState>('POST',{state_token:stateToken,shown},'/site/simple/services/menu'),
+  servicesInMenu:(stateToken:string,shown:boolean)=>call<{shown:boolean}>('POST',{state_token:stateToken,shown},'/site/simple/services/menu'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
   /** «يظهر في جوجل» on or off: a draft on a live site, like the menu; answers the list again. */
