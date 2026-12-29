@@ -100,6 +100,8 @@ async def test_whoever_turns_it_off_reads_first_what_is_open():
             return r.json()["open_work"]
 
         await _sql(env, "UPDATE users SET full_name = 'كريم' WHERE id = :u", u=env["cashier"])
+        assert len(await unfinished()) == 2  # both cashiers'
+        await _sql(env, "UPDATE shifts SET status = 'closed', closed_at = now() WHERE id = :s", s=env["shift2"])
         one, = await unfinished()
         assert one["module"] == "pos" and "وردية كريم لسه مفتوحة" in one["text"] and "كريم's shift is still open" in one["text_en"]
         assert datetime.fromisoformat(one["at"]) and "{at}" in one["text"] and "{at}" in one["text_en"]
