@@ -544,8 +544,8 @@ POS's `pharmacy` variant (dispensing is a sale), and fields are fully customisab
   (`activity.json` "variants"); a variant still "planned" falls back to `standard`. Terms and
   setting defaults resolve variant -> activity.
 - **Hooks** (`framework/hooks.py`): a module calls `emit("<module>.<moment>", db, ...)`; only the
-  workspace's variant's `hooks.py` runs. Used: `inventory.after_movement` and
-  `pos.before_confirm` / `pos.after_confirm`.
+  workspace's variant's `hooks.py` runs. Used: `inventory.after_movement`,
+  `inventory.not_for_sale` and `pos.before_confirm` / `pos.after_confirm`.
 - **Fields** (`framework/fields.py`): products, sales, sale lines, customers, suppliers and
   purchase lines have an `extra` JSON column (v60). A variant declares default fields; the
   workspace overrides, hides or adds its own (`workspace_fields`, `/settings/fields/...`).
