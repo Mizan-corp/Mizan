@@ -9,6 +9,8 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import type { ThemePack } from "@/lib/theme";
 import { Badge, Button, ConfirmDialog, Modal, Spinner, useToast } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
+import "../themesSectionStrings";
 
 interface ThemeSummary {
   id: string; name: string; name_en: string; description: string; version: string;
@@ -16,7 +18,7 @@ interface ThemeSummary {
   current: boolean; swatches: string[]; fonts: { body?: string; display?: string }; radius?: string; motion?: string;
 }
 interface Inspected extends ThemeSummary { installed_version: string | null; files: string[] }
-interface RegistryPalette { id: string; source: string; license: string; swatches: string[] }
+interface RegistryPalette { id: string; swatches: string[] }
 interface BrandingProfile { id: string; name: string; theme: string; palette: string | null; fonts: Record<string, string> }
 
 const SOURCE: Record<ThemeSummary["source"], string> = { mizan: "من ميزان", activity: "من نشاطك", package: "من مطور" };
@@ -46,6 +48,7 @@ export function ThemesSection() {
   const tenant = useAuth((s) => s.tenant);
   const setTenant = useAuth((s) => s.setTenant);
   const { toast } = useToast();
+  const { t, tf, named } = useErpText();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -53,6 +56,7 @@ export function ThemesSection() {
   const [inspected, setInspected] = useState<Inspected | null>(null);
   const [removing, setRemoving] = useState<ThemeSummary | null>(null);
   const manage = can("themes.manage");
+  const called = (theme: { name: string; name_en?: string | null }) => named(theme.name, theme.name_en);
 
   const list = useQuery({
     queryKey: ["themes"],
@@ -68,11 +72,11 @@ export function ThemesSection() {
     qc.invalidateQueries({ queryKey: ["themes"] });
     qc.invalidateQueries({ queryKey: ["theme-profiles"] });
   };
-  const fail = (e: unknown, fallback: string) => toast("error", e instanceof ApiError ? e.message : fallback);
+  const fail = (e: unknown, fallback: string) => toast("error", e instanceof ApiError ? e.message : t(fallback));
 
   const choose = useMutation({
-    mutationFn: (id: string) => api.put<ThemePack>("/themes/current", { id }),
-    onSuccess: (t) => { apply(t); toast("success", `أصبح «${t.name}» مظهر المنشأة`); },
+    mutationFn: (id: string) => api.put<ThemePack & { name: string; name_en?: string | null }>("/themes/current", { id }),
+    onSuccess: (theme) => { apply(theme); toast("success", tf("أصبح «{name}» مظهر المنشأة", { name: called(theme) })); },
     onError: (e) => fail(e, "تعذر تغيير المظهر"),
   });
   const palettes = useQuery({
@@ -84,7 +88,7 @@ export function ThemesSection() {
   const customize = useMutation({
     mutationFn: (patch: { palette?: string; fonts?: { body?: string; display?: string } }) =>
       api.put<ThemePack>("/themes/current", { id: currentTheme.data?.id, ...patch }),
-    onSuccess: (t) => { apply(t); toast("success", "حُفظ التخصيص"); },
+    onSuccess: (theme) => { apply(theme); toast("success", t("حُفظ التخصيص")); },
     onError: (e) => fail(e, "تعذر حفظ التخصيص"),
   });
 
@@ -98,7 +102,7 @@ export function ThemesSection() {
   const [profileName, setProfileName] = useState("");
   const applyProfile = useMutation({
     mutationFn: (id: string) => api.post<ThemePack>(`/themes/profiles/${id}/apply`),
-    onSuccess: (t) => { apply(t); toast("success", "طُبّق ملف الهوية"); },
+    onSuccess: (theme) => { apply(theme); toast("success", t("طُبّق ملف الهوية")); },
     onError: (e) => fail(e, "تعذر تطبيق ملف الهوية"),
   });
   const saveProfile = useMutation({
@@ -106,7 +110,7 @@ export function ThemesSection() {
     onSuccess: () => {
       setProfileName("");
       qc.invalidateQueries({ queryKey: ["theme-profiles"] });
-      toast("success", "حُفظ ملف الهوية");
+      toast("success", t("حُفظ ملف الهوية"));
     },
     onError: (e) => fail(e, "تعذر حفظ ملف الهوية"),
   });
@@ -114,7 +118,7 @@ export function ThemesSection() {
     mutationFn: (id: string) => api.del(`/themes/profiles/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["theme-profiles"] });
-      toast("success", "حُذف ملف الهوية");
+      toast("success", t("حُذف ملف الهوية"));
     },
     onError: (e) => fail(e, "تعذر حذف ملف الهوية"),
   });
@@ -134,8 +138,8 @@ export function ThemesSection() {
       form.append("file", file!);
       return api.postForm<ThemeSummary>("/themes/packages/install", form);
     },
-    onSuccess: (t) => {
-      toast("success", `ثُبّت «${t.name}»`);
+    onSuccess: (theme) => {
+      toast("success", tf("ثُبّت «{name}»", { name: called(theme) }));
       setInspected(null);
       setFile(null);
       qc.invalidateQueries({ queryKey: ["themes"] });
@@ -143,25 +147,30 @@ export function ThemesSection() {
     onError: (e) => fail(e, "تعذر التثبيت"),
   });
   const remove = useMutation({
-    mutationFn: (t: ThemeSummary) => api.del(`/themes/${encodeURIComponent(t.id)}`),
-    onSuccess: () => { toast("success", "أُزيل المظهر"); setRemoving(null); qc.invalidateQueries({ queryKey: ["themes"] }); },
+    mutationFn: (theme: ThemeSummary) => api.del(`/themes/${encodeURIComponent(theme.id)}`),
+    onSuccess: () => { toast("success", t("أُزيل المظهر")); setRemoving(null); qc.invalidateQueries({ queryKey: ["themes"] }); },
     onError: (e) => fail(e, "تعذرت الإزالة"),
   });
 
   if (!manage) return null;
   const items = list.data?.items ?? [];
+  // A palette has the name of the theme that wears it.
+  const paletteName = (id: string) => {
+    const theme = items.find((x) => x.id === id);
+    return theme ? called(theme) : id === "azure" ? t("لازوردي") : id;
+  };
 
   return (
-    <section ref={section} id="themes" className="flex scroll-mt-20 flex-col gap-3" aria-label="المظاهر">
+    <section ref={section} id="themes" className="flex scroll-mt-20 flex-col gap-3" aria-label={t("المظاهر")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold text-foreground"><Palette className="size-4 text-primary" /> المظاهر</h2>
-          <p className="text-xs text-muted-foreground">مظهر واحد للمنشأة يراه كل من فيها، والمستندات المطبوعة كذلك: الألوان والخطوط والحواف والحركة.</p>
+          <h2 className="flex items-center gap-2 text-sm font-bold text-foreground"><Palette className="size-4 text-primary" /> {t("المظاهر")}</h2>
+          <p className="text-xs text-muted-foreground">{t("مظهر واحد للمنشأة يراه كل من فيها، والمستندات المطبوعة كذلك: الألوان والخطوط والحواف والحركة.")}</p>
         </div>
         <input ref={input} type="file" accept=".mzm,application/zip" className="hidden"
                onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); inspect.mutate(f); } e.target.value = ""; }} />
         <Button size="sm" variant="outline" disabled={inspect.isPending} onClick={() => input.current?.click()}>
-          {inspect.isPending ? <Spinner /> : <FileUp />} تثبيت مظهر من ملف
+          {inspect.isPending ? <Spinner /> : <FileUp />} {t("تثبيت مظهر من ملف")}
         </Button>
       </div>
 
@@ -169,27 +178,27 @@ export function ThemesSection() {
         <div className="flex justify-center p-8"><Spinner /></div>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((t) => (
-            <li key={t.id} className={`overflow-hidden rounded-xl border bg-card ${t.current ? "border-primary ring-1 ring-primary" : "border-line"}`}>
-              <Preview swatches={t.swatches} radius={t.radius} />
+          {items.map((item) => (
+            <li key={item.id} className={`overflow-hidden rounded-xl border bg-card ${item.current ? "border-primary ring-1 ring-primary" : "border-line"}`}>
+              <Preview swatches={item.swatches} radius={item.radius} />
               <div className="space-y-2 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-foreground">{t.name}</p>
+                    <p className="truncate text-sm font-bold text-foreground">{called(item)}</p>
                     <p className="truncate text-[11px] text-muted-foreground">
-                      {t.source === "package" && <>المطور <span className="code" dir="ltr">{t.developer}</span> · v{t.version}{t.fonts.body && " · "}</>}
-                      {t.fonts.body && <>الخط {t.fonts.body}</>}
+                      {item.source === "package" && <>{t("المطور")} <span className="code" dir="ltr">{item.developer}</span> · v{item.version}{item.fonts.body && " · "}</>}
+                      {item.fonts.body && <>{t("الخط")} {item.fonts.body}</>}
                     </p>
                   </div>
-                  {t.current ? <Badge tone="brand"><Check className="size-3" /> الحالي</Badge> : <Badge>{SOURCE[t.source]}</Badge>}
+                  {item.current ? <Badge tone="brand"><Check className="size-3" /> {t("الحالي")}</Badge> : <Badge>{t(SOURCE[item.source])}</Badge>}
                 </div>
-                {t.description && <p className="line-clamp-2 text-xs text-muted-foreground">{t.description}</p>}
+                {item.description && <p className="line-clamp-2 text-xs text-muted-foreground">{t(item.description)}</p>}
                 <div className="flex gap-1.5">
-                  <Button size="sm" disabled={t.current || choose.isPending} onClick={() => choose.mutate(t.id)}>
-                    {choose.isPending && choose.variables === t.id ? <Spinner /> : t.current ? "مستخدم الآن" : "استخدام"}
+                  <Button size="sm" disabled={item.current || choose.isPending} onClick={() => choose.mutate(item.id)}>
+                    {choose.isPending && choose.variables === item.id ? <Spinner /> : t(item.current ? "مستخدم الآن" : "استخدام")}
                   </Button>
-                  {t.source === "package" && !t.current && (
-                    <Button size="sm" variant="ghost" onClick={() => setRemoving(t)} aria-label={`إزالة ${t.name}`}><Trash2 /></Button>
+                  {item.source === "package" && !item.current && (
+                    <Button size="sm" variant="ghost" onClick={() => setRemoving(item)} aria-label={tf("إزالة {name}", { name: called(item) })}><Trash2 /></Button>
                   )}
                 </div>
               </div>
@@ -199,24 +208,24 @@ export function ThemesSection() {
       )}
 
       <Modal open={!!inspected} onClose={() => { setInspected(null); setFile(null); }}
-             title={inspected ? (inspected.installed_version ? `تحديث «${inspected.name}»` : `تثبيت «${inspected.name}»`) : ""}>
+             title={inspected ? tf(inspected.installed_version ? "تحديث «{name}»" : "تثبيت «{name}»", { name: called(inspected) }) : ""}>
         {inspected && (
           <div className="space-y-4 text-sm">
             <div className="overflow-hidden rounded-lg border border-line"><Preview swatches={inspected.swatches} radius={inspected.radius} /></div>
             <p className="text-muted-foreground">
-              <span className="code" dir="ltr">{inspected.id} v{inspected.version}</span> · المطور <span className="code" dir="ltr">{inspected.developer}</span>
-              {inspected.installed_version && <> · المثبت الآن <span className="code" dir="ltr">v{inspected.installed_version}</span></>}
+              <span className="code" dir="ltr">{inspected.id} v{inspected.version}</span> · {t("المطور")} <span className="code" dir="ltr">{inspected.developer}</span>
+              {inspected.installed_version && <> · {t("المثبت الآن")} <span className="code" dir="ltr">v{inspected.installed_version}</span></>}
             </p>
             {inspected.description && <p>{inspected.description}</p>}
             <p className="text-xs text-muted-foreground">
-              مظهر فقط: ألوان{inspected.fonts.body ? ` وخط «${inspected.fonts.body}»` : ""} وحركة {inspected.motion === "none" ? "متوقفة" : inspected.motion === "reduced" ? "مخففة" : "كاملة"}.
-              لا يصل إلى أي من بيانات المنشأة. التثبيت لا يغيّر المظهر الحالي حتى تختاره.
+              {t(inspected.motion === "none" ? "مظهر فقط: ألوان وخطوط، من غير حركة." : inspected.motion === "reduced" ? "مظهر فقط: ألوان وخطوط، وحركة مخففة." : "مظهر فقط: ألوان وخطوط وحركة.")}{" "}
+              {t("لا يصل إلى أي من بيانات المنشأة. التثبيت لا يغيّر المظهر الحالي حتى تختاره.")}
             </p>
             <div className="flex gap-2">
               <Button disabled={install.isPending} onClick={() => install.mutate()}>
-                {install.isPending ? <Spinner /> : inspected.installed_version ? "تحديث" : "تثبيت"}
+                {install.isPending ? <Spinner /> : t(inspected.installed_version ? "تحديث" : "تثبيت")}
               </Button>
-              <Button variant="outline" onClick={() => { setInspected(null); setFile(null); }}>إلغاء</Button>
+              <Button variant="outline" onClick={() => { setInspected(null); setFile(null); }}>{t("إلغاء")}</Button>
             </div>
           </div>
         )}
@@ -225,17 +234,17 @@ export function ThemesSection() {
         open={!!removing}
         onClose={() => setRemoving(null)}
         onConfirm={() => removing && remove.mutate(removing)}
-        title="إزالة المظهر"
-        message={`سيُزال «${removing?.name ?? ""}» من هذه المنشأة. يمكنك تثبيته من ملفه مرة أخرى.`}
-        confirmLabel="إزالة"
+        title={t("إزالة المظهر")}
+        message={tf("سيُزال «{name}» من هذه المنشأة. يمكنك تثبيته من ملفه مرة أخرى.", { name: removing ? called(removing) : "" })}
+        confirmLabel={t("إزالة")}
       />
       {/* Independent customization: recolor the current theme with any registry palette,
           and pick body/display faces — each without switching themes (ADR-010 D3). */}
       {currentTheme.data && palettes.data && (
         <div className="rounded-xl border border-line bg-card p-3 space-y-3">
           <div>
-            <p className="text-xs font-bold text-foreground">لوحة الألوان</p>
-            <p className="text-[10px] text-muted-foreground">ألوان المظهر نفسه، أو لوحة مستقلة تُغيّر الألوان فقط</p>
+            <p className="text-xs font-bold text-foreground">{t("لوحة الألوان")}</p>
+            <p className="text-[10px] text-muted-foreground">{t("ألوان المظهر نفسه، أو لوحة مستقلة تُغيّر الألوان فقط")}</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <button
                 type="button"
@@ -243,7 +252,7 @@ export function ThemesSection() {
                 aria-pressed={!currentTheme.data.palette}
                 className={`rounded-lg border px-2.5 py-1.5 text-xs transition cursor-pointer ${!currentTheme.data.palette ? "border-primary bg-primary/[0.08] font-bold text-foreground ring-1 ring-primary" : "border-line text-muted-foreground hover:border-primary/40"}`}
               >
-                ألوان المظهر
+                {t("ألوان المظهر")}
               </button>
               {palettes.data.items.map((pl) => {
                 const sel = currentTheme.data.palette === pl.id;
@@ -251,7 +260,6 @@ export function ThemesSection() {
                   <button
                     key={pl.id}
                     type="button"
-                    title={`${pl.source} — ${pl.license}`}
                     onClick={() => customize.mutate({ palette: sel ? "" : pl.id })}
                     aria-pressed={sel}
                     className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition cursor-pointer ${sel ? "border-primary bg-primary/[0.08] font-bold text-foreground ring-1 ring-primary" : "border-line text-muted-foreground hover:border-primary/40"}`}
@@ -259,7 +267,7 @@ export function ThemesSection() {
                     <span className="flex gap-0.5">
                       {pl.swatches.map((c) => <span key={c} className="size-3 rounded-full border border-black/10" style={{ background: c }} />)}
                     </span>
-                    {pl.id}
+                    {paletteName(pl.id)}
                   </button>
                 );
               })}
@@ -268,7 +276,7 @@ export function ThemesSection() {
           <div className="grid gap-3 sm:grid-cols-2">
             {(["body", "display"] as const).map((which) => (
               <div key={which}>
-                <label className="text-xs font-bold text-foreground block">{which === "body" ? "خط النصوص" : "خط العناوين"}</label>
+                <label className="text-xs font-bold text-foreground block">{t(which === "body" ? "خط النصوص" : "خط العناوين")}</label>
                 <select
                   className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1.5 text-xs"
                   value={currentTheme.data.fonts?.[which] ?? ""}
@@ -282,9 +290,9 @@ export function ThemesSection() {
           {customize.isPending && <Spinner />}
           {profiles.data && (
             <div>
-              <p className="text-xs font-bold text-foreground">ملفات الهوية</p>
+              <p className="text-xs font-bold text-foreground">{t("ملفات الهوية")}</p>
               <p className="text-[10px] text-muted-foreground">
-                أي تعديل على المظهر يُحفظ هنا تلقائيًا كملف خاص بهذه المساحة (المظهر الأصلي لا يتغيّر). احفظ الحالي باسم، واختر ملفًا لتطبيقه.
+                {t("أي تعديل على المظهر يُحفظ هنا تلقائيًا كملف خاص بهذه المساحة (المظهر الأصلي لا يتغيّر). احفظ الحالي باسم، واختر ملفًا لتطبيقه.")}
               </p>
               <form
                 className="mt-1.5 flex gap-1.5"
@@ -298,11 +306,11 @@ export function ThemesSection() {
                   className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1.5 text-xs"
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
-                  placeholder="اسم الملف، مثل: هوية الفرع الجديد"
+                  placeholder={t("اسم الملف، مثل: هوية الفرع الجديد")}
                   maxLength={80}
                 />
                 <Button size="sm" type="submit" disabled={profileName.trim().length < 2 || saveProfile.isPending}>
-                  {saveProfile.isPending ? <Spinner /> : "احفظ الحالي"}
+                  {saveProfile.isPending ? <Spinner /> : t("احفظ الحالي")}
                 </Button>
               </form>
               {profiles.data.items.length > 0 && (
@@ -320,7 +328,7 @@ export function ThemesSection() {
                       </button>
                       <button
                         type="button"
-                        aria-label={`حذف ${p.name}`}
+                        aria-label={tf("حذف {name}", { name: p.name })}
                         disabled={deleteProfile.isPending}
                         onClick={() => deleteProfile.mutate(p.id)}
                         className="border-s border-line px-1.5 py-1.5 text-muted-foreground transition cursor-pointer hover:text-danger disabled:opacity-50"

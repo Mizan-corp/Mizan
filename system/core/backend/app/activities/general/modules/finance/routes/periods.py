@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BusinessError
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.services import periods as periods_service
 from app.activities.general.modules.finance.services.periods import current_month  # noqa: F401  (used by accounting)
@@ -57,6 +58,7 @@ async def close_period(month: str, db: AsyncSession = Depends(get_db),
         VALUES (:m, 'closed', :by, now())
         ON CONFLICT (tenant_id, month) DO UPDATE SET status='closed', closed_by=:by, closed_at=now(), updated_at=now()
     """), {"m": month, "by": current_user.id})
+    await audit_log(db, "accounting_period", "close", current_user.id, current_user.full_name, None, {"month": month})
     await db.commit()
     return {"detail": f"شهر {month} مغلق"}
 
@@ -70,8 +72,6 @@ async def reopen_period(month: str, data: ReopenRequest, db: AsyncSession = Depe
                         current_user: User = Depends(require_perm(*CLOSE_PERMS))):
     """Reopen a closed month, with a reason, logged. Later closed months are reopened first, so
     the closed months always run back from the latest one without gaps."""
-    from app.platform.audit.service import log as audit_log
-
     _check_month(month)
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"periods:{current_user.tenant_id}"})
     existing = (await db.execute(text("SELECT status FROM accounting_periods WHERE tenant_id = :tid AND month=:m"),

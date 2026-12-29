@@ -6,7 +6,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 # A payroll month, "YYYY-MM" (query parameters use the same pattern).
 MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
@@ -97,6 +97,23 @@ class AdvanceCreate(BaseModel):
 
 class AdvanceCancel(BaseModel):
     reason: str | None = Field(None, max_length=500)
+
+
+class EarlierAdvance(BaseModel):
+    """What the month being prepared does with an advance from an earlier one."""
+    state: Literal["collect", "left_out", "settled"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+    @model_validator(mode="after")
+    def _says_why(self):
+        if self.state != "collect" and not self.reason:
+            raise ValueError("اكتب السبب")
+        return self
+
+
+class EarlierAdvanceDecided(BaseModel):
+    id: uuid.UUID
+    state: Literal["collect", "left_out", "settled"]
 
 
 class PayrollPay(BaseModel):

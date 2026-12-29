@@ -6,7 +6,8 @@
   "kind": "business",
   "version": "3.0.0",
   "icon": "Receipt",
-  "description": "إصدار أوامر البيع وعروض الأسعار، الفواتير الضريبية، المرتجعات، وتتبع مدفوعات العملاء.",
+  "description": "الفواتير وعروض الأسعار والمرتجعات، ومين دفع ومين لسه عليه.",
+  "description_en": "Invoices, quotations and returns, and who has paid and who still owes.",
   "dependencies": [
     "core",
     "inventory",
