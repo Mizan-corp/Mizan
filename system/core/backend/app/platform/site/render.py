@@ -2390,13 +2390,15 @@ def _with_lang(href: str, link_lang: str | None) -> str:
 
 # «تسوّق بالفئة»: the button's link covers its whole card. On a phone the cards are two in a row and the button is
 # only that link, drawn over the card, so its focus ring goes around it.
-CATEGORY_ROW_CSS = (".mz-cat-row .mz-column{position:relative;height:100%}.mz-cat-row .mz-button::after{content:\"\";position:absolute;inset:0}"
+CATEGORY_ROW_CSS = (".mz-cat-row .mz-column{position:relative;height:100%;display:flex;flex-direction:column}"
+                    ".mz-cat-row .mz-node:has(>.mz-button){display:block;margin-top:auto}.mz-cat-row .mz-button::after{content:\"\";position:absolute;inset:0}"
                     "@media (max-width:768px){.mz-node>.mz-columns.mz-cat-row{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}"
                     ".mz-cat-row>.mz-node{min-width:0;padding:0!important}"
                     ".mz-cat-row .mz-column{gap:0;overflow:hidden;border:1px solid var(--sf-line,var(--border,#E4E4E7));border-radius:var(--sf-radius,var(--radius,8px))}"
                     ".mz-cat-row .mz-cat-photo{margin:0;border-radius:0}"
-                    ".mz-cat-row .mz-heading{padding:12px;font-size:16px;line-height:1.45}"
-                    ".mz-cat-row .mz-button{position:absolute;inset:0;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;color:transparent}}")
+                    ".mz-cat-row .mz-heading{margin:0;padding:12px;font-size:16px;line-height:1.45}"
+                    ".mz-cat-row .mz-button{position:absolute;inset:0;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;color:transparent}"
+                    ".mz-cat-row .mz-button:focus-visible{outline:3px solid var(--primary,#651E2C);outline-offset:-3px}}")
 # The plate is the product card's (assets/shop.css): a photo is never cropped, and a card without one keeps its place.
 CATEGORY_PHOTO_CSS = (".mz-cat-photo{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;max-height:260px;"
                       "margin-bottom:16px;border-radius:var(--radius,8px);background:#F4F4F3;color:#7A7A76;overflow:hidden}"

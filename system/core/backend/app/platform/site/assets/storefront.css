@@ -156,6 +156,9 @@
   .mz-band-photo{display:none}
   .mz-band-has-cat .mz-band-inner{gap:14px}
   .mz-band-cat{width:104px}
+  .mz-band-has-cat .mz-crumbs{flex-wrap:nowrap}
+  .mz-band-has-cat .mz-crumbs li:last-child{min-width:0}
+  .mz-band-has-cat .mz-crumbs [aria-current]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mz-band-has-photo .mz-band-inner>*{max-width:none}
 }
 
