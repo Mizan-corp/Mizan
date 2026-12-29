@@ -6,7 +6,7 @@ never will be (`refused`, with why); nothing is dropped in silence. Functions do
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, false, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -173,7 +173,8 @@ COUNTABLE = and_(Product.is_active.is_(True), Product.kind != stock.SERVICE, Pro
 
 
 def in_scope(s: Stocktake):
-    """The products a stocktake sets out to count; one outside it that is scanned joins in."""
+    """The products a stocktake sets out to count; one outside it that is scanned joins in. True or false, never
+    NULL: a product with no category or shelf isn't in one."""
     where = [COUNTABLE]
     if s.scope == "category":
         where.append(Product.category_id == s.category_id)
@@ -181,7 +182,7 @@ def in_scope(s: Stocktake):
         where.append(Product.shelf_number == s.shelf)
     elif s.scope == "uncounted":
         where.append(Product.id.not_in(_known_in(s.warehouse_id)))
-    return and_(*where)
+    return func.coalesce(and_(*where), false())
 
 
 async def products(db: AsyncSession, stocktake_id: uuid.UUID, user) -> dict:

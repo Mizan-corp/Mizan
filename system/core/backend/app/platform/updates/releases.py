@@ -9,7 +9,8 @@ the licence decides which. Unset, the list is empty and the owner panel says so.
 
 Updates for installed servers (#89): an entry may also carry the release's payload (the
 payload-<version>-<platform>.zip that installer/build.py makes) as "payload_url" and
-"payload_sha256". Installs that check in with an older version are offered it, signed with the
+"payload_sha256", and the lowest version that can be updated to it as "payload_from". Installs that
+check in with an older version, but not one below "payload_from", are offered it, signed with the
 licence key under the release prefix (MZR1), so they verify it offline with the key they trust.
 """
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 
 logger = logging.getLogger("mizan.releases")
 
@@ -58,7 +60,8 @@ def platform_of(os_name: str | None) -> str | None:
 
 
 def update_offer(os_name: str | None, current_version: str | None) -> dict | None:
-    """A signed offer of the newest payload for this platform, if it's newer than the install's."""
+    """A signed offer of the newest payload for this platform, if it's newer than the install's and can
+    be updated to from it. An entry that doesn't say from which version is offered to nobody."""
     from app.platform.licensing import keys
 
     platform = platform_of(os_name)
@@ -71,6 +74,9 @@ def update_offer(os_name: str | None, current_version: str | None) -> dict | Non
         return None
     version, url, sha = item.get("version"), item.get("payload_url"), item.get("payload_sha256")
     if not (version and url and sha) or not is_newer(version, current_version) or not keys.can_sign():
+        return None
+    lowest = str(item.get("payload_from") or "")
+    if not re.fullmatch(r"\d+(\.\d+)*", lowest) or is_newer(lowest, current_version):
         return None
     release = {"version": version, "platform": platform, "url": url, "sha256": sha.lower(),
                "notes": item.get("notes") or ""}

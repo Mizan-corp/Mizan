@@ -82,6 +82,9 @@ async def ensure_can_deactivate(db: AsyncSession, w: Warehouse) -> None:
     if held:
         raise ConflictError(f"لا يمكن إيقاف المخزن «{w.name}» وبه رصيد لـ {held} صنف — "
                             "حوّل البضاعة إلى مخزن آخر أو سوِّ الرصيد أولاً")
+    if await db.scalar(text("SELECT 1 FROM stock_transfers WHERE tenant_id = :tid AND :id IN (from_warehouse_id, to_warehouse_id) "
+                            "AND status IN ('sent', 'partly', 'short') LIMIT 1"), {"tid": bound_tenant_id(), "id": w.id}):
+        raise ConflictError(f"فيه بضاعة في الطريق من «{w.name}» أو ليه. استلمها أو الغي تحويلها الأول.")
     shifts = await db.scalar(text(
         "SELECT COUNT(*) FROM shifts WHERE tenant_id = :tid AND warehouse_id = :id AND status = 'open'"),
         {"tid": bound_tenant_id(), "id": w.id}) or 0
