@@ -67,6 +67,7 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `sale.cancelled` | `sale` / `reverse` | the sale's entry, reversed | |
 | `customer_payment.received` (customers screen, or a drawer deposit for a customer) | `customer_payment` / `confirm` | the safe / wallet / drawer of its shift's branch / default bank | receivables (party: customer) |
 | `customer_payment.reversed` (`POST /customers/payments/{id}/reverse`, a receipt into a safe or wallet) | `customer_payment` / `reverse` | the receipt's entry, reversed | |
+| the same, one nobody took, of a closed shift (`shortage`) | `customer_payment` / `confirm` | receivables (party) | cash shortage; cash surplus for what is over the shortage |
 | `customer_adjustment.created`, kind `opening` | `customer_adjustment` / `confirm` | receivables (party) — or opening balance equity when the balance goes down | opening balance equity — or receivables |
 | …kind `adjustment`, balance up | | receivables (party) | other income |
 | …kind `adjustment`, balance down | | other expenses | receivables (party) |
@@ -78,6 +79,7 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `shift.closed` (close, close with manager, hand-over) with a difference | `shift` / `close` | short: cash shortage; over: the drawer | short: the drawer; over: cash surplus |
 | `shift.recounted` (a sale arrived after its shift closed) | `sale` / `shift_difference` | cash surplus, as far as the shift was over; the rest cash shortage | the drawer |
 | `expense.approved` (not payroll) | `expense` / `approve` | the category's account, else other expenses (`amount` − `tax_amount`); VAT input = `tax_amount` | the safe or wallet it was paid from (`amount`) |
+| `expense.approved` of what a correction owes a cashier who left (`correction_id`) | `expense` / `approve` | cash shortage | the safe or wallet it was paid from |
 | `expense.cancelled` | `expense` / `reverse` | the approval, reversed | |
 | `safe.deposited` from a shift flow (closing with a manager) | `safe_movement` / `deposit` | the safe | that shift's branch drawer |
 | …by hand (`POST /safes/{id}/deposit`, which names no shift) | | the safe | the owner's current account; other income when sent with `income` |

@@ -72,10 +72,22 @@ class OpenInvoice(BaseModel):
 
 
 class PaymentReverse(BaseModel):
-    """`safe_id` or `shift_id` (an open drawer): where the money leaves from, for a payment into a drawer that was closed since."""
+    """`safe_id` or `shift_id` (an open drawer): where the money leaves from, for a payment into a drawer that was closed since.
+    `never_taken`: nobody took that payment's money, so none leaves (GET .../never-taken says what it changes)."""
     reason: str = Field(..., min_length=3, max_length=500)
     safe_id: _uuid.UUID | None = None
     shift_id: _uuid.UUID | None = None
+    never_taken: bool = False
+
+
+class NeverTaken(BaseModel):
+    """What cancelling a payment nobody took would do (pos/never_taken.py)."""
+    shortage: Decimal  # what is left of the shift's
+    corrected_before: bool  # another payment of that shift was found never taken before
+    over: Decimal  # more than the shortage: a surplus in the drawer
+    pays_back: Decimal  # to the cashier
+    left: bool  # he left: it is a draft expense, not in a salary
+    refusal: str | None
 
 
 class SafeToGiveFrom(BaseModel):
