@@ -18,7 +18,7 @@ import { api, apiUrl } from "@/lib/api";
 import { money, qty as fq } from "@/lib/format";
 import { Button, Empty, ErrorBox, Modal, Select, Spinner, Input, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { ListFilters, ListRow, ListRows, ResponsiveList } from "@/components/app/list";
+import { ListFilters, ListRow, ListRows, PickMark, ResponsiveList } from "@/components/app/list";
 import { Money, SearchField, TablePagination, TableShell } from "@/components/app/shared";
 import { Badge as KitBadge } from "@/components/kit/badge";
 import { Skeleton } from "@/components/kit/skeleton";
@@ -34,7 +34,6 @@ import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@a
 import { NO_QUANTITY, imageSrc, readAmount, productsText, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
-import { PickMark } from "@activities/general/modules/inventory/components/PickMark";
 import { Shortage } from "@activities/general/modules/inventory/components/Shortage";
 import { ProductDetailModal } from "@activities/general/modules/inventory/components/ProductDetail";
 import {

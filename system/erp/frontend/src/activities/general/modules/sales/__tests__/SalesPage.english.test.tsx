@@ -36,8 +36,8 @@ vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pi
 configure({ asyncUtilTimeout: 10_000 });
 vi.setConfig({ testTimeout: 30_000 });
 
-const show = () => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const show = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => render(
+  <QueryClientProvider client={client}>
     <ToastProvider><MemoryRouter><SalesPage /></MemoryRouter></ToastProvider>
   </QueryClientProvider>,
 );
@@ -58,6 +58,15 @@ describe("the sales screen in English", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
     show();
     await screen.findByText("DOC-1");
+    expect(arabicShown()).toEqual([]);
+  });
+
+  it("says which branch it holds to who sees one, so another's invoice isn't taken for a lost one", async () => {
+    state.rows = [];
+    const client = new QueryClient();
+    client.setQueryData(["warehouses"], [{ id: "a", name: "Maadi", seen: true }, { id: "b", name: "Dokki", seen: false }]);
+    show(client);
+    await screen.findByText("You see only Maadi");
     expect(arabicShown()).toEqual([]);
   });
 
