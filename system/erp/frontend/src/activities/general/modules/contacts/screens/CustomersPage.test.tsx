@@ -133,7 +133,7 @@ describe("collecting a payment", () => {
       line("c", "payment", { credit: 60, in_drawer: true, method: "cash" })] });
     mount();
     fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
-    const offered = () => screen.findAllByRole("button", { name: "عكس" });
+    const offered = () => screen.findAllByRole("button", { name: "إلغاء" });
     expect(await offered()).toHaveLength(2);
     fireEvent.click((await offered())[1]);
     await screen.findByText(said.safe);
@@ -142,22 +142,22 @@ describe("collecting a payment", () => {
     fireEvent.click((await offered())[0]);
     await screen.findByText(said.drawer);
     fireEvent.change(screen.getByLabelText("السبب *"), { target: { value: "العميل الغلط" } });
-    fireEvent.click(screen.getByRole("button", { name: "تأكيد العكس" }));
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء الدفعة" }));
     await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/payments/d/reverse", { reason: "العميل الغلط" }));
   });
 
   it("leaves only the reason and the way back when a payment isn't reversed", async () => {
-    const refused = "الدفعة دي اتعكست قبل كده";
+    const refused = "الدفعة دي اتلغت قبل كده";
     calls.get.mockImplementation(async (path: string) => path !== "/customers/a/ledger" ? ANSWERS[path] ?? []
       : { total: 1, page: 1, pages: 1, items: [line("d", "payment", { credit: 170, can_reverse: true, in_drawer: true, method: "cash" })] });
     calls.post.mockRejectedValue(new Error(refused));
     mount();
     fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "عكس" }));
+    fireEvent.click(await screen.findByRole("button", { name: "إلغاء" }));
     fireEvent.change(await screen.findByLabelText("السبب *"), { target: { value: "العميل الغلط" } });
-    fireEvent.click(screen.getByRole("button", { name: "تأكيد العكس" }));
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء الدفعة" }));
     await screen.findByText(refused);
-    expect(screen.queryByRole("button", { name: "تأكيد العكس" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "إلغاء الدفعة" })).toBeNull();
     expect(screen.queryByLabelText("السبب *")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "رجوع" }));
     await waitFor(() => expect(screen.queryByText(refused)).toBeNull());

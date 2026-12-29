@@ -18,7 +18,8 @@ reversing receipts need more (below).
 | `GET /customers/{id}/ledger` `?page&page_size&newest_first` | `customers` or `finance` | The statement: `{items, total, page, page_size, pages}` |
 | `GET /customers/{id}/open-invoices` | `customers` | His credit invoices with something still owed on them, oldest first |
 | `POST /customers/{id}/payments` | `customers` | A receipt: into a safe or wallet, or (cash, none chosen) the cashier's open drawer. The answer says what it `settled` and what is `left` as his credit |
-| `POST /customers/payments/{id}/reverse` `{reason}` | `finance`; in a drawer, who approves at the counter | Undo a receipt; one into a drawer while its shift is open |
+| `POST /customers/payments/{id}/reverse` `{reason, safe_id, shift_id}` | `finance`; in an open drawer, who approves at the counter | Undo a receipt; one whose shift was closed says where the money left from |
+| `GET /customers/payments/give-back-from` | `finance` | The safes and open drawers it may leave from |
 | `PUT /customers/{id}/balance` `{balance, note}` | `finance` or the manager flag | Opening balance or correction, recorded as an adjustment |
 | `POST /customers/{id}/deactivate`, `/activate`, `DELETE /customers/{id}` | `finance` or the manager flag | Stop or bring back; delete only without any transaction |
 
@@ -55,6 +56,12 @@ reversing receipts need more (below).
   customer's balance and what is due on the invoices it settled go back up, and the
   ledger entry is reversed by the drawer's cancel. A receipt is reversed once, by either path
   (the other is a 409).
+- **After that shift is closed** its drawer was counted with the money in it, so its figures stay. The money is given
+  back today, by who has `finance`: `safe_id`, or `shift_id` for an open drawer of a branch they work in
+  (`GET /customers/payments/give-back-from` lists both, with what each holds). Less in there than the payment is refused,
+  unless the shop turned `strict_safe_balance` off. The ledger gets an entry of its own, not a reversing one. One paid by wallet goes
+  back out of its wallet. **A payment that was never taken** can't be undone after the closing yet: the shift's shortage and
+  the cashier's pay would have to follow. The screen says so.
 - **Write-offs**: setting a balance records the difference (`customer_adjustments`, ADR-014 D4),
   posted to the ledger; lowering it writes off debt, so a cashier holding only `customers` can't.
 - Amounts: receipts up to 12 digits, balances and limits up to 14, 2 decimals; `method` is one of

@@ -152,55 +152,88 @@ async def has_transactions(db: AsyncSession, customer_id: uuid.UUID) -> bool:
     """), {"tid": bound_tenant_id(), "id": customer_id})).scalar())
 
 
-ALREADY_REVERSED = "هذه الدفعة عُكست من قبل"
+ALREADY_REVERSED = "الدفعة دي اتلغت قبل كده"
 
 
-async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, user) -> CustomerPayment:
+async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, user, *, safe_id: uuid.UUID | None = None,
+                          shift_id: uuid.UUID | None = None) -> CustomerPayment:
     """Undo a receipt: the money goes back out of the safe or wallet that took it (for `finance`), the customer owes
     the amount again (and so do the invoices it settled), and the ledger entry is reversed. Recorded as
-    a reversal (a negative receipt pointing to the original), never by deleting or editing it. A
-    receipt into a cashier's drawer is undone with its drawer movement, as on the shift screen (pos.cancel_movement)."""
-    from app.activities.general.modules.finance.services import payments
+    a reversal (a negative receipt pointing to the original), never by deleting or editing it.
+
+    A receipt into a cashier's drawer is undone with its drawer movement while its shift is open, as on the shift screen
+    (pos.cancel_movement). Once the shift is closed, its drawer was counted with the money in it, so its figures stay:
+    the money is given back today (for `finance`), out of the safe or the open drawer (`shift_id`) the user names."""
+    from app.activities.general.modules.finance.services import payments, safes
+    from app.activities.general.modules.pos import service as pos
     from app.platform.permissions.access import can
 
-    movement = await db.scalar(text("""
-        SELECT dt.id FROM customer_payments p JOIN drawer_transactions dt ON dt.shift_id = p.shift_id AND dt.customer_payment_id = p.id
-         WHERE p.tenant_id = :tid AND dt.tenant_id = :tid AND p.id = :id"""), {"tid": bound_tenant_id(), "id": payment_id})
-    if movement:
-        from app.activities.general.modules.pos.service import cancel_movement
-
-        await cancel_movement(db, movement, user, reason)
+    drawer = (await db.execute(text("""
+        SELECT sh.status::text AS status, dt.id AS movement FROM customer_payments p JOIN shifts sh ON sh.id = p.shift_id AND sh.tenant_id = :tid
+          LEFT JOIN drawer_transactions dt ON dt.tenant_id = :tid AND dt.shift_id = p.shift_id AND dt.customer_payment_id = p.id
+         WHERE p.tenant_id = :tid AND p.id = :id"""), {"tid": bound_tenant_id(), "id": payment_id})).first()
+    closed = drawer is not None and drawer.status == "closed"
+    if drawer is not None and not closed and drawer.movement:
+        if safe_id or shift_id:
+            raise HTTPException(409, "وردية الدفعة دي لسه مفتوحة، فالمبلغ بيطلع من درجها. حدّث الصفحة وجرّب تاني")
+        await pos.cancel_movement(db, drawer.movement, user, reason)
         return (await db.execute(select(CustomerPayment).where(CustomerPayment.reverses_id == payment_id))).scalar_one()
     if not can(user, "finance"):
-        raise ForbiddenError("عكس دفعة من خزنة أو محفظة لمن معه صلاحية المالية")
+        raise ForbiddenError("رد دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية" if closed else "إلغاء دفعة من خزنة أو محفظة لمن معه صلاحية المالية")
+    given_from = await pos.drawer_to_give_from(db, shift_id, user) if shift_id else None  # its row is locked before the customer's
     paid = (await db.execute(select(CustomerPayment).where(CustomerPayment.id == payment_id).with_for_update())).scalar_one_or_none()
     if paid is None:
         raise HTTPException(404, "الدفعة غير موجودة")
     if paid.amount is None or Decimal(str(paid.amount)) <= 0 or paid.reverses_id is not None:
-        raise HTTPException(409, "هذه حركة عكس، لا تُعكس")
+        raise HTTPException(409, "السطر ده إلغاء دفعة، ومينفعش يتلغي")
     if await db.scalar(text("SELECT 1 FROM customer_payments WHERE tenant_id = :tid AND reverses_id = :id"),
                        {"tid": bound_tenant_id(), "id": payment_id}):
         raise HTTPException(409, ALREADY_REVERSED)
-    if paid.shift_id is not None:
+    if drawer is not None and not closed:
         raise HTTPException(409, "استُلمت هذه الدفعة في درج وردية: ألغِ حركة الدرج من شاشة الوردية")
-    if not paid.safe_id and not paid.wallet_id:
-        raise HTTPException(409, "لا يُعرف أين دخل مبلغ هذه الدفعة، فلا يمكن عكسها. سجّل تسوية رصيد بدلاً من ذلك")
+    choose = closed and not paid.wallet_id
+    if not choose and (safe_id or shift_id):
+        raise HTTPException(400, "الدفعة دي بترجع من المكان اللي دخلته")
+    if safe_id and shift_id:
+        raise HTTPException(400, "اختار خزنة أو درج، واحد بس")
+    if choose and not safe_id and not shift_id:
+        raise HTTPException(409, "وردية الدفعة دي اتقفلت. اختار الفلوس رجعت للعميل من أنهي خزنة أو درج مفتوح")
+    if not choose and not paid.safe_id and not paid.wallet_id:
+        raise HTTPException(409, "لا يُعرف أين دخل مبلغ هذه الدفعة، فلا يمكن إلغاؤها. سجّل تسوية رصيد بدلاً من ذلك")
     customer = (await db.execute(select(Customer).where(Customer.id == paid.customer_id).with_for_update())).scalar_one()
     amount = Decimal(str(paid.amount))
-    note = f"عكس دفعة من {customer.name} — {reason}"
+    note = f"{'رد' if closed else 'إلغاء'} دفعة من {customer.name} — {reason}"
     reversal = CustomerPayment(customer_id=paid.customer_id, sale_id=paid.sale_id, amount=-amount, note=note,
-                               created_by=user.id, method=paid.method, safe_id=paid.safe_id, wallet_id=paid.wallet_id,
-                               reverses_id=paid.id)
+                               created_by=user.id, method="cash" if choose else paid.method, safe_id=safe_id if choose else paid.safe_id,
+                               wallet_id=paid.wallet_id, shift_id=shift_id, reverses_id=paid.id)
     db.add(reversal)
     await db.flush()
-    await payments.money_out(db, amount, safe_id=paid.safe_id, wallet_id=paid.wallet_id,
-                             ref_type="customer_payment_reversal", ref_id=reversal.id, note=note, user_id=user.id)
+    if given_from is not None:
+        await pos.give_from_drawer(db, given_from, amount, note, user, reversal.id)
+    elif choose:
+        await safes.pay_out(db, safe_id, amount, note, user.id, ref_type="customer_payment_reversal", ref_id=reversal.id,
+                            allow_overdraft=not await safes.strict_balance(db))
+    else:
+        await payments.money_out(db, amount, safe_id=paid.safe_id, wallet_id=paid.wallet_id,
+                                 ref_type="customer_payment_reversal", ref_id=reversal.id, note=note, user_id=user.id)
     customer.balance = (customer.balance or 0) + amount
     await audit_log(db, "customer_payment", "reverse", user.id, user.full_name, paid.id,
-                    {"customer_id": str(paid.customer_id), "amount": float(amount), "reversal_id": str(reversal.id),
-                     "reason": reason}, f"عكس دفعة من {customer.name}")
+                    {"customer_id": str(paid.customer_id), "amount": float(amount), "reversal_id": str(reversal.id), "reason": reason,
+                     **({"safe_id": str(safe_id)} if safe_id else {}), **({"shift_id": str(shift_id)} if shift_id else {})},
+                    f"{'رد' if closed else 'إلغاء'} دفعة من {customer.name}")
     await notify("customer_payment.reversed", db, payment=paid, reversal=reversal, user_id=user.id)
     return reversal
+
+
+async def give_back_from(db: AsyncSession, user) -> dict:
+    """Where a payment whose shift was closed may be given back from: the working safes, and the open drawers of the
+    branches the user works in, with what each holds. `strict`: none of them may go below zero."""
+    from app.activities.general.modules.finance.services import safes
+    from app.activities.general.modules.pos import service as pos
+
+    rows = (await db.execute(text("SELECT id, name, balance FROM safes WHERE tenant_id = :tid AND is_active ORDER BY name"),
+                             {"tid": bound_tenant_id()})).mappings().all()
+    return {"strict": await safes.strict_balance(db), "safes": rows, "drawers": await pos.open_drawers(db, user)}
 
 
 async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_id: uuid.UUID, reason: str | None = None) -> CustomerPayment | None:
@@ -237,7 +270,7 @@ STATEMENT = """
                s.invoice_number AS ref, NULL::text AS note, s.payment_method AS method, s.id AS sale_id,
                s.net_total AS document_total, d.amount,
                CASE WHEN s.status = 'returned' THEN -d.amount ELSE d.amount END AS signed,
-               false AS can_reverse, false AS in_drawer
+               false AS can_reverse, false AS in_drawer, false AS shift_closed
         FROM sales s
         LEFT JOIN LATERAL (SELECT SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS amount, COUNT(*) AS n
                            FROM sale_payments sp WHERE sp.sale_id = s.id) cr ON true
@@ -250,12 +283,12 @@ STATEMENT = """
         UNION ALL
         SELECT p.id, p.created_at, CASE WHEN p.amount < 0 THEN 'payment_reversal' ELSE 'payment' END,
                (ROW_NUMBER() OVER (ORDER BY p.created_at, p.id))::text, p.note, p.method, p.sale_id, NULL, ABS(p.amount), -p.amount,
-               (p.amount > 0 AND (CASE WHEN p.shift_id IS NULL THEN p.safe_id IS NOT NULL OR p.wallet_id IS NOT NULL
-                                  ELSE p.shift_id IN (SELECT id FROM shifts WHERE tenant_id = :tid AND status = 'open') END)
-                AND NOT EXISTS (SELECT 1 FROM customer_payments r WHERE r.reverses_id = p.id)), p.shift_id IS NOT NULL
+               (p.amount > 0 AND num_nonnulls(p.shift_id, p.safe_id, p.wallet_id) > 0
+                AND NOT EXISTS (SELECT 1 FROM customer_payments r WHERE r.reverses_id = p.id)), p.shift_id IS NOT NULL,
+               EXISTS (SELECT 1 FROM shifts sh WHERE sh.tenant_id = :tid AND sh.id = p.shift_id AND sh.status = 'closed')
         FROM customer_payments p WHERE p.tenant_id = :tid AND p.customer_id = :cid
         UNION ALL
-        SELECT a.id, a.created_at, a.kind, (ROW_NUMBER() OVER (ORDER BY a.created_at, a.id))::text, a.note, NULL, NULL, NULL, a.amount, a.amount, false, false
+        SELECT a.id, a.created_at, a.kind, (ROW_NUMBER() OVER (ORDER BY a.created_at, a.id))::text, a.note, NULL, NULL, NULL, a.amount, a.amount, false, false, false
         FROM customer_adjustments a WHERE a.tenant_id = :tid AND a.customer_id = :cid
     )
 """
@@ -274,7 +307,13 @@ async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_si
     from app.activities.general.modules.pos.service import can_approve
     from app.platform.permissions.access import can
 
-    may = {True: can_approve(user), False: can(user, "finance")}  # by in_drawer, as reverse_payment asks
+    finance, approver = can(user, "finance"), can_approve(user)
+
+    def may_reverse(line) -> bool:  # as reverse_payment asks; after the closing an approver is told who gives it back
+        if not line["in_drawer"]:
+            return finance
+        return (finance or approver and line["method"] != "wallet") if line["shift_closed"] else approver
+
     await _customer(db, customer_id)
     total = (await db.execute(text(STATEMENT + "SELECT COUNT(*) FROM lines"),
                               {"tid": bound_tenant_id(), "cid": customer_id})).scalar_one()
@@ -288,7 +327,8 @@ async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_si
               "amount": float(r["amount"]), "debit": float(r["signed"]) if r["signed"] > 0 else 0.0,
               "credit": float(-r["signed"]) if r["signed"] < 0 else 0.0, "balance": float(r["balance"]),
               "document_total": float(r["document_total"]) if r["document_total"] is not None else None,
-              "can_reverse": bool(r["can_reverse"]) and may[r["in_drawer"]], "in_drawer": bool(r["in_drawer"]), "remaining": None} for r in rows]
+              "can_reverse": bool(r["can_reverse"]) and may_reverse(r), "in_drawer": bool(r["in_drawer"]),
+              "shift_closed": bool(r["shift_closed"]), "remaining": None} for r in rows]
     owed = await settlements.owed_on(db, [r["id"] for r in rows if r["type"] == "invoice"])
     paid = await settlements.of_payments(db, [r["id"] for r in rows if r["type"] == "payment"])
     for item, r in zip(items, rows, strict=True):
