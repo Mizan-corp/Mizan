@@ -5,9 +5,9 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  ListChecks,
   Printer,
   RefreshCw,
-  Search,
   SlidersHorizontal,
   TrendingUp,
   XCircle,
@@ -19,7 +19,9 @@ import { Badge } from "@/components/kit/badge";
 import { Button, buttonVariants } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
-import { Empty, ErrorBox, Input, Select, useToast } from "@/components/ui";
+import { Empty, ErrorBox, Select, useToast } from "@/components/ui";
+import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction } from "@/components/app/list";
+import { Money, SearchField } from "@/components/app/shared";
 import { api, openPrintDoc } from "@/lib/api";
 import { dateTime, moneyEGP, qty as fq } from "@/lib/format";
 import { sound } from "@/lib/sound";
@@ -29,10 +31,13 @@ import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
 import { InventoryHeader } from "./components/InventoryHeader";
+import { ProductDetailModal } from "./components/ProductDetail";
+import { PickMark } from "./components/PickMark";
+import { Shortage } from "./components/Shortage";
 import { LowStockList } from "./components/LowStockList";
 import { UncountedList } from "./components/UncountedList";
 import "./inventoryStrings";
-import { NO_QUANTITY, stockStatus, type StockStatus, unitCost } from "./lib";
+import { movementLabel, NO_QUANTITY, productsText, stockStatus, type StockStatus, unitCost } from "./lib";
 import { SampleTag } from "@app/components/SampleTag";
 
 interface Product {
@@ -40,6 +45,7 @@ interface Product {
   /** Sample data (backend framework/samples.py). */
   is_demo?: boolean;
   name: string;
+  name_en?: string | null;
   code: string | null;
   slug: string | null;
   barcode: string | null;
@@ -54,6 +60,9 @@ interface Product {
   never_count?: boolean | null;
 }
 
+/** The state of a product's stock in a word, for a phone's rows. */
+const STATUS_WORD: Record<StockStatus, string> = { in_stock: "متوفر", low_stock: "وصل لحد الطلب", out_of_stock: "نفد الرصيد", out_here: "خلص في الفرع ده", ...NO_QUANTITY };
+
 interface Movement {
   id: string;
   product_name?: string;
@@ -64,18 +73,26 @@ interface Movement {
   note?: string | null;
 }
 
+/** One of the page's own tabs; on a phone they are one row that scrolls. */
+const tabClass = (on: boolean) => cn("flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition max-md:h-11 max-md:shrink-0 max-md:text-sm max-md:font-medium",
+  on ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:bg-muted hover:text-foreground");
+
 export default function InventoryPage() {
   const [tab, setTab] = useState<"valuation" | "low" | "uncounted" | "movements">("valuation");
   // Opened from the figure at the top: on a phone the list is below all of them.
   const [jump, setJump] = useState(0);
-  const { t, tf } = useErpText();
+  const { t, tf, en } = useErpText();
   const can = useAuth((s) => s.can);
   const { warehouses, branchId, setBranchId } = useBranch();
   const { tenantTo } = useTenantNav();
   // The balances list's search and state, here because the header's download sends them too.
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | StockStatus>("all");
+  // On a phone: ticking products for a new reorder point, started from the «…».
+  const [picking, setPicking] = useState(false);
   const wid = branchId ?? (warehouses[0]?.id || "");
+  const branch = warehouses.find((w: { id: string; name: string }) => w.id === wid)?.name ?? "";
+  const print = { icon: Printer, label: t("طباعة كشف الجرد"), run: () => { sound.click(); openPrintDoc("/reports/inventory/print", { warehouse_id: wid }); } };
 
   // Valuation summary stats
   const valuationQuery = useQuery({
@@ -101,8 +118,8 @@ export default function InventoryPage() {
   return (
     <div className="flex flex-col gap-6">
       <InventoryHeader
-        title="المخزون والتقييم"
-        subtitle="أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب"
+        title={t("المخزون والتقييم")}
+        subtitle={<><span className="max-md:hidden">{t("أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب")}</span><bdi className="md:hidden">{branch}</bdi></>}
         actions={
           <>
             <Select
@@ -111,8 +128,8 @@ export default function InventoryPage() {
                 sound.click();
                 setBranchId(e.target.value);
               }}
-              className="h-9 w-48 text-xs font-semibold"
-              aria-label="تحديد الفرع أو المخزن"
+              className="h-9 w-48 text-xs font-semibold max-md:hidden"
+              aria-label={t("تحديد الفرع أو المخزن")}
             >
               {warehouses.map((w: { id: string; name: string }) => (
                 <option key={w.id} value={w.id}>
@@ -120,35 +137,32 @@ export default function InventoryPage() {
                 </option>
               ))}
             </Select>
-            {tab === "valuation" && wid && can("inventory") && (
-              <ExcelActions list="stock" params={{ warehouse_id: wid, search: search.trim() || undefined, state: statusFilter === "all" ? undefined : statusFilter }} />
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 gap-1.5 text-xs font-semibold"
-              onClick={() => {
-                sound.click();
-                openPrintDoc("/reports/inventory/print", { warehouse_id: wid });
-              }}
-            >
-              <Printer className="size-3.5 text-muted-foreground" />
-              طباعة كشف الجرد
-            </Button>
+            <ExcelActions list={tab === "valuation" && wid && can("inventory") ? "stock" : undefined}
+                          params={{ warehouse_id: wid, search: search.trim() || undefined, state: statusFilter === "all" ? undefined : statusFilter }}
+                          more={[print, ...(tab === "valuation" ? [{ icon: ListChecks, label: t("اختيار أصناف لحد الطلب"), run: () => setPicking(true), phoneOnly: true }] : [])]} />
             <Link
               to={tenantTo("/operations")}
-              className={cn(buttonVariants({ size: "sm" }), "h-9 gap-1.5 text-xs font-semibold")}
+              className={cn(buttonVariants({ size: "sm" }), "h-9 gap-1.5 text-xs font-semibold max-md:h-11 max-md:text-sm")}
             >
               <SlidersHorizontal className="size-3.5" />
-              طلبات المخزون والسجل
-              <ArrowUpRight className="size-3 opacity-70" />
+              {t("طلبات المخزون والسجل")}
+              <ArrowUpRight className="size-3 opacity-70 max-md:hidden" />
             </Link>
           </>
         }
       />
 
       {/* Financial Valuation KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="flex flex-col gap-1 md:hidden">
+        <ListSummary figures={[{ label: t("قيمة المخزون بالتكلفة"), value: <Money value={costVal} /> }, { label: t("قيمة المخزون بالبيع"), value: <Money value={retailVal} /> }]}
+                     notes={[<>{t("الربح المتوقع لو اتباع كله")} <Money value={expectedProfit} /></>, productsText(valuationQuery.data?.product_count ?? 0, "counted", en)]} />
+        {uncounted > 0 && (
+          <span className="relative text-[13px]">
+            <RowAction onClick={() => { sound.click(); setTab("uncounted"); setJump((n) => n + 1); }}>{tf("لسه ما اتجردش ومش محسوب في القيمة: {n}", { n: uncounted })}</RowAction>
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-3 max-md:hidden sm:grid-cols-3 lg:grid-cols-5">
         <Card className="p-4">
           <p className="text-[11px] font-medium text-muted-foreground">قيمة المخزون بالتكلفة</p>
           <p className="num mt-1 text-xl font-bold tracking-tight text-foreground">
@@ -166,7 +180,7 @@ export default function InventoryPage() {
         </Card>
 
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">هامش الربح التقديري</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("الربح المتوقع لو اتباع كله")}</p>
           <div className="mt-1 flex items-baseline gap-1.5">
             <p className="num text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
               {moneyEGP(expectedProfit)}
@@ -211,20 +225,16 @@ export default function InventoryPage() {
       </div>
 
       {/* Central View Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3 max-md:block max-md:border-0 max-md:pb-0">
+        <div className="flex flex-wrap items-center gap-1.5 max-md:-mx-4 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none]">
           <button
             onClick={() => {
               sound.click();
               setTab("valuation");
             }}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              tab === "valuation"
-                ? "bg-primary text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
+            className={tabClass(tab === "valuation")}
           >
-            الأرصدة والتقييم التفصيلي
+            {t("الأرصدة والتقييم التفصيلي")}
           </button>
 
           <button
@@ -232,13 +242,9 @@ export default function InventoryPage() {
               sound.click();
               setTab("low");
             }}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              tab === "low"
-                ? "bg-primary text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
+            className={tabClass(tab === "low")}
           >
-            <span>نواقص المخزون</span>
+            <span>{t("نواقص المخزون")}</span>
             {lowCount > 0 && (
               <span
                 className={`num flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
@@ -256,11 +262,7 @@ export default function InventoryPage() {
               setJump(0);
               setTab("uncounted");
             }}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              tab === "uncounted"
-                ? "bg-primary text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
+            className={tabClass(tab === "uncounted")}
           >
             <span>{t("لسه ما اتجردش")}</span>
             {uncounted > 0 && (
@@ -276,22 +278,18 @@ export default function InventoryPage() {
               sound.click();
               setTab("movements");
             }}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              tab === "movements"
-                ? "bg-primary text-primary-foreground shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
+            className={tabClass(tab === "movements")}
           >
-            سجل حركات المخزون
+            {t("سجل حركات المخزون")}
           </button>
         </div>
       </div>
 
       {/* Tab Panels */}
-      {tab === "valuation" && <DetailedLedgerTab wid={wid} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} />}
+      {tab === "valuation" && <DetailedLedgerTab wid={wid} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} picking={picking} setPicking={setPicking} />}
       {tab === "low" && <LowStockList wid={wid} />}
       {tab === "uncounted" && wid && (
-        <UncountedList key={wid} jump={jump} wid={wid} branch={warehouses.find((w: { id: string; name: string }) => w.id === wid)?.name ?? ""} />
+        <UncountedList key={wid} jump={jump} wid={wid} branch={branch} />
       )}
       {tab === "movements" && <MovementsAuditTab wid={wid} />}
     </div>
@@ -301,16 +299,18 @@ export default function InventoryPage() {
 /**
  * Itemized Stock Balance & Valuation Ledger
  */
-function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilter }: {
+function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilter, picking, setPicking }: {
   wid: string;
   search: string;
   setSearch: (v: string) => void;
   statusFilter: "all" | StockStatus;
   setStatusFilter: (v: "all" | StockStatus) => void;
+  picking: boolean;
+  setPicking: (v: boolean) => void;
 }) {
   const { tenantTo } = useTenantNav();
   const { toast } = useToast();
-  const { t } = useErpText();
+  const { t, en, named, lang } = useErpText();
   const lowStock = useLowStock(wid);
   const { user, can } = useAuth();
   const isManager = Boolean(
@@ -323,6 +323,9 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkReorderVal, setBulkReorderVal] = useState("5");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const stopPicking = () => { setSelectedIds([]); setPicking(false); };
+  const toggle = (id: string) => setSelectedIds(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
 
   const [page, setPage] = useState(1);
   const pageSize = 30;
@@ -346,8 +349,8 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
       }),
     onSuccess: (data) => {
       sound.success();
-      toast("success", `تم تحديث حد إعادة الطلب إلى (${bulkReorderVal}) لـ ${data.updated_count} صنف بنجاح`);
-      setSelectedIds([]);
+      toast("success", productsText(data.updated_count, "reorder", en));
+      stopPicking();
       productsQuery.refetch();
       lowStock.refetch();
     },
@@ -406,86 +409,44 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
   return (
     <div className="flex flex-col gap-4">
       {/* Search & Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card p-3 shadow-xs">
-        <div className="relative min-w-64 flex-1">
-          <Search className="absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="ابحث بالاسم أو الباركود أو كود الصنف…"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            className="ps-9 text-xs"
-          />
-          {search && (
-            <button
-              onClick={() => {
-                sound.click();
-                setSearch("");
-                setPage(1);
-              }}
-              className="absolute end-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="مسح البحث"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium text-muted-foreground">الحالة:</span>
-          <Select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="h-8 w-36 text-xs"
-          >
-            <option value="all">كافة الحالات</option>
-            <option value="in_stock">متوفر فقط</option>
-            <option value="low_stock">{t("وصل لحد الطلب")}</option>
-            <option value="out_of_stock">{t("نفد الرصيد")}</option>
-            <option value="out_here">{t("خلص في الفرع ده")}</option>
-            <option value="uncounted">{t(NO_QUANTITY.uncounted)}</option>
-          </Select>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            title="تحديث البيانات"
-            onClick={() => {
-              sound.click();
-              productsQuery.refetch();
-              balancesQuery.refetch();
-            }}
-          >
-            <RefreshCw className={`size-3.5 ${productsQuery.isFetching ? "animate-spin" : ""}`} />
-          </Button>
-        </div>
-      </div>
+      <ListFilters active={statusFilter === "all" ? 0 : 1}
+                   search={<SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("ابحث بالاسم أو الكود أو الباركود...")} />}>
+        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "all" | StockStatus)} aria-label={t("الحالة")} className="max-md:col-span-2 max-md:h-11 md:w-44">
+          <option value="all">{t("كافة الحالات")}</option>
+          <option value="in_stock">{t("متوفر فقط")}</option>
+          <option value="low_stock">{t("وصل لحد الطلب")}</option>
+          <option value="out_of_stock">{t("نفد الرصيد")}</option>
+          <option value="out_here">{t("خلص في الفرع ده")}</option>
+          <option value="uncounted">{t(NO_QUANTITY.uncounted)}</option>
+        </Select>
+        <Button variant="ghost" size="icon" className="max-md:hidden" title={t("تحديث البيانات")} aria-label={t("تحديث البيانات")}
+                onClick={() => { sound.click(); productsQuery.refetch(); balancesQuery.refetch(); }}>
+          <RefreshCw className={`size-3.5 ${productsQuery.isFetching ? "animate-spin" : ""}`} />
+        </Button>
+      </ListFilters>
 
       {/* Manager Bulk Reorder Levels Floating Ribbon */}
-      {selectedIds.length > 0 && isManager && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs shadow-sm">
+      {(selectedIds.length > 0 || picking) && isManager && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs shadow-sm max-md:sticky max-md:top-16 max-md:z-20 max-md:border-border max-md:bg-card max-md:text-sm max-md:[&_button]:min-h-11">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-primary">تم تحديد {selectedIds.length} صنف</span>
+            <span className="font-bold text-primary">{productsText(selectedIds.length, "selected", en)}</span>
             <button
               type="button"
-              onClick={() => setSelectedIds([])}
-              className="text-muted-foreground hover:text-foreground text-[11px] underline"
+              onClick={stopPicking}
+              className="text-[11px] text-muted-foreground underline hover:text-foreground max-md:px-2 max-md:text-sm max-md:underline-offset-4"
             >
-              إلغاء التحديد
+              {t("إلغاء التحديد")}
             </button>
           </div>
-          <div className="flex items-center gap-2">
-            <label htmlFor="bulk-reorder-input" className="text-muted-foreground font-medium">حد إعادة الطلب الجديد:</label>
+          <div className={cn("flex flex-wrap items-center gap-2", !selectedIds.length && "hidden")}>
+            <label htmlFor="bulk-reorder-input" className="text-muted-foreground font-medium">{t("حد إعادة الطلب الجديد:")}</label>
             <input
               id="bulk-reorder-input"
               type="number"
               min="0"
               value={bulkReorderVal}
               onChange={(e) => setBulkReorderVal(e.target.value)}
-              className="num h-8 w-16 rounded-md border border-line bg-background px-2 text-center text-xs font-bold"
+              className="num h-8 w-16 rounded-md border border-line bg-background px-2 text-center text-xs font-bold max-md:h-11 max-md:text-sm"
             />
             <Button
               size="sm"
@@ -493,7 +454,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
               onClick={() => bulkSetReorder.mutate()}
               className="h-8 gap-1.5 font-bold"
             >
-              {bulkSetReorder.isPending ? "جارٍ الحفظ…" : "تطبيق حد إعادة الطلب للمحدد"}
+              {bulkSetReorder.isPending ? t("جارٍ الحفظ…") : t("تطبيق حد إعادة الطلب للمحدد")}
             </Button>
           </div>
         </div>
@@ -518,8 +479,8 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
             action={<Button nativeButton={false} render={<Link to={tenantTo("/products")} />}>روح للأصناف</Button>} />
         )
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="overflow-hidden rounded-xl md:border md:border-border/80 md:bg-card md:shadow-xs">
+          <ResponsiveList tableFrom={900} table={<div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
@@ -603,13 +564,13 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                             : "text-foreground"
                         }`}
                       >
-                        {r.currentQty !== null ? fq(r.currentQty) : <>
+                        {r.currentQty !== null ? (r.currentQty < 0 ? <Shortage qty={r.currentQty} /> : fq(r.currentQty)) : <>
                           <span className="hidden sm:inline">—</span>
                           {/* On a phone the status column is out of sight, so the reason is said here. */}
                           {r.status && r.status in NO_QUANTITY && <span className="text-[10px] font-normal text-muted-foreground sm:hidden">{t(NO_QUANTITY[r.status as keyof typeof NO_QUANTITY])}</span>}
                         </>}
                       </span>
-                      {r.currentQty !== null && <span className="ms-1 text-[10px] text-muted-foreground">{r.unit}</span>}
+                      {r.currentQty !== null && r.currentQty >= 0 && <span className="ms-1 text-[10px] text-muted-foreground">{r.unit}</span>}
                     </TableCell>
 
                     {/* Reorder Point */}
@@ -659,10 +620,26 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </div>}>
+            <ListRows label={t("المخزون والتقييم")}>
+              {filteredRows.map((r) => {
+                const name = named(r.name, r.name_en), picked = selectedIds.includes(r.id);
+                const tone = r.status === "out_of_stock" ? "text-destructive-ink" : r.status === "low_stock" ? "text-warning-ink" : "";
+                return (
+                  <ListRow key={r.id} title={<span lang={lang(name)}>{name}</span>} wholeName openLabel={r.code ? `${name} · ${r.code}` : name}
+                           onOpen={() => (picking ? toggle(r.id) : setOpenId(r.id))} pressed={picking ? picked : undefined}
+                           lead={picking && <PickMark on={picked} />}
+                           amount={r.totalValuation !== null && r.totalValuation > 0 && <Money value={r.totalValuation} />}
+                           details={[r.is_demo && <SampleTag show />,
+                                     r.currentQty === null ? null : r.currentQty < 0 ? <Shortage qty={r.currentQty} /> : <bdi>{fq(r.currentQty)} <span lang={lang(r.unit)}>{r.unit}</span></bdi>,
+                                     r.status && !(r.currentQty !== null && r.currentQty < 0) && <span className={tone}>{t(STATUS_WORD[r.status])}</span>]} />
+                );
+              })}
+            </ListRows>
+          </ResponsiveList>
 
           {/* Table Footer with Summary Counts */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground max-md:border-0 max-md:bg-transparent max-md:px-0">
             <span>
               عرض <span className="num font-bold text-foreground">{filteredRows.length}</span> صنف
               {productsQuery.data?.total ? (
@@ -681,7 +658,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                     sound.click();
                     setPage((p) => Math.max(1, p - 1));
                   }}
-                  className="h-7 px-2 text-xs"
+                  className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
                 >
                   السابق
                 </Button>
@@ -696,7 +673,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                     sound.click();
                     setPage((p) => p + 1);
                   }}
-                  className="h-7 px-2 text-xs"
+                  className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
                 >
                   التالي
                 </Button>
@@ -705,6 +682,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           </div>
         </div>
       )}
+      <ProductDetailModal productId={openId} onClose={() => setOpenId(null)} />
     </div>
   );
 }
@@ -713,6 +691,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
  * Stock Movements Audit Ledger Tab
  */
 function MovementsAuditTab({ wid }: { wid: string }) {
+  const { t, lang } = useErpText();
   const [page, setPage] = useState(1);
   const q = useQuery({
     queryKey: ["movements-ledger", wid, page],
@@ -752,8 +731,8 @@ function MovementsAuditTab({ wid }: { wid: string }) {
   ) : movements.length === 0 ? (
     <Empty text="لا توجد حركات مخزون مسجلة" hint="لم تتم حركات بيع أو شراء أو تحويلات بعد" />
   ) : (
-    <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
-      <div className="overflow-x-auto">
+    <div className="overflow-hidden rounded-xl md:border md:border-border/80 md:bg-card md:shadow-xs">
+      <ResponsiveList tableFrom={700} table={<div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
@@ -809,11 +788,22 @@ function MovementsAuditTab({ wid }: { wid: string }) {
             })}
           </TableBody>
         </Table>
-      </div>
+      </div>}>
+        <ListRows label={t("سجل حركات المخزون")}>
+          {movements.map((m) => {
+            const meta = movementLabel(m.movement_type), name = m.product_name ?? "—";
+            return (
+              <ListRow key={m.id} title={<span lang={lang(name)}>{name}</span>} wholeName
+                       amount={<span className={cn("num", !meta.inbound && "text-destructive-ink")}>{meta.inbound ? "+" : "−"}{fq(m.qty)}</span>}
+                       details={[t(meta.label), <span className="num">{dateTime(m.created_at)}</span>, m.note && <bdi lang={lang(m.note)}>{m.note}</bdi>]} />
+            );
+          })}
+        </ListRows>
+      </ResponsiveList>
 
       {/* Pagination Footer */}
       {q.data && q.data.pages > 1 && (
-        <div className="flex items-center justify-between border-t border-border/80 bg-muted/20 px-4 py-2 text-xs">
+        <div className="flex items-center justify-between border-t border-border/80 bg-muted/20 px-4 py-2 text-xs max-md:border-0 max-md:bg-transparent max-md:px-0">
           <span className="text-muted-foreground">
             إجمالي الحركات: <span className="num font-bold text-foreground">{q.data.total}</span>
           </span>
@@ -826,7 +816,7 @@ function MovementsAuditTab({ wid }: { wid: string }) {
                 sound.click();
                 setPage((p) => Math.max(1, p - 1));
               }}
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
             >
               السابق
             </Button>
@@ -841,7 +831,7 @@ function MovementsAuditTab({ wid }: { wid: string }) {
                 sound.click();
                 setPage((p) => p + 1);
               }}
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2 text-xs max-md:h-11 max-md:px-4"
             >
               التالي
             </Button>

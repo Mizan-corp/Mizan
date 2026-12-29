@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { D, dateTime, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import { useErpText } from "@app/lib/erpStrings";
 import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
@@ -32,6 +33,7 @@ const WALLET_TYPES: Record<string, string> = {
 };
 
 export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<ExpenseForm>) => void }) {
+  const { en, t, tf, lang } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
@@ -87,7 +89,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
     },
     onSuccess: () => {
       sound.success();
-      toast("success", "تم تسجيل الحركة");
+      toast("success", t("تم تسجيل الحركة"));
       setMove(null);
       refresh();
     },
@@ -101,7 +103,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
     },
     onSuccess: (_r, f) => {
       sound.success();
-      toast("success", f.id ? "حُفظت الخزنة" : "أُضيفت الخزنة");
+      toast("success", f.id ? t("حُفظت الخزنة") : t("أُضيفت الخزنة"));
       setSafeForm(null);
       refresh();
     },
@@ -115,7 +117,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
     },
     onSuccess: (_r, f) => {
       sound.success();
-      toast("success", f.id ? "حُفظت المحفظة" : "أُضيفت المحفظة");
+      toast("success", f.id ? t("حُفظت المحفظة") : t("أُضيفت المحفظة"));
       setWalletForm(null);
       refresh();
     },
@@ -129,7 +131,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
     },
     onSuccess: (_r, v) => {
       sound.success();
-      toast("success", v.active ? "أُعيد التفعيل" : "تم الإيقاف");
+      toast("success", v.active ? t("أُعيد التفعيل") : t("تم الإيقاف"));
       setStop(null);
       refresh();
     },
@@ -145,7 +147,7 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
       api.post(`/wallets/${r.wallet.id}/reset-balance`, { client_id: r.clientId }),
     onSuccess: () => {
       sound.success();
-      toast("success", "صُفّر رصيد المحفظة بحركة تسوية");
+      toast("success", t("صُفّر رصيد المحفظة بحركة تسوية"));
       setResetting(null);
       refresh();
     },
@@ -165,17 +167,17 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-xs font-medium text-muted">
           <input type="checkbox" checked={showStopped} onChange={(e) => setShowStopped(e.target.checked)} />
-          إظهار الخزائن والمحافظ الموقوفة
+          {t("إظهار الخزائن والمحافظ الموقوفة")}
         </label>
         {manage && (
           <div className="flex gap-2">
             <Button size="sm" className="gap-1.5 text-xs font-bold"
                     onClick={() => setSafeForm({ name: "", location: "", safe_type: "permanent" })}>
-              <Plus className="size-4" /> خزنة أو حساب بنكي
+              <Plus className="size-4" /> {t("خزنة أو حساب بنكي")}
             </Button>
             <Button size="sm" variant="outline" className="gap-1.5 text-xs font-bold"
                     onClick={() => setWalletForm({ name: "", type: "vodafone_cash", phone: "" })}>
-              <Plus className="size-4" /> محفظة
+              <Plus className="size-4" /> {t("محفظة")}
             </Button>
           </div>
         )}
@@ -190,10 +192,10 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
       ) : (
         <>
           <section>
-            <h2 className="text-base font-bold text-ink">الخزائن والحسابات البنكية</h2>
-            <p className="mb-4 text-xs text-muted">منها تُصرف المصروفات ودفعات الموردين والرواتب، وإليها تدخل التحصيلات.</p>
+            <h2 className="text-base font-bold text-ink">{t("الخزائن والحسابات البنكية")}</h2>
+            <p className="mb-4 text-xs text-muted">{t("منها تُصرف المصروفات ودفعات الموردين والرواتب، وإليها تدخل التحصيلات.")}</p>
             {!safes.data?.length ? (
-              <Empty text="لا توجد خزائن بعد" hint="أضف خزنة لتتمكن من اعتماد المصروفات وتحصيل دفعات العملاء خارج الوردية."
+              <Empty text={t("لا توجد خزائن بعد")} hint={t("أضف خزنة لتتمكن من اعتماد المصروفات وتحصيل دفعات العملاء خارج الوردية.")}
                      icon={<Banknote className="size-10" />} />
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -201,16 +203,16 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                   <div key={s.id} className={`rounded-2xl border border-line bg-card p-5 space-y-4 shadow-xs ${s.is_active ? "" : "opacity-60"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 font-bold text-ink">
-                        <Banknote className="size-5 text-amber-500" /> {s.name} <SampleTag show={s.is_demo} />
+                        <Banknote className="size-5 text-amber-500" /> <bdi lang={lang(s.name)}>{s.name}</bdi> <SampleTag show={s.is_demo} />
                       </span>
                       <div className="flex items-center gap-1">
-                        {!s.is_active && <Badge tone="danger">موقوفة</Badge>}
-                        <Badge tone="muted">{SAFE_TYPE_LABEL[s.safe_type] ?? s.safe_type}</Badge>
+                        {!s.is_active && <Badge tone="danger">{t("موقوفة")}</Badge>}
+                        <Badge tone="muted">{t(SAFE_TYPE_LABEL[s.safe_type] ?? s.safe_type)}</Badge>
                       </div>
                     </div>
-                    {s.location && <p className="text-xs text-muted">{s.location}</p>}
+                    {s.location && <p className="text-xs text-muted" lang={lang(s.location)}>{s.location}</p>}
                     <div>
-                      <span className="text-xs text-muted block mb-1">الرصيد الحالي</span>
+                      <span className="text-xs text-muted block mb-1">{t("الرصيد الحالي")}</span>
                       <p className="num text-2xl font-black text-primary">{s.balance != null ? moneyEGP(s.balance) : "—"}</p>
                     </div>
                     {manage && (
@@ -218,24 +220,24 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                         {s.is_active && (
                           <>
                             <Button variant="outline" size="sm" className="flex-1 font-bold text-xs" onClick={() => openMove({ kind: "deposit", safe: s })}>
-                              إيداع
+                              {t("إيداع")}
                             </Button>
                             {isManager && (
                               <Button variant="outline" size="sm" className="flex-1 font-bold text-xs" onClick={() => openMove({ kind: "withdraw", safe: s })}>
-                                سحب
+                                {en ? "Withdraw" : "سحب"}
                               </Button>
                             )}
                           </>
                         )}
-                        <Button variant="ghost" size="icon" aria-label={`سجل ${s.name}`} className="size-8 px-0!"
+                        <Button variant="ghost" size="icon" aria-label={tf("سجل {name}", { name: s.name })} className="size-8 px-0!"
                                 onClick={() => setHistory({ what: "safe", id: s.id, name: s.name })}>
                           <History className="size-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" aria-label={`تعديل ${s.name}`} className="size-8 px-0!"
+                        <Button variant="ghost" size="icon" aria-label={tf("تعديل {name}", { name: s.name })} className="size-8 px-0!"
                                 onClick={() => setSafeForm({ id: s.id, name: s.name, location: s.location ?? "", safe_type: s.safe_type })}>
                           <Pencil className="size-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" aria-label={s.is_active ? `إيقاف ${s.name}` : `تفعيل ${s.name}`} className="size-8 px-0!"
+                        <Button variant="ghost" size="icon" aria-label={s.is_active ? tf("إيقاف {name}", { name: s.name }) : tf("تفعيل {name}", { name: s.name })} className="size-8 px-0!"
                                 disabled={setActive.isPending}
                                 onClick={() => (s.is_active ? setStop({ what: "safe", row: s }) : setActive.mutate({ what: "safe", id: s.id, active: true }))}>
                           <Power className="size-4" />
@@ -249,26 +251,26 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
           </section>
 
           <section>
-            <h2 className="text-base font-bold text-ink">محافظ الدفع الإلكتروني</h2>
-            <p className="mb-4 text-xs text-muted">فودافون كاش وإنستاباي وغيرها: تدخلها مبيعات المحفظة ويُحوَّل رصيدها إلى خزنة.</p>
+            <h2 className="text-base font-bold text-ink">{t("محافظ الدفع الإلكتروني")}</h2>
+            <p className="mb-4 text-xs text-muted">{t("فودافون كاش وإنستاباي وغيرها: تدخلها مبيعات المحفظة ويُحوَّل رصيدها إلى خزنة.")}</p>
             {!wallets.data?.length ? (
-              <Empty text="لا توجد محافظ" hint="أضف محفظة لتقبل الدفع الإلكتروني في نقطة البيع." icon={<Wallet className="size-10" />} />
+              <Empty text={t("لا توجد محافظ")} hint={t("أضف محفظة لتقبل الدفع الإلكتروني في نقطة البيع.")} icon={<Wallet className="size-10" />} />
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {wallets.data.map((w) => (
                   <div key={w.id} className={`rounded-2xl border border-line bg-card p-5 space-y-4 shadow-xs ${w.is_active ? "" : "opacity-60"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 font-bold text-ink">
-                        <Wallet className="size-5 text-primary" /> {w.name} <SampleTag show={w.is_demo} />
+                        <Wallet className="size-5 text-primary" /> <bdi lang={lang(w.name)}>{w.name}</bdi> <SampleTag show={w.is_demo} />
                       </span>
                       <div className="flex items-center gap-1">
-                        {!w.is_active && <Badge tone="danger">موقوفة</Badge>}
-                        <Badge tone="brand">{WALLET_TYPES[w.type] ?? w.type}</Badge>
+                        {!w.is_active && <Badge tone="danger">{t("موقوفة")}</Badge>}
+                        <Badge tone="brand">{t(WALLET_TYPES[w.type] ?? w.type)}</Badge>
                       </div>
                     </div>
                     {w.phone && <p className="num text-xs text-muted" dir="ltr">{w.phone}</p>}
                     <div>
-                      <span className="text-xs text-muted block mb-1">الرصيد المتاح</span>
+                      <span className="text-xs text-muted block mb-1">{t("الرصيد المتاح")}</span>
                       <p className="num text-xl font-black text-ink">{w.balance != null ? moneyEGP(w.balance) : "—"}</p>
                     </div>
                     {manage && (
@@ -276,24 +278,24 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                         {w.is_active && (
                           <Button variant="outline" size="sm" className="flex-1 font-bold text-xs gap-1.5"
                                   disabled={!activeSafes.length} onClick={() => openMove({ kind: "transfer", wallet: w })}>
-                            <ArrowLeftRight className="size-3.5" /> تحويل إلى خزنة
+                            <ArrowLeftRight className="size-3.5" /> {t("تحويل إلى خزنة")}
                           </Button>
                         )}
                         {w.balance != null && !D(w.balance).isZero() && (
-                          <Button variant="ghost" size="icon" aria-label={`تصفير رصيد ${w.name}`} className="size-8 px-0!"
+                          <Button variant="ghost" size="icon" aria-label={tf("تصفير رصيد {name}", { name: w.name })} className="size-8 px-0!"
                                   disabled={reset.isPending} onClick={() => setResetting({ wallet: w, clientId: newClientId() })}>
                             <RotateCcw className="size-4" />
                           </Button>
                         )}
-                        <Button variant="ghost" size="icon" aria-label={`سجل ${w.name}`} className="size-8 px-0!"
+                        <Button variant="ghost" size="icon" aria-label={tf("سجل {name}", { name: w.name })} className="size-8 px-0!"
                                 onClick={() => setHistory({ what: "wallet", id: w.id, name: w.name })}>
                           <History className="size-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" aria-label={`تعديل ${w.name}`} className="size-8 px-0!"
+                        <Button variant="ghost" size="icon" aria-label={tf("تعديل {name}", { name: w.name })} className="size-8 px-0!"
                                 onClick={() => setWalletForm({ id: w.id, name: w.name, type: w.type, phone: w.phone ?? "" })}>
                           <Pencil className="size-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" aria-label={w.is_active ? `إيقاف ${w.name}` : `تفعيل ${w.name}`} className="size-8 px-0!"
+                        <Button variant="ghost" size="icon" aria-label={w.is_active ? tf("إيقاف {name}", { name: w.name }) : tf("تفعيل {name}", { name: w.name })} className="size-8 px-0!"
                                 disabled={setActive.isPending}
                                 onClick={() => (w.is_active ? setStop({ what: "wallet", row: w }) : setActive.mutate({ what: "wallet", id: w.id, active: true }))}>
                           <Power className="size-4" />
@@ -310,8 +312,8 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
 
       {/* Deposit / withdraw / transfer */}
       <Modal open={!!move} onClose={() => setMove(null)}
-             title={!move ? "" : move.kind === "transfer" ? `تحويل من ${move.wallet.name} إلى خزنة`
-               : move.kind === "deposit" ? `إيداع في ${move.safe.name}` : `سحب من ${move.safe.name}`}>
+             title={!move ? "" : move.kind === "transfer" ? tf("تحويل من {name} إلى خزنة", { name: move.wallet.name })
+               : move.kind === "deposit" ? tf("إيداع في {name}", { name: move.safe.name }) : tf("سحب من {name}", { name: move.safe.name })}>
         <form className="flex flex-col gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -319,50 +321,50 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
               }}>
           {move?.kind === "transfer" && (
             <div>
-              <label htmlFor="move-safe" className="mb-1 block text-xs font-semibold text-muted">الخزنة المستلمة *</label>
+              <label htmlFor="move-safe" className="mb-1 block text-xs font-semibold text-muted">{t("الخزنة المستلمة *")}</label>
               <Select id="move-safe" value={toSafe} onChange={(e) => setToSafe(e.target.value)}>
-                <option value="">— اختر الخزنة —</option>
-                {activeSafes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                <option value="">{t("— اختر الخزنة —")}</option>
+                {activeSafes.map((s) => <option key={s.id} value={s.id} lang={lang(s.name)}>{s.name}</option>)}
               </Select>
             </div>
           )}
           <div>
-            <label htmlFor="move-amount" className="mb-1 block text-xs font-semibold text-muted">المبلغ ({cur}) *</label>
+            <label htmlFor="move-amount" className="mb-1 block text-xs font-semibold text-muted">{tf("المبلغ ({currency}) *", { currency: cur })}</label>
             <AmountInput id="move-amount" autoFocus className="text-lg font-bold" positive value={amount} onChange={setAmount} />
           </div>
           <div>
-            <label htmlFor="move-note" className="mb-1 block text-xs font-semibold text-muted">البيان</label>
+            <label htmlFor="move-note" className="mb-1 block text-xs font-semibold text-muted">{t("البيان")}</label>
             <Input id="move-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)}
-                   placeholder={move?.kind === "withdraw" ? "سبب السحب ومن استلم المبلغ" : "مصدر المبلغ"} />
+                   placeholder={move?.kind === "withdraw" ? t("سبب السحب ومن استلم المبلغ") : t("مصدر المبلغ")} />
           </div>
           {move?.kind === "deposit" && (
             <div>
-              <label htmlFor="move-source" className="mb-1 block text-xs font-semibold text-muted">الفلوس دي</label>
+              <label htmlFor="move-source" className="mb-1 block text-xs font-semibold text-muted">{t("الفلوس دي")}</label>
               <Select id="move-source" className="w-full" value={income ? "income" : ""} onChange={(e) => setIncome(e.target.value === "income")}>
-                <option value="">فلوس المحل: من المالك، أو من مكان تاني</option>
-                <option value="income">إيراد من غير البيع</option>
+                <option value="">{t("فلوس المحل: من المالك، أو من مكان تاني")}</option>
+                <option value="income">{t("إيراد من غير البيع")}</option>
               </Select>
             </div>
           )}
           {move?.kind !== "transfer" && (
             <p className="text-[11px] text-muted">
               {move?.kind === "deposit"
-                ? (income ? "هتتحسب في الأرباح كإيراد آخر." : "مش هتتحسب في الأرباح. نقدية الوردية بتتورّد من شاشة الوردية.")
-                : <>السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار{" "}
+                ? (income ? t("هتتحسب في الأرباح كإيراد آخر.") : t("مش هتتحسب في الأرباح. نقدية الوردية بتتورّد من شاشة الوردية."))
+                : <>{t("السحب مش بيقلّل الربح. لو الفلوس دي اتصرفت على المحل، اختار")}{" "}
                     <button type="button" className="font-bold text-primary underline"
-                            onClick={() => move?.kind === "withdraw" && onExpense({ amount, description: note, source: `safe:${move.safe.id}` })}>«مصروف»</button>.</>}
+                            onClick={() => move?.kind === "withdraw" && onExpense({ amount, description: note, source: `safe:${move.safe.id}` })}>{t("«مصروف»")}</button>.</>}
             </p>
           )}
           {act.isError && <ErrorBox message={(act.error as Error).message} />}
           <StillNeeded items={needs} />
           <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={act.isPending || needs.length > 0}>
-            {act.isPending ? <Spinner /> : "تأكيد العملية"}
+            {act.isPending ? <Spinner /> : t("تأكيد العملية")}
           </Button>
         </form>
       </Modal>
 
       {/* Create / edit a safe */}
-      <Modal open={!!safeForm} onClose={() => setSafeForm(null)} title={safeForm?.id ? "تعديل الخزنة" : "خزنة أو حساب بنكي جديد"}>
+      <Modal open={!!safeForm} onClose={() => setSafeForm(null)} title={safeForm?.id ? t("تعديل الخزنة") : t("خزنة أو حساب بنكي جديد")}>
         {safeForm && (
           <form className="flex flex-col gap-4"
                 onSubmit={(e) => {
@@ -370,32 +372,32 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                   if (!saveSafe.isPending && safeForm.name.trim()) saveSafe.mutate(safeForm);
                 }}>
             <div>
-              <label htmlFor="safe-name" className="mb-1 block text-xs font-semibold text-muted">الاسم *</label>
+              <label htmlFor="safe-name" className="mb-1 block text-xs font-semibold text-muted">{t("الاسم *")}</label>
               <Input id="safe-name" autoFocus maxLength={128} value={safeForm.name}
                      onChange={(e) => setSafeForm({ ...safeForm, name: e.target.value })} />
             </div>
             <div>
-              <label htmlFor="safe-type" className="mb-1 block text-xs font-semibold text-muted">النوع</label>
+              <label htmlFor="safe-type" className="mb-1 block text-xs font-semibold text-muted">{t("النوع")}</label>
               <Select id="safe-type" value={safeForm.safe_type}
                       onChange={(e) => setSafeForm({ ...safeForm, safe_type: e.target.value as Safe["safe_type"] })}>
-                {Object.entries(SAFE_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {Object.entries(SAFE_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
               </Select>
             </div>
             <div>
-              <label htmlFor="safe-location" className="mb-1 block text-xs font-semibold text-muted">المكان أو رقم الحساب</label>
+              <label htmlFor="safe-location" className="mb-1 block text-xs font-semibold text-muted">{t("المكان أو رقم الحساب")}</label>
               <Input id="safe-location" maxLength={256} value={safeForm.location}
                      onChange={(e) => setSafeForm({ ...safeForm, location: e.target.value })} />
             </div>
             {saveSafe.isError && <ErrorBox message={(saveSafe.error as Error).message} />}
             <Button type="submit" className="w-full h-10 font-bold" disabled={saveSafe.isPending || !safeForm.name.trim()}>
-              {saveSafe.isPending ? <Spinner /> : "حفظ"}
+              {saveSafe.isPending ? <Spinner /> : t("حفظ")}
             </Button>
           </form>
         )}
       </Modal>
 
       {/* Create / edit a wallet */}
-      <Modal open={!!walletForm} onClose={() => setWalletForm(null)} title={walletForm?.id ? "تعديل المحفظة" : "محفظة جديدة"}>
+      <Modal open={!!walletForm} onClose={() => setWalletForm(null)} title={walletForm?.id ? t("تعديل المحفظة") : t("محفظة جديدة")}>
         {walletForm && (
           <form className="flex flex-col gap-4"
                 onSubmit={(e) => {
@@ -403,25 +405,25 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
                   if (!saveWallet.isPending && walletForm.name.trim()) saveWallet.mutate(walletForm);
                 }}>
             <div>
-              <label htmlFor="wallet-name" className="mb-1 block text-xs font-semibold text-muted">الاسم *</label>
+              <label htmlFor="wallet-name" className="mb-1 block text-xs font-semibold text-muted">{t("الاسم *")}</label>
               <Input id="wallet-name" autoFocus maxLength={128} value={walletForm.name}
                      onChange={(e) => setWalletForm({ ...walletForm, name: e.target.value })} />
             </div>
             <div>
-              <label htmlFor="wallet-type" className="mb-1 block text-xs font-semibold text-muted">النوع</label>
+              <label htmlFor="wallet-type" className="mb-1 block text-xs font-semibold text-muted">{t("النوع")}</label>
               <Select id="wallet-type" value={walletForm.type} onChange={(e) => setWalletForm({ ...walletForm, type: e.target.value })}>
-                {Object.entries(WALLET_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {Object.entries(WALLET_TYPES).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
                 {!(walletForm.type in WALLET_TYPES) && <option value={walletForm.type}>{walletForm.type}</option>}
               </Select>
             </div>
             <div>
-              <label htmlFor="wallet-phone" className="mb-1 block text-xs font-semibold text-muted">رقم المحفظة</label>
+              <label htmlFor="wallet-phone" className="mb-1 block text-xs font-semibold text-muted">{t("رقم المحفظة")}</label>
               <Input id="wallet-phone" className="num" dir="ltr" maxLength={32} value={walletForm.phone}
                      onChange={(e) => setWalletForm({ ...walletForm, phone: e.target.value })} />
             </div>
             {saveWallet.isError && <ErrorBox message={(saveWallet.error as Error).message} />}
             <Button type="submit" className="w-full h-10 font-bold" disabled={saveWallet.isPending || !walletForm.name.trim()}>
-              {saveWallet.isPending ? <Spinner /> : "حفظ"}
+              {saveWallet.isPending ? <Spinner /> : t("حفظ")}
             </Button>
           </form>
         )}
@@ -431,18 +433,19 @@ export function TreasuryWorkspace({ onExpense }: { onExpense: (start: Partial<Ex
         open={!!stop}
         onClose={() => setStop(null)}
         onConfirm={() => stop && setActive.mutate({ what: stop.what, id: stop.row.id, active: false })}
-        title={stop ? `إيقاف ${stop.row.name}` : ""}
-        message="لا يُستخدم بعد الإيقاف في الدفع أو التحصيل، ويبقى سجله كما هو. لا يُوقف إلا إذا كان رصيده صفراً."
-        confirmLabel="إيقاف"
+        title={stop ? tf("إيقاف {name}", { name: stop.row.name }) : ""}
+        message={t("لا يُستخدم بعد الإيقاف في الدفع أو التحصيل، ويبقى سجله كما هو. لا يُوقف إلا إذا كان رصيده صفراً.")}
+        confirmLabel={t("إيقاف")}
       />
 
       <ConfirmDialog
         open={!!resetting}
         onClose={() => setResetting(null)}
         onConfirm={() => resetting && !reset.isPending && reset.mutate(resetting)}
-        title={`تصفير رصيد ${resetting?.wallet.name ?? ""}`}
-        message={`يُسجَّل الفرق (${resetting?.wallet.balance != null ? moneyEGP(resetting.wallet.balance) : ""}) حركة تسوية في سجل المحفظة ويُرحَّل للدفاتر، ولا يُمسح شيء. استخدمه حين لا يطابق الرصيد ما في المحفظة فعلاً؛ لنقل المال إلى خزنة استخدم «تحويل إلى خزنة».`}
-        confirmLabel="تصفير الرصيد"
+        title={tf("تصفير رصيد {name}", { name: resetting?.wallet.name ?? "" })}
+        message={tf("يُسجَّل الفرق ({amount}) حركة تسوية في سجل المحفظة ويُرحَّل للدفاتر، ولا يُمسح شيء. استخدمه حين لا يطابق الرصيد ما في المحفظة فعلاً؛ لنقل المال إلى خزنة استخدم «تحويل إلى خزنة».",
+                    { amount: resetting?.wallet.balance != null ? moneyEGP(resetting.wallet.balance) : "" })}
+        confirmLabel={t("تصفير الرصيد")}
       />
 
       <HistoryModal target={history} onClose={() => setHistory(null)} />
@@ -465,6 +468,7 @@ const TX_LABEL: Record<string, string> = {
 };
 
 function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; id: string; name: string } | null; onClose: () => void }) {
+  const { en, t, tf, lang } = useErpText();
   const cur = useCurrency();
   const rows = useQuery({
     queryKey: ["treasury-history", target?.what, target?.id],
@@ -472,22 +476,22 @@ function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; 
     enabled: !!target,
   });
   return (
-    <Modal open={!!target} onClose={onClose} title={`آخر الحركات — ${target?.name ?? ""}`} wide>
+    <Modal open={!!target} onClose={onClose} title={tf("آخر الحركات — {name}", { name: target?.name ?? "" })} wide>
       {rows.isLoading ? (
         <div className="grid place-items-center p-8"><Spinner /></div>
       ) : rows.isError ? (
         <ErrorBox message={(rows.error as Error).message} onRetry={() => rows.refetch()} />
       ) : !rows.data?.length ? (
-        <Empty text="لا توجد حركات بعد" />
+        <Empty text={t("لا توجد حركات بعد")} />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-elevated/50 text-xs font-bold text-muted">
-                <th className="p-3 text-start">التاريخ</th>
-                <th className="p-3 text-start">الحركة</th>
-                <th className="p-3 text-start">البيان</th>
-                <th className="p-3 text-end">المبلغ</th>
+                <th className="p-3 text-start">{t("التاريخ")}</th>
+                <th className="p-3 text-start">{t("الحركة")}</th>
+                <th className="p-3 text-start">{t("البيان")}</th>
+                <th className="p-3 text-end">{t("المبلغ")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60">
@@ -496,8 +500,8 @@ function HistoryModal({ target, onClose }: { target: { what: "safe" | "wallet"; 
                 return (
                   <tr key={m.id}>
                     <td className="num p-3 text-xs text-muted">{dateTime(m.created_at)}</td>
-                    <td className="p-3 text-xs">{TX_LABEL[m.tx_type] ?? m.tx_type}</td>
-                    <td className="p-3 text-xs text-muted">{m.note || "—"}{m.user_name ? ` · ${m.user_name}` : ""}</td>
+                    <td className="p-3 text-xs">{en && m.tx_type === "customer_payment" ? "Collection" : t(TX_LABEL[m.tx_type] ?? m.tx_type)}</td>
+                    <td className="p-3 text-xs text-muted" lang={lang(`${m.note ?? ""}${m.user_name ?? ""}`)}>{m.note || "—"}{m.user_name ? ` · ${m.user_name}` : ""}</td>
                     <td className={`num p-3 text-end font-bold ${out ? "text-rose-600" : "text-emerald-600 dark:text-emerald-400"}`}>
                       {moneyIn(D(m.amount).abs(), cur)}
                     </td>

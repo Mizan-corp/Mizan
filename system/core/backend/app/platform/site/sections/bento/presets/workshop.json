@@ -1,0 +1,180 @@
+{
+  "name": {
+    "ar": "خدمات الورشة",
+    "en": "Workshop services"
+  },
+  "variant": "feature-tiles",
+  "content": {
+    "eyebrow": {
+      "ar": "الورشة",
+      "en": "The workshop"
+    },
+    "title": {
+      "ar": "خدماتنا",
+      "en": "Our services"
+    },
+    "link": {
+      "label": {
+        "ar": "كل الخدمات",
+        "en": "All services"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "tiles": [
+      {
+        "id": "i_repair",
+        "kind": "photo",
+        "icon": "Wrench",
+        "title": {
+          "ar": "صيانة اللابتوب والكمبيوتر",
+          "en": "Laptop and PC repair"
+        },
+        "text": {
+          "ar": "<p>لا يعمل، أو يفصل، أو يسخن: احكِ لنا ما يحدث.</p>",
+          "en": "<p>Won't start, shuts down or runs hot: tell us what happens.</p>"
+        },
+        "link": {
+          "label": {
+            "ar": "احجز صيانة",
+            "en": "Book a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "booking"
+          },
+          "style": "primary"
+        }
+      },
+      {
+        "id": "i_data",
+        "kind": "list",
+        "icon": "HardDriveDownload",
+        "title": {
+          "ar": "استعادة البيانات",
+          "en": "Data recovery"
+        },
+        "text": {
+          "ar": "<p>ملفات محذوفة أو هارد لا يُقرأ.</p>",
+          "en": "<p>Deleted files, or a drive that can't be read.</p>"
+        },
+        "points": [
+          {
+            "id": "i_files",
+            "label": {
+              "ar": "استعادة ملفات محذوفة",
+              "en": "Recovering deleted files"
+            }
+          },
+          {
+            "id": "i_drive",
+            "label": {
+              "ar": "هارد لا يُقرأ",
+              "en": "A drive that can't be read"
+            }
+          }
+        ],
+        "link": {
+          "label": {
+            "ar": "اطلب استعادة بيانات",
+            "en": "Ask for data recovery"
+          },
+          "to": {
+            "kind": "template",
+            "template": "service-list"
+          },
+          "style": "secondary"
+        }
+      },
+      {
+        "id": "i_track",
+        "kind": "example",
+        "icon": "Package",
+        "title": {
+          "ar": "تتبّع جهازك",
+          "en": "Follow your device"
+        },
+        "text": {
+          "ar": "<p>كل جهاز يأخذ رقمًا تتابع به مراحله.</p>",
+          "en": "<p>Every device gets a number you can follow it with.</p>"
+        },
+        "points": [
+          {
+            "id": "i_st01",
+            "label": {
+              "ar": "استلام",
+              "en": "Received"
+            }
+          },
+          {
+            "id": "i_st02",
+            "label": {
+              "ar": "فحص",
+              "en": "Check"
+            }
+          },
+          {
+            "id": "i_st03",
+            "label": {
+              "ar": "عرض السعر",
+              "en": "Quote"
+            }
+          },
+          {
+            "id": "i_st04",
+            "label": {
+              "ar": "إصلاح",
+              "en": "Repair"
+            }
+          },
+          {
+            "id": "i_st05",
+            "label": {
+              "ar": "جاهز",
+              "en": "Ready"
+            }
+          },
+          {
+            "id": "i_st06",
+            "label": {
+              "ar": "تسليم",
+              "en": "Handed over"
+            }
+          }
+        ],
+        "code": {
+          "ar": "123456",
+          "en": "123456"
+        },
+        "device": {
+          "ar": "لابتوب 15.6 بوصة",
+          "en": "15.6-inch laptop"
+        },
+        "link": {
+          "label": {
+            "ar": "تتبّع جهازك",
+            "en": "Follow your device"
+          },
+          "to": {
+            "kind": "template",
+            "template": "track"
+          },
+          "style": "link"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "surface": "ink"
+  },
+  "data": {
+    "services": {
+      "source": "helpdesk.service_prices",
+      "mode": "query",
+      "limit": 4
+    }
+  }
+}

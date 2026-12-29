@@ -184,6 +184,22 @@ describe("WebsiteOrders", () => {
     }
   });
 
+  it.each([["ar", "حالة الطلب WEB-1001", "وحدة «المبيعات» واقفة"], ["en", "Order WEB-1001 status", "The “Sales” module is off"]] as const)(
+    "says which module to turn on when nothing can make the order's invoice (%s)", async (lang, field, why) => {
+      setUILang(lang);
+      try {
+        state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
+        state.updateStatus.mockRejectedValue(new SiteApiError(409, "وحدة «المبيعات» واقفة", "The “Sales” module is off"));
+        renderWithQuery(<WebsiteOrders apiBase="/api" />);
+        const select = (await screen.findByRole("combobox", { name: field })) as HTMLSelectElement;
+        fireEvent.change(select, { target: { value: "completed" } });
+        expect((await screen.findByRole("alert")).textContent).toBe(`WEB-1001 · ${why}`);
+        expect(select.value).toBe("pending");
+      } finally {
+        setUILang("ar");
+      }
+    });
+
   it("on a shop with no warehouse offers «المحل» in one tap, then confirms", async () => {
     state.listOrders.mockResolvedValue({ items: [order], page: 1, page_size: 50, statuses: STATUSES });
     state.updateStatus
