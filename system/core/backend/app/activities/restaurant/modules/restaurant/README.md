@@ -16,6 +16,9 @@ Depends on: core, pos, inventory.
 
 **Prices.** An option's price is what it adds. Sizes are options too: the screens show each with its full price, and the product keeps the lowest one's.
 
+**English names** are optional on a dish, a size, a group and an option. Not sent, one stays as it is; null takes it away. The setup says when the
+Arabic name changed and the English one didn't, and saves all the same.
+
 **Sold out** is per branch, and stays until someone says it's back.
 
 **An order** (`restaurant_orders`) is a table's or a takeaway. *Paid* and *handed over* are two facts, and it closes when both are true, or
