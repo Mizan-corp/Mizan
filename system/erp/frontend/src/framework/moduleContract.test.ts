@@ -12,7 +12,7 @@ const ROOT = resolve(__dirname, "../../../../..");
 const BACKEND = join(ROOT, "system/core/backend/app");
 const FRONTEND = join(ROOT, "system/erp/frontend/src");
 
-interface Manifest { id: string; kind?: string; activity?: string; status?: string; screens?: { id: string; path: string }[] }
+interface Manifest { id: string; kind?: string; activity?: string; status?: string; is_core?: boolean; screens?: { id: string; path: string }[] }
 
 function manifests(dir: string, out: Manifest[] = []): Manifest[] {
   for (const name of readdirSync(dir)) {
@@ -52,6 +52,21 @@ describe("module contract", () => {
       (m.screens ?? []).filter((s) => !routes.has(s.path.replace(/^\/+/, ""))).map((s) => `${m.id}: ${s.path}`),
     );
     expect(missing).toEqual([]);
+  });
+
+  it("every page of a module that can be turned off names it, so that it closes with it", () => {
+    const EVERY_SHOP = ["inventory/warehouses"]; // the branches, which are there whatever is on
+    const guard = new Map([
+      ...[...appSource.matchAll(/<Route path="([^"]*)" element=\{<Guard perm="[^"]*"(?: module="([^"]*)")?>/g)].map((m) => [m[1], m[2] ?? ""] as const),
+      ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => [r.path, r.module ?? ""] as const),
+    ]);
+    const always = all.filter((m) => m.is_core).map((m) => m.id);
+    const pages = [
+      ...active.flatMap((m) => (m.screens ?? []).map((s) => ({ id: m.id, path: s.path.replace(/^\/+|\?.*$/g, "") }))),
+      ...moduleDefinitions.flatMap((m) => (m.routes ?? []).map((r) => ({ id: m.id, path: r.path }))),
+    ].filter((p) => !always.includes(p.id) && !EVERY_SHOP.includes(p.path));
+    expect(pages.length).toBeGreaterThan(30);
+    expect(pages.filter((p) => !(guard.get(p.path) ?? "").split("|").includes(p.id)).map((p) => `${p.id}: ${p.path}`)).toEqual([]);
   });
 
   it("every active module has a frontend index.ts", () => {

@@ -86,7 +86,7 @@
   {
     "path": "customers",
     "perm": "customers",
-    "module": null,
+    "module": "contacts",
     "component": "CustomersPage"
   },
   {
@@ -104,7 +104,7 @@
   {
     "path": "finance",
     "perm": "finance",
-    "module": null,
+    "module": "finance",
     "component": "FinancePage"
   },
   {
@@ -116,13 +116,13 @@
   {
     "path": "hr",
     "perm": "payroll",
-    "module": null,
+    "module": "hr",
     "component": "HrPage"
   },
   {
     "path": "hr/payroll",
     "perm": "payroll",
-    "module": null,
+    "module": "hr",
     "component": "PayrollPage"
   },
   {
@@ -134,55 +134,55 @@
   {
     "path": "inventory",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryPage"
   },
   {
     "path": "inventory/adjustments",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryAdjustmentsPage"
   },
   {
     "path": "inventory/categories",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryCategoriesPage"
   },
   {
     "path": "inventory/collections",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "InventoryCollectionsPage"
   },
   {
     "path": "inventory/stocktakes",
     "perm": "inventory:count|inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "StocktakesPage"
   },
   {
     "path": "inventory/stocktakes/start",
     "perm": "inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "StartPage"
   },
   {
     "path": "inventory/stocktakes/unfinished",
     "perm": "inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "UnfinishedPage"
   },
   {
     "path": "inventory/stocktakes/:id/count",
     "perm": "inventory:count|inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "CountPage"
   },
   {
     "path": "inventory/stocktakes/:id",
     "perm": "inventory:approve_count",
-    "module": null,
+    "module": "inventory",
     "component": "ReviewPage"
   },
   {
@@ -206,7 +206,7 @@
   {
     "path": "operations",
     "perm": "operations",
-    "module": null,
+    "module": "operations",
     "component": "OperationsPage"
   },
   {
@@ -218,7 +218,7 @@
   {
     "path": "pos",
     "perm": "pos",
-    "module": null,
+    "module": "pos",
     "component": "PosPage"
   },
   {
@@ -230,31 +230,31 @@
   {
     "path": "products",
     "perm": "inventory",
-    "module": null,
+    "module": "inventory",
     "component": "ProductsPage"
   },
   {
     "path": "purchases",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchasesPage"
   },
   {
     "path": "purchases/:id",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchaseOrderPage"
   },
   {
     "path": "purchases/price-history",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchasePriceHistoryPage"
   },
   {
     "path": "purchases/suggestions",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases",
     "component": "PurchaseSuggestionsPage"
   },
   {
@@ -290,7 +290,7 @@
   {
     "path": "sales",
     "perm": "sales",
-    "module": null,
+    "module": "sales|pos",
     "component": "SalesPage"
   },
   {
@@ -302,13 +302,13 @@
   {
     "path": "shifts",
     "perm": "shifts",
-    "module": null,
+    "module": "pos",
     "component": "ShiftsPage"
   },
   {
     "path": "suppliers",
     "perm": "purchases|finance",
-    "module": null,
+    "module": "purchases|finance",
     "component": "SuppliersPage"
   },
   {

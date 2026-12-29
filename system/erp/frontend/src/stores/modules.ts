@@ -61,7 +61,8 @@ interface ModulesState {
   toggleModule: (moduleId: string, enabled: boolean) => Promise<string[]>;
 }
 
-const DEFAULT_ACTIVE = ["core", "inventory", "pos", "finance", "hr"];
+/** What every shop starts with, for a device that has never had the list: no page closes on a guess. */
+const DEFAULT_ACTIVE = ["core", "contacts", "inventory", "operations", "sales", "purchases", "finance", "pos", "hr"];
 
 export const useModulesStore = create<ModulesState>((set, get) => ({
   activePreset: localStorage.getItem("mizan.active_preset") || localStorage.getItem("vendora.active_preset") || "retail",

@@ -50,14 +50,6 @@
       "permission": "inventory"
     },
     {
-      "id": "inventory.operations",
-      "path": "/operations",
-      "label_en": "Stock operations",
-      "label": "العمليات المخزنية",
-      "icon": "ArrowLeftRight",
-      "permission": "operations"
-    },
-    {
       "id": "inventory.products",
       "path": "/products",
       "label_en": "Products",
@@ -72,14 +64,6 @@
       "label": "الجرد",
       "icon": "ListChecks",
       "permission": "inventory:count|inventory:approve_count"
-    },
-    {
-      "id": "inventory.purchases",
-      "path": "/purchases",
-      "label_en": "Purchasing and supply",
-      "label": "المشتريات والتوريد",
-      "icon": "Truck",
-      "permission": "purchases"
     }
   ],
   "widgets": [

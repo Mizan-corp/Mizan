@@ -3,12 +3,14 @@
  * is never deleted (`data_kept_always`), so that is a plain yes. Where some can be deleted, the owner chooses to
  * keep it hidden for 30 days (reinstalling restores it) or to delete it now after an export, and types the word.
  */
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { api } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Spinner } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
+import { moduleDefinitions } from "@app/framework/registry";
 import { useErpText } from "@app/lib/erpStrings";
 import "../marketplaceStrings";
 
@@ -19,6 +21,8 @@ interface Preview {
   data_kept_always: string[];
   keep_days: number;
   blocked_by: string[];
+  /** What is unfinished in them, each in both languages; `{at}` in it is its `at`. */
+  open_work?: { module: string; text: string; text_en: string; at: string }[];
 }
 
 const DELETE_WORDS = ["delete", "مسح"];
@@ -67,6 +71,19 @@ export function UninstallDialog({ module, onClose, onDone }: {
             <ErrorBox message={tf("مينفعش توقّفها، لأن نشاط المنشأة بيعتمد عليها ({names})", { names: p.blocked_by.join(t("، ")) })} />
           ) : (
             <>
+              {!!p.open_work?.length && (
+                <div role="alert" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
+                  <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warning-ink" aria-hidden />
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p>{t("فيه حاجة لسه ما خلصتش:")}</p>
+                    <ul className="flex max-h-40 list-disc flex-col gap-1 overflow-y-auto ps-5">
+                      {p.open_work.map((w, i) => <li key={i} className="font-semibold">{named(w.text, w.text_en).replace("{at}", dateTime(w.at))}</li>)}
+                    </ul>
+                  </div>
+                </div>
+              )}
+              {moduleDefinitions.map(({ id, openWork: Here }) => Here && p.removed.some((m) => m.id === id)
+                ? <Suspense key={id} fallback={null}><Here /></Suspense> : null)}
               {several && (
                 <div className="flex gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
                   <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warning-ink" aria-hidden />

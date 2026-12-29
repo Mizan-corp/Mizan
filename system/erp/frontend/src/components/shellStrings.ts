@@ -9,6 +9,10 @@ addErpStrings({
   "على هذا الجهاز بيع لم يكتمل: أكمله هنا أولًا.": "This device still has sales to finish: finish them here first.",
   "سجّل دخولك هناك مرة واحدة.": "Sign in there once.",
   "افتح العنوان الجديد": "Open the new address",
+  // A page whose module is off (ModuleOff)
+  "الوحدة دي مقفولة": "This module is off",
+  "تقدر تشغّلها من «الوحدات».": "You can turn it on under Modules.",
+  "اطلب من صاحب المحل يشغّلها.": "Ask the shop’s owner to turn it on.",
   // Sidebar
   "مساحة العمل": "Workspace",
   "القائمة الرئيسية": "Main menu",
