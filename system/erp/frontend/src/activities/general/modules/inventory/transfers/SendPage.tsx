@@ -12,10 +12,11 @@ import { D, latinDigits } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { newLocalId } from "@app/lib/offline";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { saveCount } from "../api";
-import { parseNumber } from "../lib";
 import { Box, Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer, wanted } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
@@ -27,7 +28,7 @@ interface Start { from: string; to: string; items: Item[]; ask: Ask | null }
 /** The form as it opens: empty, what a branch asked for (`request`), a transfer's goods on their way back (`back`), or a
  * product a branch ran out of (`product`, `to`). */
 export default function SendPage() {
-  const words = useWords(), { t, why } = words;
+  const words = useWords(), { t } = words;
   const [query] = useSearchParams();
   const request = query.get("request"), back = query.get("back"), one = query.get("product");
   const branches = useBranches(), asks = useAsks("approved", !!request), returned = useTransfer(back);
@@ -38,7 +39,7 @@ export default function SendPage() {
     queryFn: () => api.get<{ items: Product[] }>(`/products?${(ask ? wanted(ask).map((i) => i.product_id).slice(0, 100) : [one!]).map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`, { page_size: 100 }).then((r) => r.items),
   });
   const failed = [branches, ...(request ? [asks] : []), ...(ask || one ? [asked] : []), ...(back ? [returned] : [])].find((q) => q.isError);
-  if (failed) return <Failed title={t("التحويل ما فتحش")} message={why(failed.error)} onRetry={() => { void branches.refetch(); void asks.refetch(); if (back) void returned.refetch(); }} />;
+  if (failed) return <Failed title={t("التحويل ما فتحش")} message={failed.error!.message} onRetry={() => { void branches.refetch(); void asks.refetch(); if (back) void returned.refetch(); }} />;
   if (!branches.data || (request && (!asks.data || (ask && !asked.data))) || (one && !asked.data) || (back && !returned.data)) return <Waiting boxes={["h-12", "h-24", "h-64"]} />;
 
   // Sent or cancelled meanwhile: what is on the page must not leave as an ordinary transfer.
@@ -60,7 +61,7 @@ export default function SendPage() {
 }
 
 function Form({ branches, start }: { branches: Branch[]; start: Start }) {
-  const { t, tf, place, apart, much, why } = useWords();
+  const { t, tf, place, apart, much } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), qc = useQueryClient();
   const { toast } = useToast();
@@ -91,7 +92,7 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
       toast("success", tf(arrived ? "اتنقلت لـ{place}." : "اتبعتت. {place} هيستلمها.", { place: place(target) }));
       navigate(tenantTo(HOME));
     },
-    onError: (e: Error) => { toast("error", why(e)); void stock.refetch(); if (start.ask) void qc.invalidateQueries({ queryKey: ["operations"] }); },
+    onError: (e: Error) => { toast("error", e.message); void stock.refetch(); if (start.ask) void qc.invalidateQueries({ queryKey: ["operations"] }); },
   });
 
   const have = (p: Product) => { const s = of(p.id); return s ? (s.counted ? tf("المتاح {n}", { n: much(s.free, p) }) : t("لسه ما اتجردش هنا")) : "…"; };
@@ -139,20 +140,21 @@ function Form({ branches, start }: { branches: Branch[]; start: Start }) {
 
 /** The branch's first count of a product, asked for before any of it leaves. */
 function HowMany({ product, place: at, onClose, onSaved }: { product: Product; place: Branch; onClose: () => void; onSaved: () => void }) {
-  const { t, tf, name, place, why } = useWords();
+  const { t, tf, name, place } = useWords();
   const { toast } = useToast();
   const [qty, setQty] = useState("");
-  const n = parseNumber(qty);
+  const n = readQuantity(qty, product.unit);
   const save = useMutation({
     mutationFn: () => saveCount({ warehouse_id: at.id, note: null, items: [{ product_id: product.id, qty: n!.toString() }] }),
     onSuccess: (r) => { if (r.items[0]?.status === "needs_approval") toast("error", t("العدد ده محتاج موافقة المدير.")); onSaved(); },
-    onError: (e: Error) => toast("error", why(e)),
+    onError: (e: Error) => toast("error", e.message),
   });
   const ok = n !== null && n.gte(0) && !save.isPending;
   return (
     <Box title={name(product)} onClose={onClose} foot={<Button className={cn(TAP, "flex-1")} disabled={!ok} onClick={() => save.mutate()}>{t("سجّل")}</Button>}>
       <label className="grid gap-1.5 font-medium"><span>{tf("فيه كام دلوقتي في {place}؟", { place: place(at) })}</span>
         <Input className={FIELD} dir="ltr" inputMode="decimal" autoComplete="off" value={qty} onChange={(e) => setQty(latinDigits(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter" && ok) save.mutate(); }} /></label>
+      {readsTwoWays(qty, product.unit) && <TwoReadings typed={qty} unit={product.unit} onPick={setQty} className="mt-2" />}
       <p className="mt-2 text-[14px] text-muted-foreground">{t("عِدّه قبل ما تطلّع منه.")}</p>
     </Box>
   );

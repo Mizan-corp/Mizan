@@ -59,6 +59,17 @@ describe("answering a request", () => {
     fireEvent.click(yes);
     await waitFor(() => expect(sent("/operations/stock-requests/r1/approve")).toEqual({ items: [{ product_id: "p1", qty: "10" }] }));
   });
+  it("asks which was meant by «1,500» of what is weighed, before approving it", async () => {
+    one = request({ lines: [line({ unit: "كجم", asked: "2000.000", available: "3000.000" })] });
+    show("/inventory/transfers/requests/r1");
+    const box = await screen.findByLabelText(/هيتبعت من/), yes = screen.getByRole("button", { name: "وافق" }) as HTMLButtonElement;
+    fireEvent.change(box, { target: { value: "1,500" } });
+    expect(yes.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /^أكتر/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^1[.]5\D/ }));
+    fireEvent.click(yes);
+    await waitFor(() => expect(sent("/operations/stock-requests/r1/approve")).toEqual({ items: [{ product_id: "p1", qty: "1.5" }] }));
+  });
   it("refuses only with a reason", async () => {
     show("/inventory/transfers/requests/r1");
     fireEvent.click(await screen.findByRole("button", { name: "ارفض" }));

@@ -9,7 +9,8 @@ import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
 import { D, latinDigits } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { parseNumber } from "../lib";
+import { TwoReadings } from "@app/components/TwoReadings";
+import { readQuantity, readsTwoWays, stepped, unread } from "@app/lib/quantity";
 import { Box, Failed, FOOT, GoTo, Head, PAD, PAGE, Panel, ROW, Sum, TAP, Waiting } from "../stocktake/parts";
 import { approve, type AskedLine, endRequest, HOME, type Request, useRequest } from "./api";
 import { Asked, QTY, QUIET, Route, STEP } from "./parts";
@@ -17,9 +18,9 @@ import { useWords } from "./words";
 
 export default function RequestPage() {
   const { id = "" } = useParams();
-  const { t, why } = useWords();
+  const { t } = useWords();
   const q = useRequest(id);
-  if (q.isError && !q.data) return <Failed title={t("الطلب ما فتحش")} message={why(q.error)} onRetry={() => void q.refetch()} />;
+  if (q.isError && !q.data) return <Failed title={t("الطلب ما فتحش")} message={q.error.message} onRetry={() => void q.refetch()} />;
   if (!q.data) return <Waiting boxes={["h-12", "h-48", "h-32"]} />;
   return q.data.may.answer ? <Answer x={q.data} /> : <One x={q.data} />;
 }
@@ -27,9 +28,8 @@ export default function RequestPage() {
 /** What any change to a request does after it. */
 function useDone() {
   const qc = useQueryClient();
-  const { why } = useWords();
   const { toast } = useToast();
-  return { ok: (text: string) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("success", text); }, no: (e: Error) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("error", why(e)); } };
+  return { ok: (text: string) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("success", text); }, no: (e: Error) => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("error", e.message); } };
 }
 
 function Answer({ x }: { x: Request }) {
@@ -37,7 +37,7 @@ function Answer({ x }: { x: Request }) {
   const done = useDone();
   const [yes, setYes] = useState<Record<string, string>>(() => Object.fromEntries(x.lines.map((l) => [l.product_id, String(Number(l.asked))])));
   const [refusing, setRefusing] = useState(false);
-  const n = (l: AskedLine) => parseNumber(yes[l.product_id]);
+  const n = (l: AskedLine) => readQuantity(yes[l.product_id], l.unit);
   const bad = x.lines.some((l) => { const v = n(l); return !v || v.lt(0) || v.gt(l.asked); }), none = x.lines.every((l) => !n(l)?.gt(0));
   const run = useMutation({ mutationFn: () => approve(x.id, x.lines.map((l) => ({ product_id: l.product_id, qty: n(l)!.toString() }))), onSuccess: () => done.ok(t("وافقت على الطلب.")), onError: done.no });
   const who = apart(x.asked_by.split(" ")[0]);
@@ -47,16 +47,18 @@ function Answer({ x }: { x: Request }) {
       <p className="text-[15px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere] md:text-sm">{tf("{who} طلبها، {when}", { who, when: when(x.asked_at) })}{x.note && <>: {apart(x.note)}</>}</p>
       <Panel><ul>{x.lines.map((l) => {
         const v = n(l), less = v && v.lt(l.asked) ? D(l.asked).minus(v) : null;
-        const step = (by: number) => setYes((all) => ({ ...all, [l.product_id]: D(Math.min(Number(l.asked), Math.max(0, Number((v ?? D(0)).plus(by))))).toString() }));
+        const set = (qty: string) => setYes((all) => ({ ...all, [l.product_id]: qty }));
+        const step = (by: number) => { const qty = stepped(yes[l.product_id], l.unit, by); set(D(qty).gt(l.asked) ? D(l.asked).toString() : qty); };
         return (
           <li key={l.product_id} className={cn(ROW, "grid gap-1 px-4 py-3 md:px-5", less && "bg-warning/10")}>
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1"><b className="block font-semibold leading-snug [overflow-wrap:anywhere]" lang={lang(name(l))}>{name(l)}</b>
                 <small className="block text-[13px] text-muted-foreground">{tf("طلب {n}", { n: much(l.asked, l) })} · {l.available === null ? t("لسه ما اتجردش هنا") : tf("المتاح {n}", { n: much(l.available, l) })}</small></span>
               <button type="button" className={STEP} aria-label={`${t("أقل")}: ${name(l)}`} disabled={!v?.gt(0)} onClick={() => step(-1)}><Minus className="size-[18px]" aria-hidden /></button>
-              <Input className={cn(QTY, "w-16 bg-card md:w-20")} dir="ltr" inputMode="decimal" autoComplete="off" value={yes[l.product_id]} aria-invalid={!v || v.gt(l.asked) || undefined} aria-label={tf("هيتبعت من {name}", { name: name(l) })} onChange={(e) => setYes((all) => ({ ...all, [l.product_id]: latinDigits(e.target.value) }))} />
-              <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} disabled={!!v?.gte(l.asked)} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
+              <Input className={cn(QTY, "w-16 bg-card md:w-20")} dir="ltr" inputMode="decimal" autoComplete="off" value={yes[l.product_id]} aria-invalid={!v || v.gt(l.asked) || undefined} aria-label={tf("هيتبعت من {name}", { name: name(l) })} onChange={(e) => set(latinDigits(e.target.value))} />
+              <button type="button" className={STEP} aria-label={`${t("أكتر")}: ${name(l)}`} disabled={unread(yes[l.product_id], l.unit) || !!v?.gte(l.asked)} onClick={() => step(1)}><Plus className="size-[18px]" aria-hidden /></button>
             </div>
+            {readsTwoWays(yes[l.product_id], l.unit) && <TwoReadings typed={yes[l.product_id]} unit={l.unit} onPick={set} />}
             {less && <p className="text-[14px] text-warning-ink">{tf("أقل من المطلوب بـ{n}", { n: much(less.toString(), l) })}</p>}
           </li>
         );

@@ -1,7 +1,7 @@
 // Sales & Invoicing: the types of the sales API (historical URLs under /sales), used by its screens.
 
 export interface SaleItemRow {
-  id?: string;
+  id: string;
   product_id: string;
   product_name: string;
   qty: number | string;

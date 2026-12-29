@@ -204,6 +204,29 @@ async def test_a_service_is_never_without_a_cost_and_goods_nobody_counts_are():
     assert (await mark())["products"] == 0
 
 
+async def test_a_cost_learned_while_sales_is_off_reaches_what_was_sold():
+    """The till and the website sell while «Sales» is off, and only a first cost is written back: once, or never."""
+    env = await _shop(0)
+
+    async def sales(state: str) -> None:
+        change = "active_modules - 'sales'" if state == "off" else "active_modules || '[\"sales\"]'"
+        await _sql(env, f"UPDATE tenants SET active_modules = {change} WHERE id = :t", t=env["tenant_id"])
+
+    async def costs(table: str) -> set[Decimal]:
+        return {r.unit_cost for r in await _sql(env, f"SELECT unit_cost FROM {table} WHERE product_id = :p", p=env["pid"])}
+
+    await sales("off")
+    await _sell(env, 3)
+    order = await site._order(env["order"])
+    await site._move(env, order, "confirmed")
+    assert await costs("sale_items") == await costs("storefront_order_items") == {D(0)}
+    await _learn(env, "bought")
+    assert await costs("sale_items") == await costs("storefront_order_items") == await costs("stock_movements") == {COST}
+    await sales("on")
+    await site._move(env, order, "completed")  # its invoice, made now
+    assert await costs("sale_items") == {COST}
+
+
 async def test_undoing_an_import_takes_its_first_cost_back_out_of_the_books():
     """Imported with a quantity and no cost, then the cost typed: the undo reverses what that posted too."""
     from tests import test_import_undo as imp

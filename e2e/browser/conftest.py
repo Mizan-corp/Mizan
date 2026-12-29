@@ -165,11 +165,19 @@ def submit_sign_in(page: Page, submit: Callable[[], None], attempts: int = 3) ->
     raise AssertionError(f"sign-in still rate-limited after {attempts} attempts: {page.url}")
 
 
+def by_username(page: Page) -> None:
+    """On a workspace's sign-in page: past the names of who signed in on this device, if it shows them."""
+    page.locator("input[type=password], [data-signin-other]").first.wait_for()
+    if page.locator("[data-signin-other]").count():
+        page.locator("[data-signin-other]").click()
+
+
 def erp_sign_in(page: Page, workspace: dict) -> Response:
     """Sign in on the workspace's own sign-in page, in either language. Once accepted, the page has moved on."""
     def submit() -> None:
-        page.locator("input[type=text], input[autocomplete=username]").first.fill(workspace["login"])
-        page.locator("input[type=password]").first.fill(workspace["password"])
+        by_username(page)
+        page.locator("input[autocomplete=username]").fill(workspace["login"])
+        page.locator("input[type=password]").fill(workspace["password"])
         page.locator("button[type=submit]").last.click()
 
     page.goto(workspace_url(workspace["slug"], "/login"))

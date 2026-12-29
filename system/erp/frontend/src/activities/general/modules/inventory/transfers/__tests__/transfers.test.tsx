@@ -78,16 +78,11 @@ describe("the list", () => {
     expect(document.body.textContent).toMatch(/ناقص 2.*ماوس.*على .*حسن/);
     expect(screen.getByText("شوف وقرّر")).toBeTruthy();
   });
-  it.each([
-    ["a server's own error", new ApiError(500, "error", { detail: "error" }), "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني."],
-    ["an answer with no sentence in it", new ApiError(400, "فشل الطلب (400)"), "المشكلة من عندنا، مش من عندك. استنى دقيقة وجرّب تاني."],
-    ["no connection", new ApiError(0, "Failed to fetch"), "مفيش نت. اتأكد منه وجرّب تاني."],
-    ["a refusal written for the person", new ApiError(403, "مالكش صلاحية هنا", { detail: "مالكش صلاحية هنا" }), "مالكش صلاحية هنا"],
-  ])("says what to do about %s", async (_, error, words) => {
-    get.mockRejectedValue(error);
+  it("says why it didn't open, in the words the error came with", async () => {
+    get.mockRejectedValue(new ApiError(403, "مالكش صلاحية هنا"));
     show("/inventory/transfers");
     expect(await screen.findByText("التحويلات ما فتحتش")).toBeTruthy();
-    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.getByText("مالكش صلاحية هنا")).toBeTruthy();
   });
   it("offers no new transfer to who only receives", async () => {
     grant("operations:receive");
@@ -151,6 +146,43 @@ describe("sending", () => {
     expect((await screen.findByDisplayValue("2") as HTMLInputElement).getAttribute("aria-label")).toContain("ماوس");
     expect(screen.getAllByLabelText(/^الكمية/).length).toBe(1);
   });
+  it("asks what «1,500» of a weight is, and a scan meanwhile never makes it 1", async () => {
+    const cheese = { id: "p1", name: "جبنة", name_en: null, unit: "كجم", kind: "stocked" };
+    const usual = get.getMockImplementation()!;
+    get.mockImplementation(async (path: string, params?: Record<string, unknown>) => (path.startsWith("/products/barcode/") ? cheese : usual(path, params)));
+    show("/inventory/transfers/new");
+    const box = await screen.findByPlaceholderText("امسح الباركود أو اكتب الاسم");
+    const scan = () => { fireEvent.change(box, { target: { value: "6221004536755" } }); fireEvent.keyDown(box, { key: "Enter" }); };
+    const typed = () => (screen.getByLabelText(/^الكمية/) as HTMLInputElement).value;
+    scan();
+    fireEvent.change(await screen.findByLabelText(/^الكمية/), { target: { value: "1,500" } });
+    scan();
+    expect(await screen.findByText(/ما اتزودش/)).toBeTruthy();
+    expect(typed()).toBe("1,500");
+    expect((screen.getByRole("button", { name: "ابعتها" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "1.5 كجم" }));
+    expect(typed()).toBe("1.5");
+    scan();
+    await waitFor(() => expect(typed()).toBe("2.5"));
+    fireEvent.click(screen.getByRole("button", { name: "ابعتها" }));
+    await waitFor(() => expect(sent("/inventory/transfers")).toMatchObject({ items: [{ product_id: "p1", qty: "2.5" }] }));
+  });
+  it("asks the same of the first count before any of it leaves", async () => {
+    stock = [{ product_id: "p1", counted: false, free: "0" }];
+    const usual = get.getMockImplementation()!;
+    get.mockImplementation(async (path: string, params?: Record<string, unknown>) => (path.startsWith("/products/barcode/") ? { id: "p1", name: "جبنة", name_en: null, unit: "كجم", kind: "stocked" } : usual(path, params)));
+    grant("operations", "inventory");
+    show("/inventory/transfers/new");
+    const box = await screen.findByPlaceholderText("امسح الباركود أو اكتب الاسم");
+    fireEvent.change(box, { target: { value: "6221004536755" } }); fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "اكتب فيه كام" }));
+    const many = screen.getByLabelText(/فيه كام دلوقتي/), save = screen.getByRole("button", { name: "سجّل" }) as HTMLButtonElement;
+    fireEvent.change(many, { target: { value: "1,500" } });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "1.5 كجم" }));
+    fireEvent.click(save);
+    await waitFor(() => expect(post.mock.calls.map(([, body]) => body)).toContainEqual(expect.objectContaining({ warehouse_id: "a", items: [{ product_id: "p1", qty: "1.5" }] })));
+  });
   it("leaves another branch's request to its people", async () => {
     asks = [ask]; places = branches([{ mine: false }]);
     show("/inventory/transfers/new?request=r1");
@@ -171,6 +203,21 @@ describe("receiving", () => {
     expect(screen.getByText("ناقص 2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "الباقي لسه جاي" }));
     await waitFor(() => expect(sent("/inventory/transfers/t1/receive")).toMatchObject({ more_coming: true, lines: [{ qty: "8" }] }));
+  });
+  it("asks what «1,500» of a weight is before adding to it or receiving it", async () => {
+    one = transfer({ lines: [line({ unit: "كجم", on_the_way: "1.5" })] });
+    show("/inventory/transfers/t1/receive");
+    const box = await screen.findByLabelText(/اللي وصل من/) as HTMLInputElement, more = screen.getByRole("button", { name: /^أكتر/ }) as HTMLButtonElement;
+    fireEvent.change(box, { target: { value: "1,500" } });
+    expect(more.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "وصل كله" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "1.5 كجم" }));
+    expect(box.value).toBe("1.5");
+    fireEvent.click(more);
+    expect(box.value).toBe("2.5");
+    fireEvent.click(screen.getByRole("button", { name: /^أقل/ }));
+    fireEvent.click(screen.getByRole("button", { name: "وصل كله" }));
+    await waitFor(() => expect(sent("/inventory/transfers/t1/receive")).toMatchObject({ lines: [{ line_id: "l1", qty: "1.5" }] }));
   });
   it("waits for the answer about a count made after they were sent, and asks it once for two batches", async () => {
     one = transfer({ lines: [line({ counted_there_at: "2026-12-28T12:00:00Z" }), line({ id: "l2", counted_there_at: "2026-12-28T12:00:00Z", batch_number: "B2" })] });

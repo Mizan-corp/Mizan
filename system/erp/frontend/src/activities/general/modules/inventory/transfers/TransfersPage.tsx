@@ -13,14 +13,14 @@ import { Asked, Card, Route, Status } from "./parts";
 import { useWords } from "./words";
 
 export default function TransfersPage() {
-  const { t, tf, items, num, much, named, place, apart, holder, own, when, money, why } = useWords();
+  const { t, tf, items, num, much, named, place, apart, holder, own, when, money } = useWords();
   const can = useAuth((s) => s.can);
   const navigate = useNavigate(), { tenantTo } = useTenantNav();
   const sends = can(SEND);
   const branches = useBranches(), open = useOpen(), past = usePast(), asks = useAsks("approved", sends), pending = useAsks("pending", sends), refused = useAsks("cancelled", sends);
   const me = useAuth((s) => s.user?.id);
   const failed = [branches, open, past].find((q) => q.isError && !q.data);
-  if (failed) return <Failed title={t("التحويلات ما فتحتش")} message={why(failed.error)} onRetry={() => { void branches.refetch(); void open.refetch(); void past.refetch(); }} />;
+  if (failed) return <Failed title={t("التحويلات ما فتحتش")} message={failed.error!.message} onRetry={() => { void branches.refetch(); void open.refetch(); void past.refetch(); }} />;
   if (!branches.data || !open.data || !past.data) return <Waiting boxes={["h-14", "h-36", "h-56"]} />;
 
   const place_ = new Map(branches.data.map((b) => [b.id, b]));

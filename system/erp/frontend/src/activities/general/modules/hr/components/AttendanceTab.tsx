@@ -85,6 +85,13 @@ export function AttendanceTab() {
     excuse_no_late: !!a.excuse_no_late, excuse_no_early: !!a.excuse_no_early, excuse_allow_overtime: !!a.excuse_allow_overtime,
   });
 
+  /** What the file did, without the counts that are 0. */
+  const imported = (r: ImportResult): string => {
+    const counts = ([[r.added, "اتضافت", "added"], [r.updated, "اتحدّثت", "updated"], [r.skipped, "اتسابت", "left out"]] as const).filter(([n]) => n > 0);
+    if (!counts.length) return L("الملف مفيهوش أيام.", "The file has no days in it.");
+    return L(`أيام ${counts.map(([n, ar]) => `${ar}: ${n}`).join("، و")}.`, `Days ${counts.map(([n, , en]) => `${en}: ${n}`).join(", ")}.`);
+  };
+
   /** What a day has beside its times: another status than present, and the words of whoever typed it. */
   const note = (a: Attendance): string => {
     const st = ATTENDANCE_STATUS[a.status];
@@ -248,7 +255,7 @@ export function AttendanceTab() {
           {upload.isError && <ErrorBox message={(upload.error as Error).message} />}
           {result && (
             <div className="rounded-xl border border-line bg-elevated/40 p-3 text-sm">
-              <p className="font-semibold">{L(`أيام اتضافت: ${result.added}، واتحدّثت: ${result.updated}، واتسابت: ${result.skipped}.`, `Days added: ${result.added}, updated: ${result.updated}, left out: ${result.skipped}.`)}</p>
+              <p className="font-semibold">{imported(result)}</p>
               {!!result.errors.length && (
                 <ul className="mt-2 list-disc ps-5 text-xs text-danger">{result.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
               )}

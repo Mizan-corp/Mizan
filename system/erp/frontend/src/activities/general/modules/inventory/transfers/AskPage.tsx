@@ -20,19 +20,19 @@ import { useWords } from "./words";
 
 /** `again`: a refused request's goods, to ask for once more. */
 export default function AskPage() {
-  const { t, why } = useWords();
+  const { t } = useWords();
   const [query] = useSearchParams();
   const again = query.get("again");
   const branches = useBranches(), before = useRequest(again);
   const failed = [branches, before].find((q) => q.isError && !q.data);
-  if (failed) return <Failed title={t("الطلب ما فتحش")} message={why(failed.error)} onRetry={() => { void branches.refetch(); if (again) void before.refetch(); }} />;
+  if (failed) return <Failed title={t("الطلب ما فتحش")} message={failed.error!.message} onRetry={() => { void branches.refetch(); if (again) void before.refetch(); }} />;
   if (!branches.data || (again && !before.data)) return <Waiting boxes={["h-12", "h-24", "h-64"]} />;
   if (branches.data.length < 2 || !branches.data.some((b) => b.mine)) return <><Head back={HOME} title={t("اطلب بضاعة")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={t("اطلب بضاعة")} text={t("التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.")} /></>;
   return <Form key={again} branches={branches.data} before={before.data} />;
 }
 
 function Form({ branches, before }: { branches: Branch[]; before?: Request }) {
-  const { t, lang, why } = useWords();
+  const { t, lang } = useWords();
   const { tenantTo } = useTenantNav();
   const navigate = useNavigate(), qc = useQueryClient();
   const { toast } = useToast();
@@ -48,7 +48,7 @@ function Form({ branches, before }: { branches: Branch[]; before?: Request }) {
   const send = useMutation({
     mutationFn: () => askFor({ from_warehouse_id: from, to_warehouse_id: to, items: lines, notes: note.trim() || null, client_id: client }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["operations"] }); toast("success", t("الطلب اتبعت. هيوصلك الرد هنا.")); navigate(tenantTo(HOME)); },
-    onError: (e: Error) => toast("error", why(e)),
+    onError: (e: Error) => toast("error", e.message),
   });
   const flip = (id: string) => { setTo(id); if (id === from) setFrom(branches.find((b) => b.id !== id)!.id); };
   const pick = (value: string, list: Branch[], set: (id: string) => void) => (list.length === 1 ? <span className={cn(PICK, "flex items-center bg-muted font-normal")}>{list[0].name}</span>

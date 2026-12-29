@@ -1,6 +1,6 @@
 """«جهّز محلك»: the few things a new shop does first, each ticked by what the shop has really done.
 
-Sample records (`is_demo`) never tick a step. The list is for whoever manages the settings, and goes
+Sample records never tick a step. The list is for whoever manages the settings, and goes
 away when everything is done, when they hide it, or once the shop is two weeks old and selling."""
 from datetime import UTC, datetime, timedelta
 
@@ -16,7 +16,7 @@ SETTLED_AFTER = timedelta(days=14)
 
 
 async def status(db: AsyncSession, tenant: Tenant) -> dict:
-    """{"show", "steps": [{"id", "done"}], "products", "shift_open"}: product, printer, sale, website,
+    """{"show", "steps": [{"id", "done"}], "products", "shift_open"}: product, printer, sale, repair, website,
     leaving out a step this workspace can't do."""
     from app.framework.activation import get_active_modules
     from app.framework.composition import installable
@@ -25,6 +25,9 @@ async def status(db: AsyncSession, tenant: Tenant) -> dict:
         SELECT (SELECT count(*) FROM products WHERE tenant_id = :t AND NOT is_demo AND is_active) AS products,
                EXISTS (SELECT 1 FROM pos_hardware_profiles WHERE tenant_id = :t AND updated_at > created_at) AS printer,
                EXISTS (SELECT 1 FROM sales WHERE tenant_id = :t AND NOT is_demo AND status::text NOT IN ('draft', 'quotation')) AS sale,
+               EXISTS (SELECT 1 FROM repair_tickets k WHERE k.tenant_id = :t AND NOT EXISTS (
+                   SELECT 1 FROM sample_records m WHERE m.tenant_id = :t AND m.table_name = 'repair_tickets'
+                      AND m.record_id = k.id::text)) AS repair,
                EXISTS (SELECT 1 FROM shifts WHERE tenant_id = :t AND status::text = 'open') AS shift_open,
                EXISTS (SELECT 1 FROM site_activation WHERE tenant_id = :t AND enabled) AS website
     """), {"t": tenant.id})).one()
@@ -34,6 +37,8 @@ async def status(db: AsyncSession, tenant: Tenant) -> dict:
         steps.append({"id": "product", "done": row.products > 0})
     if "pos" in active:
         steps += [{"id": "printer", "done": row.printer}, {"id": "sale", "done": row.sale}]
+    if "repairs" in active:
+        steps.append({"id": "repair", "done": row.repair})
     # An installed copy without a public address has no site to publish.
     if settings.MIZAN_MODE == "cloud" and ("website" in active or installable("website", tenant.sector)[0]):
         steps.append({"id": "website", "done": row.website})

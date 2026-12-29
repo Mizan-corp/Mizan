@@ -31,11 +31,12 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { Badge } from "@/components/kit/badge";
 import { Button, buttonVariants } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
-import { ErrorBox, Input, Modal, useToast } from "@/components/ui";
+import { ErrorBox, Modal, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { moneyIn, useCurrency } from "@app/lib/currency";
-import { formatTime } from "@/lib/format";
+import { formatTime, readAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
 import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
 import { GuestCheckModal } from "./GuestCheckModal";
@@ -763,7 +764,7 @@ export default function RestaurantTablesPage() {
             ) : (
               <div>
                 <label htmlFor="table-guests" className="mb-1 block text-xs font-semibold text-foreground">عدد الضيوف *</label>
-                <Input id="table-guests" type="number" min={1} step={1} className="num" value={guests} onChange={(e) => setGuests(e.target.value)} />
+                <AmountInput id="table-guests" places={0} positive value={guests} onChange={setGuests} />
               </div>
             )}
 
@@ -824,7 +825,7 @@ export default function RestaurantTablesPage() {
                 <div className="flex gap-2">
                   <Button
                     type="button"
-                    disabled={isUpdatingTable || !(Number.isInteger(Number(guests)) && Number(guests) >= 1)}
+                    disabled={isUpdatingTable || !readAmount(guests, 0)?.gt(0)}
                     className="flex-1 h-9 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
                     onClick={async () => {
                       setIsUpdatingTable(true);
@@ -833,7 +834,7 @@ export default function RestaurantTablesPage() {
                         const timeStr = formatTime(new Date()).replace(/[\u2066-\u2069]/g, ""); // stored: only its words
                         await api.post(`/modules/restaurant/tables/${selectedTable.id}/status`, {
                           status: "occupied",
-                          guests: Number(guests),
+                          guests: readAmount(guests, 0)?.toNumber(),
                           opened_at: timeStr,
                         });
                         sound.success();
