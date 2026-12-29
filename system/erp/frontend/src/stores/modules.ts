@@ -10,6 +10,7 @@ export interface ModuleManifest {
   version: string;
   icon: string;
   description: string;
+  description_en?: string;
   dependencies: string[];
   is_core: boolean;
   is_installed: boolean;

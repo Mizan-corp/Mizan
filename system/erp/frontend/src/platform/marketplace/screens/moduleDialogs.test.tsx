@@ -34,7 +34,7 @@ function mount() {
   return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ModulesPage /></QueryClientProvider></MemoryRouter>);
 }
 const catalog = () => CATALOG.map((m) => ({ ...m, is_installed: on.includes(m.id) }));
-const toggle = (name: string) => within(screen.getByRole("heading", { name }).closest("[class*=justify-between]")!.parentElement!).getAllByRole("button")[0];
+const toggle = (name: string) => screen.getByRole("switch", { name: new RegExp(`[«“]${name}[»”]`) });
 
 beforeEach(() => {
   on = [];
@@ -63,6 +63,27 @@ describe("what the page lists", () => {
     fireEvent.change(screen.getByPlaceholderText("ابحث عن وحدة…"), { target: { value: "المطعم" } });
     expect(screen.getByText("مفيش وحدة بالاسم ده.")).toBeTruthy();
   });
+
+  it("speaks the reader's language, names what a module needs, and gives no switch to a part of Mizan", () => {
+    useI18nStore.setState({ locale: "en" });
+    on = ["inventory", "contacts"];
+    useModulesStore.setState({ activeModules: on, activePreset: "retail",
+      presets: [{ id: "retail", name: "تجارة", name_en: "Retail" }] as never, families: [{ id: "x", name: "عام", name_en: "General" }] as never,
+      catalog: [module("inventory", "المخزون", "Inventory", { is_installed: true, description: "منتجاتك وكمياتها.", description_en: "Your products and how many you have." }),
+        module("contacts", "العملاء", "Customers", { is_installed: true, is_core: true, dependencies: ["core"] }),
+        module("core", "النواة", "Core", { is_installed: true, is_core: true, listed: false }),
+        module("batches", "التشغيلات", "Batches", { dependencies: ["core", "contacts", "inventory"] })] as never });
+    h.get.mockImplementation(() => new Promise(() => {}));
+    const { container } = mount();
+    expect(container.textContent).not.toMatch(/[\u0600-\u06FF]/);
+    expect(container.textContent).toContain("Your business: Retail (1 on)");
+    expect(container.textContent).toContain("Your products and how many you have.");
+    expect(container.textContent).toContain("Needs: Inventory");
+    expect(container.textContent).not.toMatch(/core|v1/i);
+    expect(screen.getAllByRole("switch").map((x) => [x.getAttribute("aria-label"), x.getAttribute("aria-checked")]))
+      .toEqual([["Turn off “Inventory”", "true"], ["Turn on “Batches”", "false"]]);
+    expect(screen.getAllByText("Part of Mizan")).toHaveLength(1);
+  });
 });
 
 describe("turning a module on", () => {
@@ -72,7 +93,7 @@ describe("turning a module on", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["المخزون", "المبيعات"]);
     expect(h.post).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "تثبيت الوحدات" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "شغّل الوحدات" }));
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/repairs/toggle", { enabled: true }));
   });
 
@@ -85,9 +106,10 @@ describe("turning a module on", () => {
 });
 
 describe("turning a module off", () => {
-  const open = async (name: string) => {
+  const open = async (id: string) => {
     on = ["repairs", "inventory", "sales"]; start(); mount();
-    fireEvent.click(toggle(name));
+    const { name, name_en } = named(id);
+    fireEvent.click(toggle(useI18nStore.getState().locale === "en" ? name_en : name));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText(/محفوظ|kept/);
     return dialog;
@@ -97,7 +119,7 @@ describe("turning a module off", () => {
     useI18nStore.setState({ locale: "en" });
     preview = { module: "inventory", removed: [named("inventory"), named("repairs"), named("sales")], roles: [{ name: "كاشير", name_en: "Cashier" }],
       data_kept_always: ["inventory", "repairs", "sales"], keep_days: 30, blocked_by: [] };
-    const dialog = await open("المخزون");
+    const dialog = await open("inventory");
     expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Repairs", "Sales"]);
     expect(dialog.textContent).toContain("No data is deleted.");
     expect(dialog.textContent).toContain("These roles will no longer see this: Cashier");
@@ -110,7 +132,7 @@ describe("turning a module off", () => {
 
   it("asks only about the data that can be deleted, and for the word in the user's language", async () => {
     preview = { module: "inventory", removed: [named("inventory"), CLINIC], roles: [], data_kept_always: ["inventory"], keep_days: 30, blocked_by: [] };
-    const dialog = await open("المخزون");
+    const dialog = await open("inventory");
     expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
     expect(dialog.textContent).toContain("نعمل إيه في بيانات العيادة؟");
     expect(dialog.textContent).toContain("بيانات المخزون بتفضل محفوظة");
