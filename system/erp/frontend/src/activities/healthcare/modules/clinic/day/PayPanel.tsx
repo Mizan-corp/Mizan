@@ -96,7 +96,7 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
       </div>
       <div className="border-t border-line p-4">
         {taking?.gt(0) && <div className="mb-3"><MoneyTo id="day-to" to={to} /></div>}
-        <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={!ready || collect.isPending}>
+        <Button type="submit" className="h-12 w-full scroll-mb-4 text-base font-semibold" disabled={!ready || collect.isPending}>
           {taking?.gt(0) ? (to.asks ? L(`حصّل ${moneyIn(taking, cur)}`, `Take ${moneyIn(taking, cur)}`) : L(`حصّل ${moneyIn(taking, cur)} كاش`, `Take ${moneyIn(taking, cur)} in cash`)) : next ? "" : L("تمام", "Done")}
           {next && (taking?.gt(0) ? L(` واحجز ${oclock(next.time)}`, ` and book ${oclock(next.time)}`) : L(`احجز ${oclock(next.time)}`, `Book ${oclock(next.time)}`))}
         </Button>
