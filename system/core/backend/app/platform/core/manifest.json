@@ -51,6 +51,12 @@
       "area": "management"
     },
     {
+      "id": "audit",
+      "name": "مين عمل إيه: كل تغيير مهم ومين عمله",
+      "name_en": "Who did what: every change that matters",
+      "area": "management"
+    },
+    {
       "id": "supervise",
       "name": "يشرف على كل الفروع والورديات",
       "name_en": "Supervise every branch and shift",
@@ -103,6 +109,14 @@
       "label": "الموظفين والصلاحيات",
       "icon": "ShieldCheck",
       "permission": "users"
+    },
+    {
+      "id": "core.audit",
+      "path": "/audit",
+      "label_en": "Who did what",
+      "label": "مين عمل إيه",
+      "icon": "History",
+      "permission": "audit"
     },
     {
       "id": "core.customer_messages",

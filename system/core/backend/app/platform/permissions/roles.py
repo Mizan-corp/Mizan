@@ -60,12 +60,12 @@ ROLE_DEFAULT_PERMISSIONS = {
     "admin": [
         "pos", "sales", "quotations", "inventory", "operations",
         "customers", "reports", "archive", "payroll", "users",
-        "settings", "admin", "shifts", "finance", "clinic", "clinic:view", "clinic:manage",
+        "settings", "admin", "audit", "shifts", "finance", "clinic", "clinic:view", "clinic:manage",
         "clinic:doctor", "clinic:nurse", "clinic:dispense", "clinic:lab", "clinic:billing",
     ],
     "manager": [
         "pos", "sales", "quotations", "inventory", "inventory:opening", "inventory:count", "inventory:approve_count", "operations", "purchases",
-        "customers", "reports", "reports:finance", "archive", "shifts", "finance", "settings", "payroll",
+        "customers", "reports", "reports:finance", "archive", "audit", "shifts", "finance", "settings", "payroll",
         "payroll:approve", "payroll:pay", "accounting:view",
         "sales:cancel", "sales:return", "sales:override_price", "sales:negative_stock",
         "operations:cancel", "operations:approve",
@@ -98,6 +98,7 @@ ROLE_DEFAULT_PERMISSIONS = {
         "clinic:view", "clinic:manage", "clinic:billing",
         "patients", "customers",
         "repairs:view", "repairs:manage",  # the desk that takes the device in
+        "shifts:own",  # and the money, which goes into a shift of his
     ],
     "lab_tech": [
         "clinic:view", "clinic:lab",

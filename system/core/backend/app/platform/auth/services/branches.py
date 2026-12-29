@@ -9,7 +9,7 @@ from app.platform.tenancy.context import bound_tenant_id
 
 # Work done in a branch: whoever holds one of these, without `supervise` (or the manager flag), can
 # do nothing until a branch is set (verify_warehouse_access).
-BRANCH_PERMISSIONS = ("pos", "shifts", "sales", "inventory", "operations")
+BRANCH_PERMISSIONS = ("pos", "shifts", "shifts:own", "sales", "inventory", "operations")
 
 _WITHOUT_BRANCH = """NOT EXISTS (SELECT 1 FROM user_warehouses uw JOIN warehouses w ON w.id = uw.warehouse_id
                                  WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active)"""

@@ -36,14 +36,17 @@ export function dataLang(locale: Locale, text: string | null | undefined): "ar" 
   return locale === "en" && text && ARABIC.test(text) ? "ar" : undefined;
 }
 
-/** t and tf in the ERP's language, for a component (it re-renders when the language changes). */
-export function useErpText() {
+/** t and tf in the ERP's language, for a component (it re-renders when the language changes).
+ * `own`: a screen's own English for words other screens say differently («صنف» is a dish in a
+ * restaurant, a product in a shop); the shared words keep whichever was loaded first. */
+export function useErpText(own?: Record<string, string>) {
   const locale = useI18nStore((s) => s.locale);
+  const key = (ar: string) => (locale === "en" && own?.[ar]) || ar;
   return {
     locale,
     en: locale === "en",
-    t: (ar: string) => erpText(locale, ar),
-    tf: (ar: string, vars: Record<string, string | number>) => erpFormat(locale, ar, vars),
+    t: (ar: string) => erpText(locale, key(ar)),
+    tf: (ar: string, vars: Record<string, string | number>) => erpFormat(locale, key(ar), vars),
     named: (ar: string, en: string | null | undefined) => erpNamed(locale, ar, en),
     lang: (text: string | null | undefined) => dataLang(locale, text),
   };

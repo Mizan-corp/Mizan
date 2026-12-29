@@ -18,7 +18,7 @@ def _written() -> set[str]:
         for path in (ROOT / root).rglob("*.py"):
             for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str):
-                    out.add(n.value)
+                    out.add(re.sub(r"\{\w+\}", "{}", n.value))
                 elif isinstance(n, ast.JoinedStr):
                     out.add("".join(v.value if isinstance(v, ast.Constant) else "{}" for v in n.values))
     return out

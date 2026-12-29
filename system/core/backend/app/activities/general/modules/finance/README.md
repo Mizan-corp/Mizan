@@ -73,7 +73,8 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
   current month in the workspace's time zone (`app/platform/tenancy/clock.py`, Africa/Cairo; the
   same month `require_open_period` checks before a money write). With accounting on, the books start at the first journal entry
   (the same months as `/accounting/periods`); without it, at the first sale, expense, safe,
-  wallet or drawer movement or customer receipt. Months close in order, never the current one;
+  wallet or drawer movement or customer receipt. Closing a month closes every earlier one with it, never the current one, and nothing is dated
+  in or before a closed month, not even in a month that was never listed (nothing moved in it): `periods.closed_through`;
   reopening goes from the latest closed month back, with a reason, logged; a month of a fiscal
   year with a closing entry in force doesn't reopen.
 - **Days are the workspace's days**: date filters run from the first day's midnight to the

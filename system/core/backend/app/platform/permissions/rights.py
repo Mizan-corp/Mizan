@@ -49,6 +49,25 @@ async def _held(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
     return {p for grants in rows for p in grants or []}
 
 
+def _outranks(target, held: set[str], by) -> bool:
+    """`target`, whose roles hold `held`, has more rights than `by`."""
+    above = held - set(getattr(by, "effective_permissions", ()))
+    return bool((above and not _is_standard_admin(by)) or (
+        not access.can(by, ADMIN) and (target.role in FULL_ACCESS_ROLES or (target.is_manager and not by.is_manager))))
+
+
+async def out_of_reach(db: AsyncSession, by) -> list[uuid.UUID]:
+    """The accounts `by` may not change (may_change): the owner's, and those with more rights."""
+    rows = (await db.execute(text("""
+        SELECT u.id, u.role, u.is_manager, u.owner_account_id, COALESCE(array_agg(g.p) FILTER (WHERE g.p IS NOT NULL), '{}') AS held
+          FROM users u
+          LEFT JOIN user_role_assignments a ON a.user_id = u.id AND a.is_active
+          LEFT JOIN sys_roles r ON r.id = a.role_id
+          LEFT JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(r.grants) = 'array' THEN r.grants END) AS g(p) ON true
+         WHERE u.tenant_id = :t GROUP BY u.id"""), {"t": by.tenant_id})).all()
+    return [r.id for r in rows if r.id != by.id and (r.owner_account_id is not None or _outranks(r, set(r.held), by))]
+
+
 async def may_change(db: AsyncSession, by, target) -> set[str]:
     """`by` may change `target`'s access or login. Returns what `target` holds now."""
     held = await _held(db, target.id)
@@ -56,9 +75,7 @@ async def may_change(db: AsyncSession, by, target) -> set[str]:
         return held
     if target.owner_account_id is not None:
         raise Refusal(403, "ده حساب صاحب المحل، ومحدش غيره يقدر يغيّره", "This is the owner's own login, and only the owner changes it")
-    admin = access.can(by, ADMIN)
-    above = held - set(getattr(by, "effective_permissions", ()))
-    if (above and not _is_standard_admin(by)) or (not admin and (target.role in FULL_ACCESS_ROLES or (target.is_manager and not by.is_manager))):
+    if _outranks(target, held, by):
         raise Refusal(403, f"صلاحيات «{target.full_name}» أكتر من صلاحياتك. اطلب التغيير من المدير العام",
                       f"{target.full_name} can do more than you can. Ask the general manager to change it")
     return held

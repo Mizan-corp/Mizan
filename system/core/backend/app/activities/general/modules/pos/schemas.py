@@ -100,7 +100,27 @@ class DrawerTxOut(BaseModel):
     created_at: datetime
     cancelled_at: datetime | None = None
     cancelled_by: uuid.UUID | None = None
+    # Money taken before there is a bill, or given back: changed from the record it was taken for.
+    held_payment_id: uuid.UUID | None = None
     model_config = {"from_attributes": True}
+
+
+class HeldByMethod(BaseModel):
+    method: str
+    wallet_name: str | None = None
+    taken: Decimal
+    back: Decimal
+
+
+class HeldLine(BaseModel):
+    kind: str  # taken, back, or corrected: recorded wrong and replaced by another of the lines
+    method: str
+    wallet_name: str | None = None
+    amount: Decimal
+    label: str
+    reason: str | None = None
+    name: str | None = None
+    at: datetime
 
 
 class ShortageCorrected(BaseModel):
@@ -141,6 +161,11 @@ class ShiftSummary(BaseModel):
     transaction_count: int
     payment_breakdown: list = []
     wallet_tx_breakdown: list = []
+    # Money taken before there is a bill (sales/services/held.py), in every method. Its cash is in the cash expected.
+    held_taken_total: Decimal = Decimal("0")
+    held_back_total: Decimal = Decimal("0")
+    held_breakdown: list[HeldByMethod] = []
+    held_lines: list[HeldLine] = []
 
 
 class LeftInDrawer(BaseModel):

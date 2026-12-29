@@ -47,6 +47,7 @@ in `system/core/backend/app/framework/module_template/`, and applied by
 | `seed.py` | Demo data for a new workspace (`is_demo`, removable). | Called by `app/framework/demo.py` in a fixed order with one shared random generator; activities add a `CATALOG` and/or `seed(db, ctx)` in `app/activities/<id>/seed.py`. |
 | `samples.py` (optional) | `SAMPLES = Samples(tables=(Table("<table>", column="<its id in other tables>"), …))`: the tables `seed.py` writes, and what removing the sample data means for the module beyond deleting rows (`app/framework/samples.py`). | A table with no `is_demo` column is listed by the seeder with `samples.mark(...)`. `test_samples_removal.py` fails when a seeder writes a row nobody marked. |
 | `settings.json`, `settings.py` (optional) | The module's settings, and the code that keeps the ones that aren't in its own store. | See "Settings pages" below. |
+| `audited.py` (when the module records what is done) | The names of its actions in the audit trail, in both languages, the details «مين عمل إيه» may show, which of them are «محتاج مراجعة», and which are a day's routine, left out of «المهم». | `platform/audit/actions.py`. An action without a name shows as «حركة تانية», and an undeclared detail not at all. |
 | `options/<variation>/<option>/option.json` (optional) | An option of one of the module's variations, with its code beside it; `options/<module>.<variation>/<option>/` adds one to another module's. | Found by itself (`app/framework/features.py`), and there while this module is on. |
 | `migrations/README.md`, `migrations/<yyyymmdd>_<nn>_<what>.sql` | The module's own migrations (`app/framework/migrations.py`). | They change this module's tables only, and never change once merged: `docs/DATABASE_DESIGN.md`. Rows that move to another module: `docs/writing-a-migration.md`. |
 | `templates/README.md` | Print templates, `templates/<category>/<name>.html`. | Rendered by the print engine (`platform/printing/engine.py`); a variant can replace one. |
@@ -198,8 +199,8 @@ them, and that this document covers every file in the template.
 
 `system/erp/backend/tests/test_structure.py` keeps the structure from getting worse (ADR-022 D8). It
 fails on a method and path registered twice, an address that doesn't start with its module's id, a
-route without a response model, platform code that imports a module, and a module that imports one its
-`dependencies` don't name. Older violations are in `structure_baseline.json`, which may only shrink.
+route without a response model, platform code that imports a module, and a module that imports one
+neither its `dependencies` nor a feature's `needs` name. Older violations are in `structure_baseline.json`, which may only shrink.
 When you fix one (or delete a module), take it off the list, from `system/erp/backend`:
 `python -m tests.structure_rules --prune`.
 

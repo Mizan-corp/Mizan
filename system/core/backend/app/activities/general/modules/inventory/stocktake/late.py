@@ -114,7 +114,7 @@ async def settle(db: AsyncSession, stocktake_id: uuid.UUID, product_id: uuid.UUI
     db.add(row)
     await db.flush()
     await log(db, "stocktake", "late_added" if decision == ADDED else "late_left", user.id, user.full_name, s.id, {
-        "number": s.number, "product_id": str(product_id), "counted": str(x["counted"]), "difference": str(row.difference)},
+        "number": s.number, "product": x["name"], "product_id": str(product_id), "counted": str(x["counted"]), "difference": str(row.difference)},
         f"{'إضافة' if decision == ADDED else 'ترك'} عدّ وصل بعد اعتماد جرد رقم {s.number}: «{x['name']}»")
 
 
