@@ -301,7 +301,7 @@ async def sales_summary(
                          - func.coalesce(Sale.paid_amount, 0), 0)
     row = (await db.execute(
         select(
-            func.count().filter(confirmed).label("invoices"),
+            func.count().filter(confirmed, ~Sale.nothing_paid).label("invoices"),
             func.count().filter(is_return).label("returns"),
             func.count().filter(Sale.status == SaleStatus.cancelled).label("cancelled"),
             func.count().filter(Sale.status == SaleStatus.quotation).label("quotations"),

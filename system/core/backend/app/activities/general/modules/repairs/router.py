@@ -3,24 +3,32 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.repairs import messages, receipt, service
+from app.activities.general.modules.repairs import bill, messages, receipt, service
+from app.activities.general.modules.repairs.parts import NOT_BILLED_EN, NotBilled
 from app.activities.general.modules.repairs.schemas import (
+    BillOut,
     CancelIn,
     CustomerIn,
     HistoryOut,
+    InvoiceIn,
     OpenTicketsOut,
+    PartFoundOut,
+    PartIn,
+    PartPriceIn,
     PriceAnswerIn,
     PriceIn,
     ReceiptSettings,
     StageMoveIn,
+    TicketBilledOut,
     TicketDetailOut,
     TicketIn,
     TicketListOut,
     TicketWriteOut,
 )
+from app.activities.general.modules.sales.services.record import AlreadyBilled
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_perm
 from app.framework.activation import get_active_modules, require_module
@@ -31,7 +39,7 @@ from app.platform.messaging.schemas import ReadyMessages
 from app.platform.permissions.access import can
 from app.platform.printing.routes import PRINT_ERRORS, PrintRoute
 
-VIEW, MANAGE, PRICE = "repairs:view", "repairs:manage", "repairs:price"
+VIEW, MANAGE, PRICE, BILL = "repairs:view", "repairs:manage", "repairs:price", "repairs:bill"
 
 tickets = APIRouter()
 
@@ -39,10 +47,11 @@ tickets = APIRouter()
 @tickets.get("", response_model=TicketListOut)
 async def list_tickets(stage: Annotated[str | None, Query(max_length=32)] = None,
                        now: Literal["ready", "answer", "workshop"] | None = None,
-                       search: Annotated[str | None, Query(max_length=128)] = None,
+                       search: Annotated[str | None, Query(max_length=128)] = None, unbilled: bool = False,
                        page: Annotated[int, Query(ge=1)] = 1, page_size: Annotated[int, Query(ge=1, le=200)] = 50,
                        db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
-    return await service.list_tickets(db, user, stage=stage, now=now, search=search, page=page, page_size=page_size)
+    """`unbilled`: only those handed over without the invoice of their agreed price."""
+    return await service.list_tickets(db, user, stage=stage, now=now, search=search, unbilled=unbilled, page=page, page_size=page_size)
 
 
 @tickets.post("", response_model=TicketWriteOut)
@@ -66,7 +75,10 @@ async def get_ticket(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @tickets.post("/{ticket_id}/stage", response_model=TicketWriteOut)
 async def move_ticket(ticket_id: uuid.UUID, data: StageMoveIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(require_perm(MANAGE))):
-    return await service.move_ticket(db, ticket_id, data, user)
+    try:
+        return await service.move_ticket(db, ticket_id, data, user)
+    except NotBilled as e:
+        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": NOT_BILLED_EN, "code": "not_billed"})
 
 
 @tickets.post("/{ticket_id}/cancel", response_model=TicketWriteOut)
@@ -115,6 +127,48 @@ async def set_consent(ticket_id: uuid.UUID, data: ConsentIn, db: AsyncSession = 
     return await service.set_consent(db, ticket_id, data.agreed, user)
 
 
+# Parts and invoice (bill.py): on their own, for a shop that has stock and sales.
+bills = APIRouter()
+
+
+@bills.get("/{ticket_id}/bill", response_model=BillOut)
+async def get_bill(ticket_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(VIEW, MANAGE))):
+    return await bill.view(db, ticket_id, user)
+
+
+@bills.get("/{ticket_id}/parts/search", response_model=list[PartFoundOut])
+async def find_parts(ticket_id: uuid.UUID, search: Annotated[str, Query(min_length=2, max_length=64)], warehouse_id: uuid.UUID,
+                     db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(MANAGE))):
+    return await bill.find_parts(db, ticket_id, search, warehouse_id, user)
+
+
+@bills.post("/{ticket_id}/parts", response_model=BillOut)
+async def add_part(ticket_id: uuid.UUID, data: PartIn, db: AsyncSession = Depends(get_db),
+                   user: User = Depends(require_perm(MANAGE))):
+    return await bill.add_part(db, ticket_id, data, user)
+
+
+@bills.post("/{ticket_id}/parts/{part_id}/price", response_model=BillOut)
+async def lower_part_price(ticket_id: uuid.UUID, part_id: uuid.UUID, data: PartPriceIn, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_perm(MANAGE))):
+    return await bill.lower_price(db, ticket_id, part_id, data.price, user)
+
+
+@bills.post("/{ticket_id}/parts/{part_id}/remove", response_model=BillOut)
+async def remove_part(ticket_id: uuid.UUID, part_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(require_perm(MANAGE))):
+    return await bill.remove_part(db, ticket_id, part_id, user)
+
+
+@bills.post("/{ticket_id}/invoice", response_model=TicketBilledOut)
+async def make_invoice(ticket_id: uuid.UUID, data: InvoiceIn, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_perm(MANAGE)), _: User = Depends(require_perm(BILL))):
+    try:
+        return await bill.make_invoice(db, ticket_id, data, user)
+    except AlreadyBilled as e:
+        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
+
+
 settings = APIRouter()
 
 
@@ -150,9 +204,22 @@ async def ticket_receipt(ticket_id: uuid.UUID, lang: Annotated[str | None, Query
     return HTMLResponse(await receipt.receipt_html(db, ticket, lang), headers={"Cache-Control": "private, no-store"})
 
 
+@documents.get("/{ticket_id}/invoice/print", response_class=HTMLResponse)
+async def ticket_invoice(ticket_id: uuid.UUID, lang: Annotated[str | None, Query(pattern="^(ar|en)$")] = None,
+                         db: AsyncSession = Depends(get_db), user: User = Depends(_print_user)):
+    """The ticket's invoice, for whoever works on tickets: sales' own address asks for a sales permission, which who
+    billed the repair may not have."""
+    if not {"inventory", "sales"} <= set(await get_active_modules(db)):
+        raise HTTPException(403, PRINT_ERRORS[403])
+    ticket = await service.own_ticket(db, ticket_id, user)
+    return HTMLResponse(await bill.printed(db, ticket, lang), headers={"Cache-Control": "private, no-store"})
+
+
 _ON = [Depends(require_module("repairs"))]
 router = APIRouter(tags=["Repairs"])
 router.include_router(tickets, prefix="/repairs/tickets", dependencies=_ON)
+router.include_router(bills, prefix="/repairs/tickets", dependencies=[
+    *_ON, Depends(require_module("inventory")), Depends(require_module("sales"))])
 router.include_router(documents, prefix="/repairs/tickets")
 router.include_router(settings, prefix="/repairs/settings", dependencies=_ON)
 # The paths before the module: a tab opened before the release still calls them. They go with the

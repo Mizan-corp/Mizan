@@ -117,9 +117,9 @@ async def check_branch_creation_limit(db: AsyncSession, tenant_id: uuid.UUID) ->
 def counted_invoice():
     """The sales rows the monthly invoice limit counts (plans.json "invoice_limit"): confirmed
     sales invoices. A return is its own row (status 'returned', return_of set) and never counts;
-    quotations, drafts and cancelled invoices don't either, nor the sample data (is_demo). A sale
-    partly returned stays confirmed and counts."""
-    return and_(Sale.status == SaleStatus.confirmed, Sale.return_of.is_(None), Sale.is_demo.is_(False))
+    quotations, drafts and cancelled invoices don't either, nor the sample data (is_demo), nor work done
+    for nothing (Sale.nothing_paid). A sale partly returned stays confirmed and counts."""
+    return and_(Sale.status == SaleStatus.confirmed, Sale.return_of.is_(None), Sale.is_demo.is_(False), ~Sale.nothing_paid)
 
 
 def month_start() -> datetime:

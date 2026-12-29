@@ -32,6 +32,8 @@ ZERO = D("0")
 CENT = D("0.01")
 
 DOCS = "(s.status = 'confirmed' OR (s.status = 'returned' AND s.return_of IS NOT NULL))"
+# The invoices counted: work a module billed at zero (Sale.nothing_paid) keeps its costs and is no sale.
+SOLD = "s.status = 'confirmed' AND NOT (s.from_module IS NOT NULL AND s.net_total = 0)"
 SIGN = "(CASE WHEN s.status = 'confirmed' THEN 1 ELSE -1 END)"
 LOCAL_DAY = f"(s.created_at AT TIME ZONE '{TZ_NAME}')::date"
 
@@ -99,7 +101,7 @@ async def _sales_totals(db: AsyncSession, start: datetime, end: datetime, scope:
     v = await _vat_sql(db)
     params: dict = {"tid": tenant_id or bound_tenant_id(), "start": start, "end": end}
     row = (await db.execute(text(f"""
-        SELECT COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices,
+        SELECT COUNT(*) FILTER (WHERE {SOLD}) AS invoices,
                COUNT(*) FILTER (WHERE s.status = 'returned') AS returns,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
@@ -161,7 +163,7 @@ async def sales_trend(db: AsyncSession, days: int, scope: Scope) -> list[dict]:
     params: dict = {"tid": bound_tenant_id(), "start": day_start(first), "end": day_start(last + timedelta(days=1))}
     rows = (await db.execute(text(f"""
         SELECT {LOCAL_DAY} AS day, COALESCE(SUM({SIGN} * {v['doc']}), 0) AS total,
-               COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices, bool_or(s.is_demo) AS has_samples
+               COUNT(*) FILTER (WHERE {SOLD}) AS invoices, bool_or(s.is_demo) AS has_samples
         FROM sales s
         WHERE s.tenant_id = :tid AND {DOCS} AND s.created_at >= :start AND s.created_at < :end{scope.sql('s.warehouse_id', params)}
         GROUP BY 1
@@ -208,7 +210,7 @@ async def sales_by_cashier(db: AsyncSession, date_from: date, date_to: date, sco
     params: dict = {"tid": bound_tenant_id(), "start": start, "end": end}
     rows = (await db.execute(text(f"""
         SELECT u.id, u.full_name,
-               COUNT(*) FILTER (WHERE s.status = 'confirmed') AS invoices,
+               COUNT(*) FILTER (WHERE {SOLD}) AS invoices,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'confirmed'), 0) AS sales,
                COALESCE(SUM({v['doc']}) FILTER (WHERE s.status = 'returned'), 0) AS returned,
                COALESCE(SUM({SIGN} * {_OFF}) FILTER (WHERE s.source <> 'website'), 0) AS discounts

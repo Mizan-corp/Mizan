@@ -5,16 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
+const state = vi.hoisted(() => ({ manage: true, price: true, setPrice: vi.fn(), answerPrice: vi.fn(), get: vi.fn(), bill: vi.fn(), correctCustomer: vi.fn(), history: vi.fn(), setStage: vi.fn(), cancel: vi.fn(), messages: vi.fn(), messageOpened: vi.fn(), print: vi.fn() }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 vi.mock("@/stores/auth", () => ({
   useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) => sel({ can: (p) => (p === "repairs:manage" ? state.manage : p === "repairs:price" ? state.price : true) }),
 }));
-vi.mock("../api", () => ({ createRepairsClient: () => state }));
+vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), createRepairsClient: () => state }));
 
 import { SiteApiError } from "@app/platform/site/studio/sitePages";
 import { useI18nStore } from "@/i18n";
 import { getUILang } from "@app/platform/site/studio/uiStrings";
+import { useModulesStore } from "@app/stores/modules";
+import { RepairsError } from "../api";
 import TicketPage from "./TicketPage";
 
 const EGYPT = { cc: "20", trunk: "0", length: 10, starts: ["10", "11", "12", "15"], wrong: { ar: "اكتب رقم التليفون كامل، زي 01012345678.", en: "Enter the whole phone number, like 01012345678." } };
@@ -49,7 +51,7 @@ beforeEach(() => {
   state.messages.mockResolvedValue(MESSAGES);
   state.history.mockResolvedValue({ items: [{ from: "received", to: "waiting_parts", name: "x", name_en: null, public_note: null, internal_note: null, user_name: "Omar", at: ITEM.updated_at }] });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); useModulesStore.setState({ activeModules: ["core", "repairs"] }); useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar"; });
 
 describe("a repair ticket's page", () => {
   it("shows the ticket, its fields, notes and moves, all in English on an English screen", async () => {
@@ -78,6 +80,29 @@ describe("a repair ticket's page", () => {
     await waitFor(() => expect(state.setStage).toHaveBeenCalledWith("t1", { stage: "repairing", public_note: "The screen arrives Sunday", internal_note: "Ordered" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getAllByText("جارٍ الإصلاح").length).toBeGreaterThan(0);
+  });
+
+  it("asks before a device whose price was agreed goes with no invoice: the invoice, back, or why without it", async () => {
+    const done = stage("delivered", "تم التسليم", "Delivered", "done");
+    const ready = { ...ITEM, stage: "repairing", moves: [{ id: "delivered", how: "forward" }] };
+    state.get.mockResolvedValue({ ...DETAIL, item: ready, stages: [...DETAIL.stages, done] });
+    state.setStage.mockRejectedValue(new RepairsError(409, "ولسه مفيش فاتورة", "not_billed"));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "تغيير المرحلة" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "تم التسليم" }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ المرحلة" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("ولسه مفيش فاتورة");
+    expect(screen.queryByRole("button", { name: "اعمل الفاتورة" })).toBeNull(); // nothing to make one of, in this shop
+    fireEvent.click(screen.getByRole("button", { name: "رجوع" }));
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "تم التسليم" }).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "حفظ المرحلة" }));
+    state.setStage.mockResolvedValue({ ok: true, item: { ...ready, stage: "delivered" } });
+    fireEvent.click(await screen.findByRole("button", { name: "كمّل من غير فاتورة" }));
+    await screen.findByText("اكتب السبب عشان تكمّل من غير فاتورة.");
+    fireEvent.change(screen.getByLabelText("ليه من غير فاتورة؟"), { target: { value: " دفع لصاحب المحل " } });
+    fireEvent.click(screen.getByRole("button", { name: "كمّل من غير فاتورة" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(state.setStage.mock.calls.map((c) => c[1].unbilled_reason)).toEqual([undefined, undefined, "دفع لصاحب المحل"]);
   });
 
   it("has one button in the main colour, the next step, and follows it", async () => {
@@ -157,7 +182,11 @@ describe("a repair ticket's page", () => {
     await screen.findByText("لسه مفيش سعر للإصلاح.");
     fireEvent.click(screen.getByRole("button", { name: "حدد السعر" }));
     const save = screen.getByRole("button", { name: "احفظ السعر" });
+    // The button is off, and the box says why.
+    fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "" } });
+    expect(screen.getByText("اكتب المبلغ عشان تقدر تحفظ.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "0" } });
+    expect(screen.getByText("اكتب رقم أكبر من صفر.")).toBeTruthy();
     expect((save as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "١٬٨٥٠٫٥" } });
     fireEvent.change(screen.getByLabelText(/بيشمل إيه/), { target: { value: " تغيير الشاشة " } });
@@ -234,5 +263,26 @@ describe("a repair ticket's page", () => {
     fireEvent.click(save);
     await waitFor(() => expect(state.correctCustomer).toHaveBeenCalledWith("t1", { customer_name: "Sara Aly", customer_phone: "010 0123 4567" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("has its parts and invoice only in a shop with stock and sales, and is whole without them", async () => {
+    const bill = { parts: [], parts_total: "0.00", labour: "1850.00", over_by: null, branch_id: null, can_change: true, can_bill: true, invoice: null };
+    const price = { id: "p1", amount: "1850.00", currency: "EGP", note: null, state: "approved", set_at: ITEM.updated_at, set_by: "Omar", answered_at: null, answered_via: null, answered_by: null };
+    const ready = { ...DETAIL, stages: [...DETAIL.stages, stage("delivered", "تم التسليم", "Delivered", "done")],
+      item: { ...ITEM, stage: "repairing", step_key: "repairing", moves: [{ id: "delivered", how: "forward" }], price } };
+    state.get.mockResolvedValue(ready);
+    open();
+    await screen.findByRole("heading", { name: "Lenovo IdeaPad 3" });
+    expect(state.bill).not.toHaveBeenCalled();
+    expect(screen.queryByText("القطع والفاتورة")).toBeNull();
+    cleanup();
+
+    useModulesStore.setState({ activeModules: ["core", "repairs", "inventory", "sales"] });
+    state.bill.mockRejectedValueOnce(new Error("")).mockResolvedValue(bill);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "جرّب تاني" }));
+    // Its device is ready to go: the invoice is the one main button, and hands it over.
+    expect((await screen.findByRole("button", { name: "اعمل الفاتورة" })).className).toMatch(/(^| )bg-primary( |$)/);
+    expect(screen.getByRole("button", { name: "تغيير المرحلة" }).className).not.toMatch(/(^| )bg-primary( |$)/);
   });
 });

@@ -6,6 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.accounting.services import chart
 
+# What goods leave stock for before their invoice, as inventory names them on the movement (its services/ahead.py;
+# accounting works without that module, so it doesn't import it): a website order, its cancelling, a repair.
+AHEAD = ("site_order", "site_order_cancel", "repair_ticket")
+
 
 def tenant_of(obj=None) -> uuid.UUID:
     from app.platform.tenancy.context import current_tenant_id
