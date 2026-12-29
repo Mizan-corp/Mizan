@@ -28,33 +28,39 @@
   "permissions": [
     {
       "id": "users",
-      "name": "المستخدمون والأدوار",
-      "name_en": "Users and roles"
+      "name": "يضيف موظفين ويغيّر صلاحياتهم",
+      "name_en": "Add staff and change what they can do",
+      "area": "management"
     },
     {
       "id": "settings",
-      "name": "إعدادات المنشأة",
-      "name_en": "Workspace settings"
+      "name": "يغيّر الإعدادات",
+      "name_en": "Change settings",
+      "area": "management"
     },
     {
       "id": "admin",
-      "name": "لوحة الإدارة والملخص المالي",
-      "name_en": "Administration overview"
+      "name": "لوحة الإدارة وملخص الفلوس",
+      "name_en": "The management overview and its money summary",
+      "area": "management"
     },
     {
       "id": "archive",
-      "name": "الأرشيف",
-      "name_en": "Archive"
+      "name": "أرشيف المستندات",
+      "name_en": "The document archive",
+      "area": "management"
     },
     {
       "id": "supervise",
-      "name": "الإشراف على كل الفروع والورديات",
-      "name_en": "Supervise every branch and shift"
+      "name": "يشرف على كل الفروع والورديات",
+      "name_en": "Supervise every branch and shift",
+      "area": "management"
     },
     {
       "id": "privacy",
-      "name": "رؤية البيانات الحساسة (حقول مثل الرقم القومي وكلمة سر الجهاز)",
-      "name_en": "See sensitive fields (such as national IDs and device passwords)"
+      "name": "البيانات السرية زي باسورد الجهاز والرقم القومي",
+      "name_en": "Private details such as a device's password",
+      "area": "customers"
     }
   ],
   "screens": [
@@ -92,9 +98,9 @@
     },
     {
       "id": "core.users",
-      "path": "/users",
-      "label_en": "Users and permissions",
-      "label": "المستخدمون والصلاحيات",
+      "path": "/settings/staff",
+      "label_en": "Staff and permissions",
+      "label": "الموظفين والصلاحيات",
       "icon": "ShieldCheck",
       "permission": "users"
     },

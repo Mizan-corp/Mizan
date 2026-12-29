@@ -17,18 +17,21 @@
   "permissions": [
     {
       "id": "payroll",
-      "name": "الموظفون والرواتب",
-      "name_en": "Employees and payroll"
+      "name": "الموظفين ومرتباتهم",
+      "name_en": "Employees and payroll",
+      "area": "money"
     },
     {
       "id": "payroll:approve",
-      "name": "اعتماد الرواتب وإعادة فتح الشهر",
-      "name_en": "Approve and reopen payroll months"
+      "name": "يعتمد المرتبات ويفتح شهرها تاني",
+      "name_en": "Approve payroll and reopen its month",
+      "area": "money"
     },
     {
       "id": "payroll:pay",
-      "name": "صرف الرواتب",
-      "name_en": "Pay payroll months"
+      "name": "يصرف المرتبات",
+      "name_en": "Pay salaries",
+      "area": "money"
     }
   ],
   "screens": [
