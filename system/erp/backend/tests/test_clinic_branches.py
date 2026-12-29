@@ -93,9 +93,18 @@ async def test_a_tests_bill_is_in_the_branch_that_asked_whichever_lab_does_it():
         order = await _ok(c.post("/clinic/lab-orders", headers=env["h"]["manager"], json={**_lab(pid), "warehouse_id": env["new"]}))
         await _works_in(env, env["users"]["lab"].id, env["old"])
         assert order["id"] in await _ids(c, "/clinic/lab-orders", env["h"]["lab"])
-        await _ok(c.post(f"/clinic/lab-orders/{order['id']}/result", headers=env["h"]["lab"], json={"result_value": "12"}))
+        await _ok(c.post(f"/clinic/lab-orders/{order['id']}/result", headers=env["h"]["lab"], json={"result_value": "12.75"}))
         bill, = await _sql("SELECT warehouse_id FROM clinic_invoices WHERE encounter_ref = :o", o=order["order_ref"])
         assert str(bill.warehouse_id) == env["new"]
+        await _on_record(env, "clinic_lab_order", 2, "12.75", _lab(pid)["test_name"])
+
+
+async def _on_record(env, entity: str, count: int, *medical: str) -> None:
+    """The audit trail names the branch and the record, and nothing of what was found or given: an admin who treats nobody reads it."""
+    rows = await _sql("SELECT branch_id, concat(details, reason) AS said FROM audit_log WHERE tenant_id = :t AND entity_type = :e",
+                      t=env["tenant_id"], e=entity)
+    assert [str(r.branch_id) for r in rows] == [env["new"]] * count
+    assert not [r.said for r in rows if any(word in r.said for word in medical)]
 
 
 async def test_the_medicine_leaves_the_visits_branch():
@@ -118,6 +127,7 @@ async def test_the_medicine_leaves_the_visits_branch():
         assert left == {env["old"]: 10, env["new"]: 7}
         bill, = await _sql("SELECT warehouse_id FROM clinic_invoices WHERE tenant_id = :t", t=env["tenant_id"])
         assert str(bill.warehouse_id) == env["new"]
+        await _on_record(env, "clinic_prescription", 2, _rx(pid)["medication_name"])
 
 
 async def test_a_desk_sees_and_changes_its_own_branch_and_the_patients_file_is_shared():

@@ -1069,6 +1069,7 @@ async def create_appointment(
         None,
         {"appointment_ref": ref, "patient_name": appt.patient_name, "doctor": appt.doctor_name},
         f"حجز موعد جديد: {appt.patient_name} مع {appt.doctor_name} بتاريخ {appt.appointment_date}",
+        branch_id=appt.warehouse_id,
     )
     await db.commit()
     await db.refresh(appt)
@@ -1143,6 +1144,7 @@ async def update_appointment_status(
         None,
         {"appointment_ref": appt.appointment_ref, "from": old_status, "to": appt.status},
         f"تغيير حالة الموعد {appt.appointment_ref} إلى {appt.status}",
+        branch_id=appt.warehouse_id,
     )
     await db.commit()
     await db.refresh(appt)
@@ -1178,6 +1180,7 @@ async def cancel_appointment(
         None,
         {"appointment_ref": appt.appointment_ref, "reason": payload.reason},
         f"إلغاء الموعد {appt.appointment_ref} بسبب: {payload.reason}",
+        branch_id=appt.warehouse_id,
     )
     await db.commit()
     await db.refresh(appt)
@@ -1225,6 +1228,7 @@ async def reschedule_appointment(
         None,
         {"appointment_ref": appt.appointment_ref, "old_slot": old_slot, "new_slot": f"{payload.new_date} {appt.time_slot}"},
         f"إعادة جدولة الموعد {appt.appointment_ref} من {old_slot} إلى {payload.new_date} {appt.time_slot}",
+        branch_id=appt.warehouse_id,
     )
     await db.commit()
     await db.refresh(appt)
@@ -1292,8 +1296,9 @@ async def create_encounter(
         current_user.id,
         current_user.full_name,
         None,
-        {"encounter_ref": ref, "patient_name": patient.full_name, "icd10": payload.icd10_code},
-        f"تسجيل كشف سريري جديد {ref} للمريض {patient.full_name} — تشخيص ICD-10: {payload.icd10_code}",
+        {"encounter_ref": ref, "patient_name": patient.full_name},
+        f"تسجيل كشف سريري جديد {ref} للمريض {patient.full_name}",
+        branch_id=encounter.warehouse_id,
     )
     await db.commit()
     await db.refresh(encounter)
@@ -1365,8 +1370,9 @@ async def create_prescription(
         current_user.id,
         current_user.full_name,
         None,
-        {"rx_ref": ref, "medication": rx.medication_name, "patient": patient.full_name},
-        f"إصدار روشتة طبية رقم {ref} لدواء {rx.medication_name} للمريض {patient.full_name}",
+        {"rx_ref": ref, "patient": patient.full_name},
+        f"إصدار روشتة طبية رقم {ref} للمريض {patient.full_name}",
+        branch_id=rx.warehouse_id,
     )
     await db.commit()
     await db.refresh(rx)
@@ -1479,8 +1485,9 @@ async def dispense_prescription(
         current_user.id,
         current_user.full_name,
         None,
-        {"rx_ref": rx.rx_ref, "medication": rx.medication_name, "quantity": qty_dispensed, "cost": total_med_cost},
-        f"صرف روشتة طبية رقم {rx.rx_ref} للمريض {rx.patient_name} — دواء: {rx.medication_name} (كمية: {qty_dispensed})",
+        {"rx_ref": rx.rx_ref, "quantity": qty_dispensed, "cost": total_med_cost},
+        f"صرف روشتة طبية رقم {rx.rx_ref} للمريض {rx.patient_name}",
+        branch_id=rx.warehouse_id,
     )
     await db.commit()
     await db.refresh(rx)
@@ -1545,8 +1552,9 @@ async def create_lab_order(
         current_user.id,
         current_user.full_name,
         None,
-        {"order_ref": ref, "test_name": payload.test_name, "patient": patient.full_name},
-        f"طلب تحليل مخبري جديد {ref} ({payload.test_name}) للمريض {patient.full_name}",
+        {"order_ref": ref, "patient": patient.full_name},
+        f"طلب تحليل مخبري جديد {ref} للمريض {patient.full_name}",
+        branch_id=order.warehouse_id,
     )
     await db.commit()
     await db.refresh(order)
@@ -1630,8 +1638,9 @@ async def record_lab_result(
         current_user.id,
         current_user.full_name,
         None,
-        {"order_ref": order.order_ref, "result": payload.result_value, "is_critical": payload.is_critical},
-        f"تسجيل واعتماد نتيجة الفحص المخبري {order.order_ref} — النتيجة: {payload.result_value}",
+        {"order_ref": order.order_ref},
+        f"تسجيل واعتماد نتيجة الفحص المخبري {order.order_ref}",
+        branch_id=order.warehouse_id,
     )
     await db.commit()
     await db.refresh(order)
@@ -1899,6 +1908,7 @@ async def create_invoice(
         None,
         {"invoice_ref": ref, "total": total, "patient": payload.patient_name},
         f"إصدار فاتورة طبية جديدة {ref} للمريض {payload.patient_name} بإجمالي {total}",
+        branch_id=inv.warehouse_id,
     )
     await db.commit()
     await db.refresh(inv)
@@ -1967,6 +1977,7 @@ async def bill_appointment(
         None,
         {"invoice_ref": inv.invoice_ref, "appt_ref": appt.appointment_ref},
         f"فوترة موعد طبي {appt.appointment_ref} — فاتورة: {inv.invoice_ref}",
+        branch_id=inv.warehouse_id,
     )
     await db.commit()
     await db.refresh(inv)
@@ -2019,6 +2030,7 @@ async def pay_invoice(
         None,
         {"invoice_ref": inv.invoice_ref, "amount": payload.amount, "status": inv.status},
         f"تحصيل وسداد مبلغ {payload.amount} لفاتورة {inv.invoice_ref} ({inv.status})",
+        branch_id=inv.warehouse_id,
     )
     await db.commit()
     await db.refresh(inv)
