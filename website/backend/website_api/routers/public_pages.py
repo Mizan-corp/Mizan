@@ -1194,6 +1194,9 @@ async def _render_public(db: AsyncSession, page, settings_value: dict, tenant_id
     else:
         resolved = await resolve_tree(tree, scalar_registry(db), ctx, lambda t: page_problems(t, ("en", "ar")),
                                       item_resolver(db))
+    if cart_allow_data:
+        from app.activities.general.modules.inventory.storefront.medicines import mark_page
+        await mark_page(db, ctx.tenant_id, resolved)
     # The shop's blocks (ADR-020 P2-D3) read their records here; a synthetic activation has no
     # connected data, so its shop blocks get none and draw nothing.
     shop = None

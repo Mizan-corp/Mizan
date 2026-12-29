@@ -113,7 +113,8 @@ def install(
     if not (root / "pgsql" / "bin").exists() or not (root / "web" / "index.html").exists():
         raise InstallError("check", f"The installation files are incomplete in {root}.")
     data = (data_dir or default_data_dir()).resolve()
-    free = shutil.disk_usage(data.parent if not data.exists() else data).free
+    # A new account may have none of the folders above it yet.
+    free = shutil.disk_usage(next(p for p in (data, *data.parents) if p.exists())).free
     if free < 1_000_000_000:
         raise InstallError("check", f"At least 1 GB of free disk space is needed ({free // 1_000_000} MB free).")
     workspace = claims.get("workspace", {})
@@ -145,7 +146,7 @@ def install(
             preferred = port or (443 if is_admin() else 8443)
             host, http_port, tls = "0.0.0.0", preferred if postgres.port_free(preferred, "0.0.0.0") else postgres.free_port(8443), True
         cfg = Config(mode=mode, install_dir=str(root), data_dir=str(data), http_host=host, http_port=http_port, tls=tls,
-                     db_port=postgres.free_port(55432), db_password=secrets.token_urlsafe(24), run_as=run_as,
+                     db_port=postgres.free_port(postgres.DB_PORT), db_password=secrets.token_urlsafe(24), run_as=run_as,
                      app_env=app_env, cloud_url=cloud_url or "https://owner-api.allmizan.live/api",
                      licence_public_key=licence_public_key)
     for sub in ("logs", "backups", "uploads", "mizan", "tls"):
@@ -166,7 +167,7 @@ def install(
         postgres.ensure_database(cfg)
     except postgres.PostgresError as e:
         raise InstallError("database", str(e)) from None
-    emit("database", "done", port=cfg.db_port)
+    emit("database", "done", port=cfg.listening_port)
 
     # ── workspace: schema, migrations, the licensed workspace and its admin ──
     emit("workspace", "running", workspace=workspace.get("name"))

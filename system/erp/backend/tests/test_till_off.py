@@ -91,6 +91,22 @@ async def test_a_shift_opens_only_for_the_saved_sales():
         assert (await c.post("/shifts/open", json=early, headers=h)).status_code == 200
 
 
+async def test_whoever_has_only_their_own_shift_closes_it_and_opens_no_other():
+    """The reception of a clinic or a workshop (`shifts:own`) is refused for the till being off, like the cashier."""
+    env = await _shop()
+    await _sql(env, "UPDATE sys_roles SET grants = '[\"shifts:own\"]' WHERE tenant_id = :t AND id = (SELECT active_role_id FROM users WHERE id = :u)",
+               t=env["tid"], u=env["cashier"])
+    async with _client() as c:
+        h = env["h"]["cashier"]
+        await _turn_off(c, env, timedelta(hours=2))
+        assert [s["id"] for s in (await c.get("/shifts", params={"open_only": "true"}, headers=h)).json()] == [str(env["shift"])]
+        assert (await c.post(f"/shifts/{env['shift2']}/close", json={"closing_balance": "0"}, headers=h)).status_code == 403
+        assert (await c.post(f"/shifts/{env['shift']}/close", json={"closing_balance": "1000"}, headers=h)).status_code == 200
+        r = await c.post("/shifts/open", json=_open(env), headers=h)
+        assert r.status_code == 409 and "نقطة البيع" in r.json()["detail"], r.text
+        assert (await c.post("/shifts/open", json=_open(env, for_saved_sales=True), headers=h)).status_code == 200
+
+
 async def test_whoever_turns_it_off_reads_first_what_is_open():
     env = await _shop()
     async with _client() as c:

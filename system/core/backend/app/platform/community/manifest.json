@@ -14,8 +14,9 @@
   "permissions": [
     {
       "id": "community.manage",
-      "name": "تثبيت وإزالة وحدات المطورين",
-      "name_en": "Install and remove community modules"
+      "name": "يركّب وحدات مطورين ويشيلها",
+      "name_en": "Install and remove community modules",
+      "area": "management"
     }
   ],
   "screens": [],

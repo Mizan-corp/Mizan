@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.models.product import (
     AttributeDef,
     Brand,
+    Category,
     Product,
     ProductAttribute,
     ProductImage,
@@ -80,6 +81,17 @@ async def find_or_create_brand(db: AsyncSession, name: str) -> tuple[uuid.UUID, 
     db.add(brand)
     await db.flush()
     return brand.id, True
+
+
+async def find_or_create_category(db: AsyncSession, name: str) -> tuple[uuid.UUID, bool]:
+    """The same for a category."""
+    found = await db.scalar(select(Category.id).where(func.lower(Category.name) == name.lower()))
+    if found is not None:
+        return found, False
+    category = Category(name=name)
+    db.add(category)
+    await db.flush()
+    return category.id, True
 
 
 async def update_brand(db: AsyncSession, brand_id: uuid.UUID, name: str, name_en: str | None, user) -> Brand:

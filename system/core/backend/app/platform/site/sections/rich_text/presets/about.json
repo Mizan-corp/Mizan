@@ -1,6 +1,7 @@
 {
   "name": {"ar": "عن المحل", "en": "About the shop"},
   "variant": "split-heading",
+  "example": ["body"],
   "content": {
     "title": {"ar": "مين إحنا", "en": "Who we are"},
     "body": {"ar": "<p>اكتب هنا قصتك، وإيه اللي بيميّزك، وإزاي الناس توصلك.</p>",

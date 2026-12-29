@@ -41,14 +41,14 @@ addErpStrings({
   // No branch yet (#171)
   "حسابك غير مسند إلى فرع بعد": "Your account has no branch yet",
   "البيع وفتح الوردية يكونان في فرع محدد. الحل خطوة واحدة:": "Selling and opening a shift happen in a branch. One step fixes it:",
-  "اطلب من {names} أن يفتح «المستخدمون والصلاحيات»، ويضغط «الفروع» في سطر {me}، ويختار فرعك.":
-    "Ask {names} to open “Users and permissions”, press “Branches” on {me}’s row and pick your branch.",
+  "اطلب من {names} أن يفتح «الموظفين والصلاحيات»، ثم {me}، ويختار فرعك.":
+    "Ask {names} to open “Staff and permissions”, then {me}, and pick your branch.",
   " أو ": " or ",
   "المدير": "your manager",
   "بعدها اضغط «إعادة المحاولة» هنا. لا تحتاج إلى تسجيل الدخول من جديد.": "Then press “Try again” here. You don’t need to sign in again.",
-  "صلاحيتك تسمح بذلك: افتح «المستخدمون والصلاحيات»، واضغط «الفروع» في سطرك، واختر فرعك.":
-    "You can do it yourself: open “Users and permissions”, press “Branches” on your row and pick your branch.",
-  "فتح المستخدمين": "Open users",
+  "صلاحيتك تسمح بذلك: افتح صفحتك في «الموظفين والصلاحيات»، واختر فرعك.":
+    "You can do it yourself: open your page in “Staff and permissions” and pick your branch.",
+  "افتح صفحتك": "Open your page",
   "لا يوجد فرع في المنشأة بعد": "The workspace has no branch yet",
   "البيع يكون من فرع له مخزون. أضف أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.":
     "Sales come out of a branch’s stock. Add the first branch in “Branches and stores”; every user works there at once.",
@@ -70,15 +70,15 @@ addErpStrings({
   "إلغاء الخصم": "Remove the discount",
   // No connection
   "، ": ", ",
-  "لا يوجد اتصال، والبيع مستمر.": "No connection, and you can go on selling.",
-  "الفواتير تُحفظ على هذا الجهاز وتُرسل وحدها عند عودة الاتصال.": "Invoices are saved on this device and sent by themselves when the connection is back.",
-  "الأسعار والمخزون كما كانت الساعة {time}.": "Prices and stock are as of {time}.",
-  "محفوظة على الجهاز وستُرسل: {n}": "Saved, will be sent: {n}",
+  "مفيش نت، وكمّل بيع عادي.": "No connection, and you can go on selling.",
+  "الفواتير بتتحفظ على الجهاز ده، وهتتبعت لوحدها لما النت يرجع.": "Invoices are saved on this device and sent by themselves when the connection is back.",
+  "الأسعار والمخزون زي ما كانوا الساعة {time}.": "Prices and stock are as of {time}.",
+  "محفوظة على الجهاز، هتتبعت لوحدها: {n}": "Saved, will be sent: {n}",
   "لم تُقبل وتحتاج مراجعة: {n}": "Refused, need a look: {n}",
   "تُرسل عندما يدخل {name} بحسابه على هذا الجهاز": "Sent when {name} signs in on this device",
   "لم يقبلها الخادم": "The server refused it",
   "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها": "Waiting for an open shift: open one and it is sent into it",
-  "محفوظة على الجهاز، وتُرسل عند عودة الاتصال": "Saved on this device, sent when the connection is back",
+  "محفوظة على الجهاز ده، وهتتبعت لما النت يرجع": "Saved on this device, sent when the connection is back",
   "محفوظة على الجهاز، ولم تُرسل بعد": "Saved on this device, not sent yet",
   "لا توجد له وردية مفتوحة تُسجَّل فيها": "They have no open shift for it to go into",
   "فواتير موظف موقوف تنتظر أن ترسلها: {n}": "A stopped colleague’s, for you to send: {n}",
@@ -90,13 +90,13 @@ addErpStrings({
   "السبب: {why}": "Reason: {why}",
   "إعادة الإرسال": "Send again",
   "حذفها من الجهاز": "Delete from this device",
-  "فواتير محفوظة على هذا الجهاز": "Invoices saved on this device",
+  "فواتير محفوظة على الجهاز ده": "Invoices saved on this device",
   "كل الفواتير أُرسلت، ولا شيء محفوظ على الجهاز.": "Every invoice was sent; nothing is saved on this device.",
   "عالج السبب (مع المدير إن لزم) ثم أعد الإرسال. الفاتورة المحذوفة لا تُسجَّل في المبيعات ولا تُخصم من المخزون.":
     "Fix the reason (with your manager if needed), then send again. A deleted invoice is never recorded in sales or taken off the stock.",
   "محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك": "Saved on this device, sent once the subscription is renewed",
   "إرسال الآن": "Send now",
-  "تُرسل عند عودة الاتصال": "Sent when the connection is back",
+  "هتتبعت لما النت يرجع": "Sent when the connection is back",
   "حذف فاتورة لم تُسجَّل": "Delete an invoice that wasn’t recorded",
   "لن تظهر هذه البيعة في المبيعات أو الدرج أو المخزون. احذفها فقط إذا ألغيت البيع أو سجّلته من جديد.":
     "This sale won’t show in sales, the drawer or stock. Delete it only if you undid the sale or recorded it again.",
@@ -107,8 +107,8 @@ addErpStrings({
   "بيع دون اتصال {at}": "Sold offline {at}",
   "تعذر حفظ الفاتورة على هذا الجهاز. لا تسلّم البضاعة قبل عودة الاتصال، أو سجّل البيع على ورق.":
     "The invoice couldn’t be saved on this device. Wait for the connection before handing over the goods, or write the sale down.",
-  "حُفظت الفاتورة على هذا الجهاز": "The invoice is saved on this device",
-  "ستُرسل وحدها عند عودة الاتصال، وتأخذ رقمها وقتها. لا تسجّلها مرة أخرى.": "It is sent by itself when the connection is back, and gets its number then. Don’t record it again.",
+  "الفاتورة اتحفظت على الجهاز ده": "The invoice is saved on this device",
+  "هتتبعت لوحدها لما النت يرجع، وتاخد رقمها ساعتها. ما تسجّلهاش تاني.": "It is sent by itself when the connection is back, and gets its number then. Don’t record it again.",
   "الإجمالي": "Total",
   "الباقي للعميل": "Change",
   "فاتورة جديدة": "New sale",
@@ -187,6 +187,10 @@ addErpStrings({
   "«{name}» لسه ما اتضافش. كتبت {typed}.": "“{name}” isn’t in the cart yet. You typed {typed}.",
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
   "اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر": "Type a quantity above zero, with up to three decimals",
+  // The receipt of a sale made without a connection
+  "طباعة إيصال مؤقت": "Print a temporary receipt",
+  "الرقم المؤقت": "Temporary number",
+  "المتصفح منع نافذة الطباعة. اسمح للموقع يفتح نوافذ، واطبع تاني.": "The browser blocked the print window. Allow pop-ups for this site and print again.",
   // Closing a shift with sales still on the device
   "على هذا الجهاز فواتير لم تُرسل بعد ({n})، نقديتها {cash}. أرسلها أولًا، وإلا ظهرت زيادة في الدرج.":
     "Invoices on this device aren’t sent yet ({n}), {cash} in cash. Send them first, or it shows as a surplus in the drawer.",

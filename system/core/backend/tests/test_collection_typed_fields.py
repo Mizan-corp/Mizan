@@ -98,6 +98,9 @@ product_mod.Product = Product
 product_mod.Category = Category
 
 pkg = 'app.activities.general.modules.inventory.storefront'
+medicines = types.ModuleType(pkg + '.medicines')
+medicines.on_site = lambda: ('expr', 'on_site', ())
+medicines.only_controlled = medicines.prescription_only = None  # not what this file reads
 for parent in ['app.platform', 'app.platform.settings', 'app.platform.tenancy',
                'app.activities', 'app.activities.general', 'app.activities.general.modules',
                'app.activities.general.modules.inventory',
@@ -117,6 +120,7 @@ _HYGIENE = ['sqlalchemy', 'app.framework.files',
             'app.platform.site.storefront.collection_projection',
             'app.activities.general.modules.inventory.storefront.cards',
             'app.activities.general.modules.inventory.storefront.provider',
+            'app.activities.general.modules.inventory.storefront.medicines',
             'app.platform', 'app.platform.settings',
             'app.platform.settings.models', 'app.platform.tenancy',
             'app.platform.tenancy.context', 'app.activities',
@@ -131,6 +135,7 @@ sys.modules.update({
     'sqlalchemy': sqlalchemy,
     'app.platform.settings.models': settings_models,
     'app.framework.files': files_mod,
+    pkg + '.medicines': medicines,
     'app.platform.tenancy.context': tenancy,
     'app.activities.general.modules.inventory.models.product': product_mod})
 cards = load_real(pkg + '.cards', 'app/activities/general/modules/inventory/storefront/cards.py')

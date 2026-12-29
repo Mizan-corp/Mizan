@@ -82,8 +82,9 @@ class ScopedItemConsentTests(unittest.IsolatedAsyncioTestCase):
         stmt = self.db.execute.call_args.args[0]
         columns = {col.name for col in stmt.selected_columns}
         self.assertEqual(columns, {'id', 'name', 'name_en'})
-        where = {getattr(getattr(w, 'left', None), 'name', None) for w in stmt._where_criteria}
-        self.assertIn('is_active', where)
+        where = stmt.whereclause.compile()
+        self.assertIn('products.is_active IS true', str(where))
+        self.assertIn('is_controlled', where.params.values())
 
     async def test_v1_policy_never_unlocks_scalar_reads(self):
         # A v1 (cards+lists-worded) policy must not be read as element consent.

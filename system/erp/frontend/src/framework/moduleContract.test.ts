@@ -29,10 +29,12 @@ const active = all.filter((m) => m.status === "active" && m.id);
 // The archive's screen is live in the app itself; the old storefront's is opened by nothing.
 const PLANNED_WITH_SCREENS = ["documents", "storefront"];
 const appSource = readFileSync(join(FRONTEND, "App.tsx"), "utf8");
+// "restaurant/setup/:part?" is the page "restaurant/setup" as well.
+const opens = (path: string) => path.replace(/(\/:\w+\?)+$/, "");
 // Routes live in App.tsx or, since migration step 2, in a module's index.ts (ModuleDefinition.routes).
 const routes = new Set([
   ...[...appSource.matchAll(/path="([^"]*)"/g)].map((m) => m[1].replace(/\/\*$/, "")),
-  ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => r.path),
+  ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => opens(r.path)),
 ]);
 
 function indexPath(m: Manifest): string | null {
@@ -59,7 +61,7 @@ describe("module contract", () => {
     const EVERY_SHOP = ["inventory/warehouses", "reports"];
     const guard = new Map([
       ...[...appSource.matchAll(/<Route path="([^"]*)" element=\{<Guard perm="[^"]*"(?: module="([^"]*)")?>/g)].map((m) => [m[1], m[2] ?? ""] as const),
-      ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => [r.path, r.module ?? ""] as const),
+      ...moduleDefinitions.flatMap((m) => m.routes ?? []).map((r) => [opens(r.path), r.module ?? ""] as const),
     ]);
     const always = ["core", ...all.filter((m) => m.system).map((m) => m.id)];
     const screens = all.filter((m) => m.status !== "planned")
@@ -67,7 +69,7 @@ describe("module contract", () => {
     // A page is its screen's: the kitchen's is the restaurant's, and drawn by another module.
     const pages = [
       ...screens,
-      ...moduleDefinitions.flatMap((m) => (m.routes ?? []).map((r) => ({ id: m.id, path: r.path }))).filter((r) => !screens.some((s) => s.path === r.path)),
+      ...moduleDefinitions.flatMap((m) => (m.routes ?? []).map((r) => ({ id: m.id, path: opens(r.path) }))).filter((r) => !screens.some((s) => s.path === r.path)),
     ].filter((p) => !always.includes(p.id) && !EVERY_SHOP.includes(p.path));
     expect(pages.length).toBeGreaterThan(30);
     expect(pages.filter((p) => !(guard.get(p.path) ?? "").split("|").includes(p.id)).map((p) => `${p.id}: ${p.path}`)).toEqual([]);

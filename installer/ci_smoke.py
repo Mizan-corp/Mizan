@@ -29,6 +29,7 @@ import contextlib
 import hashlib
 import json
 import os
+import socket
 import ssl
 import subprocess
 import sys
@@ -239,8 +240,9 @@ def update_to_newer(env: dict, home: Path, install_dir: Path, tmp: Path, *, brok
     return newer, last, said
 
 
-def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path) -> None:
-    """#89: update to a release one version newer, then run it: healthy, sign-in, version shown."""
+def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path, taken: int) -> None:
+    """#89: update to a release one version newer, then run it: healthy, sign-in, version shown. `taken`: the
+    database's port, which another program has all the while."""
     print("\n▸ update: to a newer release", flush=True)
     current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
     newer, last, said = update_to_newer(env, home, install_dir, tmp)
@@ -263,7 +265,9 @@ def check_update(env: dict, base: str, home: Path, install_dir: Path, tmp: Path)
                                        errors="replace", capture_output=True).stdout)
         if st.get("version") != newer or not (st.get("last_update") or {}).get("ok"):
             raise SystemExit(f"update: status doesn't show the update: {st}")
-        print(f"✔ update: {current} → {newer}, healthy, sign-in, data kept", flush=True)
+        if (port := listening_port(home)) == taken:
+            raise SystemExit(f"update: the database listens on {port}, which another program has")
+        print(f"✔ update: {current} → {newer}, healthy, sign-in, data kept, with the database on {port} while {taken} was taken", flush=True)
     finally:
         proc.terminate()
         try:
@@ -374,9 +378,26 @@ def environment(tmp: Path) -> dict:
     return {**apart, "HOME": str(tmp / "home")}
 
 
+def listening_port(home: Path) -> int:
+    return int((home / "pg" / "postmaster.pid").read_text(encoding="utf-8", errors="replace").splitlines()[3])
+
+
+@contextlib.contextmanager
+def port_taken(home: Path, install_dir: Path) -> Iterator[int]:
+    """Another program has the database's port, as one that connects somewhere may."""
+    subprocess.run([str(install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}"), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
+    port = json.loads((home / "config.json").read_text(encoding="utf-8"))["db_port"]
+    with socket.socket() as other:
+        if not WINDOWS:  # the database's own closed connections keep it for a minute
+            other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        other.bind(("127.0.0.1", port))
+        other.listen()
+        yield port
+
+
 def psql(home: Path, install_dir: Path, sql: str) -> str:
     cfg = json.loads((home / "config.json").read_text(encoding="utf-8"))
-    r = subprocess.run([str(install_dir / "pgsql" / "bin" / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(cfg["db_port"]), "-U", "mizan",
+    r = subprocess.run([str(install_dir / "pgsql" / "bin" / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(listening_port(home)), "-U", "mizan",
                         "-d", "mizan", "-qtA", "-v", "ON_ERROR_STOP=1", "-f", "-"], input=sql, text=True, encoding="utf-8", errors="replace",
                        capture_output=True, env={**os.environ, "PGPASSWORD": cfg["db_password"], "PGCLIENTENCODING": "UTF8"})
     if r.returncode != 0:
@@ -565,7 +586,7 @@ def main() -> int:
     jobs = check_contents(server)
 
     # 1. Single device, from the payload folder.
-    home = tmp / "desktop"
+    home = tmp / "desktop" / "new-account" / "mizan"  # none of the folders above it exist, as on a new account
     env = {**environment(tmp), "MIZAN_HOME": str(home), "MIZAN_ADMIN_PASSWORD": PASSWORD}
 
     def worked() -> None:
@@ -591,7 +612,8 @@ def main() -> int:
           env, "https://127.0.0.1:8543", home, install_dir / "server" / f"mizan-server{EXE}", lan=True)
     check_restore(env, home, install_dir)
     check_jobs(env, "https://127.0.0.1:8543", home, install_dir, jobs)
-    check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp)
+    with port_taken(home, install_dir) as taken:
+        check_update(env, "https://127.0.0.1:8543", home, install_dir, tmp, taken)
     check_published_update(tmp)
 
     print("\n✔ Smoke test passed")

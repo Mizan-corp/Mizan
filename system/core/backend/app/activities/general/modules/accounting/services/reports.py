@@ -19,6 +19,7 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.accounting.posting.common import AHEAD
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.chart import ensure_chart
 from app.activities.general.modules.accounting.services.posting import today
@@ -501,6 +502,13 @@ HELD = """(SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant
             WHERE l.tenant_id = :t AND x.tenant_id = :t AND l.sent > l.arrived + l.back + l.lost)"""
 
 
+async def held_total(db: AsyncSession, tenant_id) -> Decimal:
+    """Money taken before there is a bill and still owed to whoever paid it (sales/services/held.py)."""
+    return Decimal((await db.execute(text(
+        "SELECT COALESCE((SELECT SUM(amount) FROM held_payments WHERE tenant_id = :t AND cancelled_at IS NULL), 0) "
+        "- COALESCE((SELECT SUM(amount) FROM held_uses WHERE tenant_id = :t), 0)"), {"t": tenant_id})).scalar_one())
+
+
 async def stock_value(db: AsyncSession, tenant_id) -> Decimal:
     """Σ quantity on hand, or on the way between branches × the product's average cost (its listed cost while it
     has no average yet)."""
@@ -508,6 +516,19 @@ async def stock_value(db: AsyncSession, tenant_id) -> Decimal:
         "SELECT COALESCE(SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) "
         f"FROM {HELD} sb JOIN products p ON p.id = sb.product_id WHERE p.tenant_id = :t"), {"t": tenant_id})).scalar_one()
     return Decimal(v)
+
+
+async def goods_out(db: AsyncSession, tenant_id) -> dict[uuid.UUID, Decimal]:
+    """Per branch, the cost of goods that left for a record with no invoice yet (posting/common.py, AHEAD): off
+    the shelf, and still the shop's until they are sold. A completed website order was sold, with an invoice or, before
+    orders had one, without."""
+    rows = await db.execute(text(
+        "SELECT m.warehouse_id, SUM(CASE WHEN m.movement_type::text = 'sale' THEN m.qty ELSE -m.qty END * COALESCE(m.unit_cost, 0)) AS v "
+        "FROM stock_movements m LEFT JOIN storefront_orders o ON o.tenant_id = :t AND o.id = m.ref_id "
+        "WHERE m.tenant_id = :t AND m.movement_type::text IN ('sale', 'return_in') AND m.sale_id IS NULL "
+        "AND m.ref_type = ANY(:records) AND COALESCE(o.status, '') <> 'completed' GROUP BY m.warehouse_id"),
+        {"t": tenant_id, "records": list(AHEAD)})
+    return {r.warehouse_id: Decimal(r.v) for r in rows if r.v}
 
 
 async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
@@ -524,10 +545,13 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
                await _role_balance(db, tenant_id, "receivables", 1), customers),
         _check("payables", "الموردون (الدائنون) مقابل أرصدة الموردين", "Payables vs suppliers' balances",
                await _role_balance(db, tenant_id, "payables", -1), suppliers),
+        _check("customer_deposits", "دفعات مقدمة من العملاء مقابل الفلوس المدفوعة قبل الفاتورة", "Customer deposits vs money held before a bill",
+               await _role_balance(db, tenant_id, "customer_deposits", -1), await held_total(db, tenant_id)),
         *await _money_checks(db, tenant_id, "safe", "safes", "خزنة/بنك", "Safe / bank"),
         *await _money_checks(db, tenant_id, "wallet", "payment_wallets", "محفظة", "Wallet"),
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",
-               await _role_balance(db, tenant_id, "inventory", 1), await stock_value(db, tenant_id),
+               await _role_balance(db, tenant_id, "inventory", 1),
+               await stock_value(db, tenant_id) + sum((await goods_out(db, tenant_id)).values(), Decimal("0")),
                tolerance=INVENTORY_TOLERANCE),
     ]
     parties = [*await _party_differences(db, tenant_id, "customer", "customers", "receivables", 1),

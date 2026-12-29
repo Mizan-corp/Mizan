@@ -38,14 +38,11 @@ def test_every_module_router_is_served():
 
 
 def test_industry_routes_are_guarded_by_their_module():
-    # Before the single loader, these were also served without the module guard under
-    # /restaurant.
-    paths = {p for _, p in _routes(app.router)}
-    assert not [p for p in paths if p.startswith("/restaurant/")]
+    # Before the single loader, these were also served without the module guard under /restaurant.
+    own = {p for _, p in _routes(registry.get_routers()["restaurant"])}
+    assert not [p for _, p in _routes(app.router) if p.startswith("/restaurant/") and p not in own]
     for module_id in ("restaurant", "kitchen_display"):
-        router = registry.get_routers()[module_id]
-        assert router.prefix.startswith("/modules/"), module_id
-        assert router.dependencies, f"{module_id} has no module guard"
+        assert registry.get_routers()[module_id].dependencies, f"{module_id} has no module guard"
 
 
 def test_one_catalogue_and_one_store_of_active_modules():
@@ -113,6 +110,20 @@ def test_every_module_a_shop_can_see_says_what_it_does_in_both_languages():
         assert not m.get("badge"), f"{m['id']}: the card shows «{m['badge']}» as it is in both languages; say it in the description"
         for text in (ar, en, m["name"], m["name_en"]):
             assert not re.search(r"ADR|SRS|API|platform/|site\.|_|محرك|[Ee]ngine", text), f"{m['id']}: {text}"
+
+
+def test_a_permission_goes_to_the_standard_roles_its_module_names():
+    """A module gives its permission to standard roles from its own manifest ("roles"), with no edit
+    in the platform's role list. A code that isn't a role would silently give it to nobody."""
+    from app.platform.permissions.access import declared_permissions
+    from app.platform.permissions.roles import ROLE_LABELS, standard_permissions
+
+    given = {p["id"]: p["roles"] for p in declared_permissions() if "roles" in p}
+    assert "sales:discount" in given
+    for permission, roles in given.items():
+        assert set(roles) <= set(ROLE_LABELS), permission
+        held = {code for code in ROLE_LABELS if permission in standard_permissions(code)}
+        assert held == set(roles) | {"admin"}, permission
 
 
 def test_every_built_in_form_field_is_named_in_both_languages():

@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Upload } from "luci
 import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/kit/button";
+import { Button, EDGE } from "@/components/kit/button";
 import { Switch } from "@/components/kit/switch";
 import { useErpText } from "@app/lib/erpStrings";
 import { opensAsPicture } from "@app/lib/pictures";
@@ -11,8 +11,8 @@ import { useDeclared, useShown } from "./data";
 import { Roll } from "./Paper";
 import type { Setting, SettingOption, SettingsColumn, SettingValue } from "./types";
 
-// A field's edge has to be seen (3:1, WCAG 1.4.11) in every theme: the usual input border is far lighter.
-const EDGE = "border-[color-mix(in_srgb,var(--foreground)_50%,var(--card))]";
+// A field has the outlined button's edge: the usual input border is far lighter than 3:1.
+export { EDGE };
 export const FIELD = cn("w-full rounded-lg border bg-card px-3 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm",
   "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive", EDGE);
 const ROW = "border-t border-border px-4 py-3.5 text-sm leading-relaxed first:border-t-0 sm:px-5";
@@ -21,7 +21,7 @@ const TEXT = "grid items-start gap-x-6 gap-y-2 md:grid-cols-[12.5rem_minmax(0,1f
 /** The width of a section's column of switches, for its heading and every row under it. */
 export const COLUMN = "md:w-[8.75rem]";
 const TEXT_AND_COLUMN = "grid items-start gap-x-6 gap-y-2 md:grid-cols-[11.875rem_minmax(0,1fr)_8.75rem]";
-const SWITCH = cn("data-[size=default]:h-[26px] data-[size=default]:w-11 data-unchecked:bg-[color-mix(in_srgb,var(--foreground)_50%,var(--card))]",
+export const SWITCH = cn("data-[size=default]:h-[26px] data-[size=default]:w-11 data-unchecked:bg-[color-mix(in_srgb,var(--foreground)_50%,var(--card))]",
   "after:-inset-y-2.5 [&_[data-slot=switch-thumb]]:size-5! [&_[data-slot=switch-thumb]]:mx-0.5");
 /** Types whose problem is said right under the field itself, before the switch beside it on a phone. */
 const WRITTEN = ["text", "long_text", "image"];
@@ -124,6 +124,28 @@ export function SettingRow({ setting, value, onChange, problem, lit, beside, idl
         <div className="flex items-center justify-between gap-6">{words(false)}<span dir="auto" className="shrink-0 font-medium">{shown(setting, value)}</span></div>
       )}
       {!WRITTEN.includes(type) && why}
+    </div>
+  );
+}
+
+/** One setting of one thing in a list (`of`: its name), beside it: a number and its unit. `rests`: that thing
+ * isn't allowed what the setting is about, so it says so and takes nothing. */
+export function AskedOf({ setting, name, of, value, onChange, problem, lit, rests }: {
+  setting: Setting; name: string; of: string; value: SettingValue; onChange: (value: SettingValue) => void; problem?: string; lit?: boolean; rests?: boolean;
+}) {
+  const id = useId();
+  const tx = useDeclared();
+  const label = tx(setting, "label");
+  return (
+    <div data-setting={name} className={cn("scroll-my-28 rounded-md transition-colors duration-1000", lit && "bg-secondary")}>
+      <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+        <label htmlFor={id}>{label}</label>
+        <input id={id} disabled={rests} dir="ltr" inputMode="decimal" autoComplete="off" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} aria-label={`${label}: ${of}`}
+          aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${id}-problem` : rests ? `${id}-rests` : undefined} className={cn(FIELD, "h-11 w-20 text-center disabled:cursor-not-allowed disabled:opacity-50 md:h-10")} />
+        {tx(setting, "unit")}
+        {rests && <span id={`${id}-rests`} role="status">{tx(setting, "not_granted")}</span>}
+      </div>
+      {problem && <p id={`${id}-problem`} role="alert" className="mt-1.5 max-w-56 text-[13px] text-destructive-ink">{problem}</p>}
     </div>
   );
 }

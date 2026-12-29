@@ -15,6 +15,7 @@ vi.mock("@/stores/auth", () => {
 });
 
 import { useI18nStore } from "@/i18n";
+import { ToastProvider } from "@/components/ui";
 import SignInSettings from "./SignInSettings";
 
 const onDirty = vi.fn();
@@ -22,7 +23,7 @@ function mount(locale: "ar" | "en" = "ar", settings: object = { store_name: "Nou
   useI18nStore.setState({ locale });
   state.get.mockResolvedValue(settings);
   state.put.mockResolvedValue({});
-  render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SignInSettings onDirty={onDirty} /></QueryClientProvider></MemoryRouter>);
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><SignInSettings onDirty={onDirty} /></ToastProvider></QueryClientProvider></MemoryRouter>);
 }
 afterEach(() => { cleanup(); vi.clearAllMocks(); useI18nStore.setState({ locale: "ar" }); });
 
@@ -34,7 +35,27 @@ describe("the sign-in page's settings", () => {
     expect(onDirty).toHaveBeenLastCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "احفظ صفحة الدخول" }));
     await waitFor(() => expect(state.put).toHaveBeenCalledWith("/settings", { login_title: "أهلًا", login_show_powered_by: "false" }));
+    expect(await screen.findByText("اتحفظ")).toBeTruthy();
     await waitFor(() => expect(onDirty).toHaveBeenLastCalledWith(false));
+  });
+
+  it("keeps what is typed while it saves, and says nothing of a save that failed", async () => {
+    mount();
+    const title = await screen.findByLabelText<HTMLInputElement>("عنوان الصفحة"), save = () => fireEvent.click(screen.getByRole("button", { name: "احفظ صفحة الدخول" }));
+    let answered: () => void = () => undefined;
+    state.put.mockImplementationOnce(() => new Promise((done) => { answered = () => done({}); }));
+    fireEvent.change(title, { target: { value: "أهلًا" } });
+    save();
+    await waitFor(() => expect(state.put).toHaveBeenCalledTimes(1));
+    fireEvent.change(title, { target: { value: "أهلًا بيكم" } });
+    answered();
+    expect(await screen.findByText("اتحفظ")).toBeTruthy();
+    expect(title.value).toBe("أهلًا بيكم");
+    state.put.mockRejectedValueOnce(new Error("النت قطع"));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "احفظ صفحة الدخول" }).disabled).toBe(false));
+    save();
+    expect(await screen.findByText("النت قطع")).toBeTruthy();
+    expect(screen.getAllByText("اتحفظ").length).toBe(1); // the first save's
   });
 
   it("offers the page's three looks, drawn with the shop's own name, and saves the one picked", async () => {

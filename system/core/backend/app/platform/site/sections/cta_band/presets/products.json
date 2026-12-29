@@ -4,6 +4,7 @@
     "en": "Band with product photos"
   },
   "variant": "thumbs-band",
+  "example": ["text"],
   "content": {
     "icon": "ShoppingBag",
     "title": {

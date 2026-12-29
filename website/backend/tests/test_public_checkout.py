@@ -275,7 +275,7 @@ class PublicCheckoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 303)
         order = db.add.call_args.args[0]
         self.assertEqual([(i.product_name, i.product_name_en) for i in order.items], [("عدسة", "Lens"), ("حزام", None)])
-        self.assertEqual(reader.await_args_list[0].args[3], ("name", "names", "price"))
+        self.assertEqual(reader.await_args_list[0].args[3], ("name", "names", "price", "prescription"))
 
     async def test_a_signed_in_checkout_links_the_order_to_the_account(self):
         # D7: the customer id comes from the session cookie's row, never the form.

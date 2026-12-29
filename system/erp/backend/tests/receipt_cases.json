@@ -1,0 +1,169 @@
+[
+ {
+  "name": "one piece at its own price",
+  "lang": "ar",
+  "number": "T-4F2A-91C7",
+  "sold": {
+   "at": "2026-12-29T09:41:00Z",
+   "seller": "منى",
+   "branch": "المعادي",
+   "customer": "",
+   "lines": [
+    {
+     "name": "لمبة",
+     "qty": "1",
+     "unit": "عدد",
+     "price": "35",
+     "less": "0"
+    }
+   ],
+   "less": "0.00",
+   "rounding": "0.00",
+   "vat": "0.00",
+   "total": "35.00",
+   "ways": [
+    [
+     "cash",
+     "35.00"
+    ]
+   ],
+   "owed": "0.00"
+  },
+  "html": "<section class=\"about\"><h1>إيصال مؤقت <bdi class=\"m\" dir=\"ltr\">T-4F2A-91C7</bdi></h1><p>29/12/2026، 11:41 ص · <bdi>منى</bdi></p><p>المعادي</p><p class=\"void\">مش فاتورة. رقم الفاتورة هيطلع لما النت يرجع</p></section><ul class=\"items\"><li><div class=\"one\"><b dir=\"auto\">لمبة</b><em><bdi class=\"m\">35.00</bdi></em></div></li></ul><section class=\"sums\"><div class=\"grand\"><span>الإجمالي</span><b><bdi class=\"m\">35.00</bdi> <small>ج.م</small></b></div><div><span>كاش</span><bdi class=\"m\">35.00</bdi></div></section>"
+ },
+ {
+  "name": "a weight, discounts and the piastres dropped",
+  "lang": "ar",
+  "number": "T-0000-00FF",
+  "sold": {
+   "at": "2026-12-29T22:05:00Z",
+   "seller": "Sara <b>",
+   "branch": "",
+   "customer": "شركة \"النور\" & أولاده",
+   "lines": [
+    {
+     "name": "جبنة <رومي> & 'قديمة'",
+     "qty": "1.255",
+     "unit": "كيلو",
+     "price": "190.50",
+     "less": "0"
+    },
+    {
+     "name": "زيت",
+     "qty": "3",
+     "unit": "قطعة",
+     "price": "90.20",
+     "less": "15"
+    },
+    {
+     "name": "سكر",
+     "qty": "2",
+     "unit": "كجم",
+     "price": "50",
+     "less": "5"
+    }
+   ],
+   "less": "25.33",
+   "rounding": "0.35",
+   "vat": "0.00",
+   "total": "584.00",
+   "ways": [
+    [
+     "cash",
+     "384.00"
+    ],
+    [
+     "wallet",
+     "200.00"
+    ]
+   ],
+   "owed": "0.00"
+  },
+  "html": "<section class=\"about\"><h1>إيصال مؤقت <bdi class=\"m\" dir=\"ltr\">T-0000-00FF</bdi></h1><p>30/12/2026، 12:05 ص · <bdi>Sara &lt;b&gt;</bdi></p><p>العميل: شركة &quot;النور&quot; &amp; أولاده</p><p class=\"void\">مش فاتورة. رقم الفاتورة هيطلع لما النت يرجع</p></section><ul class=\"items\"><li><b dir=\"auto\">جبنة &lt;رومي&gt; &amp; &#x27;قديمة&#x27;</b><p><span><bdi class=\"m\">1.255</bdi> كيلو × <bdi class=\"m\">190.50</bdi></span><em><bdi class=\"m\">239.08</bdi></em></p></li><li><b dir=\"auto\">زيت</b><p><span><bdi class=\"m\">3</bdi> قطعة × <bdi class=\"m\">90.20</bdi><i> · </i><span class=\"less\">خصم <bdi class=\"m\">15.00</bdi></span></span><em><bdi class=\"m\">255.60</bdi></em></p></li><li><b dir=\"auto\">سكر</b><p><span><bdi class=\"m\">2</bdi> كجم × <bdi class=\"m\">50.00</bdi><i> · </i><span class=\"less\">خصم 5%</span></span><em><bdi class=\"m\">95.00</bdi></em></p></li></ul><section class=\"sums\"><div><span>قبل الخصم</span><bdi class=\"m\">609.68</bdi></div><div><span>الخصم</span><bdi class=\"m\">−25.33</bdi></div><div><span>خصم تقريب</span><bdi class=\"m\">−0.35</bdi></div><div class=\"grand\"><span>الإجمالي</span><b><bdi class=\"m\">584.00</bdi> <small>ج.م</small></b></div><div><span>كاش</span><bdi class=\"m\">384.00</bdi></div><div><span>محفظة</span><bdi class=\"m\">200.00</bdi></div></section>"
+ },
+ {
+  "name": "on credit, in thousands, with the VAT on top",
+  "lang": "ar",
+  "number": "T-ABCD-EF01",
+  "sold": {
+   "at": "2026-06-30T21:00:00Z",
+   "seller": "",
+   "branch": "الرئيسي",
+   "customer": "$& محمد",
+   "lines": [
+    {
+     "name": "أسمنت",
+     "qty": "1500",
+     "unit": "شيكارة",
+     "price": "1234.56",
+     "less": "0"
+    }
+   ],
+   "less": "0.00",
+   "rounding": "0.00",
+   "vat": "259257.60",
+   "total": "2111097.60",
+   "ways": [
+    [
+     "cash",
+     "1000.00"
+    ]
+   ],
+   "owed": "2110097.60"
+  },
+  "html": "<section class=\"about\"><h1>إيصال مؤقت <bdi class=\"m\" dir=\"ltr\">T-ABCD-EF01</bdi></h1><p>01/07/2026، 12:00 ص</p><p>الرئيسي</p><p class=\"void\">مش فاتورة. رقم الفاتورة هيطلع لما النت يرجع</p></section><ul class=\"items\"><li><b dir=\"auto\">أسمنت</b><p><span><bdi class=\"m\">1,500</bdi> شيكارة × <bdi class=\"m\">1,234.56</bdi></span><em><bdi class=\"m\">1,851,840.00</bdi></em></p></li></ul><section class=\"sums\"><div><span>المجموع</span><bdi class=\"m\">1,851,840.00</bdi></div><div><span>ضريبة القيمة المضافة</span><bdi class=\"m\">259,257.60</bdi></div><div class=\"grand\"><span>الإجمالي</span><b><bdi class=\"m\">2,111,097.60</bdi> <small>ج.م</small></b></div><div><span>كاش</span><bdi class=\"m\">1,000.00</bdi></div><div class=owed><span>باقي على $&amp; محمد</span><bdi class=\"m\">2,110,097.60</bdi></div></section>"
+ },
+ {
+  "name": "in English",
+  "lang": "en",
+  "number": "T-4F2A-91C7",
+  "sold": {
+   "at": "2026-12-29T10:00:00Z",
+   "seller": "Mona",
+   "branch": "Maadi",
+   "customer": "Omar",
+   "lines": [
+    {
+     "name": "Rice",
+     "qty": "1",
+     "unit": "قطعة",
+     "price": "40",
+     "less": "0"
+    },
+    {
+     "name": "Oil",
+     "qty": "0.5",
+     "unit": "لتر",
+     "price": "30.25",
+     "less": "0"
+    },
+    {
+     "name": "Tea",
+     "qty": "4",
+     "unit": "Piece",
+     "price": "10",
+     "less": "4"
+    },
+    {
+     "name": "Rope",
+     "qty": "2.125",
+     "unit": "roll",
+     "price": "0.02",
+     "less": "0"
+    }
+   ],
+   "less": "4.00",
+   "rounding": "0.00",
+   "vat": "0.00",
+   "total": "91.17",
+   "ways": [
+    [
+     "bank",
+     "91.17"
+    ]
+   ],
+   "owed": "0.00"
+  },
+  "html": "<section class=\"about\"><h1>Temporary receipt <bdi class=\"m\" dir=\"ltr\">T-4F2A-91C7</bdi></h1><p>29/12/2026, 12:00 PM · <bdi>Mona</bdi></p><p>Maadi</p><p>Customer: Omar</p><p class=\"void\">Not an invoice. Its number is given once the connection is back</p></section><ul class=\"items\"><li><b dir=\"auto\">Rice</b><p><span><bdi class=\"m\">1</bdi> pc × <bdi class=\"m\">40.00</bdi></span><em><bdi class=\"m\">40.00</bdi></em></p></li><li><b dir=\"auto\">Oil</b><p><span><bdi class=\"m\">0.5</bdi> L × <bdi class=\"m\">30.25</bdi></span><em><bdi class=\"m\">15.12</bdi></em></p></li><li><b dir=\"auto\">Tea</b><p><span><bdi class=\"m\">4</bdi> pcs × <bdi class=\"m\">10.00</bdi><i> · </i><span class=\"less\">less 10%</span></span><em><bdi class=\"m\">36.00</bdi></em></p></li><li><b dir=\"auto\">Rope</b><p><span><bdi class=\"m\">2.125</bdi> roll × <bdi class=\"m\">0.02</bdi></span><em><bdi class=\"m\">0.04</bdi></em></p></li></ul><section class=\"sums\"><div><span>Before discount</span><bdi class=\"m\">95.17</bdi></div><div><span>Discount</span><bdi class=\"m\">−4.00</bdi></div><div class=\"grand\"><span>Total</span><b><bdi class=\"m\">91.17</bdi> <small>EGP</small></b></div><div><span>Bank transfer</span><bdi class=\"m\">91.17</bdi></div></section>"
+ }
+]

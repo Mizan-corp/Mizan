@@ -1,6 +1,6 @@
 """A sale's printed document, opened in a browser tab with a print token (platform/printing/README.md):
-the invoice, quotation or return on A4, its PDF, and the till's receipt. The addresses under /print are the
-ones they had before they moved here from the platform."""
+the invoice, quotation or return on A4, its PDF, the till's receipt, and the receipt of money taken before
+there is a bill. The addresses under /print are the ones they had before they moved here from the platform."""
 import re
 import uuid
 from typing import Literal
@@ -11,8 +11,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.sales.models.held_payment import HeldPayment
 from app.activities.general.modules.sales.models.sale import Sale
-from app.activities.general.modules.sales.services import invoices, receipts
+from app.activities.general.modules.sales.services import invoices, payment_receipt, receipts
 from app.activities.general.modules.sales.services.papers import Paper
 from app.db.base import get_db
 from app.dependencies import get_print_user, require_perm
@@ -27,6 +28,7 @@ PERMS = ("sales", "pos", "accounting:view")
 Lang = Literal["ar", "en"]
 RollWidth = Literal["80mm", "58mm"]
 COUNTER = require_perm("pos", "settings")  # who changes the paper in the printer
+TILL = require_perm("pos")
 
 
 async def printed_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)) -> uuid.UUID:
@@ -76,12 +78,39 @@ async def receipt_paper(width: RollWidth | None = None, lang: Lang = "ar", db: A
                                                           cashier=user.full_name or user.username or "")}
 
 
+class BlankReceipt(BaseModel):
+    """The shop's receipt with no sale on it: `page` with a mark where the sale goes, and the words to write it with."""
+    lang: str
+    width_mm: int
+    currency: str
+    units: dict[str, str]
+    words: dict[str, str | dict[str, str]]
+    page: str
+
+
+@router.get("/sales/receipt/blank", response_model=BlankReceipt)
+async def blank_receipt(lang: Lang = "ar", db: AsyncSession = Depends(get_db), _: User = Depends(TILL)):
+    """What the till keeps to print a temporary receipt without a connection."""
+    return await receipts.blank(db, lang)
+
+
 @router.put("/sales/receipt/paper", response_model=PaperIn)
 async def set_receipt_paper(data: PaperIn, db: AsyncSession = Depends(get_db), _: User = Depends(COUNTER)):
     """The counter sets the roll it has in the printer. What the receipt says is on the settings pages."""
     await set_roll_width(db, data.width, chosen=True)
     await db.commit()
     return data
+
+
+@router.get("/sales/held/{payment_id}/receipt", response_class=HTMLResponse)
+async def held_receipt(payment_id: uuid.UUID, lang: Lang = "ar", db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)):
+    """For whoever takes it at a desk too: he may only open and close his own shift."""
+    allow(user, (*PERMS, "shifts", "shifts:own"))
+    branch = (await db.execute(select(HeldPayment.warehouse_id).where(HeldPayment.id == payment_id))).first()
+    if branch is None:
+        raise not_found("الدفعة")
+    await guard(db, user, branch, "الدفعة")
+    return HTMLResponse(await payment_receipt.payment_receipt(db, payment_id, lang))
 
 
 def pdf_response(content: bytes, media: str, ext: str, paper: Paper) -> Response:
