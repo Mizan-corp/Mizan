@@ -8,7 +8,7 @@ import MoneyTo, { OtherWay, useMoneyTo } from "../components/MoneyTo";
 import PickTime from "./PickTime";
 import type { DayRow, When } from "./types";
 import { useChange } from "./useDay";
-import { hour, useSay } from "./words";
+import { hour, oclock, useSay } from "./words";
 
 type Sent = { fee?: string; amount: string; next: When | null; safe_id?: string | null; wallet_id?: string | null; warehouse_id?: string | null };
 
@@ -32,7 +32,7 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
   const collect = useChange<Sent, { left: string }>(
     (sent) => api.post(`/clinic/day/${row.id}/collect`, sent),
     (sent, got) => {
-      const booked = sent.next ? L(` والمعاد الجاي ${sent.next.time}`, `, next visit at ${sent.next.time}`) : "";
+      const booked = sent.next ? L(` والمعاد الجاي ${oclock(sent.next.time)}`, `, next visit at ${oclock(sent.next.time)}`) : "";
       return D(got.left).gt(0) ? L(`اتحصّل، وباقي ${moneyIn(got.left, cur)}${booked}`, `Taken, ${moneyIn(got.left, cur)} still to pay${booked}`) : L(`اتحصّل${booked}`, `Taken${booked}`);
     },
     onDone,
@@ -98,7 +98,7 @@ export default function PayPanel({ row, branch, today, onDone }: { row: DayRow; 
         {taking?.gt(0) && <div className="mb-3"><MoneyTo id="day-to" to={to} /></div>}
         <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={!ready || collect.isPending}>
           {taking?.gt(0) ? (to.asks ? L(`حصّل ${moneyIn(taking, cur)}`, `Take ${moneyIn(taking, cur)}`) : L(`حصّل ${moneyIn(taking, cur)} كاش`, `Take ${moneyIn(taking, cur)} in cash`)) : next ? "" : L("تمام", "Done")}
-          {next && (taking?.gt(0) ? L(` واحجز ${next.time}`, ` and book ${next.time}`) : L(`احجز ${next.time}`, `Book ${next.time}`))}
+          {next && (taking?.gt(0) ? L(` واحجز ${oclock(next.time)}`, ` and book ${oclock(next.time)}`) : L(`احجز ${oclock(next.time)}`, `Book ${oclock(next.time)}`))}
         </Button>
       </div>
     </form>

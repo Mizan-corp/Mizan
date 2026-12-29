@@ -18,7 +18,7 @@ import PersonPanel from "./PersonPanel";
 import { PICKED } from "./PickTime";
 import { type DayRow, doctorKey } from "./types";
 import { sendStep, useChange, useDay } from "./useDay";
-import { hour, lasting, shortName, useSay } from "./words";
+import { clockOf, hour, lasting, oclock, shortName, useSay } from "./words";
 
 const SOON = 120; // minutes: who comes later than that is folded
 const LEAST = 4;
@@ -42,7 +42,7 @@ export default function ClinicDayPage() {
 
   const sinceThen = Date.now() - dataUpdatedAt;
   const now = new Date(data.now).getTime() + sinceThen;
-  const clock = (minutesOf(hour(data.now)) ?? 0) + Math.floor(sinceThen / 60_000);
+  const clock = (minutesOf(clockOf(data.now)) ?? 0) + Math.floor(sinceThen / 60_000);
   const rows = doctor ? data.rows.filter((r) => doctorKey(r) === doctor) : data.rows;
   const inside = new Map(data.rows.filter((r) => r.status === "in_consultation").map((r) => [doctorKey(r), r]));
   const owes = (r: DayRow) => r.status === "completed" && perms.billing && (r.fee === null && !r.lines.length ? true : D(r.left).gt(0));
@@ -60,11 +60,11 @@ export default function ClinicDayPage() {
 
   const row = (r: DayRow) => {
     const waited = since(r), late = r.status === "scheduled" && r.waits ? clock - (minutesOf(r.at) ?? clock) : 0;
-    const when = r.status === "scheduled" ? r.at
+    const when = r.status === "scheduled" ? oclock(r.at)
       : r.status === "completed" ? (r.since ? L(`خلص ${hour(r.since)}`, `Ended ${hour(r.since)}`) : "") : waited === null ? "" : waited < 1 ? L("دلوقتي", "just now") : L(`من ${lasting(waited, L)}`, `${lasting(waited, L)}`);
     const about = [
       r.doctor_name, r.department,
-      r.status === "waiting" && (r.at ? L(`معاد ${r.at}`, `at ${r.at}`) : L("من غير معاد", "walk-in")),
+      r.status === "waiting" && (r.at ? L(`معاد ${oclock(r.at)}`, `at ${oclock(r.at)}`) : L("من غير معاد", "walk-in")),
       r.status !== "completed" && D(r.paid).gt(0) && L(`دفع ${moneyIn(r.paid, cur)}`, `paid ${moneyIn(r.paid, cur)}`),
     ].filter(Boolean).join(" · ");
     const next = r.status === "waiting" || (r.status === "scheduled" && !r.waits); // the doctor is their next step
@@ -77,7 +77,7 @@ export default function ClinicDayPage() {
     else if (r.status === "scheduled" && perms.queue) action = <Button variant="outline" className="h-11 font-semibold" disabled={step.isPending} onClick={() => step.mutate({ row: r, status: "waiting" })}>{L("سجّل الوصول", "Arrived")}</Button>;
     return (
       <li key={r.id} className={`flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 ${openId === r.id ? "bg-secondary shadow-[inset_3px_0_0_var(--primary)] rtl:shadow-[inset_-3px_0_0_var(--primary)]" : ""}`}>
-        {when && <span className={`w-24 shrink-0 max-md:hidden ${r.status === "scheduled" ? "num font-semibold" : "text-sm text-muted"}`}>{when}</span>}
+        {when && <span className={`w-28 shrink-0 max-md:hidden ${r.status === "scheduled" ? "num font-semibold" : "text-sm text-muted"}`}>{when}</span>}
         <div className="min-w-0 flex-1">
           <button type="button" className="font-semibold underline-offset-4 hover:underline max-md:py-1" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>{r.name}</button>
           <p className="text-sm text-muted">{when && <span className="md:hidden">{when} · </span>}{about}</p>
@@ -131,7 +131,7 @@ export default function ClinicDayPage() {
           {group(L("خلصوا الكشف وباقي الحساب", "Finished, still to pay"), pay)}
           {group(L("في الانتظار", "Waiting"), waiting)}
           {group(L("عند الدكتور", "With the doctor"), busy)}
-          {group(coming.some((r) => r.waits) ? L("لسه ما وصلوش", "Still to come") : L("لسه ما دخلوش", "Not seen yet"), near, later.length > 0 && <div className="border-t border-line">{fold("later", L(`كمان ${later.length} من الساعة ${later[0].at}`, `${later.length} more from ${later[0].at}`), later)}</div>)}
+          {group(coming.some((r) => r.waits) ? L("لسه ما وصلوش", "Still to come") : L("لسه ما دخلوش", "Not seen yet"), near, later.length > 0 && <div className="border-t border-line">{fold("later", L(`كمان ${later.length} من الساعة ${oclock(later[0].at)}`, `${later.length} more from ${oclock(later[0].at)}`), later)}</div>)}
           {!!done.length && <div className="mt-5 overflow-hidden rounded-xl border border-line bg-card">{fold("done", perms.billing ? L(`خلصوا ودفعوا: ${done.length}`, `Finished and paid: ${done.length}`) : L(`خلصوا: ${done.length}`, `Finished: ${done.length}`), done)}</div>}
         </div>
         {open && (

@@ -1,4 +1,5 @@
 import { useI18nStore } from "@/i18n";
+import { formatTime } from "@/lib/format";
 
 /** One line in both languages; the page's is the one shown. */
 export type Say = (ar: string, en: string) => string;
@@ -16,8 +17,13 @@ export function lasting(minutes: number, L: Say): string {
   return L(h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? `${h} ساعات` : `${h} ساعة`, `${h} h`);
 }
 
-/** The hour in a moment the server wrote in the clinic's own time. */
-export const hour = (moment: string): string => moment.slice(11, 16);
+/** "13:20" as every page writes a time: «1:20 م» · "1:20 PM". It is the clinic's own clock already, so it goes to the shared function as a
+ *  winter's day in Cairo, the zone that one writes in, and comes back at the same hour. */
+export const oclock = (at: string): string => (at ? formatTime(`2026-01-01T${at}:00+02:00`) : "");
+
+/** The time in a moment the server wrote in the clinic's own time: as it is, and as people read it. */
+export const clockOf = (moment: string): string => moment.slice(11, 16);
+export const hour = (moment: string): string => oclock(clockOf(moment));
 
 /** The name people are called by, for «بعد هدى»; a title stays with it. */
 export function shortName(name: string): string {

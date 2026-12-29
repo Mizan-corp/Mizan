@@ -11,6 +11,7 @@ import { useAuth, type User } from "@/stores/auth";
 import { moneyIn } from "@app/lib/currency";
 import ClinicDayPage from "./ClinicDayPage";
 import type { DayRow } from "./types";
+import { hour, oclock } from "./words";
 
 const NOW = "2026-12-28T11:10:00+02:00";
 const person = (id: string, name: string, status: DayRow["status"], at: string, more: Partial<DayRow> = {}): DayRow => ({
@@ -54,7 +55,7 @@ it("lists who owes first, then who waits, who is inside and who is still to come
   expect(row("أحمد سمير").getByText(/من غير معاد/)).toBeTruthy();
   expect(row("مصطفى جمال").getByText("فات معاده 20 دقيقة")).toBeTruthy();
   expect(screen.queryByText("مريض 4")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "كمان 2 من الساعة 13:20" }));
+  fireEvent.click(screen.getByRole("button", { name: "كمان 2 من الساعة " + oclock("13:20") }));
   expect(screen.getByText("مريض 4")).toBeTruthy();
   fireEvent.click(row("أحمد سمير").getByRole("button", { name: "دخّل للدكتور" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/appointments/ahmed/status", { status: "in_consultation" }));
@@ -69,11 +70,11 @@ it("takes what is left and books the next visit in one press, with no time picke
   expect(panel.getByText(moneyIn(-150, "ج.م"))).toBeTruthy(); // the shared amount puts the minus where each language reads it
   fireEvent.click(panel.getByRole("button", { name: "احجز معاد" }));
   fireEvent.click(panel.getByRole("button", { name: "بعد أسبوعين" }));
-  const time = await panel.findByRole("button", { name: "10:20" }, { timeout: 4000 });
-  expect(panel.queryByRole("button", { name: "10:00" })).toBeNull(); // taken
+  const time = await panel.findByRole("button", { name: oclock("10:20") }, { timeout: 4000 });
+  expect(panel.queryByRole("button", { name: oclock("10:00") })).toBeNull(); // taken
   expect(panel.getByRole("button", { name: "حصّل 150.00 ج.م كاش" })).toBeTruthy();
   fireEvent.click(time);
-  fireEvent.click(panel.getByRole("button", { name: "حصّل 150.00 ج.م كاش واحجز 10:20" }));
+  fireEvent.click(panel.getByRole("button", { name: "حصّل 150.00 ج.م كاش واحجز " + oclock("10:20") }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/nadia/collect", { amount: "150.00", next: { date: "2027-01-11", time: "10:20" } }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "نادية حسن" })).toBeNull());
 });
@@ -118,6 +119,15 @@ it("takes a card or a transfer while a shift is open, and goes back to the drawe
   await other();
   fireEvent.click(send());
   await waitFor(() => expect(post).toHaveBeenCalledWith("/clinic/day/nadia/collect", { amount: "150.00", next: null, safe_id: "s2", wallet_id: null }));
+});
+
+it("writes a time as every page does, by the clinic's own clock", () => {
+  const read = (at: string) => at.replace(/[\u2066-\u2069]/g, "");
+  expect([oclock("00:05"), oclock("13:20"), hour("2026-07-28T23:00:00+03:00"), hour("2026-12-28T09:30:00+04:00")].map(read)).toEqual(["12:05 ص", "1:20 م", "11:00 م", "9:30 ص"]);
+  expect([oclock(""), hour("")]).toEqual(["", ""]);
+  document.documentElement.lang = "en";
+  expect([oclock("00:05"), oclock("13:20")].map(read)).toEqual(["12:05 AM", "1:20 PM"]);
+  document.documentElement.lang = "ar";
 });
 
 it("takes only the patient's part when an insurer pays the rest of a price written now", async () => {

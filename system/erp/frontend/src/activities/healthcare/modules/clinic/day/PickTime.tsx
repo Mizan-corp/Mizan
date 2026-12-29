@@ -6,7 +6,7 @@ import { longDate } from "@/lib/format";
 import { CLINIC_KEYS } from "../useClinicData";
 import type { SlotList } from "../types";
 import type { When } from "./types";
-import { useSay } from "./words";
+import { oclock, useSay } from "./words";
 
 const FEW = 6;
 export const PICKED = "aria-pressed:border-primary aria-pressed:font-semibold";
@@ -78,7 +78,7 @@ export default function PickTime({ id, doctor, doctorName, today, value, onPick,
           {shown.map((s) => (
             <Button key={`${s.time}-${s.room_id ?? ""}`} type="button" variant="outline" className={`num h-11 min-w-16 font-normal ${PICKED}`}
                     aria-pressed={value?.date === day && value.time === s.time}
-                    onClick={() => onPick(value?.date === day && value.time === s.time ? null : { date: day, time: s.time })}>{s.time}</Button>
+                    onClick={() => onPick(value?.date === day && value.time === s.time ? null : { date: day, time: s.time })}>{oclock(s.time)}</Button>
           ))}
           {free.length > shown.length && (
             <Button type="button" variant="ghost" className="h-11 text-primary" onClick={() => setAll(true)}>{L(`كمان ${free.length - shown.length}`, `${free.length - shown.length} more`)}</Button>

@@ -8,7 +8,7 @@ import type { Page, Patient } from "../types";
 import PickTime, { PICKED } from "./PickTime";
 import type { DayDoctor, When } from "./types";
 import { useChange } from "./useDay";
-import { useSay } from "./words";
+import { oclock, useSay } from "./words";
 
 /** Someone at the desk (`now`), or an appointment: a name, a phone and which doctor. A name that has a file here offers it,
  *  so nobody gets a second one. */
@@ -41,7 +41,7 @@ export default function AddPerson({ now, waits, doctors, doctor, today, warehous
     () => api.post("/clinic/day/people", {
       ...(patient ? { patient_id: patient.id } : { name: name.trim(), phone: phone.trim() }), doctor_user_id: to, at: now ? null : at, warehouse_id: warehouse_id || null,
     }),
-    () => now ? (waits ? L("بقى في الانتظار", "Added to the waiting list") : L("اتضاف ليوم العيادة", "Added to today")) : L(`اتحجز ${at?.time}`, `Booked for ${at?.time}`),
+    () => now ? (waits ? L("بقى في الانتظار", "Added to the waiting list") : L("اتضاف ليوم العيادة", "Added to today")) : L(`اتحجز ${oclock(at?.time ?? "")}`, `Booked for ${oclock(at?.time ?? "")}`),
     onClose,
   );
   const wrong = [
@@ -108,7 +108,7 @@ export default function AddPerson({ now, waits, doctors, doctor, today, warehous
         )}
         {missing && !!wrong.length && <p role="alert" className="text-sm text-destructive-ink">{L(`ناقص: ${wrong.join("، ")}.`, `Missing: ${wrong.join(", ")}.`)}</p>}
         <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={add.isPending}>
-          {now ? (waits ? L("ضيف للانتظار", "Add to the waiting list") : L("ضيف", "Add")) : at ? L(`احجز ${at.time}`, `Book ${at.time}`) : L("احجز", "Book")}
+          {now ? (waits ? L("ضيف للانتظار", "Add to the waiting list") : L("ضيف", "Add")) : at ? L(`احجز ${oclock(at.time)}`, `Book ${oclock(at.time)}`) : L("احجز", "Book")}
         </Button>
       </form>
     </Modal>

@@ -4,7 +4,7 @@ import type { AppointmentStatus } from "../types";
 import PickTime from "./PickTime";
 import type { DayRow, When } from "./types";
 import { sendCancel, sendMove, sendStep, useChange } from "./useDay";
-import { useSay } from "./words";
+import { oclock, useSay } from "./words";
 
 /** Someone who still waits, is inside or hasn't come: the phone, and what the list's one button doesn't do. */
 export default function PersonPanel({ row, today, mayBook, onDone }: { row: DayRow; today: string; mayBook: boolean; onDone: () => void }) {
@@ -13,7 +13,7 @@ export default function PersonPanel({ row, today, mayBook, onDone }: { row: DayR
   const [at, setAt] = useState<When | null>(null);
   const [reason, setReason] = useState("");
   const step = useChange(sendStep, () => L("اتسجّل", "Saved"), onDone);
-  const move = useChange(sendMove, ({ at: to }) => L(`المعاد بقى ${to.time}`, `Moved to ${to.time}`), onDone);
+  const move = useChange(sendMove, ({ at: to }) => L(`المعاد بقى ${oclock(to.time)}`, `Moved to ${oclock(to.time)}`), onDone);
   const cancel = useChange(sendCancel, () => L("المعاد اتلغى", "Cancelled"), onDone);
   const busy = step.isPending || move.isPending || cancel.isPending;
   const steps: Partial<Record<AppointmentStatus, [AppointmentStatus, string][]>> = {
@@ -33,7 +33,7 @@ export default function PersonPanel({ row, today, mayBook, onDone }: { row: DayR
   return (
     <div className="px-4 pb-4">
       <p className="text-sm text-muted">
-        {[row.doctor_name, row.department, row.at ? L(`معاد ${row.at}`, `at ${row.at}`) : L("من غير معاد", "no appointment")].filter(Boolean).join(" · ")}
+        {[row.doctor_name, row.department, row.at ? L(`معاد ${oclock(row.at)}`, `at ${oclock(row.at)}`) : L("من غير معاد", "no appointment")].filter(Boolean).join(" · ")}
       </p>
       {row.phone && <a href={`tel:${row.phone}`} dir="ltr" className="num mt-1 inline-flex h-11 items-center font-semibold underline-offset-4 hover:underline">{row.phone}</a>}
       <div className="mt-2 flex flex-wrap gap-2">
@@ -52,7 +52,7 @@ export default function PersonPanel({ row, today, mayBook, onDone }: { row: DayR
             </div>
           )}
           <Button type="submit" className="h-11 self-start" disabled={busy || (doing === "move" ? !at : reason.trim().length < 2)}>
-            {doing === "move" ? (at ? L(`انقل المعاد ${at.time}`, `Move to ${at.time}`) : L("انقل المعاد", "Move")) : L("الغي المعاد", "Cancel it")}
+            {doing === "move" ? (at ? L(`انقل المعاد ${oclock(at.time)}`, `Move to ${oclock(at.time)}`) : L("انقل المعاد", "Move")) : L("الغي المعاد", "Cancel it")}
           </Button>
         </form>
       )}
