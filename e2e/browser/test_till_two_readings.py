@@ -57,7 +57,9 @@ def test_the_till_asks_and_the_sale_waits(page: Page, shop, cheese):  # noqa: F8
 
 def test_receiving_asks_the_same(page: Page, shop, cheese):  # noqa: F811
     api = shop["api"]
-    order = api.post("/purchases", json={"warehouse_id": cheese["branch"], "items": [{"product_id": cheese["id"], "qty": "2000", "unit_cost": "80"}]})
+    supplier = api.post("/suppliers", json={"name": "معمل ألبان الدلتا"})  # without one it is paid in full, from a drawer that is empty here
+    supplier.raise_for_status()
+    order = api.post("/purchases", json={"warehouse_id": cheese["branch"], "supplier_id": supplier.json()["id"], "items": [{"product_id": cheese["id"], "qty": "2000", "unit_cost": "80"}]})
     order.raise_for_status()
     assert erp_sign_in(page, shop).ok
     page.goto(workspace_url(shop["slug"], f"/purchases/{order.json()['id']}"))
