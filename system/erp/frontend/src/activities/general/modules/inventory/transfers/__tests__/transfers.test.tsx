@@ -164,6 +164,24 @@ describe("sending", () => {
     expect(typed()).toBe("1.5");
     scan();
     await waitFor(() => expect(typed()).toBe("2.5"));
+    fireEvent.click(screen.getByRole("button", { name: "ابعتها" }));
+    await waitFor(() => expect(sent("/inventory/transfers")).toMatchObject({ items: [{ product_id: "p1", qty: "2.5" }] }));
+  });
+  it("asks the same of the first count before any of it leaves", async () => {
+    stock = [{ product_id: "p1", counted: false, free: "0" }];
+    const usual = get.getMockImplementation()!;
+    get.mockImplementation(async (path: string, params?: Record<string, unknown>) => (path.startsWith("/products/barcode/") ? { id: "p1", name: "جبنة", name_en: null, unit: "كجم", kind: "stocked" } : usual(path, params)));
+    grant("operations", "inventory");
+    show("/inventory/transfers/new");
+    const box = await screen.findByPlaceholderText("امسح الباركود أو اكتب الاسم");
+    fireEvent.change(box, { target: { value: "6221004536755" } }); fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "اكتب فيه كام" }));
+    const many = screen.getByLabelText(/فيه كام دلوقتي/), save = screen.getByRole("button", { name: "سجّل" }) as HTMLButtonElement;
+    fireEvent.change(many, { target: { value: "1,500" } });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "1.5 كجم" }));
+    fireEvent.click(save);
+    await waitFor(() => expect(post.mock.calls.map(([, body]) => body)).toContainEqual(expect.objectContaining({ warehouse_id: "a", items: [{ product_id: "p1", qty: "1.5" }] })));
   });
   it("leaves another branch's request to its people", async () => {
     asks = [ask]; places = branches([{ mine: false }]);
@@ -197,6 +215,9 @@ describe("receiving", () => {
     expect(box.value).toBe("1.5");
     fireEvent.click(more);
     expect(box.value).toBe("2.5");
+    fireEvent.click(screen.getByRole("button", { name: /^أقل/ }));
+    fireEvent.click(screen.getByRole("button", { name: "وصل كله" }));
+    await waitFor(() => expect(sent("/inventory/transfers/t1/receive")).toMatchObject({ lines: [{ line_id: "l1", qty: "1.5" }] }));
   });
   it("waits for the answer about a count made after they were sent, and asks it once for two batches", async () => {
     one = transfer({ lines: [line({ counted_there_at: "2026-12-28T12:00:00Z" }), line({ id: "l2", counted_there_at: "2026-12-28T12:00:00Z", batch_number: "B2" })] });
