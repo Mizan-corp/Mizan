@@ -48,6 +48,22 @@ def draw(*sections, lang='ar', served=None, rows=()):
     return html.split('<main')[1].split('</main>')[0]
 
 
+class HalfWrittenTests(unittest.TestCase):
+    def test_a_section_draws_while_the_owner_is_still_writing_it(self):
+        """The editor's preview draws every draft: nothing written yet, and an item just added to each list."""
+        from app.platform.site.sections.kinds import List
+
+        for t in TYPES.values():
+            started = {name: [{'id': f'i_new{n}', **{k: [{'id': f'i_in{n}x'}] for k, inner in kind.item.items() if isinstance(inner, List)}} for n in ('aa', 'bb')]
+                       for name, kind in t.content.items() if isinstance(kind, List)}
+            for v in t.live_variants:
+                for content in ({}, started):
+                    with self.subTest(f'{t.id}/{v.id}', started=bool(content)):
+                        s = {'id': 's_half000001', 'type': t.id, 'type_version': t.version, 'variant': v.id, 'variant_phone': None,
+                             'settings': {}, 'show_on': ['phone', 'computer'], 'content': content}
+                        draw(s)
+
+
 class SpacingTests(unittest.TestCase):
     def test_every_content_type_has_it_and_the_themes_own_is_the_default(self):
         for type_id in CONTENT:

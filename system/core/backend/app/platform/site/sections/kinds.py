@@ -381,7 +381,8 @@ class Link(Kind):
                             "additionalProperties": False, "properties": props})
         return {"type": "object", "required": ["to"], "additionalProperties": False, "properties": {
             "label": _languages_schema(self.label_max), "to": {"oneOf": targets},
-            "style": {"enum": list(self.styles)}}, "x-targets": list(LINK_TARGETS)}
+            "style": {"enum": list(self.styles), "x-names": _named(self.styles)}}, "x-targets": list(LINK_TARGETS),
+            "x-words": self.label_max if self.needs_label else 0}
 
 
 class Icon(Kind):
@@ -414,7 +415,7 @@ OPTION_NAMES: dict[str, dict[str, str]] = {key: {"ar": ar, "en": en} for key, ar
     ("date", "تاريخ", "Date"), ("consent", "موافقة", "Consent"), ("whatsapp", "واتساب", "WhatsApp"), ("address", "العنوان", "Address"),
     ("hours", "المواعيد", "Opening hours"), ("socials", "حسابات التواصل", "Social accounts"), ("search", "البحث", "Search"),
     ("language", "اللغة", "Language"), ("account", "الحساب", "Account"), ("saved", "المحفوظات", "Saved"), ("compare", "المقارنة", "Compare"),
-    ("cart", "السلة", "Cart"))}
+    ("cart", "السلة", "Cart"), ("primary", "زرار أساسي", "Main button"), ("secondary", "زرار تاني", "Second button"), ("link", "كلام بلينك", "Text link"))}
 
 
 def _named(options) -> dict:

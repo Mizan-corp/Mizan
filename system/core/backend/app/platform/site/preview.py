@@ -57,3 +57,33 @@ async def drafts(db: AsyncSession, page_id: uuid.UUID) -> tuple[SimpleNamespace,
     ), {"t": bound_tenant_id()})).all()]
     page = next((r for r in rows if r.id == page_id and r.kind == "page"), None)
     return (page, rows) if page is not None and is_schema2(page.published_tree) else None
+
+
+async def sample(db: AsyncSession, page: SimpleNamespace, rows: list[SimpleNamespace], *, section: str | None = None,
+                 variant: str | None = None, kind: str | None = None, preset: str | None = None) -> list[SimpleNamespace] | None:
+    """The site's documents with one section alone on the page, for the editor's pictures: a section of the draft in another
+    layout, or a ready-made one before it is added. Changes `page`; None when there is no such section or layout."""
+    from app.framework.activation import get_active_modules
+
+    from .sections import registry
+    from .sections.validate import switch_variant
+
+    types = registry().available(await get_active_modules(db))
+    one = None
+    if section:
+        found = next((s for s in page.published_tree["sections"] if s.get("id") == section), None)
+        t = types.get(found["type"]) if found else None
+        if t and any(v.id == variant for v in t.live_variants):
+            one = {**switch_variant(t, found, variant), "variant_phone": None, "show_on": ["phone", "computer"]}
+    elif kind in types:
+        t = types[kind]
+        ready = next((p for p in t.presets if p["id"] == preset), None)
+        if ready:
+            one = {"id": "s_sample0001", "type": t.id, "type_version": t.version, "variant": ready["variant"], "variant_phone": None,
+                   "show_on": ["phone", "computer"], "content": ready.get("content") or {}, "settings": ready.get("settings") or {},
+                   **({"data": ready["data"]} if ready.get("data") else {})}
+    if one is None:
+        return None
+    one.pop("languages", None)
+    page.published_tree = {**page.published_tree, "sections": [one]}
+    return [r for r in rows if r.kind != "group"]

@@ -1,8 +1,8 @@
 // The page as visitors will get it, on a computer and on a phone, from the site's own host (POST /site/preview). It talks
 // to the page only by messages (system/site-runtime, `editor-bridge`): the page is another origin and reads nothing here.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { EditorClient, Preview as Address } from './api';
 import type { Lang } from './document';
+import type { PreviewAddress } from './usePreviewAddress';
 import { t } from '../simpleStrings';
 
 const SCREENS = { computer: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } } as const;
@@ -11,7 +11,7 @@ export type Shown = 'both' | Screen;
 const SLOW_MS = 12_000;
 
 type Props = {
-  client: EditorClient; pageId: string; lang: Lang; shown: Shown; selected: string | null; version: number;
+  address: PreviewAddress; pageId: string; lang: Lang; shown: Shown; selected: string | null; version: number;
   onPick: (section: string | null) => void;
 };
 
@@ -29,8 +29,7 @@ function Frame({ screen, src, title, room, register }: {
   );
 }
 
-export default function Preview({ client, pageId, lang, shown, selected, version, onPick }: Props) {
-  const [address, setAddress] = useState<Address | null>(null);
+export default function Preview({ address, pageId, lang, shown, selected, version, onPick }: Props) {
   const [state, setState] = useState<'opening' | 'ready' | 'failed'>('opening');
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const box = useRef<HTMLDivElement | null>(null);
@@ -41,19 +40,8 @@ export default function Preview({ client, pageId, lang, shown, selected, version
   const now = useRef({ selected });
   now.current = { selected };
 
-  const open = useCallback(() => {
-    setState('opening');
-    client.preview().then(setAddress, () => setState('failed'));
-  }, [client]);
-  useEffect(open, [open]);
-  // The address runs out; a new one is asked for before that.
-  useEffect(() => {
-    if (!address) return;
-    const timer = window.setTimeout(open, Math.max(1, address.minutes - 5) * 60_000);
-    return () => window.clearTimeout(timer);
-  }, [address, open]);
-
-  const site = address ? new URL(address.base).origin : '';
+  const { base, again } = address;
+  const site = base ? new URL(base).origin : '';
   const tell = useCallback((message: object, only?: MessageEventSource | null) => {
     for (const frame of Object.values(frames.current)) {
       if (frame?.contentWindow && site && (!only || only === frame.contentWindow)) frame.contentWindow.postMessage({ mz: 'editor', ...message }, site);
@@ -79,12 +67,13 @@ export default function Preview({ client, pageId, lang, shown, selected, version
   useEffect(() => { if (version) tell({ do: 'refresh' }); }, [version, tell]);
 
   // A frame of another origin never says that it failed: a page that doesn't answer in time did.
-  useEffect(() => { if (address) setState('opening'); }, [address, pageId, lang]);
+  useEffect(() => setState('opening'), [base, pageId, lang]);
+  useEffect(() => { if (address.failed) setState('failed'); }, [address.failed]);
   useEffect(() => {
-    if (state !== 'opening' || !address) return;
+    if (state !== 'opening' || !base) return;
     const timer = window.setTimeout(() => setState('failed'), SLOW_MS);
     return () => window.clearTimeout(timer);
-  }, [state, address, pageId, lang]);
+  }, [state, base, pageId, lang]);
 
   useEffect(() => {
     const el = box.current;
@@ -94,7 +83,7 @@ export default function Preview({ client, pageId, lang, shown, selected, version
     return () => watch.disconnect();
   }, []);
 
-  const src = address ? `${address.base}/${pageId}?lang=${lang}` : '';
+  const src = base ? `${base}/${pageId}?lang=${lang}` : '';
   const phone = shown === 'both' ? Math.min(SCREENS.phone.width, room.width * 0.3) : Math.min(SCREENS.phone.width, room.width);
   return (
     <div className="se-stage" ref={box} aria-busy={state === 'opening'}>
@@ -109,7 +98,7 @@ export default function Preview({ client, pageId, lang, shown, selected, version
       {state === 'failed' && (
         <div className="se-note is-bad" role="alert">
           <p>{t('المعاينة ما فتحتش. اللي كتبته محفوظ.')}</p>
-          <button type="button" className="mz-btn ghost" onClick={open}>{t('افتحها تاني')}</button>
+          <button type="button" className="mz-btn ghost" onClick={() => { setState('opening'); again(); }}>{t('افتحها تاني')}</button>
         </div>
       )}
     </div>

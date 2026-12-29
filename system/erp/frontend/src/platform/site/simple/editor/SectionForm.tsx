@@ -1,13 +1,13 @@
-// What the owner can change of one section: the words its layout draws, what the layout doesn't draw but is kept, and how it looks.
-import type { ReactNode } from 'react';
+// What the owner can change of one section: its layout, the words that layout draws, what it doesn't draw but keeps, how it
+// looks and moves, and where it shows.
+import { useState, type ReactNode } from 'react';
 import { t } from '../simpleStrings';
-import { drawn, pick, withField, type Lang, type Place, type Section, type SectionType } from './document';
+import { drawn, pick, relayout, withField, type Lang, type Place, type Section, type SectionType, type Words } from './document';
 import { FieldControl, hasControl } from './fields';
+import Picture from './Picture';
 
-const PLACES: [string, Place[]][] = [['الاتنين', ['phone', 'computer']], ['الموبايل بس', ['phone']], ['الكمبيوتر بس', ['computer']]];
-
-export default function SectionForm({ section, type, ui, onChange }: {
-  section: Section; type: SectionType; ui: Lang; onChange: (next: Section, field: string) => void;
+export default function SectionForm({ section, type, ui, motion, languages, onChange }: {
+  section: Section; type: SectionType; ui: Lang; motion: Record<string, Words>; languages: Lang[]; onChange: (next: Section, field: string) => void;
 }) {
   const { shown, kept } = drawn(type, section);
   const fields = (names: string[]): ReactNode => names.filter((name) => hasControl(type.content.properties[name])).map((name) => (
@@ -15,10 +15,35 @@ export default function SectionForm({ section, type, ui, onChange }: {
       onChange={(value) => onChange({ ...section, content: withField(section.content, name, value) }, `${section.id}.${name}`)} />
   ));
   const layout = type.variants.find((v) => v.id === section.variant);
+  const phone = type.variants.filter((v) => v.phone_alternative && v.id !== section.variant);
+  const [choosing, setChoosing] = useState(false);
+  const moves = Object.entries(layout?.motion ?? {}).map(([slot, presets]) => [slot, presets.filter((p) => p !== 'none' && p !== 'off')] as const).filter(([, presets]) => presets.length);
+  const move = (slot: string, value: string) => {
+    const next = withField({ ...section.motion }, slot, value === 'theme' ? undefined : value) as Record<string, string>;
+    const { motion: _was, ...rest } = section;
+    onChange(Object.keys(next).length ? { ...rest, motion: next } : rest, '');
+  };
   const spare = fields(kept);
   return (
     <div className="se-form">
-      {type.variants.length > 1 && layout && <p className="se-layout">{t('الشكل:')} <b>{pick(layout.name, ui)}</b></p>}
+      {type.variants.length > 1 && (
+        <div className="se-field" role="group" aria-label={t('شكل القسم')}>
+          <button type="button" className="se-layout" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+            <span>{t('شكل القسم')}</span> <b>{pick(layout?.name, ui)}</b> <i>{choosing ? t('اقفل') : t('غيّره')}</i></button>
+          {choosing && (
+            <ul className="se-gallery is-small">
+              {type.variants.map((v) => (
+                <li key={v.id}><button type="button" className="se-card" aria-pressed={v.id === section.variant} onClick={() => onChange(relayout(section, v.id), '')}>
+                  <Picture section={section.id} variant={v.id} /><b>{pick(v.name, ui)}</b></button></li>
+              ))}
+            </ul>
+          )}
+          {(phone.length > 0 || section.variant_phone) && (
+            <Choice label={t('على الموبايل')} value={section.variant_phone ?? ''} options={[['', t('نفس الشكل')], ...phone.map((v): [string, string] => [v.id, pick(v.name, ui)])]}
+              onPick={(id) => onChange({ ...section, variant_phone: id || null }, '')} />
+          )}
+        </div>
+      )}
       {fields(shown)}
       {Array.isArray(spare) && spare.length > 0 && (
         <details className="se-more">
@@ -27,19 +52,41 @@ export default function SectionForm({ section, type, ui, onChange }: {
           {spare}
         </details>
       )}
-      <h3>{t('الشكل')}</h3>
+      <h3>{t('المظهر')}</h3>
       {type.settings['x-order'].filter((name) => hasControl(type.settings.properties[name])).map((name) => (
         <FieldControl key={`${section.id}:${name}`} name={name} path={name} field={type.settings.properties[name]!} value={section.settings[name]}
           onChange={(value) => onChange({ ...section, settings: withField(section.settings, name, value) }, `${section.id}:${name}`)} />
       ))}
-      <div className="se-field" role="group" aria-label={t('يظهر على')}>
-        <span className="se-label">{t('يظهر على')}</span>
-        <div className="se-options">
-          {PLACES.map(([label, places]) => (
-            <button key={label} type="button" className="se-option" aria-pressed={places.length === section.show_on.length && places.every((p) => section.show_on.includes(p))}
-              onClick={() => onChange({ ...section, show_on: places }, '')}>{t(label)}</button>
+      <Choice label={t('يظهر على')} value={section.show_on.length === 1 ? section.show_on[0]! : ''} options={[['', t('الاتنين')], ['phone', t('الموبايل بس')], ['computer', t('الكمبيوتر بس')]]}
+        onPick={(place) => onChange({ ...section, show_on: place ? [place as Place] : ['phone', 'computer'] }, '')} />
+      {languages.length > 1 && (
+        <Choice label={t('يظهر في')} value={shownIn(section, languages)} options={[['', t('كل اللغات')], ['ar', t('العربي بس')], ['en', t('الإنجليزي بس')]].filter(([id]) => !id || languages.includes(id as Lang)) as [string, string][]}
+          onPick={(lang) => onChange({ ...section, languages: lang ? [lang] : [...languages] }, '')} />
+      )}
+      {moves.length > 0 && (
+        <details className="se-more">
+          <summary>{t('الحركة')}</summary>
+          {moves.map(([slot, presets]) => (
+            <Choice key={slot} label={pick(motion[slot], ui)} value={section.motion?.[slot] ?? 'theme'} onPick={(value) => move(slot, value)}
+              options={[['theme', t('زي بقية الموقع')], ...presets.map((p): [string, string] => [p, pick(motion[p], ui)]), ['off', t('من غير حركة')]]} />
           ))}
-        </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+const shownIn = (section: Section, languages: Lang[]): string => {
+  const seen = languages.filter((lang) => section.languages.includes(lang));
+  return seen.length === 1 ? seen[0]! : '';
+};
+
+function Choice({ label, value, options, onPick }: { label: string; value: string; options: [string, string][]; onPick: (value: string) => void }) {
+  return (
+    <div className="se-field" role="group" aria-label={label}>
+      <span className="se-label">{label}</span>
+      <div className="se-options">
+        {options.map(([id, says]) => <button key={id} type="button" className="se-option" aria-pressed={value === id} onClick={() => onPick(id)}>{says}</button>)}
       </div>
     </div>
   );

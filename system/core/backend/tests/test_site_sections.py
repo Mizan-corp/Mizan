@@ -442,6 +442,8 @@ class ModuleTypeTests(unittest.TestCase):
 class SchemaTests(unittest.TestCase):
     def test_the_export_describes_every_field_variant_and_preset(self):
         out = registry_schema(registry().types.values())
+        from app.platform.site.sections.declare import MOTION_SLOTS
+        self.assertEqual({*MOTION_SLOTS, *(p for ps in MOTION_SLOTS.values() for p in ps)} - {'none', 'off'}, set(out['motion']))
         self.assertTrue(all(drawing.startswith('<svg') for drawing in out['icons'].values()) and out['icons'])
 
         def choices(node):

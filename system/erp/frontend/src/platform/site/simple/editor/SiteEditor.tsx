@@ -7,13 +7,16 @@ import { setUILang, syncUILang, uiDir, useUILang } from '../../studio/uiStrings'
 import { LangSwitch } from '../Shell';
 import { rememberSimpleLang, simpleDefaultLang, t, tf } from '../simpleStrings';
 import { createEditorClient, type EditorClient } from './api';
-import { change, duplicate, firstWords, move, pick, remove, type Lang, type Registry, type Section } from './document';
+import { add, change, duplicate, firstWords, move, pick, remove, type Lang, type Registry, type Section } from './document';
 import { FormContext, type Link } from './fields';
+import AddSection from './AddSection';
+import { PictureContext } from './Picture';
 import Preview, { type Shown } from './Preview';
 import { say, type Problem } from './problems';
 import PublishBox from './PublishBox';
 import SectionForm from './SectionForm';
 import { useDraft, type Draft } from './useDraft';
+import { usePreviewAddress } from './usePreviewAddress';
 import './editor.css';
 
 const WIDTHS = { start: { from: 220, to: 420, normal: 264 }, end: { from: 320, to: 640, normal: 420 } } as const;
@@ -66,6 +69,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const [languages, setLanguages] = useState<Lang[]>(['ar', 'en']);
   const [failed, setFailed] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [awaited, setAwaited] = useState<Problem | null>(null); // a missing field on another page, opened once that page is
   const [pageId, setPageId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -74,6 +78,8 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const [widths, setWidths] = useState(() => ({ start: storedWidth('start'), end: storedWidth('end') }));
   const form = useRef<HTMLElement | null>(null);
   const draft = useDraft(client, pageId);
+  const address = usePreviewAddress(client);
+  const pictures = useMemo(() => ({ at: address.base && pageId ? `${address.base}/${pageId}/section` : '', lang, version: draft.version }), [address.base, pageId, lang, draft.version]);
 
   const load = () => {
     setFailed(false);
@@ -125,13 +131,15 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   }
   const context = useMemo(() => ({
     ui, languages, icons: registry?.icons ?? {}, photo: (file: string) => file,
+    pages: pages.map((p): [string, string] => [p.id, pageTitle(p)]),
+    sections: (doc?.sections ?? []).filter((s) => s.id !== selected).map((s): [string, string] => [s.id, says(s) || typeName(s)]),
     where: ({ to }: Link) => {
       if (to.kind === 'page') return pages.filter((p) => p.id === to.page).map(pageTitle)[0] ?? t('صفحة اتشالت');
       if (to.kind === 'outside') return String(to.url);
       return t(WHERE[to.kind === 'template' ? String(to.template) : to.kind] ?? 'صفحة في الموقع');
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [ui, languages, registry, pages]);
+  }), [ui, languages, registry, pages, doc, selected]);
 
   if (failed || (registry && !pages.length)) {
     return (
@@ -143,7 +151,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
     );
   }
   return (
-    <Screen ui={ui}>
+    <PictureContext.Provider value={pictures}><Screen ui={ui}>
       <header className="se-top">
         <a className="mz-btn ghost" href={home}>{t('رجوع')}</a>
         <b className="se-name"><bdi>{name}</bdi></b>
@@ -198,17 +206,18 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
               })}
             </ol>
           )}
+          {doc && <button type="button" className="se-add" onClick={() => setAdding(true)}>{t('+ ضيف قسم')}</button>}
         </nav>
         <Divider side="start" width={widths.start} label={t('عرض قايمة الأقسام')} onWidth={(w) => resize('start', w)} />
         <main className="se-middle" aria-label={t('المعاينة')}>
-          {pageId && draft.loading === 'ready' && <Preview client={client} pageId={pageId} lang={lang} shown={shown} selected={selected} version={draft.version} onPick={choose} />}
+          {pageId && draft.loading === 'ready' && <Preview address={address} pageId={pageId} lang={lang} shown={shown} selected={selected} version={draft.version} onPick={choose} />}
         </main>
         <Divider side="end" width={widths.end} label={t('عرض خانات القسم')} onWidth={(w) => resize('end', w)} />
         <aside className="se-pane" ref={form} aria-label={t('القسم اللي اخترته')}>
           {doc && section && type ? (
             <FormContext.Provider value={context}>
               <h2>{pick(type.name, ui)}</h2>
-              <SectionForm section={section} type={type} ui={ui} onChange={(next, field) => edit(change(doc, section.id, () => next), field)} />
+              <SectionForm key={section.id} section={section} type={type} ui={ui} motion={registry?.motion ?? {}} languages={languages} onChange={(next, field) => edit(change(doc, section.id, () => next), field)} />
             </FormContext.Provider>
           ) : <p className="se-hint">{section ? t('القسم ده من وحدة مقفولة، فمش بيتعدّل دلوقتي.') : t('اختار قسم من القايمة أو دوس عليه في المعاينة.')}</p>}
         </aside>
@@ -221,7 +230,14 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           setAwaited(problem);
           if (problem.document && pages.some((p) => p.id === problem.document?.id)) setPageId(problem.document.id);
         }} />}
-    </Screen>
+      {adding && doc && <AddSection doc={doc} types={registry?.types ?? []} ui={ui} after={section ? says(section) || typeName(section) : ''} onClose={() => setAdding(false)}
+        onAdd={(what, preset) => {
+          const [next, id] = add(doc, what, preset, selected, languages);
+          edit(next);
+          setSelected(id);
+          setAdding(false);
+        }} />}
+    </Screen></PictureContext.Provider>
   );
 }
 

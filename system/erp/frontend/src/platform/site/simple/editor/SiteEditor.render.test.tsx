@@ -12,7 +12,7 @@ import SiteEditor from './SiteEditor';
 
 const label = (ar: string) => ({ 'x-label': { ar, en: ar } });
 const REGISTRY = {
-  schema: 2, icons: { star: '<svg data-icon="star"></svg>', phone: '<svg data-icon="phone"></svg>' },
+  schema: 2, motion: { entrance: { ar: 'لما القسم يظهر' }, fade: { ar: 'يظهر بهدوء' }, rise: { ar: 'يطلع من تحت' } }, icons: { star: '<svg data-icon="star"></svg>', phone: '<svg data-icon="phone"></svg>' },
   types: [{
     id: 'faq', version: 1, name: { ar: 'الأسئلة', en: 'Questions' }, group: 'text', module: null, allowed_in: ['page'],
     content: {
@@ -35,7 +35,9 @@ const REGISTRY = {
         fields: { 'x-kind': 'options', items: { enum: ['name', 'phone'], 'x-names': { name: { ar: 'الاسم' }, phone: { ar: 'الهاتف' } } }, ...label('الخانات') },
       },
     },
-    variants: [{ id: 'open', name: { ar: 'مفتوحة' }, renders: ['title', 'lead', 'icon', 'link', 'items'] }, { id: 'photo', name: { ar: 'بصورة' }, renders: ['title', 'photo'] }],
+    variants: [{ id: 'open', name: { ar: 'مفتوحة' }, renders: ['title', 'lead', 'icon', 'link', 'items'], motion: { entrance: ['none', 'fade', 'rise'] } },
+      { id: 'photo', name: { ar: 'بصورة' }, renders: ['title', 'photo'], motion: {}, phone_alternative: true }],
+    presets: [{ id: 'questions', name: { ar: 'أسئلة التوصيل' }, variant: 'photo', settings: { surface: 'ink' }, content: { title: { ar: 'أسئلة بتتكرر' }, items: [{ id: 'i_ready1', q: { ar: 'إمتى؟' } }] } }],
   }],
 } as unknown as Registry;
 
@@ -79,7 +81,7 @@ const open = async () => { render(<SiteEditor apiBase="/api" name="محل" home=
 const pick = async () => { await open(); fireEvent.click(screen.getByRole('button', { name: /الأسئلة أسئلة الناس/ })); return screen.getByRole('complementary', { name: 'القسم اللي اخترته' }); };
 const last = () => saves.at(-1)!.sections[0]!;
 const saved = (n = 1) => waitFor(() => expect(saves.length).toBeGreaterThanOrEqual(n), { timeout: 3000 });
-const box = (form: HTMLElement, name: string) => within(form).getByRole('textbox', { name });
+const box = (form: HTMLElement, name: string | RegExp) => within(form).getByRole('textbox', { name });
 
 describe('the section editor', () => {
   it('opens on the home page and lists its sections by their own words', async () => {
@@ -132,6 +134,61 @@ describe('the section editor', () => {
     await saved();
     await screen.findByText('محفوظ');
     expect((last().content.items as { q: object }[]).map((i) => i.q)).toEqual([{ ar: 'بتوصلوا فين؟' }, { ar: 'فاتحين امتى؟' }]);
+  });
+
+  it('changes the layout, the phone layout, the motion and the languages, and nothing written is lost', async () => {
+    const form = await pick();
+    fireEvent.click(within(form).getByRole('button', { name: /شكل القسم مفتوحة/ }));
+    const small = form.querySelectorAll('iframe');
+    expect([...small].map((f) => f.getAttribute('src'))).toEqual(['open', 'photo'].map((v) => `https://shop-c.example/_preview/pass/home/section?lang=ar&section=s_first&variant=${v}&v=0`));
+    fireEvent.click(within(within(form).getByRole('group', { name: 'على الموبايل' })).getByRole('button', { name: 'بصورة' }));
+    fireEvent.click(within(within(form).getByRole('group', { name: 'لما القسم يظهر', hidden: true })).getByText('يطلع من تحت'));
+    fireEvent.click(within(within(form).getByRole('group', { name: 'يظهر في' })).getByRole('button', { name: 'العربي بس' }));
+    await saved();
+    await screen.findByText('محفوظ');
+    expect(last()).toMatchObject({ variant: 'open', variant_phone: 'photo', motion: { entrance: 'rise' }, languages: ['ar'] });
+    fireEvent.click(form.querySelectorAll('.se-card')[1]!);
+    await waitFor(() => expect(last().variant).toBe('photo'), { timeout: 3000 });
+    expect(last().variant_phone).toBeNull();
+    expect(last().content).toEqual(PAGE().sections[0]!.content);
+  });
+
+  it('adds a ready-made section below the chosen one, with ids of its own', async () => {
+    await pick();
+    fireEvent.click(screen.getByRole('button', { name: '+ ضيف قسم' }));
+    const dialog = document.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('هينزل تحت «أسئلة الناس»');
+    await waitFor(() => expect(dialog.querySelector('iframe')?.getAttribute('src')).toBe('https://shop-c.example/_preview/pass/home/section?lang=ar&type=faq&preset=questions'));
+    fireEvent.click(within(dialog).getByText('أسئلة التوصيل'));
+    await saved();
+    const added = saves.at(-1)!.sections[1]!;
+    expect(saves.at(-1)!.sections).toHaveLength(3);
+    expect(added).toMatchObject({ type: 'faq', type_version: 1, variant: 'photo', variant_phone: null, show_on: ['phone', 'computer'], languages: ['ar', 'en'], settings: { surface: 'ink' } });
+    expect((added.content.items as { id: string }[])[0]!.id).not.toBe('i_ready1');
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: /أسئلة بتتكرر/ }).getAttribute('aria-current')).toBe('true');
+  });
+
+  it('leads a link to a page, a section, a number of its own or a trusted address, and refuses the rest', async () => {
+    const form = await pick();
+    const to = () => within(within(form).getByRole('group', { name: 'الرابط' })).getByRole('combobox') as HTMLSelectElement;
+    const kept = async (target: object) => { await waitFor(() => expect((last().content.link as { to: object }).to).toEqual(target), { timeout: 3000 }); await screen.findByText('محفوظ'); };
+    expect(to().value).toBe('whatsapp');
+    fireEvent.change(to(), { target: { value: 'page:about' } });
+    await kept({ kind: 'page', page: 'about' });
+    fireEvent.change(to(), { target: { value: 'anchor:s_second' } });
+    await kept({ kind: 'anchor', section: 's_second' });
+    fireEvent.change(to(), { target: { value: 'phone' } });
+    fireEvent.change(box(form, /رقم تاني غير رقم المحل/), { target: { value: '01012345678' } });
+    await kept({ kind: 'phone', number: '01012345678' });
+    const before = saves.length;
+    fireEvent.change(to(), { target: { value: 'outside' } });
+    fireEvent.change(box(form, /اللينك/), { target: { value: 'https://evil.example/x' } });
+    expect(within(form).getByRole('alert').textContent).toContain('واتساب وخرايط جوجل');
+    await new Promise((go) => setTimeout(go, 600));
+    expect(saves).toHaveLength(before);
+    fireEvent.change(box(form, /اللينك/), { target: { value: 'https://www.facebook.com/shop' } });
+    await kept({ kind: 'outside', url: 'https://www.facebook.com/shop' });
   });
 
   it('undoes a run of typing in one step, and puts it back', async () => {

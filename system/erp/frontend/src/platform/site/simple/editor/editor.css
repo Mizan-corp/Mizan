@@ -14,6 +14,8 @@
 .se-refused{flex:none;padding:10px 16px;background:var(--amber-tint);color:var(--ink)}
 .se-refused p,.se-refused ul{margin:0}
 .se-dialog{width:min(520px,calc(100vw - 32px));max-height:80vh;overflow-y:auto;padding:24px;border:0;border-radius:14px;color:var(--ink);background:var(--surface)}
+.se-dialog.is-wide{width:min(1080px,calc(100vw - 32px));max-height:88vh}
+.se-dialog-head{display:flex;justify-content:space-between;align-items:center}
 .se-dialog[open]{display:grid;gap:14px}
 .se-dialog::backdrop{background:rgba(31,42,38,.45)}
 .se-dialog p{margin:0;color:var(--ink-2)}
@@ -53,7 +55,19 @@
 .se-layer-tools .is-remove{color:var(--danger);margin-inline-start:auto;padding:0 10px}
 
 .se-form,.se-item-form{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-.se-layout{margin:0;color:var(--ink-2)}
+.se-layout{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid #CFC8BB;border-radius:10px;background:var(--surface);color:var(--ink);text-align:start}
+.se-layout:hover{border-color:var(--teal)}
+.se-layout span{color:var(--ink-2)}
+.se-layout i{margin-inline-start:auto;font-style:normal;font-weight:700;color:var(--teal-dark)}
+.se-gallery{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.se-gallery.is-small{gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
+.se-card{width:100%;height:100%;display:grid;align-content:start;gap:2px;padding:6px 6px 10px;border:1px solid var(--hairline);border-radius:12px;background:var(--surface);color:var(--ink);text-align:start}
+.se-card:hover{border-color:var(--teal)}
+.se-card[aria-pressed=true]{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+.se-card b,.se-card small{padding:0 6px}
+.se-card small{color:var(--ink-2)}
+.se-picture{display:block;width:100%;overflow:hidden;border-radius:8px;background:var(--sand);margin-block-end:6px}
+.se-picture iframe{display:block;border:0;transform-origin:0 0;pointer-events:none}
 .se-field{display:grid;gap:6px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .se-label{font-weight:600}
 .se-label i{color:var(--danger);font-style:normal}

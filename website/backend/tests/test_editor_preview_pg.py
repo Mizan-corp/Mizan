@@ -106,6 +106,21 @@ class EditorPreviewTests(unittest.IsolatedAsyncioTestCase):
         await self.sql("UPDATE site_pages SET draft_tree = '{\"type\": \"section\", \"children\": []}' WHERE tenant_id = :t AND slug = 'home'")
         self.assertEqual(404, (await self.client.get(self.address())).status_code, 'a page of the older kind')
 
+    async def test_one_section_alone_as_a_picture_for_the_editor(self):
+        at = self.address() + '/section'
+        layout = await self.client.get(at, params={'section': 's_banner0001', 'variant': 'icon-text-buttons', 'lang': 'ar'})
+        self.assertEqual(200, layout.status_code, layout.text[:300])
+        self.assertIn('من المسودة', layout.text)
+        self.assertIn('mz-theme-tech', layout.text)
+        self.assertNotIn('data-mz-editor', layout.text)
+        ready = await self.client.get(at, params={'type': 'faq', 'preset': 'questions'})
+        self.assertEqual(200, ready.status_code, ready.text[:300])
+        self.assertIn('أسئلة بتتكرر', ready.text)
+        self.assertNotIn('من المسودة', ready.text)
+        for wrong in ({}, {'section': 's_banner0001', 'variant': 'nope'}, {'section': 's_other', 'variant': 'icon-text-buttons'},
+                      {'type': 'faq', 'preset': 'nope'}, {'type': 'nope', 'preset': 'questions'}):
+            self.assertEqual(404, (await self.client.get(at, params=wrong)).status_code, wrong)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,21 +5,23 @@ import { mediaClient, type MediaItem } from '../../studio/mediaLibrary';
 import { SiteApiError } from '../../studio/sitePages';
 import { NOT_A_PICTURE, opensAsPicture } from '@app/lib/pictures';
 import { t, tf } from '../simpleStrings';
+import LinkField from './LinkField';
 import { newId, pick, withField, withWords, type Field, type Lang, type Words } from './document';
 
 /** What every field needs to know of the screen it is on. */
 export const FormContext = createContext<{
   ui: Lang; languages: Lang[]; icons: Record<string, string>; photo: (file: string) => string; where: (link: Link) => string;
-}>({ ui: 'ar', languages: ['ar', 'en'], icons: {}, photo: (file) => file, where: () => '' });
+  pages: [id: string, title: string][]; sections: [id: string, title: string][];
+}>({ ui: 'ar', languages: ['ar', 'en'], icons: {}, photo: (file) => file, where: () => '', pages: [], sections: [] });
 
 export type Link = { label?: Words; to: { kind: string; [key: string]: unknown }; style?: string };
 type Photo = { file: string; kind: string; focal?: [number, number]; alt?: Words; by_lang?: unknown };
 type Item = Record<string, unknown> & { id: string };
-type Props = { name: string; field: Field; value: unknown; onChange: (next: unknown) => void; path: string };
+export type Props = { name: string; field: Field; value: unknown; onChange: (next: unknown) => void; path: string };
 
 const LANGUAGE: Record<Lang, string> = { ar: 'عربي', en: 'English' };
 
-function useLabel(name: string, field: Field): string {
+export function useLabel(name: string, field: Field): string {
   const { ui } = useContext(FormContext);
   return pick(field['x-label'], ui) || t(name);
 }
@@ -48,7 +50,7 @@ function Count({ length, max }: { length: number; max?: number }) {
   return <small className={length > max ? 'se-count is-over' : 'se-count'} dir="ltr">{length}/{max}</small>;
 }
 
-function TextField({ name, field, value, onChange }: Props) {
+export function TextField({ name, field, value, onChange }: Props) {
   const words = value as Words | undefined, max = field['x-max'];
   return (
     <PerLanguage label={useLabel(name, field)} field={field}>
@@ -105,7 +107,7 @@ function RichField({ name, field, value, onChange }: Props) {
 
 const optionName = (names: Record<string, Words> | undefined, option: string | number, ui: Lang) => pick(names?.[String(option)], ui) || String(option);
 
-function ChoiceField({ name, field, value, onChange }: Props) {
+export function ChoiceField({ name, field, value, onChange }: Props) {
   const { ui } = useContext(FormContext);
   const options = field.enum ?? [], chosen = value ?? field.default, id = useId();
   const say = (option: string | number) => (typeof option === 'number' ? option.toLocaleString(ui === 'ar' ? 'ar-EG' : 'en') : optionName(field['x-names'], option, ui));
@@ -211,20 +213,6 @@ function PhotoField({ name, field, value, onChange }: Props) {
   );
 }
 
-function LinkField({ name, field, value, onChange }: Props) {
-  const { where } = useContext(FormContext);
-  const link = value as Link | undefined;
-  const label = useLabel(name, field);
-  if (!link) return null;
-  return (
-    <div className="se-link">
-      <TextField name="label" field={{ 'x-kind': 'text', 'x-max': 60, 'x-label': { ar: `${label}: الكلام`, en: `${label}: words` } }} value={link.label}
-        onChange={(words) => onChange(withField({ ...link }, 'label', words))} path="" />
-      <small>{t('بيروح لـ:')} <bdi>{where(link)}</bdi></small>
-    </div>
-  );
-}
-
 /** Items the owner adds, orders and takes away: questions, cards, buttons. */
 function ListField({ name, field, value, onChange, path }: Props) {
   const { ui } = useContext(FormContext);
@@ -250,8 +238,6 @@ function ListField({ name, field, value, onChange, path }: Props) {
     onChange([...items, item]);
     setOpen(item.id);
   };
-  // An item that must lead somewhere is added with the link picker.
-  const addable = !order.some((key) => fields[key]?.['x-required'] && ['link', 'media'].includes(fields[key]!['x-kind']));
   const least = field['x-min'] ?? 0, most = field.maxItems ?? 40;
   return (
     <div className="se-field se-list" role="group" aria-labelledby={id}>
@@ -279,7 +265,7 @@ function ListField({ name, field, value, onChange, path }: Props) {
           );
         })}
       </ol>
-      {addable && items.length < most && <button type="button" className="se-add" onClick={add}>{t('+ ضيف واحد')}</button>}
+      {items.length < most && <button type="button" className="se-add" onClick={add}>{t('+ ضيف واحد')}</button>}
       {items.length >= most && <small>{tf('أقصى عدد هنا {n}.', { n: most.toLocaleString(ui === 'ar' ? 'ar-EG' : 'en') })}</small>}
     </div>
   );

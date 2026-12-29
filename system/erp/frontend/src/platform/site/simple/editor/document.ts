@@ -13,18 +13,19 @@ export type Section = {
 export type SiteDocument = { schema: 2; kind: string; template: string | null; sections: Section[] };
 
 export type Field = {
-  'x-kind': string; 'x-label'?: Words; 'x-max'?: number; 'x-min'?: number; 'x-required'?: boolean; 'x-marks'?: string[];
+  'x-kind': string; 'x-label'?: Words; 'x-max'?: number; 'x-min'?: number; 'x-required'?: boolean; 'x-marks'?: string[]; 'x-words'?: number;
   'x-names'?: Record<string, Words>; 'x-order'?: string[]; enum?: (string | number)[]; default?: unknown; maxItems?: number;
   properties?: Record<string, unknown>;
   items?: { properties?: Record<string, Field>; enum?: string[]; 'x-names'?: Record<string, Words> };
 };
 export type Fields = { properties: Record<string, Field>; 'x-order': string[] };
-export type Variant = { id: string; name: Words; renders: string[]; items_max: number | null; phone_alternative: boolean };
+export type Variant = { id: string; name: Words; renders: string[]; items_max: number | Record<string, number> | null; phone_alternative: boolean; motion: Record<string, string[]> };
+export type Preset = { id: string; name: Words; variant: string; content?: Record<string, unknown>; settings?: Record<string, unknown>; data?: Record<string, unknown> };
 export type SectionType = {
   id: string; version: number; name: Words; group: string; module: string | null;
-  content: Fields; settings: Fields; variants: Variant[]; allowed_in: string[];
+  content: Fields; settings: Fields; variants: Variant[]; presets: Preset[]; allowed_in: string[];
 };
-export type Registry = { schema: 2; types: SectionType[]; icons: Record<string, string> };
+export type Registry = { schema: 2; types: SectionType[]; motion: Record<string, Words>; icons: Record<string, string> };
 
 export const isSectionsPage = (tree: unknown): tree is SiteDocument =>
   !!tree && typeof tree === 'object' && (tree as { schema?: unknown }).schema === 2 && Array.isArray((tree as { sections?: unknown }).sections);
@@ -71,10 +72,8 @@ export function remove(doc: SiteDocument, id: string): SiteDocument {
   return withSections(doc, doc.sections.filter((s) => s.id !== id));
 }
 
-/** The same section again below itself. Every id in it is new, and what names an item of it (its records) follows. */
-export function duplicate(doc: SiteDocument, id: string): [SiteDocument, string] {
-  const from = at(doc, id);
-  if (from < 0) return [doc, id];
+/** Words, items and records as another section holds them: every id is new, and what names an item (its records) follows. */
+function renewed(was: { content?: unknown; data?: Record<string, unknown> }): Pick<Section, 'content' | 'data'> {
   const ids = new Map<string, string>();
   const again = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(again);
@@ -86,13 +85,42 @@ export function duplicate(doc: SiteDocument, id: string): [SiteDocument, string]
       return [key, fresh];
     }));
   };
-  const was = doc.sections[from]!;
-  const content = again(was.content) as Section['content'];
+  const content = again(was.content ?? {}) as Section['content'];
   const data = was.data && Object.fromEntries(Object.entries(was.data).map(([slot, records]) =>
     [slot.split('.').map((part) => ids.get(part) ?? part).join('.'), records]));
-  const copy: Section = { ...was, id: newId('s'), content, ...(data ? { data } : {}) };
+  return { content, ...(data ? { data } : {}) };
+}
+
+/** `section` below the one with this id, or at the end. */
+const below = (doc: SiteDocument, id: string | null, section: Section): [SiteDocument, string] => {
+  const place = id === null || at(doc, id) < 0 ? doc.sections.length : at(doc, id) + 1;
+  return [withSections(doc, [...doc.sections.slice(0, place), section, ...doc.sections.slice(place)]), section.id];
+};
+
+/** The same section again below itself. */
+export function duplicate(doc: SiteDocument, id: string): [SiteDocument, string] {
+  const was = doc.sections[at(doc, id)];
+  if (!was) return [doc, id];
+  const copy: Section = { ...was, id: newId('s'), ...renewed(was) };
   delete (copy as { origin?: unknown }).origin; // it is the owner's now, not the kit's
-  return [withSections(doc, [...doc.sections.slice(0, from + 1), copy, ...doc.sections.slice(from + 1)]), copy.id];
+  return below(doc, id, copy);
+}
+
+/** A ready-made section below the one with this id, or at the end of the page. */
+export function add(doc: SiteDocument, type: SectionType, preset: Preset, after: string | null, languages: string[]): [SiteDocument, string] {
+  return below(doc, after, {
+    id: newId('s'), type: type.id, type_version: type.version, variant: preset.variant, variant_phone: null,
+    show_on: ['phone', 'computer'], languages, settings: { ...preset.settings }, ...renewed(preset),
+  });
+}
+
+/** Whether a section of this type may sit in the document (SectionType.allowed_in). */
+export const fits = (type: SectionType, doc: SiteDocument): boolean =>
+  type.allowed_in.some((place) => place === doc.kind || place === `${doc.kind}:*` || place === `${doc.kind}:${doc.template}`);
+
+/** The section in another layout: nothing it holds changes. A phone layout that is now the same as this one goes. */
+export function relayout(section: Section, variant: string): Section {
+  return { ...section, variant, variant_phone: section.variant_phone === variant ? null : section.variant_phone };
 }
 
 /** The language's words changed; a language left empty is not kept. */

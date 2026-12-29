@@ -25,15 +25,27 @@ def headers(editor: str) -> dict[str, str]:
             "Content-Security-Policy": policy.replace("form-action 'self'", "form-action 'none'")}
 
 
+@router.get("/site/{slug}/_preview/{value}/{page_id}/section", response_class=HTMLResponse, include_in_schema=False)
+async def preview_section(slug: str, value: str, page_id: uuid.UUID, request: Request, lang: str | None = None, section: str | None = None,
+                          variant: str | None = None, type: str | None = None, preset: str | None = None, db: AsyncSession = Depends(get_db)):
+    """One section alone, as the editor's picture of a layout or of a section to add."""
+    return await _draw(slug, value, page_id, request, lang, db, {"section": section, "variant": variant, "kind": type, "preset": preset})
+
+
 @router.get("/site/{slug}/_preview/{value}/{page_id}", response_class=HTMLResponse, include_in_schema=False)
 async def preview_page(slug: str, value: str, page_id: uuid.UUID, request: Request, lang: str | None = None,
                        db: AsyncSession = Depends(get_db)):
+    return await _draw(slug, value, page_id, request, lang, db)
+
+
+async def _draw(slug: str, value: str, page_id: uuid.UUID, request: Request, lang: str | None, db: AsyncSession,
+                one: dict[str, str | None] | None = None) -> HTMLResponse:
     host = pp._public_host(request)
     label = pp._workspace_gate(host, slug)
-    if not await pp._page_rate_ok(request, host):
-        raise pp._slow_down()
     found = passes.read(value, preview.PURPOSE)
-    if found is None:
+    if found is None:  # an editor at work asks for more pages than any visitor, and its pass says who it is
+        if not await pp._page_rate_ok(request, host):
+            raise pp._slow_down()
         raise pp._not_found()
     from app.platform.settings.business_profile import ROWS_SQL
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
@@ -48,6 +60,10 @@ async def preview_page(slug: str, value: str, page_id: uuid.UUID, request: Reque
     if draft is None:
         raise pp._not_found()
     page, rows = draft
+    if one is not None:
+        rows = await preview.sample(db, page, rows, **one)
+        if rows is None:
+            raise pp._not_found()
     from app.platform.site.assemble import public_html
     from app.platform.site.shop_details import contacts
 
@@ -56,5 +72,5 @@ async def preview_page(slug: str, value: str, page_id: uuid.UUID, request: Reque
     html = await public_html(
         db, tenant_id=shop.id, page_row=page, lang=lang, link_base=base, path=f"{base}/{page.slug}", canonical=None,
         contacts=contacts(details, None), details=details, allow_data=True, prefixed=is_clean(request), country=shop.country,
-        rows=rows, editor=found.about)
+        rows=rows, editor=None if one else found.about)
     return HTMLResponse(html, headers=headers(found.about))
