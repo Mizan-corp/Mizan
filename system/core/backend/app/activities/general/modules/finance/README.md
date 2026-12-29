@@ -25,7 +25,9 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 
 - **An expense's life**: a draft is approved (paid) or rejected; nothing else is decided. Approved
   is final (cancelling puts the money back and keeps it as cancelled; an expense of a closed month
-  isn't cancelled, money that came back is income of today); rejected is closed too (not
+  isn't cancelled, money that came back is income of today); a draft of a closed month is approved only
+  as of today (`date_today`; its own date stays in the notes, and a recurring one goes on from it);
+  rejected is closed too (not
   approved later, which would pay what was refused; enter it again as a new draft). After a
   decision only the notes and the recurrence change. A draft or a rejected expense can be deleted.
 - **A safe's balance** (`strict_safe_balance`, the module's setting, on by default): approving an

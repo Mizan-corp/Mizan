@@ -169,8 +169,8 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
     await _add_modules(tid, "repairs", "storefront", "purchases", *(["accounting"] if ledger else []))
     main, second, third = [r[0] for r in await _exec(tid, "SELECT id FROM warehouses WHERE tenant_id = :t ORDER BY code")]
     p = [r[0] for r in await _exec(tid, """SELECT p.id FROM products p JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = :w
-        WHERE p.tenant_id = :t AND b.qty >= 20 ORDER BY p.code LIMIT 8""", w=main)]
-    sold, bought, moved, edited, ordered, counted, on_draft, untouched = p
+        WHERE p.tenant_id = :t AND b.qty >= 20 ORDER BY p.code LIMIT 7""", w=main)]
+    sold, bought, moved, edited, ordered, counted, on_draft = p
     async with _client() as c:
         async def owed_on_both_screens():
             on_sales = D(str((await _ok(c.get("/sales/summary", headers=h)))["outstanding"]))
@@ -232,6 +232,8 @@ async def test_a_working_shop_keeps_everything_of_its_own(made, ledger):  # noqa
             AND status::text = 'confirmed' AND warehouse_id = :w ORDER BY invoice_number LIMIT 2""", w=main)]
         on_credit = await _one(tid, """SELECT id FROM sales WHERE tenant_id = :t AND is_demo AND is_credit AND status::text = 'confirmed'
             AND id <> :c ORDER BY (customer_id = :b) DESC, invoice_number LIMIT 1""", c=collected, b=buyer)
+        untouched = await _one(tid, """SELECT id FROM products WHERE tenant_id = :t AND is_demo AND NOT id = ANY(:p) AND id NOT IN (
+            SELECT product_id FROM sale_items WHERE sale_id = ANY(:s)) ORDER BY code LIMIT 1""", p=p, s=[collected, returned])
         await _ok(c.put(f"/sales/{cancelled}/cancel", headers=h))
         await _ok(c.put(f"/sales/{on_credit}/cancel", headers=h))
         await _ok(c.post(f"/sales/{returned}/return", headers=h))

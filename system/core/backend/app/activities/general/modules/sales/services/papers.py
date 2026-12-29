@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.contacts import settlements
 from app.core.exceptions import NotFoundError
 from app.platform.printing import sheet
-from app.platform.printing.sheet import Html, Line, dec, h
+from app.platform.printing.sheet import Html, Line, Shop, dec, h
 from app.platform.tenancy.context import bound_tenant_id
 
 WORDS = {
@@ -65,6 +65,8 @@ class Paper:
     at: object
     seller: str = ""
     branch: str = ""
+    branch_address: str = ""     # the branch's own, printed instead of the shop's
+    branch_phone: str = ""
     void: str = ""               # why it doesn't count: cancelled, draft, sample
     customer: str = ""
     phone: str = ""
@@ -99,12 +101,18 @@ class Paper:
                                                   *((way(self.w["refunded"], m, wallet), value) for m, value, wallet in self.refunds)) if value]
 
 
+def at_branch(shop: Shop, p: Paper) -> Shop:
+    """The shop as the branch that sold it heads its papers: with an address and a phone of its own, when it has them."""
+    return replace(shop, address=p.branch_address or shop.address, phone=p.branch_phone or shop.phone)
+
+
 async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict], list[tuple], list[tuple]]:
     """The sale, its lines, its payments [(method, amount, wallet)], and what its returns gave back of them."""
     ids = {"tid": bound_tenant_id(), "id": sale_id}
     sale = (await db.execute(text("""
         SELECT sa.*, COALESCE(c.name, so.customer_name) AS customer_name, COALESCE(c.phone, so.customer_phone) AS customer_phone,
                COALESCE(c.address, so.delivery_address) AS customer_address, w.name AS branch,
+               w.address AS branch_address, w.phone AS branch_phone,
                COALESCE(cashier.full_name, u.full_name) AS seller, o.invoice_number AS original
         FROM sales sa
         LEFT JOIN sales o ON o.id = sa.return_of
@@ -210,6 +218,7 @@ async def read(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar") -> Paper:
     return Paper(
         lang=lang, kind={"quotation": "quotation", "returned": "return"}.get(status) or ("tax_invoice" if taxed else "invoice"),
         number=sale["invoice_number"], at=sale["created_at"], seller=sale["seller"] or "", branch=sale["branch"] or "",
+        branch_address=sale["branch_address"] or "", branch_phone=sale["branch_phone"] or "",
         void=status if status in ("cancelled", "draft") else "", customer=sale["customer_name"] or "", phone=sale["customer_phone"] or "",
         address=sale["customer_address"] or "", details=_extra(sale["extra"], sale_fields, lang), notes=_notes(sale),
         original=_original(sale) if returned else "", lines=lines, before=before, line_less=off, less=dec(sale["discount_amount"]) - rounding,

@@ -45,8 +45,9 @@ async def _line(c, env, st, pid) -> dict:
 
 
 async def _approve(c, env, st, ok=200, version=None, who="manager"):
+    """Nobody here says «خلّصت»: what that asks of the owner is in test_stocktake_two_phones.py."""
     version = version or (await _review(c, env, st))["version"]
-    return await _post(c, env, f"/{st}/approve", {"version": version}, who, ok)
+    return await _post(c, env, f"/{st}/approve", {"version": version, "without_phones": True}, who, ok)
 
 
 async def _decide(c, env, st, choices: dict):
@@ -105,6 +106,7 @@ async def test_a_later_count_posts_its_difference_and_what_nobody_counted_stays(
         await _count(env, c, {short: 10, over: 5, same: 7, left: 9, gone: 3})
         st = await _open(c, env)
         await _enter(c, env, st, {short: 8, over: 6, same: 7})
+        await _post(c, env, f"/{st}/done", who="storekeeper", ok=204)
         seen = await _decide(c, env, st, {gone: "none"})
         assert {x["product_id"]: x["status"] for x in seen["lines"]} == {
             short: "difference", over: "difference", same: "same", gone: "none_left"}

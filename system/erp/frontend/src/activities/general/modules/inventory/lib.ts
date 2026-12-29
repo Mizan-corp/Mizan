@@ -84,8 +84,6 @@ export function componentsCost(items: CollectionItem[] | null | undefined): Deci
   return sum;
 }
 
-export const WAREHOUSE_TYPE_LABEL: Record<string, string> = { warehouse: "مخزن", showroom: "معرض / فرع بيع" };
-
 /** A stored picture's address for an <img>: relative uploads are served by the API. */
 export function imageSrc(url: string | null | undefined, apiUrl: (path: string) => string): string | null {
   if (!url) return null;

@@ -59,6 +59,7 @@ OPEN = {
     "hr/routes/hr.py:pay_payroll_period": PAYROLL,
     "hr/routes/hr.py:reopen_payroll_period": PAYROLL,
     "inventory/routes/products.py:update_product": "a product and its cost are the company's: a first cost reaches its movements",
+    "inventory/routes/branches.py:list_branches": "the company's branches, for `settings`: only whether a drawer is open in each",
     "inventory/routes/stock.py:update_warehouse": "a branch is stopped by `settings`, and not while a drawer is open in it",
     "purchases/routes/suppliers.py:delete_supplier": "only whether the supplier has orders",
     "sales/routes/sales.py:update_sale_item_qty": "always refused",

@@ -247,6 +247,11 @@ describe("a month something changed in after it was calculated", () => {
     expect(said).toContain("إعدادات الرواتب: مضاعف خصم التأخير، خصم نسيان البصمة (ساعات)كريم حسن"); // named once each
     expect(said).toContain("كريم حسن: الوردية كانت 09:00-17:00 وبقت مش محددة، إعدادات التأخير بتاعته، تاريخ التعيين");
     cleanup();
+    period = { changed_rules: ["missed_punch_counted_once"] }; // ours, not the shop's: its settings are as they were
+    show();
+    expect((await box()).textContent).toContain("خصم نسيان البصمة بقى بيتحسب مرة واحدة");
+    expect((await box()).textContent).not.toContain("إعدادات الرواتب");
+    cleanup();
     period = { changed_rules: ["weekend_day"] };
     show();
     expect((await box()).textContent).toContain("يوم العطلة الأسبوعية");
@@ -441,5 +446,28 @@ describe("the page in English", () => {
     expect(screen.queryByLabelText("Working days in a month")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/settings", { settings: { records_attendance: false } }));
+  });
+});
+
+describe("a month whose books are closed", () => {
+  beforeEach(reset);
+  afterEach(cleanup);
+  const said = "شهر 2026-11 مغلق، فالمرتبات هتتسجل مصروف بتاريخ النهارده، باسم «مرتبات نوفمبر 2026».";
+
+  it("says before the approval that its salaries are an expense of today", async () => {
+    period = { month_closed: true, expense_title: "مرتبات نوفمبر 2026" };
+    show();
+    fireEvent.change(await screen.findByLabelText("الشهر"), { target: { value: "2026-11" } });
+    await screen.findByText(said);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "اعتماد" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith("/hr/payroll/period/approve?month=2026-11", undefined));
+  });
+
+  it("says nothing about an open month", async () => {
+    period = { month_closed: false, expense_title: "مرتبات نوفمبر 2026" };
+    show();
+    await screen.findByRole("button", { name: "اعتماد" });
+    expect(screen.queryByText(/مغلق/)).toBeNull();
   });
 });
