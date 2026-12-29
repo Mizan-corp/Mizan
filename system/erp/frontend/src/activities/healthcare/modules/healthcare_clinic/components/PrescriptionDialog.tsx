@@ -78,7 +78,7 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
           <Input required placeholder="مثال: أوجمنتين 1 جم (Augmentin 1g)" value={form.medication_name}
             onChange={(e) => { set({ medication_name: e.target.value }); setRefused(""); }} className="h-9 text-xs"
             aria-invalid={!!refused} aria-describedby={refused ? "rx-refused" : undefined} />
-          {refused && <p id="rx-refused" role="alert" dir="auto" className="mt-1.5 text-sm font-medium text-destructive-ink">{refused}</p>}
+          {refused && <p id="rx-refused" role="alert" dir="auto" className="mt-1.5 text-start text-sm font-medium text-destructive-ink">{refused}</p>}
         </div>
 
         <div className="grid grid-cols-3 gap-2">
