@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog.sectors import SECTOR_PRIMARY_MODULES, SECTOR_PRIMARY_ROUTES
 from app.db.base import get_db
+from app.platform.settings.branding import SIGN_IN_LOOKS
 from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.addresses import moved_workspace
 from app.platform.tenancy.models import Tenant
@@ -67,6 +68,7 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
                 "theme_primary",
                 "theme_color",
                 "login_show_powered_by",
+                "login_look",
             ])
         )
     )).scalars().all()
@@ -85,6 +87,7 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
         "support_contact": s_map.get("login_support_contact") or (tenant.palette or {}).get("support_contact"),
         "primary_color": s_map.get("theme_primary") or s_map.get("theme_color") or (tenant.palette or {}).get("primary"),
         "show_powered_by": s_map.get("login_show_powered_by", "true") != "false",
+        "look": s_map["login_look"] if s_map.get("login_look") in SIGN_IN_LOOKS else SIGN_IN_LOOKS[0],
     }
 
     return {
