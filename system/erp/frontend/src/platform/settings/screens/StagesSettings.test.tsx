@@ -52,6 +52,17 @@ describe('StagesSettings', () => {
       {name: '', name_en: '', hidden: true, customer_sees: null}));
   });
 
+  it('says what customers read when the activity words a stage for them, and that a new name is for them too', async () => {
+    state.get.mockResolvedValue({records: [{...listing.records[0], stages: [stage('received', 'تم الاستلام', {kind: 'open', required: true}),
+      stage('quote_sent', 'مستني موافقة العميل', {kind: 'waiting', customer_name: 'بانتظار موافقتك على التكلفة'})]}]});
+    mount();
+    const [received, quote] = await screen.findAllByRole('listitem');
+    expect(within(received).queryByText(/العميل بيقراها/)).toBeNull();
+    expect(within(quote).getByText('العميل بيقراها: «بانتظار موافقتك على التكلفة»')).toBeTruthy();
+    fireEvent.click(within(quote).getByRole('button', {name: 'تغيير الاسم'}));
+    expect(screen.getByText(/هيقرا الاسم الجديد/)).toBeTruthy();
+  });
+
   it('always shows a closed stage to customers: no way to keep «ملغي» from them', async () => {
     state.get.mockResolvedValue(listing);
     state.put.mockResolvedValue({});

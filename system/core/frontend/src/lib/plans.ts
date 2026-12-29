@@ -213,4 +213,5 @@ export const SECTOR_BADGES: Record<string, string> = {
   paint: "دهانات",
   retail: "تجزئة وسوبرماركت",
   fashion: "محل ملابس",
+  electronics: "صيانة وإلكترونيات",
 };

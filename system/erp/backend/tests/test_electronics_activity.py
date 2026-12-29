@@ -41,6 +41,8 @@ def test_the_package_declares_its_variants_stages_fields_and_settings():
     # The quote waits on the customer, who is told; a declined one goes back unrepaired, as step 6.
     assert (by_id["quote_sent"]["kind"], by_id["quote_sent"]["notify"], by_id["quote_sent"]["public"]) == ("waiting", True, 3)
     assert (by_id["returned_unrepaired"]["kind"], by_id["returned_unrepaired"]["public"]) == ("done", 6)
+    # The team waits on the customer; the customer is told the shop waits on them.
+    assert (by_id["quote_sent"]["name"], by_id["quote_sent"]["customer_name"]) == ("مستني موافقة العميل", "بانتظار موافقتك على التكلفة")
     # Website orders keep the standard set (their ids are the orders' statuses).
     assert S.declared("website_order", "electronics") == S.declared("website_order", None)
 
@@ -52,6 +54,7 @@ def test_the_package_declares_its_variants_stages_fields_and_settings():
     product = {f["key"]: f for f in F.variant_fields("product", "electronics")}
     assert list(product) == ["condition", "warranty_months", "box_contents"]
     assert all(f["public"] for f in product.values())  # the site may show them (none is sensitive)
+    assert variants.setting("helpdesk", "service_catalog", "electronics") is True
     assert variants.setting("site", "order_code", "electronics") == "WO-{YYMM}-{seq4}"
     # The clerk types brand and model once; the ticket's device line is built from them.
     assert variants.setting("repairs", "device_label_from", "electronics") == ["brand", "model"]

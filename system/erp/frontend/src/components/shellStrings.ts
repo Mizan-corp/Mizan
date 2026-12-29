@@ -22,7 +22,7 @@ addErpStrings({
   "لوحة التحكم": "Dashboard",
   // The activity badge: the first word of the workspace's sector (lib/plans SECTOR_BADGES).
   "تجزئة": "Retail", "صيدلية": "Pharmacy", "عيادات": "Clinics", "مطاعم": "Restaurants", "سباكة": "Plumbing",
-  "كهرباء": "Electrical", "سيراميك": "Tiles", "دهانات": "Paints", "عيادة": "Clinic", "محل": "Shop",
+  "كهرباء": "Electrical", "سيراميك": "Tiles", "دهانات": "Paints", "عيادة": "Clinic", "محل": "Shop", "صيانة": "Repairs",
   // Top bar
   "فتح القائمة": "Open the menu",
   "الفروع والمخازن": "Branches and warehouses",

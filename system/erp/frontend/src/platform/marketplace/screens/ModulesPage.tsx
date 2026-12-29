@@ -80,10 +80,9 @@ const ICON_MAP: Record<string, any> = {
 
 export default function ModulesPage() {
   const {
-    activePreset,
+    activity,
     activeModules,
     catalog,
-    presets,
     families,
     isLoading,
     fetchModules,
@@ -109,8 +108,6 @@ export default function ModulesPage() {
     retention.refetch();
     void qc.invalidateQueries({ queryKey: ["role-screens"] });
   }
-
-  const activePresetObj = presets.find((p) => p.id === activePreset);
 
   function handleToggle(mod: ModuleManifest) {
     if (mod.is_installed) {
@@ -173,10 +170,10 @@ export default function ModulesPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {activePresetObj && (
+          {(activity || !!catalog.length) && (
             <p className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs leading-relaxed text-primary">
-              {t("نشاطك:")} <strong className="font-bold">{named(activePresetObj.name, activePresetObj.name_en)}</strong>
-              {!!catalog.length && <> <span className="num whitespace-nowrap font-bold">{tf("({n} شغّالة)", { n: running })}</span></>}
+              {activity && <>{t("نشاطك:")} <strong className="font-bold">{named(activity.name, activity.name_en)}</strong> </>}
+              {!!catalog.length && <span className="num whitespace-nowrap font-bold">{tf(activity ? "({n} شغّالة)" : "{n} شغّالة", { n: running })}</span>}
             </p>
           )}
 
@@ -385,9 +382,9 @@ export default function ModulesPage() {
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <span className="font-bold">{mod ? named(mod.name, mod.name_en) : r.module_id}</span>
                   {r.mode === "kept" && !r.purge_after ? (
-                    <span className="text-muted-foreground">{t("بياناتها محفوظة. ثبّتها وهتلاقيها زي ما هي.")}</span>
+                    <span className="text-muted-foreground">{t("بياناتها محفوظة. شغّلها وهتلاقيها زي ما هي.")}</span>
                   ) : r.mode === "kept" ? (
-                    <span className="text-muted-foreground">{tf("بياناتها محفوظة لحد {date}. ثبّتها قبلها وهتلاقيها زي ما هي.", { date: r.purge_after?.slice(0, 10) ?? "" })}</span>
+                    <span className="text-muted-foreground">{tf("بياناتها محفوظة لحد {date}. شغّلها قبلها وهتلاقيها زي ما هي.", { date: r.purge_after?.slice(0, 10) ?? "" })}</span>
                   ) : (
                     <span className="flex items-center gap-2 text-muted-foreground">
                       {t("بياناتها اتمسحت")}

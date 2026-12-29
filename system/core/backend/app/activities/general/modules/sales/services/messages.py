@@ -40,8 +40,8 @@ def write(kind: str, number: str, total: str, name: str, shop: str, lang: str) -
 async def sale_messages(db: AsyncSession, sale_id: uuid.UUID) -> dict:
     """The number the chat opens on (None for a walk-in customer, or a number that isn't whole) and the
     messages, the one that says the most first."""
-    sale, name, phone = (await db.execute(
-        select(Sale, Customer.name, Customer.phone).outerjoin(Customer, Customer.id == Sale.customer_id).where(Sale.id == sale_id))).one()
+    sale, name, phone, sample = (await db.execute(
+        select(Sale, Customer.name, Customer.phone, Customer.is_demo).outerjoin(Customer, Customer.id == Sale.customer_id).where(Sale.id == sale_id))).one()
     if sale.order_id is not None and sale.customer_id is None:  # a website order keeps who ordered itself
         who = (await db.execute(text("SELECT customer_name, customer_phone FROM storefront_orders WHERE id = :o AND tenant_id = :t"),
                                 {"o": sale.order_id, "t": bound_tenant_id()})).first()
@@ -55,9 +55,11 @@ async def sale_messages(db: AsyncSession, sale_id: uuid.UUID) -> dict:
     texts = {lang: write(kind, sale.invoice_number, money.format(money.exact(sale.net_total or 0), lang, country=country), name,
                          (await shop_of(db, lang))["name"], lang)
              for lang in ("ar", "en")}
-    number = wa_digits(phone, country)
+    # Nobody is written to from a sample invoice, or at a sample customer's number: it may be somebody's.
+    sample = bool(sample or sale.is_demo)
+    number = None if sample else wa_digits(phone, country)
     return {
-        "whatsapp": number if number and 8 <= len(number) <= 15 else None,
+        "whatsapp": number if number and 8 <= len(number) <= 15 else None, "sample": sample,
         "lang": customer_lang(name) or "ar", "suggested": kind,
         "items": [{"id": k, "text": texts["ar"][k], "text_en": texts["en"][k]} for k in (kind, "general")],
     }

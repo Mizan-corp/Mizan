@@ -46,7 +46,7 @@ export function CustomFieldReport({ from, to, onFrom, onTo, Field }: {
 
   return (
     <div className="flex flex-col gap-6">
-      <Card className="flex flex-wrap items-end gap-3 p-4">
+      <Card className="flex-row flex-wrap items-end gap-3 p-4">
         <Field label={t("السجل")}>
           <Select className="w-auto min-w-36" value={record} onChange={(e) => { setRecord(e.target.value); setKey(""); }}>
             {Object.entries(RECORDS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}

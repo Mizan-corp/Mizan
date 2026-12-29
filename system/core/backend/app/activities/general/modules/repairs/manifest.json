@@ -44,7 +44,29 @@
       }
     }
   ],
-  "widgets": [],
+  "widgets": [
+    {
+      "id": "repairs.ready",
+      "label": "أجهزة جاهزة للاستلام",
+      "label_en": "Devices ready for pickup",
+      "permission": "repairs:view|repairs:manage",
+      "size": "s"
+    },
+    {
+      "id": "repairs.answer",
+      "label": "أجهزة مستنية رد العميل",
+      "label_en": "Devices waiting for a reply",
+      "permission": "repairs:view|repairs:manage",
+      "size": "s"
+    },
+    {
+      "id": "repairs.workshop",
+      "label": "أجهزة في الورشة",
+      "label_en": "Devices in the workshop",
+      "permission": "repairs:view|repairs:manage",
+      "size": "s"
+    }
+  ],
   "variants": [
     "standard",
     "electronics"

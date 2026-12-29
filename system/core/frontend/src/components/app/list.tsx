@@ -8,6 +8,7 @@ import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { Check, MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { Spinner } from '@/components/kit/spinner'
 import { useTranslation } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -126,12 +127,13 @@ export function ListSummary({ figures, notes }: { figures: { label: string; valu
   )
 }
 
-/** The «…» of a record, in its table row and beside its title once open; `children`: the menu's groups. */
-export function RowMenu({ label, children }: { label: string; children: React.ReactNode }) {
+/** The «…» of a record, in its table row and beside its title once open; `children`: the menu's groups.
+ *  `busy` says what one of its actions is still doing, since the menu closes when it's chosen. */
+export function RowMenu({ label, busy, children }: { label: string; busy?: string; children: React.ReactNode }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 max-md:size-11" aria-label={label} />}>
-        <MoreHorizontal />
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 max-md:size-11" aria-label={busy ?? label} />}>
+        {busy ? <Spinner aria-hidden /> : <MoreHorizontal />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-44 max-md:max-h-96 max-md:**:data-[slot=dropdown-menu-item]:min-h-11">
         {children}
