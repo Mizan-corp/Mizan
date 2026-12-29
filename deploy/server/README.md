@@ -137,12 +137,14 @@ policies:
 - **Website:** `allmizan.live` and `dev.`, including the application pages `/signup` and `/login`.
 - **Panels:** `/owner/` and `/admin/`.
 
-The shop hosts keep the API's own policy (`public_pages.py`). Tests:
+An on-site install sends the ERP's policy from its own server (`app/onprem/server.py`), without the cloud API's
+address. The shop hosts keep the API's own policy (`public_pages.py`). Tests:
 `deploy/server/tests/test_csp.py`.
 
 | Allowed | Where | Why |
 |---|---|---|
-| `script-src 'self'` only | ERP, panels | Vite builds have no inline scripts. |
+| `script-src 'self'` only | panels; the ERP with the next line | Vite builds have no inline scripts. |
+| `'wasm-unsafe-eval'` | ERP | WebAssembly from the app's own files: for the new till's camera, which reads barcodes that way where the browser can't by itself (iPhones). It doesn't allow `eval`. |
 | the build's inline-code hashes (`$mizan_site_inline`) | website | The pre-rendered pages carry three kinds of inline code: the deferred app loader, React's streaming runtime (`$RC`, `$RB`, `$RV`), and beasties' `onload="this.rel='stylesheet'"` (allowed with `'unsafe-hashes'`). `scripts/prerender.mjs` hashes them all into `conf.d/mizan-site-scripts.conf` at build time, and `nginx -t` checks it in the image. That is about 20 hashes, about 1 KB. |
 | `https://www.googletagmanager.com` scripts; `*.google-analytics.com`, `*.analytics.google.com`, `*.googletagmanager.com` connections | website | GA4, loaded only after the visitor consents (`src/analytics/ga4.ts`). These are Google's documented sources. The panels do not get them. |
 | `style-src 'unsafe-inline'` | all | The pre-rendered pages inline their critical CSS (beasties) and carry style attributes from React. The apps and their libraries (sonner, motion) inject styles at run time. |

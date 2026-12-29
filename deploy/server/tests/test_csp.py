@@ -70,8 +70,20 @@ def test_scripts_run_only_from_the_apps_own_files():
             assert loose not in p["script-src"], (name, loose)
         assert p["object-src"] == ["'none'"] and p["base-uri"] == ["'self'"] and p["form-action"] == ["'self'"], name
     assert policy("panel")["script-src"] == ["'self'"], "the panels load no one else's script"
-    assert policy("erp")["script-src"] == ["'self'"]
+    # WebAssembly (the till's camera reader), and the ERP alone; it is not 'unsafe-eval'.
+    assert policy("erp")["script-src"] == ["'self'", "'wasm-unsafe-eval'"]
+    assert "wasm" not in STOREFRONT
     assert policy("site")["script-src"] == ["'self'", "$mizan_site_inline", "https://www.googletagmanager.com"]
+
+
+def test_an_on_site_install_sends_the_erps_policy():
+    # Its app and API are one address, so the cloud's isn't in it.
+    server = (REPO / "system/core/backend/app/onprem/server.py").read_text()
+    lines = re.search(r"^PAGE_POLICY = \((.*?)^\)", server, re.S | re.M).group(1)
+    ours = "".join(re.findall(r'"([^"]*)"', lines))
+    api = " " + origin(env("system/erp")["VITE_API_URL"])
+    erp = re.search(r'map \$host \$mizan_csp_erp \{\s*default "([^"]+)"', NGINX).group(1)
+    assert ours == erp.replace(api, "")
 
 
 def test_who_may_frame_each_app():

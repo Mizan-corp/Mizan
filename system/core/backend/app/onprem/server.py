@@ -33,6 +33,17 @@ READ_ONLY_DETAIL = {
 # Signing in and fixing the licence must work while read-only.
 ALWAYS_ALLOWED = ("/auth/login", "/auth/logout", "/auth/reauthenticate", "/auth/print-token", "/onprem/")
 
+# What the app's pages may load: the cloud ERP's policy (deploy/server/nginx.conf, $mizan_csp_erp) without
+# the cloud API's address. Why each part is there: deploy/server/README.md.
+PAGE_POLICY = (
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' data: https://fonts.gstatic.com; "
+    "img-src 'self' data: blob: https:; connect-src 'self'; "
+    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+)
+
 router = APIRouter(prefix="/onprem", tags=["on-premise"])
 
 
@@ -146,8 +157,8 @@ def build_server_app(api: FastAPI) -> FastAPI:
             return JSONResponse({"detail": "The app isn't installed here (MIZAN_WEB_DIR)."}, status_code=404)
         target = (web_dir / path).resolve()
         if path and target.is_file() and target.is_relative_to(web_dir):
-            return FileResponse(target)
-        return FileResponse(web_dir / "index.html", headers={"Cache-Control": "no-cache"})
+            return FileResponse(target, headers={"Content-Security-Policy": PAGE_POLICY})
+        return FileResponse(web_dir / "index.html", headers={"Cache-Control": "no-cache", "Content-Security-Policy": PAGE_POLICY})
 
     return root
 
