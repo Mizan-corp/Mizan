@@ -3,8 +3,10 @@ when it goes on, the invoice is the price the customer approved, and stock, draw
 every step."""
 import asyncio
 import json
+import re
 import uuid
 from decimal import Decimal as D
+from pathlib import Path
 
 from app.activities.general.modules.accounting.posting import common
 from app.activities.general.modules.accounting.services import opening
@@ -12,6 +14,7 @@ from app.activities.general.modules.accounting.services.posting import today
 from app.activities.general.modules.accounting.services.reports import reconciliation
 from app.activities.general.modules.inventory.services import ahead
 from app.activities.general.modules.inventory.services.stock import first_costs
+from app.activities.general.modules.repairs import bill, parts, service
 from app.activities.general.modules.sales.services import sales as sales_service
 from app.platform.billing.services.plan_gating import monthly_invoice_count
 from tests.test_accounting_vat import _env as _books
@@ -532,6 +535,16 @@ async def test_books_opened_or_a_cost_found_while_a_part_is_out_still_agree():
     await desk.ok("POST", f"{desk.ticket}/invoice", **desk.bill())
     await _books_agree(env)
     assert await _sql(env, "SELECT SUM(l.debit - l.credit) FROM acc_lines l JOIN acc_accounts a ON a.id = l.account_id WHERE a.role = 'cogs'") == [(D("130.00"),)]
+
+
+def test_whatever_repairs_refuses_is_said_in_english_too():
+    system = Path(__file__).resolve().parents[3]
+    words = "".join((system / f).read_text(encoding="utf-8") for f in (
+        "core/frontend/src/lib/refusals.ts", "erp/frontend/src/activities/general/modules/repairs/repairsStrings.ts"))
+    refusals = {k: v for m in (bill, parts, service) for k, v in vars(m).items() if k.isupper() and isinstance(v, str) and re.search("[\u0600-\u06ff]", v)}
+    assert {"OVER_PRICE", "STILL_ON", "PRICE_CHANGED"} <= refusals.keys()
+    del refusals["NOT_BILLED"]  # the answer itself brings its English (NOT_BILLED_EN)
+    assert [k for k, v in refusals.items() if '"' + re.sub(r"\{\w+\}", "{}", v) + '": "' not in words] == []
 
 
 def test_accounting_knows_every_record_goods_leave_for():

@@ -37,6 +37,7 @@ export const REFUSALS: Record<string, string> = {
   "«{}» ما يتباعش بصفر. لو هدية، سيب سعره واعمل عليه خصم.": "“{}” can't be sold at zero. If it's a gift, keep its price and discount it.",
   // The words in brackets are the server's own Arabic (framework/units.py), so they are left out.
   "المخزون غير كافي لـ {} ({})": "There isn't enough stock of {} to sell.",
+  "الرصيد غير كافٍ من «{}» في هذا المخزن: المتاح {} والمطلوب {}": "There isn't enough stock of “{}” in this branch: {} left, {} needed.",
   "تجاوز حد الائتمان (الحد: {}, المتبقي: {})": "This is over the customer's credit limit (limit: {}, left: {}).",
   "المدفوع ({}) أقل من إجمالي الفاتورة ({}): سجّل الباقي آجل على عميل، أو اعمل الفرق خصم": "The amount paid ({}) is less than the invoice total ({}). Put the rest on a customer's credit, or make the difference a discount.",
   "الفاتورة آجل والمبلغ المدفوع يغطيها كلها: اختر الدفع نقدًا، أو اكتب المقدّم فقط": "This is a credit invoice, but the amount paid covers all of it. Choose cash, or enter only the down payment.",
@@ -131,6 +132,24 @@ export const REFUSALS: Record<string, string> = {
   "إدخال عدّ وردية أُغلقت من غير عدّ متاح للمدير فقط": "Only a manager can enter the count of a shift that was closed without one.",
   "الوردية ما زالت مفتوحة، ويُدخل العدّ عند إغلاقها": "This shift is still open. Its count is entered when it closes.",
   "عدّ هذه الوردية مسجَّل بالفعل": "This shift's count is already recorded.",
+
+  // Repairs
+  "التذكرة غير موجودة": "There is no such ticket.",
+  "التذكرة اتلغت، فمالهاش فاتورة": "This ticket was cancelled, so it has no invoice.",
+  "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه": "The ticket is over, so its price and the customer's answer can't change.",
+  "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول.": "The price has changed since you opened the ticket. Go over the new price with the customer first.",
+  "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة.": "This stage changes when you record the customer's answer to the price. Record it under “Price” on the ticket.",
+  "مراحل الصيانة هنا مفيهاش مرحلة إلغاء": "The repair stages here have no cancelled stage.",
+  "اكتب الجهاز": "Write what the device is.",
+  "اكتب اسم العميل": "Write the customer's name.",
+  "القطعة دي مش على التذكرة": "This part isn't on the ticket.",
+  "«{}» لسه من غير سعر. حط له سعر من المنتجات الأول.": "“{}” has no price yet. Give it a price in Products first.",
+  "سعر القطعة ينفع يقل عن سعرها في المنتجات، ما يزيدش": "A part's price can go below its price in Products, not above it.",
+  // The server writes the two amounts in Arabic, so they are left out; the ticket shows both.
+  "القطع بـ {} والعميل موافق على {}. قلّل سعر قطعة، أو حدد سعر جديد ويوافق عليه.": "The parts come to more than the customer agreed to. Lower a part's price, or set a new price and have them agree to it.",
+  "الصيانة المجانية بيقررها اللي بيحدد السعر": "Only someone who sets prices can make a repair free.",
+  "فيه قطع على التذكرة لسه من غير فاتورة. اعمل الفاتورة، أو شيل القطع اللي ما اتركبتش عشان ترجع المخزون.": "There are parts on this ticket with no invoice yet. Make the invoice, or take off the parts that weren't fitted so they go back to stock.",
+  "التذكرة دي ليها فاتورة ({}). لو فيها غلط اعملها مرتجع من المبيعات الأول.": "This ticket has an invoice ({}). If it's wrong, return it in Sales first.",
 
   // A copy installed on the shop's own devices
   "انتهى ترخيص ميزان على هذا الجهاز. البيانات متاحة للعرض فقط. جدّد الاشتراك من لوحة المالك أو أدخل مفتاح ترخيص جديد.": "Mizan's licence on this device has ended, so it is read-only. Renew from the owner panel, or enter a new licence key.",
