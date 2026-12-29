@@ -15,7 +15,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { Failed, FOOT, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { askFor, type Branch, HOME, type Request, useBranches, useEnough, useRequest } from "./api";
 import { amount, Goods, useGoods } from "./Goods";
-import { FIELD, PICK } from "./parts";
+import { FIELD, PICK, Pick } from "./parts";
 import { useWords } from "./words";
 
 /** `again`: a refused request's goods, to ask for once more. */
@@ -52,7 +52,7 @@ function Form({ branches, before }: { branches: Branch[]; before?: Request }) {
   });
   const flip = (id: string) => { setTo(id); if (id === from) setFrom(branches.find((b) => b.id !== id)!.id); };
   const pick = (value: string, list: Branch[], set: (id: string) => void) => (list.length === 1 ? <span className={cn(PICK, "flex items-center bg-muted font-normal")}>{list[0].name}</span>
-    : <select className={cn(PICK, "font-normal")} value={value} onChange={(e) => set(e.target.value)}>{list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>);
+    : <Pick value={value} onChange={(e) => set(e.target.value)}>{list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Pick>);
   return (
     <div className={cn(PAGE, "md:max-w-2xl")}>
       <Head back={HOME} title={t("اطلب بضاعة")} />
