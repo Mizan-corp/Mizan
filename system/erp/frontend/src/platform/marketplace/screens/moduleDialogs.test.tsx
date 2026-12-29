@@ -12,6 +12,7 @@ vi.mock("@app/platform/community/components/CommunityModules", () => ({ Communit
 vi.mock("@app/platform/themes/components/ThemesSection", () => ({ ThemesSection: () => null }));
 vi.mock("@app/platform/marketplace/components/StoreSection", () => ({ StoreSection: () => null }));
 
+import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import { useModulesStore } from "@app/stores/modules";
 import ModulesPage from "./ModulesPage";
@@ -30,9 +31,13 @@ const CLINIC = { id: "healthcare_clinic", name: "العيادة", name_en: "Clin
 
 let on: string[];
 let preview: object;
+let client: QueryClient;
 function mount() {
-  return render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ModulesPage /></QueryClientProvider></MemoryRouter>);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["role-screens", "r1"], { menu: [] });
+  return render(<MemoryRouter><QueryClientProvider client={client}><ToastProvider><ModulesPage /></ToastProvider></QueryClientProvider></MemoryRouter>);
 }
+const menuReadAgain = () => client.getQueryState(["role-screens", "r1"])?.isInvalidated;
 const catalog = () => CATALOG.map((m) => ({ ...m, is_installed: on.includes(m.id) }));
 const toggle = (name: string) => screen.getByRole("switch", { name: new RegExp(`[«“]${name}[»”]`) });
 
@@ -97,6 +102,29 @@ describe("turning a module on", () => {
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/repairs/toggle", { enabled: true }));
   });
 
+  it("names all that came on, and asks for the side menu again", async () => {
+    start(); mount();
+    h.post.mockResolvedValue({ active_modules: ["repairs", "inventory", "sales"], added: ["repairs", "inventory", "sales"] });
+    fireEvent.click(toggle("تذاكر الصيانة"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "شغّل الوحدات" }));
+    expect(await screen.findByText("اشتغلت «تذاكر الصيانة»، ومعاها: المخزون، المبيعات")).toBeTruthy();
+    expect(menuReadAgain()).toBe(true);
+  });
+
+  it("gives a stopped part of Mizan its switch, and none to one that is on", async () => {
+    const core = (id: string, name: string, on: boolean) => module(id, name, id, { is_core: true, is_installed: on });
+    useModulesStore.setState({ presets: [], families: [], catalog: [
+      { ...core("purchases", "المشتريات", false), dependencies: ["finance", "inventory"] }, core("finance", "المالية", true), core("inventory", "المخزون", false)] as never });
+    h.get.mockImplementation(() => new Promise(() => {}));
+    mount();
+    expect(screen.getAllByRole("switch").map((x) => x.getAttribute("aria-label"))).toEqual(["شغّل «المشتريات»", "شغّل «المخزون»"]);
+    expect(screen.getAllByText("واقفة")).toHaveLength(2);
+    expect(screen.getByText("بتحتاج: المخزون")).toBeTruthy(); // the one that is on isn't said
+    expect(screen.getByText("من ضمن ميزان")).toBeTruthy();
+    fireEvent.click(toggle("المشتريات"));
+    await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/purchases/toggle", { enabled: true }));
+  });
+
   it("asks nothing when it comes alone", async () => {
     start(); mount();
     fireEvent.click(toggle("المخزون"));
@@ -128,6 +156,7 @@ describe("turning a module off", () => {
     expect(dialog.textContent).not.toMatch(/[\u0600-\u06FF]/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn them off" }));
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/inventory/uninstall", { confirm: "", data: "keep" }));
+    await waitFor(() => expect(menuReadAgain()).toBe(true));
   });
 
   it("asks only about the data that can be deleted, and for the word in the user's language", async () => {
