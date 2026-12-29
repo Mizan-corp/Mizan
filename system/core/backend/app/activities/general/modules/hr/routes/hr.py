@@ -32,6 +32,7 @@ from app.activities.general.modules.hr.services import employees as employees_se
 from app.activities.general.modules.hr.services import full_salary
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
+from app.activities.general.modules.hr.services import payroll_engine
 from app.activities.general.modules.hr.services import payslips
 from app.activities.general.modules.hr.services.audit import audit, changes
 from app.platform.tenancy.context import bound_tenant_id
@@ -139,7 +140,7 @@ async def delete_shift(shift_id: Annotated[str, Path(max_length=32)], db: AsyncS
 
 @router.get("/settings")
 async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    """Every payroll setting, typed, with its default when never saved."""
+    """Every payroll setting, typed, with its default when never saved. A deduction rule has no default: null is no rule."""
     return await payroll_service.hr_settings(db)
 
 
@@ -147,7 +148,11 @@ async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_
 async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db),
                              current_user: User = Depends(require_perm(PAYROLL))):
     before = await payroll_service.hr_settings(db)
-    for k, v in data.settings.model_dump(exclude_none=True).items():
+    sent = data.settings.model_dump(exclude_unset=True)
+    dropped = [k for k, v in sent.items() if v is None and k in payroll_engine.MAY_BE_EMPTY]
+    if dropped:  # a deduction rule emptied: the shop has none again
+        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
+    for k, v in ((k, v) for k, v in sent.items() if v is not None):
         # Flags are stored as the engine reads them ("True"/"False").
         await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
                          {'k': k, 'v': str(v)})
@@ -251,7 +256,7 @@ async def import_attendance_csv(
 @router.get("/payroll")
 async def list_payroll(month: OptionalMonth = None, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     q = """
-        SELECT pe.*, e.name as emp_name, e.position, p.month as period_month, p.status as period_status
+        SELECT pe.*, e.name as emp_name, e.position, e.ignore_lateness, p.month as period_month, p.status as period_status
         FROM hr_payroll_entries pe
         JOIN hr_payroll_periods p ON pe.period_id = p.id
         JOIN hr_employees e ON pe.employee_id = e.id
@@ -263,7 +268,10 @@ async def list_payroll(month: OptionalMonth = None, db: AsyncSession = Depends(g
         params['month'] = month
     q += " ORDER BY e.name"
     rows = _rows(await db.execute(text(q), params))
-    return [{**r, "without_attendance": full_salary.worked(r["daily_breakdown"])} for r in rows]
+    settings = await payroll_service.load_hr_settings(db)
+    return [{**r, "without_attendance": full_salary.worked(r["daily_breakdown"]),
+             # Attended with no shift: what the shop's rules can't count for them. The run says so before approval.
+             "not_counted": payroll_engine.not_counted(r["daily_breakdown"], settings, r["ignore_lateness"])} for r in rows]
 
 
 @router.post("/payroll/calculate")

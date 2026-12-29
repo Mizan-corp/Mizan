@@ -27,7 +27,7 @@ class HrEmployee(TenantScoped, Base):
     hire_date: Mapped[datetime | None] = mapped_column(Date, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     ignore_lateness: Mapped[bool | None] = mapped_column(Boolean, default=False, server_default=text("false"))
-    max_lateness_before_overtime_cancellation: Mapped[int | None] = mapped_column(Integer, default=30, server_default="30")
+    max_lateness_before_overtime_cancellation: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (UniqueConstraint("tenant_id", "emp_code", name="uq_hr_employees_emp_code"),
                       # The paged list (HR-13): active first, by name.

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Link } from "@app/seo/LocaleLink";
 import { localizeHref } from "@app/seo/paths";
 import {
@@ -13,7 +13,8 @@ import {
   Globe,
   Check,
 } from "lucide-react";
-import { ErrorBox, Spinner } from "@/components/ui";
+import { Spinner } from "@/components/ui";
+import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { sound } from "@/lib/sound";
 import { MizanLogo } from "@/components/MizanLogo";
@@ -23,30 +24,34 @@ import { ALL_ACTIVITIES, TRIAL_SUMMARY } from "@/lib/plans";
 import { toOwnerPanel, useOwner } from "@app/lib/ownerSession";
 import { track } from "@app/analytics";
 import { ConsentBanner } from "@app/analytics/ConsentBanner";
+import { accountDraft, keepAccount } from "./signupDraft";
+
+type Box = "username" | "email" | "phone";
 
 export default function SignupPage() {
   const { locale, dir } = useTranslation();
   const isAr = locale === "ar";
 
-  const draft: { full_name?: string; username?: string; email?: string; phone?: string } = (() => {
-    try {
-      return JSON.parse(
-        sessionStorage.getItem("mizan.owner") ??
-          sessionStorage.getItem("vendora.owner") ??
-          "{}"
-      );
-    } catch {
-      return {};
-    }
-  })();
+  const [draft] = useState(accountDraft);
 
   const [fullName, setFullName] = useState(draft.full_name ?? "");
   const [username, setUsername] = useState(draft.username ?? "");
   const [email, setEmail] = useState(draft.email ?? "");
   const [phone, setPhone] = useState(draft.phone ?? "");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(draft.password ?? "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // What is wrong is said under its own box; the last step sends here with the one that was taken.
+  const sentBack = (useLocation().state as { taken?: "username" | "email" } | null)?.taken;
+  const TAKEN = {
+    username: isAr ? "اسم المستخدم محجوز. اختر اسمًا آخر." : "This username is taken. Choose another.",
+    email: isAr ? "هذا البريد مسجّل لحساب آخر. سجّل الدخول، أو اكتب بريدًا آخر." : "This email has an account already. Sign in, or use another email.",
+  };
+  const [wrong, setWrong] = useState<Partial<Record<Box, string>>>(sentBack ? { [sentBack]: TAKEN[sentBack] } : {});
+  const typing = useRef(username);
+  const say = (box: Box, text: string | null) => setWrong((w) => ({ ...w, [box]: text ?? undefined }));
+  useEffect(() => {
+    if (sentBack) document.getElementById(`reg-${sentBack}`)?.focus();
+  }, [sentBack]);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -58,48 +63,56 @@ export default function SignupPage() {
 
   const setSignupDraft = () => useAuth.setState({});
 
+  const usernameShape = (name: string) => (/^[\w.\-]{3,64}$/u.test(name) ? null
+    : isAr ? "3 حروف على الأقل: حروف إنجليزية وأرقام و . _ - فقط." : "At least 3 characters: English letters, digits and . _ - only.");
+
+  /** Asked as soon as the box is left. No answer, or a slow one, stops nobody: the last step asks again. */
+  async function checkUsername(): Promise<string | null> {
+    const name = username;
+    let text = usernameShape(name);
+    if (!text) {
+      const answer = await Promise.race([
+        api.get<{ free: boolean }>("/platform/signup/username", { username: name }).catch(() => null),
+        new Promise<null>((done) => { setTimeout(() => done(null), 4000); }),
+      ]);
+      if (answer && !answer.free) text = TAKEN.username;
+    }
+    if (typing.current === name) say("username", text);
+    return text;
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
-    setError(null);
-    if (!/^[\w.\-]+$/u.test(username) || username.length < 3) {
-      sound.error();
-      setError(isAr ? "اسم المستخدم يجب أن يكون 3 أحرف على الأقل ويحتوي على أحرف/أرقام/._- فقط (يمكن استخدام العربية)" : "Username must be at least 3 characters (letters, numbers, . _ -).");
-      setBusy(false);
-      return;
-    }
+    const found: Partial<Record<Box, string>> = {};
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
-      sound.error();
-      setError(isAr ? "اكتب بريدًا إلكترونيًا صحيحًا؛ نرسل إليه رمز التأكيد والإيصالات." : "Enter a valid email; we send the confirmation code and receipts there.");
-      setBusy(false);
-      return;
+      found.email = isAr ? "اكتب بريدًا إلكترونيًا صحيحًا؛ نرسل إليه رمز التأكيد والإيصالات." : "Enter a valid email; we send the confirmation code and receipts to it.";
     }
     if (!/^\+?[0-9 ]{8,20}$/.test(phone.trim())) {
+      found.phone = isAr ? "اكتب رقم هاتف صحيحًا (أرقام فقط، مثل 01001234567)." : "Enter a valid phone number (digits only, e.g. 01001234567).";
+    }
+    found.username = (await checkUsername()) ?? undefined;
+    setWrong(found);
+    setBusy(false);
+    const first = (["username", "email", "phone"] as const).find((box) => found[box]);
+    if (first) {
       sound.error();
-      setError(isAr ? "اكتب رقم هاتف صحيحًا (أرقام فقط، مثل 01001234567)." : "Enter a valid phone number (digits only, e.g. 01001234567).");
-      setBusy(false);
+      document.getElementById(`reg-${first}`)?.focus();
       return;
     }
-    try {
-      sound.click();
-      const payload = JSON.stringify({ full_name: fullName, username, password, email: email.trim(), phone: phone.trim() });
-      sessionStorage.setItem("mizan.owner", payload);
-      setSignupDraft();
-      track("signup_start");
-      // A ?sector= link opens the setup step on its activity.
-      const sector = searchParams.get("sector");
-      const setup = localizeHref("/onboarding", locale);
-      navigate(sector ? `${setup}?${new URLSearchParams({ sector })}` : setup);
-    } catch (err: any) {
-      sound.error();
-      setError(
-        err?.message ||
-          (isAr ? "حدث خطأ أثناء حفظ البيانات" : "An error occurred during registration.")
-      );
-    } finally {
-      setBusy(false);
-    }
+    sound.click();
+    keepAccount({ full_name: fullName, username, password, email: email.trim(), phone: phone.trim() });
+    setSignupDraft();
+    track("signup_start");
+    // A ?sector= link opens the setup step on its activity.
+    const sector = searchParams.get("sector");
+    const setup = localizeHref("/onboarding", locale);
+    navigate(sector ? `${setup}?${new URLSearchParams({ sector })}` : setup);
   }
+
+  const wrongIn = (box: Box) => (wrong[box]
+    ? <p id={`reg-${box}-wrong`} role="alert" className="text-xs font-medium text-[#A32A35]">{wrong[box]}</p> : null);
 
   return (
     <div
@@ -172,10 +185,6 @@ export default function SignupPage() {
         {/* Bottom Status */}
         <div className="hidden pt-6 border-t border-white/10 lg:flex items-center justify-between text-xs text-[#E7D6C1]/60 z-10 font-mono">
           <span>© {__BUILD_YEAR__} Mizan ERP</span>
-          <span className="flex items-center gap-1.5 text-[#27835C]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#27835C]" />
-            <span>{isAr ? "تسجيل آمن ومشفر" : "Secure Registration"}</span>
-          </span>
         </div>
       </div>
 
@@ -192,12 +201,10 @@ export default function SignupPage() {
             </h1>
             <p className="text-xs sm:text-sm text-[#77716E]">
               {isAr
-                ? "خطوة واحدة فقط وسنساعدك في تجهيز مساحة عمل شركتك واختيار الوحدات."
-                : "Step 1 of 2: Create your admin credentials to setup your workspace."}
+                ? "اعمل حسابك الأول، وبعده 4 خطوات قصيرة لتجهيز المحل."
+                : "Create your account first, then 4 short steps to set up your shop."}
             </p>
           </div>
-
-          {error && <ErrorBox message={error} />}
 
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-1.5 text-start">
@@ -212,10 +219,10 @@ export default function SignupPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
-                  autoFocus
+                  autoFocus={!sentBack}
                   autoComplete="name"
                   placeholder={isAr ? "مثال: م. أحمد كمال" : "e.g. John Doe"}
-                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
+                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 aria-invalid:border-[#A32A35] focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
                 />
               </div>
             </div>
@@ -230,13 +237,17 @@ export default function SignupPage() {
                   id="reg-username"
                   type="text"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => { typing.current = e.target.value; setUsername(e.target.value); say("username", null); }}
+                  aria-invalid={!!wrong.username || undefined}
+                  aria-describedby={wrong.username ? "reg-username-wrong" : undefined}
+                  onBlur={() => { if (username) void checkUsername(); }}
                   required
                   autoComplete="username"
                   placeholder="ahmed_kamal"
-                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors font-mono"
+                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 aria-invalid:border-[#A32A35] focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors font-mono"
                 />
               </div>
+              {wrongIn("username")}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -250,13 +261,16 @@ export default function SignupPage() {
                     id="reg-email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); say("email", null); }}
+                    aria-invalid={!!wrong.email || undefined}
+                    aria-describedby={wrong.email ? "reg-email-wrong" : undefined}
                     required
                     autoComplete="email"
                     placeholder="name@example.com"
-                    className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-start text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
+                    className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-start text-[#262321] placeholder:text-[#77716E]/70 aria-invalid:border-[#A32A35] focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
                   />
                 </div>
+                {wrongIn("email")}
               </div>
               <div className="space-y-1.5 text-start">
                 <label htmlFor="reg-phone" className="text-xs font-semibold text-[#262321]">
@@ -269,13 +283,16 @@ export default function SignupPage() {
                     type="tel"
                     inputMode="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => { setPhone(e.target.value); say("phone", null); }}
+                    aria-invalid={!!wrong.phone || undefined}
+                    aria-describedby={wrong.phone ? "reg-phone-wrong" : undefined}
                     required
                     autoComplete="tel"
                     placeholder="01001234567"
-                    className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-start text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
+                    className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-start text-[#262321] placeholder:text-[#77716E]/70 aria-invalid:border-[#A32A35] focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
                   />
                 </div>
+                {wrongIn("phone")}
               </div>
               <p className="-mt-2 text-[11px] text-[#77716E] sm:col-span-2">
                 {isAr ? "نرسل إلى بريدك رمز تأكيد، وإيصالات الدفع، ورمز استعادة كلمة المرور إن نسيتها." : "We email you a confirmation code, payment receipts, and a reset code if you forget your password."}
@@ -297,7 +314,7 @@ export default function SignupPage() {
                   minLength={6}
                   autoComplete="new-password"
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
+                  className="w-full rounded-xl border border-[#DECFC0] bg-[#FAF6F0] py-2.5 ps-10 pe-3 text-sm text-[#262321] placeholder:text-[#77716E]/70 aria-invalid:border-[#A32A35] focus:border-[#651E2C] focus:bg-[#FFFFFF] focus:outline-none transition-colors"
                 />
               </div>
               <span className="text-[11px] text-[#77716E]">
