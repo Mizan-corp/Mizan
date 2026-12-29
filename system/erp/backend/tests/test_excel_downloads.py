@@ -120,7 +120,7 @@ async def test_sales_expenses_and_purchases_are_the_ones_listed():
                 listed = sorted(s["invoice_number"] for s in page.json()["items"])
                 assert _values(await c.get("/sales/export", params=params, headers=h), "رقم الفاتورة") == listed, params
         states = _values(await c.get("/sales/export", params={"kind": "invoices"}, headers=manager), "الحالة")
-        assert "ملغى" in states
+        assert "ملغاة" in states
         # The reports' export still counts sales and returns only.
         assert "ملغى" not in _values(await c.get("/export/sales", headers=manager), "الحالة")
 
@@ -153,6 +153,23 @@ async def test_downloads_follow_the_users_branches_and_hide_costs():
             assert "سعر التكلفة" in _sheet(await c.get(path, params=params, headers=manager))[0], path
         for path in ("/contacts/customers/export", "/finance/expenses/export", "/sales/export"):
             assert (await c.get(path, headers=store)).status_code == 403, path
+
+
+async def test_the_sales_file_says_a_document_s_state_as_the_page_does():
+    """statusLabel in the sales module's lib.ts, on the money the document holds."""
+    env = await _scenario()
+    t = env["tenant_id"]
+    ids = [r[0] for r in await _sql(env, "SELECT id FROM sales WHERE tenant_id = :t AND status = 'confirmed' ORDER BY created_at", t=t)]
+    h = _auth(env["users"]["manager"], t)
+    async with _client() as c:
+        for word, status, net, returned, paid, credit, method in (
+            ("مرتجعة بالكامل", "confirmed", 100, 100, 0, True, "credit"), ("مرتجعة جزئياً", "confirmed", 100, 40, 0, True, "credit"),
+            ("متبقي", "confirmed", 100, 0, 30, True, "credit"), ("مدفوع", "confirmed", 100, 0, 100, True, "credit"),
+            ("مدفوع", "confirmed", 100, 0, 100, False, "cash"), ("مكتملة", "confirmed", 100, 0, 0, False, "cod"), ("ملغاة", "cancelled", 100, 0, 100, False, "cash"),
+        ):
+            await _sql(env, "UPDATE sales SET status = CAST(:s AS sale_status_enum), net_total = :n, returns_total = :r, paid_amount = :p, is_credit = :c, "
+                            "payment_method = :m, invoice_number = 'INV-X' WHERE id = :id AND tenant_id = :t", s=status, n=net, r=returned, p=paid, c=credit, m=method, id=ids[0], t=t)
+            assert _values(await c.get("/sales/export", params={"search": "INV-X"}, headers=h), "الحالة") == [word], (word, status, method)
 
 
 async def test_a_file_is_written_beside_the_other_requests(monkeypatch):

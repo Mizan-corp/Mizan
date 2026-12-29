@@ -32,7 +32,7 @@ def project(row):
     return {"id": str(row.id), "name": row.name, "name_en": row.name_en or "",
             "description": row.description, "description_en": row.description_en or "",
             "starting_amount": str(row.starting_amount), "currency": row.currency,
-            "price_kind": "starting_at", "is_active": row.is_active}
+            "price_kind": row.price_kind, "icon": row.icon, "is_active": row.is_active}
 
 @router.get("/offerings", dependencies=[Depends(catalog_enabled)])
 async def list_offerings(db: AsyncSession = Depends(get_db), user=Depends(require_perm("helpdesk:view"))):
@@ -49,7 +49,7 @@ async def create_offering(payload: OfferingCreate, db: AsyncSession = Depends(ge
     db.add(row)
     await db.flush()
     result = project(row)
-    audit(db, user, row, "create", {"price_kind": "starting_at", "currency": row.currency})
+    audit(db, user, row, "create", {"price_kind": row.price_kind, "currency": row.currency})
     await db.commit()
     return result
 
@@ -77,13 +77,13 @@ async def update_offering(offering_id: UUID,payload: OfferingUpdate,
     # name_en reads as "" in the projection, so a legacy NULL row must compare equal to it
     # or every edit of an offering created before the column would fail the 409 guard.
     before={key:(getattr(row,key) or '') if key in ('name_en','description_en') else getattr(row,key)
-            for key in ['name','name_en','description','description_en','starting_amount','currency']}
+            for key in ['name','name_en','description','description_en','starting_amount','currency','price_kind','icon']}
     desired=payload.values.model_dump()
     if before==desired:return project(row)
     if before!=payload.expected.model_dump():raise HTTPException(409,'Service changed; reload before editing')
     for key,value in desired.items():setattr(row,key,value)
     audit(db,user,row,'update',{'changed_fields':[key for key in desired if before[key]!=desired[key]],
-        'price_kind':'starting_at','currency':row.currency})
+        'price_kind':row.price_kind,'currency':row.currency})
     await db.commit()
     return project(row)
 

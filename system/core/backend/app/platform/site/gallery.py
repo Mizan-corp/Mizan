@@ -77,12 +77,29 @@ ROWS["inventory.category_rows"] = [
     for n, category in enumerate(ROWS["inventory.shop_categories"][:2], 1)
     for k, (price, stock, offer) in enumerate((("1250", "in_stock", "add"), ("43200", "on_order", "add"), (None, "in_stock", "ask"), ("780", "out_of_stock", "none")), 1)]
 ROWS["inventory.shop_products"] = [{**row, "category": None, "category_path": None} for row in ROWS["inventory.category_rows"][:4]]
+# A service for each way of pricing: free, from an amount, after a look, one price, and prices kept off the site.
+ROWS["helpdesk.service_prices"] = [
+    {"key": f"s{n}", "name": {"ar": ar, "en": en}, "href": None, "icon": icon, "price_kind": kind,
+     "price": amount and {"amount": amount, "currency": "EGP"}}
+    for n, (ar, en, icon, kind, amount) in enumerate((
+        ("فحص الجهاز", "Checking the device", "Stethoscope", "fixed", "0.00"),
+        ("استعادة ملفات محذوفة", "Recovering deleted files", "HardDriveDownload", "starting_at", "200.00"),
+        ("استعادة بيانات من هارد لا يُقرأ", "Recovering data from a drive that can't be read", "HardDriveDownload", "quote", None),
+        ("تثبيت ويندوز", "Installing Windows", "MonitorCog", "fixed", "100.00"),
+        ("تنظيف وتغيير المعجون الحراري", "Cleaning and new thermal paste", "Fan", "starting_at", "80.00"),
+        ("دعم فني للشركات", "IT support for companies", None, None, None)), 1)]
 PHOTOS = Path(__file__).resolve().parent / "assets" / "gallery"  # the example photos (/uploads/gallery/), drawn for it
 
 
 def example_data(sections: list[dict], lang: str) -> dict[str, dict[str, list[dict]]]:
     """The example records these sections read: section id -> slot -> rows."""
-    return {s["id"]: {slot: _rows(b["source"], lang) for slot, b in (s.get("data") or {}).items()} for s in sections}
+    return {s["id"]: {slot: _bound(b, lang) for slot, b in (s.get("data") or {}).items()} for s in sections}
+
+
+def _bound(binding: dict, lang: str) -> list[dict]:
+    rows = _rows(binding["source"], lang)
+    picked = [r for r in rows if r["key"] in (binding.get("ids") or ())]
+    return (picked or rows)[:binding.get("limit")]
 
 
 def _rows(source: str, lang: str) -> list[dict]:

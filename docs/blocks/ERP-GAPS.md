@@ -308,9 +308,9 @@ these flows pass through.
   duration; primary action `request | repair | recovery`; headline; SEO title and description with
   `{price}`; FAQ); DT services (home tagline, home order, show on home, booking mode `online | call`,
   steps, duration, photo).
-- **Today:** Help Desk offerings with `name_en`, publication consent and a starting price shown when
-  consented (`GEN/helpdesk/storefront/provider.py`); no description in English, no categories with icons,
-  no flags.
+- **Today:** Help Desk offerings with a name and description in both languages, an icon of their own,
+  publication consent, and a price shown when consented (`GEN/helpdesk/storefront/prices.py`). `price_kind`
+  (`20261228_01_service_price_kind.sql`) is the price rule: `starting_at`, `fixed` (0 is «مجانًا») or `quote`. No categories, no flags.
 - **Add:** the fields above, presentation flags (`featured`, `popular`, `flagship`, `spotlight`), a
   photo, price lines, linked articles, duration and staff for bookable services (G25).
 - **Effort:** M.

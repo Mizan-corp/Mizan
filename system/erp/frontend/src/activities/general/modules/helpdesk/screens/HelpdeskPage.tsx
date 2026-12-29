@@ -1,40 +1,158 @@
-import {useState} from 'react';
-import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
-import {api} from '@/lib/api';
+// The shop's services with their prices, and the requests visitors sent for them from the website.
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge, Button } from "@/components/ui";
+import { api } from "@/lib/api";
 import { dateTime } from "@/lib/format";
-import {useAuth} from '@/stores/auth';
-import {useI18nStore} from '@/i18n';
-import {BilingualField} from '@app/framework/BilingualField';
-import {SampleTag} from '@app/components/SampleTag';
-import {useIsSample} from '@app/lib/samples';
+import { useAuth } from "@/stores/auth";
+import { useI18nStore } from "@/i18n";
+import { SampleTag } from "@app/components/SampleTag";
+import { dataLang, erpNamed, useErpText } from "@app/lib/erpStrings";
+import { useIsSample } from "@app/lib/samples";
+import ServiceForm from "../components/ServiceForm";
+import { priceWords, SERVICE_ICONS, type Service } from "../service";
 
-type Enquiry={id:string;reference:string;name:string;phone:string;service_id:string|null;service_name:string;service_names?:{name:string;name_en:string}|null;note:string;status:string;source:string;created_at:string|null;work_source?:string|null;work_reference?:string|null};
+type Enquiry = {
+  id: string; reference: string; name: string; phone: string; service_id: string | null; service_name: string;
+  service_names?: { name: string; name_en: string } | null; note: string; status: string; source: string; created_at: string | null;
+  work_source?: string | null; work_reference?: string | null;
+};
+
 // service_name is what the visitor read on the site, in the page's language; the offering's own
 // names (when it still exists) let the screen show the service in the ERP's language instead.
-export function enquiryServiceLabel(item:Enquiry,locale:string):string{const n=item.service_names;if(n){const own=locale==='en'?(n.name_en||n.name):(n.name||n.name_en);if(own)return own}return item.service_name}
-type Offering={id:string;name:string;name_en:string;description:string;description_en?:string;starting_amount:string;currency:string;price_kind:'starting_at';is_active:boolean};
-const currencies=['EGP','USD','EUR','GBP','SAR','AED','QAR'];
-export default function HelpdeskPage(){
- const isSample=useIsSample('helpdesk_offerings');
- const [editing,setEditing]=useState<Offering|null>(null),[editName,setEditName]=useState(''),[editNameEn,setEditNameEn]=useState(''),[editDescription,setEditDescription]=useState(''),[editDescriptionEn,setEditDescriptionEn]=useState(''),[editAmount,setEditAmount]=useState(''),[editCurrency,setEditCurrency]=useState('');
- const canRead=useAuth(s=>s.can('helpdesk:view')),canManage=useAuth(s=>s.can('helpdesk:manage'));
- const identity=useAuth(s=>`${s.user?.id}:${s.user?.acting_role?.id}`),qc=useQueryClient();
- const locale=useI18nStore(s=>s.locale);
- const [name,setName]=useState(''),[nameEn,setNameEn]=useState(''),[description,setDescription]=useState(''),[descriptionEn,setDescriptionEn]=useState(''),[amount,setAmount]=useState(''),[currency,setCurrency]=useState(''),[notice,setNotice]=useState('');
- const enquiries=useQuery({queryKey:['helpdesk-enquiries',identity],queryFn:()=>api.get<{items:Enquiry[];limit:number;truncated:boolean;read_only:boolean}>('/helpdesk/enquiries'),enabled:canRead,retry:false});
- const setEnquiryStatus=useMutation({mutationFn:(v:{id:string;status:'contacted'|'closed'})=>api.patch(`/helpdesk/enquiries/${v.id}/status`,{status:v.status}),onSuccess:(_d,v)=>{setNotice(v.status==='contacted'?'تم تسجيل أنه تم التواصل مع صاحب الطلب. لم يُنشأ حجز أو فاتورة.':'تم إغلاق الطلب. لم يُنشأ حجز أو فاتورة.');qc.invalidateQueries({queryKey:['helpdesk-enquiries',identity]})}});
- const q=useQuery({queryKey:['helpdesk-offerings',identity],queryFn:()=>api.get<{items:Offering[];limit:number}>('/helpdesk/offerings'),enabled:canRead,retry:false});
- const create=useMutation({mutationFn:()=>api.post('/helpdesk/offerings',{name,name_en:nameEn,description,description_en:descriptionEn,starting_amount:amount,currency}),onSuccess:()=>{setName('');setNameEn('');setDescription('');setDescriptionEn('');setAmount('');setNotice('تمت إضافة الخدمة بسعر يبدأ من المبلغ المحدد، وليس عرض سعر نهائي.');qc.invalidateQueries({queryKey:['helpdesk-offerings',identity]})}});
- const updateOffering=useMutation({mutationFn:()=>api.patch(`/helpdesk/offerings/${editing!.id}`,{expected:{name:editing!.name,name_en:editing!.name_en,description:editing!.description,description_en:editing!.description_en??'',starting_amount:editing!.starting_amount,currency:editing!.currency},values:{name:editName,name_en:editNameEn,description:editDescription,description_en:editDescriptionEn,starting_amount:editAmount,currency:editCurrency}}),onSuccess:()=>{setEditing(null);setNotice('تم حفظ تعديل الخدمة مع الاحتفاظ بهويتها وحالة أرشفتها.');qc.invalidateQueries({queryKey:['helpdesk-offerings',identity]})}});
- const archive=useMutation({mutationFn:(item:Offering)=>api.patch(`/helpdesk/offerings/${item.id}/archive`,{is_active:!item.is_active}),onSuccess:()=>{setNotice('تم تحديث حالة الخدمة مع الاحتفاظ بسجلها.');qc.invalidateQueries({queryKey:['helpdesk-offerings',identity]})}});
- if(!canRead)return <div role="alert" className="p-6">ليست لديك صلاحية عرض خدمات مكتب الدعم.</div>;
- return <main dir="rtl" className="mx-auto max-w-6xl p-4 sm:p-6 space-y-6"><header className="rounded-2xl bg-card border border-border p-6"><p className="text-sm text-muted-foreground">مكتب الخدمات والدعم · Help Desk</p><h1 className="text-3xl font-bold mt-2">مكتب الخدمات والدعم</h1>{canRead&&<><p className="mt-3 text-muted-foreground">خدمات وليست منتجات مخزنية. المبالغ المعروضة تبدأ من السعر المحدد، وليست فواتير أو حجوزات أو التزامًا بالدفع.</p><p className="mt-2 text-sm">تظهر هذه الخدمات في موقعك عندما يكون «كتالوج الخدمات» مفعّلًا في إعدادات مكتب الدعم. إيقافه لا يحذف الخدمات ولا طلباتها، وترجع كما هي عند تفعيله مرة أخرى.</p></>}{!canRead&&<p className="mt-3 text-muted-foreground">طلبات العمل المتاحة حسب صلاحياتك والموديولز المفعّلة.</p>}</header>
- {canRead&&q.isPending&&<p role="status">جارٍ تحميل الخدمات...</p>}
- {canRead&&q.isError&&<section role="alert" className="rounded-2xl border border-border bg-card p-6"><h2 className="font-bold text-lg">كتالوج الخدمات غير متاح</h2><p className="mt-2">قد تكون الميزة أو الموديول غير مفعّلين، أو لا يملك دورك صلاحية الوصول. لم تُحذف أي بيانات. راجع إعدادات الموديول أو اطلب من المسؤول مراجعتها.</p><button type="button" onClick={()=>q.refetch()} className="rounded-lg border px-4 py-2 mt-3">إعادة المحاولة</button></section>}
- {notice&&<p role="status" className="rounded-xl border p-4 bg-card">{notice}</p>}
- {q.data&&<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"><section className="min-w-0 space-y-3"><div className="flex justify-between items-center"><h2 className="text-xl font-bold">الخدمات المسجلة</h2><span className="text-sm text-muted-foreground">{q.data.items.length} خدمة</span></div>{q.data.items.length===0&&<div className="rounded-2xl border border-dashed p-8 bg-card"><h3 className="font-bold">ابدأ بأول خدمة</h3><p className="text-muted-foreground mt-2">أضف اسم الخدمة ووصفها والمبلغ الذي يبدأ منه سعرها مع العملة.</p></div>}{q.data.items.map(item=><article key={item.id} className="rounded-2xl border border-border bg-card p-5 space-y-3"><div className="flex justify-between gap-3"><h3 className="text-xl font-bold break-words min-w-0">{item.name} <SampleTag show={isSample(item.id)} /></h3><span className="shrink-0 text-sm">{item.is_active?'نشطة':'مؤرشفة'}</span></div><p className="text-muted-foreground whitespace-pre-wrap break-words">{item.description||'بدون وصف'}</p>{item.description_en&&<p lang="en" dir="ltr" className="text-sm text-muted-foreground whitespace-pre-wrap break-words">{item.description_en}</p>}<p className="text-lg font-semibold">يبدأ من <bdi>{item.starting_amount} {item.currency}</bdi></p>{canManage&&<button type="button" className="rounded-lg border border-border px-4 py-2" disabled={updateOffering.isPending} onClick={()=>{updateOffering.reset();setEditing(item);setEditName(item.name);setEditNameEn(item.name_en);setEditDescription(item.description);setEditDescriptionEn(item.description_en??'');setEditAmount(item.starting_amount);setEditCurrency(item.currency)}}>تعديل الخدمة</button>}{canManage&&<button type="button" disabled={archive.isPending} onClick={()=>archive.mutate(item)} className="rounded-lg border border-border px-4 py-2">{item.is_active?'أرشفة الخدمة':'استعادة الخدمة'}</button>}</article>)}{q.data.items.length>=q.data.limit&&<p>تظهر أحدث {q.data.limit} خدمة فقط حاليًا.</p>}{archive.isError&&<p role="alert">لم يتم تأكيد تحديث الحالة. أعد تحميل القائمة قبل المحاولة مجددًا.</p>}</section>
- {canManage&&<form onSubmit={e=>{e.preventDefault();setNotice('');create.mutate()}} className="rounded-2xl border border-border bg-card p-5 space-y-4 self-start"><h2 className="text-xl font-bold">إضافة خدمة</h2><fieldset disabled={create.isPending||create.isError} className="space-y-4"><label className="block text-sm font-semibold">اسم الخدمة<input aria-label="اسم الخدمة" required maxLength={256} value={name} onChange={e=>setName(e.target.value)} className="block w-full mt-1 rounded-lg border bg-background p-3"/></label><label className="block text-sm font-semibold">اسم الخدمة بالإنجليزية (اختياري)<input aria-label="اسم الخدمة بالإنجليزية" maxLength={256} dir="ltr" value={nameEn} onChange={e=>setNameEn(e.target.value)} className="block w-full mt-1 rounded-lg border bg-background p-3"/></label><div className="block text-sm font-semibold space-y-1"><span>وصف الخدمة</span><BilingualField id="svc-description" kind="textarea" maxLength={5000} controlClassName="rounded-lg bg-background p-3" ariaLabels={{ar:'وصف الخدمة',en:'وصف الخدمة بالإنجليزية'}} value={{ar:description,en:descriptionEn}} onChange={v=>{setDescription(v.ar);setDescriptionEn(v.en)}}/></div><label className="block text-sm font-semibold">السعر يبدأ من<input aria-label="السعر يبدأ من" required type="number" min="0" max="999999999999.99" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} className="block w-full mt-1 rounded-lg border bg-background p-3"/></label><label className="block text-sm font-semibold">العملة<select aria-label="العملة" required value={currency} onChange={e=>setCurrency(e.target.value)} className="block w-full mt-1 rounded-lg border bg-background p-3"><option value="">اختر العملة</option>{currencies.map(c=><option key={c} value={c}>{c}</option>)}</select></label><p className="text-xs text-muted-foreground">هذا سعر ابتدائي فقط. لا يتم إنشاء فاتورة أو حجز أو خصم رصيد.</p><button className="w-full rounded-xl bg-primary text-primary-foreground p-3 font-bold" type="submit">{create.isPending?'جارٍ الحفظ...':'إضافة الخدمة'}</button></fieldset>{create.isError&&<div role="alert"><p>فشل تأكيد الحفظ. راجع القائمة قبل إعادة الإرسال لتجنب التكرار.</p><button type="button" onClick={async()=>{await q.refetch();create.reset()}} className="underline mt-2">تحديث القائمة ومراجعة المحاولة</button></div>}</form>}</div>}
- {editing&&<form className="rounded-2xl border border-border bg-card p-5 space-y-4" aria-label="تعديل الخدمة المسجلة" onSubmit={e=>{e.preventDefault();updateOffering.mutate()}}><h2 className="text-xl font-bold">تعديل الخدمة المسجلة</h2><p>يظل السعر سعر بداية، وتظل هوية الخدمة وحالة أرشفتها كما هي. لا يتم إنشاء فاتورة أو تغيير طلب سابق.</p><fieldset disabled={updateOffering.isPending||updateOffering.isError} className="grid gap-4 md:grid-cols-2"><label>اسم الخدمة المعدّل<input aria-label="اسم الخدمة المعدّل" required maxLength={256} value={editName} onChange={e=>setEditName(e.target.value)} className="block w-full border rounded-lg bg-background p-3 mt-2"/></label><label>اسم الخدمة بالإنجليزية (اختياري)<input aria-label="اسم الخدمة بالإنجليزية المعدّل" maxLength={256} dir="ltr" value={editNameEn} onChange={e=>setEditNameEn(e.target.value)} className="block w-full border rounded-lg bg-background p-3 mt-2"/></label><div className="md:col-span-2 space-y-2"><span>وصف الخدمة المعدّل</span><BilingualField id="svc-edit-description" kind="textarea" maxLength={5000} controlClassName="rounded-lg bg-background p-3" ariaLabels={{ar:'وصف الخدمة المعدّل',en:'وصف الخدمة المعدّل بالإنجليزية'}} value={{ar:editDescription,en:editDescriptionEn}} onChange={v=>{setEditDescription(v.ar);setEditDescriptionEn(v.en)}}/></div><label>سعر البداية المعدّل<input aria-label="سعر البداية المعدّل" required type="number" min="0" step="0.01" max="999999999999.99" value={editAmount} onChange={e=>setEditAmount(e.target.value)} className="block w-full border rounded-lg bg-background p-3 mt-2"/></label><label>العملة المعدّلة<select aria-label="العملة المعدّلة" required value={editCurrency} onChange={e=>setEditCurrency(e.target.value)} className="block w-full border rounded-lg bg-background p-3 mt-2">{currencies.map(c=><option key={c} value={c}>{c}</option>)}</select></label><button type="submit" className="bg-primary text-primary-foreground rounded-lg px-4 py-2">{updateOffering.isPending?'جارٍ حفظ التعديل...':'حفظ تعديل الخدمة'}</button></fieldset>{updateOffering.isError&&<p role="alert">تعذر تأكيد التعديل، أو تغيرت الخدمة منذ فتحها. أغلق النموذج وحدّث القائمة قبل المحاولة مجددًا حتى لا تفقد تعديلًا آخر.</p>}<button type="button" disabled={updateOffering.isPending} className="border rounded-lg px-4 py-2" onClick={()=>{setEditing(null);updateOffering.reset();q.refetch()}}>إغلاق وتحديث القائمة</button></form>}
- {canRead&&<section className="rounded-2xl border border-border bg-card p-5 space-y-4"><h2 className="text-xl font-bold">طلبات الخدمة من الموقع</h2><p className="text-sm text-muted-foreground">طلبات وصلت من صفحات الموقع المنشورة. كل طلب يوضح من طلبه ورقم هاتفه والخدمة التي اختارها وملاحظته. لا يوجد سعر ولا فاتورة ولا حجز: المبلغ المعلن على الموقع نقطة بداية للعرض فقط، ولا يصبح مبلغًا مستحقًا من هنا.</p>{enquiries.isPending&&<p role="status">جارٍ تحميل طلبات الموقع...</p>}{enquiries.isError&&<p role="alert">تعذر تحميل طلبات الموقع. لم تتغير أي بيانات.</p>}{enquiries.data&&<>{enquiries.data.items.length===0&&<p>لا توجد طلبات خدمة من الموقع بعد.</p>}{enquiries.data.items.map(item=><article key={item.id} className="border border-border rounded-xl p-4 space-y-2"><div className="flex flex-wrap gap-3 justify-between"><h3 className="font-bold" dir="ltr">{item.reference}</h3><span className="text-sm">{item.status==='new'?'جديد':item.status==='contacted'?'تم التواصل':'مغلق'}</span></div><p className="font-semibold" dir="auto">{item.name} · <bdi dir="ltr">{item.phone}</bdi></p>{enquiryServiceLabel(item,locale)&&<p dir="auto">الخدمة: {enquiryServiceLabel(item,locale)}</p>}{item.note&&<p className="whitespace-pre-wrap break-words" dir="auto">{item.note}</p>}{item.created_at&&<time dateTime={item.created_at} dir="ltr" className="text-xs text-muted-foreground">{dateTime(item.created_at)}</time>}{item.work_reference&&<p dir="auto" className="text-sm">طلب العمل المرتبط: <bdi dir="ltr">{item.work_reference}</bdi></p>}{canManage&&item.status!=='closed'&&<div className="flex flex-wrap gap-3 pt-1">{item.status==='new'&&<button type="button" className="rounded-lg border border-border px-4 py-2" disabled={setEnquiryStatus.isPending} onClick={()=>{setNotice('');setEnquiryStatus.mutate({id:item.id,status:'contacted'})}}>تم التواصل</button>}<button type="button" className="rounded-lg border border-border px-4 py-2" disabled={setEnquiryStatus.isPending} onClick={()=>{setNotice('');setEnquiryStatus.mutate({id:item.id,status:'closed'})}}>إغلاق الطلب</button></div>}</article>)}{setEnquiryStatus.isError&&<p role="alert">تعذر تغيير حالة الطلب. قد يكون تغيّر من شخص آخر، حدّث الصفحة وحاول مرة أخرى. لم يتغير شيء آخر.</p>}{enquiries.data.truncated&&<p>تظهر أحدث {enquiries.data.limit} طلب فقط، توجد طلبات أخرى غير معروضة.</p>}</>}</section>}
- </main>;
+export function enquiryServiceLabel(item: Enquiry, locale: string): string {
+  const n = item.service_names;
+  if (n) {
+    const own = locale === "en" ? n.name_en || n.name : n.name || n.name_en;
+    if (own) return own;
+  }
+  return item.service_name;
+}
+
+const PANEL = "rounded-2xl border border-border bg-card p-5";
+
+export default function HelpdeskPage() {
+  const { t, tf } = useErpText();
+  const locale = useI18nStore((s) => s.locale);
+  const isSample = useIsSample("helpdesk_offerings");
+  const canRead = useAuth((s) => s.can("helpdesk:view")), canManage = useAuth((s) => s.can("helpdesk:manage"));
+  const identity = useAuth((s) => `${s.user?.id}:${s.user?.acting_role?.id}`), qc = useQueryClient();
+  const [editing, setEditing] = useState<Service | null>(null), [notice, setNotice] = useState("");
+  const enquiries = useQuery({
+    queryKey: ["helpdesk-enquiries", identity], enabled: canRead, retry: false,
+    queryFn: () => api.get<{ items: Enquiry[]; limit: number; truncated: boolean; read_only: boolean }>("/helpdesk/enquiries"),
+  });
+  const services = useQuery({
+    queryKey: ["helpdesk-offerings", identity], enabled: canRead, retry: false,
+    queryFn: () => api.get<{ items: Service[]; limit: number }>("/helpdesk/offerings"),
+  });
+  const reload = () => qc.invalidateQueries({ queryKey: ["helpdesk-offerings", identity] });
+  const answer = useMutation({
+    mutationFn: (v: { id: string; status: "contacted" | "closed" }) => api.patch(`/helpdesk/enquiries/${v.id}/status`, { status: v.status }),
+    onSuccess: (_d, v) => {
+      setNotice(v.status === "contacted" ? t("تم تسجيل أنه تم التواصل مع صاحب الطلب. لم يُنشأ حجز أو فاتورة.") : t("تم إغلاق الطلب. لم يُنشأ حجز أو فاتورة."));
+      qc.invalidateQueries({ queryKey: ["helpdesk-enquiries", identity] });
+    },
+  });
+  const archive = useMutation({
+    mutationFn: (item: Service) => api.patch(`/helpdesk/offerings/${item.id}/archive`, { is_active: !item.is_active }),
+    onSuccess: (_d, item) => { setNotice(item.is_active ? t("تمت أرشفة الخدمة، وسجلها محفوظ.") : t("رجعت الخدمة إلى القائمة.")); reload(); },
+  });
+
+  if (!canRead) return <div role="alert" className="p-6">{t("ليست لديك صلاحية عرض خدمات مكتب الدعم.")}</div>;
+  const items = services.data?.items ?? [];
+  return (
+    <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <header className={PANEL}>
+        <h1 className="text-2xl font-bold">{t("مكتب الخدمات والدعم")}</h1>
+        <p className="mt-2 text-muted-foreground">{t("خدماتك وأسعارها كما يقرأها الزائر. السعر هنا لا ينشئ فاتورة ولا حجزًا.")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t("تظهر هذه الخدمات في موقعك عندما يكون «كتالوج الخدمات» مفعّلًا في إعدادات مكتب الدعم. إيقافه لا يحذف الخدمات ولا طلباتها، وترجع كما هي عند تفعيله مرة أخرى.")}</p>
+      </header>
+      {services.isPending && <p role="status">{t("جارٍ تحميل الخدمات...")}</p>}
+      {services.isError && (
+        <section role="alert" className={PANEL}>
+          <h2 className="text-lg font-bold">{t("كتالوج الخدمات غير متاح")}</h2>
+          <p className="mt-2">{t("قد تكون الميزة أو الموديول غير مفعّلين، أو لا يملك دورك صلاحية الوصول. لم تُحذف أي بيانات. راجع إعدادات الموديول أو اطلب من المسؤول مراجعتها.")}</p>
+          <Button variant="outline" className="mt-3 pointer-coarse:h-11" onClick={() => services.refetch()}>{t("إعادة المحاولة")}</Button>
+        </section>
+      )}
+      {notice && <p role="status" className={PANEL}>{notice}</p>}
+      {services.data && (
+        <div className={canManage ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]" : ""}>
+          <section className="min-w-0 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">{t("الخدمات المسجلة")}</h2>
+              <span className="text-sm text-muted-foreground">{tf("العدد: {n}", { n: items.length })}</span>
+            </div>
+            {!items.length && (
+              <div className="rounded-2xl border border-dashed bg-card p-8">
+                <h3 className="font-bold">{t("ابدأ بأول خدمة")}</h3>
+                <p className="mt-2 text-muted-foreground">{t("أضف اسم الخدمة ووصفها، واختر كيف يُحسب سعرها: يبدأ من مبلغ، أو سعر ثابت، أو حسب الحالة.")}</p>
+              </div>
+            )}
+            {items.map((item) => {
+              const Icon = SERVICE_ICONS[item.icon]?.icon;
+              const description = erpNamed(locale, item.description, item.description_en);
+              return (
+                <article key={item.id} className={`${PANEL} space-y-3`}>
+                  <div className="flex items-start gap-3">
+                    {Icon && <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Icon className="size-5" aria-hidden /></span>}
+                    <div className="min-w-0 flex-1">
+                      <h3 dir="auto" className="break-words font-bold">{erpNamed(locale, item.name, item.name_en)} <SampleTag show={isSample(item.id)} /></h3>
+                      <p className="font-semibold"><bdi>{priceWords(item, { t, tf }, locale)}</bdi></p>
+                    </div>
+                    {!item.is_active && <Badge>{t("مؤرشفة")}</Badge>}
+                  </div>
+                  {description && <p dir="auto" lang={dataLang(locale, description)} className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{description}</p>}
+                  {canManage && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="outline" className="pointer-coarse:h-11" onClick={() => { setNotice(""); setEditing(item); }}>{t("تعديل الخدمة")}</Button>
+                      <Button variant="ghost" className="pointer-coarse:h-11" disabled={archive.isPending} onClick={() => archive.mutate(item)}>{item.is_active ? t("أرشفة الخدمة") : t("استعادة الخدمة")}</Button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+            {items.length >= services.data.limit && <p>{tf("تظهر أحدث {n} خدمة فقط حاليًا.", { n: services.data.limit })}</p>}
+            {archive.isError && <p role="alert">{t("لم يتم تأكيد تحديث الحالة. أعد تحميل القائمة قبل المحاولة مجددًا.")}</p>}
+          </section>
+          {canManage && (
+            <ServiceForm key={editing?.id ?? "new"} service={editing ?? undefined} onReload={() => services.refetch()} onClose={editing ? () => setEditing(null) : undefined}
+              onSaved={() => { setNotice(editing ? t("تم حفظ تعديل الخدمة.") : t("تمت إضافة الخدمة.")); setEditing(null); reload(); }} />
+          )}
+        </div>
+      )}
+      <section className={`${PANEL} space-y-4`}>
+        <h2 className="text-lg font-bold">{t("طلبات الخدمة من الموقع")}</h2>
+        <p className="text-sm text-muted-foreground">{t("طلبات وصلت من صفحات الموقع المنشورة. كل طلب يوضح من طلبه ورقم هاتفه والخدمة التي اختارها وملاحظته. لا يصبح السعر المعلن مبلغًا مستحقًا من هنا.")}</p>
+        {enquiries.isPending && <p role="status">{t("جارٍ تحميل طلبات الموقع...")}</p>}
+        {enquiries.isError && <p role="alert">{t("تعذر تحميل طلبات الموقع. لم تتغير أي بيانات.")}</p>}
+        {enquiries.data?.items.length === 0 && <p>{t("لا توجد طلبات خدمة من الموقع بعد.")}</p>}
+        {enquiries.data?.items.map((item) => {
+          const service = enquiryServiceLabel(item, locale);
+          return (
+            <article key={item.id} className="space-y-2 rounded-xl border border-border p-4">
+              <div className="flex flex-wrap justify-between gap-3">
+                <h3 className="font-bold" dir="ltr">{item.reference}</h3>
+                <span className="text-sm">{item.status === "new" ? t("جديد") : item.status === "contacted" ? t("تم التواصل") : t("مغلق")}</span>
+              </div>
+              <p className="font-semibold" dir="auto">{item.name} · <bdi dir="ltr">{item.phone}</bdi></p>
+              {service && <p dir="auto">{tf("الخدمة: {name}", { name: service })}</p>}
+              {item.note && <p className="whitespace-pre-wrap break-words" dir="auto">{item.note}</p>}
+              {item.created_at && <time dateTime={item.created_at} dir="ltr" className="text-xs text-muted-foreground">{dateTime(item.created_at)}</time>}
+              {item.work_reference && <p dir="auto" className="text-sm">{t("طلب العمل المرتبط:")} <bdi dir="ltr">{item.work_reference}</bdi></p>}
+              {canManage && item.status !== "closed" && (
+                <div className="flex flex-wrap gap-3 pt-1">
+                  {item.status === "new" && <Button variant="outline" className="pointer-coarse:h-11" disabled={answer.isPending} onClick={() => { setNotice(""); answer.mutate({ id: item.id, status: "contacted" }); }}>{t("تم التواصل")}</Button>}
+                  <Button variant="outline" className="pointer-coarse:h-11" disabled={answer.isPending} onClick={() => { setNotice(""); answer.mutate({ id: item.id, status: "closed" }); }}>{t("إغلاق الطلب")}</Button>
+                </div>
+              )}
+            </article>
+          );
+        })}
+        {answer.isError && <p role="alert">{t("تعذر تغيير حالة الطلب. قد يكون تغيّر من شخص آخر، حدّث الصفحة وحاول مرة أخرى. لم يتغير شيء آخر.")}</p>}
+        {enquiries.data?.truncated && <p>{tf("تظهر أحدث {n} طلب فقط، توجد طلبات أخرى غير معروضة.", { n: enquiries.data.limit })}</p>}
+      </section>
+    </main>
+  );
 }
