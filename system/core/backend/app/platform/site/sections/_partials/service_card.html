@@ -1,0 +1,28 @@
+{#- A service the shop offers and what it costs. `price_kind` (`helpdesk.service_prices`): from an amount, one price (0 is
+    free), or after a look; without one the owner keeps prices off the site. -#}
+{% macro service_price(p) -%}
+{% if p.price_kind == "quote" %}<span class="mz-sv-price mz-sv-price--quote">{{ ui("on_inspection") }}</span>
+{%- elif p.price %}{% set now = money(p.price.amount, p.price.currency) %}{% set free = p.price_kind == "fixed" and p.price.amount | float == 0 %}
+<bdi class="mz-sv-price{% if free %} mz-sv-price--free{% endif %}">{{ ui("free") if free else (ui("from_amount", price=now) if p.price_kind == "starting_at" else now) }}</bdi>
+{%- endif %}
+{%- endmacro %}
+
+{#- Where a service leads: the page the owner chose for all of them, else a WhatsApp question that names it. -#}
+{% macro service_name(p, link) -%}
+{% set to = target(link.to) if link else target({"kind": "whatsapp", "text": ui("ask_service", name=p.name)}) %}
+{%- if to %}<a class="mz-card-link" href="{{ to[0] }}"{% if to[1] %} rel="noopener"{% endif %}>{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}
+{%- endmacro %}
+
+{#- Small tiles in a row: four beside each other on a computer, swiped on a phone. -#}
+{% macro service_tiles(rows, link, tag) -%}
+{% from "partials/strip.html" import strip_arrows with context %}
+{%- if rows %}
+<div class="mz-strip mz-sv" data-mz-carousel><ul class="mz-strip-track mz-sv-tiles" data-mz-track data-mz-items style="--mz-n:{{ [rows | length, 4] | min }}">
+{%- for p in rows %}{% set name = service_name(p, link) %}
+<li class="mz-sv-tile mz-tap">
+{%- if p.icon or "<a" in name %}<div class="mz-sv-top">{% if p.icon %}<span class="mz-sv-icon">{{ icon(p.icon) }}</span>{% endif %}{% if "<a" in name %}<span class="mz-sv-out">{{ icon("out") }}</span>{% endif %}</div>{% endif %}
+<div><{{ tag }} class="mz-sv-name">{{ name }}</{{ tag }}>{{ service_price(p) }}</div></li>
+{%- endfor %}
+</ul>{{ strip_arrows() }}</div>
+{%- endif %}
+{%- endmacro %}

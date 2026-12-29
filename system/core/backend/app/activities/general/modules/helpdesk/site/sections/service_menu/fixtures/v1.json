@@ -1,0 +1,100 @@
+{
+  "id": "s_services01",
+  "type": "service-menu",
+  "type_version": 1,
+  "variant": "compact-priced",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "الخدمات والأسعار",
+      "en": "Services and prices"
+    },
+    "title": {
+      "ar": "صيانة بأسعار معلنة",
+      "en": "Repairs, clearly priced"
+    },
+    "lead": {
+      "ar": "<p>السعر معلن قبل أن تأتي. وما يحتاج فحصًا نسعّره بعده.</p>",
+      "en": "<p>See the price before you come. What needs a look is priced after it.</p>"
+    },
+    "link": {
+      "label": {
+        "ar": "كل الخدمات والأسعار",
+        "en": "All services and prices"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "service_link": {
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      }
+    },
+    "bar_icon": "Stethoscope",
+    "bar": {
+      "label": {
+        "ar": "ما مشكلة جهازك؟ اعرف الخدمة المناسبة",
+        "en": "What's wrong with it? Find the right service"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "shortcuts": [
+      {
+        "id": "i_track",
+        "icon": "Package",
+        "link": {
+          "label": {
+            "ar": "تتبّع جهازك",
+            "en": "Follow your device"
+          },
+          "to": {
+            "kind": "template",
+            "template": "track"
+          },
+          "style": "link"
+        }
+      },
+      {
+        "id": "i_book",
+        "icon": "Wrench",
+        "link": {
+          "label": {
+            "ar": "احجز صيانة",
+            "en": "Book a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "booking"
+          },
+          "style": "link"
+        }
+      }
+    ]
+  },
+  "settings": {
+    "surface": "default",
+    "spacing": "l"
+  },
+  "data": {
+    "services": {
+      "source": "helpdesk.service_prices",
+      "mode": "query"
+    }
+  }
+}

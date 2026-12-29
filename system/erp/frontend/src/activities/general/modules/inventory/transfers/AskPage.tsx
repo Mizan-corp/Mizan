@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Truck } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
@@ -27,7 +27,7 @@ export default function AskPage() {
   const failed = [branches, before].find((q) => q.isError && !q.data);
   if (failed) return <Failed title={t("الطلب ما فتحش")} message={why(failed.error)} onRetry={() => { void branches.refetch(); if (again) void before.refetch(); }} />;
   if (!branches.data || (again && !before.data)) return <Waiting boxes={["h-12", "h-24", "h-64"]} />;
-  if (branches.data.length < 2 || !branches.data.some((b) => b.mine)) return <><Head back={HOME} title={t("اطلب بضاعة")} /><Notice icon={<Truck className="size-8" aria-hidden />} title={t("اطلب بضاعة")} text={t("التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.")} /></>;
+  if (branches.data.length < 2 || !branches.data.some((b) => b.mine)) return <><Head back={HOME} title={t("اطلب بضاعة")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={t("اطلب بضاعة")} text={t("التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.")} /></>;
   return <Form key={again} branches={branches.data} before={before.data} />;
 }
 

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Truck } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Input } from "@/components/kit/input";
 import { useToast } from "@/components/ui";
@@ -42,11 +42,11 @@ export default function SendPage() {
   if (!branches.data || (request && (!asks.data || (ask && !asked.data))) || (one && !asked.data) || (back && !returned.data)) return <Waiting boxes={["h-12", "h-24", "h-64"]} />;
 
   // Sent or cancelled meanwhile: what is on the page must not leave as an ordinary transfer.
-  if (request && !ask) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<Truck className="size-8" aria-hidden />} title={t("الطلب ده مبقاش مستني تجهيز.")} text={t("ممكن يكون اتبعت أو اتلغى.")}><GoTo to={HOME}>{t("ارجع للتحويلات")}</GoTo></Notice></>;
+  if (request && !ask) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={t("الطلب ده مبقاش مستني تجهيز.")} text={t("ممكن يكون اتبعت أو اتلغى.")}><GoTo to={HOME}>{t("ارجع للتحويلات")}</GoTo></Notice></>;
   const mine = branches.data.filter((b) => b.mine);
   const source = ask && branches.data.find((b) => b.id === ask.metadata.from_id);
-  if (source && !source.mine) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<Truck className="size-8" aria-hidden />} title={ask.doc_number} text={words.tf("الطلب ده بيجهّزه اللي شغال في {place}.", { place: words.place(source) })} /></>;
-  if (branches.data.length < 2 || !mine.length) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<Truck className="size-8" aria-hidden />} title={t("تحويل جديد")} text={t("التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.")} /></>;
+  if (source && !source.mine) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={ask.doc_number} text={words.tf("الطلب ده بيجهّزه اللي شغال في {place}.", { place: words.place(source) })} /></>;
+  if (branches.data.length < 2 || !mine.length) return <><Head back={HOME} title={t("تحويل جديد")} /><Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={t("تحويل جديد")} text={t("التحويل بيبقى بين مكانين. ضيف فرع أو مخزن تاني الأول.")} /></>;
   const wants = ask?.metadata.to_id ?? returned.data?.from_place.id ?? query.get("to");
   const from = ([ask?.metadata.from_id, returned.data?.to_place.id, branchId].map((id) => mine.find((b) => b.id === id && id !== wants)).find(Boolean) ?? mine.find((b) => b.id !== wants) ?? mine[0]).id;
   const to = [wants].find((id) => id && id !== from && branches.data!.some((b) => b.id === id)) ?? branches.data.find((b) => b.id !== from)!.id;

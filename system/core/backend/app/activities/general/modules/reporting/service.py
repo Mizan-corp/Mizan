@@ -287,6 +287,7 @@ async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from:
     targets = [None] if scope.everything else list(scope.warehouses or ())
     totals = dict.fromkeys(("revenue", "sales_returns", "cogs", "operating_expenses", "other_income", "other_expenses"), ZERO)
     expense_lines: dict[str, Decimal] = {}
+    english: dict[str, str | None] = {}
     for wh in targets:
         stmt = await acc_reports.income_statement(db, tenant_id, date_from, date_to, wh)
         for key in totals:
@@ -294,6 +295,7 @@ async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from:
         for key in ("operating_expenses", "other_expenses"):
             for line in stmt[key]["lines"]:
                 expense_lines[line["name"]] = expense_lines.get(line["name"], ZERO) + D(str(line["amount"]))
+                english[line["name"]] = line["name_en"]
     net_revenue = totals["revenue"] - totals["sales_returns"]
     gross = net_revenue - totals["cogs"]
     expenses = totals["operating_expenses"] + totals["other_expenses"]
@@ -302,7 +304,7 @@ async def _profit_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_from:
            "total_revenue": money(totals["revenue"]), "total_returns": money(totals["sales_returns"]),
            "net_revenue": money(net_revenue), "total_cogs": money(totals["cogs"]), "gross_profit": money(gross),
            "total_expenses": money(expenses), "other_income": money(totals["other_income"]),
-           "expenses_detail": [{"note": k, "amount": money(v)} for k, v in sorted(expense_lines.items(), key=lambda kv: -kv[1])],
+           "expenses_detail": [{"note": k, "note_en": english[k], "amount": money(v)} for k, v in sorted(expense_lines.items(), key=lambda kv: -kv[1])],
            "net_profit": money(net)}
     return _margins(out, net_revenue, gross, net)
 
@@ -592,7 +594,7 @@ async def _cash_flow_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_fr
     params = {"t": tenant_id, "df": date_from, "dt": date_to}
     branch = scope.sql("l.warehouse_id", params)
     accounts = (await db.execute(text(f"""
-        SELECT a.code, a.name, m.kind,
+        SELECT a.code, a.name, a.name_en, m.kind,
                COALESCE(SUM(l.debit - l.credit) FILTER (WHERE e.date < :df OR e.source_type = 'opening'), 0) AS opening,
                COALESCE(SUM(l.debit) FILTER (WHERE e.date >= :df AND e.source_type <> 'opening'), 0) AS incoming,
                COALESCE(SUM(l.credit) FILTER (WHERE e.date >= :df AND e.source_type <> 'opening'), 0) AS outgoing
@@ -601,7 +603,7 @@ async def _cash_flow_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_fr
         JOIN acc_money_accounts m ON m.account_id = l.account_id AND m.tenant_id = e.tenant_id
         JOIN acc_accounts a ON a.id = l.account_id
         WHERE e.tenant_id = :t AND e.date <= :dt{branch}
-        GROUP BY a.code, a.name, m.kind
+        GROUP BY a.code, a.name, a.name_en, m.kind
         ORDER BY a.code
     """), params)).all()
     opening = sum((D(r.opening) for r in accounts), ZERO)
@@ -610,7 +612,7 @@ async def _cash_flow_from_ledger(db: AsyncSession, tenant_id: uuid.UUID, date_fr
         "lines": lines, "total_in": money(total_in), "total_out": money(total_out),
         "net_cash_flow": money(total_in - total_out),
         "opening_balance": money(opening), "closing_balance": money(opening + total_in - total_out),
-        "accounts": [{"code": r.code, "name": r.name, "kind": r.kind, "opening": money(r.opening), "in": money(r.incoming),
+        "accounts": [{"code": r.code, "name": r.name, "name_en": r.name_en, "kind": r.kind, "opening": money(r.opening), "in": money(r.incoming),
                       "out": money(r.outgoing), "closing": money(D(r.opening) + D(r.incoming) - D(r.outgoing))}
                      for r in accounts],
     }

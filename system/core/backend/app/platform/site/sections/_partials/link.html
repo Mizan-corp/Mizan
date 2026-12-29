@@ -1,10 +1,10 @@
 {#- A link or button (content kind `link`): its target is resolved for this page, its label is the
     page's language with the platform's fallback. A target that does not resolve draws nothing.
-    `i`: an icon before the label. `arrow`: a plain link gets an arrow after it. -#}
+    `i`: an icon before the label. `arrow`: a plain link gets an arrow after it, with "all" a button too. -#}
 {% macro link_to(l, cls="", i=None, arrow=False) -%}
 {% set r = resolve(l) %}
 {%- if r -%}
-<a class="mz-link mz-link--{{ r.style }}{% if arrow and r.style == "link" %} mz-arrow{% endif %}{% if cls %} {{ cls }}{% endif %}" href="{{ r.href }}"
-{%- if r.external %} rel="noopener"{% endif %}>{{ icon(i) }}{{ r.label }}{% if arrow and r.style == "link" %}{{ icon("back") }}{% endif %}</a>
+<a class="mz-link mz-link--{{ r.style }}{% if arrow and r.style == "link" %} mz-arrow{% elif arrow == "all" %} mz-onward{% endif %}{% if cls %} {{ cls }}{% endif %}" href="{{ r.href }}"
+{%- if r.external %} rel="noopener"{% endif %}>{{ icon(i) }}{{ r.label }}{% if arrow == "all" or (arrow and r.style == "link") %}{{ icon("back") }}{% endif %}</a>
 {%- endif %}
 {%- endmacro %}

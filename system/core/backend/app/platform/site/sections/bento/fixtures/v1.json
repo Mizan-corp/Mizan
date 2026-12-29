@@ -1,0 +1,234 @@
+{
+  "id": "s_bento00001",
+  "type": "bento",
+  "type_version": 1,
+  "variant": "feature-tiles",
+  "variant_phone": null,
+  "show_on": [
+    "phone",
+    "computer"
+  ],
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "content": {
+    "eyebrow": {
+      "ar": "الخدمات والأسعار",
+      "en": "Services and prices"
+    },
+    "title": {
+      "ar": "صيانة بأسعار معلنة",
+      "en": "Repairs, clearly priced"
+    },
+    "lead": {
+      "ar": "<p>السعر معلن قبل أن تأتي. وما يحتاج فحصًا نسعّره بعده.</p>",
+      "en": "<p>See the price before you come. What needs a look is priced after it.</p>"
+    },
+    "link": {
+      "label": {
+        "ar": "كل الخدمات والأسعار",
+        "en": "All services and prices"
+      },
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      },
+      "style": "link"
+    },
+    "tiles": [
+      {
+        "id": "i_repair",
+        "kind": "photo",
+        "icon": "Stethoscope",
+        "badge": {
+          "ar": "الفحص",
+          "en": "The check"
+        },
+        "title": {
+          "ar": "صيانة اللابتوب والكمبيوتر",
+          "en": "Laptop and PC repair"
+        },
+        "text": {
+          "ar": "<p>لا يعمل، أو يفصل، أو يسخن: نفحصه، والسعر يصلك قبل أي إصلاح.</p>",
+          "en": "<p>Won't start, shuts down or runs hot: we check it, and you get the price before any repair.</p>"
+        },
+        "photo": {
+          "kind": "image",
+          "file": "/uploads/gallery/dark.webp",
+          "alt": {
+            "ar": "لوحة إلكترونية",
+            "en": "A circuit board"
+          }
+        },
+        "action_icon": "Wrench",
+        "link": {
+          "label": {
+            "ar": "احجز صيانة",
+            "en": "Book a repair"
+          },
+          "to": {
+            "kind": "template",
+            "template": "booking"
+          },
+          "style": "primary"
+        }
+      },
+      {
+        "id": "i_data",
+        "kind": "list",
+        "icon": "HardDriveDownload",
+        "title": {
+          "ar": "استعادة البيانات",
+          "en": "Data recovery"
+        },
+        "text": {
+          "ar": "<p>ملفات محذوفة أو هارد لا يُقرأ. نفحصه ونقول لك السعر قبل أن نبدأ.</p>",
+          "en": "<p>Deleted files, or a drive that can't be read. We check it and tell you the price before we start.</p>"
+        },
+        "points": [
+          {
+            "id": "i_files",
+            "label": {
+              "ar": "استعادة ملفات محذوفة",
+              "en": "Recovering deleted files"
+            }
+          },
+          {
+            "id": "i_drive",
+            "label": {
+              "ar": "هارد لا يُقرأ",
+              "en": "A drive that can't be read"
+            }
+          }
+        ],
+        "photo": {
+          "kind": "image",
+          "file": "/uploads/gallery/dark.webp",
+          "alt": {
+            "ar": "لوحة إلكترونية",
+            "en": "A circuit board"
+          }
+        },
+        "link": {
+          "label": {
+            "ar": "اطلب استعادة بيانات",
+            "en": "Ask for data recovery"
+          },
+          "to": {
+            "kind": "template",
+            "template": "service-list"
+          },
+          "style": "secondary"
+        }
+      },
+      {
+        "id": "i_track",
+        "kind": "example",
+        "icon": "Package",
+        "title": {
+          "ar": "تتبّع جهازك",
+          "en": "Follow your device"
+        },
+        "text": {
+          "ar": "<p>كل جهاز يأخذ رقمًا: ترى كل مرحلة بتاريخها، وتوافق على السعر من صفحة التتبع.</p>",
+          "en": "<p>Every device gets a number: see each stage with its date, and accept the price from the tracking page.</p>"
+        },
+        "points": [
+          {
+            "id": "i_st01",
+            "label": {
+              "ar": "استلام",
+              "en": "Received"
+            }
+          },
+          {
+            "id": "i_st02",
+            "label": {
+              "ar": "فحص",
+              "en": "Check"
+            }
+          },
+          {
+            "id": "i_st03",
+            "label": {
+              "ar": "عرض السعر",
+              "en": "Quote"
+            }
+          },
+          {
+            "id": "i_st04",
+            "label": {
+              "ar": "إصلاح",
+              "en": "Repair"
+            }
+          },
+          {
+            "id": "i_st05",
+            "label": {
+              "ar": "جاهز",
+              "en": "Ready"
+            }
+          },
+          {
+            "id": "i_st06",
+            "label": {
+              "ar": "تسليم",
+              "en": "Handed over"
+            }
+          }
+        ],
+        "code": {
+          "ar": "123456",
+          "en": "123456"
+        },
+        "device": {
+          "ar": "لابتوب 15.6 بوصة",
+          "en": "15.6-inch laptop"
+        },
+        "link": {
+          "label": {
+            "ar": "تتبّع جهازك",
+            "en": "Follow your device"
+          },
+          "to": {
+            "kind": "template",
+            "template": "track"
+          },
+          "style": "link"
+        }
+      }
+    ],
+    "service_link": {
+      "to": {
+        "kind": "template",
+        "template": "service-list"
+      }
+    }
+  },
+  "settings": {
+    "surface": "ink",
+    "spacing": "l"
+  },
+  "data": {
+    "tiles.i_repair.services": {
+      "source": "helpdesk.service_prices",
+      "mode": "pick",
+      "ids": [
+        "s1"
+      ]
+    },
+    "tiles.i_data.services": {
+      "source": "helpdesk.service_prices",
+      "mode": "pick",
+      "ids": [
+        "s2",
+        "s3"
+      ]
+    },
+    "services": {
+      "source": "helpdesk.service_prices",
+      "mode": "query"
+    }
+  }
+}

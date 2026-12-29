@@ -1,7 +1,7 @@
 // The inventory screens' header: the title and the module's own tabs (shown by permission).
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Boxes, ClipboardCheck, FolderTree, Layers, Package, SlidersHorizontal, Truck, Warehouse } from "lucide-react";
+import { ArrowLeftRight, Boxes, ClipboardCheck, FolderTree, Layers, Package, SlidersHorizontal, Warehouse } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
@@ -14,14 +14,14 @@ const TABS = [
   { path: "/products", label: "الأصناف", icon: Package, perm: "inventory" },
   { path: "/inventory/stocktakes", label: "الجرد", icon: ClipboardCheck, perm: "inventory:count|inventory:approve_count" },
   { path: "/inventory/categories", label: "التصنيفات", icon: FolderTree, perm: "inventory" },
-  { path: "/inventory/transfers", label: "التحويلات", icon: Truck, perm: "operations:receive|operations|operations:approve", places: true },
+  { path: "/inventory/transfers", label: "التحويلات", icon: ArrowLeftRight, perm: "operations:receive|operations|operations:approve", places: true },
   { path: "/inventory/adjustments", label: "التسويات", icon: SlidersHorizontal, perm: "inventory" },
   { path: "/inventory/collections", label: "المجموعات", icon: Layers, perm: "inventory" },
   { path: "/inventory/warehouses", label: "المخازن والفروع", icon: Warehouse, perm: "settings" },
 ];
 
 /** `tabs="desk"`: a screen used standing up with a phone starts with its own work, not the tabs. */
-export function InventoryHeader({ title, subtitle, actions, tabs }: { title: string; subtitle: string; actions?: ReactNode; tabs?: "desk" }) {
+export function InventoryHeader({ title, subtitle, actions, tabs }: { title: string; subtitle: ReactNode; actions?: ReactNode; tabs?: "desk" }) {
   const can = useAuth((s) => s.can);
   const { t } = useErpText();
   const { tenantTo } = useTenantNav();

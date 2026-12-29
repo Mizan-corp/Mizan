@@ -29,7 +29,7 @@ addErpStrings({
   "لازم نعرف فيه كام هنا قبل ما يتنقل.": "We need to know how many are here before moving any.", "اكتب فيه كام": "Enter how many",
   "المتاح {n} بس.": "Only {n} there.", "خليها {n}": "Make it {n}", "الكمية": "Quantity", "شيل": "Remove",
   "مين هياخدها؟": "Who is taking them?", "اسم السواق أو الموظف": "The driver’s or employee’s name",
-  "لو نقصت حاجة، هيبان إنها كانت معاه. لو سيبتها فاضية هتبقى على {who}.": "If something is missing, the record says he had it. Left empty, it says {who}.",
+  "لو نقصت حاجة، هيبان إنها كانت معاه. لو سيبتها فاضية هتبقى على {who}.": "If something is missing, the record says they had it. Left empty, it says {who}.",
   "محدش في الفرع ده يقدر يأكد الاستلام. اللي بيدير الفرعين يقدر.": "Nobody in that branch may confirm what arrives. Whoever manages both branches can.",
   "ابعتها": "Send it", "وصلت خلاص": "Already there", "انقلها دلوقتي": "Move it now", "هتوصل بعدين": "Arrives later",
   "اتبعتت. {place} هيستلمها.": "Sent. {place} will receive them.", "اتنقلت لـ{place}.": "Moved to {place}.",

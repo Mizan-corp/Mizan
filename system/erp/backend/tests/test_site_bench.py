@@ -56,7 +56,7 @@ def test_bench_electronics_is_shaped_like_an_electronics_shop():
     assert all(p["specs"] and p["name_en"] and p["description_en"] for p in products)
     assert [p["slug"] for p in products if p["stock"] == 0] == ["lenovo-ideapad-3-15"]
     assert sum(1 for p in products if p.get("compare_at")) == 2
-    assert len(b["services"]) == 12 and all(s["name_en"] and s["description_en"] for s in b["services"])
+    assert len(b["services"]) == 14 and all(s["name_en"] and s["description_en"] for s in b["services"])
     # retail with the Help Desk and website modules until the electronics activity (#522) lands.
     assert (b["workspace"]["activity"], b["workspace"]["modules"]) == ("retail", ["helpdesk", "website"])
 
@@ -156,7 +156,7 @@ async def test_seeding_makes_the_bench_and_a_second_run_only_puts_it_back():
                 "متجر إلكترونيات تجريبي", "retail", "enterprise", "active", "admin")
             assert tenant.owner_account_id and {"inventory", "helpdesk", "website", "site"} <= set(tenant.active_modules)
             before = await _state(db, tenant.id)
-        assert before["counts"] == [6, 30, 95, 21, 19, 12, 29]
+        assert before["counts"] == [6, 30, 95, 21, 19, 14, 29]
         assert before["dell"] == (Decimal("18500.00"), Decimal("15800.0000"), "tracked", Decimal("6.000"))
         assert before["sold_out"] == ("tracked", Decimal("0.000"))
         assert before["dell_specs"] == [("cpu", "Intel Core i5-1145G7", None), ("ram", "8 جيجا DDR4", "8 GB DDR4"),

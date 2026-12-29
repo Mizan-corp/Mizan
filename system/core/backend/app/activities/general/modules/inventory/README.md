@@ -26,6 +26,10 @@ Documents copy it onto their lines when they are made; changing it never changes
   Exceptions: the workspace switched off `prevent_negative_stock`, or the calling document passes
   `allow_negative` (offline sale sync). Transfers and dispatches always need the stock, whatever the
   setting. What a branch hasn't counted sells freely (below).
+- **One lock order for what sells**, so that two documents never wait for each other in a circle (Postgres ends one of them and
+  the cashier reads a 500): the customer, the document, the balances of all its products (`stock.lock_balances`,
+  before the first one moves), the invoice's number, the wallet or the safe, then the ledger's entry number, which is
+  held from the first movement that posts. `test_sale_lock_order.py` crosses each pair.
 - **By hand** (`POST /stock/movements`, `POST /stock/adjustment/bulk`): only `adjustment_in`,
   `adjustment_out` and `damage` (posted to the ledger as `stock.adjusted`), and `opening_stock` with
   the `inventory:opening` permission. Purchases, sales, returns and transfers are refused (400): they
@@ -110,7 +114,7 @@ Documents copy it onto their lines when they are made; changing it never changes
 
 ## Screens (phase C, INV-9)
 The inventory tabs (`InventoryHeader`): balances and valuation (`/inventory`), products (`/products`),
-categories (`/inventory/categories`), transfers (`/inventory/transfers`), adjustments (`/inventory/adjustments`),
+categories (`/inventory/categories`), adjustments and transfers (`/inventory/adjustments`),
 collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, `settings`).
 - **Products:** filter by category and active / stopped (`GET /products?status=active|inactive|all`;
   stopped ones only for `inventory`, 403 otherwise). A product may have no category
@@ -126,7 +130,7 @@ collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, 
   each with `is_active`. Add (audited), edit, stop (`PUT is_active=false`: refused while it holds
   stock or an open shift) and bring back; bringing one back counts against the plan's branches like
   adding one (403 past the limit).
-- **Transfers** (`transfers/` in the ERP): the list starts with what waits for this person (a decision, goods to receive, a
+- **Transfers** (a tab of their own, `/inventory/transfers`; `transfers/` in the ERP): the list starts with what waits for this person (a decision, goods to receive, a
   branch's request), then what is on the way, then the past. In the menu and the tabs from the second place on (the screen's
   `needs: "branches"`). Someone who works in both places, with nobody else to receive, moves goods in one tap.
 - **Adjustments:** adjustment in / out, damage (reason required), opening stock (with

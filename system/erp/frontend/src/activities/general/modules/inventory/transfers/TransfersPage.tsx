@@ -1,7 +1,7 @@
 // Goods between branches: what waits for this person first (a decision, goods to receive, a branch's request),
 // then what is on the way, then the past.
 import { Link, useNavigate } from "react-router-dom";
-import { CircleAlert, Ellipsis, Plus, Truck } from "lucide-react";
+import { ArrowLeftRight, CircleAlert, Ellipsis, Plus } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/kit/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -96,7 +96,7 @@ export default function TransfersPage() {
           {past.hasNextPage && <div className={cn(PAD, "border-t border-line")}><Button variant="outline" className="h-11 md:h-10" disabled={past.isFetchingNextPage} onClick={() => void past.fetchNextPage()}>{t("هات الأقدم")}</Button></div>}
         </Panel>
       )}
-      {!open.data.items.length && !gone.length && !prepare.length && !answer.length && !asked.length && <Notice icon={<Truck className="size-8" aria-hidden />} title={t("لسه مفيش تحويلات")} text={t("لما تنقل بضاعة من مكان لمكان، هتلاقيها هنا.")} />}
+      {!open.data.items.length && !gone.length && !prepare.length && !answer.length && !asked.length && <Notice icon={<ArrowLeftRight className="size-8" aria-hidden />} title={t("لسه مفيش تحويلات")} text={t("لما تنقل بضاعة من مكان لمكان، هتلاقيها هنا.")} />}
     </div>
   );
 }

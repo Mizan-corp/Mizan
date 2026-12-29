@@ -12,6 +12,7 @@ import importlib
 # server, so these can't be found the way the modules are (by their manifest.json).
 CORE = (
     "app.framework.composition",  # module_retention
+    "app.framework.features",  # workspace_choices
     "app.framework.fields",  # workspace_fields
     "app.framework.files",  # workspace_files
     "app.framework.idempotency",  # idempotency_keys
