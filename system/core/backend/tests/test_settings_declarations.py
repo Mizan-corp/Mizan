@@ -26,15 +26,17 @@ KEYS = {
     "group": {"id", "order", "folded", "title", "title_en"},
     "page": {"id", "group", "order", "icon", "title", "title_en", "intro", "intro_en", "view", "to", "permission", "words", "only", "preview"},
     "section": {"page", "id", "order", "permission", "title", "title_en", "note", "note_en", "words", "advanced", "view",
-                "optional", "only", "preview", "settings"},
+                "optional", "only", "preview", "beside", "settings"},
     "setting": {"key", "type", "order", "default", "permission", "label", "label_en", "help", "help_en", "words", "read_by",
-                "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "to", "also_on", "now", "now_en"},
+                "options", "min", "max", "unit", "unit_en", "placeholder", "suggest", "ltr", "beside", "needs", "missing", "missing_en", "to", "also_on", "now", "now_en"},
     "option": {"value", "label", "label_en", "help", "help_en", "mm"},
     # What a page's settings make, shown beside it: the box is the page's, each document in it a section's.
     "preview box": {"title", "title_en", "open", "open_en", "note", "note_en", "source"},
     "preview": {"title", "title_en", "note", "note_en"},
+    # The column of switches next to a section's fields.
+    "beside": {"title", "title_en", "label", "label_en", "on", "on_en", "off", "off_en"},
 }
-TEXTS = ("title", "intro", "note", "label", "help", "unit", "open")
+TEXTS = ("title", "intro", "note", "label", "help", "unit", "open", "missing", "on", "off")
 
 OWNERS = {o.id: o for o in owners()}
 GROUPS = [(o, g) for o in owners() for g in o.declared.get("groups", [])]
@@ -55,6 +57,7 @@ def _all_entries():
     yield from (("section", f"{o.id}: section {s['page']}/{s['id']}", s) for o, s in SECTIONS)
     yield from (("preview box", f"{o.id}: page {p['id']}'s preview", p["preview"]) for o, p in PAGES if "preview" in p)
     yield from (("preview", f"{o.id}: section {s['page']}/{s['id']}'s preview", s["preview"]) for o, s in SECTIONS if "preview" in s)
+    yield from (("beside", f"{o.id}: section {s['page']}/{s['id']}'s switches", s["beside"]) for o, s in SECTIONS if "beside" in s)
     for o, _, s in SETTINGS:
         yield "setting", _name(o, s), s
         yield from (("option", f"{_name(o, s)}: {opt.get('value')}", opt) for opt in s.get("options", []))
@@ -93,6 +96,22 @@ def test_a_preview_is_whole():
     wrong += [f"{o.id}: {s['page']}/{s['id']} is shown by the owner that places it, in its settings.py" for o, s in SECTIONS
               if "preview" in s and ("order" not in s or not hasattr(o.code(), "preview"))]
     assert wrong == []
+
+
+def test_a_switch_beside_a_field_has_its_field_and_its_column():
+    places = {_name(o, s): (sec["page"], sec["id"]) for o, sec, s in SETTINGS}
+    columns = {(s["page"], s["id"]) for _, s in SECTIONS if "beside" in s}
+    wrong = [f"{where}: {sorted(KEYS[what] - set(entry))}" for what, where, entry in _all_entries() if what == "beside" and KEYS[what] - set(entry)]
+    paired = [(_name(o, s), s, (sec["page"], sec["id"])) for o, sec, s in SETTINGS if "beside" in s]
+    wrong += [name for name, s, at in paired if s["type"] != "boolean" or places.get(s["beside"]) != at or at not in columns]
+    assert paired and wrong == []
+    assert len({s["beside"] for _, s, _ in paired}) == len(paired)  # one switch a field
+
+
+def test_what_a_setting_needs_is_a_switch_on_its_page():
+    switches = {_name(o, s): sec["page"] for o, sec, s in SETTINGS if s["type"] == "boolean"}
+    paired = [(_name(o, s), s["needs"], sec["page"]) for o, sec, s in SETTINGS if "needs" in s]
+    assert paired and not [name for name, needs, page in paired if needs == name or switches.get(needs) != page]
 
 
 def test_only_an_empty_text_is_offered_words():
@@ -183,13 +202,15 @@ FRAME = [SYSTEM / "core/backend/app/framework/settings.py", SYSTEM / "core/backe
 
 
 def test_the_frame_names_no_module_page_or_setting():
-    names = {*manifest_index(), *OWNERS, *(p["id"] for _, p in PAGES), *(g["id"] for _, g in GROUPS), *(s["key"] for _, _, s in SETTINGS)}
+    names = {*manifest_index(), *OWNERS, *(p["id"] for _, p in PAGES), *(g["id"] for _, g in GROUPS),
+             *(s["key"] for _, _, s in SETTINGS if "_" in s["key"])}  # "name" or "phone" alone is just a word
     quoted = re.compile(r"""["'`]/?(?:settings/)?([a-z][a-z0-9_]*)(?:[./][a-z0-9_./-]*)?["'`]""")
     found = []
     for f in FRAME:
         code = re.sub(r'"""[\s\S]*?"""', "", f.read_text(encoding="utf-8"))
         # "/settings…" is the frame's own address, in its routes and its links.
         found += [f"{f.name}: {m.group(0)}" for m in quoted.finditer(code) if m.group(1) in names - {"settings"}]
+        found += [f"{f.name}: {_name(o, s)}" for o, _, s in SETTINGS if re.search(rf"\b{re.escape(_name(o, s))}\b", code)]
     assert found == []
 
 
@@ -252,7 +273,8 @@ def test_every_section_has_a_page_when_its_owner_is_on():
     placed = [(s["page"], s["id"]) for _, s in SECTIONS if "order" in s]
     wrong += [f"{o.id}: one owner places panel {s['page']}/{s['id']}, with its order" for o, s in SECTIONS if placed.count((s["page"], s["id"])) != 1]
     wrong += [f"{o.id}: the title of {s['page']}/{s['id']} goes with its order" for o, s in SECTIONS if s.get("title") and "order" not in s]
-    wrong += [f"{o.id}: {s['page']}/{s['id']} needs a title" for o, s in SECTIONS if (s.get("advanced") or s.get("view")) and not s.get("title")]
+    wrong += [f"{o.id}: {s['page']}/{s['id']} needs a title" for o, s in SECTIONS if not s.get("title")
+              and (s.get("advanced") or (s.get("view") and s.get("settings")))]  # a view alone may say its own, or nothing at times
     assert wrong == []
 
 
@@ -287,10 +309,10 @@ def test_every_screen_led_to_exists():
 
 def test_the_answer_says_every_key():
     # The routes name their fields: a key left out there would never reach the app.
-    from app.platform.settings.pages_router import GroupOut, OptionOut, PageOut, PreviewBox, PreviewTab, SectionOut, SettingOut
+    from app.platform.settings.pages_router import BesideOut, GroupOut, OptionOut, PageOut, PreviewBox, PreviewTab, SectionOut, SettingOut
 
     for what, model in (("group", GroupOut), ("page", PageOut), ("section", SectionOut), ("setting", SettingOut), ("option", OptionOut),
-                        ("preview box", PreviewBox), ("preview", PreviewTab)):
+                        ("preview box", PreviewBox), ("preview", PreviewTab), ("beside", BesideOut)):
         more = {"name"} if what == "setting" else set()
         assert set(model.model_fields) == KEYS[what] - set(frame.NOT_SENT) | more, what
 

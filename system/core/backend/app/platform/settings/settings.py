@@ -1,5 +1,5 @@
-"""The tax page's values (settings.json): the workspace's own settings, which documents read (vat.py); and
-what the first page says of the shop's details, its extra fields and its stages."""
+"""The shop's details (business_profile.py) and the tax page's values (vat.py), which documents read; and what
+the first page says of them, of the extra fields and of the stages."""
 from __future__ import annotations
 
 from typing import Any
@@ -14,8 +14,12 @@ from app.framework.screens import installed
 from app.framework.settings import Check, Refused, counted
 from app.platform.settings import business_profile, countries, vat
 from app.platform.settings.branding import upsert_setting
-from app.platform.settings.shop_name import shop_of
+from app.platform.settings.shop_name import shop_name, shop_of
 from app.platform.tenancy.context import bound_tenant_id
+
+
+DETAILS = ("logo_url", "phone", "whatsapp", "address", "address_en", "phone2", "email", "map_url", "facebook", "instagram",
+           "review_url", "commercial_register")
 
 
 async def values(db: AsyncSession) -> dict[str, Any]:
@@ -23,11 +27,25 @@ async def values(db: AsyncSession) -> dict[str, Any]:
     written = await db.scalar(text("SELECT value FROM store_settings WHERE tenant_id = :t AND key = 'currency'"),
                               {"t": bound_tenant_id()})
     symbol = countries.profile(await countries.workspace_country(db))["currency"]["symbol"]
-    return {"vat_registered": v.registered, "prices_include_vat": v.prices_include_vat,
+    details, _ = await business_profile.load(db)
+    ar, en = business_profile.names(details)
+    return {**{key: details[key] for key in DETAILS}, "name": ar or await shop_name(db, None), "name_en": en,
+            "vat_registered": v.registered, "prices_include_vat": v.prices_include_vat,
             "tax_number": vat.format_tax_number(v.tax_number), "currency": written or symbol}
 
 
 async def save(db: AsyncSession, changes: dict[str, Any], user) -> None:
+    if mine := {key: value for key, value in changes.items() if key in ("name", "name_en", *DETAILS)}:
+        await business_profile.save(db, mine)
+    if "logo_url" in mine:  # a site that wears the workspace's look wears its logo
+        from app.platform.site.service import refresh_activation_themes
+
+        await refresh_activation_themes(db, commit=False)
+    if set(changes) - set(mine):
+        await _save_tax(db, changes, user)
+
+
+async def _save_tax(db: AsyncSession, changes: dict[str, Any], user) -> None:
     now = await vat.vat_settings(db)
     try:
         number = vat.clean_tax_number(changes.get("tax_number", now.tax_number))
@@ -48,15 +66,17 @@ async def save(db: AsyncSession, changes: dict[str, Any], user) -> None:
 NO_ADDRESS = "shop_has_no_address"  # the shop's own answer to "write the address"
 
 
-async def _heading(db: AsyncSession) -> tuple[dict[str, str], tuple[str, str] | None]:
+async def _heading(db: AsyncSession) -> tuple[dict[str, str], tuple[str, ...]]:
     """The shop's name in each language, and what its papers are headed with but nobody wrote: not the
     address of a shop that has none. (The name is never one of them: a shop that wrote none goes by its
     workspace's.)"""
     ar, en = [await shop_of(db, lang) for lang in ("ar", "en")]
-    phone, address = bool(ar["phone"]), bool(ar["address"]) or await _has_no_address(db)
-    missing = None if phone and address else ("عنوان المحل", "address") if phone else ("تليفون المحل", "phone") if address \
-        else ("تليفون المحل وعنوانه", "phone and address")
-    return {"ar": ar["name"], "en": en["name"]}, missing
+    there = {"phone": ar["phone"], "address": ar["address"] or await _has_no_address(db)}
+    return {"ar": ar["name"], "en": en["name"]}, tuple(key for key, written in there.items() if not written)
+
+
+MISSING = {("phone",): ("تليفون المحل", "phone"), ("address",): ("عنوان المحل", "address"),
+           ("phone", "address"): ("تليفون المحل وعنوانه", "phone and address")}
 
 
 async def _has_no_address(db: AsyncSession) -> bool:
@@ -74,7 +94,8 @@ async def now(db: AsyncSession) -> dict[str, tuple[str, str]]:
     activity, active = await workspace_activity(db), await get_active_modules(db)
     extra = sum([len(await fields.fields_for(db, record, activity)) for record in layouts.forms() if record in fields.RECORDS])
     moving = [stages.RECORD_LABELS.get(r, (r, r)) for r, module in stages.stage_records().items() if installed(module, active)]
-    return {"shop": (f"{name['ar']} · ناقص {missing[0]}", f"{name['en']} · no {missing[1].replace(' and ', ' or ')}") if missing else (name["ar"], name["en"]),
+    lacks = MISSING.get(missing)
+    return {"shop": (f"{name['ar']} · ناقص {lacks[0]}", f"{name['en']} · no {lacks[1].replace(' and ', ' or ')}") if lacks else (name["ar"], name["en"]),
             "fields": (counted(extra, "خانة واحدة", "خانتين", "خانات", "خانة"), f"{extra} field{'' if extra == 1 else 's'}")
             if extra else ("مفيش", "None"),
             "stages": ("، ".join(ar for ar, _ in moving), ", ".join(en for _, en in moving))}
@@ -82,13 +103,14 @@ async def now(db: AsyncSession) -> dict[str, tuple[str, str]]:
 
 async def checks(db: AsyncSession) -> list[Check]:
     _, missing = await _heading(db)
-    ar, en = missing or ("", "")
-    ask_none = ("مفيش عنوان للمحل", "The shop has no address") if "address" in en else ("", "")
+    ar, en = MISSING.get(missing, ("", ""))
+    ask_none = ("مفيش عنوان للمحل", "The shop has no address") if "address" in missing else ("", "")
     out = [Check("shop", not missing, "بيانات المحل", "Shop details", f"اكتب {ar}", f"Write the shop's {en}",
                  "بيتطبع على كل إيصال وفاتورة، ومكانه فاضي دلوقتي.", "It is printed on every receipt and invoice, and its place is empty now.",
-                 *ask_none)]
+                 *ask_none, missing)]
     v = await vat.vat_settings(db)
     if v.registered:  # an old shop may be registered without its number
         out.append(Check("tax", bool(v.tax_number), "الضريبة", "Tax", "اكتب رقم التسجيل الضريبي", "Write the tax registration number",
-                         "بيتطبع على كل فاتورة ضريبية.", "It is printed on every tax invoice."))
+                         "بيتطبع على كل فاتورة ضريبية.", "It is printed on every tax invoice.",
+                         missing=() if v.tax_number else ("tax_number",)))
     return out

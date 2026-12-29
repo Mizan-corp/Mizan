@@ -2,8 +2,7 @@
 
 The logo belongs to the workspace (StoreSetting "logo_url"), not to any one
 surface: the ERP settings page, the website onboarding wizard and sites that
-follow the workspace all read the same value. Upload validation matches the
-site media library: declared image type, real image bytes, storage quota.
+follow the workspace all read the same value.
 """
 from __future__ import annotations
 
@@ -15,33 +14,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.framework import files
+from app.framework.settings import Refused
 from app.framework.storage import ensure_room
 
 logger = logging.getLogger(__name__)
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024  # 5 MB
-
-
-async def read_image(db: AsyncSession, file: UploadFile):
-    """An uploaded image, checked: type, size, storage quota, and that it really is an image."""
-    from PIL import Image
-
-    if (file.content_type or "").lower() not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(400, "Unsupported file type. Allowed types: JPEG, PNG, GIF, WebP.")
-    contents = await file.read()
-    if not contents:
-        raise HTTPException(400, "The file is empty.")
-    if len(contents) > MAX_UPLOAD_SIZE:
-        raise HTTPException(400, "The file is larger than 5 MB.")
-    await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
-    try:
-        Image.open(io.BytesIO(contents)).verify()
-        img = Image.open(io.BytesIO(contents))
-        img.load()
-    except Exception:
-        raise HTTPException(400, "The file is not a valid image.") from None
-    return contents, img
 
 
 async def upsert_setting(db: AsyncSession, key: str, value) -> None:
@@ -59,26 +38,23 @@ async def get_workspace_logo(db: AsyncSession) -> str:
     return row.value if row and isinstance(row.value, str) else ""
 
 
-async def store_workspace_logo(db: AsyncSession, file: UploadFile) -> dict:
-    """Store the workspace's logo and square PWA icons made from it (#114).
-
-    Honest about partial failure: a storage outage surfaces as 503 and nothing
-    is committed, so the caller can retry the same upload safely.
-    """
+async def store_logo(db: AsyncSession, contents: bytes, content_type: str) -> str:
+    """Store the workspace's logo and square PWA icons made from it (#114), and return its address, which
+    the caller writes. A storage outage is a 503 and nothing is kept, so the same save can be tried again."""
     from PIL import Image
 
-    contents, img = await read_image(db, file)
-    try:
-        logo_url = await files.store(db, contents, kind="logo", filename=file.filename,
-                                     content_type=file.content_type)
-    except HTTPException as exc:
-        if exc.status_code == 503:
-            raise HTTPException(503, "File storage is not configured on this server. Contact support.") from exc
-        raise
     from app.platform.site.photos import widths_for_upload
 
-    await widths_for_upload(db, logo_url, contents, file.filename)  # a site can show this logo
-    icons: dict[str, str] = {}
+    await ensure_room(db, len(contents))  # storage quota (ADR-006 D3)
+    try:
+        Image.open(io.BytesIO(contents)).verify()
+        img = Image.open(io.BytesIO(contents))
+        img.load()
+    except Exception:
+        raise Refused({"logo_url": ("الملف ده مش صورة سليمة. جرّب صورة تانية.", "This file isn't a valid picture. Try another one.")}) from None
+    filename = f"logo.{content_type.partition('/')[2]}"
+    url = await files.store(db, contents, kind="logo", filename=filename, content_type=content_type)
+    await widths_for_upload(db, url, contents, filename)  # a site can show this logo
     try:
         w, h = img.size
         side = min(w, h)
@@ -86,19 +62,36 @@ async def store_workspace_logo(db: AsyncSession, file: UploadFile) -> dict:
         for size in (192, 512):
             buf = io.BytesIO()
             square.resize((size, size), Image.LANCZOS).save(buf, "PNG")
-            icons[str(size)] = await files.store(db, buf.getvalue(), kind="logo_icon", owner_id=str(size),
-                                                 filename="icon.png", content_type="image/png")
+            await upsert_setting(db, f"logo_icon_{size}", await files.store(
+                db, buf.getvalue(), kind="logo_icon", owner_id=str(size), filename="icon.png", content_type="image/png"))
     except Exception:
         logger.warning("could not make PWA icons from the logo", exc_info=True)
-    await upsert_setting(db, "logo_url", logo_url)
-    for size, url in icons.items():
-        await upsert_setting(db, f"logo_icon_{size}", url)
+    return url
+
+
+async def store_workspace_logo(db: AsyncSession, file: UploadFile) -> dict:
+    """The logo uploaded on its own, right after signup (the website's wizard): checked, stored and saved.
+    When storage is out it is a 503 and nothing is saved, so the wizard can send the same file again."""
+    if (file.content_type or "").lower() not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(400, "Unsupported file type. Allowed types: JPEG, PNG, GIF, WebP.")
+    contents = await file.read()
+    if not contents:
+        raise HTTPException(400, "The file is empty.")
+    if len(contents) > MAX_UPLOAD_SIZE:
+        raise HTTPException(400, "The file is larger than 5 MB.")
+    try:
+        url = await store_logo(db, contents, file.content_type.lower())
+    except Refused:
+        raise HTTPException(400, "The file is not a valid image.") from None
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            raise HTTPException(503, "File storage is not configured on this server. Contact support.") from exc
+        raise
+    await upsert_setting(db, "logo_url", url)
     await db.commit()
-    # Sites that follow the workspace pick the new logo up; other sites' activation
-    # snapshots stay untouched (refresh_activation_themes checks the flag itself).
     try:
         from app.platform.site.service import refresh_activation_themes
-        await refresh_activation_themes(db)
+        await refresh_activation_themes(db)  # the sites that follow the workspace
     except Exception:
         logger.warning("could not refresh site activation themes after logo change", exc_info=True)
-    return {"logo_url": logo_url}
+    return {"logo_url": url}

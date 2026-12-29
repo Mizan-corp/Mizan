@@ -223,7 +223,7 @@ function TransferForm() {
     <Card className="flex flex-col gap-4 p-4">
       <p className="flex items-center gap-2 font-bold"><ArrowLeftRight className="size-5" /> تحويل بين الفروع</p>
       {list.length < 2 ? (
-        <Empty text="يلزم فرعان على الأقل" hint="أضف مخزناً أو فرعاً آخر من «المخازن والفروع» لتنقل البضاعة بينهما." />
+        <Empty text="يلزم فرعان على الأقل" hint="أضف مخزناً أو فرعاً آخر من «الفروع والمخازن» لتنقل البضاعة بينهما." />
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2">

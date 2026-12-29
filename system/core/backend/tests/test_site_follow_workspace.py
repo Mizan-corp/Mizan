@@ -154,6 +154,19 @@ class LogoPropagationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(out, {"logo_url": "/uploads/t/x/logo/logo.png"})
         refresh.assert_awaited_once()
 
+    async def test_a_logo_that_cannot_be_kept_saves_nothing(self):
+        """The signup wizard shows a 400 as it is, and offers a 503 again."""
+        for data, kind, stored, status in ((b"not a picture", "image/png", None, 400), (_png(), "text/html", None, 400),
+                                           (_png(), "image/png", HTTPException(503, "out"), 503)):
+            db = AsyncMock()
+            upload = UploadFile(file=io.BytesIO(data), filename="logo.png", headers=Headers({"content-type": kind}))
+            with patch("app.platform.settings.branding.ensure_room", new=AsyncMock()), \
+                 patch("app.framework.files.store", new=AsyncMock(side_effect=stored)), \
+                 self.assertRaises(HTTPException) as refused:
+                await branding.store_workspace_logo(db, upload)
+            self.assertEqual(refused.exception.status_code, status)
+            db.commit.assert_not_awaited()
+
 
 if __name__ == "__main__":
     unittest.main()
