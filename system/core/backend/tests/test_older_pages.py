@@ -145,12 +145,13 @@ class TheSiteItMakes(unittest.TestCase):
         self.assertNotIn('contact', site.pages)
         self.assertIn('contact', site.today)
 
-    def test_a_logo_made_for_a_light_header_is_not_put_on_a_dark_one(self):
+    def test_the_shops_logo_is_shown_and_one_for_a_light_header_gets_a_light_plate(self):
         header = {**self.theme['header'], 'logo': PHOTO}
-        dark = self.make(theme={**self.theme, 'header': {**header, 'surface': 'dark'}})
-        self.assertEqual((dark.site['identity']['logo_on_dark']['file'], dark.missing), (PHOTO, ()))
-        light = self.make(theme={**self.theme, 'header': {**header, 'surface': 'light'}})
-        self.assertEqual((light.site['identity'].get('logo'), light.missing), (None, (older_pages.NAMES['logo'],)))
+        for surface, plate in (('dark', False), ('light', True)):
+            site = self.make(theme={**self.theme, 'header': {**header, 'surface': surface}})
+            self.assertEqual((site.site['identity']['logo_on_dark']['file'], site.missing, site.light_logo), (PHOTO, (), plate))
+            self.assertEqual('.mz-brand img{' in tryout.bar(site, 'ar', 'home', '/_try/off'), plate)
+        self.assertFalse(self.make().light_logo)
 
     def test_there_is_none_without_a_home_page_or_on_a_site_of_sections(self):
         self.assertIsNone(self.make(home={'schema': 2, 'kind': 'page', 'template': None, 'sections': []}))
@@ -161,9 +162,9 @@ class TheSiteItMakes(unittest.TestCase):
         home = next(p['tree'] for p in self.pages if p['slug'] == 'home')
         site = self.make(home={**home, 'children': [*home['children'], *built('reviews')]})
         bar = tryout.bar(site, 'ar', 'home', '/_try/off')
-        for words in ('إنت بس اللي شايف الشكل ده', 'لسه بشكلها الحالي', 'قالوا عننا', 'السلة', 'حقيقية وبتوصل لمحلك'):
+        for words in ('تجربة، إنت بس اللي شايفها', 'زوارك شايفين موقعك زي ما هو', 'لسه بشكلها الحالي', 'قالوا عننا', 'السلة', 'حقيقية وبتوصل لمحلك'):
             self.assertIn(words, bar)
-        self.assertIn('This page still has today&#x27;s look', tryout.bar(site, 'en', 'shop', '/_try/off'))
+        self.assertIn('This page has today&#x27;s look', tryout.bar(site, 'en', 'shop', '/_try/off'))
 
 
 class ThePass(unittest.TestCase):

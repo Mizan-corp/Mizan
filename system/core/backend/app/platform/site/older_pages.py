@@ -25,7 +25,7 @@ _CATEGORY = re.compile(r"^/category/(?:c/)?([^/?#]+)$")
 NAMES: dict[str, Words] = {
     "gallery": {"ar": "معرض صور", "en": "A photo gallery"}, "video_embed": {"ar": "فيديو أو خريطة", "en": "A video or a map"},
     "image": {"ar": "صورة", "en": "A photo"}, "reviews": {"ar": "آراء العملاء", "en": "Customer reviews"},
-    "form": {"ar": "نموذج", "en": "A form"}, "logo": {"ar": "اللوجو: محتاج نسخة تبان على خلفية غامقة", "en": "Your logo: it needs a version for a dark background"},
+    "form": {"ar": "نموذج", "en": "A form"},
     "other": {"ar": "قسم في الصفحة", "en": "A section of the page"},
 }
 REQUEST_WORDS: dict[str, Words] = {

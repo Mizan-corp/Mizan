@@ -98,12 +98,12 @@ class TryOutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((res.status_code, res.headers['location'], res.headers['cache-control']), (303, '/', 'no-store'))
         home = await self.client.get('/')
         self.assertEqual((home.status_code, home.headers['cache-control'], home.headers['x-robots-tag']), (200, 'no-store', 'noindex, nofollow'))
-        for part in ('class="mz-try"', 'إنت بس اللي شايف الشكل ده', 'صور المحل', 'صفحة about', 'theme-tech', 'ورشة السويس'):
+        for part in ('class="mz-try"', 'إنت بس اللي شايفها', 'صور المحل', 'صفحة about', 'theme-tech', 'ورشة السويس'):
             self.assertIn(part, home.text)
         about = await self.client.get('/about')
         self.assertIn('الصفحة دي لسه بشكلها الحالي', about.text)
         self.assertNotIn('theme-tech', about.text)
-        self.assertIn('Only you see this', (await self.client.get('/en')).text)
+        self.assertIn('A try-out only you see', (await self.client.get('/en')).text)
 
         for path in ('/', '/contact'):
             seen = await self.visitor.get(path)

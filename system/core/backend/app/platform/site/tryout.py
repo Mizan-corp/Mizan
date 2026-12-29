@@ -60,6 +60,7 @@ class Tried:
     pages: dict[str, dict]  # a page's address segment → its document
     titles: dict[str, Words]
     missing: tuple[Words, ...]  # what of the home page is not shown
+    light_logo: bool = False  # drawn for a light header: here it gets a light plate, or dark letters would vanish
 
     @property
     def today(self) -> list[str]:
@@ -236,13 +237,10 @@ def make(pages: Iterable, theme: Mapping, *, served: set[str], whatsapp: bool, d
     logo = header.get("logo") or details.get("logo")
     identity: dict = {"name": name}
     if isinstance(logo, str) and older_pages.UPLOAD.match(logo):
-        if header.get("surface") == "dark":
-            identity |= {"logo": {"file": logo, "kind": "image", "alt": identity["name"]}, "logo_on_dark": {"file": logo, "kind": "image", "alt": identity["name"]}}
-        else:
-            missing = [*missing, older_pages.NAMES["logo"]]
+        identity["logo"] = identity["logo_on_dark"] = {"file": logo, "kind": "image", "alt": identity["name"]}
     site = {"schema": 2, "theme": {"id": THEME, "overrides": {}}, "identity": identity, "menus": {"main": {"items": menu}},
             "shell": {}, "analytics": {}, "languages": {"list": list(languages), "default": languages[0]}, "search_engines": False}
-    return Tried(site, _groups(theme, shop, titles, menu, types), made, titles, tuple(missing))
+    return Tried(site, _groups(theme, shop, titles, menu, types), made, titles, tuple(missing), light_logo="logo" in identity and header.get("surface") != "dark")
 
 
 def _trust(theme: Mapping, shop: Shop, types) -> dict | None:
@@ -274,26 +272,29 @@ async def site_for(db, tenant_id: uuid.UUID, *, served: set[str], theme: Mapping
 
 _SAY = {
     "title": ("تجربة الشكل الجديد", "Trying the new look"),
-    "new": ("إنت بس اللي شايف الشكل ده. زوارك شايفين موقعك زي ما هو.", "Only you see this. Your visitors still see your site as it is."),
-    "old": ("الصفحة دي لسه بشكلها الحالي. إنت بس اللي شايف التجربة.", "This page still has today's look. Only you see the try-out."),
-    "more": ("إيه اللي اتغيّر، وإيه اللي لسه؟", "What changed, and what hasn't yet?"),
+    "new": ("تجربة، إنت بس اللي شايفها", "A try-out only you see"),
+    "old": ("الصفحة دي لسه بشكلها الحالي", "This page has today's look"),
+    "visitors": ("زوارك شايفين موقعك زي ما هو.", "Your visitors still see your site as it is."),
+    "more": ("إيه اللي اتغيّر؟", "What changed?"),
     "made": ("بالشكل الجديد", "In the new look"),
     "around": ("أول الصفحة وآخرها والقايمة", "The top, the bottom and the menu"),
     "today": ("لسه بشكلها الحالي", "Still in today's look"),
     "missing": ("في صفحتك الرئيسية ومش ظاهر هنا", "On your home page and not shown here"),
     "whole": ("كل اللي في صفحتك الرئيسية ظاهر هنا.", "Everything on your home page is shown here."),
     "real": ("أي طلب أو رسالة تبعتها من هنا حقيقية وبتوصل لمحلك.", "An order or a message you send from here is real and reaches your shop."),
-    "leave": ("ارجع لموقعك الحالي", "Back to your site today"),
+    "leave": ("ارجع لموقعك", "Back to your site"),
 }
-_STYLE = (
-    ".mz-try{background:#FFD84D;color:#1A1A1A;font:500 15px/1.5 system-ui,'Segoe UI',Tahoma,sans-serif;padding:10px 16px;position:relative;z-index:1}"
-    ".mz-try *{box-sizing:border-box}.mz-try>div{max-width:1200px;margin:auto;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}"
-    ".mz-try p{margin:0;flex:1 1 280px}.mz-try a,.mz-try summary{min-height:44px;display:inline-flex;align-items:center;color:inherit;font-weight:700;cursor:pointer}"
-    ".mz-try a{border:2px solid;border-radius:8px;padding:0 14px;text-decoration:none}.mz-try summary{text-decoration:underline;text-underline-offset:4px;list-style:none}"
-    ".mz-try summary::-webkit-details-marker{display:none}.mz-try :focus-visible{outline:3px solid #1A1A1A;outline-offset:2px}"
-    ".mz-try details{flex:0 1 auto}.mz-try details[open]{flex-basis:100%}.mz-try dl{margin:4px 0 8px;display:grid;gap:8px 32px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}"
+_STYLE = (  # closed, it is two lines with the way back beside them, on a phone too
+    ".mz-try{background:#FFD84D;color:#1A1A1A;font:500 15px/22px system-ui,'Segoe UI',Tahoma,sans-serif;padding:6px 16px;position:relative;z-index:1}"
+    ".mz-try *{box-sizing:border-box}.mz-try>div{max-width:1200px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px}"
+    ".mz-try p,.mz-try dl{margin:0 0 8px}.mz-try .mz-try-say{margin:0;font-weight:700}"
+    ".mz-try a{position:relative;z-index:1;grid-column:2;grid-row:1/3;align-self:start;min-height:44px;display:inline-flex;align-items:center;border:2px solid;border-radius:8px;padding:0 12px;color:inherit;font-weight:700;text-decoration:none}"
+    ".mz-try details{grid-column:1/-1;grid-row:2}.mz-try summary{position:relative;display:inline-block;font-size:13px;text-decoration:underline;text-underline-offset:4px;cursor:pointer;list-style:none}"
+    ".mz-try summary::after{content:'';position:absolute;inset:-14px -12px -8px}.mz-try summary::-webkit-details-marker{display:none}.mz-try :focus-visible{outline:3px solid #1A1A1A;outline-offset:2px}"
+    ".mz-try dl{margin-top:12px;display:grid;gap:8px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}"
     ".mz-try dt{font-weight:700}.mz-try dd{margin:0;overflow-wrap:anywhere}@media print{.mz-try{display:none}}"
 )
+_LOGO_PLATE = ".mz-brand img{box-sizing:content-box;padding:.25rem .5rem;border-radius:.5rem;background:#fff}"
 
 
 def _pick(value: Mapping[str, str], lang: str) -> str:
@@ -317,7 +318,7 @@ def bar(tried: Tried, lang: str, slug: str | None, leave: str) -> str:
         parts.append(("missing", names(tried.missing)))
     listed = "".join(f"<div><dt>{say(k)}</dt><dd>{v}</dd></div>" for k, v in parts)
     whole = "" if tried.missing else f"<p>{say('whole')}</p>"
-    return (f'<style>{_STYLE}</style><aside class="mz-try" dir="{"rtl" if lang == "ar" else "ltr"}" lang="{lang}" aria-label="{say("title")}"><div>'
-            f'<p><b>{say("title")}.</b> {say("new" if slug in tried.pages else "old")}</p>'
+    return (f'<style>{_STYLE}{_LOGO_PLATE if tried.light_logo else ""}</style><aside class="mz-try" dir="{"rtl" if lang == "ar" else "ltr"}" lang="{lang}" aria-label="{say("title")}"><div>'
+            f'<p class="mz-try-say">{say("new" if slug in tried.pages else "old")}</p>'
             f'<a href="{escape(leave)}">{say("leave")}</a>'
-            f'<details><summary>{say("more")}</summary><dl>{listed}</dl>{whole}<p>{say("real")}</p></details></div></aside>')
+            f'<details><summary>{say("more")}</summary><dl>{listed}</dl>{whole}<p>{say("visitors")} {say("real")}</p></details></div></aside>')
