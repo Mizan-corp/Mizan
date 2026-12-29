@@ -155,7 +155,7 @@ async def test_a_branchs_value_is_what_its_stock_page_lists_and_what_is_recorded
     await _sql(env, "INSERT INTO warehouses (id, tenant_id, code, name, is_active) VALUES (:i, :t, 'C', 'فرع أكتوبر', true)", i=env["c"], t=env["tenant_id"])
     await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["users"]["cashier"], w=env["c"])
     async with _client() as c:
-        rice, oil = await _add(env, c, "أرز", cost_price="30", retail_price="45"), await _add(env, c, "زيت", cost_price="80", retail_price="95")
+        rice, oil = await _add(env, c, "أرز", cost_price="30"), await _add(env, c, "زيت", cost_price="80")
         gone = await _add(env, c, "ملح", cost_price="5", retail_price="7")
         await _count(env, c, {rice: 12, oil: 5, gone: 0})
         for branch, pid in (("b", rice), ("c", rice), ("c", oil)):  # sold before anyone counted it there
@@ -169,9 +169,8 @@ async def test_a_branchs_value_is_what_its_stock_page_lists_and_what_is_recorded
             assert r.status_code == 200, (branch, r.text)
             value, (cost_value, retail_value, counted, silent, cost) = r.json(), await _stock_page(c, env, branch)
             assert silent == everything - listed and cost[rice] not in (30, 40), branch
-            retail = {rice: 45, oil: 95}
             assert D(str(value["total_cost_value"])).quantize(D("0.01")) == (cost_value + sum(q * cost[p] for p, q in recorded.items())).quantize(D("0.01")), branch
-            assert D(str(value["total_retail_value"])) == retail_value + sum(q * retail[p] for p, q in recorded.items()), branch
+            assert D(str(value["total_retail_value"])) == retail_value + 100 * sum(recorded.values()), branch
             assert (value["product_count"], value["uncounted"]) == (counted, len(silent)), branch
 
 
@@ -187,7 +186,7 @@ async def test_what_leaves_beyond_the_record_lowers_no_value(env):
 
         await _sell(env, c, pid, 3, "b")  # nothing recorded: worth nothing, never less
         await worth(0)
-        await _send(c, env, {pid: 2}, ok=400, from_warehouse_id=str(env["b"]), to_warehouse_id=str(env["a"]))
+        await _send(c, env, {pid: 2}, who="manager", ok=400, from_warehouse_id=str(env["b"]), to_warehouse_id=str(env["a"]))
         await worth(0)
         await _receive(c, env, await _send(c, env, {pid: 4}))
         await worth(0)
