@@ -83,6 +83,9 @@ addErpStrings({
   "فواتير موظف موقوف تنتظر أن ترسلها: {n}": "A stopped colleague’s, for you to send: {n}",
   "دخول {name} متوقف. أرسل فواتيره أنت، وتُسجَّل باسمه.": "{name}’s access is stopped. Send their invoices yourself; they are recorded under their name.",
   "إرسال فواتير {name} ({n})": "Send {name}’s invoices ({n})",
+  "ورديته أُغلقت قبل هذه الفواتير، فتُفتح باسمه وردية جديدة تُسجَّل فيها. بعد الإرسال عُدّ نقديتها وأغلقها من الورديات.":
+    "Their shift was closed before these invoices, so a new shift is opened under their name to record them. After sending, count its cash and close it from Shifts.",
+  "فتح وردية باسم {name} وإرسال فواتيره ({n})": "Open a shift for {name} and send their invoices ({n})",
   "السبب: {why}": "Reason: {why}",
   "إعادة الإرسال": "Send again",
   "حذفها من الجهاز": "Delete from this device",
@@ -165,8 +168,10 @@ addErpStrings({
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
   "اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر": "Type a quantity above zero, with up to three decimals",
   // Closing a shift with sales still on the device
-  "على هذا الجهاز فواتير لم تُرسل بعد ({n}). أرسلها أولًا، وإلا ظهرت نقديتها زيادة في الدرج.":
-    "Invoices on this device aren’t sent yet ({n}). Send them first, or their cash shows as a surplus in the drawer.",
+  "على هذا الجهاز فواتير لم تُرسل بعد ({n})، نقديتها {cash}. أرسلها أولًا، وإلا ظهرت زيادة في الدرج.":
+    "Invoices on this device aren’t sent yet ({n}), {cash} in cash. Send them first, or it shows as a surplus in the drawer.",
+  "على هذا الجهاز فواتير لم تُرسل بعد ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
+    "Invoices on this device aren’t sent yet ({n}), and their cash, {cash}, isn’t in the expected amount.",
   "على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
     "Invoices on this device were refused ({n}), and their cash, {cash}, isn’t in the expected amount. Look at them in the point of sale before closing.",
 });

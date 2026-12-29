@@ -108,6 +108,12 @@ addErpStrings({
   "كان الفرق {before}، وأصبح {now}.": "The difference was {before} and is now {now}.",
   "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. صِلها بالإنترنت أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
     "This shift’s till last connected {when} and may hold sales not sent yet. Connect it first if you can: otherwise their cash shows as a surplus until they arrive.",
+  "أُغلقت الوردية وفواتير لها لم تصل، فلم يُسجَّل الفرق على مرتب الكاشير: {difference} للتسوية.":
+    "The shift was closed before all its sales arrived, so the difference isn’t on the cashier’s pay: {difference} to settle.",
+  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ولا يُسجَّل الفرق على مرتب الموظف، فقد يكون من فواتير لم تصل بعد.":
+    "What they take goes into the business’s safe if it has one active cash safe. The difference isn’t put on the employee’s pay: it may be from sales that haven’t arrived.",
+  "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ولا يُسجَّل الفرق على مرتب صاحب الوردية، فقد يكون من فواتير لم تصل بعد.":
+    "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. The difference isn’t put on the cashier’s pay: it may be from sales that haven’t arrived.",
   "راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.":
     "That month’s pay was already approved or paid and didn’t change: the cashier has {amount} to settle.",
   "عجز {amount}": "{amount} short",

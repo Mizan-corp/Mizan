@@ -4,8 +4,9 @@ A sale made before the closing, without a connection, arrives after it. Its cash
 counted and showed as a surplus, so the shift's expected cash and difference are worked out again:
 - the ledger gets what changed (`shift.recounted`);
 - so does the cashier's pay, where the closing had put the difference there (with a manager, or a hand-over),
-  in the month of the closing. A month whose payroll is approved or paid isn't touched: the amount stays on the
-  shift, `pay_to_settle`, for the manager to settle with the cashier;
+  in the month of the closing. A month whose payroll is approved or paid isn't touched, nor is the pay when the closing
+  knew that sales were on the way (`pay_held`): the amount stays on the shift, `pay_to_settle`, for the manager to
+  settle with the cashier;
 - whoever closed or counted the shift and those who supervise shifts are told: what the difference was, what it is, and
   which invoices. Until one reads it, later invoices of the same shift go into the same notice.
 A shift nobody counted (uncounted.py) has no difference to correct: only its expected cash changes.
@@ -58,7 +59,7 @@ async def _correct_pay(db: AsyncSession, shift: Shift, change: Decimal, sale) ->
     # Shared, as HR's own records take it: the month can't be approved meanwhile.
     month = await db.scalar(text("SELECT status FROM hr_payroll_periods WHERE tenant_id = :t AND month = :m FOR SHARE"),
                             {"t": bound_tenant_id(), "m": f"{day:%Y-%m}"})
-    if month in ("approved", "paid"):
+    if shift.pay_held or month in ("approved", "paid"):
         shift.pay_to_settle += change
     else:
         await _record_payroll_variance(db, shift.id, change, sale.created_by, on=day,
@@ -93,7 +94,10 @@ async def _tell(db: AsyncSession, shift: Shift, was: Decimal, invoice: str) -> N
                    f"فواتير بيعت قبل الإغلاق ووصلت بعده: {'، '.join(named)}{f' و{more} غيرها' if more > 0 else ''}.")
         body_en = (f"{names.cashier}’s shift at {names.branch}, closed {closed:%d/%m/%Y}: the difference was {was_en} and is now {now_en}. "
                    f"Sales made before the closing that arrived after it: {', '.join(named)}{f' and {more} more' if more > 0 else ''}.")
-        if owes:
+        if owes and shift.pay_held:
+            body_ar += f" أُغلقت الوردية قبل أن تصل فواتيرها، فلم يُسجَّل الفرق على مرتب الكاشير: {_words(shift.pay_to_settle)[0]} للتسوية."
+            body_en += f" The shift was closed before its sales arrived, so the difference isn’t on the cashier’s pay: {_words(shift.pay_to_settle)[1]} to settle."
+        elif owes:
             body_ar += f" راتب {closed:%m/%Y} اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {owes:,.2f} ج.م للتسوية."
             body_en += f" The pay of {closed:%m/%Y} is approved or paid and didn’t change: the cashier has {owes:,.2f} EGP to settle."
         add_notification(db, tenant_id=shift.tenant_id, user_id=user_id, type=NOTICE, severity="warning",

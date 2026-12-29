@@ -173,6 +173,17 @@ export function sendWaiting(soldBy?: string): Promise<SendResult | null> {
   });
 }
 
+/** A stopped cashier's sales made after their shift was closed from another device have none to go into: one more
+ * shift of theirs takes them, from the first of these sales, and a manager counts and closes it. */
+export async function sendInNewShift(soldBy: string): Promise<SendResult | null> {
+  const left = (await listQueue()).filter((s) => s.user_id === soldBy && s.status === "waiting" && s.needs_shift);
+  for (const warehouse_id of new Set(left.map((s) => s.payload.warehouse_id))) {
+    const at = left.filter((s) => s.payload.warehouse_id === warehouse_id).map((s) => s.savedAt).sort()[0];
+    await kvSet(shiftKey(warehouse_id, soldBy), { warehouse_id, initial_amount: "0", at } satisfies PendingShift);
+  }
+  return sendWaiting(soldBy);
+}
+
 export async function retrySale(sale: QueuedSale): Promise<void> {
   await changeSale(sale.id, (s) => ({ ...s, status: "waiting", error: undefined, error_en: undefined, needs_shift: false, needs_renewal: false }));
   await refreshQueue();

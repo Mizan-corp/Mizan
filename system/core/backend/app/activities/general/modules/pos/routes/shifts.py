@@ -148,7 +148,8 @@ async def transfer_drawer(shift_id: uuid.UUID, data: TransferDrawerRequest, db: 
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     # Pass None as from_user_id so service skips ownership check for privileged users
     ownership_id = None if is_privileged else current_user.id
-    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id)
+    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id,
+                                                    sales_waiting=data.sales_waiting)
     out = ShiftOut.model_validate(new_shift)
     name = (await db.execute(text("SELECT full_name FROM users WHERE id=:id"), {"id": new_shift.cashier_id})).scalar()
     out.cashier_name = name

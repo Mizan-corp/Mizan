@@ -10,6 +10,10 @@ from app.activities.general.modules.pos.models import DrawerTxType, ManualDrawer
 MAX_MONEY = Decimal("9999999999")
 
 
+# Only the device that closes the shift knows this: it holds the sales, or isn't the cashier's till.
+WAITING = "The cashier's till holds, or may hold, sales not sent yet: the difference isn't put on their pay"
+
+
 class ShiftOpen(BaseModel):
     initial_amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="عهدة الدرج الافتتاحية")
     warehouse_id: uuid.UUID
@@ -40,12 +44,14 @@ class CloseWithManagerRequest(BaseModel):
     notes: str | None = Field(None, max_length=1000)
     manager_id: uuid.UUID
     manager_password: str = Field(..., min_length=1, max_length=256)
+    sales_waiting: bool = Field(False, description=WAITING)
 
 
 class TransferDrawerRequest(BaseModel):
     to_user_id: uuid.UUID
     amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="المبلغ المسلَّم")
     notes: str | None = Field(None, max_length=1000)
+    sales_waiting: bool = Field(False, description=WAITING)
 
 
 class RevenueDeliveryRequest(BaseModel):
@@ -109,7 +115,8 @@ class ShiftSummary(BaseModel):
     late_count: int = 0
     late_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
-    pay_to_settle: Decimal = Decimal("0")  # below zero: the cashier's, from a month whose pay is closed
+    pay_to_settle: Decimal = Decimal("0")  # below zero: the cashier owes it; from a month whose pay is closed, or `pay_held`
+    pay_held: bool = False
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None
@@ -140,4 +147,5 @@ class ShiftOut(BaseModel):
     notes: str | None = None
     started_at: datetime
     closed_at: datetime | None = None
+    till_seen_at: datetime | None = None  # when its till last synced
     model_config = {"from_attributes": True}

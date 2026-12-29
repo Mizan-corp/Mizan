@@ -58,6 +58,15 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
         """), {"on": on or today(), "eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
 
 
+async def _put_on_pay(db: AsyncSession, shift: Shift, by: uuid.UUID, sales_waiting: bool) -> None:
+    """The closing's difference, on the cashier's pay as a deduction or a bonus. While sales of theirs are on the way
+    it is their cash as much as a mistake, so it stays on the shift for the manager to settle (recount.py)."""
+    if not sales_waiting:
+        await _record_payroll_variance(db, shift.id, shift.difference, by, by)
+    elif await _find_employee_by_user_id(db, shift.cashier_id):
+        shift.pay_held, shift.pay_to_settle = True, shift.difference
+
+
 async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None,
                      opened_at: datetime | None = None) -> Shift:
     """Open a new shift. One open shift per (cashier, warehouse): concurrent opens wait on an
@@ -284,15 +293,15 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     shift.deposit_amount = deposit_amount
     shift.closed_at = datetime.now(UTC)
 
-    # Apply variance to payroll as deduction/bonus
-    await _record_payroll_variance(db, shift_id, difference, current_user_id, current_user_id)
+    await _put_on_pay(db, shift, current_user_id, data.sales_waiting)
     await _deposit_to_safe(db, shift, deposit_amount, mgr.id, current_user_id)
 
     from app.platform.audit.service import log as audit_log
 
     await audit_log(db, "shift", "close_with_manager", current_user_id, actor.full_name, shift.id,
                     {"closing_balance": str(closing), "expected_balance": str(expected), "next_day_drawer": str(keep),
-                     "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name},
+                     "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name,
+                     **({"pay_held": str(difference)} if shift.pay_held else {})},
                     f"إغلاق وردية باعتماد {mgr.full_name}")
     await notify("shift.closed", db, shift=shift, user_id=current_user_id)
     await db.commit()
@@ -422,12 +431,16 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
          WHERE s.tenant_id = :t AND s.shift_id = :s AND s.received_at > :closed"""),
         {"t": bound_tenant_id(), "s": shift_id, "closed": shift.counted_at or shift.closed_at})).one() if shift.closed_at else None
 
+    stopped = shift.closed_at is None and await db.scalar(
+        sqlt("SELECT NOT is_active FROM users WHERE id = :u"), {"u": shift.cashier_id}) is True
+
     return {
         "shift_id": shift_id,
         "late_count": late.n if late else 0,
         "late_cash": late.cash if late else Decimal("0"),
         "pay_to_settle": shift.pay_to_settle,
-        "till_away_since": away_since(shift),
+        "pay_held": shift.pay_held,
+        "till_away_since": away_since(shift, stopped),
         "initial_amount": shift.initial_amount,
         "sales_total": sales,
         "returns_total": returns,
@@ -473,7 +486,8 @@ async def _receiver(db: AsyncSession, to_user_id: uuid.UUID, shift: Shift):
     return user
 
 
-async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uuid.UUID, amount: Decimal, from_user_id: uuid.UUID | None, notes: str | None = None, closed_by: uuid.UUID | None = None) -> Shift:
+async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uuid.UUID, amount: Decimal, from_user_id: uuid.UUID | None, notes: str | None = None, closed_by: uuid.UUID | None = None,
+                          sales_waiting: bool = False) -> Shift:
     """Hand over a drawer to another user: close the current shift and open theirs with the
     amount handed over. `from_user_id` None: a manager or supervisor hands over someone's drawer.
     The receiver is checked (_receiver); the shift, the new shift and the handover document name
@@ -520,9 +534,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     shift.expected_balance = expected
     shift.difference = amount - expected
 
-    # Apply variance to payroll as deduction/bonus (same as close_shift_with_manager)
-    difference = amount - expected
-    await _record_payroll_variance(db, shift_id, difference, actor, actor)
+    await _put_on_pay(db, shift, actor, sales_waiting)
     await notify("shift.closed", db, shift=shift, user_id=actor)
 
     new_shift = Shift(

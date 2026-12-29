@@ -11,7 +11,7 @@ import { sound } from "@/lib/sound";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import type { QueuedSale } from "@app/lib/offline";
-import { discardSale, retrySale, sendWaiting, useDeviceKeeps, useSaleQueue } from "@app/lib/saleSync";
+import { discardSale, retrySale, sendInNewShift, sendWaiting, useDeviceKeeps, useSaleQueue } from "@app/lib/saleSync";
 import "../posStrings";
 
 export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
@@ -150,15 +150,19 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
           {stopped.map((u) => {
             const theirs = others.filter((s) => s.user_id === u.id);
             const n = theirs.filter((s) => s.status === "waiting").length;
+            const shiftless = theirs.some((s) => s.status === "waiting" && s.needs_shift);
             return (
               <section key={u.id} className="flex flex-col gap-2 border-line not-first:border-t not-first:pt-3">
                 <p className="text-xs leading-5">{tf("دخول {name} متوقف. أرسل فواتيره أنت، وتُسجَّل باسمه.", { name: `\u2068${u.full_name}\u2069` })}</p>
                 <ul className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto">
                   {theirs.map((s) => <SavedSale key={s.id} sale={s} mine onDiscard={() => setDiscarding(s)} />)}
                 </ul>
+                {shiftless && (
+                  <p className="text-xs leading-5 text-warning-ink">{t("ورديته أُغلقت قبل هذه الفواتير، فتُفتح باسمه وردية جديدة تُسجَّل فيها. بعد الإرسال عُدّ نقديتها وأغلقها من الورديات.")}</p>
+                )}
                 {n > 0 && (
-                  <Button className="tactile-btn w-full pointer-coarse:h-12" disabled={sending || !reachable} onClick={() => void sendWaiting(u.id)}>
-                    {sending ? <Spinner /> : tf("إرسال فواتير {name} ({n})", { name: `\u2068${u.full_name}\u2069`, n })}
+                  <Button className="tactile-btn w-full pointer-coarse:h-12" disabled={sending || !reachable} onClick={() => void (shiftless ? sendInNewShift : sendWaiting)(u.id)}>
+                    {sending ? <Spinner /> : tf(shiftless ? "فتح وردية باسم {name} وإرسال فواتيره ({n})" : "إرسال فواتير {name} ({n})", { name: `\u2068${u.full_name}\u2069`, n })}
                   </Button>
                 )}
               </section>
@@ -205,7 +209,9 @@ export function UnsentNotice({ warehouseId, cashierId }: { warehouseId: string |
     <div role="alert" className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs leading-5 text-warning-ink">
       {unsent.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="min-w-0 flex-1">{tf("على هذا الجهاز فواتير لم تُرسل بعد ({n}). أرسلها أولًا، وإلا ظهرت نقديتها زيادة في الدرج.", { n: unsent.length })}</p>
+          <p className="min-w-0 flex-1">{tf(sends
+            ? "على هذا الجهاز فواتير لم تُرسل بعد ({n})، نقديتها {cash}. أرسلها أولًا، وإلا ظهرت زيادة في الدرج."
+            : "على هذا الجهاز فواتير لم تُرسل بعد ({n})، ونقديتها {cash} غير محسوبة في المتوقع.", { n: unsent.length, cash: cash(unsent) })}</p>
           {sends ? (
             <Button type="button" variant="outline" className="h-9 pointer-coarse:h-11 text-xs" disabled={sending}
                     onClick={() => void sendWaiting(cashierId && cashierId !== me ? cashierId : undefined)}>

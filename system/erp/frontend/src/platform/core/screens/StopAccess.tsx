@@ -8,7 +8,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import "./usersStrings";
 
-interface OpenShift { id: string; cashier_name?: string | null; warehouse_id: string | null; started_at: string }
+interface OpenShift { id: string; cashier_name?: string | null; warehouse_id: string | null; started_at: string; till_seen_at?: string | null }
 
 /** Stopping someone's access: what happens at once, what stays, and what may still be waiting (an open shift,
  * sales on a till with no connection). Afterwards it stays open only to lead to closing their shift. */
@@ -43,6 +43,7 @@ export function StopAccessDialog({ user, sells, onClose }: { user: { id: string;
         {open.map((s) => (
           <div key={s.id} className="flex flex-col gap-2 rounded-lg border border-line bg-muted/40 p-3">
             <p>{tf("عنده وردية مفتوحة من {when}، وهتفضل مفتوحة لحد ما مدير يعدّ الدرج ويقفلها.", { when: dateTime(s.started_at) })}</p>
+            {s.till_seen_at && <p className="font-bold">{tf("آخر مرة جهازه اتصل بالنت: {when}.", { when: dateTime(s.till_seen_at) })}</p>}
             {closes && (
               <Button variant={stop.isSuccess ? "default" : "outline"} className="h-11 self-start" onClick={() => nav(tenantTo("/shifts"), { state: { closeShift: s } })}>
                 {t("عدّ الدرج واقفل الوردية")}

@@ -87,6 +87,7 @@ addErpStrings({
     "They are signed out of every device at once and can’t sign in again. Their name, their sales and everything they did stay as they are, and you can let them back in at any time.",
   "عنده وردية مفتوحة من {when}، وهتفضل مفتوحة لحد ما مدير يعدّ الدرج ويقفلها.":
     "They have a shift open since {when}. It stays open until a manager counts the drawer and closes it.",
+  "آخر مرة جهازه اتصل بالنت: {when}.": "Their till last connected {when}.",
   "لو عنده وردية مفتوحة، هتفضل مفتوحة لحد ما مدير يعدّ الدرج ويقفلها.":
     "If they have a shift open, it stays open until a manager counts the drawer and closes it.",
   "عدّ الدرج واقفل الوردية": "Count the drawer and close the shift",

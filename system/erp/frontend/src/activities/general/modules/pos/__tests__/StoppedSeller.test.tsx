@@ -11,10 +11,10 @@ vi.mock("@/stores/auth", () => {
   const state = () => ({ user: { id: "boss", is_manager: false }, can: (p: string) => me.can.includes(p) });
   return { useAuth: Object.assign((sel: (s: ReturnType<typeof state>) => unknown) => sel(state()), { getState: state }) };
 });
-const queue = vi.hoisted(() => ({ others: [] as unknown[], sendWaiting: vi.fn() }));
+const queue = vi.hoisted(() => ({ others: [] as unknown[], sendWaiting: vi.fn(), sendInNewShift: vi.fn() }));
 vi.mock("@app/lib/saleSync", () => ({
   useSaleQueue: () => ({ sending: false, mine: [], waiting: [], failed: [], others: queue.others, unfinished: [] }),
-  sendWaiting: queue.sendWaiting, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: vi.fn(),
+  sendWaiting: queue.sendWaiting, sendInNewShift: queue.sendInNewShift, useDeviceKeeps: () => true, retrySale: vi.fn(), discardSale: vi.fn(),
 }));
 
 import { SavedSalesChips, SavedSalesDialog, UnsentNotice } from "../components/SavedSales";
@@ -48,6 +48,15 @@ it("someone who doesn't approve at the counter isn't offered it", async () => {
   show(<SavedSalesDialog open onClose={vi.fn()} />);
   expect(screen.getAllByText(/تُرسل عندما يدخل/)).toHaveLength(3);
   expect(api.get).not.toHaveBeenCalled();
+});
+
+it("sold after his shift was closed elsewhere: they go into a new one of his, and it says so", async () => {
+  queue.others = [{ ...sale("s1", "sayed", "سيد"), needs_shift: true }];
+  show(<SavedSalesDialog open onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^فتح وردية باسم/ }));
+  expect(queue.sendInNewShift).toHaveBeenCalledWith("sayed");
+  expect(queue.sendWaiting).not.toHaveBeenCalled();
+  expect(screen.getByText(/بعد الإرسال عُدّ نقديتها وأغلقها من الورديات/)).toBeTruthy();
 });
 
 it("closing his shift: his sales are sent first; one of a colleague at work can't be", async () => {

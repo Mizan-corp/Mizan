@@ -2,11 +2,13 @@
 his shift, with who sent them; and nobody records a sale in the name of someone who can sign in."""
 import os
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
+from app.platform.auth.security import create_access_token
 from tests.test_empty_start import _rows, made  # noqa: F401  (the fixture)
-from tests.test_user_rights import shop  # noqa: F401  (the fixture)
+from tests.test_user_rights import PASSWORD, shop  # noqa: F401  (the fixture)
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -111,3 +113,91 @@ async def test_a_shift_he_opened_without_a_connection_is_opened_as_his(shop):  #
     assert (out["cashier_id"], out["cashier_name"], float(out["initial_amount"])) == (shop.ids["cashier"], "cashier", 150)
     log = await _rows(shop.tid, "SELECT user_id::text, details::json->>'cashier' FROM audit_log WHERE tenant_id = :t AND action_type = 'open_for'")
     assert [tuple(r) for r in log] == [(shop.ids["boss"], "cashier")]
+
+
+async def _sold_offline_then_closed(s, counted="220", waiting=True):
+    """The tester's case: he sold 20 with no connection, was stopped, and his shift was closed from another device."""
+    await s.ok("boss", "POST", "/hr/employees", {"name": "كاشير", "monthly_salary": "3000", "user_id": s.ids["cashier"]})
+    cable = await s.ok("boss", "POST", "/products", {"name": "كابل", "retail_price": "20", "wholesale_price": "18", "cost_price": "10",
+                                                     "opening_qty": "10", "opening_warehouse_id": s.wh})
+    kept = _kept(s, created_at=datetime.now(UTC).isoformat(), items=[{"product_id": cable["id"], "qty": "1", "unit_price": "20"}])
+    await _stop(s)
+    closed = await s.ok("boss", "POST", f"/shifts/{s.shift['id']}/close-with-manager",
+                        {"closing_balance": counted, "manager_id": s.ids["boss"], "manager_password": PASSWORD, "sales_waiting": waiting})
+    return kept, closed
+
+
+async def _pay(s):
+    return [(r[0], float(r[1])) for r in await _rows(s.tid, "SELECT record_type, amount FROM hr_advances WHERE tenant_id = :t ORDER BY created_at")]
+
+
+async def _shift_now(s):
+    out = await s.ok("boss", "GET", f"/shifts/{s.shift['id']}/summary")
+    return {k: float(out[k]) for k in ("expected_balance", "variance", "pay_to_settle")} | {"held": out["pay_held"], "late": out["late_count"]}
+
+
+async def test_closed_before_his_sale_arrived_it_is_no_bonus_and_his_next_shift_does_not_expect_it(till):
+    kept, closed = await _sold_offline_then_closed(till)
+    assert closed["variance"] == 20
+    assert await _pay(till) == []  # it said «زيادة 20» was his bonus
+    assert await _shift_now(till) == {"expected_balance": 200, "variance": 20, "pay_to_settle": 20, "held": True, "late": 0}
+
+    sale = await till.ok("boss", "POST", "/sales", kept)
+    assert [(r[0], r[4]) for r in await _sales(till)] == [(sale["id"], till.shift["id"])]
+    assert await _shift_now(till) == {"expected_balance": 220, "variance": 0, "pay_to_settle": 0, "held": True, "late": 1}
+    assert await _pay(till) == []
+
+    await _stop(till, active=True)
+    login = (await _rows(till.tid, f"SELECT username FROM users WHERE tenant_id = :t AND id = '{till.ids['cashier']}'"))[0][0]
+    till.tokens["cashier"] = {"Authorization": "Bearer " + create_access_token(
+        {"sub": till.ids["cashier"], "role": "cashier", "username": login, "tid": str(till.tid)})}
+    new = await till.ok("cashier", "POST", "/shifts/open", {"warehouse_id": till.wh, "initial_amount": "0"})
+    assert float((await till.ok("cashier", "GET", f"/shifts/{new['id']}/summary"))["expected_balance"]) == 0
+
+
+async def test_a_real_shortage_stays_on_the_shift_for_the_manager(till):
+    kept, _ = await _sold_offline_then_closed(till, counted="205")
+    await till.ok("boss", "POST", "/sales", kept)
+    assert await _shift_now(till) == {"expected_balance": 220, "variance": -15, "pay_to_settle": -15, "held": True, "late": 1}
+    assert await _pay(till) == []
+    note = (await _rows(till.tid, "SELECT body FROM notifications WHERE tenant_id = :t AND type = 'shift_alert'"))[0][0]
+    assert "فلم يُسجَّل الفرق على مرتب الكاشير: عجز 15.00 ج.م للتسوية" in note
+
+
+async def test_with_nothing_waiting_the_difference_is_on_his_pay_as_before(till):
+    await _sold_offline_then_closed(till, counted="195", waiting=False)
+    assert await _pay(till) == [("خصم", 5)]
+    assert await _shift_now(till) == {"expected_balance": 200, "variance": -5, "pay_to_settle": 0, "held": False, "late": 0}
+
+
+async def test_handing_his_drawer_over_leaves_his_pay_too(till):
+    await till.hire("ali")
+    await till.ok("boss", "PUT", f"/users/{till.ids['ali']}/warehouses", {"warehouse_ids": [till.wh]})
+    await till.ok("boss", "POST", "/hr/employees", {"name": "كاشير", "monthly_salary": "3000", "user_id": till.ids["cashier"]})
+    await _stop(till)
+    await till.ok("boss", "POST", f"/shifts/{till.shift['id']}/transfer", {"to_user_id": till.ids["ali"], "amount": "220", "sales_waiting": True})
+    assert await _pay(till) == []
+    assert (await _shift_now(till))["pay_to_settle"] == 20
+
+
+async def test_a_stopped_cashiers_till_is_away_at_once_and_says_since_when(till):
+    path = f"/shifts?cashier_id={till.ids['cashier']}&open_only=true"
+    assert (await till.ok("boss", "GET", path))[0]["till_seen_at"] is None
+    at = (await till.ok("cashier", "GET", f"/pos/offline?warehouse_id={till.wh}"))["at"]
+    summary = f"/shifts/{till.shift['id']}/summary"
+    assert (await till.ok("boss", "GET", summary))["till_away_since"] is None  # heard from just now, and he is at work
+    await _stop(till)
+    seen = [(await till.ok("boss", "GET", path))[0]["till_seen_at"], (await till.ok("boss", "GET", summary))["till_away_since"]]
+    assert [datetime.fromisoformat(s) for s in seen] == [datetime.fromisoformat(at)] * 2
+
+
+async def test_sold_after_his_shift_was_closed_elsewhere_goes_into_a_new_one_of_his(till):
+    kept, _ = await _sold_offline_then_closed(till, counted="200")
+    kept["created_at"] = datetime.now(UTC).isoformat()
+    r = await till.ask("boss", "POST", "/sales", kept)
+    assert r.status_code == 400 and "لا توجد وردية مفتوحة" in r.json()["detail"]
+    new = await till.ok("boss", "POST", "/shifts/open", {"warehouse_id": till.wh, "initial_amount": "0", "cashier_id": till.ids["cashier"],
+                                                         "opened_at": kept["created_at"]})
+    await till.ok("boss", "POST", "/sales", kept)
+    assert [r[4] for r in await _sales(till)] == [new["id"]]
+    assert float((await till.ok("boss", "GET", f"/shifts/{new['id']}/summary"))["expected_balance"]) == 20
