@@ -96,6 +96,21 @@ export function dayHeading(v: string | Date | null | undefined, now: Date = new 
   const thisYear = key(d).slice(0, 4) === key(now).slice(0, 4);
   return `${day(d, en, { weekday: "long" })}${en ? ", " : "، "}${day(d, en, { day: "numeric", month: "long", ...(thisYear ? {} : { year: "numeric" }) })}`;
 }
+/** Today where the workspace works, "YYYY-MM-DD"; `ago` days before it. */
+export function today(ago = 0, now: Date = new Date()): string {
+  return daysFrom(now.toLocaleDateString("en-CA", { timeZone: ZONE }), -ago);
+}
+/** The day `n` days after a "YYYY-MM-DD" (before it, when negative). */
+export function daysFrom(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+/** «ديسمبر 2026» · "December 2026" */
+export const monthYear = (v: string | Date | null | undefined): string => whole(v, (d, en) => day(d, en, { month: "long", year: "numeric" }));
+/** A day of the week by its date: «السبت» · "Saturday", or its short name for the head of a calendar. */
+export const weekday = (v: string | Date | null | undefined, short = false): string =>
+  whole(v, (d, en) => day(d, en, { weekday: short ? "short" : "long" }));
 /** «3:00 ص» · "3:00 AM" */
 export const formatTime = (v: string | Date | null | undefined): string =>
   whole(v, (d, en) => d.toLocaleTimeString(en ? "en-US" : LOC, { hour: "numeric", minute: "2-digit", timeZone: ZONE }));

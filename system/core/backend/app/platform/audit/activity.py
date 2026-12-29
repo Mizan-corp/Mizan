@@ -303,8 +303,8 @@ class _Row:
         if detail.private or (isinstance(value, dict) and value.get("hidden")):
             return {"name": name, "hidden": True}
         if actions.is_change(value):
-            return {"name": name, "from": self.words.value(detail, value.get("from")), "to": self.words.value(detail, value["to"])}
-        return {"name": name, "to": self.words.value(detail, value)}
+            return {"name": name, "was": self.words.value(detail, value.get("from")), "now": self.words.value(detail, value["to"])}
+        return {"name": name, "now": self.words.value(detail, value)}
 
     def _lines(self) -> list[dict]:
         """What the open row lists: every declared detail that its name doesn't already say."""
@@ -324,7 +324,7 @@ class _Row:
                         out.append({**self._line(f"{name} · {line.get('product', '')}", detail, change), "key": key})
                 continue
             line = self._line(name, detail, value)
-            self.old = self.old or (self.action.changes and "from" not in line and "hidden" not in line)
+            self.old = self.old or (self.action.changes and "was" not in line and "hidden" not in line)
             out.append({**line, "key": key})
         return out
 
@@ -337,11 +337,11 @@ class _Row:
             was, now = (self._detail(k) for k in shows)
             if not was or not now or self.details.get(shows[1]) is None:
                 return None
-            return {"from": self.words.value(was, self.details.get(shows[0])), "to": self.words.value(now, self.details[shows[1]])}
+            return {"was": self.words.value(was, self.details.get(shows[0])), "now": self.words.value(now, self.details[shows[1]])}
         for key in filter(None, shows.split("|")):
             found = [line for line in self.lines if line["key"] == key]
             if len(found) > 1:
-                return {"to": {"text": self.words.say(f"{len(found)} أصناف", f"{len(found)} products")}}
+                return {"now": {"text": self.words.say(f"{len(found)} أصناف", f"{len(found)} products")}}
             if found:
                 return self._short(key, found[0])
         if self.action.changes and len(self.lines) == 1:
@@ -349,16 +349,16 @@ class _Row:
             return {**self._short(line["key"], line), "name": line["name"]}
         if self.action.changes and self.lines and not self.old:
             names = list(dict.fromkeys(line["name"] for line in self.lines))
-            return {"to": {"text": self.words.say("، ", ", ").join(names[:_NAMED]) + (f" +{len(names) - _NAMED}" if len(names) > _NAMED else "")}}
+            return {"now": {"text": self.words.say("، ", ", ").join(names[:_NAMED]) + (f" +{len(names) - _NAMED}" if len(names) > _NAMED else "")}}
         return None
 
     def _short(self, key: str, line: dict) -> dict:
         if "hidden" in line:
-            return {"to": {"text": self.words.say("اتغيّر", "Changed")}}
+            return {"now": {"text": self.words.say("اتغيّر", "Changed")}}
         value, detail = self.details.get(key), self._detail(key)
         if isinstance(value, list) and detail and detail.lines is None:
-            return {"to": self.words.value(detail, value, whole=False)}
-        return {k: v for k, v in line.items() if k in ("from", "to")}
+            return {"now": self.words.value(detail, value, whole=False)}
+        return {k: v for k, v in line.items() if k in ("was", "now")}
 
     def reason(self) -> str | None:
         if not self.action or not self.action.reason:
@@ -440,8 +440,8 @@ async def sheet(db: AsyncSession, user, asked: Asked) -> list[dict]:
     """The page's rows for its download, in Arabic like every other one."""
     where, params = await _where(db, user, asked)
     said = await _said(db, user, await _rows(db, where, params, EXPORT_LIMIT), "ar", isolate=False)
-    return [{"date": r["at"], "who": r["who"] or "مش معروف مين", "what": r["what"], "was": _cell((r["change"] or {}).get("from")),
-             "now": _cell((r["change"] or {}).get("to")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said]
+    return [{"date": r["at"], "who": r["who"] or "مش معروف مين", "what": r["what"], "was": _cell((r["change"] or {}).get("was")),
+             "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said]
 
 
 def _cell(value: dict | None) -> Decimal | str | None:
@@ -454,6 +454,6 @@ def _in_a_line(row: dict) -> str:
     def side(value: dict) -> str:
         return f"{Decimal(value['text']):,.2f}" if value.get("money") else value["text"]
 
-    out = [f"{d['name']}: " + ("اتغيّر" if d.get("hidden") else f"كان {side(d['from'])} وبقى {side(d['to'])}" if "from" in d else side(d["to"]))
+    out = [f"{d['name']}: " + ("اتغيّر" if d.get("hidden") else f"كان {side(d['was'])} وبقى {side(d['now'])}" if "was" in d else side(d["now"]))
            for d in row["details"]]
     return "، ".join(out + (["القيمة القديمة مش محفوظة"] if row["old"] else []))

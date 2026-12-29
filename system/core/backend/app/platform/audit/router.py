@@ -10,6 +10,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.sheets import download, to_excel
 from app.platform.audit import activity
+from app.platform.audit.schemas import ActivityOut, FiltersOut
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 can_read = require_perm("audit")
@@ -22,13 +23,13 @@ def asked(who: uuid.UUID | None = None, kind: Annotated[str | None, Query(max_le
     return activity.Asked(who, kind, branch, from_date, to_date)
 
 
-@router.get("/activity")
+@router.get("/activity", response_model=ActivityOut)
 async def list_activity(filters: activity.Asked = Depends(asked), lang: Lang = "ar", page: int = Query(1, ge=1, le=100_000),
                         page_size: int = Query(50, ge=1, le=100), db: AsyncSession = Depends(get_db), user=Depends(can_read)):
     return await activity.page(db, user, filters, lang, page, page_size)
 
 
-@router.get("/activity/filters")
+@router.get("/activity/filters", response_model=FiltersOut)
 async def activity_filters(lang: Lang = "ar", db: AsyncSession = Depends(get_db), user=Depends(can_read)):
     return await activity.choices(db, user, lang)
 

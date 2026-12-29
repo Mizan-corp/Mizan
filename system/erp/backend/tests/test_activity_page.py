@@ -6,7 +6,6 @@ import json
 import uuid
 
 import openpyxl
-import pytest
 from sqlalchemy import text
 
 from app.db.base import engine
@@ -21,6 +20,11 @@ async def _page(shop, h=None, status=200, **asked):  # noqa: F811
 
 def _plain(row) -> str:
     return row["what"].replace("\u2068", "").replace("\u2069", "")
+
+
+def _change(row) -> tuple:
+    """((the text it was, is it money), the same of what it is)"""
+    return tuple((row["change"][side]["text"], row["change"][side]["money"]) for side in ("was", "now"))
 
 
 async def _said(shop, h=None, **asked):  # noqa: F811
@@ -70,7 +74,7 @@ async def test_a_row_says_who_what_and_what_it_was(shop):  # noqa: F811
     await shop.do("PUT", f"/products/{product['id']}", {"retail_price": "12", "cost_price": "7"})
     row = (await _page(shop))["items"][0]
     assert (row["who"], row["role"] is not None, _plain(row)) == ("صاحب المحل", True, "تغيير سعر «كراسة»")
-    assert row["change"] == {"from": {"text": "15", "money": True}, "to": {"text": "12", "money": True}}
+    assert _change(row) == (("15", True), ("12", True))
     assert [d["name"] for d in row["details"]] == ["سعر البيع", "سعر التكلفة"] and not row["old"]
     assert row["open"] == {"to": f"/products?open={product['id']}", "name": "افتح الصنف"}
     english = (await _page(shop, lang="en"))["items"][0]
@@ -80,17 +84,17 @@ async def test_a_row_says_who_what_and_what_it_was(shop):  # noqa: F811
     await shop.do("POST", f"/shifts/{shift['id']}/close", {"closing_balance": "95", "next_day_drawer": "50", "notes": "فكة ناقصة"})
     row = (await _page(shop))["items"][0]
     assert (_plain(row), row["reason"], row["branch"]) == ("قفل الوردية", "فكة ناقصة", "الفرع الرئيسي")
-    assert row["change"] == {"to": {"text": "عجز 5.00", "bad": True}}
+    assert row["change"]["was"] is None and row["change"]["now"] == {"text": "عجز 5.00", "money": False, "bad": True}
 
     user, body, _ = await _user(shop)
     held = (await shop.do("GET", f"/permissions/{user['id']}"))[0]["permissions"]
     await shop.do("PUT", f"/permissions/{user['id']}", {"permissions": [*held, "inventory"], "is_manager": False})
     row = (await _page(shop))["items"][0]
-    assert _plain(row) == "صلاحيات سيد" and row["change"]["to"]["text"].startswith("+ ") and "inventory" not in row["change"]["to"]["text"]
+    assert _plain(row) == "صلاحيات سيد" and row["change"]["now"]["text"].startswith("+ ") and "inventory" not in row["change"]["now"]["text"]
     for _ in range(3):
         await shop.do("POST", "/auth/login", {"username": body["username"], "password": "wrong-One-1", "tenant_slug": await _slug(shop)}, 401, {})
     row = (await _page(shop))["items"][0]
-    assert (row["who"], row["role"], _plain(row), row["change"]["to"]["text"]) == (None, None, "كلمة مرور غلط على حساب سيد", "3 مرات")
+    assert (row["who"], row["role"], _plain(row), row["change"]["now"]["text"]) == (None, None, "كلمة مرور غلط على حساب سيد", "3 مرات")
 
 
 async def test_worth_a_look(shop):  # noqa: F811
@@ -106,14 +110,14 @@ async def test_worth_a_look(shop):  # noqa: F811
     everything = await _said(shop, page_size=100)
     assert f"بيع «كراسة» بسعر تاني في فاتورة {number[3]}" in everything and f"بيع فاتورة {number[0]}" in everything
     below = next(r for r in (await _page(shop, kind="look"))["items"] if "بسعر تاني" in r["what"])
-    assert below["change"] == {"from": {"text": "12", "money": True}, "to": {"text": "9", "money": True}}
+    assert _change(below) == (("12", True), ("9", True))
 
 
 async def test_an_old_row_says_its_old_value_is_missing(shop):  # noqa: F811
     await _insert(shop, "product", "update", {"name": "مسطرة", "retail_price": "7.00", "is_active": True}, "تعديل المنتج")
     row = (await _page(shop))["items"][0]
     assert _plain(row) == "تعديل صنف «مسطرة»"  # the form sent a price: that it changed isn't known
-    assert row["old"] and row["change"] is None and all("from" not in d for d in row["details"])
+    assert row["old"] and row["change"] is None and all(d["was"] is None for d in row["details"])
 
 
 async def test_what_nobody_declared_is_never_shown(shop):  # noqa: F811
