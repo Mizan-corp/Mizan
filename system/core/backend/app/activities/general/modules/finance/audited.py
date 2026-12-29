@@ -1,0 +1,30 @@
+"""What finance records in the audit trail (app/platform/audit/actions.py)."""
+from app.platform.audit.actions import Action
+
+AUDITED = {
+    "expense.create": Action("سجّل مصروف", "Entered an expense"),
+    "expense.update": Action("عدّل مصروف", "Changed an expense"),
+    "expense.approve": Action("اعتمد مصروف واتصرف", "Approved and paid an expense"),
+    "expense.reject": Action("رفض مصروف", "Rejected an expense"),
+    "expense.cancel": Action("لغى مصروف ورجّع فلوسه", "Cancelled an expense and returned its money"),
+    "expense.delete": Action("حذف مصروف", "Deleted an expense"),
+    "expense_vendor.create": Action("أضاف جهة مصروفات", "Added a payee"),
+    "expense_vendor.update": Action("عدّل جهة مصروفات", "Changed a payee"),
+    "expense_category.create": Action("أضاف تصنيف مصروفات", "Added an expense category"),
+    "expense_category.update": Action("عدّل تصنيف مصروفات", "Changed an expense category"),
+    "expense_category.delete": Action("حذف تصنيف مصروفات", "Removed an expense category"),
+    "safe.create": Action("أضاف خزنة", "Added a safe"),
+    "safe.update": Action("عدّل خزنة", "Changed a safe"),
+    "safe.stop": Action("أوقف خزنة", "Stopped a safe"),
+    "safe.activate": Action("شغّل خزنة", "Turned a safe back on"),
+    "safe.deposit": Action("أودع في الخزنة", "Put money into a safe"),
+    "safe.withdraw": Action("سحب من الخزنة", "Took money out of a safe"),
+    "safe.transfer": Action("حوّل من محفظة لخزنة", "Moved money from a wallet to a safe"),
+    "wallet.create": Action("أضاف محفظة", "Added a wallet"),
+    "wallet.update": Action("عدّل محفظة", "Changed a wallet"),
+    "wallet.stop": Action("أوقف محفظة", "Stopped a wallet"),
+    "wallet.activate": Action("شغّل محفظة", "Turned a wallet back on"),
+    "wallet.reset": Action("صفّر رصيد محفظة", "Set a wallet's balance to zero"),
+    "accounting_period.close": Action("قفل شهر", "Closed a month"),
+    "accounting_period.reopen": Action("أعاد فتح شهر", "Reopened a month"),
+}

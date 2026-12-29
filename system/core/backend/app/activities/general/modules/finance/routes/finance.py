@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.schemas.finance import FinancialCategoryCreate, FinancialCategoryUpdate, PermissionsUpdate
 from app.platform.tenancy.context import bound_tenant_id
@@ -30,16 +31,19 @@ async def list_categories(include_inactive: bool = False, db: AsyncSession = Dep
 
 
 @router.post("/financial-categories")
-async def create_category(data: FinancialCategoryCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
+async def create_category(data: FinancialCategoryCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     r = await db.execute(text("""
         INSERT INTO financial_categories (name, type, color) VALUES (:name, :type, :color) RETURNING *
     """), data.model_dump())
+    row = dict(r.mappings().one())
+    await audit_log(db, "expense_category", "create", user.id, user.full_name, row["id"], {"name": row["name"]})
     await db.commit()
-    return dict(r.mappings().one())
+    return row
 
 
 @router.put("/financial-categories/{cat_id}")
-async def update_category(cat_id: uuid.UUID, data: FinancialCategoryUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
+async def update_category(cat_id: uuid.UUID, data: FinancialCategoryUpdate, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_perm("finance"))):
     """Change only the fields sent."""
     updates = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
     row = (await db.execute(text("SELECT * FROM financial_categories WHERE id = :id FOR UPDATE"), {"id": cat_id})).mappings().first()
@@ -47,6 +51,8 @@ async def update_category(cat_id: uuid.UUID, data: FinancialCategoryUpdate, db: 
         raise NotFoundError(CATEGORY_NOT_FOUND)
     if not updates:
         return dict(row)
+    if changes := changed(row, updates):
+        await audit_log(db, "expense_category", "update", user.id, user.full_name, cat_id, {"name": row["name"], **changes})
     sets = ", ".join(f"{k} = :{k}" for k in updates)
     row = (await db.execute(text(f"UPDATE financial_categories SET {sets}, updated_at = now() WHERE id = :id RETURNING *"),
                             {**updates, "id": cat_id})).mappings().one()
@@ -55,13 +61,14 @@ async def update_category(cat_id: uuid.UUID, data: FinancialCategoryUpdate, db: 
 
 
 @router.delete("/financial-categories/{cat_id}", status_code=204)
-async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
+async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     """An unused category is deleted; one that expenses or drawer movements carry is stopped instead,
     so their history keeps its category. The use is checked first: drawer movements' foreign key is
     ON DELETE SET NULL, so a delete went through and cleared their category."""
     from sqlalchemy.exc import IntegrityError
 
-    if not await db.scalar(text("SELECT 1 FROM financial_categories WHERE id = :id FOR UPDATE"), {"id": cat_id}):
+    name = await db.scalar(text("SELECT name FROM financial_categories WHERE id = :id FOR UPDATE"), {"id": cat_id})
+    if name is None:
         raise NotFoundError(CATEGORY_NOT_FOUND)
     used = await db.scalar(text("""
         SELECT EXISTS (SELECT 1 FROM expenses WHERE tenant_id = :tid AND category_id = :id)
@@ -76,6 +83,7 @@ async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                 await db.execute(text("DELETE FROM financial_categories WHERE id=:id"), {'id': cat_id})
         except IntegrityError:  # another table refers to it
             await db.execute(stop, {"id": cat_id})
+    await audit_log(db, "expense_category", "delete", user.id, user.full_name, cat_id, {"name": name})
     await db.commit()
 
 
@@ -103,7 +111,7 @@ async def update_permissions(user_id: uuid.UUID, data: PermissionsUpdate, db: As
     from app.platform.auth.models.user import User as _User
     from app.platform.community.service import workspace_permissions
     from app.platform.permissions import rights
-    from app.platform.permissions.access import all_permissions
+    from app.platform.permissions.access import all_permissions, roles_of
 
     user = await db.get(_User, user_id)
     if not user:
@@ -113,7 +121,14 @@ async def update_permissions(user_id: uuid.UUID, data: PermissionsUpdate, db: As
     unknown = set(grants) - known
     if unknown:
         raise HTTPException(400, f"صلاحيات غير معروفة: {', '.join(sorted(unknown))}")
+    roles = await roles_of(db, user_id)
+    acting = next((r for r in roles if r["id"] == user.active_role_id), roles[0] if roles else None)
+    held, was_manager = sorted((acting or {}).get("grants") or []), bool(user.is_manager)
     await rights.give_access(db, current_user, user, user.role, grants, manager=data.is_manager)
+    changes = {k: v for k, v in (("added", sorted(set(grants) - set(held))), ("removed", sorted(set(held) - set(grants)))) if v}
+    if changes := {**changes, **changed({"is_manager": was_manager}, {"is_manager": bool(user.is_manager)})}:
+        await audit_log(db, "user", "permissions", current_user.id, current_user.full_name, user_id, changes,
+                        f"صلاحيات {user.full_name}")
     await db.commit()
     return {"detail": "updated"}
 

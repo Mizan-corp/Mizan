@@ -72,12 +72,18 @@ async def _draft_number(db) -> str:
     return await next_number(db, "DRF")
 
 
-async def _audit(db, actor, entity_type: str, action: str, entity_id, changes: dict | None, note: str) -> None:
+async def _audit(db, actor, entity_type: str, action: str, entity_id, changes: dict | None, note: str, branch_id=None) -> None:
     """The audit row, in the document's own transaction (SAL-5: rows written after the
     service's commit were never committed)."""
     from app.platform.audit.service import log as audit_log
 
-    await audit_log(db, entity_type, action, actor.id, getattr(actor, "full_name", None), entity_id, changes, note)
+    await audit_log(db, entity_type, action, actor.id, getattr(actor, "full_name", None), entity_id, changes, note, branch_id=branch_id)
+
+
+def _price_changes(other_prices: list[dict], discount) -> dict:
+    """What a sale's audit row says of its prices: the lines not sold at their price
+    (checks.check_prices), and everything taken off them."""
+    return {**({"discount": str(discount)} if discount else {}), **({"other_prices": other_prices} if other_prices else {})}
 
 
 async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
@@ -106,7 +112,7 @@ async def _check_stock(db, items, warehouse_id, actor, sold_at=None) -> bool:
         await _audit(db, actor, "product", "inventory_discrepancy", item.product_id, {
             "product_name": name, "warehouse_id": str(warehouse_id), "balance_before": float(balance),
             "sold_qty": float(item.qty), "deficit": float(item.qty - balance),
-        }, f"بيع بأكثر من الرصيد المتاح لـ {name}")
+        }, f"بيع بأكثر من الرصيد المتاح لـ {name}", warehouse_id)
     return bool(allowed)
 
 
@@ -276,7 +282,7 @@ async def create_quotation(db: AsyncSession, data, cashier_id: uuid.UUID, actor=
     belongs to no shift; its prices follow the same rules as a sale's."""
     actor = await checks.load_actor(db, cashier_id, actor)
     await checks.check_references(db, warehouse_id=data.warehouse_id, customer_id=data.customer_id)
-    await checks.check_prices(db, data.items, data.sale_mode, data.discount_amount, actor)
+    other_prices = await checks.check_prices(db, data.items, data.sale_mode, data.discount_amount, actor)
     gross_total, net_total, _ = checks.totals(data.items, data.discount_amount)
 
     sale = Sale(
@@ -304,8 +310,10 @@ async def create_quotation(db: AsyncSession, data, cashier_id: uuid.UUID, actor=
     db.add(ArchivedDocument(doc_number=sale.invoice_number, doc_type=DocType.quotation,
                             ref_id=sale.id, created_by=cashier_id,
                             metadata_={"items_count": len(data.items), "mode": data.sale_mode}))
-    await _audit(db, actor, "quotation", "create", sale.id, {"invoice_number": sale.invoice_number,
-                                                             "net_total": str(net_total)}, f"عرض سعر {sale.invoice_number}")
+    await _audit(db, actor, "quotation", "create", sale.id,
+                 {"invoice_number": sale.invoice_number, "net_total": str(net_total),
+                  **_price_changes(other_prices, gross_total - net_total)},
+                 f"عرض سعر {sale.invoice_number}", sale.warehouse_id)
     await db.commit()
     result = await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale.id))
     return result.scalar_one()
@@ -319,7 +327,9 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
     create_quotation(). Commits, with its audit row."""
     from app.core.exceptions import NotFoundError
 
-    row = (await db.execute(text("SELECT status, sale_mode, discount_amount, invoice_number FROM sales "
+    from app.platform.audit.service import changed
+
+    row = (await db.execute(text("SELECT status, sale_mode, discount_amount, invoice_number, warehouse_id FROM sales "
                                  "WHERE id = :id FOR UPDATE"), {"id": sale_id})).first()
     if row is None:
         raise NotFoundError("المستند غير موجود")
@@ -328,6 +338,9 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
     kind = "عرض السعر" if row.status == "quotation" else "المسودة"
     actor = await checks.load_actor(db, user_id or (actor.id if actor else None), actor)
     sent = data.model_fields_set
+    kept = text("SELECT net_total, discount_amount, customer_id, notes FROM sales WHERE id = :id")
+    before = (await db.execute(kept, {"id": sale_id})).mappings().one()
+    other_prices: list[dict] = []
     if "customer_id" in sent:
         await checks.check_references(db, customer_id=data.customer_id)
     if "items" in sent or "discount_amount" in sent:
@@ -335,8 +348,8 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
             if not data.items:
                 raise BusinessError(f"{kind}: يلزم صنف واحد على الأقل")
             await checks.fill_listed_prices(db, data.items, row.sale_mode)
-            await checks.check_prices(db, data.items, row.sale_mode,
-                                      data.discount_amount if "discount_amount" in sent else row.discount_amount, actor)
+            other_prices = await checks.check_prices(
+                db, data.items, row.sale_mode, data.discount_amount if "discount_amount" in sent else row.discount_amount, actor)
             await db.execute(text("DELETE FROM sale_items WHERE tenant_id = :tid AND sale_id = :id"),
                              {"tid": bound_tenant_id(), "id": sale_id})
             for item in data.items:
@@ -368,8 +381,10 @@ async def update_quotation(db: AsyncSession, sale_id: uuid.UUID, data, user_id: 
     if "customer_id" in sent:
         await db.execute(text("UPDATE sales SET customer_id = :v WHERE id = :id"), {"v": data.customer_id, "id": sale_id})
     await _audit(db, actor, "quotation" if row.status == "quotation" else "sale",
-                 "update" if row.status == "quotation" else "update_draft", sale_id, {"fields": sorted(sent)},
-                 f"تعديل {kind} {row.invoice_number}")
+                 "update" if row.status == "quotation" else "update_draft", sale_id,
+                 {"fields": sorted(sent), **_price_changes(other_prices, None),
+                  **changed(before, dict((await db.execute(kept, {"id": sale_id})).mappings().one()), private=("customer_id", "notes"))},
+                 f"تعديل {kind} {row.invoice_number}", row.warehouse_id)
     await db.commit()
 
 
@@ -385,7 +400,8 @@ async def delete_draft_or_quotation(db: AsyncSession, sale_id: uuid.UUID, user_i
         raise BusinessError("لا يُحذف إلا المسودات وعروض الأسعار — الفاتورة المؤكدة تُلغى أو تُرتجع")
     actor = await checks.load_actor(db, user_id, actor)
     await _audit(db, actor, "quotation" if sale.status == SaleStatus.quotation else "sale", "delete", sale_id,
-                 {"invoice_number": sale.invoice_number, "status": str(sale.status)}, f"حذف {sale.invoice_number}")
+                 {"invoice_number": sale.invoice_number, "status": str(sale.status), "net_total": str(sale.net_total)},
+                 f"حذف {sale.invoice_number}", sale.warehouse_id)
     await db.execute(text("DELETE FROM archived_documents WHERE tenant_id = :tid AND ref_id=:id"
                           " AND doc_type IN ('sale_invoice','quotation')"), {"tid": sale.tenant_id, "id": sale_id})
     await db.delete(sale)
@@ -484,8 +500,9 @@ async def confirm_quotation(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.
         sale.paid_amount = net_total
 
     await _audit(db, actor, "quotation", "confirm", sale.id,
-                 {"quotation": quotation_number, "invoice_number": sale.invoice_number, "destination": destination},
-                 f"تأكيد عرض السعر {quotation_number} — فاتورة {sale.invoice_number}")
+                 {"quotation": quotation_number, "invoice_number": sale.invoice_number, "destination": destination,
+                  "net_total": str(sale.net_total)},
+                 f"تأكيد عرض السعر {quotation_number} — فاتورة {sale.invoice_number}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sorted_items)
     await db.commit()
     _send(_hooks)
@@ -502,7 +519,7 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
                                   wallet_ids=[data.wallet_id])
     if data.shift_id:
         await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=False, require_setting=False)
-    await checks.check_prices(db, data.items, data.sale_mode, data.discount_amount, actor)
+    other_prices = await checks.check_prices(db, data.items, data.sale_mode, data.discount_amount, actor)
     gross_total, net_total, _ = checks.totals(data.items, data.discount_amount)
 
     sale = Sale(
@@ -529,8 +546,9 @@ async def create_draft_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor
                       unit_cost=item.unit_cost, discount=item.discount) for item in data.items]
     db.add_all(lines)
     await _apply_vat(db, sale, lines)
-    await _audit(db, actor, "sale", "create_draft", sale.id, {"draft_number": sale.invoice_number,
-                                                              "net_total": str(sale.net_total)}, f"مسودة {sale.invoice_number}")
+    await _audit(db, actor, "sale", "create_draft", sale.id,
+                 {"draft_number": sale.invoice_number, "net_total": str(sale.net_total),
+                  **_price_changes(other_prices, gross_total - net_total)}, f"مسودة {sale.invoice_number}", sale.warehouse_id)
     await db.commit()
     result = await db.execute(select(Sale).options(selectinload(Sale.items)).where(Sale.id == sale.id))
     return result.scalar_one()
@@ -573,8 +591,9 @@ async def confirm_draft_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid
     db.add(ArchivedDocument(doc_number=new_inv, doc_type=DocType.sale_invoice,
                             amount=sale.net_total, ref_id=sale.id, created_by=user_id,
                             metadata_={"items_count": len(sale.items)}))
-    await _audit(db, actor, "sale", "confirm_draft", sale.id, {"draft_number": draft_number, "invoice_number": new_inv},
-                 f"تأكيد مسودة {draft_number} — فاتورة {new_inv}")
+    await _audit(db, actor, "sale", "confirm_draft", sale.id,
+                 {"draft_number": draft_number, "invoice_number": new_inv, "net_total": str(sale.net_total)},
+                 f"تأكيد مسودة {draft_number} — فاتورة {new_inv}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sorted_items)
     await db.commit()
     _send(_hooks)
@@ -670,7 +689,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     payments = data.payments or None
     await checks.check_references(db, warehouse_id=data.warehouse_id, customer_id=data.customer_id,
                                   wallet_ids=[data.wallet_id, *[p.wallet_id for p in payments or []]])
-    await checks.check_prices(db, sorted_items, data.sale_mode, data.discount_amount, actor)
+    other_prices = await checks.check_prices(db, sorted_items, data.sale_mode, data.discount_amount, actor)
     checks.totals(sorted_items, data.discount_amount)
     shift_id = await checks.sale_shift(db, cashier_id, data.warehouse_id, data.shift_id, cash=checks.cash_involved(
         payments=payments, is_credit=data.is_credit, paid_amount=data.paid_amount, wallet_id=data.wallet_id,
@@ -749,10 +768,11 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
                             amount=sale.net_total, ref_id=sale.id, created_by=cashier_id,
                             metadata_={"items_count": len(data.items), "mode": str(data.sale_mode)}))
 
-    await _audit(db, actor, "sale", "create", sale.id, {"invoice_number": sale.invoice_number, "total": float(sale.total),
-                                                        "net_total": float(sale.net_total),
-                                                        **({"till_time": data.created_at.isoformat()} if data.created_at else {})},
-                 f"فاتورة {sale.invoice_number}")
+    await _audit(db, actor, "sale", "create", sale.id,
+                 {"invoice_number": sale.invoice_number, "total": float(sale.total), "net_total": float(sale.net_total),
+                  **({"till_time": data.created_at.isoformat()} if data.created_at else {}),
+                  **_price_changes(other_prices, total_discount + Decimal(str(data.discount_amount)))},
+                 f"فاتورة {sale.invoice_number}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sale_items)
     await db.commit()
     _send(_hooks)
@@ -995,7 +1015,7 @@ async def return_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
     actor = await checks.load_actor(db, user_id, actor)
     ret, _ = await _make_return(db, sale, None, user_id, shift_id)
     await _audit(db, actor, "sale", "return", sale.id, {"return": ret.invoice_number, "amount": str(ret.net_total)},
-                 f"إرجاع فاتورة {sale.invoice_number} — {ret.invoice_number}")
+                 f"إرجاع فاتورة {sale.invoice_number} — {ret.invoice_number}", sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.returned", sale, [], returned=ret)
     await db.commit()
     _send(_hooks)
@@ -1021,7 +1041,7 @@ async def partial_return_sale(db: AsyncSession, sale_id: uuid.UUID, data: dict, 
     await _audit(db, actor, "sale", "partial_return", orig.id,
                  {"return": ret.invoice_number, "amount": str(ret.net_total),
                   "items": {k: str(v) for k, v in wanted.items()}},
-                 f"مرتجع جزئي {ret.invoice_number} من {orig.invoice_number}")
+                 f"مرتجع جزئي {ret.invoice_number} من {orig.invoice_number}", orig.warehouse_id)
     _hooks = await _sale_event(db, "sale.returned", orig, [], returned=ret)
     await db.commit()
     _send(_hooks)
@@ -1111,7 +1131,7 @@ async def cancel_sale(db: AsyncSession, sale_id: uuid.UUID, user_id: uuid.UUID, 
         # cash through a drawer: handled above; bank / cheque: recorded only, nothing to move back yet.
 
     await _audit(db, await checks.load_actor(db, user_id, actor), "sale", "cancel", sale.id,
-                 {"invoice_number": sale.invoice_number, "net_total": str(sale.net_total)}, note)
+                 {"invoice_number": sale.invoice_number, "net_total": str(sale.net_total)}, note, sale.warehouse_id)
     await notify("sale.cancelled", db, sale=sale, user_id=user_id)
     if of_order:
         return sale
