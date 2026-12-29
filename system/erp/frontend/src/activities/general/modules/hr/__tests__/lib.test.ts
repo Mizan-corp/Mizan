@@ -3,7 +3,7 @@ import { clockOf, currentMonth, type HrSettings, settingsForm, settingsPayload, 
 
 const form = {
   days_in_month: "26", paid_leave_days: "4", grace_period_minutes: "10", late_penalty_multiplier: "2", missing_checkout_penalty_hours: "2",
-  day_start_hour: "5", default_shift_start_hour: "9", default_shift_end_hour: "21", weekend_day: "4",
+  day_start_hour: "5", default_shift_start_hour: "09:30", default_shift_end_hour: "21:00", weekend_day: "4",
   apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: false,
 };
 
@@ -11,7 +11,7 @@ describe("settingsPayload", () => {
   it("types the form as the server takes it", () => {
     expect(settingsPayload(form)).toEqual({
       days_in_month: 26, paid_leave_days: 4, grace_period_minutes: 10, late_penalty_multiplier: "2", missing_checkout_penalty_hours: "2",
-      day_start_hour: 5, default_shift_start_hour: 9, default_shift_end_hour: 21, weekend_day: 4,
+      day_start_hour: 5, default_shift_start_hour: "09:30", default_shift_end_hour: "21:00", weekend_day: 4,
       apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: false,
     });
   });
@@ -28,7 +28,7 @@ describe("whether the shop records attendance", () => {
   const saved: HrSettings = {
     records_attendance: null, days_in_month: 26, paid_leave_days: 4, grace_period_minutes: 10, late_penalty_multiplier: "2", missing_checkout_penalty_hours: "2",
     apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: true, weekend_day: 4, day_start_hour: 5,
-    default_shift_start_hour: 9, default_shift_end_hour: 21,
+    default_shift_start_hour: "09:00", default_shift_end_hour: "21:00",
   };
   it("isn't decided by saving something else", () => {
     expect(settingsForm(saved).records_attendance).toBe("");
@@ -61,8 +61,8 @@ describe("the deduction rules", () => {
     expect(settingsPayload({ ...settingsForm(saved), late_penalty_multiplier: "11" })).toBeNull();
   });
   it("take a default shift only with both its hours", () => {
-    expect(settingsPayload({ ...settingsForm(saved), default_shift_start_hour: "9" })).toBeNull();
-    expect(settingsPayload({ ...settingsForm(saved), default_shift_start_hour: "9", default_shift_end_hour: "17" })?.default_shift_end_hour).toBe(17);
+    expect(settingsPayload({ ...settingsForm(saved), default_shift_start_hour: "09:30" })).toBeNull();
+    expect(settingsPayload({ ...settingsForm(saved), default_shift_start_hour: "09:30", default_shift_end_hour: "17:30" })?.default_shift_end_hour).toBe("17:30");
   });
   it("show no hours for a missed punch the shop turned off", () => {
     expect(settingsForm({ ...saved, missing_checkout_penalty_hours: "2" }).missing_checkout_penalty_hours).toBe("");
@@ -71,9 +71,10 @@ describe("the deduction rules", () => {
 });
 
 describe("shiftHours", () => {
-  it("counts whole hours as the payroll does, overnight shifts included", () => {
+  it("counts the minutes as the payroll does, overnight shifts included", () => {
     expect(shiftHours("09:00", "17:00")).toBe(8);
-    expect(shiftHours("09:30", "17:00")).toBe(8);
+    expect(shiftHours("09:30", "17:00")).toBe(7.5);
+    expect(shiftHours("22:15", "06:00")).toBe(7.75);
     expect(shiftHours("22:00", "06:00")).toBe(8);
     expect(shiftHours("09:00", "09:00")).toBe(24);
   });

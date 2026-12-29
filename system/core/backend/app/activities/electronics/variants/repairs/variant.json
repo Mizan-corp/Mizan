@@ -170,8 +170,10 @@
       },
       {
         "id": "quote_sent",
-        "name": "بانتظار موافقتك على التكلفة",
-        "name_en": "Waiting for your approval of the cost",
+        "name": "مستني موافقة العميل",
+        "name_en": "Waiting for the customer's approval",
+        "customer_name": "بانتظار موافقتك على التكلفة",
+        "customer_name_en": "Waiting for your approval of the cost",
         "kind": "waiting",
         "public": 3,
         "notify": true

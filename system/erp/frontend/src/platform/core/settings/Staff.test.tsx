@@ -279,9 +279,9 @@ describe("roles", () => {
     expect(screen.getByText("Packing").closest("li")!.textContent).toContain("A role your shop made, with 1 permission.");
     // Only a role that may give discounts has a limit.
     expect(within(screen.getByText("Storekeeper").closest("li")!).queryByRole("textbox")).toBeNull();
-    fireEvent.change(within(cashier).getByRole("textbox", { name: "Most off: Cashier" }), { target: { value: "15" } });
+    fireEvent.change(within(cashier).getByRole("textbox", { name: "Most off: Cashier" }), { target: { value: "7,5" } });
     fireEvent.click(await button("Save"));
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/settings/values", { values: { "sales.discount_limits@cashier": 15 } }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/settings/values", { values: { "sales.discount_limits@cashier": 7.5 } }));
     expect(arabicShown()).toEqual([]);
   });
 

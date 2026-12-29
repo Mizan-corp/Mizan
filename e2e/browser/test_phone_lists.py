@@ -8,6 +8,7 @@ from conftest import API, erp_login, erp_sign_in, workspace_url
 
 NAME = "شركة النصر للمقاولات العمومية والتوريدات الكهربائية وأعمال الصيانة والتركيبات الصناعية بالقاهرة الكبرى"
 PERSON = "عبد الرحمن محمد عبد المنعم الشرقاوي أبو العلا الأنصاري"
+SUPPLIER = "شركة السويدي للكابلات والمستلزمات الكهربائية والتوريدات العمومية بالعاشر من رمضان ومدن القناة"
 PRODUCT = "مولد كهرباء ديزل صامت 20 كيلو فولت أمبير بلوحة تحويل أوتوماتيك"
 
 # For each text in the row of `name`: "" when it can be read there, else why not. Both ends of it are looked at, so a
@@ -18,7 +19,7 @@ UNREADABLE = """([name, texts]) => {
   return Object.fromEntries([name, ...texts].map((text) => {
     const e = [...row.querySelectorAll('*')].find((x) => says(x, text) && ![...x.children].some((c) => says(c, text)) && x.getClientRects().length);
     if (!e) return [text, 'not in the row'];
-    e.scrollIntoView({ block: 'center', inline: 'nearest' });
+    e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });  // the page itself glides
     for (let box = e.parentElement; box; box = box.parentElement) box.scrollLeft = 0;
     let { left, right, top, height } = e.getBoundingClientRect();
     const cut = text === name && e.parentElement.closest('.truncate');
@@ -37,7 +38,8 @@ UNREADABLE = """([name, texts]) => {
 
 @pytest.fixture()
 def shop(workspace) -> dict:
-    """A customer with a long name who owes 48,250.75 on one sale, and a cashier with a long name."""
+    """A customer with a long name who owes 48,250.75 on one sale, a cashier with a long name, a supplier with a long name we owe
+    61,300.50, and an order from it."""
     token = erp_login(workspace["slug"], workspace["login"], workspace["password"]).json()["access_token"]
     with httpx.Client(base_url=API, headers={"Authorization": f"Bearer {token}"}, timeout=60) as api:
         def call(method: str, path: str, **body):
@@ -54,7 +56,10 @@ def shop(workspace) -> dict:
         call("POST", "/shifts/open", warehouse_id=branch, initial_amount=0)
         owed = call("POST", "/sales", warehouse_id=branch, customer_id=customer, is_credit=True, payment_method="credit", paid_amount=0,
                     items=[{"product_id": product, "qty": 1, "unit_price": 48250.75}])
-    return {**workspace, "invoice": owed["invoice_number"], "branch": place["name"]}
+        supplier = call("POST", "/suppliers", name=SUPPLIER, phone="01000000032")["id"]
+        call("POST", f"/suppliers/{supplier}/transactions", amount=61300.50, type="debit")
+        order = call("POST", "/purchases", warehouse_id=branch, supplier_id=supplier, items=[{"product_id": product, "qty": 1, "unit_cost": 73450.25}])
+    return {**workspace, "invoice": owed["invoice_number"], "branch": place["name"], "order": order["po_number"]}
 
 
 @pytest.mark.parametrize("lang", ["ar", "en"])
@@ -100,9 +105,12 @@ def test_a_long_name_never_pushes_collecting_out(browser: Browser, shop, width):
 @pytest.mark.parametrize("lang", ["ar", "en"])
 def test_what_a_list_is_read_for_is_on_the_phone(browser: Browser, shop, lang):
     lists = {
+        "/dashboard": [NAME, shop["invoice"], "48,250.75", {"ar": "متبقي", "en": "Unpaid"}[lang]],
         "/customers": [NAME, "48,250.75", {"ar": "تحصيل", "en": "Collect"}[lang]],
         "/sales": [NAME, shop["invoice"], "48,250.75", {"ar": "متبقي", "en": "Unpaid"}[lang]],
         "/products": [PRODUCT, "48,250.75", {"ar": "لسه ما اتجردش", "en": "Not counted yet"}[lang]],
+        "/suppliers": [SUPPLIER, "61,300.50", {"ar": "سداد", "en": "Pay"}[lang]],
+        "/purchases": [SUPPLIER, shop["order"], "73,450.25", {"ar": "مسودة", "en": "Draft"}[lang]],
         "/inventory": [PRODUCT, {"ar": "لسه ما اتجردش", "en": "Not counted yet"}[lang]],
         "/settings/staff": [PERSON, {"ar": "كاشير", "en": "Cashier"}[lang], shop["branch"]],
     }

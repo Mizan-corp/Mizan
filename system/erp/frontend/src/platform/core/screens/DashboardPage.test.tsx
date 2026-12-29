@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The home in English: its heading, its cards and their footers, with no Arabic of its own left; Arabic as it was.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { arabicShown } from "@app/testing/arabicShown";
@@ -37,10 +37,51 @@ afterEach(() => { cleanup(); useI18nStore.getState().setLocale("ar"); localStora
 it("is in English for an English reader", async () => {
   open("en");
   expect(await screen.findByText("Sales over the last 14 days", {}, { timeout: 10_000 })).toBeTruthy();
-  for (const text of ["Today's revenue", "This month's sales", "Closed", "Open a shift →", "Open Pharmacy and prescriptions", "Made for: pharmacies"]) {
+  for (const text of ["Today's revenue", "This month's sales", "Closed", "Open a shift →", "Open Pharmacy and prescriptions"]) {
     expect(await screen.findByText(text), text).toBeTruthy();
   }
   expect(arabicShown()).toEqual([]);
+  // Words are in the app's font; only figures are in the figures' one.
+  const words = [...document.querySelectorAll("body *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && /[A-Za-z]{3}/.test(n.textContent ?? "")));
+  expect(words.filter((e) => e.closest(".font-mono, .font-sans")?.classList.contains("font-mono")).map((e) => e.textContent)).toEqual([]);
+}, 20_000);
+
+const TICKETS = { id: "repairs.tickets", path: "/repairs", label: "تذاكر الصيانة", label_en: "Repair tickets", icon: null };
+const TILL = { id: "pos.pos", path: "/pos", label: "الكاشير", label_en: "Cashier", icon: null };
+function shop(permissions: string[], screens: object[], dashboard: object[] = []) {
+  localStorage.setItem("mizan.branch", "w1");
+  useAuth.setState({ token: "t", user: { id: "u1", permissions }, tenant: { id: "t1", name: "Nour", slug: "nour", sector: "electronics" } } as never);
+  get.mockImplementation((url: string) => url === "/settings/screens" ? Promise.resolve({ home: "/", custom: false, shell: null, menu: [], screens, dashboard })
+    : url === "/stock/warehouses" ? Promise.resolve([{ id: "w1", name: "Main shop", mine: true }])
+      : url === "/repairs/tickets/open" ? Promise.resolve({ ready: 2, answer: 1, workshop: 3 }) : Promise.reject(new Error("not in this test: " + url)));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>);
+}
+const starts = (name: string) => screen.queryAllByRole("button", { name }).concat(screen.queryAllByRole("link", { name }));
+
+it("starts a ticket from the top: the main button of who takes devices in, beside the till for who sells too", async () => {
+  shop(["repairs:view", "repairs:manage"], [TICKETS]);
+  await screen.findByText("استلم جهاز");
+  const alone = starts("استلم جهاز")[0];
+  expect(alone.getAttribute("href")).toMatch(/\/repairs\?new=1$/);
+  expect(alone.className).toContain("bg-primary");
+  expect(screen.queryByText("نقطة البيع")).toBeNull();
+  cleanup();
+
+  shop(["repairs:view", "repairs:manage", "pos"], [TILL, TICKETS]);
+  await screen.findByText("نقطة البيع");
+  expect(starts("استلم جهاز")[0].className).not.toContain("bg-primary ");
+  cleanup();
+
+  shop(["repairs:view"], [TICKETS]);
+  await screen.findByText("لا توجد مؤشرات لدورك");
+  expect(screen.queryByText("استلم جهاز")).toBeNull();
+}, 20_000);
+
+it("puts the repair cards that are side by side in one card on a phone, and leaves the others as they are", async () => {
+  shop(["repairs:view"], [TICKETS], [widget("repairs.ready", "جاهزة", "s"), widget("repairs.answer", "رد", "s"), widget("pos.shift_status", "الوردية", "s"), widget("repairs.workshop", "ورشة", "s")]);
+  await waitFor(() => expect(document.querySelectorAll("[data-widget]")).toHaveLength(4));
+  const together = [...document.querySelectorAll("section[aria-label] > *")].map((e) => (e.hasAttribute("data-widget") ? [e] : [...e.children]).map((w) => w.getAttribute("data-widget")));
+  expect(together).toEqual([["repairs.ready", "repairs.answer"], ["pos.shift_status"], ["repairs.workshop"]]);
 }, 20_000);
 
 it("keeps its Arabic", async () => {

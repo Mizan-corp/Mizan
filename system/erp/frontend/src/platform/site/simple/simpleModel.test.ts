@@ -11,7 +11,8 @@ import type {ProductSwitches,SimpleState} from './simpleApi';
 
 afterEach(()=>setUILang('en'));
 
-const wirya:SimpleState={enabled:true,built:false,state_token:'a'.repeat(64),live:false,pages:[],
+const EGYPT={cc:'20',trunk:'0',length:10,starts:['10','11','12','15'],wrong:{ar:'',en:''}};
+const wirya:SimpleState={enabled:true,built:false,state_token:'a'.repeat(64),live:false,pages:[],phone_rule:EGYPT,
  prefill:{name:'وريا',phone:'01067790350',logo:null,activity:'retail',has_inventory:true,has_helpdesk:true,product_count:12,category_count:6,service_count:2}};
 const freshSwitches:ProductSwitches={consent_version:'mizan.inventory-website-cards.experimental.v5',wording:'mizan.simple-studio.products.v2',recorded_schema:null,show_prices:false,show_images:false,currency:null,on_site:[],counts:{active:12,on_site:0,no_photo:3},limit:200,needs_align:[],public_ready:false};
 
@@ -45,12 +46,11 @@ describe('which Studio opens',()=>{
 
 describe('the wizard answers',()=>{
  it('turns a local Egyptian WhatsApp number into the international form',()=>{
-  expect(normalizeWhatsapp('01067790350')).toEqual({ok:true,value:'+201067790350'});
-  expect(normalizeWhatsapp('٠١٠٦٧٧٩٠٣٥٠')).toEqual({ok:true,value:'+201067790350'});
-  expect(normalizeWhatsapp('00201067790350')).toEqual({ok:true,value:'+201067790350'});
-  expect(normalizeWhatsapp('+20 106 779 0350')).toEqual({ok:true,value:'+201067790350'});
-  expect(normalizeWhatsapp('')).toEqual({ok:true,value:null});
-  expect(normalizeWhatsapp('12ab').ok).toBe(false);
+  for(const typed of ['01067790350','٠١٠٦٧٧٩٠٣٥٠','00201067790350','201067790350','+20 106 779 0350'])expect(normalizeWhatsapp(typed,EGYPT),typed).toEqual({ok:true,value:'+201067790350'});
+  expect(normalizeWhatsapp('+966 50 123 4567',EGYPT)).toEqual({ok:true,value:'+966501234567'});
+  expect(normalizeWhatsapp('',EGYPT)).toEqual({ok:true,value:null});
+  // Two digits too many, one missing, a landline, letters.
+  for(const typed of ['+20 100 000 0009312','0106779035','0227351234','12ab'])expect(normalizeWhatsapp(typed,EGYPT).ok,typed).toBe(false);
  });
  it('starts from the shop records: name, phone, activity and what it sells',()=>{
   const a=initialAnswers(wirya,freshSwitches);
@@ -109,15 +109,12 @@ describe('the wizard answers',()=>{
   // A logo address the renderer would refuse is not offered.
   expect(initialAnswers(wirya,null,{header:{logo:'javascript:x'}}).logo).toBe('name');
  });
- it('opens in Arabic for an Arabic shop, an Arabic browser or an Arabic ERP, unless the owner chose',()=>{
+ it('opens in the language the ERP is in, unless the owner chose',()=>{
   const store=new Map<string,string>();
   vi.stubGlobal('localStorage',{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>{store.set(k,v)},removeItem:(k:string)=>{store.delete(k)}});
-  expect(simpleDefaultLang(true,{erp:'en',browser:['en-US']})).toBe('ar');
-  expect(simpleDefaultLang(false,{erp:'en',browser:['ar-EG','en']})).toBe('ar');
-  expect(simpleDefaultLang(false,{erp:null,browser:['en-US']})).toBe('ar');
-  expect(simpleDefaultLang(false,{erp:'en',browser:['en-US']})).toBe('en');
+  expect([null,'ar','en'].map(erp=>simpleDefaultLang(erp))).toEqual(['ar','ar','en']);
   localStorage.setItem(SIMPLE_LANG_KEY,'en');
-  expect(simpleDefaultLang(true,{erp:'ar',browser:['ar']})).toBe('en');
+  expect(simpleDefaultLang('ar')).toBe('en');
   vi.unstubAllGlobals();
  });
  it('follows the activity the way the mockup does',()=>{

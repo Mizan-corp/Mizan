@@ -161,6 +161,11 @@
           "label_en": "How many do you have now?"
         },
         {
+          "key": "reorder_point",
+          "label": "حد إعادة الطلب",
+          "label_en": "Reorder point"
+        },
+        {
           "key": "category_id",
           "label": "التصنيف",
           "label_en": "Category"

@@ -52,9 +52,13 @@ export type TicketDetail = Omit<TicketList, "items"> & {
   message_waiting?: boolean;
 };
 
+/** Where an open ticket is: each is in one of them (GET /repairs/tickets/open counts them). */
+export type OpenIn = "ready" | "answer" | "workshop";
+
 export type TicketFilter = {
   /** "all" or a stage id. */
   stage?: string;
+  now?: OpenIn;
   search?: string;
 };
 
@@ -123,9 +127,10 @@ async function request<T>(baseUrl: string, method: string, path: string, body?: 
   return (await response.json()) as T;
 }
 
-function listPath({ stage, search }: TicketFilter): string {
+function listPath({ stage, now, search }: TicketFilter): string {
   const params = new URLSearchParams();
   if (stage && stage !== "all") params.set("stage", stage);
+  if (now) params.set("now", now);
   const trimmed = search?.trim();
   if (trimmed) params.set("search", trimmed);
   const query = params.toString();

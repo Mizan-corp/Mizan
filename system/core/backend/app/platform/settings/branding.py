@@ -17,6 +17,9 @@ from app.framework import files
 from app.framework.settings import Refused
 from app.framework.storage import ensure_room
 
+# The sign-in page's looks, as `login_look` keeps the one the owner chose; the first is every shop's until then.
+SIGN_IN_LOOKS = ("people", "big_name", "card")
+
 logger = logging.getLogger(__name__)
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}

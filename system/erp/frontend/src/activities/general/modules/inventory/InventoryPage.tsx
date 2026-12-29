@@ -20,10 +20,12 @@ import { Button, buttonVariants } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { Empty, ErrorBox, Select, useToast } from "@/components/ui";
-import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction } from "@/components/app/list";
+import { ListFilters, ListRow, ListRows, ListSummary, PickMark, ResponsiveList, RowAction } from "@/components/app/list";
 import { Money, SearchField } from "@/components/app/shared";
 import { api, openPrintDoc } from "@/lib/api";
-import { dateTime, moneyEGP, qty as fq } from "@/lib/format";
+import { dateTime, moneyEGP, qty as fq, readAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { ExcelActions } from "@app/components/ExcelActions";
@@ -32,7 +34,6 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
 import { InventoryHeader } from "./components/InventoryHeader";
 import { ProductDetailModal } from "./components/ProductDetail";
-import { PickMark } from "./components/PickMark";
 import { Shortage } from "./components/Shortage";
 import { LowStockList } from "./components/LowStockList";
 import { UncountedList } from "./components/UncountedList";
@@ -332,6 +333,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkReorderVal, setBulkReorderVal] = useState("5");
+  const bulkReorderWrong = amountProblem(bulkReorderVal, { places: 0 });
   const [openId, setOpenId] = useState<string | null>(null);
   const stopPicking = () => { setSelectedIds([]); setPicking(false); };
   const toggle = (id: string) => setSelectedIds(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
@@ -341,12 +343,13 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
 
   // Fetch catalog products
   const productsQuery = useQuery({
-    queryKey: ["inventory-ledger-products", search, page],
+    queryKey: ["inventory-ledger-products", search, page, statusFilter, statusFilter === "all" ? null : wid],
     queryFn: () =>
       api.get<{ items: Product[]; total: number; pages: number }>("/products", {
         search: search.trim() || undefined,
         page,
         page_size: pageSize,
+        ...(statusFilter !== "all" && { stock_state: statusFilter, warehouse_id: wid }),
       }),
   });
 
@@ -354,7 +357,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
     mutationFn: () =>
       api.post<{ ok: boolean; updated_count: number }>("/products/bulk-reorder-level", {
         product_ids: selectedIds,
-        reorder_level: Number(bulkReorderVal), // 0: no reorder point
+        reorder_level: readAmount(bulkReorderVal, 0)?.toNumber(), // 0: no reorder point
       }),
     onSuccess: (data) => {
       sound.success();
@@ -409,18 +412,12 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
     };
   });
 
-  // Filter in memory for instantaneous feel
-  const filteredRows = rows.filter((r) => {
-    if (statusFilter === "all") return true;
-    return r.status === statusFilter;
-  });
-
   return (
     <div className="flex flex-col gap-4">
       {/* Search & Filter Bar */}
       <ListFilters active={statusFilter === "all" ? 0 : 1}
                    search={<SearchField value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder={t("ابحث بالاسم أو الكود أو الباركود...")} />}>
-        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "all" | StockStatus)} aria-label={t("الحالة")} className="max-md:col-span-2 max-md:h-11 md:w-44">
+        <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as "all" | StockStatus); setPage(1); }} aria-label={t("الحالة")} className="max-md:col-span-2 max-md:h-11 md:w-44">
           <option value="all">{t("كافة الحالات")}</option>
           <option value="in_stock">{t("متوفر فقط")}</option>
           <option value="low_stock">{t("وصل لحد الطلب")}</option>
@@ -449,22 +446,24 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           </div>
           <div className={cn("flex flex-wrap items-center gap-2", !selectedIds.length && "hidden")}>
             <label htmlFor="bulk-reorder-input" className="text-muted-foreground font-medium">{t("حد إعادة الطلب الجديد:")}</label>
-            <input
+            <AmountInput
               id="bulk-reorder-input"
-              type="number"
-              min="0"
+              quiet
+              places={0}
               value={bulkReorderVal}
-              onChange={(e) => setBulkReorderVal(e.target.value)}
-              className="num h-8 w-16 rounded-md border border-line bg-background px-2 text-center text-xs font-bold max-md:h-11 max-md:text-sm"
+              onChange={setBulkReorderVal}
+              aria-describedby={bulkReorderWrong ? "bulk-reorder-wrong" : undefined}
+              className="h-8 w-16 px-2 text-center text-xs font-bold max-md:text-sm"
             />
             <Button
               size="sm"
-              disabled={bulkSetReorder.isPending || !/^\d+$/.test(bulkReorderVal.trim())}
+              disabled={bulkSetReorder.isPending || !readAmount(bulkReorderVal, 0)}
               onClick={() => bulkSetReorder.mutate()}
               className="h-8 gap-1.5 font-bold"
             >
               {bulkSetReorder.isPending ? t("جارٍ الحفظ…") : t("تطبيق حد إعادة الطلب للمحدد")}
             </Button>
+            {bulkReorderWrong && <p id="bulk-reorder-wrong" role="alert" className="basis-full text-destructive-ink">{t(bulkReorderWrong)}</p>}
           </div>
         </div>
       )}
@@ -482,8 +481,8 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           message={(productsQuery.error as Error).message}
           onRetry={() => productsQuery.refetch()}
         />
-      ) : filteredRows.length === 0 ? (
-        rows.length > 0 || search ? <Empty text="لا توجد أصناف مطابقة" hint="جرّب تغيير كلمات البحث أو مسح الفلاتر" /> : (
+      ) : rows.length === 0 ? (
+        statusFilter !== "all" || search ? <Empty text="لا توجد أصناف مطابقة" hint="جرّب تغيير كلمات البحث أو مسح الفلاتر" /> : (
           <Empty text="لسه مفيش أصناف" hint="ضيف أصنافك الأول، وبعدها رصيدها هيظهر هنا."
             action={<Button nativeButton={false} render={<Link to={tenantTo("/products")} />}>روح للأصناف</Button>} />
         )
@@ -498,12 +497,12 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                       <input
                         type="checkbox"
                         aria-label="تحديد كافة أصناف الصفحة"
-                        checked={filteredRows.length > 0 && filteredRows.every((r) => selectedIds.includes(r.id))}
+                        checked={rows.length > 0 && rows.every((r) => selectedIds.includes(r.id))}
                         onChange={(e) => {
                           if (e.target.checked) {
-                            setSelectedIds(Array.from(new Set([...selectedIds, ...filteredRows.map((r) => r.id)])));
+                            setSelectedIds(Array.from(new Set([...selectedIds, ...rows.map((r) => r.id)])));
                           } else {
-                            setSelectedIds(selectedIds.filter((id) => !filteredRows.some((r) => r.id === id)));
+                            setSelectedIds(selectedIds.filter((id) => !rows.some((r) => r.id === id)));
                           }
                         }}
                         className="size-4 rounded border-border accent-primary cursor-pointer"
@@ -520,7 +519,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredRows.map((r) => (
+                {rows.map((r) => (
                   <TableRow
                     key={r.id}
                     className={cn(
@@ -631,7 +630,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
             </Table>
           </div>}>
             <ListRows label={t("المخزون والتقييم")}>
-              {filteredRows.map((r) => {
+              {rows.map((r) => {
                 const name = named(r.name, r.name_en), picked = selectedIds.includes(r.id);
                 const tone = r.status === "out_of_stock" ? "text-destructive-ink" : r.status === "low_stock" ? "text-warning-ink" : "";
                 return (
@@ -650,7 +649,7 @@ function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilt
           {/* Table Footer with Summary Counts */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground max-md:border-0 max-md:bg-transparent max-md:px-0">
             <span>
-              عرض <span className="num font-bold text-foreground">{filteredRows.length}</span> صنف
+              عرض <span className="num font-bold text-foreground">{rows.length}</span> صنف
               {productsQuery.data?.total ? (
                 <> من إجمالي <span className="num font-bold text-foreground">{productsQuery.data.total}</span> صنف مسجل</>
               ) : null}

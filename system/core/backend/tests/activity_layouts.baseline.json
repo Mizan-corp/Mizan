@@ -373,6 +373,9 @@
  },
  "electronics": {
   "dashboard": [
+   "repairs.ready",
+   "repairs.answer",
+   "repairs.workshop",
    "reporting.sales_today",
    "reporting.sales_month",
    "pos.shift_status",
@@ -405,7 +408,7 @@
     "id": "stock",
     "items": [
      {
-      "label": "المنتجات والضمان والباركود",
+      "label": "المنتجات والباركود",
       "screen": "inventory.products"
      },
      {
@@ -431,7 +434,7 @@
       "screen": "repairs.tickets"
      },
      {
-      "label": "خدمات الصيانة وطلبات الخدمة",
+      "label": "الخدمات",
       "screen": "helpdesk.catalog"
      },
      {

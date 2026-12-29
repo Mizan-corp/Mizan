@@ -9,6 +9,9 @@ import { api } from "@/lib/api";
 import { dateTime, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
+import { useErpText } from "@app/lib/erpStrings";
 import { newLocalId } from "@app/lib/offline";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 
@@ -162,16 +165,16 @@ export function StockRequests() {
 }
 
 function FulfilModal({ doc, onClose }: { doc: RequestDoc | null; onClose: () => void }) {
+  const { tf } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
   const [clientId] = useState(newLocalId);
   const items = doc?.metadata.items ?? [];
   const value = (i: RequestItem) => qty[i.product_id] ?? String(i.qty);
-  const bad = items.some((i) => {
-    const q = value(i).trim() === "" ? null : readAmount(value(i));
-    return value(i).trim() !== "" && (q === null || q.gt(i.qty));
-  });
+  const upTo = (i: RequestItem) => ({ places: 3, min: 0, max: i.qty });
+  const wrong = (i: RequestItem) => amountProblem(value(i), upTo(i));
+  const bad = items.some(wrong);
   const lines = items.map((i) => ({ product_id: i.product_id, qty: readAmount(value(i)) })).filter((l) => l.qty && l.qty.gt(0));
   const send = useMutation({
     mutationFn: () => api.post<{ dispatch: { doc_number: string } }>(`/operations/stock-requests/${doc!.id}/fulfil`, {
@@ -192,14 +195,14 @@ function FulfilModal({ doc, onClose }: { doc: RequestDoc | null; onClose: () => 
         </p>
         <ul className="divide-y divide-line/60 rounded-xl border border-line">
           {items.map((i) => (
-            <li key={i.product_id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span className="min-w-0 truncate">{i.name} <span className="text-xs text-muted">(المطلوب <span className="num">{fq(i.qty)}</span>)</span></span>
-              <Input className="num w-24" inputMode="decimal" aria-label={`الكمية المصروفة من ${i.name}`} value={value(i)}
-                     onChange={(e) => setQty((q) => ({ ...q, [i.product_id]: e.target.value }))} />
+            <li key={i.product_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">{i.name} <span className="text-xs text-muted">(المطلوب <span className="num">{fq(i.qty)}</span>)</span></span>
+              <AmountInput quiet {...upTo(i)} className="w-24" aria-label={`الكمية المصروفة من ${i.name}`} value={value(i)}
+                           onChange={(typed) => setQty((q) => ({ ...q, [i.product_id]: typed }))} />
+              {wrong(i) && <p role="alert" className="basis-full text-xs text-destructive-ink">{tf(wrong(i)!, { min: 0, max: fq(i.qty) })}</p>}
             </li>
           ))}
         </ul>
-        {bad && <p className="text-xs text-destructive">كمية غير صحيحة أو أكبر من المطلوب.</p>}
         {send.isError && <ErrorBox message={(send.error as Error).message} />}
         <Button className="h-10 w-full font-bold" disabled={bad || !lines.length || send.isPending} onClick={() => send.mutate()}>
           {send.isPending ? <Spinner /> : "إنشاء إذن الصرف"}

@@ -3,7 +3,7 @@ import { stageName, type Stage } from "@app/framework/stages";
 import { MASK, optionLabel, optionValue, type FieldDef } from "@app/lib/workspace";
 import { t, tf } from "@app/platform/site/simple/simpleStrings";
 import { moneyText } from "@app/platform/site/money";
-import type { Ticket, TicketPrice } from "./api";
+import type { OpenIn, Ticket, TicketPrice } from "./api";
 import { dayMonth, formatTime, readAmount } from "@/lib/format";
 
 // The standard ladder's words (app/platform/site/render.py TRACK_STEP_LABELS, ar), which are the
@@ -140,6 +140,13 @@ export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: Ba
   asked: { label: "مستني رد العميل", tone: "warning" },
   approved: { label: "العميل وافق", tone: "success" },
   declined: { label: "العميل رفض", tone: "destructive" },
+};
+
+/** Where the open tickets are: the home's cards, and the list one opens. */
+export const OPEN_IN: Record<OpenIn, string> = {
+  ready: "أجهزة جاهزة للاستلام",
+  answer: "أجهزة مستنية رد العميل",
+  workshop: "أجهزة في الورشة",
 };
 
 export const priceText = (price: Pick<TicketPrice, "amount" | "currency">, lang: "ar" | "en"): string =>

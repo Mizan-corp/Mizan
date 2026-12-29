@@ -41,6 +41,8 @@ export interface LoginConfig {
   support_contact?: string;
   primary_color?: string;
   show_powered_by?: boolean;
+  /** Which look of the sign-in page the owner chose (the ERP's components/signin/looks.ts). */
+  look?: string;
 }
 
 export interface TenantInfo {

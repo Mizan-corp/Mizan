@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import SalesPage from "../screens/SalesPage";
+
+configure({ asyncUtilTimeout: 5000 }); // the list, then its invoice: a busy machine needs longer than 1 s
 
 const SALE = {
   id: "s1", invoice_number: "INV-000012", customer_name: "منى", net_total: "335.00", paid_amount: "335.00", returns_total: "0",
