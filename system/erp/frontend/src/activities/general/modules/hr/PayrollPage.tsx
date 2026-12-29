@@ -37,6 +37,8 @@ interface Period {
   changed_rules: string[];
   /** Until it's approved: advances, deductions and bonuses from earlier months, and what the month does with each. */
   earlier_records: EarlierRecord[];
+  /** Its books are closed: approving it is an expense of today, under this title. */
+  month_closed: boolean; expense_title: string;
 }
 type Kind = "advance" | "deduction" | "bonus";
 interface EarlierRecord { id: string; name: string; kind: Kind; amount: string; date: string; note: string; state: "collect" | "left_out" | "settled"; reason: string | null }
@@ -246,7 +248,13 @@ export default function PayrollPage() {
                 <Button onClick={() => submit.mutate()}><Send size={16} /> {L("تقديم للمراجعة", "Send for review")}</Button>
               </div>
             ) : status === "review" ? (
-              canApprove ? <Button onClick={() => approve.mutate()}><CheckCircle2 size={16} /> {L("اعتماد", "Approve")}</Button>
+              canApprove ? <>
+                {period.data!.month_closed && (
+                  <p role="status" className="mb-3 text-sm">{L(`شهر ${month} مغلق، فالمرتبات هتتسجل مصروف بتاريخ النهارده، باسم «${period.data!.expense_title}».`,
+                    `${month} is closed, so the salaries are recorded as an expense of today, named “\u2068${period.data!.expense_title}\u2069”.`)}</p>
+                )}
+                <Button onClick={() => approve.mutate()}><CheckCircle2 size={16} /> {L("اعتماد", "Approve")}</Button>
+              </>
                 : <Badge tone="warning">{L("بانتظار الاعتماد من صاحب صلاحية اعتماد الرواتب", "Waiting for someone who can approve payroll")}</Badge>
             ) : canPay ? (
               <Button variant="danger" onClick={() => setPaying(true)}><Coins size={16} /> {L("صرف الرواتب", "Pay salaries")}</Button>

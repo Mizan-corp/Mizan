@@ -2,6 +2,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.audit.service import log as audit_log
 from app.platform.auth.security import create_access_token, hash_password, verify_password
 from app.platform.auth.models.user import User
 
@@ -57,6 +58,40 @@ async def authenticate(db: AsyncSession, username: str, password: str, tenant_sl
     return _checked(users[0], password)
 
 
+async def note_sign_in(db: AsyncSession, user: User, via: str | None = None, by: str | None = None) -> None:
+    """`via`: signed in from another panel (the owner's, or Mizan's own team as `by`). The caller commits."""
+    if user.tenant_id:
+        await audit_log(db, "user", "sign_in", None if by else user.id, by or user.full_name, user.id,
+                        {"via": via} if via else None, tenant_id=user.tenant_id)
+
+
+async def note_refused_sign_in(db: AsyncSession, username: str, tenant_slug: str | None) -> None:
+    """A refused sign-in, in the shop's audit trail; commits. A quarter of an hour's tries at one user are one
+    row that counts them, so guessing passwords can't fill the table. A name nobody has is recorded
+    without it: people type their password there by mistake."""
+    from sqlalchemy import text
+
+    await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
+    found = (await db.execute(text(
+        "SELECT t.id AS tenant_id, u.id, u.full_name FROM tenants t LEFT JOIN users u ON u.tenant_id = t.id AND u.username = :name"
+        " WHERE t.slug = :slug" if tenant_slug else
+        "SELECT u.tenant_id, u.id, u.full_name FROM users u WHERE u.username = :name AND u.tenant_id IS NOT NULL LIMIT 2"
+    ), {"name": username, **({"slug": tenant_slug} if tenant_slug else {})})).all()
+    if len(found) != 1:
+        return  # no shop to tell, or the name is in several
+    who = found[0]
+    counted = await db.execute(text("""
+        UPDATE audit_log SET details = (details::jsonb || jsonb_build_object(
+            'times', (details::jsonb ->> 'times')::int + 1, 'last_at', to_jsonb(now())))::text
+        WHERE id = (SELECT id FROM audit_log WHERE tenant_id = :t AND entity_type = 'user' AND action_type = 'sign_in_failed'
+                    AND entity_id IS NOT DISTINCT FROM :u AND created_at > now() - interval '15 minutes'
+                    ORDER BY created_at DESC LIMIT 1)
+    """), {"t": who.tenant_id, "u": who.id})
+    if not counted.rowcount:
+        await audit_log(db, "user", "sign_in_failed", None, who.full_name, who.id, {"times": 1}, tenant_id=who.tenant_id)
+    await db.commit()
+
+
 def issue_token(user: User, key: str | None = None) -> dict:
     """A session for `user`: an ERP session, or the admin API's with `key=keys.ADMIN_SESSION`."""
     token = create_access_token({
@@ -97,7 +132,6 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
             await assign_only_branch(db, user.id)
         else:
             await set_branches(db, user.id, data.warehouse_ids)
-        await db.commit()
     except IntegrityError as exc:
         await db.rollback()
         import traceback
@@ -109,6 +143,8 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
     await db.refresh(user)
     # Access comes from roles (ADR-006 phase 3): the standard role for their role name.
     await rights.give_access(db, by, user, data.role)
+    await audit_log(db, "user", "create", by.id, by.full_name, user.id, {"username": user.username, "role": user.role},
+                    f"إضافة {user.full_name}")
     await db.commit()
     await db.refresh(user)
     return user
@@ -120,4 +156,5 @@ async def change_password(db: AsyncSession, user: User, current_password: str, n
     if len(new_password) < 8:
         raise HTTPException(status_code=400, detail="كلمة المرور يجب أن تكون 8 أحرف على الأقل")
     user.password_hash = hash_password(new_password)
+    await audit_log(db, "user", "change_password", user.id, user.full_name, user.id)
     await db.commit()

@@ -28,6 +28,10 @@ paid one never.
   save → 409; CSV rows of that month are skipped and listed) and advances/deductions/bonuses (add or
   cancel → 409) can't change until the month is reopened. Writers lock the period `FOR SHARE`, so
   the month can't be approved under them.
+- The salaries' expense is dated the month's first day. Approved after that month's books closed, it is
+  an expense of today; its title names the month either way (`expense_title`), and the page says so before
+  the approval. When its expense is in a closed month, an approved month isn't reopened: the difference is
+  corrected in the next month's salaries.
 - Approve records the salaries as one approved expense (`payment_method = 'payroll'`) and the
   period's `approved_amount`, and posts `payroll.approved`. Pay moves exactly `approved_amount` out of
   the chosen safe or wallet (refused with 409 if the entries no longer add up to it) and leaves the

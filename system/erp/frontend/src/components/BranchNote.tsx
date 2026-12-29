@@ -21,6 +21,9 @@ addErpStrings({
   [FEW]: "You see only {n} branches: {names}",
   [MANY]: "You see only {n} branches: {names}",
   "، ": ", ",
+  "{what} على {place}، وانت مش مضاف عليه. اطلب من المدير يضيفك.": "{what} belongs to {place}, and you aren't added to it. Ask your manager to add you.",
+  "{what} على {place}، وانت مش مضاف عليهم. اطلب من المدير يضيفك.": "{what} belongs to {place}, and you aren't added to them. Ask your manager to add you.",
+  "انت مش مضاف على {place}. اطلب من المدير يضيفك.": "You aren't added to {place}. Ask your manager to add you.",
 });
 
 /** «فرع المعادي», but «المخزن الرئيسي» and «معرض الهرم» as they are. */
@@ -31,15 +34,17 @@ const usePlaces = () => useQuery<Place[]>({
 }).data;
 
 /** Why the user can't change a record of these branches, in the server's words (must_work_in there), or
- * null when they can. `what`: «المصروف ده»; empty when they are choosing the branch. The finance and
- * accounting pages that use it are Arabic in English mode too. */
+ * null when they can. `what`: «المصروف ده», a key of the page's own strings; empty when they are choosing
+ * the branch. */
 export function useAway() {
   const places = usePlaces();
+  const { t, tf, en } = useErpText();
   return (what: string, ...ids: (string | null | undefined)[]) => {
-    const away = (places ?? []).filter((b) => b.mine === false && ids.includes(b.id)).map((b) => called(b.name));
+    const away = (places ?? []).filter((b) => b.mine === false && ids.includes(b.id)).map((b) => (en ? `\u2068${b.name}\u2069` : called(b.name)));
     if (!away.length) return null;
-    const place = away.join(" و");
-    return `${what ? `${what} على ${place}، وانت مش مضاف ${away.length > 1 ? "عليهم" : "عليه"}` : `انت مش مضاف على ${place}`}. اطلب من المدير يضيفك.`;
+    const place = away.join(en ? " and " : " و");
+    if (!what) return tf("انت مش مضاف على {place}. اطلب من المدير يضيفك.", { place });
+    return tf(away.length > 1 ? "{what} على {place}، وانت مش مضاف عليهم. اطلب من المدير يضيفك." : "{what} على {place}، وانت مش مضاف عليه. اطلب من المدير يضيفك.", { what: t(what), place });
   };
 }
 

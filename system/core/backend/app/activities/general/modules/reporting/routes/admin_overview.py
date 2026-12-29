@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.reporting import service as rs
-from app.activities.general.modules.inventory.services.stock import COUNTED_BALANCES, IN_ALL_BRANCHES, LOW_STOCK, uncounted_products
+from app.activities.general.modules.inventory.services.stock import COUNTED_BALANCES, IN_ALL_BRANCHES, LOW_STOCK, on_the_way_from, uncounted_products
 from app.activities.general.modules.reporting.scope import FINANCE, Scope, company_scope, day_range, today
 from app.db.base import get_db
 from app.dependencies import require_perm
@@ -63,7 +63,7 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
 
     # 2. Stock per warehouse at the average cost (the ledger's valuation) and at retail: of what each has
     #    counted, with how many products it hasn't (`uncounted`).
-    uncounted = await uncounted_products(db)
+    uncounted, on_the_way = await uncounted_products(db), await on_the_way_from(db)
     stock = (await db.execute(text(f"""
         SELECT w.id, w.name, w.warehouse_type,
                COALESCE(SUM(b.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) AS stock_cost_value,
@@ -76,7 +76,9 @@ async def company_overview(from_date: date | None = None, to_date: date | None =
     """), {"tid": tid})).mappings().all()
     stock_data = [{**dict(s), "stock_cost_value": rs.money(s["stock_cost_value"]),
                    "stock_retail_value": rs.money(s["stock_retail_value"]), "total_units": rs.qty(s["total_units"]),
-                   "uncounted": uncounted.get(s["id"], 0)}
+                   "uncounted": uncounted.get(s["id"], 0),
+                   # What it sent and hasn't arrived: in no branch's figures above, and still the company's.
+                   "on_the_way_value": rs.money(on_the_way.get(s["id"], (0, 0))[1])}
                   for s in stock]
 
     # 3. Low stock items (all warehouses together).

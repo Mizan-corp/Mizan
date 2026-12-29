@@ -52,6 +52,7 @@ import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useAfterScans } from "./hooks/useAfterScans";
+import { useOpeningCash } from "./hooks/useOpeningCash";
 import { usePayment } from "./hooks/usePayment";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
@@ -63,6 +64,7 @@ import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
+import { OpeningCashSource } from "./components/OpeningCashSource";
 import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { useOpenCart } from "./openCart";
@@ -102,7 +104,7 @@ interface SaleResult { id: string; invoice_number: string; status?: string; extr
 interface Bill {
   cart: CartItem[]; mode: "retail" | "wholesale"; discount: Discount | null; isCredit: boolean; customerId: string; rx: Record<string, string>;
 }
-interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | null; mode: "retail" | "wholesale"; at: string }
+interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | null; mode: "retail" | "wholesale"; rx?: Record<string, string>; at: string }
 
 const SALE_TIMEOUT_MS = 12_000;
 
@@ -169,7 +171,7 @@ export default function PosPage() {
   });
   const [resumeOpen, setResumeOpen] = useState(false);
   const [openShiftFor, setOpenShiftFor] = useState<Warehouse | null>(null);
-  const [initialAmount, setInitialAmount] = useState("0");
+  const { amount: initialAmount, setAmount: setInitialAmount, left: leftInDrawer } = useOpeningCash("pos-opening", openShiftFor?.id);
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const { toast } = useToast();
@@ -364,6 +366,8 @@ export default function PosPage() {
 
   const rxNeeds = pharmacy ? prescriptionNeeds(cart.map((i) => i.product)) : { rx: [], controlled: [], required: [] };
   const rxMissing = rxNeeds.required.some((k) => !rx[k]?.trim());
+  // One patient's prescription is never the next one's, however the cart was emptied.
+  useEffect(() => { if (!cart.length) setRx({}); }, [cart.length]);
 
   const inFractions = (p: Product) => soldInFractions(p, settings.fractionalUnits);
   const unitPrice = (i: CartItem) => linePrice(i, mode, override);
@@ -403,7 +407,7 @@ export default function PosPage() {
   function handleHoldBill() {
     if (!cart.length) return;
     sound.hold();
-    persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, at: new Date().toISOString() }]);
+    persistHeld([...held, { id: String(Date.now()), cart, discount: saleDiscount, mode, rx, at: new Date().toISOString() }]);
     setCart([]);
     setSaleDiscount(null);
     setCustomerId(""); // the next cart is someone else's
@@ -608,7 +612,7 @@ export default function PosPage() {
     if (!localIdRef.current) localIdRef.current = newLocalId();
     return buildSaleBody({
       warehouseId, shiftId: shift.data && shift.data.id !== LOCAL_SHIFT ? shift.data.id : null, mode, customerId, cart,
-      payment: payment.request, extra: pharmacy ? rx : undefined,
+      payment: payment.request, extra: rxNeeds.rx.length ? rx : undefined,
       localId: localIdRef.current, overridePrice: override, wholeDiscount: sums.whole, soldAt,
     });
   };
@@ -713,7 +717,7 @@ export default function PosPage() {
   /** Puts a cart back where it was, or with the held bills if there is another one (`why`). */
   function putBack(back: Bill, why: string) {
     if (cart.length) {
-      persistHeld([...held, { id: String(Date.now()), cart: back.cart, discount: back.discount, mode: back.mode, at: new Date().toISOString() }]);
+      persistHeld([...held, { id: String(Date.now()), cart: back.cart, discount: back.discount, mode: back.mode, rx: back.rx, at: new Date().toISOString() }]);
       toast("info", why);
       return;
     }
@@ -787,7 +791,6 @@ export default function PosPage() {
       sound.success();
       void sendWaiting(); // sales that were waiting for an open shift
       setOpenShiftFor(null);
-      setInitialAmount("0");
       qc.invalidateQueries({ queryKey: ["shift"] });
     },
   });
@@ -1733,6 +1736,7 @@ export default function PosPage() {
                       setCart(b.cart);
                       setSaleDiscount(b.discount ?? null);
                       setMode(b.mode);
+                      setRx(b.rx ?? {});
                       persistHeld(held.filter((x) => x.id !== b.id));
                       setResumeOpen(false);
                       toast("success", "تم استئناف الفاتورة المعلقة");
@@ -1806,6 +1810,7 @@ export default function PosPage() {
               </InputGroupAddon>
             </InputGroup>
             <Under of="pos-opening" text={readMoney(initialAmount).unread ? UNREAD : null} />
+            <OpeningCashSource left={leftInDrawer} />
           </div>
           {openShift.isError && <ErrorBox message={(openShift.error as Error).message} />}
           <Button className="tactile-btn w-full font-bold" disabled={openShift.isPending}

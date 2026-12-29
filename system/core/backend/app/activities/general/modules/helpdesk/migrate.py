@@ -24,12 +24,14 @@ EXPECTED_COLUMNS = {
     ('description_en', 'text', False, True),
     ('starting_amount', 'numeric', False, None),
     ('currency', 'character varying', False, None),
+    ('price_kind', 'character varying', False, True),
+    ('icon', 'character varying', False, True),
     ('is_active', 'boolean', False, True),
     ('created_at', 'timestamp with time zone', False, True),
     ('updated_at', 'timestamp with time zone', False, True),
 }
-EXPECTED_CHECK_MARKERS = ('starting_amount >=', 'currency')
-EXPECTED_CHECK_COUNT = 2
+EXPECTED_CHECK_MARKERS = ('starting_amount >=', 'currency', 'price_kind')
+EXPECTED_CHECK_COUNT = 3
 
 
 async def _verify_contract(db, *, converging: bool = False):

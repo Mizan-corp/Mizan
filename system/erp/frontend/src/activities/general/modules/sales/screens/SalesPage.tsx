@@ -40,6 +40,7 @@ import "../salesStrings";
 import { ConfirmDocumentDialog } from "../components/ConfirmDocumentDialog";
 import { InvoiceMessageDialog } from "../components/InvoiceMessageDialog";
 import { EditDocumentModal } from "../components/EditDocumentModal";
+import { OrdersWithoutInvoice } from "../components/OrdersWithoutInvoice";
 import { SampleTag } from "@app/components/SampleTag";
 
 type View = "invoices" | "quotations";
@@ -284,6 +285,8 @@ export default function SalesPage() {
         }
       />
 
+      <OrdersWithoutInvoice />
+
       {s && (
         <ListSummary figures={[{ label: t("صافي المبيعات"), value: <Money value={Number(s.net_sales)} /> },
                                ...(Number(s.outstanding) ? [{ label: t("متبقي على العملاء"), value: <Money value={Number(s.outstanding)} /> }] : [])]}
@@ -435,6 +438,7 @@ export default function SalesPage() {
             <SheetDescription>
               {d ? `${t(d.sale_mode === "wholesale" ? "جملة" : "تجزئة")} · ${dateTime(d.created_at)}` : ""}
               {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}</span>}
+              {d?.drafted_at && <span className="block">{tf("اتكتبت {when}", { when: dateTime(d.drafted_at) })}</span>}
             </SheetDescription>
           </SheetHeader>
           {detail.isLoading ? (
@@ -468,6 +472,13 @@ export default function SalesPage() {
               <p className="text-xs text-muted-foreground">
                 {d.customer_name ? <bdi lang={lang(d.customer_name)}>{d.customer_name}</bdi> : t("عميل نقدي")} · {t(paymentLabel(d))}{d.notes && <> · <bdi lang={lang(d.notes)}>{d.notes}</bdi></>}
               </p>
+              {d.sent_by_name && (
+                <p className="rounded-lg border p-3 text-xs text-muted-foreground">
+                  {tf("البائع {seller}. أُرسلت من جهازه بحساب {sender} بعد إيقاف دخوله.", {
+                    seller: `\u2068${d.sold_by_name ?? "—"}\u2069`, sender: `\u2068${d.sent_by_name}\u2069`,
+                  })}
+                </p>
+              )}
               {d.order_number && (
                 <p className="rounded-lg border p-3 text-xs text-muted-foreground">
                   {t("فاتورة طلب الموقع")} <bdi className="font-mono font-semibold text-foreground">{d.order_number}</bdi>. {t("لإلغائها أرجِع الطلب خطوة من «طلبات الموقع».")}

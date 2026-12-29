@@ -1,7 +1,8 @@
 """What a stocktake's entries add up to. No database here: the rules, on plain values.
 
-- Each scan adds; a typed number replaces what that same person had for the product. Two people's
-  numbers are added together.
+- Each scan adds; a typed number replaces what that same person had for the product, as far as the phone it
+  was typed on knew: what the person counted on another phone meanwhile, unknown to this one, is added.
+  Two people's numbers are added together.
 - A recount starts a new round: older entries stay in the record and count for nothing.
 - A product never counted in the branch has nothing to compare with: no expected number, no difference.
 """
@@ -15,6 +16,7 @@ from statistics import median_low
 
 ADD, SET = "add", "set"
 KEEP, SKIP, NONE_LEFT = "keep", "skip", "none"
+GONE_FOR_SURE = "gone"  # none left, said of that product while a phone hadn't finished
 ZERO = Decimal(0)
 # A first count has no expected number to catch a slip of the finger: from here up, and this many
 # times the stocktake's middle count, the owner is asked.
@@ -31,6 +33,8 @@ class Entry:
     qty: Decimal
     round: int
     counted_at: datetime
+    device_id: uuid.UUID | None = None
+    elsewhere: Decimal | None = None  # of a typed number: what the person's other phones showed
 
 
 @dataclass(frozen=True)
@@ -40,27 +44,36 @@ class Tally:
     by_person: dict[uuid.UUID, Decimal]
     first_at: datetime
     last_at: datetime
+    by_device: dict[tuple[uuid.UUID, uuid.UUID | None], Decimal]  # as each phone has it; below nothing when it took some back
+
+    def elsewhere(self, user_id: uuid.UUID, device_id: uuid.UUID | None) -> Decimal:
+        """What a person counted on phones other than this one."""
+        return sum((q for (u, d), q in self.by_device.items() if u == user_id and d != device_id), ZERO)
 
 
 def tally(entries: Iterable[Entry], rounds: dict[uuid.UUID, int] | None = None) -> dict[uuid.UUID, Tally]:
     """Each product's count, from its current round (`rounds`; 0 when left out)."""
     rounds = rounds or {}
-    kept: dict[tuple[uuid.UUID, uuid.UUID], list[Entry]] = defaultdict(list)
+    kept: dict[tuple[uuid.UUID, uuid.UUID], dict[uuid.UUID | None, list[Entry]]] = defaultdict(dict)
     for e in sorted(entries, key=lambda e: (e.counted_at, e.id)):
         if e.round != rounds.get(e.product_id, 0):
             continue
+        phones = kept[e.product_id, e.user_id]
         if e.op == SET:
-            kept[e.product_id, e.user_id] = []
-        kept[e.product_id, e.user_id].append(e)
-    people: dict[uuid.UUID, dict[uuid.UUID, list[Entry]]] = defaultdict(dict)
+            if e.elsewhere is None:  # from a page that didn't know of other phones: it replaces all of the person's
+                phones.clear()
+            phones[e.device_id] = []
+        phones.setdefault(e.device_id, []).append(e)
+    people: dict[uuid.UUID, dict[uuid.UUID, dict[uuid.UUID | None, list[Entry]]]] = defaultdict(dict)
     for (product_id, user_id), theirs in kept.items():
         people[product_id][user_id] = theirs
     out = {}
     for product_id, by in people.items():
-        times = [e.counted_at for theirs in by.values() for e in theirs]
+        times = [e.counted_at for phones in by.values() for theirs in phones.values() for e in theirs]
+        phones = {(u, d): sum((e.qty - (e.elsewhere or ZERO) for e in theirs), ZERO) for u, their in by.items() for d, theirs in their.items()}
         # One less than was scanned can't take a person below nothing.
-        totals = {u: max(ZERO, sum((e.qty for e in theirs), ZERO)) for u, theirs in by.items()}
-        out[product_id] = Tally(product_id, sum(totals.values(), ZERO), totals, min(times), max(times))
+        totals = {u: max(ZERO, sum((q for (who, _), q in phones.items() if who == u), ZERO)) for u in by}
+        out[product_id] = Tally(product_id, sum(totals.values(), ZERO), totals, min(times), max(times), phones)
     return out
 
 

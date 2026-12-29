@@ -185,7 +185,7 @@ describe("Products in English", () => {
   it("keeps the Arabic screen as it was", async () => {
     await mount("ar");
     expect(screen.getByRole("heading", { name: "الأصناف" })).toBeTruthy();
-    expect(screen.getByText("2 صنف نشط")).toBeTruthy();
+    expect(screen.getByText("صنفين نشطين")).toBeTruthy();
     expect(screen.queryByText("Arousa tea")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /صنف جديد/ })[0]);
     const dialog = await screen.findByRole("dialog", { name: "صنف جديد" });

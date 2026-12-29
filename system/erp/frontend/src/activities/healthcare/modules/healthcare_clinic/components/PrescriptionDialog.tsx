@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Pill } from "lucide-react";
 import { api } from "@/lib/api";
+import { readAmount } from "@/lib/format";
 import { Input } from "@/components/kit/input";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { useDialogMutation } from "../useClinicActions";
 import type { PatientRef } from "../types";
 import { ClinicModal, ModalActions } from "./ClinicModal";
@@ -9,6 +12,8 @@ import DoctorSelect, { useSignedInDoctor } from "./DoctorSelect";
 import PatientPicker from "./PatientPicker";
 import { labelClass } from "./formStyles";
 import { localToday } from "../dates";
+
+const DAYS = { places: 0, min: 1, max: 3650 };
 
 // Issues an e-prescription to the pharmacy queue (POST /clinic/prescriptions, clinic:doctor).
 export default function PrescriptionDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
@@ -28,7 +33,7 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!picked) return;
+    if (!picked || amountProblem(form.duration_days, DAYS)) return;
     const ok = await run(
       () => api.post("/clinic/prescriptions", {
         patient_id: picked.id,
@@ -38,7 +43,7 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
         medication_name: form.medication_name,
         dosage: form.dosage,
         frequency: form.frequency,
-        duration_days: Number(form.duration_days),
+        duration_days: readAmount(form.duration_days, 0)?.toNumber(),
         instructions: form.instructions,
       }),
       "تم إصدار الروشتة الطبية وتوجيهها للصيدلية",
@@ -71,7 +76,7 @@ export default function PrescriptionDialog({ patient, onClose }: { patient?: Pat
           </div>
           <div>
             <label htmlFor="rx-days" className={labelClass}>المدة (أيام) *</label>
-            <Input id="rx-days" type="number" required min={1} step={1} value={form.duration_days} onChange={(e) => set({ duration_days: e.target.value })} className="h-9 text-xs font-mono" />
+            <AmountInput id="rx-days" required {...DAYS} value={form.duration_days} onChange={(duration_days) => set({ duration_days })} className="h-9 text-xs" />
           </div>
         </div>
 

@@ -34,7 +34,7 @@ def _state(p: Paper, shop: sheet.Shop) -> tuple | None:
 async def document(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar", *, dialog: bool = False) -> tuple[str, Paper]:
     """(the page, what it says). `dialog`: it opens the print dialog once it is laid out."""
     p = await papers.read(db, sale_id, lang)
-    w, shop = p.w, await sheet.shop_on_paper(db, p.lang)
+    w, shop = p.w, papers.at_branch(await sheet.shop_on_paper(db, p.lang), p)
 
     above = [(w["line_discounts"], -p.line_less), (w["discount"], -p.less), (w["rounding"], -p.rounding), (w["delivery"], p.delivery)]
     above = [(name, value) for name, value in above if value]

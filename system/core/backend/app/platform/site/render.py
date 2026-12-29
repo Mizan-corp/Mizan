@@ -483,6 +483,11 @@ _ICON_MARKUP = {
     "Building2": '<path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>',
     "MessageCircle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
     "Banknote": '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    "Fan": '<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412ZM12 12v.01"/>',
+    "KeyRound": '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4zM16.5 7.5h.01"/>',
+    "Keyboard": '<path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    "Monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    "PlugZap": '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4ZM2 22l3-3M7.5 13.5 10 11M10.5 16.5 13 14M18 3l-4 4h6l-4 4"/>',
 }
 _ICON_MARKUP["Search"] = '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'
 _ICON_MARKUP["Phone"] = '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'
@@ -765,7 +770,7 @@ _BLOCKED_WHY = {
     "gone": ("مبقاش معروض في المتجر", "No longer in the shop"),
     "price": ("من غير سعر دلوقتي", "Has no price right now"),
     "sold_out": ("خلص من عندنا", "Sold out"),
-    "too_many": ("طلبت {n}، وده أكتر من المتاح", "You asked for {n}, more than we have"),
+    "too_many": ("طلبت {n}، والمتاح {left} بس", "You asked for {n}, and only {left} left"),
 }
 _BLOCKED_NAMELESS = ("منتج اتشال من المتجر", "A product removed from the shop")
 
@@ -777,33 +782,45 @@ def _says_blocked(cart, checkout) -> bool:
 
 def _blocked_why(line: dict, ar: bool) -> str:
     why = _BLOCKED_WHY.get(line.get("problem")) or _BLOCKED_WHY["gone"]
-    return why[0 if ar else 1].replace("{n}", str(line.get("qty") or ""))
+    return why[0 if ar else 1].replace("{n}", str(line.get("qty") or "")).replace("{left}", str(line.get("left") or ""))
 
 
 def _blocked_notice(checkout, refused: bool, lang: str, link_base: str | None, link_lang: str | None, form_id: str) -> str:
-    """What in the cart the shop can't sell now: each product and why, then the ways on: order the rest
-    (a button of the form itself, so what the visitor typed goes with it) and the cart. "" when all of it
-    can be ordered."""
+    """What in the cart the shop can't sell now: each product and why, then the ways on (buttons of the form
+    itself, so what the visitor typed goes with them): with as many as there are, without those products, and
+    the cart. "" when all of it can be ordered."""
     lines = checkout.get("blocked") if isinstance(checkout, dict) else None
     if not lines:
         return ""
     ar = lang.split("-")[0] == "ar"
-    if refused:
+    fewer = [x for x in lines if x.get("problem") == "too_many"]
+    if len(fewer) == len(lines):
+        title = "المتاح أقل من اللي طلبته:" if ar else "There is less than you asked for:"
+        if refused:
+            title = ("الطلب ما اتبعتش. " if ar else "Your order wasn't sent. ") + title
+    elif refused:
         title = "الطلب ما اتبعتش. فيه حاجة في سلتك مش متاحة:" if ar else "Your order wasn't sent. Something in your cart isn't available:"
     else:
         title = "فيه حاجة في سلتك مش متاحة دلوقتي:" if ar else "Something in your cart isn't available right now:"
     items = "".join(f'<li><b dir="auto">{_esc(x.get("name") or _BLOCKED_NAMELESS[0 if ar else 1])}</b>'
                     f'{_esc(_blocked_why(x, ar))}</li>' for x in lines)
-    ways, rest = "", ""
+    ways, rest, one = "", "", len(lines) == 1
+
+    def way(name: str, value: str, words: str) -> str:
+        return (f'<button class="mz-button mz-button-{"ghost" if ways else "primary"}" type="submit" form="{_esc(form_id)}" '
+                f'name="{name}" formnovalidate value="{_esc(value)}">{words}</button>')
+
     if checkout.get("can_go_on"):
-        one = len(lines) == 1
-        go = (("كمّل الطلب من غيره" if one else "كمّل الطلب من غيرهم") if ar
-              else ("Order without it" if one else "Order without them"))
-        ways = (f'<button class="mz-button mz-button-primary" type="submit" form="{_esc(form_id)}" name="without" formnovalidate '
-                f'value="{_esc(",".join(x["id"] for x in lines))}">{go}</button>')
+        if fewer:
+            ways += way("left", ",".join(f'{x["id"]}:{x["left"] if x in fewer else 0}' for x in lines),
+                        (f'كمّل الطلب بالمتاح ({lines[0]["left"]})' if one else "كمّل الطلب بالمتاح") if ar
+                        else (f'Order with the {lines[0]["left"]} left' if one else "Order with what is left"))
+        if checkout.get("can_go_without"):
+            ways += way("without", ",".join(x["id"] for x in lines),
+                        ("كمّل الطلب من غيره" if one else "كمّل الطلب من غيرهم") if ar
+                        else ("Order without it" if one else "Order without them"))
     else:
-        if all(x.get("problem") != "too_many" for x in lines):  # that one can be ordered, with less of it
-            rest = f'<p>{"مفيش حاجة تانية في السلة تتطلب." if ar else "There is nothing else in your cart to order."}</p>'
+        rest = f'<p>{"مفيش حاجة تانية في السلة تتطلب." if ar else "There is nothing else in your cart to order."}</p>'
         ways = f'<a href="{_esc(_site_link("/", link_base, link_lang))}">{"ارجع للمتجر" if ar else "Back to the shop"}</a>'
     href = checkout.get("cart_href")
     if isinstance(href, str) and href.startswith("/") and not href.startswith("//"):
@@ -1510,12 +1527,13 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             name = str(item.get("name") or "") if isinstance(item, dict) else ""
             if not name:
                 continue
+            # A fixed price isn't "starting from".
+            says = "" if item.get("price_kind") == "fixed" else f"{_esc(str(price_label))}: "
             rows.append('<div class="mz-service">'
                         f'<p class="mz-service-name">{_esc(name)}</p>'
                         + (f'<p class="mz-service-desc">{_esc(str(item["description"]))}</p>'
                            if isinstance(item.get("description"), str) and item["description"] else "")
-                        + (f'<p class="mz-service-price">{_esc(str(price_label))}: '
-                           f'{_esc(str(item["starting_price"]))}</p>'
+                        + (f'<p class="mz-service-price">{says}{_esc(str(item["starting_price"]))}</p>'
                            if isinstance(item.get("starting_price"), str) and item["starting_price"] else "")
                         + '</div>')
         if not rows:

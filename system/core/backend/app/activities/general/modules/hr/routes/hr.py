@@ -10,9 +10,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
-from app.dependencies import get_print_user, require_perm
+from app.dependencies import get_print_user, require_open_period, require_perm
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
+from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.hr.schemas import (
     MONTH_PATTERN,
     AdvanceCancel,
@@ -305,13 +306,15 @@ async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _
     calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it; `changed`
     and `changed_rules`: the employees something changed for since it was calculated, and what, and the shop's rules
     (recalculation.py); `earlier_records`: the advances, deductions and bonuses from earlier months it would count,
-    until it is approved (earlier_records.py)."""
+    until it is approved (earlier_records.py); `month_closed`: its books are closed, so approving it is an expense of
+    today, titled `expense_title`."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
                                {"tid": bound_tenant_id(), "s": start, "e": end})
     period = await payroll_service.get_period(db, month)
     return {**period, "attendance_days": recorded, **await recalculation.changed(db, period, month),
             "earlier_records": await earlier_records.listed(db, period, month),
+            "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month),
             "basis": await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))}
 
 
@@ -344,6 +347,7 @@ async def approve_payroll_period(
     month: Month,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(APPROVE)),
+    _=Depends(require_open_period),
 ):
     total = await payroll_service.approve_payroll_period(db, month, str(current_user.id))
     return {"detail": "approved", "total": float(total)}
@@ -368,6 +372,7 @@ async def reopen_payroll_period(
     month: Month,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm(APPROVE)),
+    _=Depends(require_open_period),
 ):
     await payroll_service.reopen_payroll_period(db, month, str(current_user.id))
     return {"detail": "reopened"}

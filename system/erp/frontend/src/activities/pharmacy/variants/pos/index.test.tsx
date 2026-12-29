@@ -1,0 +1,32 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+
+import { useI18nStore } from "@/i18n";
+import type { FieldDef } from "@app/lib/workspace";
+import { DrugInfo, PrescriptionPanel, prescriptionNeeds } from ".";
+
+const FIELDS: FieldDef[] = [
+  { key: "doctor_name", label: "الطبيب المعالج", label_en: "Prescriber", type: "text" },
+  { key: "patient_name", label: "اسم المريض", label_en: "Patient", type: "text" },
+  { key: "ward", label: "القسم", type: "text" }, // one the shop added, with no English
+];
+const DRUG = { name: "أموكسيسيلين", extra: { requires_prescription: true } };
+const show = (locale: "ar" | "en") => {
+  useI18nStore.setState({ locale });
+  render(<><DrugInfo product={DRUG} /><PrescriptionPanel fields={FIELDS} value={{ patient_name: "منى" }} onChange={() => {}} needs={prescriptionNeeds([DRUG])} /></>);
+};
+afterEach(() => { cleanup(); useI18nStore.setState({ locale: "ar" }); });
+
+it("asks for the prescription in the till's language, and names what is still missing", () => {
+  show("en");
+  expect(screen.getByRole("region", { name: "Prescription details" }).textContent).toContain("Sold on prescription: أموكسيسيلين");
+  expect(screen.getByLabelText(/^Prescriber/)).toBeTruthy();
+  expect(screen.getByLabelText(/^القسم/)).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Needed before you confirm: Prescriber");
+  expect(screen.getByText("Prescription")).toBeTruthy();
+  cleanup();
+  show("ar");
+  expect(screen.getByLabelText(/^الطبيب المعالج/)).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("مطلوب قبل التأكيد: الطبيب المعالج");
+});

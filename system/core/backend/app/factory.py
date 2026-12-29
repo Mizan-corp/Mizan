@@ -24,7 +24,9 @@ from app.core.config import settings
 from app.core.origins import SessionCORSMiddleware, cors_allows
 from app.platform.tenancy.context import install_tenancy_events
 from app.db.base import Base, engine
+from app.framework.events import ModuleOff
 from app.middleware import add_csrf_middleware
+from app.framework.features import FeatureOff
 from app.models.registry import load_all_models
 
 logger = logging.getLogger("validation")
@@ -152,6 +154,27 @@ async def prepare_tables() -> None:
         logging.getLogger("startup").warning("Lifespan DB initialization notice: %s", e)
 
 
+_NUMBER = ("اكتب المبلغ أو الكمية بالأرقام، 33.50 مثلًا.", "Write the amount or quantity in digits, for example 33.50.")
+_WHOLE = ("اكتب رقم صحيح من غير كسور.", "Write a whole number.")
+_LARGE = ("الرقم ده أكبر من المسموح.", "That number is too large.")
+_REFUSED_NUMBER = {
+    **dict.fromkeys(("decimal_parsing", "decimal_type", "float_parsing", "float_type", "finite_number"), _NUMBER),
+    **dict.fromkeys(("int_parsing", "int_type", "int_from_float"), _WHOLE),
+    **dict.fromkeys(("decimal_max_digits", "decimal_whole_digits", "int_parsing_size"), _LARGE),
+}
+
+
+def _in_plain_words(error: dict) -> dict:
+    """A number the server can't read, said to whoever typed it (`msg`, and `msg_en` for a screen in English); the
+    validator's own English stays for every other error."""
+    if error.get("type") == "decimal_max_places":
+        n = (error.get("ctx") or {}).get("decimal_places", 2)
+        said = (f"بعد العلامة {'رقمين' if n == 2 else f'{n} أرقام'} بالكتير.", f"{n} decimals at most.")
+    else:
+        said = _REFUSED_NUMBER.get(error.get("type"))
+    return {**error, "msg": said[0], "msg_en": said[1]} if said else error
+
+
 def create_app(
     *,
     title: str,
@@ -192,13 +215,22 @@ def create_app(
         logger.error("Validation error on %s %s: %s", request.method, request.url.path,
                      [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in errors])
         safe_errors = []
-        for e in errors:
+        for e in map(_in_plain_words, errors):
             ctx = e.get("ctx", {})
             clean_ctx = {}
             for k, v in ctx.items():
                 clean_ctx[k] = str(v) if not isinstance(v, (str, int, float, bool, type(None))) else v
             safe_errors.append({**e, "ctx": clean_ctx})
         return JSONResponse(status_code=422, content={"detail": safe_errors})
+
+    @app.exception_handler(FeatureOff)
+    async def feature_off(request: Request, exc: FeatureOff):
+        return JSONResponse(status_code=exc.status_code, content={
+            "detail": exc.detail, "detail_en": exc.en, "code": "feature_off", "feature": exc.name})
+
+    @app.exception_handler(ModuleOff)
+    async def module_is_off(request: Request, exc: ModuleOff):
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "detail_en": exc.en})
 
     @app.exception_handler(DBAPIError)
     async def database_refused_input(request: Request, exc: DBAPIError):

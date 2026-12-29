@@ -16,12 +16,15 @@ import { D, dateTime } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Badge, ErrorBox, Input } from "@/components/ui";
 import { UncostedNotice, type Uncosted } from "@app/components/UncostedNotice";
+import { countForm, type CountForms } from "@app/lib/countForm";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import { useErpText } from "@app/lib/erpStrings";
 import type { PeriodMonth, Safe, WalletRow } from "./api";
 import { CategoriesVendorsWorkspace } from "./components/CategoriesVendorsWorkspace";
 import { ExpensesWorkspace } from "./components/ExpensesWorkspace";
 import { PeriodsWorkspace } from "./components/PeriodsWorkspace";
 import { TreasuryWorkspace } from "./components/TreasuryWorkspace";
+import "./financeStrings";
 import type { ExpenseForm } from "./lib";
 
 interface CashEntry {
@@ -50,7 +53,11 @@ const TABS = [
   { key: "periods", label: "إقفال الفترات المالية", icon: CalendarCheck },
 ] as const;
 
+const SAFES: CountForms = ["خزنة واحدة", "خزنتين", "{n} خزائن", "{n} خزنة"];
+const WALLETS: CountForms = ["محفظة واحدة", "محفظتين", "{n} محافظ", "{n} محفظة"];
+
 export default function FinancePage() {
+  const { t, tf } = useErpText();
   const [activeTab, setActiveTab] = useState<string>("cash");
   // What was typed in a withdrawal that turned out to be an expense: the expense form opens with it.
   const [spent, setSpent] = useState<Partial<ExpenseForm> | null>(null);
@@ -71,7 +78,7 @@ export default function FinancePage() {
   };
 
   return (
-    <div className="flex flex-col gap-6" dir="rtl">
+    <div className="flex flex-col gap-6">
       {/* ── Executive Accounting Ribbon & Fiscal Lock Guard ── */}
       <div className="rounded-2xl border border-line bg-card p-5 md:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line/60 pb-5">
@@ -80,27 +87,27 @@ export default function FinancePage() {
               <Landmark className="size-6" />
             </div>
             <div>
-              <h1 className="text-xl md:text-2xl font-black tracking-tight text-ink">الإدارة المالية</h1>
+              <h1 className="text-xl md:text-2xl font-black tracking-tight text-ink">{t("الإدارة المالية")}</h1>
               <p className="text-xs text-muted mt-0.5">
-                حركة الخزينة والمصروفات، الخزائن والمحافظ، وإقفال الفترات
+                {t("حركة الخزينة والمصروفات، الخزائن والمحافظ، وإقفال الفترات")}
               </p>
             </div>
           </div>
 
           {/* Quick Period Lock Badge */}
           <div className="flex items-center gap-2 rounded-xl border border-line/80 bg-elevated/50 px-3.5 py-2">
-            <span className="text-xs text-muted">الفترة المحاسبية النشطة:</span>
+            <span className="text-xs text-muted">{t("الفترة المحاسبية النشطة:")}</span>
             <span className="font-mono text-sm font-bold text-ink" dir="ltr">
               {currentPeriod.month}
             </span>
             <Badge tone={currentPeriod.status === "closed" ? "danger" : "success"}>
               {currentPeriod.status === "closed" ? (
                 <span className="flex items-center gap-1">
-                  <Lock className="size-3" /> مغلقة
+                  <Lock className="size-3" /> {t("مغلقة")}
                 </span>
               ) : (
                 <span className="flex items-center gap-1">
-                  <LockOpen className="size-3" /> مفتوحة
+                  <LockOpen className="size-3" /> {t("مفتوحة")}
                 </span>
               )}
             </Badge>
@@ -112,9 +119,9 @@ export default function FinancePage() {
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
             <div className="flex items-center justify-between text-xs text-muted mb-1">
               <span className="flex items-center gap-1.5 font-medium">
-                <Coins className="size-4 text-amber-500" /> إجمالي السيولة النقدية المتاحة
+                <Coins className="size-4 text-amber-500" /> {t("إجمالي السيولة النقدية المتاحة")}
               </span>
-              <span className="text-[11px] font-semibold">خزائن + محافظ</span>
+              <span className="text-[11px] font-semibold">{t("خزائن + محافظ")}</span>
             </div>
             <p className="num text-2xl font-black text-primary">
               {moneyIn(totalLiquidity, cur)}
@@ -124,9 +131,9 @@ export default function FinancePage() {
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
             <div className="flex items-center justify-between text-xs text-muted mb-1">
               <span className="flex items-center gap-1.5 font-medium">
-                <Building2 className="size-4 text-emerald-500" /> رصيد الخزائن المركزية
+                <Building2 className="size-4 text-emerald-500" /> {t("رصيد الخزائن المركزية")}
               </span>
-              <span className="text-[11px] font-semibold">{safes.data?.length ?? 0} خزائن</span>
+              <span className="text-[11px] font-semibold">{tf(SAFES[countForm(safes.data?.length ?? 0)], { n: safes.data?.length ?? 0 })}</span>
             </div>
             <p className="num text-2xl font-black text-ink">
               {moneyIn(totalVaults, cur)}
@@ -136,9 +143,9 @@ export default function FinancePage() {
           <div className="rounded-xl border border-line/60 bg-elevated/30 p-4">
             <div className="flex items-center justify-between text-xs text-muted mb-1">
               <span className="flex items-center gap-1.5 font-medium">
-                <Wallet className="size-4 text-primary" /> أرصدة المحافظ البنكية والإلكترونية
+                <Wallet className="size-4 text-primary" /> {t("أرصدة المحافظ البنكية والإلكترونية")}
               </span>
-              <span className="text-[11px] font-semibold">{wallets.data?.length ?? 0} محافظ</span>
+              <span className="text-[11px] font-semibold">{tf(WALLETS[countForm(wallets.data?.length ?? 0)], { n: wallets.data?.length ?? 0 })}</span>
             </div>
             <p className="num text-2xl font-black text-ink">
               {moneyIn(totalWallets, cur)}
@@ -148,15 +155,15 @@ export default function FinancePage() {
 
         {/* Archetype Tab Bar */}
         <div className="flex flex-wrap gap-2 pt-5 border-t border-line/60 mt-5">
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const isSelected = activeTab === t.key;
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isSelected = activeTab === tab.key;
             return (
               <button
-                key={t.key}
+                key={tab.key}
                 onClick={() => {
                   sound.click();
-                  setActiveTab(t.key);
+                  setActiveTab(tab.key);
                   setSpent(null);
                 }}
                 className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
@@ -166,7 +173,7 @@ export default function FinancePage() {
                 }`}
               >
                 <Icon className="size-4" />
-                <span>{t.label}</span>
+                <span>{t(tab.label)}</span>
               </button>
             );
           })}
@@ -193,6 +200,7 @@ const CASH_TYPE_LABEL: Record<CashEntry["type"], string> = { deposit: "إيدا�
 interface Profit { net_revenue: string; gross_profit: string; net_profit: string; source: "ledger" | "operations"; uncosted?: Uncosted }
 
 function CashMovementsWorkspace() {
+  const { t, lang } = useErpText();
   const cur = useCurrency();
   const today = new Date();
   const monthStart = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
@@ -226,30 +234,30 @@ function CashMovementsWorkspace() {
       <div className="rounded-2xl border border-line bg-card p-5 shadow-xs flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-muted">من تاريخ</label>
+            <label className="mb-1 block text-xs font-semibold text-muted">{t("من تاريخ")}</label>
             <Input type="date" className="num w-40 text-xs font-bold" value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-muted">إلى تاريخ</label>
+            <label className="mb-1 block text-xs font-semibold text-muted">{t("إلى تاريخ")}</label>
             <Input type="date" className="num w-40 text-xs font-bold" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
         <p className="text-xs text-muted max-w-md">
-          إيداعات ومسحوبات ومصروفات أدراج الورديات في الفترة المحددة. هذه ليست قيودًا محاسبية ولا ميزان مراجعة.
+          {t("إيداعات ومسحوبات ومصروفات أدراج الورديات في الفترة المحددة. هذه ليست قيودًا محاسبية ولا ميزان مراجعة.")}
         </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
-          <span className="text-xs text-muted block mb-1 font-medium">إجمالي الوارد</span>
+          <span className="text-xs text-muted block mb-1 font-medium">{t("إجمالي الوارد")}</span>
           <p className="num text-xl font-black text-emerald-600 dark:text-emerald-400">{moneyIn(movements.data?.total_income ?? 0, cur)}</p>
         </div>
         <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
-          <span className="text-xs text-muted block mb-1 font-medium">إجمالي المنصرف</span>
+          <span className="text-xs text-muted block mb-1 font-medium">{t("إجمالي المنصرف")}</span>
           <p className="num text-xl font-black text-rose-600">{moneyIn(movements.data?.total_expense ?? 0, cur)}</p>
         </div>
         <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
-          <span className="text-xs text-muted block mb-1 font-medium">الصافي</span>
+          <span className="text-xs text-muted block mb-1 font-medium">{t("الصافي")}</span>
           <p className="num text-xl font-black text-ink">{moneyIn(movements.data?.net ?? 0, cur)}</p>
         </div>
       </div>
@@ -260,20 +268,20 @@ function CashMovementsWorkspace() {
       {canProfit && profit.data && (
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
-            <span className="text-xs text-muted block mb-1 font-medium">صافي إيرادات الفترة</span>
+            <span className="text-xs text-muted block mb-1 font-medium">{t("صافي إيرادات الفترة")}</span>
             <p className="num text-xl font-black text-primary">
               {moneyIn(profit.data.net_revenue, cur)}
             </p>
           </div>
           <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
-            <span className="text-xs text-muted block mb-1 font-medium">مجمل الربح</span>
+            <span className="text-xs text-muted block mb-1 font-medium">{t("مجمل الربح")}</span>
             <p className="num text-xl font-black text-ink">{moneyIn(profit.data.gross_profit, cur)}</p>
           </div>
           <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
-            <span className="text-xs text-muted block mb-1 font-medium">صافي الربح</span>
+            <span className="text-xs text-muted block mb-1 font-medium">{t("صافي الربح")}</span>
             <p className="num text-xl font-black text-emerald-600 dark:text-emerald-400">{moneyIn(profit.data.net_profit, cur)}</p>
             <span className="text-[11px] text-muted block mt-1">
-              {profit.data.source === "ledger" ? "من القيود المحاسبية" : "من المستندات، بعد المصروفات المعتمدة وبدون الضريبة"}
+              {profit.data.source === "ledger" ? t("من القيود المحاسبية") : t("من المستندات، بعد المصروفات المعتمدة وبدون الضريبة")}
             </span>
           </div>
         </div>
@@ -292,8 +300,8 @@ function CashMovementsWorkspace() {
       ) : !rows.length ? (
         <div className="flex flex-col items-center justify-center p-16 text-center border-2 border-dashed border-line rounded-2xl bg-card">
           <BookOpen className="size-12 text-muted mb-2 stroke-1" />
-          <h3 className="text-base font-bold text-ink">لا توجد حركات في هذه الفترة</h3>
-          <p className="text-xs text-muted mt-1">تظهر هنا إيداعات ومسحوبات ومصروفات أدراج الورديات.</p>
+          <h3 className="text-base font-bold text-ink">{t("لا توجد حركات في هذه الفترة")}</h3>
+          <p className="text-xs text-muted mt-1">{t("تظهر هنا إيداعات ومسحوبات ومصروفات أدراج الورديات.")}</p>
         </div>
       ) : (
         <div className="rounded-2xl border border-line bg-card overflow-hidden shadow-xs">
@@ -301,25 +309,25 @@ function CashMovementsWorkspace() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line bg-elevated/50 text-xs font-bold text-muted">
-                  <th className="p-3.5 text-start">التاريخ</th>
-                  <th className="p-3.5 text-start">البيان</th>
-                  <th className="p-3.5 text-start">النوع</th>
-                  <th className="p-3.5 text-start">التصنيف</th>
-                  <th className="p-3.5 text-start">الفرع</th>
-                  <th className="p-3.5 text-end">وارد</th>
-                  <th className="p-3.5 text-end">منصرف</th>
+                  <th className="p-3.5 text-start">{t("التاريخ")}</th>
+                  <th className="p-3.5 text-start">{t("البيان")}</th>
+                  <th className="p-3.5 text-start">{t("النوع")}</th>
+                  <th className="p-3.5 text-start">{t("التصنيف")}</th>
+                  <th className="p-3.5 text-start">{t("الفرع")}</th>
+                  <th className="p-3.5 text-end">{t("وارد")}</th>
+                  <th className="p-3.5 text-end">{t("منصرف")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/60">
                 {rows.map((r) => (
                   <tr key={r.id} className="hover:bg-elevated/40 transition-colors">
                     <td className="p-3.5 text-xs text-muted font-mono">{r.created_at ? dateTime(r.created_at) : "—"}</td>
-                    <td className="p-3.5 font-medium text-ink">{r.note || "—"}</td>
+                    <td className="p-3.5 font-medium text-ink" lang={lang(r.note)}>{r.note || "—"}</td>
                     <td className="p-3.5">
-                      <Badge tone={r.type === "deposit" ? "success" : "warning"}>{CASH_TYPE_LABEL[r.type] ?? r.type}</Badge>
+                      <Badge tone={r.type === "deposit" ? "success" : "warning"}>{t(CASH_TYPE_LABEL[r.type] ?? r.type)}</Badge>
                     </td>
-                    <td className="p-3.5 text-xs text-muted">{r.category_name ?? "—"}</td>
-                    <td className="p-3.5 text-xs text-muted">{r.warehouse_name ?? "—"}</td>
+                    <td className="p-3.5 text-xs text-muted" lang={lang(r.category_name)}>{r.category_name ?? "—"}</td>
+                    <td className="p-3.5 text-xs text-muted" lang={lang(r.warehouse_name)}>{r.warehouse_name ?? "—"}</td>
                     <td className="num p-3.5 text-end font-bold text-emerald-600 dark:text-emerald-400">
                       {r.type === "deposit" ? moneyIn(r.amount, cur) : "—"}
                     </td>
