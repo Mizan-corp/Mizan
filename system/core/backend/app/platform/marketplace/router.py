@@ -78,7 +78,8 @@ async def list_modules(
         # ADR-006 D2: what this workspace may add, and what its activity starts with.
         d["installable"], d["not_installable_reason"] = installable(m.id, activity)
         d["in_base"] = m.id in base
-        d["listed"] = d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept)
+        # Mizan's own engine (its scheduler, the themes, this page) is never the shop's to turn on or off.
+        d["listed"] = m.kind != "platform" and (d["is_installed"] or listed(m.id, activity) or (d["installable"] and m.id in kept))
         d["comes_with"] = [] if d["is_installed"] else _comes_with(m.id, active_mods)  # said before it's turned on
         catalog_list.append(d)
 

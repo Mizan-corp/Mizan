@@ -84,6 +84,19 @@ async def test_the_page_lists_what_is_finished_and_what_the_shop_has():
     assert not (await _module(env, CLINIC))["is_installed"] and CLINIC in await on("pharmacy")
 
 
+async def test_the_page_never_lists_mizans_own_engine():
+    env = await _shop("core", "inventory", "automation_worker", "layout_studio", "themes")
+    catalog = {m["id"]: m for m in (await _call(env, "GET", ""))["catalog"]}
+    assert not [m["id"] for m in catalog.values() if m["kind"] == "platform" and m["listed"]]
+    assert catalog["automation_worker"]["is_installed"] and catalog["inventory"]["listed"]
+    from app.db.base import AsyncSessionLocal
+    from app.platform.marketplace.settings import now
+    from app.platform.tenancy.context import bind_tenant
+    async with AsyncSessionLocal() as db:
+        await bind_tenant(db, env["tid"])
+        assert (await now(db))["modules"] == ("1 شغّالة", "1 on")
+
+
 @pytest.mark.parametrize("asked", ["keep", "delete"])
 async def test_turning_off_a_general_module_takes_what_needs_it_and_deletes_nothing(asked):
     env = await _shop("sales", "pos", "inventory", "contacts", "finance")
