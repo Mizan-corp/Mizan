@@ -46,8 +46,8 @@ export default function ProductPicker({client,switches,onClose,initialFilter='al
    <ul className="sm-plist" aria-busy={loading}>
     {items.map(r=><li key={r.id}>
      <span className="sm-pimg">{r.image_url&&r.has_image_record?<img src={r.image_url} alt="" loading="lazy"/>:<small>{t('من غير صورة')}</small>}</span>
-     <label htmlFor={'sm-p-'+r.id}><b>{name(r)}</b><small>{price(r)}</small></label>
-     <span className="sm-tgl"><input type="checkbox" role="switch" id={'sm-p-'+r.id} aria-label={t('يظهر في الموقع')} checked={r.on_site} disabled={busy===r.id} onChange={e=>void flip(r,e.target.checked)}/><span aria-hidden/></span>
+     <label htmlFor={'sm-p-'+r.id}><b>{name(r)}</b><small>{price(r)}</small>{r.medicine&&<small>{r.medicine==='controlled'?t('دوا مراقب، مش بيظهر في الموقع'):t('بروشتة: بيظهر في الموقع من غير طلب')}</small>}</label>
+     <span className="sm-tgl"><input type="checkbox" role="switch" id={'sm-p-'+r.id} aria-label={t('يظهر في الموقع')} checked={r.on_site} disabled={busy===r.id||r.medicine==='controlled'} onChange={e=>void flip(r,e.target.checked)}/><span aria-hidden/></span>
     </li>)}
     {!loading&&!items.length&&<li className="sm-empty">{t('مفيش منتجات هنا.')}</li>}
    </ul>

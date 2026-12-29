@@ -25,6 +25,9 @@ NAMED = 3
 # as it was.
 TAKEN_TWICE = "افتراض خروج مبكر"
 COUNTED_ONCE = "missed_punch_counted_once"
+# A leave or an errand recorded with no time used to be counted as an absence. A month not yet approved that has one is
+# calculated again, and says why.
+AWAY_COUNTED = "days_away_counted"
 # The rules a salary is worked out by, as the settings screen names them. The default shift is in each one's shift.
 RULES = {"records_attendance": "تسجيل الحضور", "days_in_month": "أيام العمل في الشهر", "paid_leave_days": "أيام الإجازة المدفوعة",
          "grace_period_minutes": "سماح التأخير", "late_penalty_multiplier": "خصم التأخير",
@@ -136,6 +139,11 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         return [], [], {}
     entries = (await db.execute(text("""
         SELECT pe.employee_id, pe.base_salary, pe.advances, pe.calculated_from, pe.daily_breakdown::text LIKE :twice AS taken_twice, e.name, e.monthly_salary, e.shift_schedule,
+               EXISTS (SELECT 1 FROM hr_attendance a WHERE a.tenant_id = :tid AND a.employee_id = pe.employee_id AND a.status IN ('leave', 'mission')
+                         AND a.check_in IS NULL AND a.check_out IS NULL
+                         AND (pe.daily_breakdown @> jsonb_build_array(jsonb_build_object('date', to_char(a.work_date, 'YYYY-MM-DD'), 'status', 'absent'))
+                              OR a.status = 'mission' AND pe.daily_breakdown @> jsonb_build_array(jsonb_build_object('date', to_char(a.work_date, 'YYYY-MM-DD'), 'status', 'weekend')))
+                      ) AS away_left_out,
                e.shift_id, e.hire_date, e.left_on, e.ignore_lateness, e.max_lateness_before_overtime_cancellation
         FROM hr_payroll_entries pe JOIN hr_employees e ON e.id = pe.employee_id
         WHERE pe.tenant_id = :tid AND pe.period_id = :p ORDER BY e.name
@@ -153,10 +161,10 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         if changes := [c for c in _compare(dict(e), now) if not approved or c["what"] in AFTER_APPROVAL]:
             out.append({"employee_id": str(e["employee_id"]), "name": e["name"], "changes": changes})
         if not approved:
-            rules |= _rules_changed(e["calculated_from"], now) | ({COUNTED_ONCE} if e["taken_twice"] else set())
+            rules |= _rules_changed(e["calculated_from"], now) | ({COUNTED_ONCE} if e["taken_twice"] else set()) | ({AWAY_COUNTED} if e["away_left_out"] else set())
     if basis == "full" and not approved:
         out += await _not_in_it(db, period, month)
-    return out, [k for k in (*RULES, COUNTED_ONCE) if k in rules], records
+    return out, [k for k in (*RULES, COUNTED_ONCE, AWAY_COUNTED) if k in rules], records
 
 
 async def _not_in_it(db: AsyncSession, period: dict, month: str) -> list[dict]:
@@ -200,6 +208,7 @@ async def refuse_if_changed(db: AsyncSession, period: dict, month: str) -> dict:
     if people or rules:
         said = [f"إعداد «{name}»" for name in dict.fromkeys(RULES[k] for k in rules if k in RULES)]
         said += ["خصم نسيان البصمة بقى بيتحسب مرة واحدة"] if COUNTED_ONCE in rules else []
+        said += ["الإجازة والمأمورية من غير وقت بقوا بيتحسبوا"] if AWAY_COUNTED in rules else []
         said += [f"{p['name']} ({'، '.join(_say(c) for c in p['changes'])})" for p in people[:NAMED]]
         more = f" و{len(people) - NAMED} كمان" if len(people) > NAMED else ""
         raise ConflictError(f"في حاجة اتغيرت بعد الحساب: {'، '.join(said)}{more}. احسب تاني.")

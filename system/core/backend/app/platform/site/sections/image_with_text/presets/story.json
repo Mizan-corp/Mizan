@@ -4,6 +4,7 @@
     "en": "The shop's story"
   },
   "variant": "side-by-side",
+  "example": ["body"],
   "content": {
     "title": {
       "ar": "قصتنا",

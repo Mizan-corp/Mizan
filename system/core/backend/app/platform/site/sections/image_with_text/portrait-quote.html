@@ -2,7 +2,7 @@
 {% from "partials/heading.html" import section_heading with context %}
 {% set photo = media_file(c.photo) %}
 <div class="mz-wrap mz-iwt mz-iwt--quote{% if not photo %} mz-iwt--alone{% elif s.settings.side == "start" %} mz-iwt--start{% endif %}">
-<div class="mz-iwt-words">{{ section_heading(c, h.title, ids.title, "h3") }}
+<div class="mz-iwt-words">{{ section_heading(c, h.title, ids.title) }}
 {%- if c.quote is shown %}
 <figure class="mz-iwt-quote"><blockquote>{{ c.quote | tx }}</blockquote>
 {%- if c.quote_name is shown or c.quote_role is shown %}<figcaption>{% if c.quote_name is shown %}<strong>{{ c.quote_name | tx }}</strong>{% endif %}{% if c.quote_role is shown %}<span>{{ c.quote_role | tx }}</span>{% endif %}</figcaption>{% endif %}</figure>

@@ -635,6 +635,8 @@ export default function Shell() {
   if (!inSettings) work.current = pathname + search;
   const tenant = useAuth((s) => s.tenant);
   const settingsPage = inSettings && !pathname.replace(/\/$/, "").endsWith("/settings");
+  // Moving within one settings page (from one person to the next) keeps it as it is.
+  const screen = inSettings ? pathname.replace(/(\/settings\/[^/]+)\/.*$/, "$1") : pathname;
   const settingsList = inSettings && SHELL_VARIANTS[CLASSIC_SHELL].nav;
 
   useEffect(() => {
@@ -684,7 +686,7 @@ export default function Shell() {
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
           {/* Around the transition, not in each screen: the one on screen stays until the next one's code is here. */}
           <Suspense fallback={<PageSpinner />}>
-            <PageTransition routeKey={pathname}>
+            <PageTransition routeKey={screen}>
               <Outlet />
             </PageTransition>
           </Suspense>

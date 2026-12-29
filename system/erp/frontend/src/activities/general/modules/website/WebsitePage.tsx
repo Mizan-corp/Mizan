@@ -17,6 +17,7 @@ import { API_BASE, LIVE } from "./api";
 import { openStudio, openStudioData } from "./studioLink";
 import { WebsiteLayout } from "./WebsiteLayout";
 import WebsitePublishedProducts from "./WebsitePublishedProducts";
+import WebsiteTryOut from "./WebsiteTryOut";
 import { WEBSITE_SCREENS } from "./websiteScreens";
 
 /** Full height under a thumb, the kit's own beside a mouse. */
@@ -147,6 +148,7 @@ function Site() {
           </p>
         )}
         {state === "live" && can("site.settings") && <DeliveryUnset />}
+        {state === "live" && <WebsiteTryOut />}
         {state !== "error" && can("inventory") && <WebsitePublishedProducts apiBase={API_BASE} />}
         {pages.length > 0 && <Advanced pages={pages} />}
       </div>

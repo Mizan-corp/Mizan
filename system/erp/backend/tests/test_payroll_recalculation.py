@@ -209,6 +209,45 @@ async def test_a_month_that_took_a_missed_check_out_twice_is_calculated_again_un
         assert (await _entry(db, a))["net_salary"] == 80
 
 
+async def test_a_leave_or_an_errand_with_no_time_on_it_is_paid():
+    """Old code: only a punch put a day in the month, so a leave typed with no time was an absence, and wasn't paid."""
+    from app.activities.general.modules.hr.services import payroll, recalculation
+
+    ws = await _workspace()
+    a, b = ws["emps"]
+    db, user = await _session(ws)
+    async with _client() as c:
+        for day, status in ((3, "leave"), (4, "mission"), (5, "absent"), (7, "leave"), (14, "mission")):  # the 7th and the 14th are Fridays
+            sent = {"employee_id": str(a), "work_date": f"{MONTH}-{day:02}", "check_in": None, "check_out": None, "status": status}
+            assert (await c.post("/hr/attendance", headers=_headers(ws, "admin"), json=sent)).status_code == 200
+    async with db:
+        for day in (3, 4, 14):
+            await _attend(db, b, day)
+        await db.commit()
+        await _run(db, user, MONTH, "calculate")
+        away, there = await _entry(db, a), await _entry(db, b)
+        assert away["base_pay"] == there["base_pay"] > 0, "three days away are paid as three days worked"
+        assert (away["vacation_days"], away["actual_working_days"]) == (1, 2)
+        days = {int(d["date"][8:]): d["status"] for d in away["daily_breakdown"]}
+        assert [days[d] for d in (3, 4, 5, 7, 14)] == ["leave", "mission", "absent", "weekend", "mission"], "a leave on the day off takes no paid day"
+
+        async def as_it_was() -> dict:
+            """The entry as the release before left it: the 3rd and the 4th absent, the 14th the day off."""
+            await db.execute(text("UPDATE hr_payroll_entries SET net_salary = 0, daily_breakdown = replace(replace(daily_breakdown::text, '\"leave\"', "
+                                  "'\"absent\"'), '\"mission\"', '\"absent\"')::jsonb WHERE tenant_id = :t AND employee_id = :a"), {"t": ws["tid"], "a": a})
+            await db.commit()
+            return await recalculation.changed(db, await payroll.get_period(db, MONTH), MONTH)
+
+        assert await as_it_was() == {"changed": [], "changed_rules": ["days_away_counted"]}
+        with pytest.raises(ConflictError) as e:
+            await payroll.submit_payroll_period(db, MONTH, str(user.id))
+        assert "الإجازة والمأمورية من غير وقت بقوا بيتحسبوا. احسب تاني." in e.value.detail
+        await db.rollback()
+        await _run(db, user, MONTH, "calculate", "submit", "approve")
+        assert (await _entry(db, a))["net_salary"] == away["net_salary"]
+        assert await as_it_was() == {"changed": [], "changed_rules": []}  # an approved month stays as it was approved
+
+
 async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
     from app.activities.general.modules.hr.services import payroll, recalculation
 
@@ -294,7 +333,7 @@ async def test_a_raise_and_an_advance_after_the_approval_are_the_next_months():
 
         r = await c.post("/hr/payroll/period/pay", params={"month": MONTH}, json={"safe_id": str(ws["safe_id"])}, headers=h)
         assert r.status_code == 200 and r.json()["total"] == 5200.0  # as approved
-        assert "2025-02-28" not in await payslips.employee_report(db, emp, MONTH, "ticket")
+        assert "28 فبراير" not in await payslips.employee_report(db, emp, MONTH, "ticket")
         await _run(db, user, NEXT, "calculate", "submit", "approve")
         e = await _entry(db, emp, NEXT)
         assert (e["base_salary"], e["advances"], e["net_salary"]) == (D("3000.00"), D("300.00"), D("2700.00"))
@@ -465,8 +504,8 @@ async def test_an_advance_no_month_collected_is_collected_by_the_next_one_and_ne
         await _run(db, user, NEXT, "calculate", "submit", "approve")
         assert (await _entry(db, emp, NEXT))["advances"] == D("300.00")
         slip = await payslips.employee_report(db, emp, NEXT, "ticket")
-        assert "2025-02-28" in slip and "300.00" in slip and "2025-01-20" not in slip
-        assert "2025-02-28" not in await payslips.employee_report(db, emp, MONTH, "ticket")
+        assert "28 فبراير" in slip and "300.00" in slip and "20 يناير" not in slip
+        assert "28 فبراير" not in await payslips.employee_report(db, emp, MONTH, "ticket")
         assert "2025-01-20" in await payslips.employee_report(db, emp, MONTH)
         months = dict((await db.execute(text("SELECT a.id::text, p.month FROM hr_advances a JOIN hr_payroll_periods p "
                                              "ON p.id = a.collected_in_period_id"))).all())
@@ -519,14 +558,14 @@ async def test_an_advance_over_the_pay_takes_what_there_is_and_the_rest_is_shown
         await _run(db, user, MONTH, "calculate", "submit", "approve")
         e = await _entry(db, emp)
         assert (e["net_salary"], e["advances"], e["advances_carried"]) == (0, D("3000.00"), D("400.00"))
-        for kind in ("ticket", "detailed"):
+        for kind, said in (("ticket", "بيتخصم الشهر الجاي"), ("detailed", "مرحّلة للشهر التالي")):
             slip = await payslips.employee_report(db, emp, MONTH, kind)
-            assert "مرحّلة للشهر التالي" in slip and "400.00" in slip
+            assert said in slip and "400.00" in slip
         await _pay(db, user, ws)
         await _run(db, user, NEXT, "calculate", "submit", "approve")
         e = await _entry(db, emp, NEXT)
         assert (e["advances"], e["net_salary"], e["advances_carried"]) == (D("400.00"), D("2200.00"), 0)  # not the 3000 again
-        assert f"من رواتب شهر {MONTH}" in await payslips.employee_report(db, emp, NEXT, "ticket")
+        assert "باقي سلفة من مرتب فبراير 2025" in await payslips.employee_report(db, emp, NEXT, "ticket")
         # The month it came from can't take the rest back from a month that collected it.
         await db.execute(text("UPDATE hr_payroll_periods SET status = 'approved' WHERE tenant_id = :t AND month = :m"),
                          {"t": bound_tenant_id(), "m": MONTH})
@@ -564,7 +603,7 @@ async def test_the_migration_links_what_a_month_deducted_and_leaves_what_it_miss
         linked = dict((await db.execute(text("SELECT id::text, collected_in_period_id IS NOT NULL FROM hr_advances"))).all())
         assert linked == {taken: True, missed: False}
         slip = await payslips.employee_report(db, emp, MONTH, "ticket")
-        assert "2025-02-20" in slip and "2025-02-05" not in slip
+        assert "20 فبراير" in slip and "5 فبراير" not in slip
         await _run(db, user, NEXT, "calculate")
         assert (await _entry(db, emp, NEXT))["advances"] == D("300.00")
         # A month calculated before and not paid yet: its advances' total is compared.

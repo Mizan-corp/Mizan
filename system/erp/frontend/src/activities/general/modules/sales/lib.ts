@@ -61,6 +61,7 @@ export function paymentLabel(s: Pick<SaleRow, "payment_method" | "is_credit"> & 
     case "cheque": return "شيك";
     case "credit": return "آجل";
     case "cod": return "عند الاستلام";
+    case "held": return "مدفوع قبل كده";
     default: return "—";
   }
 }

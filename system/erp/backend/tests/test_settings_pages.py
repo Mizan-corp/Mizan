@@ -179,6 +179,8 @@ async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish()
         first = await _pages(c, env)
         await _exec(env, "UPDATE sys_roles SET grants = grants || '[\"users\"]' WHERE tenant_id = :t AND code LIKE 'manager%'", t=env["tenant_id"])
         with_people = await _pages(c, env)
+        await _exec(env, "UPDATE users SET is_active = false WHERE tenant_id = :t AND full_name = 'accountant'", t=env["tenant_id"])
+        one_stopped = await _pages(c, env)
         for key, value in (("store_phone", "062 333 4444"), ("store_address", "شارع الجيش")):
             await _exec(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (gen_random_uuid(), :t, :k, :v)", t=env["tenant_id"], k=key, v=value)
         await _put(c, env, pos__require_active_shift=False)
@@ -197,6 +199,8 @@ async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish()
     staff = next(check for check in with_people["checks"] if check["page"] == "staff")
     assert (staff["done"], staff["title"]) == (False, "accountant وواحد كمان من غير فرع")
     assert with_people["now"]["staff"] == {"ar": "4 شغالين · accountant وواحد كمان من غير فرع", "en": "4 active · accountant and 1 more have no branch"}
+    # Whoever was stopped isn't counted, nor asked about.
+    assert one_stopped["now"]["staff"]["en"].startswith("3 active · ") and "accountant" not in one_stopped["now"]["staff"]["en"]
     assert then["now"]["till"]["en"] == "No shift needed · Discounts allowed"
     assert {check["page"]: check["done"] for check in then["checks"]}["shop"] is True and "ناقص" not in then["now"]["shop"]["ar"]
     assert "till" not in fewer["now"]

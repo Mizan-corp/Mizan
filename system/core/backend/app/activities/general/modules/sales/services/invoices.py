@@ -53,7 +53,7 @@ async def document(db: AsyncSession, sale_id: uuid.UUID, lang: str = "ar", *, di
     if p.kind == "quotation":
         end = sheet.foot(*(papers.quotation_words(p, shop) or ()), number=p.number)
     elif p.kind == "return":
-        end = sheet.foot(w["money_back"] if [m for m, _, _ in p.ways] != ["credit"] else "", sign=w["sign"], number=p.number)
+        end = sheet.foot(w["money_back"] if {m for m, _, _ in p.ways} - {"credit", "held"} else "", sign=w["sign"], number=p.number)
     else:
         end = sheet.foot(words=(await receipt_words(db, p.lang))[1] or "", number=p.number)
     return sheet.page(

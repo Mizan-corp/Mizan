@@ -57,7 +57,9 @@ def test_the_till_asks_and_the_sale_waits(page: Page, shop, cheese):  # noqa: F8
 
 def test_receiving_asks_the_same(page: Page, shop, cheese):  # noqa: F811
     api = shop["api"]
-    order = api.post("/purchases", json={"warehouse_id": cheese["branch"], "items": [{"product_id": cheese["id"], "qty": "2000", "unit_cost": "80"}]})
+    supplier = api.post("/suppliers", json={"name": "معمل ألبان الدلتا"})  # without one it is paid in full, from a drawer that is empty here
+    supplier.raise_for_status()
+    order = api.post("/purchases", json={"warehouse_id": cheese["branch"], "supplier_id": supplier.json()["id"], "items": [{"product_id": cheese["id"], "qty": "2000", "unit_cost": "80"}]})
     order.raise_for_status()
     assert erp_sign_in(page, shop).ok
     page.goto(workspace_url(shop["slug"], f"/purchases/{order.json()['id']}"))
@@ -77,11 +79,11 @@ def test_receiving_asks_the_same(page: Page, shop, cheese):  # noqa: F811
 # Is the number drawn left of its unit? In a cell or a button holding one of each.
 NUMBER_ON_THE_LEFT = """(el) => {
   const at = {}, texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) for (const m of texts.currentNode.data.matchAll(/[0-9.,]+|كجم/g)) {
+  while (texts.nextNode()) for (const m of texts.currentNode.data.matchAll(/[0-9.,]+|كجم|kg/g)) {
     const r = document.createRange();
     r.setStart(texts.currentNode, m.index);
     r.setEnd(texts.currentNode, m.index + m[0].length);
-    at[m[0] === "كجم" ? "unit" : "number"] = r.getBoundingClientRect().left;
+    at[/[0-9]/.test(m[0]) ? "number" : "unit"] = r.getBoundingClientRect().left;
   }
   return at.number < at.unit;
 }"""
@@ -95,13 +97,14 @@ def test_a_number_comes_before_its_unit(page: Page, shop, cheese, lang):  # noqa
     page.add_init_script(f"localStorage.setItem('mizan.locale', '{lang}')")
     assert erp_sign_in(page, shop).ok
     page.goto(workspace_url(shop["slug"], f"/purchases/{order.json()['id']}"))
-    ordered, window = page.get_by_role("cell", name="كجم"), page.get_by_role("dialog")
+    unit = "kg" if lang == "en" else "كجم"
+    ordered, window = page.get_by_role("cell", name=unit), page.get_by_role("dialog")
     expect(ordered).to_have_count(1)
     assert page.evaluate("document.documentElement.dir") == ("ltr" if lang == "en" else "rtl")
     seen = {"ordered": ordered.evaluate(NUMBER_ON_THE_LEFT)}
     page.get_by_role("button", name="استلام", exact=True).click()
-    window.get_by_label(f"الكمية المستلمة من {NAME}").fill("1,500")
-    seen["left to receive"] = window.get_by_role("cell", name="2000 كجم").evaluate(NUMBER_ON_THE_LEFT)
-    for choice in ("1.5 كجم", "1500 كجم"):
+    window.get_by_label(f"{'Quantity received of' if lang == 'en' else 'الكمية المستلمة من'} {NAME}").fill("1,500")
+    seen["left to receive"] = window.get_by_role("cell", name=f"2000 {unit}").evaluate(NUMBER_ON_THE_LEFT)
+    for choice in (f"1.5 {unit}", f"1500 {unit}"):
         seen[choice] = window.get_by_role("button", name=choice).evaluate(NUMBER_ON_THE_LEFT)
     assert set(seen.values()) == {lang == "en"}, seen

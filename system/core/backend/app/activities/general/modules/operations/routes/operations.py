@@ -19,8 +19,12 @@ from app.dependencies import require_perm
 from app.framework import idempotency
 from app.activities.general.modules.operations import service
 from app.activities.general.modules.operations.schemas import (
+    ApproveRequest,
     DispatchRequest,
+    EnoughOut,
+    EnoughRequest,
     FulfilRequest,
+    RequestOut,
     StockRequestRequest,
 )
 from app.platform.archive.models import DocType
@@ -32,10 +36,6 @@ router = APIRouter(prefix="/operations", tags=["operations"])
 
 class CancelRequest(BaseModel):
     reason: str | None = Field(None, max_length=500)
-
-
-class ApproveRequest(BaseModel):
-    note: str | None = Field(None, max_length=500)
 
 
 async def _once(db: AsyncSession, scope: str, key_header: str | None, data, user: User, work) -> dict:
@@ -83,11 +83,23 @@ async def cancel_dispatch(doc_id: uuid.UUID, data: CancelRequest | None = None, 
     return result
 
 
+@router.post("/stock-requests/enough", response_model=list[EnoughOut])
+async def enough_there(data: EnoughRequest, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("operations"))):
+    """Whether the branch asked has enough of each product, for who may read it: never a quantity."""
+    return await service.enough(db, user, data.warehouse_id, data.items)
+
+
+@router.get("/stock-requests/{doc_id}", response_model=RequestOut)
+async def get_stock_request(doc_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(require_perm("operations", "operations:approve"))):
+    return await service.request_out(db, doc_id, user)
+
+
 @router.post("/stock-requests/{doc_id}/approve")
 async def approve_stock_request(doc_id: uuid.UUID, data: ApproveRequest | None = None, db: AsyncSession = Depends(get_db),
                                 current_user: User = Depends(require_perm("operations:approve"))):
     """اعتماد طلب مخزون معلّق (`operations:approve`)."""
-    result = await service.approve_request(db, doc_id, current_user, data.note if data else None)
+    result = await service.approve_request(db, doc_id, current_user, data.note if data else None, data.items if data else None)
     await db.commit()
     return result
 
@@ -106,7 +118,7 @@ async def fulfil_stock_request(doc_id: uuid.UUID, data: FulfilRequest | None = N
 @router.post("/stock-requests/{doc_id}/cancel")
 async def cancel_stock_request(doc_id: uuid.UUID, data: CancelRequest | None = None, db: AsyncSession = Depends(get_db),
                                current_user: User = Depends(require_perm("operations"))):
-    """إلغاء طلب لم يُصرف: صاحبه قبل الاعتماد، أو من يملك `operations:approve`."""
+    """إلغاء طلب لم يُصرف: صاحبه، أو من يملك `operations:approve` بسبب مكتوب."""
     result = await service.cancel_request(db, doc_id, current_user, data.reason if data else None)
     await db.commit()
     return result

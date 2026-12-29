@@ -113,6 +113,7 @@ class CodedOut(BaseModel):
     name_en: str | None
     code: str | None
     products: int
+    without: int  # of them, those with no code to use
 
 
 class CodeCounts(BaseModel):

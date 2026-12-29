@@ -11,6 +11,7 @@ from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 from app.platform.settings.models import StoreSetting
 from app.activities.general.modules.inventory.models.product import Product,Category,Subcategory
+from .medicines import on_site
 from .provider import SETTING_KEY,SCHEMA,publication_ids,SourceUnavailable
 router=APIRouter(prefix='/site/module-settings/inventory',tags=['Website module settings'])
 class PublicationIn(BaseModel):
@@ -76,7 +77,7 @@ async def choices(db=Depends(get_db),_=Depends(require_perm('site.design')),__=D
             # page stays a separate policy.
             query=select(Product.id,Product.name,Product.name_en,Product.retail_price,
                          Product.image_url,Product.stock_status).where(
-                Product.tenant_id==tid,Product.is_active.is_(True))
+                Product.tenant_id==tid,on_site())
         else:
             query=select(model.id,model.name,model.name_en).where(model.tenant_id==tid)
         rows=(await db.execute(query.order_by(model.name,model.id).limit(201))).all()

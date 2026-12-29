@@ -30,13 +30,16 @@ export function PageHeader({
   title,
   description,
   actions,
+  beside,
 }: {
   title: string
   description?: string
   actions?: React.ReactNode
+  /** The actions are one small button on a phone: it stays beside the title. */
+  beside?: boolean
 }) {
   return (
-    <div className={cn('flex gap-3 sm:flex-row sm:items-end sm:justify-between', description ? 'flex-col' : 'flex-wrap items-center justify-between')}>
+    <div className={cn('flex gap-3 sm:flex-row sm:items-end sm:justify-between', beside ? 'justify-between' : description ? 'flex-col' : 'flex-wrap items-center justify-between')}>
       <div className="flex flex-col gap-1">
         <h1 className="text-balance text-2xl font-semibold tracking-tight">{title}</h1>
         {description && <p className="text-pretty text-sm text-muted-foreground">{description}</p>}

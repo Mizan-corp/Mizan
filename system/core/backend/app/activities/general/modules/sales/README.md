@@ -34,7 +34,7 @@ Whatever the client sends:
   price needs the POS setting `allow_price_override` **and** `sales:override_price` (managers).
   Discounts need `sales:discount` and stay within the role's maximum (`services/discounts.py`), a
   percentage of each line for its own discount and of the whole sale for everything taken off; the
-  maximums are per workspace (`PUT /sales/discount-limits`, for `users`). Turning
+  maximums are per workspace, one for each role that may give discounts, set in Settings › Staff › Roles by who has `users` (`settings.json`, `discount_limits`). Turning
   `allow_manual_discount` off stops them for everyone without `sales:override_price`. The amounts are
   the lines' `discount` and the sale's `discount_amount`, on the goods only; what a manager agreed on
   a quotation is sold as agreed, whoever confirms it.
@@ -72,6 +72,28 @@ A repair, a visit or a table ends in an invoice through `record_sale`, the funct
 - **Undoing**: `undo_sale` is a return like any other. Who made the sale may do it without `sales:return` while the
   shift is open and his, and the work hasn't started. Such a sale can't be cancelled from this screen.
 - **A buyer who isn't a customer** is kept as text (`buyer_name`, `buyer_phone`, `buyer_national_id`).
+
+## Money before there is a bill (`services/held.py`)
+A deposit on a repair, a visit paid at the door, a table's share: money taken for a module's record that has no
+invoice yet. The module's own route takes it, corrects it and gives it back, and decides who may; the docstrings
+are the contract. In short:
+- **Nobody's income until a sale uses it.** It is owed to whoever paid: account 25 in the books, and never on the
+  customer's balance, where it would pay his oldest debt.
+- **`take_payment`** puts it in the taker's open drawer, in a wallet, or in the bank. No customer record is needed: a
+  name and a phone are kept as text. The label the module sends («عربون صيانة MNT-…») is what every list, report and
+  receipt says it is for.
+- **`record_sale` finds it.** What is held for the record comes off the bill first, the oldest first, then what is held
+  for the records named in `held_also`, of the same customer. Its payment line is `held`; a caller can't send that
+  method. What the bill doesn't need stays held. A return or a cancelled sale puts it back where it was.
+- **`correct_payment`**: only by who took it, while his shift is still open and none of it was used, with a reason. The
+  wrong line stays, cancelled, and the new one names it.
+- **`give_back`**: by the way it came, the newest payment first. Who took it may, while the work hasn't started and the
+  shift it went into is still open; anyone else needs `sales:return`. Cash needs an open shift.
+- **`put_on_account`** leaves it on the customer's account instead, as a receipt that moves no cash.
+- `GET /sales/held` lists what is held with no invoice, over the sales screen while there is any. A module's
+  `recordPath` (its `index.ts`) links each line to its record.
+- `GET /sales/held/{id}/receipt` prints a payment receipt on the till's roll. It says it isn't an invoice, and
+  nothing about tax.
 
 ## Website orders (M2-20, ADR-022 D4)
 Completing a website order makes its invoice (`services/orders.py`, a listener of `site_order.completed`), so
