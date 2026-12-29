@@ -119,6 +119,8 @@ next. Those from earlier months are listed before the approval
 (`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
 with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
 still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
+A shift's shortage or surplus keeps its shift (`hr_advances.shift_id`): a payment of that shift found later to have never been
+taken gives back only what was deducted for it and still stands (`pos/never_taken.py`).
 
 ## Advances, deductions, bonuses (`hr_advances`)
 

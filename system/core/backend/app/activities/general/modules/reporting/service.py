@@ -698,8 +698,9 @@ async def _cash_flow_from_operations(db: AsyncSession, date_from: date, date_to:
 
     p = {"tid": bound_tenant_id(), "start": start, "end": end}
     customer_payments = await scalar(
+        # Cancelling one whose money nobody took names no safe, wallet or drawer: none moves (pos/never_taken.py).
         "SELECT COALESCE(SUM(amount), 0) FROM customer_payments "
-        "WHERE tenant_id = :tid AND created_at >= :start AND created_at < :end", p) if whole else ZERO
+        "WHERE tenant_id = :tid AND (reverses_id IS NULL OR num_nonnulls(safe_id, wallet_id, shift_id) > 0) AND created_at >= :start AND created_at < :end", p) if whole else ZERO
     supplier_payments = await scalar(
         # A return is a credit too: it takes goods off his account, not money out. So is a journal entry's (below, by hand).
         "SELECT COALESCE(SUM(st.amount), 0) FROM supplier_transactions st WHERE st.tenant_id = :tid AND st.type = 'credit' "
