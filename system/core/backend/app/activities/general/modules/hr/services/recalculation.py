@@ -19,6 +19,9 @@ KINDS = {"advance": "سلفة", "deduction": "خصم", "bonus": "مكافأة"}
 DAY = ("work_date", "check_in", "check_out", "status", "edited", "excuse_no_late", "excuse_no_early",
        "excuse_allow_overtime", "shift_override")
 NAMED = 3
+# What a day's note said when a missed check-out took the shop's hours twice: off the day and off the pay. A month not yet
+# approved that has one is calculated again.
+TAKEN_TWICE = "افتراض خروج مبكر"
 # The rules a salary is worked out by, as the settings screen names them. The default shift is in each one's shift.
 RULES = {"records_attendance": "تسجيل الحضور", "days_in_month": "أيام العمل في الشهر", "paid_leave_days": "أيام الإجازة المدفوعة",
          "grace_period_minutes": "سماح التأخير", "late_penalty_multiplier": "خصم التأخير",
@@ -117,11 +120,11 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
     if not period or not period.get("id") or period["status"] == "paid":
         return [], [], {}
     entries = (await db.execute(text("""
-        SELECT pe.employee_id, pe.base_salary, pe.advances, pe.calculated_from, e.name, e.monthly_salary, e.shift_schedule,
+        SELECT pe.employee_id, pe.base_salary, pe.advances, pe.calculated_from, pe.daily_breakdown::text LIKE :twice AS taken_twice, e.name, e.monthly_salary, e.shift_schedule,
                e.shift_id, e.hire_date, e.ignore_lateness, e.max_lateness_before_overtime_cancellation
         FROM hr_payroll_entries pe JOIN hr_employees e ON e.id = pe.employee_id
         WHERE pe.tenant_id = :tid AND pe.period_id = :p ORDER BY e.name
-    """), {"tid": bound_tenant_id(), "p": period["id"]})).mappings().all()
+    """), {"tid": bound_tenant_id(), "p": period["id"], "twice": f"%{TAKEN_TWICE}%"})).mappings().all()
     if not entries:
         return [], [], {}
     records = await payroll.load_records(db, month)
@@ -135,7 +138,7 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         if changes := [c for c in _compare(dict(e), now) if not approved or c["what"] in NEXT_MONTHS]:
             out.append({"employee_id": str(e["employee_id"]), "name": e["name"], "changes": changes})
         if not approved:
-            rules |= _rules_changed(e["calculated_from"], now)
+            rules |= _rules_changed(e["calculated_from"], now) | ({"missing_checkout_penalty_hours"} if e["taken_twice"] else set())
     return out, [k for k in RULES if k in rules], records
 
 

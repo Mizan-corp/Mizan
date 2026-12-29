@@ -19,8 +19,9 @@ const DAY_NOTES: [RegExp, string][] = [
   [/^إجازة مدفوعة$/, "paid leave"],
   [/^إجازة \(تجاوز الحد (\d+) أيام\)$/, "unpaid leave (over $1 days)"],
   [/^مأمورية عمل$/, "work errand"],
-  [/^افتراض دخول وخصم (\d+) ساعة$/, "no check-in: $1 h deducted"],
-  [/^افتراض خروج مبكر (\d+) ساعة$/, "no check-out: $1 h deducted"],
+  [/^افتراض دخول وخصم ([\d.]+) ساعة$/, "no check-in: $1 h deducted"],
+  [/^افتراض خروج وخصم ([\d.]+) ساعة$/, "no check-out: $1 h deducted"],
+  [/^افتراض خروج مبكر (\d+) ساعة$/, "no check-out: $1 h deducted twice"], // months approved before it was taken once
   [/^لم يسجل دخول$/, "no check-in"],
   [/^لم يسجل خروج$/, "no check-out"],
   [/^عذر \(إلغاء التأخير\)$/, "excused lateness"],

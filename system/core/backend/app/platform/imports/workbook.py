@@ -34,7 +34,7 @@ def _style():
     return Alignment, Font, PatternFill
 
 
-def template_xlsx(columns: list[Column], notes: tuple[tuple[str, str], ...] = ()) -> bytes:
+def template_xlsx(columns: list[Column], notes: tuple[tuple[str, str], ...] = (), general: tuple[tuple[str, str], ...] = GENERAL_NOTES) -> bytes:
     """One data sheet (headers in Arabic and English, one example row) and a sheet explaining
     every column."""
     import openpyxl
@@ -64,7 +64,7 @@ def template_xlsx(columns: list[Column], notes: tuple[tuple[str, str], ...] = ()
     guide = wb.create_sheet(GUIDE_SHEET_NAMES[0])
     guide.sheet_view.rightToLeft = True
     row = 1
-    for ar, en in GENERAL_NOTES + tuple(notes):
+    for ar, en in general + tuple(notes):
         guide.cell(row=row, column=1, value=ar).font = Font(bold=True)
         guide.cell(row=row, column=3, value=en)
         row += 1
