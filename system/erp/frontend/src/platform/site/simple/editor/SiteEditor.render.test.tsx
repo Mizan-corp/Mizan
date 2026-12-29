@@ -362,12 +362,23 @@ describe('the section editor', () => {
     await waitFor(() => expect(heard).toContainEqual([{ mz: 'editor', do: 'refresh' }, 'https://shop-c.example']), { timeout: 3000 });
   });
 
-  it('shows the page in the language he writes in', async () => {
+  it('shows the page in the language he writes in, and opens it again only when that changes', async () => {
     const form = await pick();
-    const shown = () => new URL((screen.getByTitle('المعاينة على الكمبيوتر') as HTMLIFrameElement).src).searchParams.get('lang');
+    const page = () => screen.getByTitle('المعاينة على الكمبيوتر') as HTMLIFrameElement;
+    const shown = () => new URL(page().src).searchParams.get('lang');
     await waitFor(() => expect(shown()).toBe('ar'));
-    fireEvent.input(box(form, 'العنوان English'), { target: { value: 'New title' } });
+    const first = page();
+    const [arabic, english] = [box(form, 'العنوان عربي'), box(form, 'العنوان English')];
+    fireEvent.input(arabic, { target: { value: 'عنوان' } });
+    fireEvent.focus(english);
+    fireEvent.click(english);
+    expect(page()).toBe(first);
+    fireEvent.input(english, { target: { value: 'N' } });
     expect(shown()).toBe('en');
+    const second = page();
+    fireEvent.input(english, { target: { value: 'New title' } });
+    fireEvent.focus(arabic);
+    expect(page()).toBe(second);
   });
 
   it('says which field was refused, and that the page was changed somewhere else', async () => {
