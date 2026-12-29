@@ -23,6 +23,7 @@ Each document needs its permission and a branch the user works in (a manager, `s
 | `/print/shift/{id}` | the shift's own cashier, or a manager / `supervise` | the shift's |
 | `/print/dispatch/{doc_number}` | `operations` or `inventory` | a branch the goods left or reached |
 | `/print/handover/{doc_number}` | one of the two cashiers, or a manager / `supervise` | the shift's |
+| `/hr/payroll/report/employee/{id}?report_type=ticket` (hr, `services/slip.py`) | `payroll` | none: an employee has no branch |
 | `/print/archive/{id}` | `archive` | the one the document names, if any |
 | `/repairs/tickets/{id}/receipt` | `repairs:view` or `repairs:manage`, with the `repairs` module on (its own `receipt.py`) | none: tickets have no branch |
 | `/repairs/tickets/{id}/invoice/print` | the same, with stock and sales on: the ticket's own invoice, as sales prints it | the same |

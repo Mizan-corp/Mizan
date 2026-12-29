@@ -429,7 +429,7 @@ describe("the month's payroll on a phone", () => {
     expect(off.textContent!.match(/عطلة أسبوعية/g)).toHaveLength(1);
     expect(noExit.textContent).toContain("لم يسجل خروج");
     expect(noExit.textContent).not.toMatch(/[–—]/);
-    fireEvent.click(within(dialog).getByRole("button", { name: /قسيمة/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /إيصال المرتب/ }));
     expect(print).toHaveBeenCalledWith("/hr/payroll/report/employee/e1", expect.objectContaining({ report_type: "ticket" }));
     fireEvent.click(within(dialog).getByRole("button", { name: /تعديل الراتب/ }));
     expect(await screen.findByLabelText("مكافأة")).toHaveProperty("value", "250.00");
@@ -441,7 +441,7 @@ describe("the month's payroll on a phone", () => {
     show();
     const dialog = await open();
     expect(within(dialog).queryByRole("button", { name: /تعديل الراتب/ })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: /قسيمة/ })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: /إيصال المرتب/ })).toBeTruthy();
   });
 
   it("keeps the table where there is room for it", async () => {
@@ -561,5 +561,41 @@ describe("a month whose books are closed", () => {
     show();
     await screen.findByRole("button", { name: "اعتماد" });
     expect(screen.queryByText(/مغلق/)).toBeNull();
+  });
+});
+
+describe("the note beside a changed salary", () => {
+  beforeEach(reset);
+  afterEach(cleanup);
+  const printed = "بتتطبع في إيصال المرتب جنب المبلغ اللي غيّرته.", old = "الملاحظة دي قديمة وما بتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.";
+  const change = async () => {
+    fireEvent.click((await screen.findAllByRole("button", { name: /^تعديل راتب محمد/ }))[0]);
+    return (await screen.findByLabelText("ملاحظات")) as HTMLInputElement;
+  };
+  const save = () => fireEvent.submit(document.querySelector("[role=dialog] form")!);
+  const sent = (body: object) => waitFor(() => expect(send).toHaveBeenCalledWith("/hr/payroll/1", expect.objectContaining(body)));
+
+  it("says it is printed on the payslip, and tells the server it was written knowing that", async () => {
+    show();
+    const note = await change();
+    expect(document.getElementById(note.getAttribute("aria-describedby")!)?.textContent).toBe(printed);
+    fireEvent.change(note, { target: { value: "بدل انتقال" } });
+    save();
+    await sent({ notes: "بدل انتقال", notes_on_slip: true });
+  });
+
+  it("keeps an older note off the payslip until someone changes it", async () => {
+    rows = [entry("1", "محمد عبد الرحمن إبراهيم", "5550.00", { notes: "غلطة منه", notes_on_slip: false })];
+    show();
+    const note = await change();
+    const hint = () => document.getElementById("adj-notes-hint")?.textContent;
+    expect(hint()).toBe(old);
+    fireEvent.change(note, { target: { value: "بدل انتقال" } });
+    expect(hint()).toBe(printed);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^إغلاق/ }));
+    await change();
+    expect(hint()).toBe(old); // closed without saving
+    save();
+    await sent({ notes: "غلطة منه", notes_on_slip: false });
   });
 });
