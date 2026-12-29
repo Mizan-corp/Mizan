@@ -28,7 +28,7 @@ class EmployeeCreate(BaseModel):
     shift_id: str | None = Field(None, max_length=32)
     hire_date: date_type | None = None
     ignore_lateness: bool = False
-    max_lateness_before_overtime_cancellation: int = Field(30, ge=0, le=1440)
+    max_lateness_before_overtime_cancellation: int | None = Field(None, ge=0, le=1440)  # None: lateness cancels no overtime
 
 
 class EmployeeUpdate(BaseModel):
@@ -126,6 +126,8 @@ class HRSettingsValues(BaseModel):
     payroll run)."""
     model_config = ConfigDict(extra="forbid")
 
+    # False: the shop doesn't record attendance and salaries are paid whole; null: it hasn't said.
+    records_attendance: bool | None = None
     days_in_month: int | None = Field(None, ge=1, le=31)
     grace_period_minutes: int | None = Field(None, ge=0, le=240)
     late_penalty_multiplier: Decimal | None = Field(None, ge=0, le=10)

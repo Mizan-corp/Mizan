@@ -103,13 +103,13 @@ async def test_approved_expense_is_cancelled_not_deleted(ws):
         assert await _safe_balance(db, ws["safe_id"]) == Decimal("800")
 
         with pytest.raises(HTTPException) as e:
-            await routes.delete_expense(eid, db=db, _=user)
+            await routes.delete_expense(eid, db=db, user=user)
         assert e.value.status_code == 409
         with pytest.raises(HTTPException) as e:
-            await routes.update_expense(eid, ExpenseUpdate(amount=Decimal("50")), db=db, _=user)
+            await routes.update_expense(eid, ExpenseUpdate(amount=Decimal("50")), db=db, user=user)
         assert e.value.status_code == 409
         await db.rollback()
-        updated = await routes.update_expense(eid, ExpenseUpdate(notes="فاتورة أكتوبر"), db=db, _=user)
+        updated = await routes.update_expense(eid, ExpenseUpdate(notes="فاتورة أكتوبر"), db=db, user=user)
         assert updated["notes"] == "فاتورة أكتوبر"
 
         cancelled = await routes.cancel_expense(eid, ExpenseCancel(reason="خطأ"), db=db, current_user=user)
@@ -121,7 +121,7 @@ async def test_approved_expense_is_cancelled_not_deleted(ws):
         await db.rollback()
 
         # a draft can still be deleted
-        await routes.delete_expense(draft, db=db, _=user)
+        await routes.delete_expense(draft, db=db, user=user)
         assert (await db.execute(text("SELECT count(*) FROM expenses WHERE id=:id"), {"id": draft})).scalar() == 0
 
 
@@ -259,7 +259,7 @@ async def test_purchase_receipt_and_supplier_payment_leave_the_safe(ws):
         assert await _wallet_balance(db, ws["wallet_id"]) == Decimal("400")
         assert (await db.execute(text("SELECT balance FROM suppliers WHERE id=:s"), {"s": sid})).scalar() == Decimal("200")
 
-        ledger = await suppliers.supplier_ledger(sid, page=1, page_size=100, newest_first=True, db=db, _=user)
+        ledger = await suppliers.supplier_ledger(sid, page=1, page_size=100, newest_first=True, db=db, user=user)
         assert ledger["total"] == 3 and ledger["items"][0]["wallet_name"] == "فودافون كاش"
         assert ledger["items"][0]["balance"] == Decimal("200")  # what we owe after the newest line
 
@@ -349,6 +349,9 @@ async def test_advances_are_paid_out_and_bonuses_are_not_deducted(ws):
         assert await _safe_balance(db, ws["safe_id"]) == Decimal("900")  # only the advance moved cash
 
         assert await payroll.load_hr_records_for_month(db, emp, "2026-08") == {"advance": 100.0, "deduction": 30.0, "bonus": 50.0}
+        # A shop that records attendance, in a month with none.
+        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('records_attendance', 'True') ON CONFLICT DO NOTHING"))
+        await db.commit()
         await payroll.calculate_payroll_month(db, "2026-08", str(user.id), employee_id=emp)
         entry = (await db.execute(text(
             "SELECT advances, deductions, bonuses FROM hr_payroll_entries WHERE employee_id=:e"), {"e": emp})).one()

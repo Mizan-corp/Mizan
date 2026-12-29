@@ -3,7 +3,7 @@
 HR-9  advances the month's pay can't cover are carried to the next month as an open advance (not
       dropped); the ledger recovers only what was deducted; reopening takes the carry back.
 HR-12 the rules that were fixed (weekend day, day rollover, paid leave days, the default shift) are
-      typed settings with today's values as defaults; the employee's chosen shift counts; money is
+      typed settings with today's values as defaults (the default shift has none since: nobody chose 9-21); the employee's chosen shift counts; money is
       Decimal.
 HR-15 the lists the screens page (attendance, advances, audit log) are paged; shifts can be edited and
       stopped; stopped employees can be listed; a shift that isn't the workspace's is a 404.
@@ -140,7 +140,7 @@ def test_the_fixed_rules_are_settings_with_todays_values_as_defaults():
 
     defaults = effective_settings({})
     assert (defaults["weekend_day"], defaults["day_start_hour"], defaults["paid_leave_days"], defaults["days_in_month"],
-            defaults["default_shift_start_hour"], defaults["default_shift_end_hour"]) == (4, 5, 4, 26, 9, 21)
+            defaults["default_shift_start_hour"], defaults["default_shift_end_hour"]) == (4, 5, 4, 26, None, None)
     assert effective_settings({"weekend_day": "x", "paid_leave_days": "-3"})["weekend_day"] == 4
 
     emp = {"monthly_salary": "2600", "shift_schedule": ""}
@@ -153,8 +153,9 @@ def test_the_fixed_rules_are_settings_with_todays_values_as_defaults():
     assert _day(base, "2025-02-08")["status"] == "absent"
     assert "إجازة مدفوعة" in _day(base, "2025-02-04")["note"]
     assert _day(base, "2025-02-09")["status"] == "present"  # 04:30 on the 10th belongs to the 9th
-    assert isinstance(base["net_salary"], Decimal) and isinstance(base["hourly_rate"], Decimal)
-    assert base["shift_length"] == 12 and base["hourly_rate"] == D("8.3333")  # 2600 / (26 × 12)
+    # With no shift no hour has a price: the three days are 2600 / 26 each.
+    assert isinstance(base["net_salary"], Decimal) and base["net_salary"] == D("300.00")
+    assert (base["shift_length"], base["hourly_rate"]) == (None, None)
 
     cfg = {"weekend_day": "5", "paid_leave_days": "1", "day_start_hour": "4", "default_shift_start_hour": "8",
            "default_shift_end_hour": "16", "days_in_month": "25"}

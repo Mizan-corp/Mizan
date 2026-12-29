@@ -4,6 +4,7 @@ import ast
 import asyncio
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -105,10 +106,11 @@ class FreeNames:
         self.taken = set(taken)
         self.asked: list[str] = []
 
-    async def scalar(self, stmt):
-        slug = next(v for k, v in stmt.compile().params.items() if k.startswith("slug"))
+    async def execute(self, _stmt, params):
+        slug = params["s"]
         self.asked.append(slug)
-        return uuid.uuid4() if slug in self.taken else None
+        row = SimpleNamespace(slug=slug, tenant_id=uuid.uuid4()) if slug in self.taken else None
+        return SimpleNamespace(first=lambda: row)
 
 
 def derive(name: str, host: str, *taken: str) -> str:

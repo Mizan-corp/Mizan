@@ -1,0 +1,246 @@
+"""A stocktake while it is open: starting one, taking in what the devices counted, and who is done.
+
+Devices keep each entry until the server names it, so an answer lists what is kept (`saved`) and what
+never will be (`refused`, with why); nothing is dropped in silence. Functions don't commit.
+"""
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.activities.general.modules.inventory.models import (
+    Product, StockBalance, Stocktake, StocktakeEntry, StocktakeLine, StocktakePerson, StocktakeProduct, Warehouse,
+    WarehouseProductStatus,
+)
+from app.activities.general.modules.inventory.models.product import Category, ProductBarcode
+from app.activities.general.modules.inventory.models.stocktake import CANCELLED, OPEN
+from app.activities.general.modules.inventory.schemas.product import ProductCreate
+from app.activities.general.modules.inventory.services import products as catalogue
+from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services.counting import APPROVE
+from app.activities.general.modules.inventory.stocktake.tally import Entry, Tally, tally
+from app.core.exceptions import ConflictError, NotFoundError
+from app.platform.audit.service import log
+from app.platform.auth.models.user import User
+from app.platform.permissions.access import can
+from app.platform.tenancy.context import bound_tenant_id
+
+GONE = "الصنف ده مش موجود"
+
+
+async def find(db: AsyncSession, stocktake_id: uuid.UUID, *, lock: str | None = None) -> Stocktake:
+    """`lock`: "share" while adding to it, so an approval waits for entries on their way in and they
+    for it; "update" to close it."""
+    q = select(Stocktake).where(Stocktake.id == stocktake_id)
+    if lock:
+        q = q.with_for_update(read=lock == "share").execution_options(populate_existing=True)
+    found = (await db.execute(q)).scalar_one_or_none()
+    if found is None:
+        raise NotFoundError("الجرد ده مش موجود")
+    return found
+
+
+def must_be_open(s: Stocktake) -> None:
+    if s.status != OPEN:
+        raise ConflictError("الجرد ده اتلغى" if s.status == CANCELLED else "الجرد ده اتعتمد خلاص")
+
+
+async def start(db: AsyncSession, data, user) -> Stocktake:
+    """One open stocktake a branch: starting beside one that is open answers 409."""
+    warehouse = await db.get(Warehouse, data.warehouse_id)
+    if warehouse is None or not warehouse.is_active:
+        raise NotFoundError("الفرع غير موجود")
+    if data.category_id and await db.get(Category, data.category_id) is None:
+        raise NotFoundError("التصنيف غير موجود")
+    # Two starts at once take turns: the second sees the first one's number and that it is open.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"stocktake:{bound_tenant_id()}"})
+    if await db.scalar(select(Stocktake.id).where(Stocktake.warehouse_id == warehouse.id, Stocktake.status == OPEN)):
+        raise ConflictError(f"فيه جرد مفتوح في «{warehouse.name}». كمّله أو اقفله الأول.")
+    number = (await db.scalar(select(func.max(Stocktake.number))) or 0) + 1
+    s = Stocktake(id=uuid.uuid4(), number=number, started_by=user.id, **data.model_dump())
+    db.add(s)
+    await db.flush()
+    await db.refresh(s)
+    await log(db, "stocktake", "start", user.id, user.full_name, s.id,
+              {"number": number, "scope": s.scope, "warehouse_id": str(warehouse.id)}, f"بدأ جرد رقم {number}")
+    return s
+
+
+def _corrected(counted_at: datetime, sent_at: datetime, started_at: datetime, now: datetime) -> datetime:
+    """The device's time by the server's clock: never before the stocktake began, never in the future."""
+    return min(max(counted_at + (now - sent_at), started_at), now)
+
+
+async def _made(db: AsyncSession, s: Stocktake, new, user) -> tuple[dict, dict]:
+    """The products named while counting: {the device's id: the product}, and {the device's id: why not}.
+    A barcode the shop knows is that product, and two phones with the same new barcode, or the same name
+    without one, get one product between them. Whoever counts may add a product here and nowhere else."""
+    made = dict((await db.execute(select(StocktakeProduct.client_id, StocktakeProduct.product_id).where(
+        StocktakeProduct.stocktake_id == s.id))).tuples().all())
+    refused: dict[uuid.UUID, str] = {}
+    if all(n.id in made for n in new):
+        return made, refused
+    # Phones take turns, so the second finds what the first one added.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"stocktake-products:{bound_tenant_id()}"})
+    for n in new:
+        found = await db.scalar(select(StocktakeProduct.product_id).where(
+            StocktakeProduct.stocktake_id == s.id, StocktakeProduct.client_id == n.id))
+        if found is None and n.barcode:
+            try:
+                found = (await catalogue.get_product_by_barcode(db, n.barcode)).id
+            except NotFoundError:
+                pass
+        if found is None and n.same_as:
+            if await db.get(Product, n.same_as) is None:
+                refused[n.id] = GONE
+                continue
+            found = n.same_as
+            if n.barcode:
+                try:
+                    await catalogue.ensure_barcode_free(db, n.barcode, found)
+                except ConflictError as e:
+                    refused[n.id] = str(e.detail)
+                    continue
+                db.add(ProductBarcode(product_id=found, barcode=n.barcode, is_primary=False))
+                await log(db, "product", "barcode_add", user.id, user.full_name, found, {"barcode": n.barcode}, "إضافة رمز شريطي")
+        if found is None and not n.barcode:
+            found = await db.scalar(select(Product.id).join(StocktakeProduct, StocktakeProduct.product_id == Product.id).where(
+                StocktakeProduct.stocktake_id == s.id, Product.barcode.is_(None), func.lower(Product.name) == n.name.lower()).limit(1))
+        if found is None:
+            found = (await catalogue.add_product(db, ProductCreate(
+                name=n.name, barcode=n.barcode, category_id=s.category_id, shelf_number=s.shelf), user)).id
+        await db.execute(insert(StocktakeProduct).values(
+            stocktake_id=s.id, client_id=n.id, product_id=found, user_id=user.id).on_conflict_do_nothing())
+        made[n.id] = found
+    return made, refused
+
+
+async def add_entries(db: AsyncSession, stocktake_id: uuid.UUID, data, user) -> dict:
+    """Keeps a device's entries, and makes the products it named. One sent twice is kept once. After the
+    stocktake is closed they are kept as late and change nothing."""
+    s = await find(db, stocktake_id, lock="share")
+    now = datetime.now(UTC)
+    late = s.status != OPEN
+    made, why = await _made(db, s, data.products, user)
+    ids = {e.id: made.get(e.product_id, e.product_id) for e in data.entries}
+    known = {r.id: r for r in (await db.execute(select(Product.id, Product.kind, Product.never_count).where(
+        Product.id.in_(set(ids.values()))))).all()}
+    rows, refused = [], []
+    for e in data.entries:
+        product = known.get(ids[e.id])
+        if product is None or product.kind == stock.SERVICE or product.never_count:
+            refused.append({"id": e.id, "reason": why.get(e.product_id, GONE) if product is None else
+                            "دي خدمة، مالهاش كمية" if product.kind == stock.SERVICE else "الصنف ده متعلّم عليه إنه ما بيتعدّش"})
+            continue
+        rows.append({"stocktake_id": s.id, "id": e.id, "product_id": product.id, "user_id": user.id, "op": e.op,
+                     "qty": e.qty, "round": e.round, "late": late,
+                     "counted_at": _corrected(e.counted_at, data.sent_at, s.started_at, now)})
+    if rows:
+        await db.execute(insert(StocktakeEntry).values(rows).on_conflict_do_nothing(
+            index_elements=[StocktakeEntry.stocktake_id, StocktakeEntry.id]))
+        # Counting again takes back «خلّصت».
+        person = insert(StocktakePerson).values(stocktake_id=s.id, user_id=user.id, last_entry_at=now)
+        await db.execute(person.on_conflict_do_update(
+            index_elements=[StocktakePerson.stocktake_id, StocktakePerson.user_id],
+            set_={"last_entry_at": now} if late else {"last_entry_at": now, "done_at": None}))
+    return {"saved": [r["id"] for r in rows], "refused": refused, "late": late,
+            "products": [{"id": n.id, "product_id": made[n.id]} for n in data.products if n.id in made]}
+
+
+async def rounds(db: AsyncSession, stocktake_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    return dict((await db.execute(select(StocktakeLine.product_id, StocktakeLine.round).where(
+        StocktakeLine.stocktake_id == stocktake_id))).tuples().all())
+
+
+async def counts(db: AsyncSession, stocktake_id: uuid.UUID) -> dict[uuid.UUID, Tally]:
+    rows = (await db.execute(select(
+        StocktakeEntry.id, StocktakeEntry.product_id, StocktakeEntry.user_id, StocktakeEntry.op, StocktakeEntry.qty,
+        StocktakeEntry.round, StocktakeEntry.counted_at).where(
+        StocktakeEntry.stocktake_id == stocktake_id, StocktakeEntry.late.is_(False)))).all()
+    return tally((Entry(*r) for r in rows), await rounds(db, stocktake_id))
+
+
+def _known_in(warehouse_id: uuid.UUID):
+    """The products a branch has counted."""
+    return select(WarehouseProductStatus.product_id).where(
+        WarehouseProductStatus.warehouse_id == warehouse_id, WarehouseProductStatus.status == "tracked")
+
+
+# Services have no stock, and what the owner marked as never counted is left alone.
+COUNTABLE = and_(Product.is_active.is_(True), Product.kind != stock.SERVICE, Product.never_count.is_(False))
+
+
+def in_scope(s: Stocktake):
+    """The products a stocktake sets out to count; one outside it that is scanned joins in."""
+    where = [COUNTABLE]
+    if s.scope == "category":
+        where.append(Product.category_id == s.category_id)
+    elif s.scope == "shelf":
+        where.append(Product.shelf_number == s.shelf)
+    elif s.scope == "uncounted":
+        where.append(Product.id.not_in(_known_in(s.warehouse_id)))
+    return and_(*where)
+
+
+async def products(db: AsyncSession, stocktake_id: uuid.UUID, user) -> dict:
+    """What the counting screen shows and keeps on the device: every product it may meet (`planned`: those
+    this stocktake set out to count), what each person counted and the round each is in. Never a cost or a value; the recorded number only for who approves, or
+    when the owner lets the counters see it (`shows_recorded`), and None if it was never counted here."""
+    s = await find(db, stocktake_id)
+    done, now_in = await counts(db, s.id), await rounds(db, s.id)
+    rows = (await db.execute(select(
+        Product.id, Product.name, Product.name_en, Product.code, Product.barcode, Product.unit, Product.shelf_number,
+        Product.category_id, in_scope(s).label("planned")).where(or_(COUNTABLE, Product.id.in_(done))).order_by(Product.name, Product.id))).all()
+    shows, recorded = s.show_recorded or can(user, APPROVE), {}
+    if shows:
+        recorded = dict((await db.execute(select(StockBalance.product_id, StockBalance.qty).where(
+            StockBalance.warehouse_id == s.warehouse_id, StockBalance.product_id.in_(_known_in(s.warehouse_id))))).tuples().all())
+    more: dict[uuid.UUID, list[str]] = {}
+    for product_id, barcode in (await db.execute(select(ProductBarcode.product_id, ProductBarcode.barcode))).all():
+        more.setdefault(product_id, []).append(barcode)
+    return {"shows_recorded": shows, "products": [
+        {**r._mapping, "barcodes": more.get(r.id, []), "round": now_in.get(r.id, 0), "recorded": recorded.get(r.id),
+         "counted": done[r.id].by_person if r.id in done else {}, "last_at": done[r.id].last_at if r.id in done else None} for r in rows]}
+
+
+async def people(db: AsyncSession, stocktake_id: uuid.UUID) -> list[dict]:
+    return [dict(r._mapping) for r in (await db.execute(select(
+        StocktakePerson.user_id, User.full_name, StocktakePerson.last_entry_at, StocktakePerson.done_at)
+        .join(User, User.id == StocktakePerson.user_id).where(StocktakePerson.stocktake_id == stocktake_id)
+        .order_by(StocktakePerson.joined_at))).all()]
+
+
+async def done(db: AsyncSession, stocktake_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    s = await find(db, stocktake_id, lock="share")
+    must_be_open(s)
+    now = datetime.now(UTC)
+    await db.execute(insert(StocktakePerson).values(stocktake_id=s.id, user_id=user_id, done_at=now).on_conflict_do_update(
+        index_elements=[StocktakePerson.stocktake_id, StocktakePerson.user_id], set_={"done_at": now}))
+
+
+async def recount(db: AsyncSession, stocktake_id: uuid.UUID, product_id: uuid.UUID, user) -> int:
+    """A new round for a product: what was counted stays in the record and stops counting, also what a
+    device still holds from the old round."""
+    s = await find(db, stocktake_id, lock="share")
+    must_be_open(s)
+    if await db.get(Product, product_id) is None:
+        raise NotFoundError("الصنف غير موجود")
+    line = insert(StocktakeLine).values(stocktake_id=s.id, product_id=product_id, round=1)
+    number = await db.scalar(line.on_conflict_do_update(
+        index_elements=[StocktakeLine.stocktake_id, StocktakeLine.product_id],
+        set_={"round": StocktakeLine.round + 1, "decision": None}).returning(StocktakeLine.round))
+    await log(db, "stocktake", "recount", user.id, user.full_name, s.id, {"product_id": str(product_id), "round": number},
+              f"إعادة عد صنف في جرد رقم {s.number}")
+    return number
+
+
+async def cancel(db: AsyncSession, stocktake_id: uuid.UUID, user) -> Stocktake:
+    """Changes no stock. Products added while counting stay."""
+    s = await find(db, stocktake_id, lock="update")
+    must_be_open(s)
+    s.status, s.closed_by, s.closed_at = CANCELLED, user.id, datetime.now(UTC)
+    await log(db, "stocktake", "cancel", user.id, user.full_name, s.id, {"number": s.number}, f"إلغاء جرد رقم {s.number}")
+    await db.flush()
+    return s

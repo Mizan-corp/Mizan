@@ -1,20 +1,20 @@
 // HR: labels and the screens' logic that isn't drawing (tested in __tests__/lib.test.ts).
 
-export const ATTENDANCE_STATUS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
-  present: { label: "حاضر", tone: "success" },
-  absent: { label: "غائب", tone: "danger" },
-  leave: { label: "إجازة", tone: "brand" },
-  mission: { label: "مأمورية", tone: "brand" },
-  excuse: { label: "عذر", tone: "warning" },
-  weekend: { label: "عطلة أسبوعية", tone: "muted" },
-  "pre-hire": { label: "قبل التعيين", tone: "muted" },
+export const ATTENDANCE_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
+  present: { label: "حاضر", en: "Present", tone: "success" },
+  absent: { label: "غائب", en: "Absent", tone: "danger" },
+  leave: { label: "إجازة", en: "Leave", tone: "brand" },
+  mission: { label: "مأمورية", en: "Work errand", tone: "brand" },
+  excuse: { label: "عذر", en: "Excused", tone: "warning" },
+  weekend: { label: "عطلة أسبوعية", en: "Weekly day off", tone: "muted" },
+  "pre-hire": { label: "قبل التعيين", en: "Before the start date", tone: "muted" },
 };
 
-export const PERIOD_STATUS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
-  draft: { label: "مسودة", tone: "muted" },
-  review: { label: "قيد المراجعة", tone: "warning" },
-  approved: { label: "معتمد", tone: "brand" },
-  paid: { label: "مصروف", tone: "success" },
+export const PERIOD_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
+  draft: { label: "مسودة", en: "Draft", tone: "muted" },
+  review: { label: "قيد المراجعة", en: "In review", tone: "warning" },
+  approved: { label: "معتمد", en: "Approved", tone: "brand" },
+  paid: { label: "مصروف", en: "Paid", tone: "success" },
 };
 
 export const RECORD_TYPE: Record<string, { label: string; tone: "success" | "warning" | "danger" }> = {
@@ -29,52 +29,74 @@ export const AUDIT_ACTION: Record<string, string> = {
 };
 export const AUDIT_ENTITY: Record<string, string> = {
   employee: "موظف", payroll_entry: "راتب", advance: "سلفة / خصم / مكافأة", attendance: "حضور", payroll_period: "شهر الرواتب",
+  payroll_settings: "إعدادات الرواتب",
 };
 
 /** Python's weekday numbers (the server's): Monday 0 … Sunday 6. */
 export const WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
+export const WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export interface HrSettings {
+  /** False: the shop records no attendance and every salary is paid whole; null: it hasn't said. */
+  records_attendance: boolean | null;
   days_in_month: number;
-  grace_period_minutes: number;
-  late_penalty_multiplier: number | string;
-  missing_checkout_penalty_hours: number | string;
+  /** The deduction rules: null until the shop sets them, and nothing is deducted by them. */
+  grace_period_minutes: number | null;
+  late_penalty_multiplier: number | string | null;
+  missing_checkout_penalty_hours: number | string | null;
   apply_missing_checkout_penalty: boolean;
   overtime_enabled: boolean;
   weekend_paid: boolean;
   weekend_day: number;
   day_start_hour: number;
   paid_leave_days: number;
-  default_shift_start_hour: number;
-  default_shift_end_hour: number;
+  default_shift_start_hour: number | null;
+  default_shift_end_hour: number | null;
 }
 
-export const NUMBER_SETTINGS: { key: keyof HrSettings; label: string; hint: string; min: number; max: number; step?: number }[] = [
-  { key: "days_in_month", label: "أيام العمل في الشهر", hint: "يُقسم عليها الراتب لحساب أجر اليوم والساعة", min: 1, max: 31 },
-  { key: "paid_leave_days", label: "أيام الإجازة المدفوعة في الشهر", hint: "ما زاد عليها إجازة بلا أجر", min: 0, max: 31 },
-  { key: "grace_period_minutes", label: "سماح التأخير (دقائق)", hint: "لا يُحتسب تأخير أقل منها", min: 0, max: 240 },
-  { key: "late_penalty_multiplier", label: "مضاعف خصم التأخير", hint: "ساعة التأخير تُخصم بهذا المضاعف", min: 0, max: 10, step: 0.25 },
-  { key: "missing_checkout_penalty_hours", label: "خصم نسيان البصمة (ساعات)", hint: "عند غياب بصمة الدخول أو الخروج", min: 0, max: 24, step: 0.5 },
-  { key: "day_start_hour", label: "بداية يوم الحضور (ساعة)", hint: "البصمة قبلها تُحسب لليوم السابق (ورديات الليل)", min: 0, max: 12 },
-  { key: "default_shift_start_hour", label: "بداية الوردية الافتراضية (ساعة)", hint: "لموظف بلا وردية", min: 0, max: 23 },
-  { key: "default_shift_end_hour", label: "نهاية الوردية الافتراضية (ساعة)", hint: "لموظف بلا وردية", min: 0, max: 23 },
+export const NUMBER_SETTINGS: { key: keyof HrSettings; label: string; hint: string; en: [label: string, hint: string]; min: number; max: number; step?: number; rule?: true }[] = [
+  { key: "days_in_month", label: "أيام العمل في الشهر", hint: "يُقسم عليها الراتب لحساب أجر اليوم والساعة", en: ["Working days in a month", "The salary is divided by them for a day's and an hour's pay"], min: 1, max: 31 },
+  { key: "paid_leave_days", label: "أيام الإجازة المدفوعة في الشهر", hint: "ما زاد عليها إجازة بلا أجر", en: ["Paid leave days in a month", "Leave beyond them is unpaid"], min: 0, max: 31 },
+  { key: "grace_period_minutes", label: "سماح التأخير (دقائق)", hint: "لا يُحتسب تأخير أقل منها", en: ["Lateness allowed (minutes)", "Less than this isn't counted as late"], min: 0, max: 240, rule: true },
+  { key: "late_penalty_multiplier", label: "مضاعف خصم التأخير", hint: "ساعة التأخير لا تُدفع، ويُخصم فوقها هذا العدد من الساعات. فارغ = لا يُخصم التأخير ولا الانصراف المبكر", en: ["Lateness multiplier", "An hour late isn't paid, and this many hours are deducted on top. Empty: lateness and leaving early aren't deducted"], min: 0, max: 10, step: 0.25, rule: true },
+  { key: "missing_checkout_penalty_hours", label: "خصم نسيان البصمة (ساعات)", hint: "عند غياب بصمة الدخول أو الخروج، لموظف له وردية. فارغ = لا يُخصم شيء", en: ["Deduction for a missed punch (hours)", "When a check-in or check-out is missing, for an employee with a shift. Empty: nothing is deducted"], min: 0, max: 24, step: 0.5, rule: true },
+  { key: "day_start_hour", label: "بداية يوم الحضور (ساعة)", hint: "البصمة قبلها تُحسب لليوم السابق (ورديات الليل)", en: ["Start of the attendance day (hour)", "A punch before it counts for the day before (night shifts)"], min: 0, max: 12 },
+  { key: "default_shift_start_hour", label: "بداية الوردية الافتراضية (ساعة)", hint: "لموظف بلا وردية. فارغ = كل يوم حضور يوم كامل من غير إضافي", en: ["Default shift starts at (hour)", "For an employee without a shift. Empty: each day attended is a full day, with no overtime"], min: 0, max: 23, rule: true },
+  { key: "default_shift_end_hour", label: "نهاية الوردية الافتراضية (ساعة)", hint: "تُكتب مع بدايتها", en: ["Default shift ends at (hour)", "Goes with its start"], min: 0, max: 23, rule: true },
 ];
 
+export type SettingsForm = Record<string, string | boolean>;
+
+/** The saved settings as the form shows them. A missed punch costs hours only when the shop turned that on. */
+export function settingsForm(s: HrSettings): SettingsForm {
+  const form = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v === "boolean" ? v : String(v ?? "")]));
+  if (!s.apply_missing_checkout_penalty) form.missing_checkout_penalty_hours = "";
+  return { ...form, records_attendance: s.records_attendance == null ? "" : s.records_attendance ? "yes" : "no" };
+}
+
 /** The settings form as the API takes it: whole numbers where the server wants integers; null for
- *  what isn't a number in range (the form shows it and doesn't send). */
-export function settingsPayload(form: Record<string, string | boolean>): Partial<HrSettings> | null {
-  const out: Record<string, number | boolean | string> = {};
+ *  what isn't a number in range (the form shows it and doesn't send). An empty rule is no rule. A shop that
+ *  records no attendance sends only that: the rules, hidden from it, stay as they were saved. */
+export function settingsPayload(form: SettingsForm): Partial<HrSettings> | null {
+  if (form.records_attendance === "no") return { records_attendance: false };
+  const out: Record<string, number | boolean | string | null> = form.records_attendance === "yes" ? { records_attendance: true } : {};
   for (const s of NUMBER_SETTINGS) {
     const raw = String(form[s.key] ?? "").trim();
     const v = Number(raw);
+    if (!raw && s.rule) {
+      out[s.key] = null;
+      continue;
+    }
     if (!raw || !Number.isFinite(v) || v < s.min || v > s.max) return null;
     if (!s.step && !Number.isInteger(v)) return null;
     out[s.key] = s.step ? raw : v;
   }
+  if ((out.default_shift_start_hour === null) !== (out.default_shift_end_hour === null)) return null;
   const weekend = Number(form.weekend_day);
   if (!Number.isInteger(weekend) || weekend < 0 || weekend > 6) return null;
   out.weekend_day = weekend;
-  for (const k of ["apply_missing_checkout_penalty", "overtime_enabled", "weekend_paid"]) out[k] = Boolean(form[k]);
+  for (const k of ["overtime_enabled", "weekend_paid"]) out[k] = Boolean(form[k]);
+  out.apply_missing_checkout_penalty = out.missing_checkout_penalty_hours !== null;
   return out as Partial<HrSettings>;
 }
 

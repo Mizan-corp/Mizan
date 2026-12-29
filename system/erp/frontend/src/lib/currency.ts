@@ -2,6 +2,7 @@
 // of a hard-coded "ج.م". The setting is free text; ISO codes get their Arabic short name.
 import type Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
+import { useI18nStore } from "@/i18n";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
 
@@ -9,10 +10,10 @@ const NAMES: Record<string, string> = {
   EGP: "ج.م", SAR: "ر.س", AED: "د.إ", KWD: "د.ك", QAR: "ر.ق", BHD: "د.ب", OMR: "ر.ع", JOD: "د.أ", USD: "$", EUR: "€",
 };
 
-/** The short name shown after an amount: the Egyptian pound when nothing is set. */
-export function currencyLabel(raw: string | null | undefined): string {
-  const v = (raw ?? "").trim();
-  if (!v) return NAMES.EGP;
+/** The short name shown after an amount: the Egyptian pound when nothing is set. In English, the code itself. */
+export function currencyLabel(raw: string | null | undefined, english = false): string {
+  const v = (raw ?? "").trim() || "EGP";
+  if (english && /^[a-z]{3}$/i.test(v)) return v.toUpperCase();
   return NAMES[v.toUpperCase()] ?? v;
 }
 
@@ -22,10 +23,11 @@ export function moneyIn(value: string | number | Decimal | null | undefined, cur
 }
 
 export function useCurrency(): string {
+  const english = useI18nStore((s) => s.locale) === "en";
   const q = useQuery({
     queryKey: ["settings"],
     queryFn: () => api.get<{ currency?: string }>("/settings"),
     staleTime: 5 * 60_000,
   });
-  return currencyLabel(q.data?.currency);
+  return currencyLabel(q.data?.currency, english);
 }

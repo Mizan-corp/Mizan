@@ -25,6 +25,9 @@ from app.activities.healthcare.modules.healthcare_clinic.models import (
     ClinicCareTeam,
 )
 from app.platform.permissions.access import can
+from app.platform.settings import countries
+from app.platform.settings.countries import money
+from app.platform.tenancy.context import bound_tenant_id
 
 CLINICIAN_PERMS = ("clinic:doctor", "clinic:nurse")
 CLINICAL_READ_PERMS = (*CLINICIAN_PERMS, "clinic:all_patients")
@@ -153,6 +156,28 @@ async def clinician(db: AsyncSession, tenant_id, user_id) -> dict:
     if not found:
         raise HTTPException(status_code=400, detail="المستخدم المختار ليس طبيباً أو ممرضاً في مساحة العمل")
     return found[0]
+
+
+async def writing_doctor(db: AsyncSession, user, chosen: str | None, name: str = "") -> tuple[uuid.UUID, str]:
+    """Whose visit, prescription or order this is: the doctor chosen, else the doctor signed in.
+    An admin or manager holds every clinic permission without being the doctor, so they choose one."""
+    if chosen:
+        doctor = await clinician(db, user.tenant_id, chosen)
+        if not doctor["is_doctor"]:
+            raise HTTPException(status_code=400, detail="المستخدم المختار ليس طبيباً")
+        return uuid.UUID(doctor["id"]), doctor["full_name"]
+    if name.strip():  # clients that send only a name
+        return user.id, name.strip()
+    if can(user, "clinic:doctor") and not can(user, "clinic"):
+        return user.id, user.full_name or user.username
+    raise HTTPException(status_code=400, detail="اختر الطبيب")
+
+
+async def in_shop_currency(db: AsyncSession, amount: float) -> str:
+    """An amount as an invoice line writes it, in the currency the shop set (its country's when it set none)."""
+    written = await db.scalar(text("SELECT value FROM store_settings WHERE tenant_id = :t AND key = 'currency'"),
+                              {"t": bound_tenant_id()})
+    return money.format(money.exact(round(amount, 2)), "ar", written or None, await countries.workspace_country(db))
 
 
 async def refuse_self_assignment(db: AsyncSession, actor, patient_id: str, user_id) -> None:

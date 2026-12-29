@@ -1,6 +1,12 @@
 """The shop's rows on a page built from sections (ADR-021 D19): its newest products, its products by category and its
 categories with a photo. Read under the same consent as the shop page (`catalog.py`), so what the owner keeps off the
 site, or hides on a card, isn't here either."""
+from uuid import UUID
+
+from sqlalchemy import select
+
+from app.activities.general.modules.inventory.models.product import Category, category_photo_owner
+from app.framework.files import WorkspaceFile
 from app.framework.storefront_collections import CollectionProvider
 
 from . import cards, catalog
@@ -73,8 +79,8 @@ async def read_category_rows(db, context, limit: int) -> list[dict]:
 
 
 async def read_category_photos(db, context, limit: int, only=None) -> list[dict]:
-    """The categories a visitor can browse, each with how many products it holds and the photo of its newest one that
-    has a photo."""
+    """The categories a visitor can browse, each with how many products it holds and its own photo, or the photo of its
+    newest product that has one."""
     c = await catalog.consent(db, context)
     if c is None:
         return []
@@ -82,13 +88,35 @@ async def read_category_photos(db, context, limit: int, only=None) -> list[dict]
     rows = await _newest_first(db, context, c)
     of = _by_category(rows)
     images = await catalog._images(db, context, c, rows)
+    own = await _own_photos(db, context, [x["id"] for x in categories])
     out = []
     for x in categories:
         found, name = of.get(x["id"], []), _name(x, context)
-        photo = next((images[r.id] for r in found if r.id in images), None)
+        photo = own.get(x["id"]) or next((images[r.id] for r in found if r.id in images), None)
         out.append({"item_key": x["id"], "name": name, "count": str(len(found)),
                     "image": catalog.media_value(photo, name, context.tenant_id) if photo else None})
     return out
+
+
+async def _own_photos(db, context, ids: list[str]) -> dict[str, str]:
+    """The photo the shop chose for each category itself, when the file is the workspace's own upload for it."""
+    rows = (await db.execute(select(Category.id, Category.image_url).where(
+        Category.tenant_id == context.tenant_id, Category.id.in_([UUID(i) for i in ids]), Category.image_url.is_not(None)))).all()
+    if not rows:
+        return {}
+    owned = set((await db.execute(select(WorkspaceFile.owner_id, WorkspaceFile.url).where(
+        WorkspaceFile.tenant_id == context.tenant_id, WorkspaceFile.kind == "product_image",
+        WorkspaceFile.owner_id.in_([category_photo_owner(r.id) for r in rows]),
+        WorkspaceFile.content_type.in_(catalog._IMAGE_TYPES)))).all())
+    return {str(r.id): r.image_url for r in rows if (category_photo_owner(r.id), r.image_url) in owned}
+
+
+async def category_photo_shown(db, context, owner: str, url: str) -> bool:
+    """Whether the site shows this photo now: it is the category's own, and a visitor can browse the category."""
+    for x in await cards.site_categories(db, context, None):
+        if category_photo_owner(x["id"]) == owner:
+            return (await _own_photos(db, context, [x["id"]])).get(x["id"]) == url
+    return False
 
 
 def _name(category: dict, context) -> str:

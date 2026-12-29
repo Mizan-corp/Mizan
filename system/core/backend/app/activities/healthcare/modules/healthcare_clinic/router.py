@@ -23,6 +23,7 @@ from app.activities.general.modules.pos.models import DrawerTransaction, DrawerT
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.audit.service import log as audit_log
+from app.platform.notifications.write import isolated
 from app.platform.permissions.access import can
 from app.activities.healthcare.modules.healthcare_clinic.models import (
     ClinicAccessGrant,
@@ -84,10 +85,11 @@ class PatientCreate(BaseModel):
     phone: str = Field(max_length=32)
     gender: str = Field(max_length=16)
     date_of_birth: str = Field(max_length=32)
-    blood_group: str = Field("A+", max_length=8)
-    allergies: str = Field("لا توجد حساسيات مسجلة", max_length=256)
-    chronic_conditions: str = Field("لا توجد أمراض مزمنة", max_length=256)
-    insurance_provider: str = Field("نقدي / غير مؤمن", max_length=128)
+    # Empty = nobody recorded it, which is not the same as having none.
+    blood_group: str = Field("", max_length=8)
+    allergies: str = Field("", max_length=256)
+    chronic_conditions: str = Field("", max_length=256)
+    insurance_provider: str = Field("", max_length=128)
     insurance_policy_no: str = Field("N/A", max_length=64)
     copay_percent: float = 0.0
 
@@ -113,7 +115,7 @@ class AppointmentCreate(BaseModel):
     room_id: str | None = None
     appointment_date: str
     time_slot: str  # "HH:MM" (24h); "11:30 AM" is still read
-    consultation_fee: float = 250.0
+    consultation_fee: float = Field(ge=0, allow_inf_nan=False, description="0 = a free visit")
     chief_complaint: str = ""
 
 
@@ -133,7 +135,8 @@ class AppointmentRescheduleRequest(BaseModel):
 class EncounterCreate(BaseModel):
     patient_id: str
     patient_name: str
-    doctor_name: str
+    doctor_user_id: str | None = None  # else the doctor signed in (service.writing_doctor)
+    doctor_name: str = ""
     department: str
     encounter_date: str
     # Left out means not measured. The limits only refuse what can't be a reading; the form has the same ones.
@@ -153,12 +156,13 @@ class PrescriptionCreate(BaseModel):
     encounter_ref: str = ""
     patient_id: str
     patient_name: str
-    doctor_name: str
+    doctor_user_id: str | None = None
+    doctor_name: str = ""
     issue_date: str
-    medication_name: str
-    dosage: str
-    frequency: str
-    duration_days: int = 7
+    medication_name: str = Field(min_length=1, max_length=128)
+    dosage: str = Field(min_length=1, max_length=64)
+    frequency: str = Field(min_length=1, max_length=64)
+    duration_days: int = Field(ge=1, le=3650)
     quantity: int = 1
     instructions: str = ""
     allergy_override: bool = False
@@ -172,12 +176,13 @@ class PrescriptionDispenseRequest(BaseModel):
 class LabOrderCreate(BaseModel):
     patient_id: str
     patient_name: str
-    doctor_name: str
+    doctor_user_id: str | None = None
+    doctor_name: str = ""
     test_name: str
     category: str
-    specimen_barcode: str
-    reference_range: str = "Normal"
-    test_fee: float = 150.0
+    specimen_barcode: str = Field("", max_length=64, description="The order's own number when empty")
+    reference_range: str = ""
+    test_fee: float = Field(ge=0, allow_inf_nan=False, description="0 = a free test")
 
 
 class LabResultUpdate(BaseModel):
@@ -571,11 +576,12 @@ async def break_glass(
         {"grant_id": grant.id, "patient_id": patient.id, "reason": reason, "expires_at": grant.expires_at.isoformat()},
         f"وصول طارئ إلى الملف الطبي للمريض {patient.full_name} — السبب: {reason}",
     )
+    by, whose = isolated(current_user.full_name), isolated(patient.full_name)
     await access.notify_privacy_officers(
         db, current_user.tenant_id, title=("وصول طارئ إلى ملف طبي", "Emergency access to a medical record"),
-        body=(f"{current_user.full_name} فتح الملف الطبي للمريض {patient.full_name} بالوصول الطارئ. السبب: {reason}",
-              f"{current_user.full_name} opened the medical record of {patient.full_name} with emergency access. "
-              f"Reason: {reason}"),
+        body=(f"{by} فتح الملف الطبي للمريض {whose} بالوصول الطارئ. السبب: {isolated(reason)}",
+              f"{by} opened the medical record of {whose} with emergency access. "
+              f"Reason: {isolated(reason)}"),
         data={"grant_id": grant.id, "patient_id": patient.id},
     )
     await db.commit()
@@ -1239,6 +1245,7 @@ async def create_encounter(
     if not patient:
         raise HTTPException(status_code=404, detail="المريض غير مسجل في النظام")
     await access.require_clinical_access(db, current_user, patient.id)
+    doctor_id, doctor_name = await access.writing_doctor(db, current_user, payload.doctor_user_id, payload.doctor_name)
 
     ref = f"ENC-{uuid.uuid4().hex[:6].upper()}"
     encounter = ClinicEncounter(
@@ -1246,8 +1253,8 @@ async def create_encounter(
         encounter_ref=ref,
         patient_id=patient.id,
         patient_name=patient.full_name,
-        doctor_name=payload.doctor_name,
-        doctor_user_id=current_user.id,
+        doctor_name=doctor_name,
+        doctor_user_id=doctor_id,
         department=payload.department,
         encounter_date=payload.encounter_date,
         bp_systolic=payload.bp_systolic,
@@ -1308,6 +1315,7 @@ async def create_prescription(
     if not patient:
         raise HTTPException(status_code=404, detail="المريض غير مسجل في النظام")
     await access.require_clinical_access(db, current_user, patient.id)
+    doctor_id, doctor_name = await access.writing_doctor(db, current_user, payload.doctor_user_id, payload.doctor_name)
 
     # Drug allergy cross-check
     if patient.allergies and "لا توجد" not in patient.allergies:
@@ -1327,8 +1335,8 @@ async def create_prescription(
         encounter_ref=payload.encounter_ref or f"ENC-{uuid.uuid4().hex[:6].upper()}",
         patient_id=patient.id,
         patient_name=patient.full_name,
-        doctor_name=payload.doctor_name,
-        doctor_user_id=current_user.id,
+        doctor_name=doctor_name,
+        doctor_user_id=doctor_id,
         issue_date=payload.issue_date,
         medication_name=payload.medication_name,
         dosage=payload.dosage,
@@ -1499,6 +1507,7 @@ async def create_lab_order(
     if not patient:
         raise HTTPException(status_code=404, detail="المريض غير مسجل في النظام")
     await access.require_clinical_access(db, current_user, patient.id)
+    doctor_id, doctor_name = await access.writing_doctor(db, current_user, payload.doctor_user_id, payload.doctor_name)
 
     ref = f"LAB-{uuid.uuid4().hex[:6].upper()}"
     order = ClinicLabOrder(
@@ -1506,11 +1515,11 @@ async def create_lab_order(
         order_ref=ref,
         patient_id=patient.id,
         patient_name=patient.full_name,
-        doctor_name=payload.doctor_name,
-        doctor_user_id=current_user.id,
+        doctor_name=doctor_name,
+        doctor_user_id=doctor_id,
         test_name=payload.test_name,
         category=payload.category,
-        specimen_barcode=payload.specimen_barcode or f"SPEC-{uuid.uuid4().hex[:4].upper()}",
+        specimen_barcode=payload.specimen_barcode.strip() or ref,
         reference_range=payload.reference_range,
         result_value="قيد الفحص والتحليل",
         status="ordered",
@@ -1708,6 +1717,7 @@ async def discharge_bed(
         days = 1
 
     total_charge = round(bed.daily_rate * days, 2)
+    rate = await access.in_shop_currency(db, bed.daily_rate)
     inv = None
 
     if patient_id or patient_name:
@@ -1727,7 +1737,7 @@ async def discharge_bed(
             patient_id=patient.id if patient else (patient_id or "N/A"),
             patient_name=patient.full_name if patient else patient_name,
             charges=[{
-                "description": f"إقامة وتنويم سريري — {bed.ward_name} ({bed.bed_code}) لمدة {days} يوم بواقع {bed.daily_rate} ر.س/يوم",
+                "description": f"إقامة وتنويم سريري — {bed.ward_name} ({bed.bed_code}) لمدة {days} يوم بواقع {rate} لليوم",
                 "amount": total_charge,
             }],
             total=total_charge,

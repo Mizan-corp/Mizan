@@ -60,14 +60,34 @@ async def test_the_receipt_says_what_was_taken_in_and_never_the_password(shops):
             r = await _receipt(c, ticket, h[who])
             assert r.status_code == 200 and PASSWORD not in r.text and "باسورد" not in r.text
         page, words = r.text, _words(r.text)
-        for said in (ticket["tracking_code"], "منى", "01012345678", "وريا <b>", "شارع النصر · 0225551234", "حالة الجهاز عند الاستلام خدش في الغطا",
-                     "شاحن، شنطة", "SN-77", "مش بيفتح وبيسخن", "شروط الاستلام الاستلام خلال 30 يوم", "توقيع العميل"):
+        for said in (ticket["tracking_code"], "منى", "01012345678", "وريا <b>", "0225551234 · شارع النصر", "حالة الجهاز عند الاستلام خدش في الغطا",
+                     "شاحن، شنطة", "SN-77", "مش بيفتح وبيسخن", "الاستلام خلال 30 يوم توقيع العميل توقيع المحل", "كود التذكرة"):
             assert said in words, said
-        assert "<b>" not in page and 'dir="rtl"' in page and "size:A5" in page
-        assert "تابع جهازك" not in words, "no site, no address"
+        assert "وريا <b>" not in page and "نوع الجهاز" not in words and 'dir="rtl"' in page and "size:A5" in page
+        assert "تابع جهازك" not in words and 'class="qr"' not in page, "no site, no address"
         english = _words((await _receipt(c, ticket, h["desk"], lang="en")).text)
-        for said in ("Device intake receipt", "Charger, Bag", "Laptop", "Collect within 30 days"):
+        for said in ("Device received", "Charger, Bag", "Device type Laptop", "Collect within 30 days"):
             assert said in english, said
+
+
+async def test_a_sheet_of_a4_is_two_copies_and_a_roll_is_one(shops):  # noqa: F811
+    t, h = await shops(["core", "repairs"], desk=DESK, owner=[*DESK, "settings"])
+    await _shop_named(t, store_phone="0225551234", contact_phones='[{"name": "الصيانة", "phone": "0100 555 0102"}]')
+    async with _client() as c:
+        ticket = await _book(c, h["desk"])
+
+        async def read(paper: str) -> str:
+            await c.put("/repairs/settings/receipt", headers=h["owner"], json={"terms": "الكشف مجاني", "paper": paper})
+            return _words((await _receipt(c, ticket, h["desk"])).text)
+
+        sheet, roll = await read("A4"), await read("80mm")
+        first, second = sheet.split("قص هنا")
+        for copy, whose, signed in ((first, "نسخة العميل", "الكشف مجاني توقيع المحل"), (second, "نسخة المحل", "الكشف مجاني توقيع العميل")):
+            assert whose in copy and signed in copy and ticket["tracking_code"] in copy and "منى · 01012345678" in copy
+        assert roll.count(ticket["tracking_code"]) == 1 and "نسخة" not in roll and "توقيع العميل توقيع المحل" in roll
+        assert "الصيانة 0100 555 0102" in sheet and "الصيانة 0100 555 0102" in roll
+        await _sql(t, "UPDATE repair_tickets SET cancelled_at = now() WHERE tenant_id = :t")
+        assert (await read("A4")).count("ملغاة") == 2 and "ملغاة" in await read("58mm")
 
 
 async def test_who_may_print_a_receipt(shops):  # noqa: F811
@@ -120,7 +140,7 @@ async def test_the_message_follows_the_stage_in_both_languages(shops):  # noqa: 
         await c.post(f"{path}/stage", json={"stage": "delivered"}, headers=h["desk"])
         assert (await said())["suggested"] == "repair.delivered"
 
-        latin = await _book(c, h["desk"], customer_name="Sara Ali", customer_phone="123")
+        latin = await _book(c, h["desk"], customer_name="Sara Ali", customer_phone="0227351234")
         out = (await c.get(f"/repairs/tickets/{latin['id']}/messages", headers=h["desk"])).json()
         assert (out["whatsapp"], out["lang"]) == (None, "en")
 
@@ -149,7 +169,7 @@ async def test_the_tracking_address_appears_only_while_a_visitor_can_open_the_pa
 
         async def told() -> tuple[bool, bool]:
             out = (await c.get(f"/repairs/tickets/{ticket['id']}/messages", headers=h["desk"])).json()
-            return f"https://{slug}.example.test/track" in out["items"][0]["text"], f"{slug}.example.test/track" in (await _receipt(c, ticket, h["desk"])).text
+            return f"https://{slug}.example.test/track" in out["items"][0]["text"], f"{slug}.example.test/track" in (page := (await _receipt(c, ticket, h["desk"])).text) and 'class="qr"' in page and "كود المتابعة" in page
 
         assert await told() == (False, False)
         tree = {"type": "page", "children": [{"type": "section", "children": [{"type": "maintenance_track", "id": "n1"}]}]}
@@ -178,21 +198,20 @@ async def test_the_receipt_prints_on_the_shop_s_one_roll(shops):  # noqa: F811
     """The width is the till's printer setting: changed there or in the receipt's own settings, both
     receipts follow; a sheet of paper is the intake receipt's own choice and leaves the roll alone."""
     t, h = await shops(["core", "repairs", "pos"], owner=[*DESK, "settings", "pos"])
-    own, till = "/repairs/settings/receipt", "/modules/pos_hardware/config"
+    own, till = "/repairs/settings/receipt", "/sales/receipt/paper"
 
     async def widths(c) -> tuple[str, str]:
-        return (await c.get(own, headers=h["owner"])).json()["paper"], (await c.get(till, headers=h["owner"])).json()["paper_width"]
+        return (await c.get(own, headers=h["owner"])).json()["paper"], (await c.get(till, headers=h["owner"])).json()["width"]
 
     async with _client() as c:
         ticket = await _book(c, h["owner"])
         assert (await c.put(own, headers=h["owner"], json={"terms": "x", "paper": "58mm"})).json()["paper"] == "58mm"
         assert await widths(c) == ("58mm", "58mm"), "saved before the till had any settings"
-        assert (await c.get(till, headers=h["owner"])).json()["header_note"], "the till's other settings start as usual"
+        assert "أهلاً وسهلاً بكم" in (await c.get(till, headers=h["owner"])).json()["html"], "the till's other settings start as usual"
         page = (await _receipt(c, ticket, h["owner"])).text
         assert "@page{size:58mm 297mm;margin:0}" in page and "body{width:48mm" in page and "getBoundingClientRect" in page
 
-        config = (await c.get(till, headers=h["owner"])).json()
-        await c.put(till, headers=h["owner"], json={**{k: v for k, v in config.items() if k not in ("id", "is_default")}, "paper_width": "80mm"})
+        await c.put(till, headers=h["owner"], json={"width": "80mm"})
         assert await widths(c) == ("80mm", "80mm")
         assert "@page{size:80mm 297mm;margin:0}" in (await _receipt(c, ticket, h["owner"])).text
 

@@ -45,7 +45,7 @@ def always_on() -> tuple[str, ...]:
 
 
 class ModuleRetention(TenantScoped, Base):
-    """A removed module's data: kept hidden until purge_after, or deleted (with an export)."""
+    """A removed module's data: kept hidden until purge_after (no date: for good), or deleted (with an export)."""
     __tablename__ = "module_retention"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -91,6 +91,14 @@ def installable(module_id: str, activity_id: str | None) -> tuple[bool, str]:
     return False, "هذه الوحدة لنشاط آخر وليس لها نسخة تناسب نشاط منشأتك"
 
 
+def listed(module_id: str, activity_id: str | None) -> bool:
+    """Whether the modules page offers it to a shop without it: one it may add, from an activity that is
+    open for sign-up (activity.json `offered`) or its own. What the shop has is listed whatever this says."""
+    home = _manifests().get(module_id, {}).get("activity", "general")
+    return installable(module_id, activity_id)[0] and (
+        activities().get(home, {}).get("offered", True) or module_id in base_modules(activity_id))
+
+
 def dependents(module_id: str, active: list[str]) -> list[str]:
     """Active modules that need this one, directly or through others."""
     manifests = _manifests()
@@ -130,6 +138,11 @@ def module_tables(module_id: str) -> list[Table]:
     return [t for t in reversed(Base.metadata.sorted_tables) if t.name in names]
 
 
+def going_with(module_id: str, active: list[str]) -> list[str]:
+    """What goes when a module is turned off: itself first, then those that need it."""
+    return [module_id, *dependents(module_id, active)]
+
+
 def keeps_data(module_id: str) -> bool:
     """Core ERP data (general) is never deleted when its module is removed."""
     return _manifests().get(module_id, {}).get("activity", "general") == "general"
@@ -139,7 +152,7 @@ async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str],
     from app.platform.tenancy.context import bound_tenant_id
 
     manifests = _manifests()
-    going = [module_id, *dependents(module_id, active)]
+    going = going_with(module_id, active)
     data = []
     for mid in going:
         for table in module_tables(mid):
@@ -151,11 +164,14 @@ async def uninstall_preview(db: AsyncSession, module_id: str, active: list[str],
     granted = {p.get("id") if isinstance(p, dict) else p for mid in going for p in manifests.get(mid, {}).get("permissions", [])}
     roles = []
     if granted:
-        rows = (await db.execute(text("SELECT name, grants FROM sys_roles WHERE tenant_id IS NOT NULL OR is_system"))).all()
-        roles = sorted({name for name, grants in rows if granted & set(grants or [])})
+        rows = (await db.execute(text("SELECT name, name_en, grants FROM sys_roles WHERE tenant_id = :t OR is_system"),
+                                 {"t": bound_tenant_id()})).all()
+        roles = [{"name": name, "name_en": name_en} for name, name_en in
+                 sorted({(r.name, r.name_en or "") for r in rows if granted & set(r.grants or [])})]
     return {
         "module": module_id,
-        "removed": [{"id": mid, "name": manifests.get(mid, {}).get("name", mid)} for mid in going],
+        "removed": [{"id": mid, "name": manifests.get(mid, {}).get("name", mid), "name_en": manifests.get(mid, {}).get("name_en")}
+                    for mid in going],
         "data": data,
         "roles": roles,
         "data_kept_always": [mid for mid in going if keeps_data(mid)],
@@ -195,30 +211,33 @@ async def _delete_data(db: AsyncSession, tenant_id, module_ids: list[str]) -> No
 
 
 async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id) -> dict:
-    """Remove the module (and those needing it); keep its data 30 days or delete it now."""
+    """Remove the module (and those needing it); keep its data 30 days or delete it now. The data of a general module
+    (`keeps_data`) stays whatever is chosen, and its record says so: kept, with no date."""
     if module_id in always_on():
         raise HTTPException(400, "لا يمكن إزالة النواة الأساسية للنظام")
     active = list(tenant.active_modules or [])
     if module_id not in active:
         raise HTTPException(404, "الوحدة غير مثبتة")
-    going = [module_id, *dependents(module_id, active)]
+    going = going_with(module_id, active)
     blocked = [u for mid in going for u in used_by_variants(mid, variants.activity(tenant.sector).get("id") or tenant.sector)]
     if blocked:
         raise HTTPException(409, f"لا يمكن إزالتها: نشاط المنشأة يعتمد عليها ({'، '.join(blocked)})")
     tenant.active_modules = [m for m in active if m not in going]
-    now = datetime.now(UTC)
+    until = datetime.now(UTC) + timedelta(days=KEEP_DAYS)
+    ends = [mid for mid in going if not keeps_data(mid)]  # whose data can be deleted
     export = None
-    if mode == "delete":
-        export = await _export(db, tenant.id, going)
-        await _delete_data(db, tenant.id, going)
+    if mode == "delete" and ends:
+        export = await _export(db, tenant.id, ends)
+        await _delete_data(db, tenant.id, ends)
     for mid in going:
         await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = :m AND mode = 'kept'"),
                          {"t": tenant.id, "m": mid})
+        deleted = mode == "delete" and mid in ends
         db.add(ModuleRetention(
-            module_id=mid, mode="deleted" if mode == "delete" else "kept", removed_by=user_id,
-            purge_after=None if mode == "delete" else now + timedelta(days=KEEP_DAYS), export=export if mid == module_id else None,
+            module_id=mid, mode="deleted" if deleted else "kept", removed_by=user_id,
+            purge_after=until if mid in ends and not deleted else None, export=export if deleted and mid == ends[0] else None,
         ))
-    return {"removed": going, "mode": mode, "purge_after": None if mode == "delete" else (now + timedelta(days=KEEP_DAYS)).isoformat()}
+    return {"removed": going, "mode": mode, "purge_after": until.isoformat() if ends and mode != "delete" else None}
 
 
 async def restore_on_install(db: AsyncSession, module_id: str) -> bool:

@@ -89,7 +89,7 @@ async def test_a_ticket_says_whether_its_message_still_waits(shops):  # noqa: F8
 async def test_who_said_no_and_who_has_no_whole_number_are_left_alone(shops):  # noqa: F811
     t, h = await shops(["core", "repairs"], desk=DESK)
     async with _client() as c:
-        for over in ({"messages_ok": False}, {"customer_phone": "12345"}):
+        for over in ({"messages_ok": False}, {"customer_phone": "0227351234"}):
             await _move(c, await _book(c, h["desk"], **over), "ready", h["desk"])
         assert await _queued(t) == []
 

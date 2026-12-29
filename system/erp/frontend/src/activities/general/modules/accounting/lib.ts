@@ -259,7 +259,9 @@ export type Cell = string | number | null | undefined;
 
 function csvCell(v: Cell): string {
   if (v === null || v === undefined) return "";
-  const s = typeof v === "number" ? (Number.isFinite(v) ? v.toFixed(2) : "") : String(v);
+  let s = typeof v === "number" ? (Number.isFinite(v) ? v.toFixed(2) : "") : String(v);
+  // A CSV can't say a cell is text: the quote mark keeps Excel from running a name like «=1+1».
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !/^-?[\d.,]+$/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

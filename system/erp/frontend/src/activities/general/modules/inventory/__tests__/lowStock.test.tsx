@@ -71,7 +71,7 @@ describe("stockStatus", () => {
 });
 
 describe("the home's cards", () => {
-  it.each([["ar", "صنف بحاجة لتوريد"], ["en", "products to restock"]] as const)("count only what is low (%s)", async (locale, words) => {
+  it.each([["ar", "محتاجين توريد"], ["en", "products to restock"]] as const)("count only what is low (%s)", async (locale, words) => {
     useI18nStore.setState({ locale });
     const { container } = mount(<LowStockCount />);
     await screen.findByText(words);
@@ -85,6 +85,16 @@ describe("the home's cards", () => {
       const item = (await screen.findByText(name)).closest("li")!;
       expect(item.textContent).toContain(total);
       expect(screen.queryByText(/شاشة|Screen/)).toBeNull();
+    });
+
+  it.each([[1, "صنف محتاج توريد", "product to restock"], [3, "أصناف محتاجة توريد", "products to restock"], [11, "صنف محتاجين توريد", "products to restock"]] as const)(
+    "words the count for its number (%i)", async (n, ar, en) => {
+      for (const [locale, words] of [["ar", ar], ["en", en]] as const) {
+        useI18nStore.setState({ locale });
+        mount(<LowStockCount />, Array.from({ length: n }, (_, i) => ({ ...LOW[0], product_id: `p${i}` })));
+        await screen.findByText(words);
+        cleanup();
+      }
     });
 
   it("say all is well when a product is only out in this branch", async () => {

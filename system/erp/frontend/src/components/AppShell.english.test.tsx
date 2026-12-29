@@ -34,7 +34,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: {
     get: vi.fn(async (path: string) => {
-      if (path === "/billing/access") return { trial: true, ends_at: new Date(Date.now() + 5 * 86_400_000).toISOString(), ended: null, pays: true };
+      if (path === "/billing/access") return { trial: true, ends_at: new Date(Date.now() + 5 * 86_400_000).toISOString(), days_left: 5, ended: null, pays: true };
       if (path === "/settings/screens") return SCREENS;
       if (path === "/stock/warehouses") return [{ id: "w1", name: "Main shop" }];
       if (path === "/site/waiting") return { orders: 2, messages: 1, requests: 0 };
@@ -112,7 +112,7 @@ describe("the shell in English", () => {
     // Two orders and a message wait on the shop: counted on the Website entry, and only there.
     expect(await within(nav).findByText("3 waiting for you")).toBeTruthy();
     expect(within(nav).getByRole("link", { name: /Website/ }).textContent).toContain("3");
-    expect(screen.getByText(/^Your free trial ends in/)).toBeTruthy();
+    expect(screen.getByText(/^Your free trial ends within 5 days/)).toBeTruthy();
     expect(screen.getAllByText("Retail").length).toBeGreaterThan(0);
     expect(arabicShown()).toEqual([]);
   });

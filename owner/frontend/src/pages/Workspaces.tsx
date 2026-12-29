@@ -10,7 +10,7 @@ import { staffLoginUrl, useOpenWorkspace } from "@app/lib/open";
 import { ago, date, errorText, LICENCE_STATUS, MODE, num, offeredSectors, paidState, planLabel, sectorLabel, trialState } from "@app/lib/format";
 import { Badge, Button, ErrorNote, Field, Input, LoadError, Modal, ModalActions, PageHeader, PageSkeleton, Select } from "@app/ui";
 
-export function PlanBadge({ w }: { w: Pick<Workspace, "plan" | "trial_days_left" | "status"> & Partial<Pick<Workspace, "licence" | "paid_until">> }) {
+export function PlanBadge({ w }: { w: Pick<Workspace, "plan" | "trial_days_left" | "status"> & Partial<Pick<Workspace, "licence" | "paid_days_left">> }) {
   if (w.status === "suspended") return <Badge tone="bad">موقوفة</Badge>;
   // Single-device and LAN: the licence is what decides whether it works.
   if (w.licence && w.licence.status !== "active") {
@@ -19,7 +19,7 @@ export function PlanBadge({ w }: { w: Pick<Workspace, "plan" | "trial_days_left"
   }
   if (w.licence && w.plan === "trial") return <Badge tone="ok">ترخيص حتى {date(w.licence.valid_until)}</Badge>;
   if (w.plan !== "trial") {
-    const p = paidState(w.paid_until);
+    const p = paidState(w.paid_days_left);
     return p ? <Badge tone={p.tone}>{p.text}</Badge> : <Badge tone="wine">باقة {planLabel(w.plan)}</Badge>;
   }
   const t = trialState(w.trial_days_left);
@@ -27,7 +27,7 @@ export function PlanBadge({ w }: { w: Pick<Workspace, "plan" | "trial_days_left"
 }
 
 function WorkspaceCard({ w, onOpen, opening, planQuery = "" }: { w: Workspace; onOpen: () => void; opening: boolean; planQuery?: string }) {
-  const trialEnded = (w.plan === "trial" && (w.trial_days_left ?? 0) < 0) || !!paidState(w.paid_until)?.ended;
+  const trialEnded = (w.plan === "trial" && (w.trial_days_left ?? 1) <= 0) || !!paidState(w.paid_days_left)?.ended;
   const onPrem = w.deployment_mode !== "cloud_saas";
   return (
     <article className="flex min-w-0 flex-col rounded-2xl border border-line bg-card shadow-xs">

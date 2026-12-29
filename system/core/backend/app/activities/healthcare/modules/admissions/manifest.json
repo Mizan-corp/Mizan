@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-07",
-  "nav_items": [
-    {
-      "label": "التنويم والإدخال والخروج (ADT)",
-      "path": "/clinic/admissions",
-      "icon": "DoorOpen"
-    }
-  ],
   "settings_schema": [
     {
       "key": "admissions_auto_notify",

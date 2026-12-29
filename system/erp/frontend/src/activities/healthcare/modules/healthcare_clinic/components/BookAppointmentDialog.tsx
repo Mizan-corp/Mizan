@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar } from "lucide-react";
 import { api } from "@/lib/api";
+import { parseNumber } from "@/lib/format";
+import { useCurrency } from "@app/lib/currency";
 import { Input } from "@/components/kit/input";
 import { errorMessage, useDialogMutation } from "../useClinicActions";
 import { InlineRetry } from "./QueryState";
@@ -9,6 +11,7 @@ import { CLINIC_KEYS } from "../useClinicData";
 import type { Clinician, Department, PatientRef, SlotList } from "../types";
 import { ClinicModal, ModalActions } from "./ClinicModal";
 import { labelClass, selectClass } from "./formStyles";
+import FeeInput from "./FeeInput";
 import PatientPicker from "./PatientPicker";
 import { localToday } from "../dates";
 
@@ -16,13 +19,14 @@ import { localToday } from "../dates";
 // Department from the master, doctors from its roster, times from the doctor's roster (#36).
 export default function BookAppointmentDialog({ patient, onClose }: { patient?: PatientRef; onClose: () => void }) {
   const { run, busy } = useDialogMutation();
+  const currency = useCurrency();
   const [picked, setPicked] = useState<PatientRef | null>(patient ?? null);
   const [form, setForm] = useState({
     doctor_user_id: "",
     department_id: "",
     appointment_date: localToday(),
     time_slot: "",
-    consultation_fee: "350",
+    consultation_fee: "",
     chief_complaint: "",
   });
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
@@ -69,7 +73,7 @@ export default function BookAppointmentDialog({ patient, onClose }: { patient?: 
         department: departments.find((d) => d.id === form.department_id)?.name ?? "",
         appointment_date: form.appointment_date,
         time_slot: form.time_slot,
-        consultation_fee: parseFloat(form.consultation_fee) || 250,
+        consultation_fee: parseNumber(form.consultation_fee, 2)?.toNumber(),
         chief_complaint: form.chief_complaint,
       }),
       "تم حجز الموعد وإدراجه في قائمة الانتظار",
@@ -158,10 +162,8 @@ export default function BookAppointmentDialog({ patient, onClose }: { patient?: 
           </div>
         </div>
 
-        <div>
-          <label className={labelClass}>أتعاب الكشف (ج.م)</label>
-          <Input type="number" value={form.consultation_fee} onChange={(e) => set({ consultation_fee: e.target.value })} className="h-9 text-xs font-mono" />
-        </div>
+        <FeeInput id="booking-fee" label={`أتعاب الكشف (${currency}) *`} hint="اكتب 0 إذا كان الكشف مجانيًا."
+          value={form.consultation_fee} onChange={(consultation_fee) => set({ consultation_fee })} />
 
         <div>
           <label className={labelClass}>الشكوى الأولية والأعراض</label>

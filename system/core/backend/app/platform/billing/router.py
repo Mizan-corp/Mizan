@@ -16,6 +16,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.billing.plans import PLANS_CONFIG
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import current_tenant_id
 from app.db.base import get_db
 from app.core.config import settings
@@ -38,6 +39,7 @@ async def list_available_plans() -> dict[str, Any]:
 class WorkspaceAccess(BaseModel):
     trial: bool
     ends_at: datetime | None
+    days_left: int | None  # clock.days_left: 1 is the last day
     ended: Literal["trial", "paid", "licence"] | None
     pays: bool
 
@@ -51,10 +53,11 @@ async def workspace_access(db: AsyncSession = Depends(get_db), current_user: Use
         from app.onprem import licence
 
         lic = licence.current()
-        return WorkspaceAccess(trial=False, ends_at=lic.get("valid_until"), ended=None if lic["status"] == "active" else "licence", pays=False)
+        return WorkspaceAccess(trial=False, ends_at=lic.get("valid_until"), days_left=lic.get("days_left"),
+                               ended=None if lic["status"] == "active" else "licence", pays=False)
     tenant = await get_tenant_by_id(db, current_user.tenant_id)
     end = ends_at(tenant)
-    return WorkspaceAccess(trial=tenant.plan == "trial", ends_at=end, ended=lapse(tenant),
+    return WorkspaceAccess(trial=tenant.plan == "trial", ends_at=end, days_left=clock.days_left(end) if end else None, ended=lapse(tenant),
                            pays=current_user.id in await who_pays(db, tenant.id))
 
 

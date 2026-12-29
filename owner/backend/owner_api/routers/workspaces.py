@@ -17,6 +17,7 @@ from app.db.base import get_db
 from app.platform.billing.models import BillingInvoice
 from app.platform.auth.models.owner import OwnerAccount
 from app.activities.general.modules.sales.models.sale import Sale
+from app.platform.tenancy import clock
 from app.platform.tenancy.models import Tenant
 from app.platform.auth.models.user import User
 from app.platform.auth.services import auth as auth_service
@@ -29,7 +30,7 @@ from app.platform.updates.releases import latest_for, published_installers
 from app.platform.licensing.models import Installation, Licence
 from app.platform.licensing.services.licences import get_licence, is_on_premise, issue_key
 from app.platform.licensing.services.licences import status as licence_status
-from owner_api.common import days_until, invoice_out, iso
+from owner_api.common import invoice_out, iso
 
 router = APIRouter(prefix="/account/workspaces", tags=["workspaces"])
 
@@ -66,6 +67,7 @@ def summary(
     lic: Licence | None = None,
     installs: list[Installation] | None = None,
 ) -> dict:
+    paid = t.paid_until or until
     return {
         "id": str(t.id),
         "name": t.name,
@@ -79,8 +81,9 @@ def summary(
         "plan": t.plan,
         "monthly_price_egp": get_plan(t.plan)["price_monthly_egp"],
         "trial_ends_at": iso(t.trial_ends_at),
-        "trial_days_left": days_until(t.trial_ends_at) if t.plan == "trial" and t.trial_ends_at else None,
-        "paid_until": iso(t.paid_until or until),  # the column the read-only rule uses (#66)
+        "trial_days_left": clock.days_left(t.trial_ends_at) if t.plan == "trial" and t.trial_ends_at else None,
+        "paid_until": iso(paid),  # the column the read-only rule uses (#66)
+        "paid_days_left": clock.days_left(paid) if paid else None,
         "users_count": users,
         "last_sale_at": iso(last_sale),
         "created_at": iso(t.created_at),
@@ -188,18 +191,15 @@ class WorkspaceSettings(BaseModel):
 async def update_workspace(tenant_id: uuid.UUID, data: WorkspaceSettings, db: AsyncSession = Depends(get_db),
                            owner: OwnerAccount = Depends(get_current_owner)):
     """Rename a workspace, or change its URL name, which is also its address
-    (<slug>.allmizan.live): links and bookmarks to the old address stop working (#74)."""
-    from app.platform.tenancy.service import change_slug, check_new_slug
+    (<slug>.allmizan.live): the old address leads to the new one (#74, tenancy/addresses.py)."""
+    from app.platform.tenancy.service import change_slug
 
     t = await owned_workspace(db, owner, tenant_id)
     if data.name is not None:
         t.name = data.name.strip()
     slug = data.slug.strip().lower() if data.slug is not None else t.slug
     if slug != t.slug:  # keeping its own name is never refused
-        await check_new_slug(db, slug, lang="ar", exclude=t.id)
-        if await db.scalar(select(Tenant.id).where(Tenant.slug == slug, Tenant.id != t.id)):
-            raise HTTPException(status_code=409, detail="هذا الرابط مستخدم لمساحة عمل أخرى. اختر غيره.")
-        await change_slug(db, t, slug)
+        await change_slug(db, t, slug, lang="ar")
     await db.commit()
     return await workspace_detail(tenant_id, db, owner)
 
@@ -210,6 +210,7 @@ async def delete_workspace(tenant_id: uuid.UUID, confirm: str, db: AsyncSession 
     """Delete a trial workspace that was never paid for (#74): everything in it goes, files too.
     Paid workspaces are closed through support, so nothing paid for is lost by a mistake."""
     from app.framework.files import purge_workspace
+    from app.platform.tenancy.addresses import delete_workspace as delete_row
 
     t = await owned_workspace(db, owner, tenant_id)
     if confirm != t.name:
@@ -218,7 +219,7 @@ async def delete_workspace(tenant_id: uuid.UUID, confirm: str, db: AsyncSession 
                            .where(BillingInvoice.tenant_id == t.id, BillingInvoice.status == "paid"))
     if paid or t.plan != "trial":
         raise HTTPException(status_code=409, detail="مساحات العمل المدفوعة تُغلق عن طريق الدعم، حتى لا يضيع ما دفعت مقابله.")
-    await db.delete(t)
+    await delete_row(db, t)
     await db.commit()
     await purge_workspace(tenant_id)
 

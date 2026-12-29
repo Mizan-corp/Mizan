@@ -29,9 +29,12 @@ from app.activities.general.modules.hr.schemas import (
 )
 from app.activities.general.modules.hr.services import advances as advances_service
 from app.activities.general.modules.hr.services import employees as employees_service
+from app.activities.general.modules.hr.services import full_salary
 from app.activities.general.modules.hr.services import attendance as hr_attendance_service
 from app.activities.general.modules.hr.services import payroll as payroll_service
+from app.activities.general.modules.hr.services import payroll_engine
 from app.activities.general.modules.hr.services import payslips
+from app.activities.general.modules.hr.services.audit import audit, changes
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(prefix="/hr", tags=["hr"])
@@ -137,18 +140,28 @@ async def delete_shift(shift_id: Annotated[str, Path(max_length=32)], db: AsyncS
 
 @router.get("/settings")
 async def get_hr_settings(db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    """Every payroll setting, typed, with its default when never saved."""
+    """Every payroll setting, typed, with its default when never saved. A deduction rule has no default: null is no rule."""
     return await payroll_service.hr_settings(db)
 
 
 @router.put("/settings")
-async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    for k, v in data.settings.model_dump(exclude_none=True).items():
+async def update_hr_settings(data: HRSettingsUpdate, db: AsyncSession = Depends(get_db),
+                             current_user: User = Depends(require_perm(PAYROLL))):
+    before = await payroll_service.hr_settings(db)
+    sent = data.settings.model_dump(exclude_unset=True)
+    dropped = [k for k, v in sent.items() if v is None and k in payroll_engine.MAY_BE_EMPTY]
+    if dropped:  # a deduction rule emptied: the shop has none again
+        await db.execute(text("DELETE FROM hr_settings WHERE tenant_id = :t AND key = ANY(:keys)"), {"t": bound_tenant_id(), "keys": dropped})
+    for k, v in ((k, v) for k, v in sent.items() if v is not None):
         # Flags are stored as the engine reads them ("True"/"False").
         await db.execute(text("INSERT INTO hr_settings (key, value) VALUES (:k,:v) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value"),
                          {'k': k, 'v': str(v)})
+    after = await payroll_service.hr_settings(db)
+    changed = changes(before, after)
+    if changed:  # they change everyone's pay
+        await audit(db, "update", "payroll_settings", None, current_user.id, "تعديل إعدادات الرواتب", changed)
     await db.commit()
-    return await payroll_service.hr_settings(db)
+    return after
 
 
 # ── Employees ─────────────────────────────────────────────────────────────
@@ -243,7 +256,7 @@ async def import_attendance_csv(
 @router.get("/payroll")
 async def list_payroll(month: OptionalMonth = None, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     q = """
-        SELECT pe.*, e.name as emp_name, e.position, p.month as period_month, p.status as period_status
+        SELECT pe.*, e.name as emp_name, e.position, e.ignore_lateness, p.month as period_month, p.status as period_status
         FROM hr_payroll_entries pe
         JOIN hr_payroll_periods p ON pe.period_id = p.id
         JOIN hr_employees e ON pe.employee_id = e.id
@@ -254,7 +267,11 @@ async def list_payroll(month: OptionalMonth = None, db: AsyncSession = Depends(g
         q += " AND p.month=:month"
         params['month'] = month
     q += " ORDER BY e.name"
-    return _rows(await db.execute(text(q), params))
+    rows = _rows(await db.execute(text(q), params))
+    settings = await payroll_service.load_hr_settings(db)
+    return [{**r, "without_attendance": full_salary.worked(r["daily_breakdown"]),
+             # Attended with no shift: what the shop's rules can't count for them. The run says so before approval.
+             "not_counted": payroll_engine.not_counted(r["daily_breakdown"], settings, r["ignore_lateness"])} for r in rows]
 
 
 @router.post("/payroll/calculate")
@@ -274,8 +291,13 @@ async def calculate_payroll(
 
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
-    """The month's period (read only: a month nobody calculated yet is a draft without an id)."""
-    return await payroll_service.get_period(db, month)
+    """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
+    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it."""
+    start, end = payroll_service.month_range(month)
+    recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
+                               {"tid": bound_tenant_id(), "s": start, "e": end})
+    return {**await payroll_service.get_period(db, month), "attendance_days": recorded,
+            "basis": await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))}
 
 
 @router.post("/payroll/period/submit")

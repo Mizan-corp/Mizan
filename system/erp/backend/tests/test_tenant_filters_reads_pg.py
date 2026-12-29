@@ -12,6 +12,7 @@ test_tenant_filters_source.py finds a new unfiltered read in the source; this ru
 import io
 import os
 import uuid
+from importlib import import_module
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -284,21 +285,21 @@ async def r_report_company_overview(s, w):
     return await company_overview(_since(), clock.today(), db=s, user=w.person)
 
 
-def _export(name):
+def _export(name, module):
     async def run(s, w):
         """The sheet's cells."""
         from openpyxl import load_workbook
 
-        from app.activities.general.modules.reporting.routes import export
-
+        export = import_module(f"app.activities.general.modules.{module}.routes.export")
         answer = await getattr(export, name)(db=s, user=w.person)
         data = b"".join([part async for part in answer.body_iterator])
         return [[str(c) for c in row] for row in load_workbook(io.BytesIO(data)).active.iter_rows(values_only=True)]
     READS[name] = run
 
 
-for _name in ("products", "sales", "stock", "customers", "suppliers", "expenses", "purchases"):
-    _export(f"export_{_name}")
+for _name, _module in (("products", "inventory"), ("sales", "reporting"), ("stock", "reporting"), ("sales_page", "sales"),
+                       ("customers", "contacts"), ("suppliers", "purchases"), ("expenses", "finance"), ("purchases", "purchases")):
+    _export(f"export_{_name}", _module)
 
 
 @read
@@ -313,7 +314,7 @@ async def r_payroll_inputs(s, w):
     """What a month's calculation reads: settings, shifts, employees, attendance and advances."""
     from app.activities.general.modules.hr.services import payroll
 
-    return [await payroll.load_hr_settings(s), await payroll.load_shifts_map(s), await payroll.load_active_employees(s),
+    return [await payroll.load_hr_settings(s), await payroll.load_shifts_map(s), await payroll.load_month_employees(s, w.month, "full"),
             await payroll.load_attendance_by_employee(s, w.month), await payroll.load_hr_records_by_employee(s, w.month)]
 
 
@@ -353,8 +354,9 @@ async def r_suppliers(s, w):
 @read
 async def r_purchases(s, w):
     from app.activities.general.modules.purchases import service
+    from app.platform.permissions.branches import Branches
 
-    return [await service.list_purchases(s), await service.get_purchase_suggestions(s)]
+    return [await service.list_purchases(s, branches=Branches(None)), await service.get_purchase_suggestions(s)]
 
 
 @read
@@ -386,16 +388,17 @@ async def r_pharmacy_batches(s, w):
     from app.activities.pharmacy.modules.batches import router as batches
     from app.activities.pharmacy.modules.batches.service import expiring
     from app.activities.pharmacy.modules.pharmacy import router
+    from app.platform.permissions.branches import Branches
 
-    return [await router.list_batches(db=s, _=w.person), await batches.list_lots(db=s, _=w.person), await expiring(s, 90)]
+    return [await router.list_batches(db=s, user=w.person), await batches.list_lots(db=s, user=w.person), await expiring(s, 90, Branches(None))]
 
 
 @read
 async def r_pharmacy_registers(s, w):
     from app.activities.pharmacy.modules.pharmacy import router
 
-    return [await router.list_prescriptions(limit=200, db=s, _=w.person),
-            await router.controlled_register(limit=300, db=s, _=w.person)]
+    return [await router.list_prescriptions(limit=200, db=s, user=w.person),
+            await router.controlled_register(limit=300, db=s, user=w.person)]
 
 
 @read
@@ -409,7 +412,7 @@ async def r_pharmacy_new_drug_category(s, w):
 async def r_archive(s, w):
     from app.platform.archive.router import list_documents
 
-    return await list_documents(limit=200, db=s, _=w.person)
+    return await list_documents(limit=200, db=s, user=w.person)
 
 
 @read

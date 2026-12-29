@@ -5,7 +5,6 @@ checks the permission of its document and the branch it belongs to (`guard`), an
 comes from the workspace (store, customer, supplier, product, user and branch names, notes, document
 numbers) is escaped with `h()`. Errors reach the tab as an Arabic page (`PrintRoute`)."""
 import html
-import uuid
 from datetime import datetime
 from typing import Annotated
 
@@ -68,42 +67,25 @@ router = APIRouter(prefix="/print", tags=["print"], route_class=PrintRoute)
 PaperSize = Annotated[str | None, Query(max_length=16, pattern=r"^[A-Za-z0-9]+$")]
 
 
-def sees_every_branch(user) -> bool:
-    """Who prints any branch's documents: a manager, `supervise`, or `reports:finance` (accountants
-    answer for the company's figures), as in the reports (reporting/scope.py)."""
-    from app.platform.permissions.access import can
-
-    return bool(user.is_manager or can(user, "supervise") or can(user, "reports:finance"))
-
-
-async def guard(db, user, perms: tuple[str, ...], branches=(), message: str = PRINT_ERRORS[403]) -> None:
-    """The print user holds one of `perms` and reaches one of the document's `branches` (none named:
-    a document of the company)."""
-    from sqlalchemy import select
-
-    from app.platform.auth.models.user import user_warehouses
+def allow(user, perms: tuple[str, ...], message: str = PRINT_ERRORS[403]) -> None:
+    """The print user holds one of `perms`: asked before the document is looked up, so a refusal says
+    nothing about whether it exists."""
     from app.platform.permissions.access import can
 
     if not can(user, *perms):
         raise HTTPException(status_code=403, detail=message)
-    wanted = [b for b in branches if b]
-    if not wanted or sees_every_branch(user):
-        return
-    mine = await db.scalar(select(user_warehouses.c.warehouse_id).where(
-        user_warehouses.c.user_id == user.id, user_warehouses.c.warehouse_id.in_(wanted)).limit(1))
-    if mine is None:
-        raise HTTPException(status_code=403, detail="ليس لديك صلاحية الوصول إلى هذا الفرع")
+
+
+async def guard(db, user, branches, what: str = "المستند") -> None:
+    """The document is in a branch the print user reads (platform/permissions/branches.py); any other
+    answers like one that doesn't exist (`what`, as its route says it)."""
+    from app.platform.permissions.branches import must_read
+
+    await must_read(db, user, *branches, missing=not_found(what).detail)
 
 
 def not_found(what: str = "المستند") -> HTTPException:
     return HTTPException(status_code=404, detail=f"{what} غير موجود")
-
-
-def as_uuid(value) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(str(value)) if value else None
-    except ValueError:
-        return None
 
 
 async def get_settings(db):
@@ -413,7 +395,6 @@ async def _make_pdf(html_response, title: str, filename: str, db, paper_size_ove
 
 # Import sub-modules to register endpoints on the shared router
 from . import dispatch  # noqa: F401
-from . import purchase  # noqa: F401
 from . import archive  # noqa: F401
 from . import inventory  # noqa: F401
 from . import shift  # noqa: F401

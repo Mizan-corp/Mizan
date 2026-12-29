@@ -24,6 +24,7 @@ import { api, openPrintDoc } from "@/lib/api";
 import { dateTime, moneyEGP, qty as fq } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
 import { useLowStock } from "./api";
@@ -68,8 +69,12 @@ export default function InventoryPage() {
   // Opened from the figure at the top: on a phone the list is below all of them.
   const [jump, setJump] = useState(0);
   const { t, tf } = useErpText();
+  const can = useAuth((s) => s.can);
   const { warehouses, branchId, setBranchId } = useBranch();
   const { tenantTo } = useTenantNav();
+  // The balances list's search and state, here because the header's download sends them too.
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | StockStatus>("all");
   const wid = branchId ?? (warehouses[0]?.id || "");
 
   // Valuation summary stats
@@ -115,6 +120,9 @@ export default function InventoryPage() {
                 </option>
               ))}
             </Select>
+            {tab === "valuation" && wid && can("inventory") && (
+              <ExcelActions list="stock" params={{ warehouse_id: wid, search: search.trim() || undefined, state: statusFilter === "all" ? undefined : statusFilter }} />
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -289,7 +297,7 @@ export default function InventoryPage() {
       </div>
 
       {/* Tab Panels */}
-      {tab === "valuation" && <DetailedLedgerTab wid={wid} />}
+      {tab === "valuation" && <DetailedLedgerTab wid={wid} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} />}
       {tab === "low" && <LowStockList wid={wid} />}
       {tab === "uncounted" && wid && (
         <UncountedList key={wid} jump={jump} wid={wid} branch={warehouses.find((w: { id: string; name: string }) => w.id === wid)?.name ?? ""} />
@@ -302,7 +310,13 @@ export default function InventoryPage() {
 /**
  * Itemized Stock Balance & Valuation Ledger
  */
-function DetailedLedgerTab({ wid }: { wid: string }) {
+function DetailedLedgerTab({ wid, search, setSearch, statusFilter, setStatusFilter }: {
+  wid: string;
+  search: string;
+  setSearch: (v: string) => void;
+  statusFilter: "all" | StockStatus;
+  setStatusFilter: (v: "all" | StockStatus) => void;
+}) {
   const { tenantTo } = useTenantNav();
   const { toast } = useToast();
   const { t } = useErpText();
@@ -319,8 +333,6 @@ function DetailedLedgerTab({ wid }: { wid: string }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkReorderVal, setBulkReorderVal] = useState("5");
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | StockStatus>("all");
   const [page, setPage] = useState(1);
   const pageSize = 30;
 

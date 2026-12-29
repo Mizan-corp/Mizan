@@ -22,6 +22,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.catalog import GENERAL, canonical_activity
+from app.catalog.sectors import OFFERED
 from app.platform.settings.models import StoreSetting
 from app.platform.site import service as site_service
 from app.platform.site.models import SitePage, SiteSettings
@@ -225,6 +227,8 @@ def state_view(snap: Snapshot, user) -> dict:
                     "has_tracking": snap.has_tracking,
                     "product_count": snap.product_count, "category_count": snap.category_count,
                     "service_count": snap.service_count},
+        # Whose words the site can start from: the activities open for sign-up, and the shop's own.
+        "activities": sorted({*OFFERED, GENERAL, canonical_activity(snap.activity) or GENERAL}),
         "can": {"products": can(user, "inventory"), "services": can(user, "helpdesk:manage")},
         "pages": pages,
         "live": snap.live,
@@ -611,7 +615,12 @@ async def validate_pages(db: AsyncSession, plan: Plan) -> None:
 # --- Endpoints' bodies ----------------------------------------------------------------
 
 async def get_state(db: AsyncSession, user) -> dict:
-    return state_view(await load_snapshot(db), user)
+    from app.platform.settings.shop_name import shop_of
+
+    view = state_view(await load_snapshot(db), user)
+    # As the shop's papers name it, so a shop that typed no name in its settings starts from its workspace's.
+    view["prefill"]["name"] = {lang: (await shop_of(db, lang))["name"] for lang in ("ar", "en")}
+    return view
 
 
 def _perms(user) -> tuple[bool, bool]:

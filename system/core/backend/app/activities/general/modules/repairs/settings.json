@@ -6,21 +6,76 @@
       "order": 30,
       "permission": "settings",
       "title": "إيصال استلام الصيانة",
-      "title_en": "Repair receipt",
+      "title_en": "Repair intake receipt",
       "settings": [
         {
-          "key": "receipt_terms",
-          "type": "link",
-          "to": "/repairs",
+          "key": "paper",
+          "type": "choice",
           "order": 10,
-          "permission": "repairs:view",
-          "label": "شروط استلام الصيانة وورقها",
-          "label_en": "Repair terms and paper",
-          "help": "من شاشة الصيانة: زرار «إيصال الاستلام».",
-          "help_en": "In Repairs: the “Intake receipt” button.",
-          "words": "شروط صيانة استلام جهاز ايصال ورق ضمان مسؤولية repair terms conditions receipt paper intake warranty"
+          "default": "roll",
+          "options": [
+            {
+              "value": "roll",
+              "label": "رول الطابعة",
+              "label_en": "Printer roll"
+            },
+            {
+              "value": "A5",
+              "label": "ورقة A5",
+              "label_en": "A5 sheet"
+            },
+            {
+              "value": "A4",
+              "label": "ورقة A4",
+              "label_en": "A4 sheet"
+            }
+          ],
+          "label": "ورق إيصال الصيانة",
+          "label_en": "Repair receipt paper",
+          "help": "الورقة اللي العميل بياخدها لما يسيب جهازه.",
+          "help_en": "What customers take when they leave a device.",
+          "words": "طابعة استلام جهاز صيانة تذكرة ورق مقاس printer repair intake ticket paper size a5 a4",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/receipt.py"
+          ]
+        },
+        {
+          "key": "terms",
+          "type": "long_text",
+          "order": 20,
+          "default": "",
+          "max": 3000,
+          "label": "شروط استلام الصيانة",
+          "label_en": "Repair conditions",
+          "help": "بتتطبع زي ما تكتبها، فوق مكان التوقيع.",
+          "help_en": "Printed as you write them, above the signatures.",
+          "words": "شروط احكام ضمان مسؤولية توقيع صيانة استلام جهاز terms conditions warranty repair signature liability",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/receipt.py"
+          ]
+        },
+        {
+          "key": "terms_en",
+          "type": "long_text",
+          "order": 30,
+          "default": "",
+          "max": 3000,
+          "label": "الشروط بالإنجليزي",
+          "label_en": "Conditions in English",
+          "help": "لإيصال العميل اللي لغته إنجليزي. لو فاضية، بتتطبع الشروط اللي فوق.",
+          "help_en": "For customers whose language is English. Left empty, the conditions above are printed.",
+          "words": "شروط انجليزي ترجمة لغة صيانة english terms conditions language translation repair",
+          "read_by": [
+            "core/backend/app/activities/general/modules/repairs/receipt.py"
+          ]
         }
-      ]
+      ],
+      "preview": {
+        "title": "إيصال الصيانة",
+        "title_en": "Repair",
+        "note": "العميل والجهاز مثال.",
+        "note_en": "The customer and device are an example."
+      }
     }
   ]
 }

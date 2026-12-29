@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-11",
-  "nav_items": [
-    {
-      "label": "الأشعة والتصوير الطبي (RIS/PACS)",
-      "path": "/clinic/radiology",
-      "icon": "Scan"
-    }
-  ],
   "settings_schema": [
     {
       "key": "radiology_auto_notify",

@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-22",
-  "nav_items": [
-    {
-      "label": "الطب الاتصالي والاستشارات المرئية",
-      "path": "/clinic/telemedicine",
-      "icon": "Video"
-    }
-  ],
   "settings_schema": [
     {
       "key": "telemedicine_auto_notify",

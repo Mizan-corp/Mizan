@@ -6,6 +6,7 @@ What is logged (`action_type` / `entity_type`):
 - attendance: a day saved by hand (create / update, before → after), a CSV import (import);
 - advances, deductions and bonuses: create, cancel, carry (advances.py, payroll.py);
 - payroll entries: update (an entry's adjustments);
+- the payroll settings (`payroll_settings`): update (before → after);
 - payroll months (`payroll_period`, entity_id = the month): calculate, submit, approve, pay, reopen.
 """
 import json

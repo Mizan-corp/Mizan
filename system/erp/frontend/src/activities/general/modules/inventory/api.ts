@@ -28,7 +28,7 @@ export function useLowStock(warehouseId: string | null | undefined) {
 }
 
 /** name_en is the English site's name (E1-06); none shows the Arabic there. */
-export interface Category { id: string; is_demo?: boolean; name: string; name_en?: string | null; code: string | null }
+export interface Category { id: string; is_demo?: boolean; name: string; name_en?: string | null; code: string | null; image_url?: string | null }
 export interface Subcategory { id: string; is_demo?: boolean; name: string; name_en?: string | null; code: string | null; category_id: string }
 
 export interface WarehouseRow {

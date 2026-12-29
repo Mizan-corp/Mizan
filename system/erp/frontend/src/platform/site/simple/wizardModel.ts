@@ -102,8 +102,8 @@ function prefillName(name: unknown): { ar: string; en: string } {
     return ARABIC.test(n) ? { ar: n, en: '' } : { ar: n, en: n };
   }
   if (name && typeof name === 'object') {
-    const o = name as Partial<Record<Lang, unknown>>;
-    return { ar: typeof o.ar === 'string' ? o.ar : '', en: typeof o.en === 'string' ? o.en : '' };
+    const [ar, en] = (['ar', 'en'] as const).map(l => { const v = (name as Partial<Record<Lang, unknown>>)[l]; return typeof v === 'string' ? v.trim().slice(0, 80) : ''; });
+    return { ar, en: en === ar && ARABIC.test(en) ? '' : en }; // the Arabic name again isn't an English one
   }
   return { ar: '', en: '' };
 }

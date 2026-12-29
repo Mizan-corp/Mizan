@@ -70,7 +70,7 @@ elsewhere): its home, the developer portal and the developer docs, backed by the
 - `system/core/backend/` — installable Python package `app` (`mizan-shared`):
   - `app/factory.py`: builds every service (middleware, CORS, CSRF, errors, health).
   - `core/`: the kernel: config, exceptions, pagination, rate limiting.
-  - `models/registry.py` (imports every module's models so the schema is complete), `db/` (engine + tracked SQL migrations in `db/sql/`). Models and schemas live in their module or platform engine.
+  - `models/registry.py` (finds every module's models in its folder and names the core's own, so the schema is complete), `db/` (engine + tracked SQL migrations in `db/sql/`). Models and schemas live in their module or platform engine.
   - `framework/`: the module runtime (the loader, variants and hooks, the module template and
     scaffold) and the package format shared with the CLI (`manifest.py`: community modules,
     entities, themes and activity packages; `package.py`: `.mzm` build, sign, verify).

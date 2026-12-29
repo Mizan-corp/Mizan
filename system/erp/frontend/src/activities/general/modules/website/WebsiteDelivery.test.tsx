@@ -129,9 +129,9 @@ describe("Website tab delivery", () => {
 
   it("an order says its zone and fee in the orders list", () => {
     setUILang("ar");
-    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "50.00" })).toBe("توصيل لـ «السويس»: 50 ج.م");
-    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "12.50" })).toBe("توصيل لـ «السويس»: 12.50 ج.م");
-    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "0.00" })).toBe("توصيل لـ «السويس»: مجاني");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "50.00" })).toBe("توصيل لـ «\u2068السويس\u2069»: \u206850 ج.م\u2069");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "12.50" })).toBe("توصيل لـ «\u2068السويس\u2069»: \u206812.50 ج.م\u2069");
+    expect(deliveryLine({ delivery_type: "delivery", zone_name: "السويس", delivery_fee: "0.00" })).toBe("توصيل لـ «\u2068السويس\u2069»: \u2068مجاني\u2069");
     expect(deliveryLine({ delivery_type: "pickup", zone_name: null, delivery_fee: "0.00" })).toBe("استلام من المحل");
     expect(deliveryLine({ delivery_type: "delivery", zone_name: null, delivery_fee: "0.00" })).toBe("التوصيل: اتفق عليه مع العميل");
   });
@@ -139,9 +139,9 @@ describe("Website tab delivery", () => {
   it("an order says its zone and fee in English, by the zone's English name when it has one (E1-06b)", () => {
     setUILang("en");
     const suez = { delivery_type: "delivery", zone_name: "داخل السويس", zone_name_en: "Inside Suez" };
-    expect(deliveryLine({ ...suez, delivery_fee: "50.00" })).toBe("Delivery to “Inside Suez”: 50 EGP");
-    expect(deliveryLine({ ...suez, delivery_fee: "1250.50" })).toBe("Delivery to “Inside Suez”: 1,250.50 EGP");
-    expect(deliveryLine({ ...suez, delivery_fee: "0.00" })).toBe("Delivery to “Inside Suez”: Free");
+    expect(deliveryLine({ ...suez, delivery_fee: "50.00" })).toBe("Delivery to “\u2068Inside Suez\u2069”: \u206850 EGP\u2069");
+    expect(deliveryLine({ ...suez, delivery_fee: "1250.50" })).toBe("Delivery to “\u2068Inside Suez\u2069”: \u20681,250.50 EGP\u2069");
+    expect(deliveryLine({ ...suez, delivery_fee: "0.00" })).toBe("Delivery to “\u2068Inside Suez\u2069”: \u2068Free\u2069");
     expect(deliveryLine({ delivery_type: "pickup", zone_name: null, delivery_fee: "0.00" })).toBe("Pickup at the shop");
   });
 });

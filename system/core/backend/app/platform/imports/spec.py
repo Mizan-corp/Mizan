@@ -7,7 +7,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.platform.imports.values import clean_phone, clean_text, header_parts, normalize_header, parse_number
+from app.platform.imports.values import (
+    Marks, UnclearNumber, clean_phone, clean_text, header_parts, normalize_header, parse_number,
+)
 
 
 @dataclass(frozen=True)
@@ -116,9 +118,24 @@ EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _DECIMALS = {"money": Decimal("0.01"), "signed_money": Decimal("0.01"), "qty": Decimal("0.001")}
 
 
-def read_cell(col: Column, raw) -> tuple[object, Msg | None]:
+def is_number(col: Column) -> bool:
+    if col.kind != "field":
+        return col.kind in _DECIMALS
+    from app.framework.fields import type_of
+
+    return type_of(col.definition or {}) in ("number", "money")
+
+
+def _not_read(col: Column, text: str, exc: ValueError) -> Msg:
+    if isinstance(exc, UnclearNumber):
+        return Msg(f"«{col.label}» بيتقري بطريقتين: «{text}»", f"«{col.label_en}» can be read two ways: «{text}»")
+    return Msg(f"«{col.label}» مش رقم: «{text}»", f"«{col.label_en}» is not a number: «{text}»")
+
+
+def read_cell(col: Column, raw, marks: Marks = Marks()) -> tuple[object, Msg | None]:
     """A cell's value for the column, or the message saying what is wrong with it. An empty cell is
-    (None, None): whether it is allowed is the importer's call (required columns)."""
+    (None, None): whether it is allowed is the importer's call (required columns). `marks`: how the
+    column writes its numbers."""
     if col.kind == "phone":
         text = clean_phone(raw)
     else:
@@ -128,9 +145,9 @@ def read_cell(col: Column, raw) -> tuple[object, Msg | None]:
     label, label_en = col.label, col.label_en
     if col.kind in _DECIMALS:
         try:
-            number = parse_number(raw)
-        except ValueError:
-            return None, Msg(f"«{label}» مش رقم: «{text}»", f"«{label_en}» is not a number: «{text}»")
+            number = parse_number(raw, marks)
+        except ValueError as exc:
+            return None, _not_read(col, text, exc)
         if number < 0 and col.kind != "signed_money":
             return None, Msg(f"«{label}» لازم يكون صفر أو أكتر", f"«{label_en}» must be zero or more")
         limit = col.maximum or Decimal("9999999999")
@@ -149,7 +166,7 @@ def read_cell(col: Column, raw) -> tuple[object, Msg | None]:
             return None, Msg(f"«{label}» مش إيميل صحيح: «{text}»", f"«{label_en}» is not a valid email: «{text}»")
         return text.lower(), None
     if col.kind == "field":
-        return _field_value(col, raw, text)
+        return _field_value(col, raw, text, marks)
     if col.max_length and len(text) > col.max_length:
         return None, Msg(f"«{label}» أطول من {col.max_length} حرف", f"«{label_en}» is longer than {col.max_length} characters")
     return text, None
@@ -159,7 +176,7 @@ _YES = {"1", "true", "yes", "y", "نعم", "اه", "ايوه", "صح"}
 _NO = {"0", "false", "no", "n", "لا", "لأ", "خطا"}
 
 
-def _field_value(col: Column, raw, text: str):
+def _field_value(col: Column, raw, text: str, marks: Marks):
     """A custom field's cell in the shape fields.clean_extra expects (it checks it again)."""
     from app.framework.fields import LIMITS, option_values, type_of
 
@@ -167,9 +184,9 @@ def _field_value(col: Column, raw, text: str):
     bad = Msg(f"«{col.label}» قيمة مش صالحة: «{text}»", f"«{col.label_en}» has an invalid value: «{text}»")
     if kind in ("number", "money"):
         try:
-            n = parse_number(raw)
-        except ValueError:
-            return None, Msg(f"«{col.label}» مش رقم: «{text}»", f"«{col.label_en}» is not a number: «{text}»")
+            n = parse_number(raw, marks)
+        except ValueError as exc:
+            return None, _not_read(col, text, exc)
         return str(n), None
     if kind == "bool":
         n = normalize_header(text)

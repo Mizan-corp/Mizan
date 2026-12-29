@@ -39,7 +39,12 @@ async function adoptHandedOffSession(): Promise<void> {
   auth.logout();
   auth.setToken(token);
   try {
-    auth.setUser(await api.get<User>("/auth/me"));
+    const [user] = await Promise.all([
+      api.get<User>("/auth/me"),
+      // The cookie a password sign-in leaves: pictures and links carry no token. Without it the app still opens.
+      api.post("/auth/session").catch(() => undefined),
+    ]);
+    auth.setUser(user);
   } catch {
     auth.logout();
   }

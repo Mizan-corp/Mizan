@@ -35,7 +35,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
   let action;
   switch (item.kind) {
     case "trial_expired":
-      sentence = <>The trial for {name} ended {item.days === 0 ? "today" : `${plural(item.days, "day")} ago`}.</>;
+      sentence = <>The trial for {name} ended {item.days === 0 ? "less than a day ago" : `${plural(item.days, "day")} ago`}.</>;
       action = (
         <Button
           size="sm"
@@ -47,7 +47,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
       );
       break;
     case "trial_ending":
-      sentence = <>The trial for {name} ends {item.days === 0 ? "today" : `in ${plural(item.days, "day")}`}.</>;
+      sentence = item.days <= 1 ? <>Last day of the trial for {name}.</> : <>The trial for {name} ends within {plural(item.days, "day")}.</>;
       action = (
         <Button size="sm" variant="ghost" onClick={() => navigate(`/workspaces/${item.tenant_id}?tab=plan`)}>
           Review plan
@@ -58,9 +58,11 @@ function AttentionRow({ item }: { item: AttentionItem }) {
     case "paid_ending":
       sentence =
         item.kind === "paid_ended" ? (
-          <>The paid period for {name} ended {item.days === 0 ? "today" : `${plural(item.days, "day")} ago`}; it is read-only until renewed.</>
+          <>The paid period for {name} ended {item.days === 0 ? "less than a day ago" : `${plural(item.days, "day")} ago`}; it is read-only until renewed.</>
+        ) : item.days <= 1 ? (
+          <>Last day of the paid period for {name}.</>
         ) : (
-          <>The paid period for {name} ends {item.days === 0 ? "today" : `in ${plural(item.days, "day")}`}.</>
+          <>The paid period for {name} ends within {plural(item.days, "day")}.</>
         );
       action = (
         <Button size="sm" variant="ghost" onClick={() => navigate(`/workspaces/${item.tenant_id}?tab=plan`)}>

@@ -206,7 +206,7 @@ async def test_vat_a_cancelled_invoice_and_a_quotation_say_so():
     await _sql(env, "DELETE FROM store_settings WHERE tenant_id = :t AND key = 'store_phone'", t=env["tenant_id"])
     assert "عشان تأكد" not in await _read(env, sale), "no phone to call"
     await _sql(env, "UPDATE sales SET status = 'draft' WHERE id = :id", id=sale)
-    assert "INV-7 28 ديسمبر" in (page := await _read(env, sale)) and "مسودة" in page and "DRAFT" in await _read(env, sale, "en")
+    assert "INV-7 مسودة 28 ديسمبر" in await _read(env, sale) and "INV-7 DRAFT" in await _read(env, sale, "en")
 
 
 @database
@@ -214,8 +214,15 @@ async def test_our_words_on_returns_print_only_once_the_shop_saved_them():
     from app.platform.printing.roll import FOOTER_NOTE, set_roll_width
 
     env = await _till()
-    t, config, legacy = env["tenant_id"], "/modules/pos_hardware/config", "UPDATE pos_hardware_profiles SET footer_note = :n, updated_at = created_at WHERE tenant_id = :t"
+    t, legacy = env["tenant_id"], "UPDATE pos_hardware_profiles SET footer_note = :n, updated_at = created_at WHERE tenant_id = :t"
     boss = {"Authorization": f"Bearer {_token(env['users']['manager'], t)}"}
+
+    async def form(c) -> dict:
+        return (await c.get("/settings/pages", headers=boss)).json()
+
+    async def save(c, **values) -> None:
+        r = await c.put("/settings/values", headers=boss, json={"values": {k.replace("__", "."): v for k, v in values.items()}})
+        assert r.status_code == 200, r.text
 
     async def papers() -> str:
         async with _client() as c:
@@ -224,24 +231,56 @@ async def test_our_words_on_returns_print_only_once_the_shop_saved_them():
 
     assert "ترد وتستبدل" not in await papers(), "no settings yet"
     async with _client() as c:
-        assert (await c.get(config, headers=boss)).json()["footer_note"] is None, "new settings start without them"
+        start = await form(c)
+        assert start["values"]["sales.footer_note"] == "", "new settings start without them"
+        offered = next(s["suggest"] for panel in start["sections"] for s in panel["settings"] if s["name"] == "sales.footer_note")
+        assert offered == FOOTER_NOTE, "ours to tap, and known to be ours"
         # Settings that were only opened, from when they started with our words.
+        await c.put("/sales/receipt/paper", headers=boss, json={"width": "80mm"})
         await _sql(env, legacy, n=FOOTER_NOTE, t=t)
-        opened = (await c.get(config, headers=boss)).json()
-        assert opened["footer_note"] is None and opened["footer_suggestion"] == FOOTER_NOTE and "ترد وتستبدل" not in await papers()
+        assert (await form(c))["values"]["sales.footer_note"] == "" and "ترد وتستبدل" not in await papers()
         current_tenant_id.set(t)
         async with AsyncSessionLocal() as s:
             await set_roll_width(s, "58mm")
             await s.commit()
-        assert (await c.get(config, headers=boss)).json()["paper_width"] == "58mm"
+        assert (await form(c))["values"]["printing.roll_width"] == "58mm"
         assert "ترد وتستبدل" not in await papers(), "a new width saves nobody's words"
-        assert (await c.put(config, headers=boss, json={**opened, "paper_width": "80mm"})).status_code == 200
-        assert "ترد وتستبدل" not in await papers(), "the form saved for its width only"
-        assert (await c.put(config, headers=boss, json={**opened, "footer_note": opened["footer_suggestion"]})).status_code == 200
+        await _sql(env, legacy, n=FOOTER_NOTE, t=t)
+        await save(c, sales__header_note="أهلًا")
+        assert "ترد وتستبدل" not in await papers(), "the form saved for its other line only"
+        await save(c, sales__footer_note=offered)
         said = await papers()
         assert said.count("ترد وتستبدل") == 2 and "Goods can be returned" in await _read(env, env["sale"], "en")
-        await c.put(config, headers=boss, json={"footer_note": "الاستبدال خلال أسبوع"})
+        await save(c, sales__footer_note="الاستبدال خلال أسبوع")
         assert (await papers()).count("الاستبدال خلال أسبوع") == 2
+
+
+@database
+async def test_the_shop_s_own_words_print_as_typed_on_an_english_paper():
+    """Only our own sentence, untouched, has an English of ours. One that differs by a word is the shop's: a
+    shop that promises 7 days must never hand out a paper that says 14."""
+    from app.platform.printing.roll import FOOTER_NOTE, HEADER_NOTE
+
+    env = await _till()
+    boss = {"Authorization": f"Bearer {_token(env['users']['manager'], env['tenant_id'])}"}
+
+    async def english(above: str, below: str) -> list[str]:
+        """The A4 document, the receipt, and the settings' preview of it before anything is saved."""
+        typed = {"sales.header_note": above, "sales.footer_note": below}
+        async with _client() as c:
+            preview = await c.post("/settings/preview", headers=boss, json={"section": "receipts/sale", "lang": "en", "values": typed})
+            assert preview.status_code == 200, preview.text
+            assert (await c.put("/settings/values", headers=boss, json={"values": typed})).status_code == 200
+            receipt = await c.get(f"/sales/{env['sale']}/receipt", params={"token": env["print"], "lang": "en"})
+        return [words(preview.json()["html"]), words(receipt.text), await _read(env, env["sale"], "en")]
+
+    for said in await english(HEADER_NOTE, FOOTER_NOTE):
+        assert "Goods can be returned or exchanged within 14 days" in said and "ترد وتستبدل" not in said
+    for own in (FOOTER_NOTE.replace("14", "7"), FOOTER_NOTE.replace("يوماً", "يوم"), FOOTER_NOTE + ".", FOOTER_NOTE.replace("ترد وتستبدل", "تستبدل")):
+        assert own != FOOTER_NOTE
+        for said in await english(HEADER_NOTE.replace("دائماً", "دايمًا"), own):
+            assert own in said and "Goods can be" not in said and "14 days" not in said, own
+            assert "Welcome" not in said
 
 
 @database
@@ -314,6 +353,6 @@ async def test_a_document_needs_the_sales_permission_and_its_branch():
     async with _client() as c:
         cashier = _token(env["users"]["cashier"], env["tenant_id"], scope="print")  # works in the other branch
         for path in (f"/sales/{env['sale']}/document", f"/sales/{env['sale']}/document/pdf"):
-            assert (await c.get(path, params={"token": cashier})).status_code == 403
+            assert (await c.get(path, params={"token": cashier})).status_code == 404
             assert (await c.get(path, headers=env["headers"])).status_code == 401  # a session token opens nothing (#154)
             assert (await c.get(path, params={"token": env["print"], "lang": "fr"})).status_code == 422

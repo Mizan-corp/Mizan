@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import must_change, must_read, readable
 from app.dependencies import allowed_after_end, decides_after_end, require_perm, verify_warehouse_access
 from app.activities.general.modules.pos.models import DrawerTransaction, Shift, ShiftStatus
 from app.platform.auth.models.user import User
@@ -16,13 +17,14 @@ from app.activities.general.modules.pos.schemas import (
     DrawerTxOut,
     RevenueDeliveryRequest,
     ShiftClose,
+    ShiftCount,
     ShiftOpen,
     ShiftOut,
     ShiftSummary,
     StoppedCashier,
     TransferDrawerRequest,
 )
-from app.activities.general.modules.pos import service as shift_service, stopped_till
+from app.activities.general.modules.pos import service as shift_service, stopped_till, uncounted
 from app.platform.audit.service import log as audit_log
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
@@ -32,10 +34,12 @@ router = APIRouter(prefix="/shifts", tags=["shifts"])
 _read = require_perm("shifts", "pos")
 
 
-async def _shift(db: AsyncSession, shift_id: uuid.UUID) -> Shift:
+async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_change) -> Shift:
+    """The shift, in a branch the user works in (`reach` must_read: one they read)."""
     shift = await db.get(Shift, shift_id)
     if not shift:
-        raise HTTPException(status_code=404, detail="الوردية غير موجودة")
+        raise HTTPException(status_code=404, detail=shift_service.SHIFT_NOT_FOUND)
+    await reach(db, user, shift.warehouse_id, missing=shift_service.SHIFT_NOT_FOUND, what="الوردية دي")
     return shift
 
 
@@ -55,7 +59,7 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
         await audit_log(db, "shift", "open_for", current_user.id, current_user.full_name, None,
                         {"cashier": cashier.full_name, "initial_amount": str(data.initial_amount)}, f"إرسال وردية فتحها {cashier.full_name} دون اتصال")
     name = cashier.full_name
-    shift = await shift_service.open_shift(db, cashier.id, data.warehouse_id, data.initial_amount, data.supervisor_id)
+    shift = await shift_service.open_shift(db, cashier.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at)
     out = ShiftOut.model_validate(shift)
     out.cashier_name = name
     return out
@@ -75,9 +79,8 @@ async def stopped_cashiers(ids: list[uuid.UUID] = Query(max_length=50), db: Asyn
 async def last_drawer_amount(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     await verify_warehouse_access(db, current_user, warehouse_id)
     result = await db.execute(
-        select(Shift.next_day_drawer)
-        .where(Shift.status == ShiftStatus.closed, Shift.next_day_drawer.isnot(None),
-               Shift.warehouse_id == warehouse_id)
+        select(Shift.next_day_drawer)  # nothing after a shift nobody counted, not what an older one left
+        .where(Shift.status == ShiftStatus.closed, Shift.warehouse_id == warehouse_id)
         .order_by(Shift.closed_at.desc()).limit(1)
     )
     val = result.scalar_one_or_none()
@@ -112,18 +115,21 @@ async def get_current_shift(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
 @router.post("/{shift_id}/close")
 @allowed_after_end
 async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    shift = await db.get(Shift, shift_id)
-    if shift:
-        await verify_warehouse_access(db, current_user, shift.warehouse_id)
+    await _shift(db, shift_id, current_user)
     return await shift_service.close_shift(db, shift_id, data.closing_balance, data.next_day_drawer, data.notes, current_user.id)
+
+
+@router.post("/{shift_id}/count", response_model=ShiftOut)
+async def count_shift(shift_id: uuid.UUID, data: ShiftCount, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts", "supervise"))):
+    """The count of a shift that closed without one, entered by a manager."""
+    await verify_warehouse_access(db, current_user, (await _shift(db, shift_id)).warehouse_id)
+    return await uncounted.enter_count(db, shift_id, data.closing_balance, current_user)
 
 
 @router.post("/{shift_id}/close-with-manager")
 @allowed_after_end
 async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    shift = await db.get(Shift, shift_id)
-    if shift:
-        await verify_warehouse_access(db, current_user, shift.warehouse_id)
+    await _shift(db, shift_id, current_user)
     return await shift_service.close_shift_with_manager(db, shift_id, data, current_user)
 
 
@@ -138,9 +144,7 @@ async def revenue_delivery(shift_id: uuid.UUID, data: RevenueDeliveryRequest, db
 
 @router.post("/{shift_id}/transfer", response_model=ShiftOut)
 async def transfer_drawer(shift_id: uuid.UUID, data: TransferDrawerRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    shift = await db.get(Shift, shift_id)
-    if shift:
-        await verify_warehouse_access(db, current_user, shift.warehouse_id)
+    await _shift(db, shift_id, current_user)
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     # Pass None as from_user_id so service skips ownership check for privileged users
     ownership_id = None if is_privileged else current_user.id
@@ -155,12 +159,11 @@ async def transfer_drawer(shift_id: uuid.UUID, data: TransferDrawerRequest, db: 
 
 @router.get("/{shift_id}/summary", response_model=ShiftSummary)
 async def shift_summary(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
-    shift = await _shift(db, shift_id)
+    shift = await _shift(db, shift_id, current_user, must_read)
     is_own = shift.cashier_id == current_user.id
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     if not is_own and not is_privileged:
         raise HTTPException(status_code=403, detail="لا يمكنك الاطلاع على وردية موظف آخر")
-    await verify_warehouse_access(db, current_user, shift.warehouse_id)
     return await shift_service.compute_summary(db, shift_id)
 
 
@@ -169,10 +172,9 @@ async def shift_summary(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 @router.get("/{shift_id}/people")
 async def shift_people(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     """The managers who can approve at the counter and the colleagues the drawer can be handed to."""
-    shift = await _shift(db, shift_id)
+    shift = await _shift(db, shift_id, current_user, must_read)
     if shift.cashier_id != current_user.id and not (current_user.is_manager or can(current_user, "supervise")):
         raise HTTPException(status_code=403, detail="لا يمكنك الاطلاع على وردية موظف آخر")
-    await verify_warehouse_access(db, current_user, shift.warehouse_id)
     return await shift_service.shift_people(db, shift)
 
 
@@ -180,7 +182,7 @@ async def shift_people(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db), 
 
 @router.post("/{shift_id}/transactions", response_model=DrawerTxOut)
 async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    await verify_warehouse_access(db, current_user, (await _shift(db, shift_id)).warehouse_id)
+    await _shift(db, shift_id, current_user)
     return await shift_service.add_transaction(
         db, shift_id, data.type, data.amount, current_user.id,
         note=data.note, category_id=data.category_id,
@@ -191,12 +193,11 @@ async def add_transaction(shift_id: uuid.UUID, data: DrawerTxCreate, db: AsyncSe
 
 @router.get("/{shift_id}/transactions", response_model=list[DrawerTxOut])
 async def list_transactions(shift_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
-    shift = await _shift(db, shift_id)
+    shift = await _shift(db, shift_id, current_user, must_read)
     is_own = shift.cashier_id == current_user.id
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     if not is_own and not is_privileged:
         raise HTTPException(status_code=403, detail="لا يمكنك الاطلاع على وردية موظف آخر")
-    await verify_warehouse_access(db, current_user, shift.warehouse_id)
     result = await db.execute(
         select(DrawerTransaction).where(DrawerTransaction.shift_id == shift_id).order_by(DrawerTransaction.created_at)
     )
@@ -215,11 +216,11 @@ async def list_shifts(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm("shifts")),
 ):
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    """The shifts of the branches the user reads (or of `warehouse_id`), newest first."""
+    branches = await readable(db, current_user, warehouse_id)
     # One query: the cashier's name comes with each shift (was one query per shift, #20).
     q = select(Shift, User.full_name).outerjoin(User, User.id == Shift.cashier_id)
-    if warehouse_id:
-        q = q.where(Shift.warehouse_id == warehouse_id)
+    q = branches.limit(q, Shift.warehouse_id)
     if cashier_id:
         q = q.where(Shift.cashier_id == cashier_id)
     if open_only:
@@ -245,5 +246,5 @@ async def delete_drawer_transaction(tx_id: uuid.UUID, db: AsyncSession = Depends
     tx = await db.get(DrawerTransaction, tx_id)
     if tx is None:
         raise HTTPException(status_code=404, detail="العملية غير موجودة")
-    await verify_warehouse_access(db, current_user, (await _shift(db, tx.shift_id)).warehouse_id)
+    await must_change(db, current_user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة", what="الحركة دي")
     await shift_service.delete_drawer_transaction(db, tx_id, current_user.id)

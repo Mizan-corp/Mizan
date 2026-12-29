@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-03",
-  "nav_items": [
-    {
-      "label": "المواعيد وجدولة الأطباء",
-      "path": "/clinic/appointments",
-      "icon": "Calendar"
-    }
-  ],
   "settings_schema": [
     {
       "key": "appointments_auto_notify",

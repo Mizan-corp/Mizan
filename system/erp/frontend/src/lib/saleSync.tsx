@@ -109,7 +109,7 @@ async function sendShifts(soldBy?: string): Promise<void> {
   for (const s of await pendingShifts(soldBy)) {
     try {
       if (!(await currentShift(s.warehouse_id, soldBy))) {
-        await api.post("/shifts/open", { warehouse_id: s.warehouse_id, initial_amount: s.initial_amount, cashier_id: soldBy }, { timeoutMs: 20_000 });
+        await api.post("/shifts/open", { warehouse_id: s.warehouse_id, initial_amount: s.initial_amount, opened_at: s.at, cashier_id: soldBy }, { timeoutMs: 20_000 });
       }
     } catch (e) {
       const refused = e instanceof ApiError && !isUnreachable(e) && e.status !== 401 && e.status !== 429 && e.status < 500;

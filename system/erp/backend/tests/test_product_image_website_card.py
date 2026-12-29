@@ -18,6 +18,7 @@ from sqlalchemy import select, text
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.storefront import cards
 from app.activities.general.modules.inventory.storefront import provider
+from app.activities.general.modules.inventory.storefront import rows as shop_rows
 from app.db.base import AsyncSessionLocal
 from app.framework.files import WorkspaceFile
 from app.framework.storefront_runtime import SourceContext, SourceUnavailable
@@ -222,3 +223,50 @@ async def test_removing_the_picture_takes_it_off_the_card():
         assert (await c.delete(f"/products/{env['product']}/image", headers=env["h"])).status_code == 204
     rows, _ = await _public_cards(env)
     assert rows[0]["image"] is None
+
+
+async def test_a_categorys_own_photo_comes_before_its_products_and_only_while_the_site_shows_it():
+    env = await _workspace()
+    pid = str(env["product"])
+
+    async def shown(published, url=""):
+        """What the categories section reads, and whether a visitor may open `url`."""
+        current_tenant_id.set(env["tenant_id"])
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            await s.execute(text("DELETE FROM store_settings WHERE tenant_id = :t AND key IN (:a, :b)"),
+                            {"t": env["tenant_id"], "a": provider.SETTING_KEY, "b": cards.SETTING_KEY})
+            s.add(StoreSetting(key=provider.SETTING_KEY, value=json.dumps(
+                {"schema": provider.SCHEMA, "products": [pid], "categories": published})))
+            s.add(StoreSetting(key=cards.SETTING_KEY, value=json.dumps(
+                {"schema": cards.SCHEMA_V4, "products": [pid], "show_price": False, "show_image": True,
+                 "show_description": False, "currency": None})))
+            await s.flush()
+            ctx = SourceContext(env["tenant_id"], "ar", frozenset({"inventory"}), "public")
+            photos = await shop_rows.read_category_photos(s, ctx, 6)
+            allowed = await shop_rows.category_photo_shown(s, ctx, f"category-{cid}", url)
+            await s.rollback()
+        return [r["image"] and r["image"]["src"] for r in photos], allowed
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=env["h"]) as c:
+        cid = (await c.post("/categories", json={"name": "ماوسات"})).json()["id"]
+        current_tenant_id.set(env["tenant_id"])
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            (await s.get(Product, env["product"])).category_id = uuid.UUID(cid)
+            await s.commit()
+        assert await shown([cid]) == ([None], False)
+        products, _ = await _upload(env)
+        assert await shown([cid]) == ([products], False)
+
+        r = await c.post(f"/categories/{cid}/image", files={"file": ("cat.png", PNG, "image/png")})
+        assert r.status_code == 200, r.text
+        own = r.json()["image_url"]
+        assert (await c.put(f"/categories/{cid}", json={"name": "فأرات"})).json()["image_url"] == own  # an edit keeps it
+        assert await shown([cid], own) == ([own], True)
+        assert await shown([], own) == ([], False)
+        assert (await c.post(f"/categories/{cid}/image", files={"file": ("a.pdf", PNG, "application/pdf")})).status_code == 400
+
+        assert (await c.delete(f"/categories/{cid}/image")).status_code == 204
+        assert await shown([cid], own) == ([products], False)
+        assert (await c.post(f"/categories/{uuid.uuid4()}/image", files={"file": ("cat.png", PNG, "image/png")})).status_code == 404

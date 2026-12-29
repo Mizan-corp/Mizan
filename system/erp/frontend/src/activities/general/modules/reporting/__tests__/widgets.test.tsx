@@ -4,18 +4,19 @@
 // and direction ("-200%", down). With nothing to compare against (yesterday nothing, or below zero)
 // it says «مفيش مقارنة» / "No comparison" rather than a misleading percent.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { changeFromYesterday, changeText } from "../lib";
 
 const state = vi.hoisted(() => ({
   locale: "ar" as "ar" | "en",
   today: "0",
   yesterday: "0",
+  count: 1,
 }));
 
 vi.mock("../api", () => ({
-  useDailySales: () => ({ data: { total_sales: state.today, invoice_count: 1 }, isLoading: false, isError: false }),
-  useMonthlySales: () => ({ data: { total_sales: "0", invoice_count: 0 }, isLoading: false, isError: false }),
+  useDailySales: () => ({ data: { total_sales: state.today, invoice_count: state.count }, isLoading: false, isError: false }),
+  useMonthlySales: () => ({ data: { total_sales: "0", invoice_count: state.count }, isLoading: false, isError: false }),
   useSalesTrend: () => ({ data: [{ total_sales: state.yesterday }, { total_sales: state.today }], isLoading: false, isError: false }),
 }));
 vi.mock("@/i18n", async (importOriginal) => ({
@@ -23,7 +24,7 @@ vi.mock("@/i18n", async (importOriginal) => ({
   useI18nStore: (sel: (s: { locale: string }) => unknown) => sel({ locale: state.locale }),
 }));
 
-import { SalesToday } from "../widgets";
+import { SalesMonth, SalesToday } from "../widgets";
 
 afterEach(cleanup);
 
@@ -88,5 +89,23 @@ describe("the revenue card", () => {
     expect([text, direction]).toEqual([said, "none"]);
     expect(document.body.textContent).not.toMatch(/%/);
     expect(document.querySelector(".lucide-arrow-up-right, .lucide-arrow-down-right")).toBeNull();
+  });
+});
+
+describe("the cards' counts", () => {
+  it.each([
+    [0, "0 فاتورة", "0 invoices", "0 عملية بيع الشهر ده", "0 sales this month"],
+    [1, "فاتورة واحدة", "1 invoice", "عملية بيع واحدة الشهر ده", "1 sale this month"],
+    [2, "فاتورتين", "2 invoices", "عمليتين بيع الشهر ده", "2 sales this month"],
+    [5, "5 فواتير", "5 invoices", "5 عمليات بيع الشهر ده", "5 sales this month"],
+    [1250, "1,250 فاتورة", "1,250 invoices", "1,250 عملية بيع الشهر ده", "1,250 sales this month"],
+  ] as const)("say %i in the right form", (count, ar, en, monthAr, monthEn) => {
+    for (const [locale, invoices, sales] of [["ar", ar, monthAr], ["en", en, monthEn]] as const) {
+      Object.assign(state, { locale, today: "300", yesterday: "200", count });
+      render(<><SalesToday /><SalesMonth /></>);
+      expect(screen.getByText(invoices)).toBeTruthy();
+      expect(screen.getByText(sales)).toBeTruthy();
+      cleanup();
+    }
   });
 });

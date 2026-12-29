@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-21",
-  "nav_items": [
-    {
-      "label": "بوابة المريض والخدمات الرقمية",
-      "path": "/clinic/patient_portal",
-      "icon": "Laptop"
-    }
-  ],
   "settings_schema": [
     {
       "key": "patient_portal_auto_notify",

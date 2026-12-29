@@ -36,6 +36,22 @@ export interface ImportMessage {
   message_en: string;
 }
 
+/** What opens the decimals in a column's numbers: with a dot "1,500" is 1500, with a comma it is 1.5. */
+export type DecimalMark = "dot" | "comma";
+export type ImportNumbers = Record<string, DecimalMark>;
+
+/** A column whose numbers can be read two ways: the person says which, once for the whole column. */
+export interface NumberQuestion {
+  key: string;
+  label: string;
+  label_en: string;
+  /** How many of its rows are unclear. */
+  count: number;
+  /** From the sheet, with both readings. */
+  examples: ({ line: number; text: string } & Record<DecimalMark, string>)[];
+  answer: DecimalMark | null;
+}
+
 export type ImportMapping = Record<string, number | null>;
 export type ImportOptions = Record<string, string | boolean>;
 
@@ -56,6 +72,7 @@ interface ImportBase {
   option_defs: ImportOptionDef[];
   limits: { rows: number; bytes: number };
   problems: ImportMessage[];
+  numbers?: NumberQuestion[];
   issues: ImportIssue[];
   error_file: string | null;
   /** What the import does besides the rows (opening stock turns stock tracking on). */
@@ -81,6 +98,7 @@ export interface ImportResult extends ImportBase {
 export interface ImportSettings {
   mapping?: ImportMapping;
   options?: ImportOptions;
+  numbers?: ImportNumbers;
   mode?: ImportMode;
 }
 
@@ -130,9 +148,13 @@ export function rowsToImport(p: ImportPreview): number {
   return p.counts.create + p.counts.update;
 }
 
+/** Whether a column's numbers still wait for the person to say how they are read. */
+export const unanswered = (p: ImportPreview): boolean => (p.numbers ?? []).some((q) => !q.answer);
+
 /** Whether the run button can be pressed, and if not, why (Arabic, English). */
 export function runBlocker(p: ImportPreview, mode: ImportMode): [string, string] | null {
   if (p.problems.length) return ["صحّح المشكلة اللي فوق الأول", "Fix the problem above first"];
+  if (unanswered(p)) return ["اختار الأرقام بتتقري إزاي الأول", "Choose how the numbers are read first"];
   if (rowsToImport(p) === 0) return ["مفيش سطور هتتستورد", "There are no rows to import"];
   if (mode === "all" && p.counts.errors > 0) {
     return ["فيه سطور فيها أخطاء: صححها في الملف، أو اختار «استورد السطور السليمة بس»",

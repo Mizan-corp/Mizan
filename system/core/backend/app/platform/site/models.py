@@ -154,8 +154,8 @@ class SiteCart(TenantScoped, Base):
     items: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
     order_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    # The checkout's fields as the visitor last sent them when the order was refused, so the form
-    # comes back filled (sf7 trial), and when; short-lived (platform/site/checkout_draft.py).
+    # No longer written: a refused checkout's fields stay in the visitor's own browser
+    # (platform/site/checkout_draft.py).
     checkout_draft: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     checkout_draft_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The signed-in customer who last changed it (#521), None for a guest's: a guest's cart is

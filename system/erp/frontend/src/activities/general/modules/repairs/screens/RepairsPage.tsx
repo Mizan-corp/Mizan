@@ -6,9 +6,10 @@
  * If the shop has a site with a tracking page, the customer follows the ticket there by its code.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Plus, ReceiptText, RefreshCw } from "lucide-react";
-import { ListState } from "@/components/app/shared";
+import { ListFilters, ListRow, ListRows, ResponsiveList, RowMenu } from "@/components/app/list";
+import { ListState, SearchField } from "@/components/app/shared";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import {
@@ -18,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/kit/dialog";
+import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
 import { Input } from "@/components/kit/input";
 import { Textarea } from "@/components/kit/textarea";
 import { Select } from "@/components/ui";
@@ -36,23 +38,32 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/kit/table";
+import { cn } from "@/lib/utils";
+import { callableNumber, type PhoneRule } from "@app/lib/phone";
+import { useStudioWords } from "@app/lib/studioWords";
 import { useTenantNav } from "@app/lib/tenant";
 import { createRepairsClient, type Ticket } from "../api";
 import CancelDialog from "../components/CancelDialog";
+import { NameInput, PhoneInput } from "../components/CustomerFields";
 import { ForCustomerDialog } from "../components/ForCustomer";
 import ReceiptSettingsDialog from "../components/ReceiptSettingsDialog";
 import StageDialog from "../components/StageDialog";
-import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, PRICE_STATE, priceText, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, updatedLabel } from "../ticketView";
+import { badgeVariant, canCancel, canChange, currentKey, extraSummary, fieldLabel, PRICE_STATE, priceText, STANDARD, STEP_CHIPS, STEP_LABELS, ticketStageName, TOUCH, updatedLabel } from "../ticketView";
 import "../repairs.css";
 import "../repairsStrings";
 
 const API_BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
+
+/** The customer hasn't said yes to the price: a yes is what everyone expects, the rest asks for someone. */
+const unsettled = (row: Ticket): boolean => !!row.price && row.price.state !== "approved" && canChange(row);
 
 export default function RepairsPage() {
   // Booking, moving and cancelling need repairs:manage; repairs:view reads.
   const can = useAuth((s) => s.can);
   const manage = can("repairs:manage");
   const { tenantTo } = useTenantNav();
+  const navigate = useNavigate();
+  useStudioWords();
   const lang = useUILang();
   const dir = lang === "en" ? "ltr" : "rtl";
   const [rows, setRows] = useState<Ticket[] | null>(null);
@@ -60,6 +71,7 @@ export default function RepairsPage() {
   const [stages, setStages] = useState<Stage[]>(STANDARD);
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [labelFrom, setLabelFrom] = useState<string[]>([]);
+  const [phoneRule, setPhoneRule] = useState<PhoneRule | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -80,6 +92,7 @@ export default function RepairsPage() {
       setStages(out.stages?.length ? out.stages : STANDARD);
       setFields((out.fields ?? []).filter((f) => !f.hidden));
       setLabelFrom(out.label_from ?? []);
+      setPhoneRule(out.phone ?? null);
       setStatus("ready");
     } catch {
       setRows(null);
@@ -115,6 +128,7 @@ export default function RepairsPage() {
       <label htmlFor="maint-device">{t("الجهاز")}</label>
       <Input
         id="maint-device"
+        className="pointer-coarse:h-11"
         value={deviceLine}
         onChange={(e) => {
           const typed = e.target.value;
@@ -150,7 +164,7 @@ export default function RepairsPage() {
     || (f.required && Array.isArray(extra[f.key]) && !(extra[f.key] as unknown[]).length));
   const draftValid =
     draft.customer_name.trim().length > 0 &&
-    draft.customer_phone.trim().length >= 3 &&
+    (phoneRule ? !!callableNumber(draft.customer_phone, phoneRule) : draft.customer_phone.trim() !== "") &&
     deviceLine.trim().length > 0 &&
     !extraMissing;
 
@@ -210,59 +224,54 @@ export default function RepairsPage() {
   ];
 
   return (
-    <section dir={dir} aria-label={t("تذاكر الصيانة")} className="flex flex-col gap-3 p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section dir={dir} aria-label={t("تذاكر الصيانة")} className="flex flex-col gap-3 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 md:items-start">
         <div className="flex flex-col gap-1">
-          <h1 className="text-lg font-semibold">{t("تذاكر الصيانة")}</h1>
-          <p className="text-muted-foreground text-sm">
+          <h1 className="text-lg font-semibold max-md:text-2xl">{t("تذاكر الصيانة")}</h1>
+          <p className="text-muted-foreground text-sm max-md:hidden">
             {t("أجهزة العملاء اللي بتتصلّح عندك. كل تذكرة ليها كود، ولو عندك موقع العميل يتابع جهازه بيه.")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="md:hidden">
+            <RowMenu label={t("المزيد")}>
+              <DropdownMenuGroup>
+                {can("settings") && <DropdownMenuItem onClick={() => setReceiptOpen(true)}><ReceiptText /> {t("إيصال الاستلام")}</DropdownMenuItem>}
+                <DropdownMenuItem onClick={() => void load()}><RefreshCw /> {t("تحديث")}</DropdownMenuItem>
+              </DropdownMenuGroup>
+            </RowMenu>
+          </div>
           {manage && (
-            <Button type="button" size="sm" onClick={openCreate}>
+            <Button type="button" className={TOUCH} onClick={openCreate}>
               <Plus data-icon="inline-start" />
               {t("تذكرة جديدة")}
             </Button>
           )}
           {can("settings") && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setReceiptOpen(true)}>
+            <Button type="button" variant="outline" className={cn(TOUCH, "max-md:hidden")} onClick={() => setReceiptOpen(true)}>
               <ReceiptText data-icon="inline-start" />
               {t("إيصال الاستلام")}
             </Button>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void load()}
-            disabled={status === "loading"}
-          >
+          <Button type="button" variant="ghost" className={cn(TOUCH, "max-md:hidden")} onClick={() => void load()} disabled={status === "loading"}>
             <RefreshCw data-icon="inline-start" />
             {t("تحديث")}
           </Button>
         </div>
       </div>
 
-      {/* On a phone the stages would push the tickets off the screen. */}
-      <Select className="h-11 md:hidden" aria-label={t("فلتر المرحلة")} value={filter} onChange={(e) => setFilter(e.target.value)}>
-        {chipFilters.map((chip) => <option key={chip.value} value={chip.value}>{chip.value === "all" ? t("كل المراحل") : chip.label}</option>)}
-      </Select>
-      <div className="hidden md:block">
-        <Choices label={t("فلتر المرحلة")} picked={filter} onPick={(value) => value !== null && setFilter(value)}
-          options={chipFilters.map((chip) => ({ id: chip.value, name: chip.label }))} />
-      </div>
-
-      <div className="repairs-search">
-        <Input
-          type="search"
-          className="pointer-coarse:h-11"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t("ابحث بالكود أو الرقم أو الجهاز")}
-          aria-label={t("ابحث بالكود أو الرقم أو الجهاز")}
-        />
-      </div>
+      {/* On a phone the stages would push the tickets off the screen: they wait behind the filter button. */}
+      <ListFilters active={filter === "all" ? 0 : 1} search={
+        <SearchField value={search} onChange={setSearch} placeholder={t("ابحث بالكود أو الرقم أو الجهاز")} label={t("ابحث بالكود أو الرقم أو الجهاز")} />
+      }>
+        <Select className="col-span-2 h-11 md:hidden" aria-label={t("فلتر المرحلة")} value={filter} onChange={(e) => setFilter(e.target.value)}>
+          {chipFilters.map((chip) => <option key={chip.value} value={chip.value}>{chip.value === "all" ? t("كل المراحل") : chip.label}</option>)}
+        </Select>
+        <div className="hidden md:block">
+          <Choices label={t("فلتر المرحلة")} picked={filter} onPick={(value) => value !== null && setFilter(value)}
+            options={chipFilters.map((chip) => ({ id: chip.value, name: chip.label }))} />
+        </div>
+      </ListFilters>
 
       <ListState
         status={status}
@@ -271,7 +280,7 @@ export default function RepairsPage() {
         emptyTitle={t("لسه مفيش تذاكر صيانة")}
         emptyDescription={t("أول ما تستلم جهاز، اعمل تذكرة من «تذكرة جديدة» وهتظهر هنا بكود تتبع.")}
       >
-        <Table>
+        <ResponsiveList tableFrom={900} table={<Table>
           <TableHeader>
             <TableRow>
               <TableHead>{t("الكود")}</TableHead>
@@ -329,7 +338,7 @@ export default function RepairsPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          className={TOUCH}
                           onClick={() => setStageTarget(row)}
                           aria-label={tf("تغيير مرحلة {code}", { code: row.tracking_code })}
                         >
@@ -339,7 +348,7 @@ export default function RepairsPage() {
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
+                            className={TOUCH}
                               onClick={() => setCancelTarget(row)}
                             aria-label={tf("إلغاء التذكرة {code}", { code: row.tracking_code })}
                           >
@@ -353,7 +362,23 @@ export default function RepairsPage() {
               );
             })}
           </TableBody>
-        </Table>
+        </Table>}>
+          <ListRows label={t("تذاكر الصيانة")}>
+            {(rows ?? []).map((row) => (
+              <ListRow key={row.id} title={row.device_label} openLabel={`${row.device_label} · ${row.customer_name} · ${row.tracking_code}`}
+                onOpen={() => navigate(tenantTo(`/repairs/tickets/${row.id}`))}
+                amount={row.price && <bdi>{priceText(row.price, lang)}</bdi>}
+                details={[
+                  <bdi>{row.customer_name}</bdi>,
+                  row.price && unsettled(row)
+                    && <span className={row.price.state === "declined" ? "text-destructive-ink" : undefined}>{t(PRICE_STATE[row.price.state].label)}</span>,
+                  // One of the two fits; search and the ticket have the code.
+                  !unsettled(row) && <bdi dir="ltr">{row.tracking_code}</bdi>,
+                ]}
+                aside={name(currentKey(row))} />
+            ))}
+          </ListRows>
+        </ResponsiveList>
       </ListState>
 
       {/* Create ------------------------------------------------------------ */}
@@ -364,26 +389,8 @@ export default function RepairsPage() {
               <DialogTitle>{t("تذكرة صيانة جديدة")}</DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-3">
-              <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-name">
-                <span>{t("اسم العميل")}</span>
-                <Input
-                  id="maint-name"
-                  value={draft.customer_name}
-                  onChange={(e) => setDraft((d) => ({ ...d, customer_name: e.target.value }))}
-                  autoComplete="off"
-                />
-              </label>
-              <label className="flex flex-col gap-1.5 text-sm" htmlFor="maint-phone">
-                <span>{t("رقم التليفون")}</span>
-                <Input
-                  id="maint-phone"
-                  dir="ltr"
-                  inputMode="tel"
-                  value={draft.customer_phone}
-                  onChange={(e) => setDraft((d) => ({ ...d, customer_phone: e.target.value }))}
-                  autoComplete="off"
-                />
-              </label>
+              <NameInput value={draft.customer_name} onChange={(v) => setDraft((d) => ({ ...d, customer_name: v }))} />
+              <PhoneInput value={draft.customer_phone} rule={phoneRule} onChange={(v) => setDraft((d) => ({ ...d, customer_phone: v }))} />
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span id="maint-messages">{t("يحب نبعتله أخبار جهازه على واتساب؟")}</span>
                 <Choices labelledBy="maint-messages" picked={messagesOk === null ? null : messagesOk ? "yes" : "no"}
@@ -394,7 +401,7 @@ export default function RepairsPage() {
               {editable.length > 0 && (
                 <fieldset className="flex flex-col gap-3 rounded-lg border border-border/70 p-3">
                   <legend className="px-1 text-xs font-bold text-muted-foreground">{t("بيانات الجهاز")}</legend>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pointer-coarse:[&_input:not([type=checkbox],[type=radio])]:h-11 pointer-coarse:[&_select]:h-11">
                     {editable.map((f) => (
                       <div
                         key={f.key}
@@ -418,7 +425,7 @@ export default function RepairsPage() {
               {builtFrom.length > 0 && deviceField}
               {builtFrom.length > 0 && faultField}
               <p className="text-muted-foreground text-xs">
-                {t("هيتعمل كود تتبع بلحاله بعد الإنشاء (مثال: MNT-7K3Q9X2M).")}
+                {t("هيتعمل كود تتبع لوحده بعد الإنشاء (مثال: MNT-7K3Q9X2M).")}
               </p>
               {createError && (
                 <p role="alert" className="text-destructive-ink text-sm">

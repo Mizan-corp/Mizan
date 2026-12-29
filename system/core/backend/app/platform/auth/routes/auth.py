@@ -1,7 +1,8 @@
+import time
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.cookies import secure_cookie
 from app.core.ratelimit import RateLimiter
-from app.platform.auth.security import create_access_token, session_key
+from app.platform.auth.security import create_access_token, decode_token, session_key
 from app.db.base import get_db
-from app.dependencies import ensure_workspace_open, get_current_user
+from app.dependencies import ensure_workspace_open, get_current_user, oauth2_scheme
 from app.platform.auth.models.user import User
 from app.platform.auth.schemas.auth import LoginRequest, TokenResponse
 from app.platform.auth.schemas.user import UserPasswordUpdate
@@ -44,19 +45,7 @@ async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends
         full_name=token["full_name"],
         role=token["role"],
     ).model_dump()
-    resp = JSONResponse(content=body)
-    resp.set_cookie(
-        key="access_token",
-        value=token["access_token"],
-        httponly=True,
-        # The one rule (app/core/cookies.py), and never weaker than before: Secure whenever APP_ENV
-        # is production.
-        secure=secure_cookie(request) or settings.is_production,
-        samesite="lax",
-        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        path="/",
-    )
-    return resp
+    return _session_cookie(JSONResponse(content=body), token["access_token"], request)
 
 
 @router.get("/roles")
@@ -122,11 +111,28 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
     }
 
 
-def _session_cookie(resp: JSONResponse, token: str, request: Request) -> JSONResponse:
-    resp.set_cookie(key="access_token", value=token, httponly=True,
-                    secure=secure_cookie(request) or settings.is_production,
-                    samesite="lax", max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/")
+def _session_cookie(resp: Response, token: str, request: Request, max_age: int | None = None) -> Response:
+    """The session as a cookie too: a browser sends no header with a picture or a link."""
+    resp.set_cookie(
+        key="access_token",
+        value=token,
+        httponly=True,
+        # The one rule (app/core/cookies.py), and never weaker than before: Secure whenever APP_ENV
+        # is production.
+        secure=secure_cookie(request) or settings.is_production,
+        samesite="lax",
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60 if max_age is None else max_age,
+        path="/",
+    )
     return resp
+
+
+@router.post("/session", status_code=204)
+async def adopt_session(request: Request, token: str | None = Depends(oauth2_scheme), _: User = Depends(get_current_user)):
+    """The cookie a password sign-in leaves, for a session handed over by the owner's or the admin's panel
+    (lib/handoff.ts). Only for the token in the header, which no other site can send, and no longer than it lasts."""
+    payload = decode_token(token or "", key=session_key(request))
+    return _session_cookie(Response(status_code=204), token, request, max_age=max(0, int(payload["exp"] - time.time())))
 
 
 @router.put("/me/password")
@@ -149,9 +155,6 @@ async def change_password(data: UserPasswordUpdate, request: Request, current_us
 @router.post("/logout", status_code=204)
 async def logout(request: Request, db: AsyncSession = Depends(get_db)):
     """Sign this session out on the server too (#77): its token is refused from now on."""
-    from fastapi import Response
-
-    from app.platform.auth.security import decode_token
     from app.platform.auth.sessions import revoke
 
     auth = request.headers.get("authorization", "")

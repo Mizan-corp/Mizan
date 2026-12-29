@@ -17,13 +17,6 @@
   ],
   "is_core": false,
   "badge": "HLT-09",
-  "nav_items": [
-    {
-      "label": "التمريض وسجل إعطاء الأدوية (MAR)",
-      "path": "/clinic/nursing",
-      "icon": "HeartPulse"
-    }
-  ],
   "settings_schema": [
     {
       "key": "nursing_auto_notify",

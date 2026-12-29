@@ -35,9 +35,28 @@ paid one never.
   `payroll.reopened` (the approval is reversed). A month whose nets are all zero but whose salaries
   were earned (an advance recovered from them) still gets its expense (of 0) and its ledger entry.
 
+## With or without attendance
+
+A monthly salary doesn't need attendance. `records_attendance` says which kind of shop this is, and
+`services/payroll.pay_basis` reads it:
+
+- `true`: calculated from attendance (below). A month with none stays zero, and the payroll page questions
+  it; it never becomes a full salary by itself.
+- `false`: `services/full_salary.py` pays the whole salary, less advances and deductions, plus bonuses.
+  Whoever joined inside the month (`hire_date`) is paid for the calendar days from there (20 of November's
+  30). A month that hasn't started isn't calculated.
+- empty (a shop that hasn't said): attendance, if it ever recorded any; otherwise `POST /hr/payroll/calculate`
+  and the previews are refused until it says, and the payroll page asks.
+
+An entry paid without attendance has no `working_days`, `absent_days`, `total_hours` or `hourly_rate`, and
+the days of its breakdown are `unrecorded` (`pre-hire` for those not paid). The routes give it
+`without_attendance` (days paid, of how many, in words); slips and reports read it from there, so an
+approved month keeps saying what it said whatever the setting becomes. The ledger takes such an entry's
+`base_pay` as the pay earned: days before the job are neither an expense nor pay withheld.
+
 ## Entries (`hr_payroll_entries`)
 
-Calculated by `services/payroll_engine.py` from attendance, the employee's shift and the HR
+Calculated, in a shop that records attendance, by `services/payroll_engine.py` from attendance, the employee's shift and the HR
 settings. `base_pay` is the base salary prorated to the hours worked; the net is
 `base_pay − lateness − deductions − advances + overtime + extra days + bonus (+ drawer variance)`,
 never below zero. Money is `Decimal` end to end (the engine included), rounded half up to the
@@ -122,14 +141,25 @@ next month.
 
 ## Settings (`GET` / `PUT /hr/settings`)
 
-Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
-(HR-12): `days_in_month` (26; also the reports' month), `grace_period_minutes` (10),
-`late_penalty_multiplier` (2), `missing_checkout_penalty_hours` (2),
-`apply_missing_checkout_penalty`, `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
+`records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
+(HR-12): `days_in_month` (26; also the reports' month), `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
 weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day),
-`paid_leave_days` (4 a month), `default_shift_start_hour` / `default_shift_end_hour` (9 and 21, for
-an employee without a shift). `GET` returns them all, typed; anything else is a 422, and a bad stored
-value falls back to the default. Each workspace has its own values (`(tenant_id, key)` is unique;
+`paid_leave_days` (4 a month). `GET` returns them all, typed; anything else is a 422, and a bad stored
+value falls back to the default.
+
+The deduction rules have no default: `grace_period_minutes`, `late_penalty_multiplier`,
+`missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop
+sets them, and a `null` sent for one removes it. With no late rule, lateness and early leave are shown,
+the time is paid (`credited_hours` of a day) and the payslip says it wasn't deducted; with no missed-punch
+rule, a day with one punch counts as the shift. With a late rule, the late time isn't paid and the
+multiplier's hours are deducted on top. `default_shift_start_hour` / `default_shift_end_hour` (for an
+employee without a shift) are empty too. An employee with no shift at all (or one that can't be read) has no
+hours, and none are made up: each day attended is one day's pay (`no_shift`), with no overtime, no lateness
+and nothing deducted for a missed punch, as an hour has no start and no price (`hourly_rate` is null). What
+the shop's rules can't count for them is in `GET /hr/payroll`'s `not_counted`, and the payroll page says it
+before approval.
+
+Each workspace has its own values (`(tenant_id, key)` is unique;
 migration `v102_b_platform` removed the baseline's primary key on `key` alone, which let only one
 workspace save a setting of a name). The manifest's unused `standard_work_hours` was removed (the
 hours come from the shifts and the default shift).
@@ -140,7 +170,8 @@ server's.
 
 ## Tests
 
-`system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
+`system/erp/backend/tests/test_hr_ready.py`, `test_c_hr.py`, `test_payroll_only_the_shops_rules.py`,
+`test_salary_without_attendance.py`, `test_d_fixes.py`, `test_money_flows_finance.py`, `test_accounting_postings_2.py`;
 `e2e/api/test_hr.py`, `test_periods.py`, `test_security.py`, `test_sessions.py`.
 
 ## Screens
@@ -152,11 +183,13 @@ hand, the CSV import with its result, the month's report), advances / deductions
 Arabic types and statuses, carried ones marked), shifts, the payroll settings, the audit log.
 `/hr/payroll` (`PayrollPage.tsx`): the month's steps with Arabic statuses (a period that can't be
 read is an error, not a draft), each entry's adjustments (draft or review) and its days, the carried
-advances, reopening with a confirmation. Money shows the workspace's currency.
+advances, reopening with a confirmation. Money shows the workspace's currency. The page says when
+salaries are calculated without attendance, and why. On a phone each employee is a row with the net
+first; a tap opens the rest.
 
 ## Known limits
 
 Still fixed: the Egypt time zone. The engine counts shifts in whole hours. The pickers of the
-attendance and advances tabs list the first 200 active employees (no search yet). Shifts and the
-payroll settings are not in the HR audit log. A carried advance of an employee who is stopped before the
+attendance and advances tabs list the first 200 active employees (no search yet). Shifts are not in the HR audit log. Nothing keeps an employee's last day of work: whoever
+is stopped before the month is calculated isn't in it. A carried advance of an employee who is stopped before the
 next month waits in the advances list (and the ledger) until the employee is active again.

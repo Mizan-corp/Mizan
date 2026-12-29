@@ -39,6 +39,14 @@ describe("the home's recent sales", () => {
     expect(document.body.textContent).not.toMatch(/confirmed|returned|cancelled|quotation|draft/);
   });
 
+  it("say what was paid or given back, not the price before the discount", async () => {
+    useI18nStore.getState().setLocale("ar");
+    state.get.mockResolvedValue({ items: [sale("RET-4", "returned", { total: "79.90", net_total: "73.50" })] });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><RecentSales /></QueryClientProvider></MemoryRouter>);
+    expect(await row("RET-4")).toContain("73.50");
+    expect(await row("RET-4")).not.toContain("79.90");
+  });
+
   it("say it in English on an English screen", async () => {
     mount("en");
     for (const [i, s] of SALES.entries()) expect(await row(s.invoice_number)).toContain(EN[i]);

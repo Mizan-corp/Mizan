@@ -1,277 +1,100 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Printer, Receipt, Check, Sliders, X, RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { sound } from "@/lib/sound";
-import { Button } from "@/components/ui";
-import { useI18nStore } from "@/i18n";
+import { useAuth } from "@/stores/auth";
+import { Button } from "@/components/kit/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/kit/dialog";
+import { Skeleton } from "@/components/kit/skeleton";
+import { addErpStrings, useErpText } from "@app/lib/erpStrings";
+import { useTenantNav } from "@app/lib/tenant";
+import { Desk, Paper, Ways } from "@app/framework/settings/Paper";
+import { Choices } from "@app/framework/settings/SettingRow";
 
-interface ThermalReceiptSettingsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
+addErpStrings({
+  "الطابعة والورق": "Printer and paper",
+  "عرض الورق اللي في الطابعة، لكل إيصالات المحل.": "The width of the paper in the printer, for every receipt of the shop.",
+  "الورق ماتحمّلش.": "The paper settings didn't load.",
+  "اطبع تجربة": "Print a test",
+  "احفظ": "Save",
+  "بنحفظ…": "Saving…",
+  "اتحفظ": "Saved",
+  "ماتحفظش. جرّب تاني.": "It wasn't saved. Try again.",
+  "جرّب تاني": "Try again",
+  "لغة المعاينة": "Preview language",
+  "إيصال البيع": "Sale receipt",
+  "الكلام اللي على الإيصال وباقي إعدادات الطباعة": "The words on the receipt, and the other printing settings",
+});
 
-type PaperWidth = "80mm" | "58mm";
-interface PrinterConfig {
-  paper_width: PaperWidth;
-  header_note: string | null;
-  footer_note: string | null;
-  footer_suggestion?: string;
-  [other: string]: unknown;
-}
-
-const PAPERS: { width: PaperWidth; label: string; hint: string }[] = [
-  { width: "80mm", label: "80 مم", hint: "طابعات الكاشير المكتبية." },
-  { width: "58mm", label: "58 مم", hint: "الطابعات الصغيرة والمحمولة." },
+type RollWidth = "80mm" | "58mm";
+const PATH = "/sales/receipt/paper";
+const ROLLS = [
+  { value: "80mm" as const, label: "80 مم", label_en: "80 mm", help: "طابعات الكاشير المكتبية", help_en: "Desktop till printers", mm: 80 },
+  { value: "58mm" as const, label: "58 مم", label_en: "58 mm", help: "الطابعات الصغيرة والمحمولة", help_en: "Small and portable printers", mm: 58 },
 ];
 
-/** Give the page in `frame` the roll's width and its own length, as a printed receipt does itself. */
-function fit(frame: HTMLIFrameElement, width: PaperWidth): void {
-  const doc = frame.contentDocument;
-  if (!doc?.body) return;
-  void doc.fonts?.ready.then(() => measure(frame, doc, width)); // its fonts change how long it is
+/** F10 at the till: the roll in the printer, and the receipt on it. What the receipt says is in Settings. */
+export function ThermalReceiptSettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[92dvh] overflow-auto sm:max-w-[46rem]"><RollForm onClose={onClose} /></DialogContent>
+    </Dialog>
+  );
 }
 
-function measure(frame: HTMLIFrameElement, doc: Document, width: PaperWidth): void {
-  const px = doc.body.getBoundingClientRect().height;
-  frame.style.height = `${Math.ceil(px)}px`;
-  const mm = parseInt(width, 10);
-  const page = doc.getElementById("page");
-  if (page) page.textContent = `@page{size:${mm}mm ${Math.max(Math.ceil((px * 25.4) / 96) + 1, mm + 1)}mm;margin:0}`;
-}
-
-export function ThermalReceiptSettingsModal({ isOpen, onClose }: ThermalReceiptSettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<"config" | "preview">("config");
-  const [config, setConfig] = useState<PrinterConfig | null>(null);
-  const [failed, setFailed] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [savedSuccess, setSavedSuccess] = useState(false);
-  const [lang, setLang] = useState<"ar" | "en">(() => (useI18nStore.getState().locale === "en" ? "en" : "ar"));
-  const [preview, setPreview] = useState("");
-  const frame = useRef<HTMLIFrameElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setConfig(null);
-    setFailed("");
-    api.get<PrinterConfig>("/modules/pos_hardware/config").then(setConfig, (e: Error) => setFailed(e.message));
-  }, [isOpen]);
-
-  // The preview is the receipt itself, laid out by the server from these settings, saved or not.
-  useEffect(() => {
-    if (!isOpen || activeTab !== "preview" || !config) return;
-    let current = true;
-    setPreview("");
-    api.post<{ html: string }>("/modules/pos_hardware/test-print", { ...config, lang })
-      .then((r) => current && setPreview(r.html), (e: Error) => current && setFailed(e.message));
-    return () => { current = false; };
-  }, [isOpen, activeTab, config, lang]);
-
-  if (!isOpen) return null;
-
-  const paperWidth = config?.paper_width ?? "80mm";
-  const change = (part: Partial<PrinterConfig>) => setConfig((c) => (c ? { ...c, ...part } : c));
-
-  const handleSave = async () => {
-    if (!config) return;
-    setIsSaving(true);
-    setFailed("");
-    try {
-      sound.click();
-      await api.put("/modules/pos_hardware/config", config);
-      sound.success();
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2500);
-    } catch (e) {
-      sound.error();
-      setFailed((e as Error).message);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+function RollForm({ onClose }: { onClose: () => void }) {
+  const { t, en } = useErpText();
+  const { tenantTo } = useTenantNav();
+  const qc = useQueryClient();
+  const manage = useAuth((s) => s.can)("settings");
+  const [picked, setPicked] = useState<RollWidth | null>(null);
+  const [lang, setLang] = useState<"ar" | "en">(en ? "en" : "ar");
+  const print = useRef<(() => void) | null>(null);
+  // The receipt itself, as the server prints it on that roll.
+  const drawn = useQuery({
+    queryKey: ["receipt-paper", picked, lang],
+    queryFn: () => api.get<{ width: RollWidth; html: string }>(`${PATH}?lang=${lang}${picked ? `&width=${picked}` : ""}`),
+    placeholderData: keepPreviousData, staleTime: 0, gcTime: 0,
+  });
+  const width = picked ?? drawn.data?.width;
+  const [page, setPage] = useState<{ html: string; width: number } | null>(null);
+  useEffect(() => { if (drawn.data) setPage({ html: drawn.data.html, width: parseInt(drawn.data.width, 10) }); }, [drawn.data]);
+  const save = useMutation({
+    mutationFn: () => api.put(PATH, { width }),
+    onSuccess: () => { toast.success(t("اتحفظ")); void qc.invalidateQueries({ queryKey: ["settings-pages"] }); onClose(); },
+  });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-3xl rounded-3xl border border-border bg-card p-6 shadow-2xl flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/20 text-primary border border-primary/30">
-              <Printer className="h-6 w-6" />
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("الطابعة والورق")}</DialogTitle>
+        <DialogDescription>{t("عرض الورق اللي في الطابعة، لكل إيصالات المحل.")}</DialogDescription>
+      </DialogHeader>
+      {drawn.isError && !page ? (
+        <p role="alert" className="flex flex-wrap items-center gap-3 py-6 text-destructive-ink">{t("الورق ماتحمّلش.")}<Button variant="outline" className="h-11 md:h-10" onClick={() => void drawn.refetch()}>{t("جرّب تاني")}</Button></p>
+      ) : (
+        <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_21.5rem]">
+          <div className="space-y-4">
+            <div role="radiogroup" aria-label={t("الطابعة والورق")}>
+              {width ? <Choices options={ROLLS} value={width} onChange={setPicked} /> : <Skeleton className="h-20 w-full" />}
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-foreground">
-                طابعة الإيصالات
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                مقاس ورق الإيصال (80mm / 58mm)، وما يُكتب أعلاه وأسفله
-              </p>
-            </div>
+            {manage && <Link to={tenantTo("/settings/receipts")} onClick={onClose} className="inline-block py-2 text-primary underline underline-offset-3">{t("الكلام اللي على الإيصال وباقي إعدادات الطباعة")}</Link>}
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Tab navigation */}
-        <div className="flex items-center gap-2 border-b border-border py-3">
-          <button
-            onClick={() => setActiveTab("config")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
-              activeTab === "config"
-                ? "bg-primary text-primary-foreground shadow-md"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Sliders className="h-4 w-4" />
-            خيارات الطابعة والورق
-          </button>
-          <button
-            onClick={() => setActiveTab("preview")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
-              activeTab === "preview"
-                ? "bg-primary text-primary-foreground shadow-md"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Receipt className="h-4 w-4" />
-            معاينة الإيصال الحراري ({paperWidth})
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto py-4 space-y-6">
-          {!config ? (
-            <div className="flex flex-col items-center justify-center py-12 gap-3 text-muted-foreground">
-              <RefreshCw className="h-6 w-6 animate-spin text-primary" />
-              <span>جارٍ تحميل الإعدادات…</span>
+          <div>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <Ways label={t("لغة المعاينة")} value={lang} onChange={setLang} ways={[{ value: "ar", label: "عربي", lang: "ar" }, { value: "en", label: "English", lang: "en" }]} />
+              <Button variant="outline" className="h-11 md:h-9" disabled={!page} onClick={() => print.current?.()}><Printer aria-hidden />{t("اطبع تجربة")}</Button>
             </div>
-          ) : activeTab === "config" ? (
-            <div className="space-y-6">
-              <div role="group" aria-labelledby="receipt-paper">
-                <p id="receipt-paper" className="mb-3 text-sm font-semibold text-foreground">مقاس ورق الطابعة</p>
-                <div className="grid grid-cols-2 gap-4">
-                  {PAPERS.map((paper) => (
-                    <button
-                      key={paper.width}
-                      type="button"
-                      aria-pressed={paperWidth === paper.width}
-                      onClick={() => change({ paper_width: paper.width })}
-                      className={`flex flex-col gap-2 rounded-2xl border-2 p-4 text-start transition ${
-                        paperWidth === paper.width ? "border-primary bg-primary/10" : "border-border hover:border-primary/40"
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-2 font-bold text-foreground">
-                        {paper.label}
-                        {paperWidth === paper.width && <Check className="h-4 w-4 text-primary" aria-hidden />}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{paper.hint}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Text customizers */}
-              <div className="space-y-4">
-                <div>
-                  <label htmlFor="receipt-header" className="block text-xs font-semibold text-muted-foreground mb-1">
-                    سطر أعلى الإيصال
-                  </label>
-                  <input
-                    id="receipt-header"
-                    type="text"
-                    maxLength={500}
-                    value={config.header_note ?? ""}
-                    onChange={(e) => change({ header_note: e.target.value })}
-                    className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                    placeholder="مثال: أهلاً وسهلاً بكم في متجرنا"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="receipt-footer" className="block text-xs font-semibold text-muted-foreground mb-1">
-                    سطر أسفل الإيصال، مثل سياسة الاسترجاع
-                  </label>
-                  <input
-                    id="receipt-footer"
-                    type="text"
-                    maxLength={500}
-                    value={config.footer_note ?? ""}
-                    onChange={(e) => change({ footer_note: e.target.value })}
-                    className="w-full rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  />
-                  {!config.footer_note && config.footer_suggestion && (
-                    <button
-                      type="button"
-                      onClick={() => change({ footer_note: config.footer_suggestion })}
-                      className="mt-1.5 min-h-11 w-full rounded-xl border border-dashed border-border px-4 py-2 text-start text-xs text-muted-foreground transition hover:border-primary hover:text-foreground"
-                    >
-                      استخدم جملة جاهزة: «{config.footer_suggestion}»
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-4 py-2">
-              <div className="flex items-center gap-1 rounded-xl border border-border p-1" role="group" aria-label="لغة الإيصال">
-                {(["ar", "en"] as const).map((l) => (
-                  <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
-                          className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${lang === l ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                    {l === "ar" ? "العربية" : "English"}
-                  </button>
-                ))}
-              </div>
-              {preview ? (
-                <iframe
-                  ref={frame}
-                  title={`معاينة الإيصال ${paperWidth}`}
-                  srcDoc={preview}
-                  onLoad={(e) => fit(e.currentTarget, paperWidth)}
-                  style={{ width: paperWidth }}
-                  className="box-content max-w-full shrink-0 border border-border bg-white shadow-lg"
-                />
-              ) : (
-                <RefreshCw className="my-16 h-6 w-6 animate-spin text-primary" aria-label="جارٍ تجهيز المعاينة" />
-              )}
-              <p className="text-center text-xs text-muted-foreground">بعرض الورق الفعلي، وبلغة شاشة الكاشير عند الطباعة.</p>
-            </div>
-          )}
-        </div>
-
-        {failed && <p role="alert" className="pt-3 text-sm font-semibold text-destructive-ink">{failed}</p>}
-
-        {/* Footer actions */}
-        <div className="flex items-center justify-between border-t border-border pt-4">
-          <div className="flex items-center gap-2">
-            {activeTab === "preview" && (
-              <Button variant="outline" disabled={!preview} className="gap-2"
-                      onClick={() => { sound.click(); frame.current?.contentWindow?.print(); }}>
-                <Printer className="h-4 w-4 text-primary" />
-                طباعة تجريبية
-              </Button>
-            )}
-            {savedSuccess && (
-              <span className="flex items-center gap-1.5 text-xs text-emerald-400 font-semibold animate-in fade-in">
-                <Check className="h-4 w-4" />
-                تم حفظ الإعدادات
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={onClose} className="text-muted-foreground">
-              إغلاق
-            </Button>
-            <Button onClick={handleSave} disabled={isSaving || !config} className="gap-2 bg-primary">
-              {isSaving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              حفظ الإعدادات
-            </Button>
+            <Desk className="max-h-[52dvh]">{page ? <Paper page={page} title={t("إيصال البيع")} max={300} printing={print} /> : <Skeleton className="h-80 w-[300px] rounded-none" />}</Desk>
           </div>
         </div>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {save.isError && <p role="alert" className="me-auto text-destructive-ink">{(save.error as Error).message || t("ماتحفظش. جرّب تاني.")}</p>}
+        <Button className="h-11 min-w-28 max-sm:w-full md:h-10" disabled={!width || save.isPending} onClick={() => save.mutate()}>{save.isPending ? t("بنحفظ…") : t("احفظ")}</Button>
       </div>
-    </div>
+    </>
   );
 }

@@ -41,6 +41,8 @@ export type SimpleState = {
     /** What the activity's kit copy sells by default (site_kit.json). */
     sells?: Partial<Sells>;
   };
+  /** The activities whose words the wizard offers; without it, all it knows. */
+  activities?: string[];
   /** The signed-in user's permissions for the products and services steps. */
   can?: { products?: boolean; services?: boolean };
   pages?: SimplePage[];

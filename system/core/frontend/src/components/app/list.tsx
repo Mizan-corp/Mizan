@@ -49,13 +49,19 @@ export function ListRows({ label, heading, children }: { label: string; heading?
 }
 
 export function ListRow({
-  title, openLabel, onOpen, amount, details, aside,
+  title, openLabel, onOpen, pressed, lead, wholeName, amount, details, aside,
 }: {
   /** Text, not in a `<bdi>` (see `words`). */
   title: React.ReactNode
   /** What the row's button is called: the title in full, and what tells two rows with one title apart. */
   openLabel?: string
   onOpen?: () => void
+  /** While records are being chosen: tapping the row chooses it, and this says whether it is. */
+  pressed?: boolean
+  /** A small picture, or the tick while choosing. */
+  lead?: React.ReactNode
+  /** The title on up to three lines, for names that differ at their end (products). */
+  wholeName?: boolean
   /** The number the list is read for, or the word that stands for it. */
   amount?: React.ReactNode
   /** Written on one line with a dot between them; empty ones are left out. */
@@ -63,16 +69,16 @@ export function ListRow({
   /** The record's status, or a `RowAction`. */
   aside?: React.ReactNode
 }) {
-  const name = 'flex min-w-0 flex-1 font-medium text-foreground'
+  const name = 'flex min-w-0 flex-1 font-medium text-foreground ltr:text-left rtl:text-right'
   // Its own direction, so an English name in an Arabic list is cut at its end and not at its start. The
   // browser reads that from the words here, but not from ones inside a <bdi>.
-  const words = <span dir="auto" className="min-w-0 truncate">{title}</span>
-  return (
-    <li data-slot="list-row" className="relative flex flex-col gap-1 border-b border-border/50 px-4 py-4 text-[15px] leading-6 last:border-0">
+  const words = <span dir="auto" className={wholeName ? 'line-clamp-3 min-w-0 break-words' : 'min-w-0 truncate'}>{title}</span>
+  const lines = (
+    <>
       <div className="flex items-baseline gap-4">
         {onOpen ? (
           // The button covers the whole row, so the row opens wherever it is tapped.
-          <button type="button" onClick={onOpen} aria-label={openLabel}
+          <button type="button" onClick={onOpen} aria-label={openLabel} aria-pressed={pressed}
                   className={cn(name, 'outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring')}>
             {words}
           </button>
@@ -85,6 +91,11 @@ export function ListRow({
         </div>
         {aside && <div className="shrink-0">{aside}</div>}
       </div>
+    </>
+  )
+  return (
+    <li data-slot="list-row" className={cn('relative flex gap-1 border-b border-border/50 px-4 py-4 text-[15px] leading-6 last:border-0', lead ? 'items-center gap-3' : 'flex-col', pressed && 'bg-accent/50')}>
+      {lead ? <>{lead}<div className="flex min-w-0 flex-1 flex-col gap-1">{lines}</div></> : lines}
     </li>
   )
 }
@@ -97,8 +108,9 @@ export function RowAction({ className, ...props }: React.ComponentProps<'button'
   )
 }
 
-/** The numbers above a list, on a phone: the one or two that matter, and the rest as a line of text. */
-export function ListSummary({ figures, note }: { figures: { label: string; value: React.ReactNode }[]; note?: React.ReactNode }) {
+/** The numbers above a list, on a phone: the one or two that matter, and the rest as a line of text: `notes`,
+ *  each a number with its word, kept apart so that no number moves to another's word in either language. */
+export function ListSummary({ figures, notes }: { figures: { label: string; value: React.ReactNode }[]; notes?: React.ReactNode[] }) {
   return (
     <div className="flex flex-col gap-3 md:hidden">
       <dl className="flex flex-wrap justify-between gap-x-6 gap-y-3">
@@ -109,7 +121,7 @@ export function ListSummary({ figures, note }: { figures: { label: string; value
           </div>
         ))}
       </dl>
-      {note && <p className="text-[13px] text-muted-foreground">{note}</p>}
+      {notes && <p className="text-[13px] text-muted-foreground">{notes.filter(Boolean).map((n, i) => <Fragment key={i}>{i > 0 && ' · '}<bdi>{n}</bdi></Fragment>)}</p>}
     </div>
   )
 }

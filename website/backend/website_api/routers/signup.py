@@ -7,13 +7,13 @@ the owner panel (welcome tour), on a trial.
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ratelimit import RateLimiter
+from app.core.ratelimit import RateLimiter, client_ip
 from app.catalog import canonical_activity
 from app.catalog.plans import public_plans
 from app.catalog.sectors import NOT_OFFERED, OFFERED, SCALE_ALIASES, SCALES, SECTOR_PRIMARY_ROUTES, SECTORS
@@ -30,6 +30,7 @@ logger = logging.getLogger("mizan.website.signup")
 router = APIRouter(prefix="/platform", tags=["platform"])
 
 signup_limiter = RateLimiter(max_requests=5, window_seconds=3600)
+username_limiter = RateLimiter(max_requests=60, window_seconds=3600)
 
 
 class SignupRequest(BaseModel):
@@ -129,6 +130,24 @@ async def file_theme_asset(theme_id: str, path: str):
     return Response(data, media_type=kind, headers={"Cache-Control": "public, max-age=86400"})
 
 
+class UsernameAnswer(BaseModel):
+    free: bool
+
+
+async def _username_taken(db: AsyncSession, username: str) -> bool:
+    return bool(await db.scalar(select(User.id).where(User.username == username).limit(1)) or await db.scalar(
+        select(OwnerAccount.id).where(OwnerAccount.login == normalize_login(username))))
+
+
+@router.get("/signup/username", response_model=UsernameAnswer)
+async def username_free(request: Request, username: str = Query(min_length=3, max_length=64, pattern=r"^[\w.\-]+$"),
+                        db: AsyncSession = Depends(get_db)):
+    """Whether sign-up would take this username: asked as it is typed, not found out at the last step."""
+    # Its own count: a limiter used as a dependency counts by address alone, with the sign-ups themselves.
+    await username_limiter.hit(f"signup-username:{client_ip(request)}")
+    return UsernameAnswer(free=not await _username_taken(db, username))
+
+
 @router.post("/signup")
 async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depends(get_db), _=Depends(signup_limiter)):
     norm_scale = SCALE_ALIASES.get(data.scale, data.scale)
@@ -140,10 +159,7 @@ async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depen
     data.scale = norm_scale
 
     try:
-        taken = await db.scalar(select(User.id).where(User.username == data.owner_username).limit(1)) or await db.scalar(
-            select(OwnerAccount.id).where(OwnerAccount.login == normalize_login(data.owner_username))
-        )
-        if taken:
+        if await _username_taken(db, data.owner_username):
             raise HTTPException(status_code=409, detail="اسم المستخدم محجوز — اختر اسمًا آخر")
         email = data.owner_email.strip().lower()
         if await db.scalar(select(OwnerAccount.id).where(func.lower(OwnerAccount.email) == email,

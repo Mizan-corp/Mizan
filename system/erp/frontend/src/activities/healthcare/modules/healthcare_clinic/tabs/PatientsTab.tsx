@@ -98,23 +98,27 @@ export default function PatientsTab() {
                 <div className="num text-[11px] text-muted-foreground">{pat.national_id}</div>
               </TableCell>
               <TableCell className="text-center">
-                {pat.clinical_access ? (
+                {pat.clinical_access && pat.blood_group ? (
                   <span className="px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 text-xs font-bold">
                     {pat.blood_group}
                   </span>
                 ) : (
                   <span className="text-[11px] text-muted-foreground">—</span>
                 )}
-                <div className="num text-[11px] text-muted-foreground mt-0.5">{pat.date_of_birth} ({pat.gender})</div>
+                <div className="num text-[11px] text-muted-foreground mt-0.5">{[pat.date_of_birth, pat.gender].filter(Boolean).join(" · ")}</div>
               </TableCell>
               <TableCell>
                 {pat.clinical_access ? (
                   <>
-                    <div className="text-xs text-destructive-ink font-medium flex items-center gap-1">
-                      <AlertCircle className="size-3 shrink-0" />
-                      {pat.allergies}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground mt-0.5">{pat.chronic_conditions}</div>
+                    {pat.allergies ? (
+                      <div className="text-xs text-destructive-ink font-medium flex items-center gap-1">
+                        <AlertCircle className="size-3 shrink-0" />
+                        {pat.allergies}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground">الحساسية غير مسجَّلة</div>
+                    )}
+                    <div className="text-[11px] text-muted-foreground mt-0.5">{pat.chronic_conditions || "الأمراض المزمنة غير مسجَّلة"}</div>
                   </>
                 ) : (
                   <div className="text-[11px] text-muted-foreground flex items-center gap-1">
@@ -124,10 +128,16 @@ export default function PatientsTab() {
                 )}
               </TableCell>
               <TableCell>
-                <div className="text-xs font-medium text-foreground">{pat.insurance_provider}</div>
-                <div className="text-[11px] text-muted-foreground">
-                  تحمل المريض: <span className="num font-semibold">{pat.copay_percent}%</span> {pat.insurance_policy_no !== "N/A" && `(${pat.insurance_policy_no})`}
-                </div>
+                {pat.insurance_provider ? (
+                  <>
+                    <div className="text-xs font-medium text-foreground">{pat.insurance_provider}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      تحمل المريض: <span className="num font-semibold">{pat.copay_percent}%</span> {pat.insurance_policy_no !== "N/A" && `(${pat.insurance_policy_no})`}
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-xs text-muted-foreground">غير مسجل</div>
+                )}
               </TableCell>
               <TableCell className="text-center">
                 <div className="flex flex-wrap items-center justify-center gap-1">

@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from app.activities.general.modules.pos.models import DrawerTxType, ManualDrawerTxType, ShiftStatus
 
@@ -14,6 +14,8 @@ class ShiftOpen(BaseModel):
     initial_amount: Decimal = Field(..., ge=0, le=MAX_MONEY, description="عهدة الدرج الافتتاحية")
     warehouse_id: uuid.UUID
     supervisor_id: uuid.UUID | None = None
+    # When the till opened it without a connection.
+    opened_at: AwareDatetime | None = None
     # The stopped cashier who opened it on a till with no connection (stopped_till.py).
     cashier_id: uuid.UUID | None = None
 
@@ -69,6 +71,11 @@ class DrawerTxCreate(BaseModel):
     wallet_id: uuid.UUID | None = None
 
 
+class ShiftCount(BaseModel):
+    """The drawer of a shift that closed without a count."""
+    closing_balance: Decimal = Field(..., ge=0, le=MAX_MONEY)
+
+
 class DrawerTxOut(BaseModel):
     id: uuid.UUID
     shift_id: uuid.UUID
@@ -98,10 +105,17 @@ class ShiftSummary(BaseModel):
     # Taken off the shift's sales: already out of the sales and of the cash expected.
     discounts_total: Decimal = Decimal("0")
     rounding_total: Decimal = Decimal("0")  # part of discounts_total
+    # Sales made before it closed that arrived after, and their cash: already in expected_balance and variance.
+    late_count: int = 0
+    late_cash: Decimal = Decimal("0")
+    till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
+    pay_to_settle: Decimal = Decimal("0")  # below zero: the cashier's, from a month whose pay is closed
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None
-    closing_balance: Decimal | None = None
+    closing_balance: Decimal | None = None  # null in a closed shift: nobody counted it (uncounted.py)
+    counted_at: datetime | None = None  # when it was counted after the closing, and by whom
+    counted_by_name: str | None = None
     variance: Decimal | None = None
     transaction_count: int
     payment_breakdown: list = []

@@ -53,7 +53,7 @@ describe("marketing claims", () => {
 
   // An activity that isn't offered at sign-up isn't on the site at all, except to say Mizan doesn't suit it yet.
   it.each([
-    [["healthcare", "dental"], /عيادات|عيادة|العيادة|المراكز الطبية|مجمع طبي|أسنان|\bclinics?\b|\bdent(al|ists?)\b|medical (cent(re|er)|polyclinic)/i],
+    [["healthcare", "dental"], /عيادات|عيادة|العيادة|المراكز الطبية|مجمع طبي|أسنان|مستشف|\bhospitals?\b|\bclinics?\b|\bdent(al|ists?)\b|medical (cent(re|er)|polyclinic)/i],
     [["restaurant"], /مطعم|مطاعم|كافيه|المطبخ|الطاولات|خصم المكونات|وصفات|\bKDS\b|\brestaurants?\b|\bcaf[eé]s?\b|\bkitchen|\brecipes?\b/i],
   ])("doesn't advertise %s while sign-up doesn't offer it", (ids, words) => {
     const activity = (id: string) => join(__dirname, `../../../../../system/core/backend/app/activities/${id}/activity.json`);

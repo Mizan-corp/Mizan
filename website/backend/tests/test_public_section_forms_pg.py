@@ -85,6 +85,7 @@ class SectionFormTests(unittest.IsolatedAsyncioTestCase):
         await self.page('site', None, SITE)
         await self.page('page', 'home', page(home_form), home=True)
         await self.page('page', 'contact', page(fixture('faq'), fixture('form')))
+        await self.page('page', 'ask', page({**fixture('request-form'), 'id': 's_requestbox'}))
         self.client = AsyncClient(transport=ASGITransport(app=main.app, client=("198.51.100.30", 1)), base_url=f"https://{self.host}",
                                   headers={'origin': f'https://{self.host}'})
 
@@ -161,6 +162,21 @@ class SectionFormTests(unittest.IsolatedAsyncioTestCase):
         res = await self.post(headers=JSON)
         self.assertEqual((res.status_code, res.json()), (200, {'sent': True}))
         self.assertEqual(len(await self.kept()), 1)
+
+    async def test_a_request_for_something_not_on_the_shelf_lands_in_the_same_messages(self):
+        from app.platform.site.form_posts import message_text
+        from app.platform.site.sections import registry
+
+        what, phone = (f['id'] for f in registry().types['request-form'].fixtures[1]['content']['fields'])
+        ask = lambda **form: self.client.post(f'/forms/{self.slug}/ask/s_requestbox?lang=ar', data=form, headers=HTML)  # noqa: E731
+        wrong = await ask(**{what: 'رام 8 جيجا', phone: '0123'})
+        self.assertEqual(wrong.status_code, 422)
+        self.assertIn('value="رام 8 جيجا"', wrong.text)
+        self.assertEqual(await self.kept(), [])
+        sent = await ask(**{what: 'رام 8 جيجا', phone: '010 1234 5678'})
+        self.assertEqual((sent.status_code, sent.headers['location']), (303, '/ask?form_sent=s_requestbox#s_requestbox-sent'))
+        [(block, payload)] = await self.kept()
+        self.assertEqual((block, payload['phone'], message_text(payload, 'ar')), ('s_requestbox', '+201012345678', 'الجهاز أو القطعة: رام 8 جيجا'))
 
     async def test_what_is_not_this_forms_is_refused(self):
         self.assertEqual((await self.post(section='s_nosuchform')).status_code, 404)

@@ -13,7 +13,13 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.core.pagination import Page
-from app.activities.general.modules.inventory.models.product import Category, Product, ProductBarcode, Subcategory
+from app.activities.general.modules.inventory.models.product import (
+    Category,
+    Product,
+    ProductBarcode,
+    Subcategory,
+    category_photo_owner,
+)
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.platform.auth.models.user import User
 from app.activities.general.modules.inventory.schemas.product import (
@@ -29,8 +35,10 @@ from app.activities.general.modules.inventory.schemas.product import (
     SubcategoryOut,
 )
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
 from app.platform.audit.service import log as audit_log
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import Branches, readable
 from app.platform.tenancy.context import bound_tenant_id
 
 # Who reads the catalogue (INV-8): whoever sells, buys, moves stock or reports on it, so a cashier
@@ -152,7 +160,36 @@ async def delete_category(db: AsyncSession, cat_id: uuid.UUID) -> None:
     await db.execute(sqlt(
         "UPDATE products SET category_id = NULL WHERE tenant_id = :tid AND category_id = :id AND is_active = false"
     ), {"tid": bound_tenant_id(), "id": cat_id})
+    from app.framework import files
+
+    await files.remove(db, kind="product_image", owner_id=category_photo_owner(cat_id))
     await db.delete(cat)
+    await db.commit()
+
+
+async def _category(db: AsyncSession, cat_id: uuid.UUID) -> Category:
+    cat = (await db.execute(select(Category).where(Category.id == cat_id))).scalar_one_or_none()
+    if not cat:
+        raise NotFoundError(CATEGORY_NOT_FOUND)
+    return cat
+
+
+async def upload_category_image(db: AsyncSession, cat_id: uuid.UUID, content: bytes, filename: str,
+                                content_type: str) -> Category:
+    """The photo a category shows on the site, in place of one of its products' (storefront/rows.py)."""
+    cat = await _category(db, cat_id)
+    cat.image_url = await _store_photo(db, content, category_photo_owner(cat_id), filename, content_type)
+    await db.commit()
+    await db.refresh(cat)
+    return cat
+
+
+async def remove_category_image(db: AsyncSession, cat_id: uuid.UUID) -> None:
+    from app.framework import files
+
+    cat = await _category(db, cat_id)
+    await files.remove(db, kind="product_image", owner_id=category_photo_owner(cat_id))
+    cat.image_url = None
     await db.commit()
 
 
@@ -226,6 +263,30 @@ async def delete_subcategory(db: AsyncSession, sub_id: uuid.UUID) -> None:
 
 # ── Products ─────────────────────────────────────────────────────────────────
 
+def product_filters(search: str | None = None, subcategory_id: uuid.UUID | None = None,
+                    category_id: uuid.UUID | None = None, status: str = "active", ids: list[uuid.UUID] | None = None) -> list:
+    """The WHERE clauses of a product list: the page's and its Excel download's."""
+    where = {"active": [Product.is_active], "inactive": [Product.is_active.is_(False)], "all": []}[status][:]
+    if ids:
+        where.append(Product.id.in_(ids))
+    if search:
+        like = f"%{search}%"
+        # Name, code, barcode, or any of the activity's fields (a drug's scientific name…).
+        where.append(or_(Product.name.ilike(like), Product.code.ilike(like), Product.barcode.ilike(like),
+                         cast(Product.extra, String).ilike(like)))
+    if subcategory_id:
+        where.append(Product.subcategory_id == subcategory_id)
+    if category_id:
+        # The product's own category (v145), or - for a row written before that column - the
+        # category of the subcategory it sits in. A product filed under a child belongs to the
+        # parent too, which is what makes the catalogue's category filter work for both shapes.
+        where.append(or_(
+            Product.category_id == category_id,
+            Product.subcategory_id.in_(select(Subcategory.id).where(Subcategory.category_id == category_id)),
+        ))
+    return where
+
+
 async def list_products(
     db: AsyncSession,
     search: str | None = None,
@@ -243,35 +304,11 @@ async def list_products(
     user may see them."""
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
     from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
-    from app.dependencies import verify_warehouse_access
-    if current_user:
-        await verify_warehouse_access(db, current_user, warehouse_id)
-    state = {"active": [Product.is_active], "inactive": [Product.is_active.is_(False)], "all": []}[status]
-    if ids:
-        state.append(Product.id.in_(ids))
-    base_q = select(Product).where(*state)
-    count_q = select(func.count(Product.id)).where(*state)
-
-    if search:
-        like = f"%{search}%"
-        # Name, code, barcode, or any of the activity's fields (a drug's scientific name…).
-        match = or_(Product.name.ilike(like), Product.code.ilike(like), Product.barcode.ilike(like),
-                    cast(Product.extra, String).ilike(like))
-        base_q = base_q.where(match)
-        count_q = count_q.where(match)
-    if subcategory_id:
-        base_q = base_q.where(Product.subcategory_id == subcategory_id)
-        count_q = count_q.where(Product.subcategory_id == subcategory_id)
-    if category_id:
-        # The product's own category (v145), or - for a row written before that column - the
-        # category of the subcategory it sits in. A product filed under a child belongs to the
-        # parent too, which is what makes the catalogue's category filter work for both shapes.
-        in_category = or_(
-            Product.category_id == category_id,
-            Product.subcategory_id.in_(select(Subcategory.id).where(Subcategory.category_id == category_id)),
-        )
-        base_q = base_q.where(in_category)
-        count_q = count_q.where(in_category)
+    if current_user and warehouse_id:
+        await readable(db, current_user, warehouse_id)
+    where = product_filters(search, subcategory_id, category_id, status, ids)
+    base_q = select(Product).where(*where)
+    count_q = select(func.count(Product.id)).where(*where)
 
     base_q = base_q.order_by(func.nullif(Product.code, '').asc().nullslast(), Product.name)
 
@@ -347,11 +384,7 @@ def clean_slug(value: str) -> str | None:
     """A public address segment: lowercase, one dash between words, letters and
     digits only (Arabic kept). An empty result means the product has no public
     address yet; it is never an error."""
-    import re, unicodedata
-    text = unicodedata.normalize("NFKC", str(value)).strip().lower()
-    text = re.sub(r"[^0-9a-z\u0621-\u064a]+", "-", text).strip("-")
-    text = re.sub(r"-{2,}", "-", text)[:120].strip("-")
-    return text or None
+    return address_key(str(value)) or None
 
 
 SLUG_NEEDS_TEXT = "عنوان الصفحة يحتاج حروفًا أو أرقامًا (مثل dell-latitude-5490)"
@@ -379,8 +412,10 @@ def previous_addresses(slug: str | None, name: str | None, kept: list | None,
     after = clean_slug(new_slug or new_name or "")
     if not before or before == after:
         return None
-    older = [s for s in (kept or []) if isinstance(s, str) and s and s not in (before, after)]
-    return [before, *older][:PREVIOUS_ADDRESSES_KEPT]
+    # Until its name's marks were dropped, a product without an address answered on the split name.
+    split = [] if slug else [split_key(name)]
+    older = [s for s in [*split, *(kept or [])] if isinstance(s, str) and s and s not in (before, after)]
+    return [before, *dict.fromkeys(older)][:PREVIOUS_ADDRESSES_KEPT]
 
 
 def typed_slug(value: str | None) -> str | None:
@@ -412,7 +447,7 @@ async def ensure_slug_free(db: AsyncSession, slug: str, exclude_id: uuid.UUID | 
         words = [w for w in slug.split("-") if w][:6]
         rows = (await db.execute(select(Product.name).where(
             Product.slug.is_(None), Product.is_active.is_(True), *others,
-            *[func.lower(Product.name).contains(w, autoescape=True) for w in words]).limit(50))).scalars().all()
+            *[func.lower(without_marks(Product.name)).contains(w, autoescape=True) for w in words]).limit(50))).scalars().all()
         name = next((n for n in rows if clean_slug(n) == slug), None)
     if name is not None:
         raise ConflictError(_slug_taken(slug, name))
@@ -686,8 +721,10 @@ async def product_movements(
     to_date: date | None = None,
     page: int = 1,
     page_size: int = 100,
+    *,
+    branches: Branches,
 ) -> dict[str, Any]:
-    """Per-product movement log — used in product analytics. `to_date` is included whole."""
+    """Per-product movement log in these branches — used in product analytics. `to_date` is included whole."""
     from math import ceil
 
     if not await db.scalar(select(Product.id).where(Product.id == product_id)):
@@ -702,7 +739,7 @@ async def product_movements(
     if to_date:
         params["to_date"] = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
         conditions.append("sm.created_at < :to_date")
-    where_sql = " AND ".join(conditions)
+    where_sql = " AND ".join(conditions) + branches.sql("sm.warehouse_id", params)
     total = (await db.execute(text(f"SELECT COUNT(*) FROM stock_movements sm WHERE sm.tenant_id = :tid AND {where_sql}"), params)).scalar() or 0
     pages = max(1, ceil(total / page_size))
     params["limit"] = page_size
@@ -851,6 +888,21 @@ ALLOWED_IMAGE_TYPES = set(IMAGE_EXTENSIONS)
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 
 
+async def _store_photo(db: AsyncSession, content: bytes, owner: str, filename: str, content_type: str) -> str:
+    """Store a product's or a category's photo and the widths the site's pages offer; returns its address."""
+    from app.framework import files
+    from app.platform.site.photos import widths_for_upload
+
+    # The stored address ends in the extension of the file's type, not of its name: the website
+    # card only serves product images whose address ends in an image extension, and phones and
+    # browsers name files as they like ("camera", "photo.jfif").
+    stem = os.path.splitext((filename or "").replace("\\", "/").split("/")[-1])[0] or "img"
+    url = await files.store(db, content, kind="product_image", owner_id=owner,
+                            filename=stem + IMAGE_EXTENSIONS[content_type], content_type=content_type)
+    await widths_for_upload(db, url, content, filename)
+    return url
+
+
 async def upload_product_image(
     db: AsyncSession,
     product_id: uuid.UUID,
@@ -868,17 +920,7 @@ async def upload_product_image(
     if not p:
         raise NotFoundError(PRODUCT_NOT_FOUND)
 
-    from app.framework import files
-
-    # The stored address ends in the extension of the file's type, not of its name: the website
-    # card only serves product images whose address ends in an image extension, and phones and
-    # browsers name files as they like ("camera", "photo.jfif").
-    stem = os.path.splitext((filename or "").replace("\\", "/").split("/")[-1])[0] or "img"
-    p.image_url = await files.store(db, file_content, kind="product_image", owner_id=str(product_id),
-                                    filename=stem + IMAGE_EXTENSIONS[content_type], content_type=content_type)
-    from app.platform.site.photos import widths_for_upload
-
-    await widths_for_upload(db, p.image_url, file_content, filename)  # the widths the site's pages offer
+    p.image_url = await _store_photo(db, file_content, str(product_id), filename, content_type)
     await db.commit()
     return p.image_url
 

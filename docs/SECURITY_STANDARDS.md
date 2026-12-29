@@ -125,8 +125,8 @@ exception is a fixed, shrinking list: today the restaurant and its kitchen displ
   `clinic:privacy` holders, reviewable and revocable (`clinic_access_grants`).
 - Every read that returns clinical data writes one row to `clinic_access_log` (user, patient or
   `NULL` for a list, resource, how access was granted, row count); `clinic:privacy` reads it.
-- Not covered: the 24 prototype `/healthcare/*` screens (HLT-01..24) have their own endpoints
-  without these checks; they are previews, not the clinic's records.
+- Not covered: the routers of the planned hospital modules (`/healthcare/*`, HLT-01..24) have none of
+  these checks. They are never mounted, and their preview screens were removed.
 
 ## 3. Cryptographic & Data Protection Controls
 - Passwords hashed with bcrypt (per-password salt).

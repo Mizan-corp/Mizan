@@ -66,9 +66,10 @@ async def billing_reminders(db: AsyncSession, now: datetime | None = None) -> di
     to the owner's verified address."""
     from app.platform.auth.models.owner import OwnerAccount
     from app.platform.auth.services.owner_mail import send_once
-    from app.platform.billing.services.end_notice import days_left, warn_step
+    from app.platform.billing.services.end_notice import warn_step
     from app.platform.billing.services.plan_gating import ends_at
     from app.platform.notifications.emails import reminder_email
+    from app.platform.tenancy import clock
     from app.platform.tenancy.models import Tenant
 
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
@@ -78,7 +79,7 @@ async def billing_reminders(db: AsyncSession, now: datetime | None = None) -> di
         .where(Tenant.deployment_mode == "cloud_saas", OwnerAccount.email_verified_at.is_not(None), OwnerAccount.is_active)
         .execution_options(populate_existing=True)  # current rows, not what the session already holds
     )).all()
-    sent = 0
+    sent = failed = 0
     for tenant, owner in rows:
         end = ends_at(tenant)
         if end is None:
@@ -92,11 +93,12 @@ async def billing_reminders(db: AsyncSession, now: datetime | None = None) -> di
             kind, ref = f"{kind}_ending", f"{ref}:{step}"
         else:
             continue
-        days = max(0, days_left(end, now))
-        subject, html, plain = reminder_email(kind, owner.full_name, tenant.name, days, _panel(f"/workspaces/{tenant.id}"))
+        subject, html, plain = reminder_email(kind, owner.full_name, tenant.name, clock.days_left(end, now), _panel(f"/workspaces/{tenant.id}"))
         try:
             if await send_once(db, owner, kind, ref, subject, html, plain):
                 sent += 1
         except Exception as e:
+            failed += 1
             logger.warning("Reminder %s for %s failed: %s", kind, tenant.id, e)
-    return {"message": f"أُرسل {sent} تذكيرًا بالبريد", "items_processed": sent}
+    return {"message": f"أُرسل {sent} تذكيرًا بالبريد" + (f"، وتعذر إرسال {failed}" if failed else ""),
+            "items_processed": sent, "failed": failed}

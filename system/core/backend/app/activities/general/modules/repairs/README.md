@@ -8,6 +8,12 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 - **Stages and fields** come from the activity: `variants/standard` ships the six-step ladder, the
   electronics activity its own set and device fields. Their engines are `framework/stages.py` and
   `framework/fields.py`.
+- **Customer**: a ticket takes only a number somebody can call (`callable_number` in
+  `platform/settings/countries/phone.py`): a landline and a number from abroad are fine, letters and a mobile with
+  a digit missing aren't. The list and the ticket send the rule, so the screen says so while it is typed. The name
+  and number can be put right at any stage, on `repairs:manage`: `/repairs/tickets/{id}/customer` writes both to the
+  activity log, and what the customer answered about being messaged moves to the right number.
+- **Language**: the screens' words are in the Studio's catalogue; `useStudioWords` makes them follow the ERP's language.
 - **API**: `/repairs/tickets`, `/repairs/tickets/{id}` and its `/stage`, `/cancel` and `/history`.
   The paths before the module (`/site/maintenance…`) answer for one release (`router.legacy`).
 - **Price** (`prices.py`, table `repair_prices`): one total price per ticket, given on `repairs:price`
@@ -20,8 +26,9 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
 - **Intake receipt** (`receipt.py`): `/repairs/tickets/{id}/receipt?lang=`, opened with a print token
   (platform/printing/README.md). It prints the ticket, every visible field that isn't sensitive (never
   the device's password, whoever prints), the shop's own conditions, and the tracking page's address
-  when a visitor can open one. The conditions, and a sheet of paper (A5, A4) when the shop chose one, are
-  the setting `repairs.receipt`: `/repairs/settings/receipt`, on `settings`. On a roll it prints on the
+  with a QR code of it when a visitor can open one. A4 is two copies to cut apart, the customer's and the shop's (a page
+  each when the conditions are long); A5 and the rolls are one copy that both sign. The conditions, and a
+  sheet of paper (A5, A4) when the shop chose one, are the setting `repairs.receipt`: `/repairs/settings/receipt`, on `settings`. On a roll it prints on the
   shop's one roll, the till's printer setting, through platform/printing/roll.py.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. The same texts wait in the shop's queue

@@ -24,6 +24,7 @@ import { sound } from "@/lib/sound";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { useAuth } from "@/stores/auth";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
@@ -66,6 +67,8 @@ interface LedgerEntry {
   notes: string | null;
   safe_name: string | null;
   wallet_name: string | null;
+  /** Of a branch the user doesn't see: the amount counts in the balance, but nothing says what it was. */
+  other_branch?: boolean;
 }
 
 interface LedgerPage {
@@ -232,10 +235,8 @@ export default function SuppliersPage() {
 
         {canManage && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setImporting(true)} className="gap-2">
-              <FileSpreadsheet className="size-4" />
-              استيراد من Excel
-            </Button>
+            <ExcelActions list="suppliers" onImport={() => setImporting(true)}
+                          params={{ search: search.trim() || undefined, include_inactive: String(showInactive), inactive_with_balance: String(inactiveOwing) }} />
             <Button
               onClick={() => {
                 openForm("new");
@@ -652,7 +653,7 @@ export default function SuppliersPage() {
                         {dateTime(l.date)}
                       </TableCell>
                       <TableCell className="p-3 font-medium text-foreground">
-                        {l.notes ?? (l.type === "credit" ? "دفعة" : "مستحق")}
+                        {l.other_branch ? <span className="text-muted-foreground">حركة من فرع تاني</span> : l.notes ?? (l.type === "credit" ? "دفعة" : "مستحق")}
                         {l.reference_doc && <span className="num text-muted-foreground"> — {l.reference_doc}</span>}
                         {(l.safe_name || l.wallet_name) && (
                           <span className="text-muted-foreground"> · من {l.safe_name ?? l.wallet_name}</span>

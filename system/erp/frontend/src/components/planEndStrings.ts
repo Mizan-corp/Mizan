@@ -13,8 +13,9 @@ addErpStrings({
   "ينتهي الاشتراك {when}": "Your subscription ends {when}",
   "بعدها يصبح النظام للعرض فقط. ادفع قبلها ليستمر البيع بدون توقف.":
     "After that the system is view only. Pay before then to keep selling without a break.",
-  "اليوم": "today",
-  "غدًا": "tomorrow",
-  "بعد يومين": "in 2 days",
-  "بعد {n} أيام": "in {n} days",
+  "خلال يومين": "within 2 days",
+  "خلال {n} أيام": "within {n} days",
+  "في {date}": "on {date}",
+  "آخر يوم في التجربة": "Last day of the trial",
+  "آخر يوم في الاشتراك": "Last day of the subscription",
 });

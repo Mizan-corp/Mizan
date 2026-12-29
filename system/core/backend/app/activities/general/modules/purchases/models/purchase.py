@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, func, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, UniqueConstraint, func, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -53,6 +53,8 @@ class PurchaseOrderItem(TenantScoped, Base):
     extra: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     po_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("purchase_orders.id", ondelete="CASCADE"))
     product_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="RESTRICT"))
+    # Its place on the order, from 1. Empty on lines from before it was kept.
+    line_no: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     qty_ordered: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     qty_received: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=0)
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

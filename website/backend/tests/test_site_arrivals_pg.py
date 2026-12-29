@@ -170,9 +170,9 @@ class ArrivalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(told), {'owner', 'orders'})
         [n] = told['orders']
         self.assertEqual((n.type, n.is_read, n.link), ('storefront_order', False, f'/website/orders?order={order.id}'))
-        self.assertEqual((n.title, n.title_en), (f'طلب جديد من الموقع ({order.order_number})', f'New website order ({order.order_number})'))
-        self.assertEqual(n.body, 'من منى علي، بإجمالي 265 ج.م. افتحه وأكّده مع العميل.')
-        self.assertEqual(n.body_en, 'From منى علي, 265 EGP in total. Open it and confirm it with the customer.')
+        self.assertEqual((n.title, n.title_en), (f'طلب جديد من الموقع (\u2068{order.order_number}\u2069)', f'New website order (\u2068{order.order_number}\u2069)'))
+        self.assertEqual(n.body, 'من \u2068منى علي\u2069، بإجمالي \u2068265 ج.م\u2069. افتحه وأكّده مع العميل.')
+        self.assertEqual(n.body_en, 'From \u2068منى علي\u2069, \u2068265 EGP\u2069 in total. Open it and confirm it with the customer.')
         self.assertEqual(await self.told(self.b), {}, 'the other shop hears nothing')
 
     async def test_a_message_and_a_request_are_told_to_those_who_handle_them(self):
@@ -181,13 +181,13 @@ class ArrivalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(told), {'owner', 'messages'})
         [n] = told['messages']
         self.assertEqual((n.type, n.body, n.body_en, n.link),
-                         ('site_message', 'من سارة: فاتحين الجمعة؟', 'From سارة: فاتحين الجمعة؟', '/website/messages'))
+                         ('site_message', 'من \u2068سارة\u2069: \u2068فاتحين الجمعة؟\u2069', 'From \u2068سارة\u2069: \u2068فاتحين الجمعة؟\u2069', '/website/messages'))
         await self.ask(self.b)
         await self.ask(self.b)  # sent twice: the same request, told once
         told = await self.told(self.b)
         self.assertEqual({who: len(ns) for who, ns in told.items()}, {'owner': 1, 'requests': 1})
         [n] = told['requests']
-        self.assertEqual((n.type, n.body, n.link), ('site_request', 'من كريم: صيانة لابتوب. راجعه ورد عليه.', '/helpdesk'))
+        self.assertEqual((n.type, n.body, n.link), ('site_request', 'من \u2068كريم\u2069: \u2068صيانة لابتوب\u2069. راجعه ورد عليه.', '/helpdesk'))
 
     async def test_a_notice_that_fails_never_loses_the_order(self):
         from app.platform.site import arrivals

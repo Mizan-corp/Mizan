@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, field_validator
 
 
 # Bounds of the columns (Numeric(12,3) quantities, Numeric(12,2) money): larger values were a 500.
@@ -95,6 +95,8 @@ class SaleCreate(BaseModel):
     sold_by: uuid.UUID | None = None
     # Sent from the device's queue: how long ago the till saved it (pos/offline.saved_at).
     saved_seconds_ago: int | None = Field(default=None, ge=0, le=10 * 366 * 86400)
+    # When the till made the sale; the server decides whether to take it (services/sold_at.py).
+    created_at: AwareDatetime | None = None
 
 
 class UpdateSaleItem(SaleItemCreate):
@@ -179,6 +181,8 @@ class SaleOut(BaseModel):
     return_of: uuid.UUID | None = None
     returns_total: Decimal | None = None
     created_at: datetime
+    # When it reached the server: later than created_at for a sale made without a connection.
+    received_at: datetime | None = None
     items: list[SaleItemOut] = []
     model_config = {"from_attributes": True}
 

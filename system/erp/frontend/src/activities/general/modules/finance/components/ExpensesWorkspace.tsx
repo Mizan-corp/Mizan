@@ -6,11 +6,13 @@ import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ExcelActions } from "@app/components/ExcelActions";
 import { api } from "@/lib/api";
 import { D, date as fmtDate } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { AwayNote, useAway } from "@app/components/BranchNote";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useVat } from "@app/lib/vat";
@@ -67,6 +69,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
   const cur = useCurrency();
   const vat = useVat();
   const manage = useAuth((s) => s.can("finance"));
+  const away = useAway();
   const [filters, setFilters] = useState({ status: "", search: "", date_from: "", date_to: "" });
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<{ row: Expense | null; form: ExpenseForm } | null>(
@@ -184,9 +187,12 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
           </p>
         </div>
         {manage && (
-          <Button onClick={() => setEditing({ row: null, form: emptyForm() })} className="gap-1.5 font-bold text-xs h-9 rounded-xl">
-            <Plus className="size-4" /> تسجيل مصروف جديد
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExcelActions list="expenses" params={{ search: filters.search, status: filters.status, from_date: filters.date_from, to_date: filters.date_to }} />
+            <Button onClick={() => setEditing({ row: null, form: emptyForm() })} className="gap-1.5 font-bold text-xs h-9 rounded-xl">
+              <Plus className="size-4" /> تسجيل مصروف جديد
+            </Button>
+          </div>
         )}
       </div>
 
@@ -332,7 +338,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
             <PaySourceSelect id="approve-source" value={approveSource} onChange={setApproveSource} />
             <p className="mt-1 text-[11px] text-muted">لا يُصرف مصروف أكبر من رصيد الخزنة ما دام إعداد «حظر المصروفات التي تتجاوز رصيد الخزينة» مفعّلاً (مركز الوحدات).</p>
           </div>
-          {approve.isError && <ErrorBox message={(approve.error as Error).message} />}
+          {approve.isError ? <ErrorBox message={(approve.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[approving?.warehouse_id]} />}
           <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={approve.isPending || !approveSource}>
             {approve.isPending ? <Spinner /> : "اعتماد وصرف المبلغ"}
           </Button>
@@ -348,7 +354,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
             <label htmlFor="reject-note" className="mb-1 block text-xs font-semibold text-muted">سبب الرفض</label>
             <Input id="reject-note" maxLength={2000} value={rejectNote} onChange={(ev) => setRejectNote(ev.target.value)} />
           </div>
-          {reject.isError && <ErrorBox message={(reject.error as Error).message} />}
+          {reject.isError ? <ErrorBox message={(reject.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[rejecting?.warehouse_id]} />}
           <Button type="submit" variant="danger" className="w-full h-11 font-bold text-xs rounded-xl" disabled={reject.isPending}>
             {reject.isPending ? <Spinner /> : "تأكيد الرفض"}
           </Button>
@@ -365,7 +371,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
             <label htmlFor="cancel-reason" className="mb-1 block text-xs font-semibold text-muted">سبب الإلغاء</label>
             <Input id="cancel-reason" maxLength={500} value={cancelReason} onChange={(ev) => setCancelReason(ev.target.value)} />
           </div>
-          {cancel.isError && <ErrorBox message={(cancel.error as Error).message} />}
+          {cancel.isError ? <ErrorBox message={(cancel.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[cancelling?.warehouse_id]} />}
           <Button type="submit" variant="danger" className="w-full h-11 font-bold text-xs rounded-xl" disabled={cancel.isPending}>
             {cancel.isPending ? <Spinner /> : "تأكيد الإلغاء وإرجاع المبلغ"}
           </Button>
@@ -377,7 +383,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && !remove.isPending && remove.mutate(deleting)}
         title={`حذف ${deleting?.description ?? "المصروف"}`}
-        message="يُحذف المصروف نهائياً (لم يُصرف منه شيء). لا يمكن التراجع."
+        message={away("المصروف ده", deleting?.warehouse_id) ?? "يُحذف المصروف نهائياً (لم يُصرف منه شيء). لا يمكن التراجع."}
         confirmLabel="حذف"
       />
 
@@ -421,6 +427,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
   return (
     <Modal open onClose={onClose} title={row ? `تعديل مصروف — ${row.description}` : "تسجيل مصروف جديد"} wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid) onSubmit(); }}>
+        <AwayNote what="المصروف ده" branches={[row?.warehouse_id]} />
         {notesOnly && (
           <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs">
             {EXPENSE_STATUS[row!.status].label}: لا يتغير المبلغ ولا المصدر بعد القرار. يمكن تعديل الملاحظات وإيقاف التكرار أو تحديد نهايته.
@@ -471,6 +478,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
                   <option value="">— مصروف عام للشركة —</option>
                   {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </Select>
+                {form.warehouse_id !== (row?.warehouse_id ?? "") && <div className="mt-1"><AwayNote branches={[form.warehouse_id]} /></div>}
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">

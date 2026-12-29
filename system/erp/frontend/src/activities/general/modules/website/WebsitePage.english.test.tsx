@@ -10,8 +10,9 @@ import { arabicShown } from "@app/testing/arabicShown";
 
 const SITE_AREAS = ["inventory", "site.design", "site.orders", "site.customers", "site.messages", "site.settings"];
 vi.mock("@/stores/auth", () => ({
-  useAuth: (sel: (s: { can: (p: string) => boolean }) => unknown) =>
-    sel({ can: (p: string) => p.split("|").some((x) => SITE_AREAS.includes(x)) }),
+  COOKIE_SESSION: false,
+  useAuth: Object.assign((sel: (s: { can: (p: string) => boolean }) => unknown) =>
+    sel({ can: (p: string) => p.split("|").some((x) => SITE_AREAS.includes(x)) }), { getState: () => ({ token: "t" }) }),
 }));
 
 vi.mock("@app/lib/tenant", () => ({ useTenantNav: () => ({ tenantTo: (p: string) => p }) }));
@@ -133,7 +134,7 @@ describe("the Website screens in English", () => {
     await renderTab("en");
     const orders = screen.getByRole("region", { name: "Website orders" });
     expect(within(orders).getAllByText("315 EGP").length).toBeGreaterThan(0);
-    expect(within(orders).getAllByText("Delivery to “Inside Suez”: 50 EGP").length).toBeGreaterThan(0);
+    expect(within(orders).getAllByText("Delivery to “\u2068Inside Suez\u2069”: \u206850 EGP\u2069").length).toBeGreaterThan(0);
     expect(within(orders).getAllByText("Pickup at the shop").length).toBeGreaterThan(0);
     expect(within(orders).getAllByText(/20 Dec 2026, 12:41 PM/).length).toBeGreaterThan(0);
     expect(within(orders).getAllByText("Cash on delivery").length).toBeGreaterThan(0);
@@ -153,7 +154,7 @@ describe("the Website screens in Arabic", () => {
     await renderTab("ar");
     const orders = screen.getByRole("region", { name: "طلبات الموقع" });
     expect(within(orders).getAllByText("315 ج.م").length).toBeGreaterThan(0);
-    expect(within(orders).getAllByText("توصيل لـ «داخل السويس»: 50 ج.م").length).toBeGreaterThan(0);
+    expect(within(orders).getAllByText("توصيل لـ «\u2068داخل السويس\u2069»: \u206850 ج.م\u2069").length).toBeGreaterThan(0);
     expect(within(orders).getByRole("combobox", { name: "حالة الطلب ORD-202612-4383" }).textContent).toContain("جديد");
     expect(orders.textContent).toContain("20 ديسمبر 2026، 12:41 م");
     expect(orders.textContent).not.toMatch(/[\u0660-\u0669]/);

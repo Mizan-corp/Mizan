@@ -15,6 +15,7 @@ from app.dependencies import decides_after_end, require_is_manager, require_open
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleSource, SaleStatus
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import must_change, must_read, readable
 from app.activities.general.modules.sales.schemas import (
     ConfirmQuotationRequest,
     PartialReturnRequest,
@@ -33,26 +34,15 @@ router = APIRouter(prefix="/sales", tags=["sales"])
 
 # Reading sales: the sales screen or the POS (SAL-6).
 _read = require_perm("sales", "pos")
+SALE_NOT_FOUND = "الفاتورة غير موجودة"
 
 
-async def _branches(db: AsyncSession, user: User) -> list[uuid.UUID] | None:
-    """The branches whose sales the user sees: all for managers and supervisors (None), else
-    the branches they are assigned (SAL-6)."""
-    from app.platform.auth.models.user import user_warehouses
-    from app.platform.permissions.access import can
-
-    if user.is_manager or can(user, "supervise"):
-        return None
-    return list((await db.execute(select(user_warehouses.c.warehouse_id)
-                                  .where(user_warehouses.c.user_id == user.id))).scalars().all())
-
-
-async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User) -> Sale:
-    """The sale, in this workspace and in a branch the user reaches."""
+async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User, reach=must_change) -> Sale:
+    """The sale, in this workspace and in a branch the user works in (`reach` must_read: one they read)."""
     sale = (await db.execute(select(Sale).where(Sale.id == sale_id))).scalar_one_or_none()
     if not sale:
-        raise NotFoundError("الفاتورة غير موجودة")
-    await verify_warehouse_access(db, user, sale.warehouse_id)
+        raise NotFoundError(SALE_NOT_FOUND)
+    await reach(db, user, sale.warehouse_id, missing=SALE_NOT_FOUND, what="الفاتورة دي")
     return sale
 
 
@@ -112,9 +102,7 @@ async def list_drafts(limit: int = Query(100, ge=1, le=200), offset: int = Query
                       db: AsyncSession = Depends(get_db), current_user: User = Depends(_read)):
     """Draft sales, newest first, in the user's branches."""
     q = select(Sale).options(selectinload(Sale.items)).where(Sale.status == SaleStatus.draft)
-    branches = await _branches(db, current_user)
-    if branches is not None:
-        q = q.where(Sale.warehouse_id.in_(branches))
+    q = (await readable(db, current_user)).limit(q, Sale.warehouse_id)
     result = await db.execute(q.order_by(Sale.created_at.desc()).limit(limit).offset(offset))
     from app.framework.fields import masker
 
@@ -161,7 +149,7 @@ _KINDS = {"invoices": ("confirmed", "returned", "cancelled"), "quotations": ("qu
 _ORDERS = table("storefront_orders", column("id"), column("order_number"), column("customer_name"))
 
 
-async def _filters(db: AsyncSession, user: User, *, from_date=None, to_date=None, cashier_id=None, warehouse_id=None,
+async def sale_filters(db: AsyncSession, user: User, *, from_date=None, to_date=None, cashier_id=None, warehouse_id=None,
                    status=None, kind=None, source=None, product_search=None, search=None) -> list:
     """The WHERE clauses of a sales list or summary (Sale joined to Customer). Days are the
     workspace's (Africa/Cairo), the last one whole; branches are the user's (SAL-6)."""
@@ -173,12 +161,9 @@ async def _filters(db: AsyncSession, user: User, *, from_date=None, to_date=None
         term = f"%{search.strip()}%"
         where.append(or_(Sale.invoice_number.ilike(term), Customer.name.ilike(term), Sale.order_id.in_(
             select(_ORDERS.c.id).where(or_(_ORDERS.c.order_number.ilike(term), _ORDERS.c.customer_name.ilike(term))))))
-    branches = await _branches(db, user)
+    branches = (await readable(db, user, warehouse_id)).warehouses
     if branches is not None:
         where.append(Sale.warehouse_id.in_(branches))
-    if warehouse_id:
-        await verify_warehouse_access(db, user, warehouse_id)
-        where.append(Sale.warehouse_id == warehouse_id)
     start, end = day_bounds(from_date, to_date)
     if start is not None:
         where.append(Sale.created_at >= start)
@@ -260,7 +245,7 @@ async def list_sales(
         limit = page_size
     if page is not None:
         offset = (page - 1) * limit
-    where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
+    where = await sale_filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
                            warehouse_id=warehouse_id, status=status, kind=kind, source=source, product_search=product_search,
                            search=search)
     q = (_listing(where).options(selectinload(Sale.items))
@@ -286,7 +271,7 @@ async def page_sales(
 ):
     """One page of the sales screen with the number of documents the filter matches: every
     filter (the tab, dates, search) is applied on the server before paging (SAL-11)."""
-    where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
+    where = await sale_filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
                            warehouse_id=warehouse_id, status=status, kind=kind, source=source, product_search=product_search,
                            search=search)
     from app.activities.general.modules.contacts.models.party import Customer
@@ -316,7 +301,7 @@ async def sales_summary(
     owed on the credit invoices listed (after their returns and payments)."""
     from app.activities.general.modules.contacts.models.party import Customer
 
-    where = await _filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
+    where = await sale_filters(db, current_user, from_date=from_date, to_date=to_date, cashier_id=cashier_id,
                            warehouse_id=warehouse_id, source=source, search=search)
     value = func.coalesce(Sale.net_total, 0) - func.coalesce(Sale.tax_amount, 0)
     delivery = Sale.delivery_fee - Sale.delivery_tax
@@ -449,7 +434,7 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
     from sqlalchemy import text as sqlt
 
     if current_user is not None:  # (tests call the function directly)
-        await _sale_in_reach(db, sale_id, current_user)
+        await _sale_in_reach(db, sale_id, current_user, must_read)
 
     from app.activities.general.modules.contacts.models.customer_payment import CustomerPayment
     row = await db.execute(sqlt("""
@@ -529,8 +514,8 @@ async def update_sale(sale_id: uuid.UUID, data: UpdateSale, db: AsyncSession = D
 
 @router.put("/{sale_id}/cancel")
 async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                      current_user: User = Depends(require_perm("sales:cancel"))):
-    """Cancel a confirmed sale (managers: `sales:cancel`, SAL-7)."""
+                      current_user: User = Depends(require_perm("sales:cancel")), _=Depends(require_open_period)):
+    """Cancel a confirmed sale (managers: `sales:cancel`, SAL-7). One of a closed month is returned instead."""
     await _sale_in_reach(db, sale_id, current_user)
     sale = await sale_service.cancel_sale(db, sale_id, current_user.id, actor=current_user)
     return {"detail": "تم إلغاء الفاتورة", "invoice_number": sale.invoice_number}
@@ -538,7 +523,7 @@ async def cancel_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/{sale_id}/return")
 async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-                      current_user: User = Depends(require_perm("sales:return"))):
+                      current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """Full return of a confirmed sale; cash comes out of the user's own open shift (SAL-7)."""
     await _sale_in_reach(db, sale_id, current_user)
     return await sale_service.return_sale(db, sale_id, current_user.id, actor=current_user)
@@ -546,7 +531,7 @@ async def return_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 
 @router.post("/{sale_id}/partial-return")
 async def partial_return(sale_id: uuid.UUID, data: PartialReturnRequest, db: AsyncSession = Depends(get_db),
-                         current_user: User = Depends(require_perm("sales:return"))):
+                         current_user: User = Depends(require_perm("sales:return")), _=Depends(require_open_period)):
     """مرتجع جزئي — body: {items:[{product_id,qty}], shift_id?}"""
     await _sale_in_reach(db, sale_id, current_user)
     return await sale_service.partial_return_sale(db, sale_id, data.model_dump(), current_user.id, actor=current_user)

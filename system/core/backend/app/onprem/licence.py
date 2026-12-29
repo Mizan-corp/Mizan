@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from app.platform.licensing import keys as licensing
+from app.platform.tenancy import clock
 from app.onprem import state
 
 
@@ -21,8 +22,7 @@ def current() -> dict:
     else:
         status = "active" if licensing.is_current(payload) else "expired"
     until = datetime.fromisoformat(payload["valid_until"])
-    days_left = (until - datetime.now(UTC)).total_seconds() / 86400
-    return {"status": status, "payload": payload, "valid_until": payload["valid_until"], "days_left": int(days_left // 1)}
+    return {"status": status, "payload": payload, "valid_until": payload["valid_until"], "days_left": clock.days_left(until)}
 
 
 def is_writable() -> bool:

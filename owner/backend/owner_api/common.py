@@ -1,7 +1,7 @@
 """Small helpers shared by the owner API routers."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 from app.platform.billing.models import BillingInvoice
 from app.platform.tenancy.models import Tenant
@@ -9,12 +9,6 @@ from app.platform.tenancy.models import Tenant
 
 def iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
-
-
-def days_until(moment: datetime) -> int:
-    """Whole days left, rounded up while ahead; completed days once past (negative)."""
-    seconds = (moment - datetime.now(UTC)).total_seconds()
-    return int(-(-seconds // 86400)) if seconds >= 0 else -int(-seconds // 86400)
 
 
 def invoice_out(i: BillingInvoice, t: Tenant | None = None) -> dict:

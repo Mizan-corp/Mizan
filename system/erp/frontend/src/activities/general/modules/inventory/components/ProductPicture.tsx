@@ -11,7 +11,7 @@
  * against before that.
  */
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Trash2, X } from "lucide-react";
 import { api, apiUrl } from "@/lib/api";
 import { Button } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
@@ -34,13 +34,24 @@ export function uploadProductImage(productId: string, file: File) {
   return api.postForm<{ image_url: string }>(`/products/${productId}/image`, form);
 }
 
-export function ProductPictureField({ id, current, file, onFile, name }: {
+export function uploadCategoryImage(categoryId: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return api.postForm(`/categories/${categoryId}/image`, form);
+}
+
+export function ProductPictureField({ id, current, file, onFile, name, hint, pending, onRemove }: {
   id: string;
   /** The stored picture (image_url), shown until another file is chosen. */
   current: string | null | undefined;
   file: File | null;
   onFile: (file: File | null) => void;
   name: string;
+  /** Where the picture shows, and what is said while it waits for the save; a product's own words unless given. */
+  hint?: string;
+  pending?: string;
+  /** Takes the stored picture off; no button without it. */
+  onRemove?: () => void;
 }) {
   const { t } = useErpText();
   const input = useRef<HTMLInputElement>(null);
@@ -79,10 +90,15 @@ export function ProductPictureField({ id, current, file, onFile, name }: {
               <X className="size-4" /> {t("إلغاء الاختيار")}
             </Button>
           )}
+          {onRemove && current && !file && (
+            <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+              <Trash2 className="size-4" /> {t("إزالة الصورة")}
+            </Button>
+          )}
         </div>
         {problem ? <p role="alert" className="text-xs text-destructive">{t(problem)}</p>
           : <p className="text-xs text-muted-foreground">
-              {file ? t("تُرفع الصورة مع حفظ الصنف.") : t("JPEG أو PNG أو WebP حتى 5 ميجابايت. تظهر في نقطة البيع، وعلى كروت المنتجات في الموقع لو سمحت بصور المنتجات.")}
+              {file ? pending ?? t("تُرفع الصورة مع حفظ الصنف.") : hint ?? t("JPEG أو PNG أو WebP حتى 5 ميجابايت. تظهر في نقطة البيع، وعلى كروت المنتجات في الموقع لو سمحت بصور المنتجات.")}
             </p>}
       </div>
     </div>

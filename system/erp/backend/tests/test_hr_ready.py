@@ -190,6 +190,7 @@ async def test_calculation_waits_for_an_approval_in_progress():
     ws = await _workspace()
     db, user = await _session(ws)
     async with db:
+        await _attend(db, ws["emps"][0], 2)
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         await payroll.submit_payroll_period(db, MONTH, str(user.id))
     approver, _ = await _session(ws)
@@ -217,6 +218,7 @@ async def test_a_cashier_reads_no_salaries():
     db, user = await _session(ws)
     async with db:
         from app.activities.general.modules.hr.services import payroll
+        await _attend(db, ws["emps"][0], 2)
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         entry_id = await _scalar(db, "SELECT id FROM hr_payroll_entries LIMIT 1")
     async with _client() as c:
@@ -366,6 +368,7 @@ async def test_advances_check_the_employee_and_the_month_and_can_be_cancelled():
         # A closed month takes no new records and keeps its old ones.
         bonus = await routes.add_advance(AdvanceCreate(employee_id=ws["emps"][0], amount=D("50"), date=date(2025, 2, 6),
                                                        record_type="مكافأة"), db=db, current_user=user)
+        await _attend(db, ws["emps"][0], 2)
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         await payroll.submit_payroll_period(db, MONTH, str(user.id))
         await payroll.approve_payroll_period(db, MONTH, str(user.id))
@@ -392,7 +395,7 @@ async def test_bad_input_is_refused_not_a_500():
         assert (await c.post("/hr/payroll/calculate", headers=h, json={"month": "2025-2"})).status_code == 422
         # GET period reads only: no period row appears.
         r = await c.get("/hr/payroll/period?month=2031-01", headers=h)
-        assert r.status_code == 200 and r.json() == {"id": None, "month": "2031-01", "status": "draft"}
+        assert r.status_code == 200 and (r.json()["id"], r.json()["status"]) == (None, "draft")
         r = await c.post("/hr/employees", headers=h, json={"name": "مكرر", "emp_code": f"E0-{ws['tid'].hex[:4]}"})
         assert r.status_code == 409, r.text
         assert (await c.post("/hr/employees", headers=h, json={"name": "x" * 200})).status_code == 422

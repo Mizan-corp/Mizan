@@ -3,8 +3,8 @@ payroll_engine.py — Full payroll calculation matching the Qt موظفين syst
 Logic ported directly from models.py PayrollCalculator.calculate_payroll()
 
 The rules that used to be fixed (Friday weekend, the 5 am day rollover, 4 paid leave days a month,
-26 days a month, a 9-to-21 shift for an employee without one) are the workspace's HR settings
-(`SETTINGS`, today's values as defaults; HR-12). Money is Decimal end to end, rounded to the
+26 days a month) are the workspace's HR settings (`SETTINGS`, today's values as defaults; HR-12). An
+employee's hours are only ever the shop's: with no shift, a day is one day's pay. Money is Decimal end to end, rounded to the
 piastre (half up) only where a figure is stored; hours and minutes stay numbers of hours.
 """
 import calendar
@@ -21,13 +21,17 @@ ZERO = Decimal("0")
 
 # The HR settings, with their defaults (what used to be hard-coded) and bounds. The schema
 # (schemas.HRSettingsValues) refuses anything else; a bad value stored before settings were typed
-# falls back to the default.
+# falls back to the default. The deduction rules have none (None = the shop set no rule): lateness, early
+# leave and a missing punch are then shown and paid, never deducted. Nor has the default shift.
 SETTINGS: dict[str, dict] = {
+    # Whether the shop records attendance at all. False: every salary is paid whole (services/full_salary.py).
+    # None: the shop hasn't said, and payroll.pay_basis decides whether to ask.
+    "records_attendance": {"default": None, "type": bool},
     "days_in_month": {"default": 26, "type": int, "min": 1, "max": 31},
-    "grace_period_minutes": {"default": 10, "type": int, "min": 0, "max": 240},
-    "late_penalty_multiplier": {"default": Decimal("2"), "type": Decimal, "min": 0, "max": 10},
-    "missing_checkout_penalty_hours": {"default": Decimal("2"), "type": Decimal, "min": 0, "max": 24},
-    "apply_missing_checkout_penalty": {"default": True, "type": bool},
+    "grace_period_minutes": {"default": None, "type": int, "min": 0, "max": 240},
+    "late_penalty_multiplier": {"default": None, "type": Decimal, "min": 0, "max": 10},
+    "missing_checkout_penalty_hours": {"default": None, "type": Decimal, "min": 0, "max": 24},
+    "apply_missing_checkout_penalty": {"default": False, "type": bool},
     "overtime_enabled": {"default": True, "type": bool},
     "weekend_paid": {"default": True, "type": bool},
     # Python's weekday: Monday 0 … Sunday 6 (Friday 4).
@@ -37,9 +41,12 @@ SETTINGS: dict[str, dict] = {
     # Leave days a month paid as a full shift; more are unpaid.
     "paid_leave_days": {"default": 4, "type": int, "min": 0, "max": 31},
     # The shift of an employee without one (whole hours, 24-hour clock).
-    "default_shift_start_hour": {"default": 9, "type": int, "min": 0, "max": 23},
-    "default_shift_end_hour": {"default": 21, "type": int, "min": 0, "max": 23},
+    "default_shift_start_hour": {"default": None, "type": int, "min": 0, "max": 23},
+    "default_shift_end_hour": {"default": None, "type": int, "min": 0, "max": 23},
 }
+# The deduction rules and the default shift: the shop may empty them again. Whether it records attendance is
+# an answer, changed but never taken back.
+MAY_BE_EMPTY = {k for k, rule in SETTINGS.items() if rule["default"] is None} - {"records_attendance"}
 
 
 def _money(value) -> Decimal:
@@ -60,12 +67,12 @@ def effective_settings(stored: dict | None) -> dict:
             out[key] = default if raw is None else str(raw).strip().lower() in ("true", "1", "yes")
             continue
         try:
-            value = Decimal(str(raw)) if raw is not None else Decimal(str(default))
+            value = Decimal(str(raw)) if raw is not None else None
         except ArithmeticError:
-            value = Decimal(str(default))
-        if not value.is_finite() or value < spec["min"] or value > spec["max"]:
-            value = Decimal(str(default))
-        out[key] = int(value) if spec["type"] is int else value
+            value = None
+        if value is None or not value.is_finite() or value < spec["min"] or value > spec["max"]:
+            value = default
+        out[key] = value if value is None else spec["type"](value)
     return out
 
 
@@ -79,10 +86,17 @@ def to_local(dt):
     return dt
 
 
-def parse_shift(shift_str: str, shifts_map: dict = None, default: tuple[int, int] = (9, 21)) -> tuple:
+def default_shift_of(cfg: dict) -> tuple[int, int] | None:
+    """The shift the shop set for employees without one; None when it set none."""
+    start, end = cfg["default_shift_start_hour"], cfg["default_shift_end_hour"]
+    return None if start is None or end is None else (start, end)
+
+
+def parse_shift(shift_str: str, shifts_map: dict = None, default: tuple[int, int] | None = None) -> tuple[int, int] | None:
     """Parse shift string → (start_hour, end_hour).
     Handles: '11:00-23:00', '9-21', '11 صباحاً الى 11 مساءً', shift name/id lookup; `default` (the
-    workspace's default shift) when the string says nothing usable.
+    workspace's default shift) when the string says nothing usable. None: the shop set no hours, and none are
+    made up for it.
     """
     if not shift_str:
         return default
@@ -143,6 +157,19 @@ def employee_shift(employee: dict, shifts_map: dict | None) -> str:
     return employee.get('shift_schedule', '') or ''
 
 
+def not_counted(days: list[dict] | None, settings: dict, ignore_lateness: bool = False) -> dict | None:
+    """What the shop's own rules would count and can't, for an employee who attended with no shift: overtime and
+    lateness have no hour to start from, and a missed punch's hours have no price. None: nothing to say."""
+    attended = [d for d in days or [] if d.get('no_shift') and (d.get('check_in') or d.get('check_out'))]
+    if not attended:
+        return None
+    cfg = effective_settings(settings)
+    parts = {"overtime": cfg["overtime_enabled"],
+             "lateness": cfg["late_penalty_multiplier"] is not None and not ignore_lateness,
+             "missed_punches": sum(1 for d in attended if d.get("punch_not_deducted"))}
+    return parts if any(parts.values()) else None
+
+
 def shift_hours(start_h: int, end_h: int) -> int:
     return (end_h - start_h) if end_h > start_h else (24 - start_h + end_h)
 
@@ -188,24 +215,27 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
     monthly_salary = _money(employee.get('monthly_salary'))
     bonus, deduction, advance = _money(bonus), _money(deduction), _money(advance)
     days_in_month = cfg['days_in_month']
-    default_shift = (cfg['default_shift_start_hour'], cfg['default_shift_end_hour'])
-    emp_shift = employee_shift(employee, shifts_map)
+    own_shift = parse_shift(employee_shift(employee, shifts_map), shifts_map, default_shift_of(cfg))
     ignore_lateness = bool(employee.get('ignore_lateness') or False)
     max_late = employee.get('max_lateness_before_overtime_cancellation')
-    max_late_for_ot = int(30 if max_late is None else max_late)
 
-    grace_period = cfg['grace_period_minutes']
-    multiplier = cfg['late_penalty_multiplier']
-    missing_penalty_hours = float(cfg['missing_checkout_penalty_hours'])
-    apply_missing_penalty = cfg['apply_missing_checkout_penalty']
+    grace_period = cfg['grace_period_minutes'] or 0
+    late_rule = cfg['late_penalty_multiplier'] is not None
+    multiplier = cfg['late_penalty_multiplier'] or ZERO
+    missing_penalty_hours = float(cfg['missing_checkout_penalty_hours'] or 0)
+    apply_missing_penalty = cfg['apply_missing_checkout_penalty'] and cfg['missing_checkout_penalty_hours'] is not None
+    cancels_overtime = max_late is not None
     overtime_enabled = cfg['overtime_enabled']
     weekend_paid = cfg['weekend_paid']
     weekend_day = cfg['weekend_day']
     day_start_hour = cfg['day_start_hour']
     paid_leave_days = cfg['paid_leave_days']
 
-    start_h, end_h = parse_shift(emp_shift, shifts_map, default_shift)
-    shift_length = shift_hours(start_h, end_h)
+    # With no shift, the only hours the shop set are a day's temporary shift: an hour is priced by those. With none
+    # at all an hour has no price, and each day attended is one day's pay.
+    priced_by = own_shift or next(filter(None, (parse_shift(a['shift_override'], shifts_map)
+                                               for a in attendances if a.get('shift_override'))), None)
+    shift_length = shift_hours(*priced_by) if priced_by else None
 
     # Determine month range
     if month:
@@ -237,14 +267,16 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
             if day:
                 grouped[day].append(att)
 
-    scheduled_hours = days_in_month * shift_length if shift_length > 0 else 0
-    hourly_rate = (monthly_salary / scheduled_hours) if scheduled_hours > 0 else ZERO
+    scheduled_hours = days_in_month * shift_length if shift_length else 0
+    hourly_rate = (monthly_salary / scheduled_hours) if scheduled_hours else None
 
     total_hours = 0.0
+    total_credited = 0.0
+    paid_by_the_day = 0  # the days with no shift, each one day's pay
+    hours_by_the_day = 0.0  # worked in them: shown, never priced
     total_late_min = 0
     total_early_min = 0
     total_missing_min = 0
-    s_len = shift_length  # default — overridden per-day inside loop
     working_days = 0
     actual_working_days = 0
     vacation_days = 0
@@ -295,9 +327,11 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
         is_edited = any(a.get('edited', False) for a in day_items)
         edit_reason = next((a.get('edit_reason', '') for a in day_items if a.get('edit_reason')), '')
 
-        eff_shift = shift_override if shift_override else emp_shift
-        s_h, e_h = parse_shift(eff_shift, shifts_map, default_shift)
-        s_len = shift_hours(s_h, e_h)
+        day_shift = parse_shift(shift_override, shifts_map, own_shift)
+        no_shift = day_shift is None  # nothing says when the day starts or ends, or how long it is
+        s_h, e_h = day_shift or (None, None)
+        s_len = 0 if no_shift else shift_hours(s_h, e_h)
+        whole_day = punch_not_deducted = False
 
         # Collect all timestamps
         all_ts = []
@@ -309,11 +343,15 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
         all_ts = sorted(set(all_ts))
         eff_in = all_ts[0] if all_ts else None
         eff_out = all_ts[-1] if len(all_ts) > 1 else None
+        if len(all_ts) == 1 and not any(item.get('check_in') for item in day_items):
+            eff_in, eff_out = None, all_ts[0]  # only the check-out was punched: not an arrival at the end of the shift
+        punched_in, punched_out = eff_in, eff_out
 
         work_hours = 0.0
         late_mins = 0
         early_mins = 0
         missing_mins = 0
+        credited = 0.0
         daily_ot = 0.0
         note_parts = []
         if edit_reason:
@@ -324,22 +362,37 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
         if status == 'leave':
             if leave_days_count < paid_leave_days:
                 work_hours = s_len
+                whole_day = no_shift
                 leave_days_count += 1
                 note_parts.append('إجازة مدفوعة')
             else:
                 note_parts.append(f'إجازة (تجاوز الحد {paid_leave_days} أيام)')
         elif status == 'mission':
             work_hours = s_len
+            whole_day = no_shift
             note_parts.append('مأمورية عمل')
+        elif no_shift:
+            if punched_in and not punched_out and current_day == now.date():
+                note_parts.append('قيد العمل')
+            else:
+                whole_day = True
+                if punched_in and punched_out:
+                    work_hours = (punched_out - punched_in).total_seconds() / 3600
+                else:
+                    note_parts.append('لم يسجل خروج' if punched_in else 'لم يسجل دخول')
+                    punch_not_deducted = apply_missing_penalty and not is_edited
         else:
             # Handle missing check-in
             if not eff_in and eff_out and not is_edited:
                 shift_start = eff_out.replace(hour=s_h, minute=0, second=0, microsecond=0)
                 if s_h > e_h and shift_start > eff_out:
                     shift_start -= timedelta(days=1)
-                eff_in = shift_start
-                missing_mins += int(missing_penalty_hours * 60)
-                note_parts.append(f'افتراض دخول وخصم {missing_penalty_hours:.0f} ساعة')
+                eff_in = min(shift_start, eff_out)
+                if apply_missing_penalty:
+                    missing_mins += int(missing_penalty_hours * 60)
+                    note_parts.append(f'افتراض دخول وخصم {missing_penalty_hours:.0f} ساعة')
+                else:
+                    note_parts.append('لم يسجل دخول')
 
             # Lateness
             if eff_in and status not in ('leave', 'mission'):
@@ -386,28 +439,41 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
                 # Overtime
                 if overtime_enabled:
                     daily_ot = max(0.0, work_hours - s_len)
-                    if late_mins > max_late_for_ot:
+                    if cancels_overtime and late_mins > max_late:
                         if not (status == 'excuse' and excuse_allow_ot):
                             daily_ot = 0.0
                             note_parts.append('إلغاء الإضافي')
 
-        if work_hours > 0:
+                # No rule to deduct by: the time missing from the shift is paid, and the day says how much.
+                if not late_rule:
+                    work_hours = max(0.0, work_hours)
+                    credited = max(0.0, s_len - work_hours)
+
+        if work_hours > 0 or credited > 0 or whole_day:
             working_days += 1
             if status == 'leave':
                 vacation_days += 1
             else:
                 actual_working_days += 1
 
-        total_hours += work_hours
+        if no_shift:
+            paid_by_the_day += whole_day
+            hours_by_the_day += work_hours
+        else:
+            total_hours += work_hours
+        total_credited += credited
         total_late_min += late_mins
         total_early_min += early_mins
         total_missing_min += missing_mins
 
         daily_breakdown.append({
             'date': current_day.isoformat(),
-            'check_in': eff_in.isoformat() if eff_in else None,
-            'check_out': eff_out.isoformat() if eff_out else None,
+            'check_in': punched_in.isoformat() if punched_in else None,
+            'check_out': punched_out.isoformat() if punched_out else None,
             'work_hours': round(work_hours, 2),
+            'credited_hours': round(credited, 2),
+            'no_shift': no_shift,
+            'punch_not_deducted': punch_not_deducted,
             'late_minutes': late_mins,
             'early_minutes': early_mins,
             'overtime_hours': round(daily_ot, 2),
@@ -420,28 +486,28 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
     # money is rounded to the piastre once, where it is stored.
     overtime_hours = sum((Decimal(str(d.get('overtime_hours', 0))) for d in daily_breakdown), ZERO)
     late_hours = Decimal(total_late_min) / 60 * multiplier
-    other_hours = Decimal(total_early_min + total_missing_min) / 60
-    lateness_deduction = _cents((late_hours + other_hours) * hourly_rate)
-    overtime_payment = _cents(overtime_hours * hourly_rate)
-    # Use the employee's standard shift length (not the last day's, which may be overridden)
-    std_shift_length = shift_hours(start_h, end_h)
+    other_hours = Decimal((total_early_min if late_rule else 0) + total_missing_min) / 60
+    # Without an hourly rate there is nothing here to price: no day had a shift.
+    lateness_deduction = _cents((late_hours + other_hours) * (hourly_rate or ZERO))
+    overtime_payment = _cents(overtime_hours * (hourly_rate or ZERO))
     bonus_days = max(0, working_days - days_in_month)
-    bonus_payment = _cents(bonus_days * std_shift_length * hourly_rate)
-    normal_hours = max(ZERO, Decimal(str(round(total_hours, 6))) - overtime_hours)
-    if normal_hours >= scheduled_hours:
-        base_pay = monthly_salary
-    else:
-        base_pay = _cents(monthly_salary * normal_hours / scheduled_hours) if scheduled_hours > 0 else ZERO
+    bonus_payment = _cents(bonus_days * shift_length * hourly_rate if shift_length else monthly_salary * bonus_days / days_in_month)
+    normal_hours = max(ZERO, Decimal(str(round(total_hours + total_credited, 6))) - overtime_hours)
+    earned = monthly_salary * paid_by_the_day / days_in_month
+    if scheduled_hours:
+        earned += monthly_salary * normal_hours / scheduled_hours
+    base_pay = min(monthly_salary, _cents(earned))
     final_salary = base_pay - lateness_deduction - deduction - advance + overtime_payment + bonus_payment + bonus
 
     return {
         'base_salary': monthly_salary,
-        'hourly_rate': hourly_rate.quantize(RATE, rounding=ROUND_HALF_UP),
+        'hourly_rate': hourly_rate and hourly_rate.quantize(RATE, rounding=ROUND_HALF_UP),
         'working_days': working_days,
         'actual_working_days': actual_working_days,
         'vacation_days': vacation_days,
         'absent_days': max(0, days_in_month - working_days),
-        'total_hours': round(total_hours, 2),
+        'total_hours': round(total_hours + hours_by_the_day, 2),
+        'credited_hours': round(total_credited, 2),
         'lateness_minutes': total_late_min,
         'early_leave_minutes': total_early_min,
         'missing_scan_minutes': total_missing_min,
@@ -455,7 +521,7 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
         'advances': advance,
         'base_pay': _cents(base_pay),
         'net_salary': _cents(max(ZERO, final_salary)),
-        'shift_length': std_shift_length,
+        'shift_length': shift_length,
         'days_in_month': days_in_month,
         'daily_breakdown': daily_breakdown,
     }

@@ -2,12 +2,14 @@
 
 The checkout → Paymob → paid flow is left for the Paymob work (on hold).
 """
+import base64
 import re
 import uuid
 
 import httpx
 from conftest import (
-    ADMIN, API, OWNER, WEBSITE, admin_sign_in, erp_login, erp_sign_in, owner_sign_in, submit_sign_in, totp_code,
+    ADMIN, API, APP, OWNER, WEBSITE, admin_sign_in, erp_login, erp_sign_in, owner_sign_in, submit_sign_in, totp_code,
+    workspace_url,
 )
 from playwright.sync_api import Page, expect
 
@@ -41,6 +43,44 @@ def test_signup_lands_in_the_owner_panel_and_opens_the_workspace(page: Page, cre
     page.wait_for_url(re.compile(r"/c/[a-z0-9-]+"), timeout=60_000)
     expect(page.locator("aside").first).to_contain_text(f"سوبرماركت {tag}")
     assert page.evaluate("() => !!localStorage.getItem('mizan.session')")
+
+
+def test_a_shop_opened_from_the_panel_shows_its_pictures_until_it_is_signed_out(page: Page, workspace):
+    """A picture or a link carries no token: only the cookie a password sign-in leaves opens it (28 Dec 2026)."""
+    r = erp_login(workspace["slug"], workspace["login"], workspace["password"])
+    api = httpx.Client(base_url=API, timeout=60, headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+    r = api.post("/products", json={"name": "صنف بصورة", "retail_price": "10", "wholesale_price": "10"})
+    assert r.status_code in (200, 201), r.text
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    r = api.post(f"/products/{r.json()['id']}/image", files={"file": ("p.png", png, "image/png")})
+    assert r.status_code == 200, r.text
+    branch = api.get("/stock/warehouses").json()[0]["id"]
+
+    page.goto(f"{OWNER}/login")
+    owner_sign_in(page, workspace["login"], workspace["password"])
+    page.get_by_role("button", name="افتح النظام").first.click()
+    page.wait_for_url(re.compile(r"/c/[a-z0-9-]+"), timeout=60_000)
+    expect(page.locator("aside").first).to_contain_text(workspace["name"], timeout=60_000)  # signed in
+    page.goto(workspace_url(workspace["slug"], "/products"))
+    picture = page.locator("main img[src*='/uploads/']").first
+    expect(picture).to_be_visible(timeout=60_000)
+    page.wait_for_function("(img) => img.complete && img.naturalWidth > 0", arg=picture.element_handle())
+    address = picture.get_attribute("src")
+
+    # A file opened by its address, and a printed page with a print token.
+    opened = "(u) => fetch(u, { credentials: 'same-origin' }).then((r) => r.status)"
+    assert page.evaluate(opened, "/api/export/products") == 200
+    printed = page.context.new_page()
+    token = api.post("/auth/print-token").json()["token"]
+    assert printed.goto(f"{APP}/api/reports/inventory/print?warehouse_id={branch}&token={token}").status == 200
+    printed.close()
+
+    page.get_by_role("button", name="قائمة المستخدم").click()
+    with page.expect_response(lambda a: a.url.endswith("/auth/logout")):
+        page.get_by_role("menuitem", name="تسجيل الخروج").click()
+    page.wait_for_url(re.compile("/login"))
+    assert not [c for c in page.context.cookies() if c["name"] == "access_token"]
+    assert page.evaluate(opened, address) in (401, 404)
 
 
 def test_signed_out_owners_sign_in_and_return_to_the_page(page: Page, workspace):

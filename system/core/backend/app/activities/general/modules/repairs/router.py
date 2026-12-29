@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.repairs import messages, receipt, service
 from app.activities.general.modules.repairs.schemas import (
     CancelIn,
+    CustomerIn,
     HistoryOut,
     PriceAnswerIn,
     PriceIn,
@@ -66,6 +67,12 @@ async def cancel_ticket(ticket_id: uuid.UUID, data: CancelIn | None = None, db: 
     return await service.cancel_ticket(db, ticket_id, data, user)
 
 
+@tickets.post("/{ticket_id}/customer", response_model=TicketWriteOut)
+async def correct_customer(ticket_id: uuid.UUID, data: CustomerIn, db: AsyncSession = Depends(get_db),
+                           user: User = Depends(require_perm(MANAGE))):
+    return await service.correct_customer(db, ticket_id, data, user)
+
+
 @tickets.post("/{ticket_id}/price", response_model=TicketWriteOut)
 async def set_price(ticket_id: uuid.UUID, data: PriceIn, db: AsyncSession = Depends(get_db),
                     user: User = Depends(require_perm(PRICE))):
@@ -111,7 +118,9 @@ async def get_receipt_settings(db: AsyncSession = Depends(get_db), _: User = Dep
 @settings.put("/receipt", response_model=ReceiptSettings)
 async def save_receipt_settings(data: ReceiptSettings, db: AsyncSession = Depends(get_db),
                                 _: User = Depends(require_perm("settings"))):
-    return await receipt.save_settings(db, data)
+    saved = await receipt.save_settings(db, data)
+    await db.commit()
+    return saved
 
 
 documents = APIRouter(route_class=PrintRoute)

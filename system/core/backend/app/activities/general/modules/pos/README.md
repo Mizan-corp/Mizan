@@ -49,13 +49,27 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   for 7 days even if the price has changed; nothing else the till says about prices is trusted.
 - **Stock and credit:** what the last sync says the server would refuse is refused at the counter. If the
   stock went elsewhere meanwhile, the sale is refused when sent, and says so.
-- **Shifts:** a sale goes into the cashier's open shift; if its own has closed it goes into the one open
-  now, or waits for one. A shift can be opened without a connection; closing or handing over one waits
-  until this device's sales are sent.
-- **Time:** an invoice gets its number and date when it is sent; its notes say when it was sold.
+- **Shifts:** a sale goes into the shift it was made in, even if that closed before the sale was sent: its
+  cash was in the drawer when it was counted. The closed shift's expected cash and difference are worked out
+  again (`recount.py`), the change goes to the ledger, and to the cashier's pay where the closing put the
+  difference, unless that month's payroll is approved or paid: then it is left to settle (`pay_to_settle`).
+  Whoever closed the shift and the supervisors are told, and its details say what arrived and what the
+  difference was. A sale made after its shift was closed from another device goes into the cashier's open shift,
+  or waits for one. A shift can be opened without a connection; closing or handing over one waits until this
+  device's sales are sent.
+- **Nobody counted it:** the nightly job closes a shift open for over 24 hours with its expected cash only: no
+  counted figure, no difference, nothing in the ledger. The shift says so until a manager enters the count
+  (`uncounted.py`).
+- **Closing from another device:** each sync marks the user's open shift (`till_seen_at`). When its till hasn't
+  been heard from for 10 minutes, the closing and hand-over dialogs say since when, on any other device: it may
+  hold sales not sent yet. It doesn't stop the closing.
+- **Time:** an invoice gets its number when it is sent and keeps the time it was sold: the till's clock,
+  corrected by the server's at the last sync. The server takes it when it can be true, up to 7 days back
+  (`sales/services/sold_at.py`); otherwise the invoice is dated when it arrived. Its notes say the till's
+  time either way. A shift opened without a connection starts when it was opened, by the same rule.
 - **A cashier whose access was stopped** can't sign in to send theirs: whoever approves at the counter sends them
-  from the same device (`pos/stopped_till.py`, `sold_by` in `POST /sales`). They stay the cashier's, in their
-  shift; `sales.sent_by` is who sent them. Nobody sends for a colleague who can sign in.
+  from the same device (`pos/stopped_till.py`, `sold_by` in `POST /sales`). They stay the cashier's, in the
+  shift they were sold in; `sales.sent_by` is who sent them. Nobody sends for a colleague who can sign in.
 - **Reopening the app** without a connection needs the service worker: a production build over HTTPS (or
   localhost).
 

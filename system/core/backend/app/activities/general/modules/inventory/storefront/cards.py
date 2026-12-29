@@ -10,6 +10,7 @@ from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 from app.framework.files import WorkspaceFile
 from app.activities.general.modules.inventory.models.product import Product
+from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
 
 SETTING_KEY = 'inventory_website_cards_v0'
 SCHEMA = 'mizan.inventory-website-cards.experimental.v0'
@@ -518,6 +519,23 @@ async def read_route_item(db, context, item_key, fields):
     return await _read_item_row(db, context, product_id, fields, consent)
 
 
+async def names_for_cart(db, tenant_id, language, item_keys) -> dict:
+    """The names of products a visitor holds in their cart that the shop stopped showing, by id, so the
+    cart can say which one it can't sell. The name only, and only for ids already in that cart: they were
+    on the site when they were added. A deleted product has none."""
+    ids = []
+    for key in item_keys:
+        try:
+            ids.append(UUID(key))
+        except (TypeError, ValueError):
+            continue
+    if not ids:
+        return {}
+    rows = (await db.execute(select(Product.id, Product.name, Product.name_en).where(
+        Product.tenant_id == tenant_id, Product.id.in_(ids)))).all()
+    return {str(r.id): product_name_for_language(r.name, r.name_en, language) for r in rows}
+
+
 async def _availability(db, context, product_id):
     """'available', 'on_order' or 'out_of_stock', by the shop's one rule
     (storefront.stock.availability): only stock counted above zero is 'available'."""
@@ -591,14 +609,8 @@ async def _read_item_row(db, context, product_id, fields, consent):
 
 
 def _public_slug_key(value):
-    """The public address key for a product name or a stored slug: lowercase,
-    one dash between words, letters and digits only (Arabic kept)."""
-    import re, unicodedata
-    if not isinstance(value, str):
-        return ''
-    text = unicodedata.normalize('NFKC', value).strip().lower()
-    text = re.sub(r'[^0-9a-z\u0621-\u064a]+', '-', text).strip('-')
-    return re.sub(r'-{2,}', '-', text)[:120].strip('-')
+    """The public address key for a product name or a stored slug (services/address_key.py)."""
+    return address_key(value)
 
 
 async def resolve_route_item_slug(db, context, slug):
@@ -628,13 +640,7 @@ async def resolve_route_item_slug(db, context, slug):
     rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
         Product.id.in_(consent['products'])))).all()
-    by_slug = [r.id for r in rows if r.slug and _public_slug_key(r.slug) == wanted]
-    if len(by_slug) == 1:
-        return str(by_slug[0])
-    if by_slug:
-        return None
-    by_name = [r.id for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
-    return str(by_name[0]) if len(by_name) == 1 else None
+    return next((pid for pid, key in _segments(rows, None).items() if key == wanted), None)
 
 
 async def public_slug_for_item(db, context, item_key):
@@ -668,27 +674,16 @@ async def public_slug_for_item(db, context, item_key):
     rows = (await db.execute(select(Product.id, Product.name, Product.slug).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
         Product.id.in_(consent['products'])))).all()
-    mine = [r for r in rows if str(r.id) == item_key]
-    if not mine:
-        return None
-    wanted = _public_slug_key(mine[0].slug or mine[0].name)
-    if not wanted:
-        return None
-    # Mirror the forward resolver exactly: a stored slug answers for its own key,
-    # and a name only answers for products that have no slug at all.
-    by_slug = [str(r.id) for r in rows if r.slug and _public_slug_key(r.slug) == wanted]
-    if by_slug:
-        return wanted if by_slug == [item_key] else None
-    by_name = [str(r.id) for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
-    return wanted if by_name == [item_key] else None
+    return _segments(rows, [item_key]).get(item_key)
 
 
 async def moved_route_item_slug(db, context, slug):
     """An address a consented product used to answer on -> the address it answers on now.
 
     Two kinds of old address move: the name's address of a product that has since been
-    given one of its own (it answered on /product/<its name> until then), and an address
-    the product had before it was changed (products.previous_slugs). Nothing moves when a
+    given one of its own (it answered on /product/<its name> until then) or whose marks no
+    longer split it (address_key.split_key), and an address the product had before it was
+    changed (products.previous_slugs). Nothing moves when a
     product answers on the address now, or when more than one product could have been
     meant: those answer exactly as resolve_route_item_slug does. Matching stays inside the
     recorded v4 policy's product list, like every other address read."""
@@ -711,10 +706,11 @@ async def moved_route_item_slug(db, context, slug):
     rows = (await db.execute(select(Product.id, Product.name, Product.slug, Product.previous_slugs).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
         Product.id.in_(consent['products'])))).all()
-    if any(_public_slug_key(r.slug if r.slug else r.name) == wanted for r in rows):
+    if any(_public_slug_key(r.slug if r.slug else r.name) == wanted for r in rows) \
+            or wanted in _segments(rows, None).values():
         return None
     holders = [r for r in rows
-               if (r.slug and _public_slug_key(r.name) == wanted)
+               if (r.slug and _public_slug_key(r.name) == wanted) or split_key(r.name) == wanted
                or any(_public_slug_key(old) == wanted for old in (r.previous_slugs or []) if isinstance(old, str))]
     if len(holders) != 1:
         return None
@@ -761,13 +757,13 @@ async def hidden_route_item_category(db, context, slug):
     rows = (await db.execute(select(Product.id, Product.name, Product.slug, Product.category_id,
                                     Product.subcategory_id).where(
         Product.tenant_id == context.tenant_id, Product.is_active.is_(True),
-        or_(Product.slug.ilike(pattern), and_(or_(Product.slug.is_(None), Product.slug == ''), Product.name.ilike(pattern))))
+        or_(Product.slug.ilike(pattern), and_(or_(Product.slug.is_(None), Product.slug == ''), without_marks(Product.name).ilike(pattern))))
         .limit(200))).all()
     by_slug = [r for r in rows if r.slug and _public_slug_key(r.slug) == wanted]
     if by_slug:
         matches = by_slug
     else:
-        matches = [r for r in rows if not r.slug and _public_slug_key(r.name) == wanted]
+        matches = [r for r in rows if not r.slug and wanted in (_public_slug_key(r.name), split_key(r.name))]
     if len(matches) != 1:
         return None
     for category in (matches[0].subcategory_id, matches[0].category_id):
@@ -838,29 +834,31 @@ async def _consented_rows(db, context):
 
 
 def _segments(rows, keys):
-    """Product ids among `keys` -> their address segments; `rows` are all the consented ones, so an
-    address two of them share is seen."""
-    holders = {}
+    """Product ids among `keys` (all of them for None) -> their address segments; `rows` are all the
+    consented ones, so an address two of them share is seen.
+
+    A stored slug answers for its own key, and a name only for a product without one. An address two
+    products share is nobody's, but for one case: it is another's only once the marks in a name are
+    dropped. There the one written without them has the address, and the other keeps the address its
+    marks had split."""
+    by_slug, by_name = {}, {}
     for row in rows:
         key = _public_slug_key(row.slug or row.name)
         if key:
-            holders.setdefault(key, []).append(row)
-    wanted = set(keys)
-    out = {}
-    for row in rows:
-        if str(row.id) not in wanted:
-            continue
-        key = _public_slug_key(row.slug or row.name)
-        same = holders.get(key) or []
-        with_slug = [other for other in same if other.slug]
-        if row.slug:
-            if len(with_slug) == 1 and with_slug[0].id == row.id:
-                out[str(row.id)] = key
-        else:
-            without = [other for other in same if not other.slug]
-            if not with_slug and len(without) == 1 and without[0].id == row.id:
-                out[str(row.id)] = key
-    return out
+            (by_slug if row.slug else by_name).setdefault(key, []).append(row)
+    out = {str(same[0].id): key for key, same in by_slug.items() if len(same) == 1}
+    marked = {}
+    for key, same in by_name.items():
+        plain = [row for row in same if len(same) == 1 or split_key(row.name) == key]
+        if len(plain) == 1 and key not in by_slug:
+            out[str(plain[0].id)] = key
+        for row in same:
+            if str(row.id) not in out and split_key(row.name) != key:
+                marked.setdefault(split_key(row.name), []).append(row)
+    for key, same in marked.items():
+        if len(same) == 1 and key not in by_slug and key not in by_name:
+            out[str(same[0].id)] = key
+    return out if keys is None else {pid: out[pid] for pid in keys if pid in out}
 
 
 async def probe_route_items(db, context, limit=24):
@@ -978,7 +976,7 @@ async def category_addresses(db, context):
     left = {}
     for _, r in rows:
         if str(r.id) in by_id:
-            for old in {_public_slug_key(x) for x in (r.name, *(r.previous_slugs or [])) if isinstance(x, str)}:
+            for old in {split_key(r.name), *(_public_slug_key(x) for x in (r.name, *(r.previous_slugs or [])) if isinstance(x, str))}:
                 if old and old not in by_segment:
                     left.setdefault(old, []).append(by_id[str(r.id)])
     return CategoryAddresses(by_id, by_segment, {old: now[0] for old, now in left.items() if len(now) == 1})

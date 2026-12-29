@@ -11,21 +11,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import prices as P
 from app.activities.general.modules.repairs.models import RepairPrice, RepairTicket
-from app.activities.general.modules.repairs.schemas import CancelIn, PriceAnswerIn, PriceIn, StageMoveIn, TicketIn
+from app.activities.general.modules.repairs.schemas import CancelIn, CustomerIn, PriceAnswerIn, PriceIn, StageMoveIn, TicketIn
 from app.framework import fields as F
 from app.framework import stages as S
 from app.framework import variants
 from app.framework.hooks import workspace_activity
+from app.platform.audit.service import log as audit_log
 from app.platform.messaging import consent, queue
-from app.platform.notifications.write import notify_people
+from app.platform.notifications.write import isolated, notify_people
 from app.platform.settings import countries
-from app.platform.settings.countries import money
+from app.platform.settings.countries import money, phone
 from app.platform.tenancy.context import bound_tenant_id, current_tenant_id
 
 RECORD = "repair_ticket"
 NOT_FOUND = "التذكرة غير موجودة"
 NO_CANCEL = "مراحل الصيانة هنا مفيهاش مرحلة إلغاء"
 NO_DEVICE = "اكتب الجهاز"
+NO_NAME = "اكتب اسم العميل"
 PRICE_CLOSED = "التذكرة خلصت، فمش هينفع تغيّر سعرها أو رد العميل عليه"
 PRICE_CHANGED = "السعر اتغيّر من ساعة ما فتحت التذكرة. راجع السعر الجديد مع العميل الأول."
 PRICE_ANSWER_FIRST = "المرحلة دي بتتغيّر لما تسجّل رد العميل على السعر. سجّله من خانة «السعر» في التذكرة."
@@ -107,7 +109,9 @@ async def _answer(db: AsyncSession, t: RepairTicket, stages: list[dict], user) -
 
 
 async def _page(db: AsyncSession, stages: list[dict], fields: list[dict]) -> dict:
-    return {"stages": [{**S.stage_out(s), "notify": s["notify"]} for s in stages], "fields": fields, "label_from": await label_from(db, fields)}
+    country = await countries.workspace_country(db)
+    return {"phone": {**phone.rules(country), "wrong": phone.uncallable(country)},
+            "stages": [{**S.stage_out(s), "notify": s["notify"]} for s in stages], "fields": fields, "label_from": await label_from(db, fields)}
 
 
 async def own_ticket(db: AsyncSession, ticket_id: uuid.UUID, user, *, lock: bool = False) -> RepairTicket:
@@ -155,15 +159,43 @@ async def create_ticket(db: AsyncSession, data: TicketIn, user) -> dict:
         raise HTTPException(status_code=422, detail=NO_DEVICE)
     stages = await stages_of(db)
     first = stages[0]["id"]
+    name, number = await _customer(db, data)
     ticket = RepairTicket(
-        tenant_id=_tenant(user), tracking_code=new_code(), customer_name=data.customer_name.strip(),
-        customer_phone=data.customer_phone.strip(), device_label=label, fault=data.fault,
+        tenant_id=_tenant(user), tracking_code=new_code(), customer_name=name, customer_phone=number, device_label=label, fault=data.fault,
         public_note=data.public_note, internal_note=data.internal_note, stage=first,
         step=step_of(stages, first), extra=extra)
     db.add(ticket)
     if data.messages_ok is not None:
         await db.flush()
         await consent.record(db, ticket.customer_phone, data.messages_ok, source="counter", on=(RECORD, ticket.id), user=user)
+    return await _written(db, ticket, stages, user)
+
+
+async def _customer(db: AsyncSession, data: TicketIn | CustomerIn) -> tuple[str, str]:
+    """The customer's name and number as they are kept, or refused."""
+    country = await countries.workspace_country(db)
+    name, number = data.customer_name.strip(), phone.callable_number(data.customer_phone, country)
+    if not name:
+        raise HTTPException(status_code=422, detail=NO_NAME)
+    if number is None:
+        raise HTTPException(status_code=422, detail=phone.uncallable(country)["ar"])
+    return name, number
+
+
+async def correct_customer(db: AsyncSession, ticket_id: uuid.UUID, data: CustomerIn, user) -> dict:
+    """Put the customer's name or number right, at any stage. What they answered about messages goes with them, and
+    what was there before stays in the activity log."""
+    ticket = await own_ticket(db, ticket_id, user, lock=True)
+    stages = await stages_of(db)
+    was = {"customer_name": ticket.customer_name, "customer_phone": ticket.customer_phone}
+    name, number = await _customer(db, data)
+    now = {"customer_name": name, "customer_phone": number}
+    if was == now:
+        return await _answer(db, ticket, stages, user)
+    ticket.customer_name, ticket.customer_phone = name, number
+    await consent.renumber(db, (RECORD, ticket.id), was["customer_phone"], number)
+    await audit_log(db, RECORD, "update", user.id, user.full_name, ticket.id,
+                    {k: {"old": was[k], "new": now[k]} for k in now if was[k] != now[k]}, ticket.tracking_code)
     return await _written(db, ticket, stages, user)
 
 
@@ -302,15 +334,16 @@ async def answer_from_site(db: AsyncSession, price_id: uuid.UUID, answer: str) -
     _answered(price, answer, "site")
     await _priced(db, ticket, stages, answer, None)
     await queue.offer(db, RECORD, ticket)
-    amount, code = (money.format(price.amount, lang, price.currency) for lang in ("ar", "en")), ticket.tracking_code
+    amount, code = (isolated(money.format(price.amount, lang, price.currency)) for lang in ("ar", "en")), isolated(ticket.tracking_code)
     ar, en = amount
+    customer, device = isolated(ticket.customer_name), isolated(ticket.device_label)
     said = answer == "approved"
     await notify_people(
         db, "repairs:view", "repairs:manage", tenant_id=ticket.tenant_id, type="repair_price", severity="info" if said else "warning",
         title=(f"العميل {'وافق على' if said else 'رفض'} سعر الصيانة ({code})",
                f"The customer {'approved' if said else 'declined'} the repair price ({code})"),
-        body=(f"{ticket.customer_name}: {ar} لـ {ticket.device_label}، من صفحة التتبع.",
-              f"{ticket.customer_name}: {en} for {ticket.device_label}, on the tracking page."),
+        body=(f"{customer}: {ar} لـ {device}، من صفحة التتبع.",
+              f"{customer}: {en} for {device}, on the tracking page."),
         link=f"/repairs/tickets/{ticket.id}", data={"ticket_id": str(ticket.id), "price_id": str(price.id), "answer": answer})
     return ticket.id, True
 

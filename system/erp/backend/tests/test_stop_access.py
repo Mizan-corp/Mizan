@@ -17,10 +17,11 @@ def sign_in_freely(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, auth.login_limiter, lambda: None)
 
 
-async def _sign_in(s, name):
+async def _sign_in(s, name, password=PASSWORD):
     slug = (await _rows(s.tid, "SELECT slug FROM tenants WHERE id = :t"))[0][0]
-    login = next(u["username"] for u in await s.ok("boss", "GET", "/users?include_stopped=true") if u["id"] == s.ids[name])
-    return await s.c.post("/auth/login", json={"username": login, "password": PASSWORD, "tenant_slug": slug})
+    everyone = await s.ok("boss", "GET", "/users?include_stopped=true")
+    login = next((u["username"] for u in everyone if u["id"] == s.ids.get(name)), name)
+    return await s.c.post("/auth/login", json={"username": login, "password": password, "tenant_slug": slug})
 
 
 def _access(s, name):
@@ -40,7 +41,11 @@ async def test_a_stopped_cashier_is_out_everywhere_and_his_work_stays(shop):  # 
     r = await shop.c.post("/sales", headers=shop.tokens["cashier"], json={"warehouse_id": shop.wh, "shift_id": shift["id"], "items": []})
     assert r.status_code == 401
     shop.c.cookies.clear()
-    assert (await _sign_in(shop, "cashier")).status_code == 401
+    said = await _sign_in(shop, "cashier")
+    assert (said.status_code, said.json()["detail"]) == (403, "دخولك متوقّف. كلّم صاحب المحل.")
+    # A wrong password says what it says to anyone: guessing doesn't find out who was stopped.
+    wrong = [await _sign_in(shop, who, "not-it-123") for who in ("cashier", "boss", "nobody")]
+    assert {(w.status_code, w.json()["detail"]) for w in wrong} == {(401, "اسم المستخدم أو كلمة المرور غير صحيحة")}
 
     # Out of every list to pick from, still on the users screen, and his shift waits for its count.
     assert shop.ids["cashier"] not in {u["id"] for u in await shop.ok("boss", "GET", "/users")}
