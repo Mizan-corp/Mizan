@@ -8,11 +8,14 @@ from decimal import Decimal as D
 
 import pytest
 
+from app.db.base import engine
+from app.db.migrate import _execute_script
+from app.db.migrations import MIGRATIONS
 from app.platform.tenancy import clock
 from tests.test_accounting_ledger import _balances
 from tests.test_cancel_a_drawer_payment import BOTH, WHY, _line, _owing, _paid, _shift
 from tests.test_give_back_after_closing import FIGURES, _owes, _safe
-from tests.test_ready_finance import _client, _sql, cleanup_db_connections, pytestmark  # noqa: F401
+from tests.test_ready_finance import _client, _sale, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 from tests.test_returns_in_a_closed_month import _call, _close, _last_month, _reports
 
 PAY = "SELECT record_type, amount, date, note, status, shift_id FROM hr_advances WHERE tenant_id = :t ORDER BY created_at, record_type"
@@ -55,6 +58,10 @@ async def _profit(env) -> D:
     return D((await _reports(env, clock.today().replace(day=1), clock.today()))["/reports/profit"]["net_profit"])
 
 
+async def _flow(env) -> dict:
+    return (await _reports(env, clock.today(), clock.today()))["/reports/cash-flow"]
+
+
 async def _left(env, paid: bool = True) -> None:
     """The cashier stops working here, after this month's salary took the shortage from him (`paid`) or before."""
     if paid:
@@ -94,8 +101,10 @@ async def test_the_debt_the_shortage_and_the_cashiers_pay_are_corrected_today(ac
     assert await _owes(env, customer) == 200 and await _pay(env) == [("خصم", 100)] and figures[0].difference == -100
     assert _effect(await _ask(env, payment)) == (100, 100, 0, None)
 
+    flow = await _flow(env)
     r = await _never(env, payment)
     assert r.status_code == 200, r.text
+    assert await _flow(env) == flow, "the cash flow of the day too: nothing came in or went out"
     assert (r.json()["amount"], r.json()["reverses_id"], r.json()["safe_id"], r.json()["shift_id"]) == (-100.0, payment, None, None)
     assert WHY["reason"] in r.json()["note"]
     assert (await _owes(env, customer), await _safe(env)) == (300, held), "no money moves: there never was any"
@@ -349,3 +358,90 @@ async def test_who_left_before_anything_was_taken_from_him_is_owed_nothing():
     assert (r.status_code, r.json()["expense_id"]) == (200, None)
     assert await _owed(env) == [] and await _owes(env, customer) == 300
     assert await _pay(env) == [("خصم", 100), ("مكافأة", 100)], "the two cancel out if he comes back"
+
+
+# ── Closed before a deduction named its shift ─────────────────────────────────
+
+async def _linked(env) -> tuple[int, int]:
+    """The migration's own block over deductions that don't name their shift yet: how many of this shop's it said it linked, and left."""
+    fix, said = dict(MIGRATIONS)["hr/20261229_03_shift_of_a_record.sql"], []
+    async with engine.begin() as conn:
+        await _execute_script(conn, fix[fix.index("DO $$"):], said.append)
+    [[slug]] = await _sql(env, "SELECT slug FROM tenants WHERE id = :t", t=env["tenant_id"])
+    return next(((int(line.split()[1]), int(line.split("shift, ")[1].split()[0])) for line in said if line.strip().startswith(f"{slug}: ")), (0, 0))
+
+
+async def _as_before(env) -> None:
+    await _sql(env, "UPDATE hr_advances SET shift_id = NULL WHERE tenant_id = :t", t=env["tenant_id"])
+
+
+async def _another(env, customer: str, amount: str) -> tuple[str, uuid.UUID]:
+    """The same cashier's next shift, a moment later, short by `amount`: (payment, shift)."""
+    r = await _call(env, "POST", "/shifts/open", json={"warehouse_id": str(env["warehouse_id"]), "initial_amount": "0"})
+    assert r.status_code in (200, 201), r.text
+    shift, payment = await _shift(env), await _paid(env, customer, amount=amount)
+    await _counted(env, shift, "0")
+    return payment, shift
+
+
+async def _shifts_of_pay(env) -> list[tuple]:
+    return [(r.amount, r.shift_id) for r in await _sql(env, PAY, t=env["tenant_id"])]
+
+
+async def test_an_old_deduction_is_linked_to_the_one_shift_it_fits():
+    env, customer, (payment,), first = await _short()
+    _, second = await _another(env, customer, "40")
+    await _as_before(env)
+    assert await _linked(env) == (2, 0), "closed within a minute of each other, and the amounts tell them apart"
+    assert sorted(await _shifts_of_pay(env)) == [(40, second), (100, first)]
+    assert await _linked(env) == (0, 0), "a second run finds nothing to do"
+    assert _effect(await _ask(env, payment)) == (100, 100, 0, None)
+
+
+async def test_two_shifts_that_fit_the_same_deduction_link_nothing_and_it_says_so():
+    env, customer, (payment,), first = await _short()
+    await _another(env, customer, "100")
+    await _as_before(env)
+    assert await _linked(env) == (0, 2)
+    assert {shift for _, shift in await _shifts_of_pay(env)} == {None}
+
+    before = await _pay(env)
+    r = await _ask(env, payment)
+    assert _effect(r) == (100, 0, 0, None) and r.json()["unsure"] is True
+    assert (await _never(env, payment)).status_code == 200
+    assert await _pay(env) == before == [("خصم", 100), ("خصم", 100)], "put right by hand in payroll"
+    assert await _owes(env, customer) == 200, "what the customer owes, and the shortage, are corrected all the same"
+    assert [D(str(x["amount"])) for x in (await _call(env, "GET", f"/shifts/{first}/summary")).json()["corrections"]] == [100]
+
+
+@pytest.mark.parametrize("change", ["amount = 90", "created_at = created_at - interval '1 hour'", "note = 'فرق عجز/زيادة الدرج — وردية الفرع 2020-01-01'"])
+async def test_a_deduction_that_fits_no_shift_is_left_for_payroll(change):
+    env, _, (payment,), _ = await _short()
+    await _as_before(env)
+    await _sql(env, f"UPDATE hr_advances SET {change} WHERE tenant_id = :t", t=env["tenant_id"])
+    assert await _linked(env) == (0, 1)
+    r = await _ask(env, payment)
+    assert _effect(r) == (100, 0, 0, None) and r.json()["unsure"] is True
+
+
+async def test_a_shift_an_invoice_reached_late_is_known_by_both_its_deductions():
+    env, _, (payment,), shift = await _short()
+    sale = await _sale(env)
+    await _sql(env, "UPDATE sales SET shift_id = :s WHERE id = :i AND tenant_id = :t", s=shift, i=sale.id, t=env["tenant_id"])
+    await _sql(env, "UPDATE shifts SET difference = -140 WHERE id = :s AND tenant_id = :t", s=shift, t=env["tenant_id"])
+    await _as_before(env)
+    assert await _linked(env) == (0, 1), "the closing's 100 isn't all of the 140"
+    await _sql(env, "INSERT INTO hr_advances (employee_id, amount, note, record_type, date) SELECT employee_id, 40, note || :late, record_type, date FROM hr_advances"
+                    " WHERE tenant_id = :t", late=f"، تعديل لوصول الفاتورة {sale.invoice_number} بعد الإغلاق", t=env["tenant_id"])
+    assert await _linked(env) == (2, 0)
+    assert await _shifts_of_pay(env) == [(100, shift), (40, shift)]
+    r = await _ask(env, payment)
+    assert _effect(r) == (140, 100, 0, None) and r.json()["unsure"] is False
+
+
+async def test_a_deduction_of_that_day_a_manager_dropped_asks_for_nothing():
+    env, _, (payment,), _ = await _short()
+    await _as_before(env)
+    await _sql(env, "UPDATE hr_advances SET status = 'cancelled' WHERE tenant_id = :t", t=env["tenant_id"])
+    r = await _ask(env, payment)
+    assert _effect(r) == (100, 0, 0, None) and r.json()["unsure"] is False

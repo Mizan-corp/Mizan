@@ -28,7 +28,7 @@ interface GiveBackFrom {
 }
 
 /** What cancelling a payment nobody took does, or why it can't be. */
-interface NeverTaken { shortage: string; corrected_before: boolean; over: string; pays_back: string; left: boolean; refusal: string | null }
+interface NeverTaken { shortage: string; corrected_before: boolean; over: string; pays_back: string; left: boolean; unsure: boolean; refusal: string | null }
 
 type Happened = "back" | "never";
 
@@ -132,6 +132,11 @@ export function ReversePaymentDialog({ line, onClose, onDone }: { line: PaymentL
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {tf(does, { ...amount, back: moneyEGP(back) })}
                 </p>
+                {never && effect.data?.unsure && (
+                  <p className="rounded-lg border border-line bg-muted/40 p-3 text-sm leading-relaxed">
+                    {tf("مش واضح أنهي خصم في المرتبات بتاع الوردية دي، فالكاشير مش هيرجعله حاجة لوحدها. راجع خصوماته، ولو العجز ده اتخصم منه، سجّله مكافأة بـ {back}.", { back: moneyEGP(D(line.credit).minus(effect.data.over)) })}
+                  </p>
+                )}
                 {never && effect.data?.left && (
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {tf("الكاشير ساب الشغل. الـ {back} اللي ليه هتتسجّل مصروف مسودة باسمه، ولما تسلّمهاله اعتمد المصروف من الخزنة اللي طلعت منها.", { back: moneyEGP(back) })}

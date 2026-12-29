@@ -87,6 +87,7 @@ class NeverTaken(BaseModel):
     over: Decimal  # more than the shortage: a surplus in the drawer
     pays_back: Decimal  # to the cashier
     left: bool  # he left: it is a draft expense, not in a salary
+    unsure: bool  # a deduction that names no shift may be this one's: nothing goes back to him, it is put right in payroll
     refusal: str | None
 
 

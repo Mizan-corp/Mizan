@@ -7,6 +7,8 @@ The closed shift keeps its own figures: that is what was counted and signed. Wha
 - the cashier gets back what the shift charged him and still stands (`hr_advances.shift_id`), never the surplus. It is a
   record of today: an approved salary isn't touched, and the first one approved after it takes it (hr's payroll.load_records).
   Someone who left has no next salary: it is a draft expense in his name, paid out when it is approved from a safe.
+  A deduction made before they named their shift, which no one shift fitted, may be this one's (`_unsure`): nothing goes back
+  to him by itself, and whoever cancels it is told to look at his pay.
 Refused, each with its way out: a drawer that wasn't short (the money was in it), one nobody counted, and the shift's own
 cashier, who would lower his own shortage, unless he is the owner.
 """
@@ -38,7 +40,7 @@ class Effect:
     corrected_before: bool = False
     charged: Decimal = ZERO
     employee_id: uuid.UUID | None = None
-    paid_by: str = "none"  # salary, expense (he left), or none: nothing was charged, or it was never taken from him
+    paid_by: str = "none"  # salary, expense (he left), unsure, or none: nothing was charged, or it was never taken from him
     refusal: str | None = None
     status: int = 409
 
@@ -49,7 +51,7 @@ class Effect:
     @property
     def out(self) -> dict:
         return {"shortage": self.shortage, "over": self.amount - self.corrected, "pays_back": self.charged if self.paid_by != "none" else ZERO,
-                "corrected_before": self.corrected_before, "left": self.paid_by == "expense", "refusal": self.refusal}
+                "corrected_before": self.corrected_before, "left": self.paid_by == "expense", "unsure": self.paid_by == "unsure", "refusal": self.refusal}
 
 
 async def corrections(db: AsyncSession, shift: Shift) -> list[dict]:
@@ -70,6 +72,20 @@ async def corrections(db: AsyncSession, shift: Shift) -> list[dict]:
     return out
 
 
+async def _unsure(db: AsyncSession, shift: Shift) -> bool:
+    """Whether a deduction that names no shift may be this one's: the same cashier's, for a drawer, and of the day this shift
+    was opened or the minute it was closed. Not when what its closing charged is known."""
+    day = f"{shift.started_at:%Y-%m-%d}"  # as service._record_payroll_variance writes it
+    return await db.scalar(text("""
+        SELECT NOT EXISTS (SELECT 1 FROM hr_advances WHERE tenant_id = :t AND shift_id = :s AND note LIKE :closing)
+           AND EXISTS (SELECT 1 FROM hr_advances a JOIN hr_employees e ON e.id = a.employee_id AND e.tenant_id = :t
+                 WHERE a.tenant_id = :t AND a.shift_id IS NULL AND a.status <> 'cancelled' AND a.record_type IN ('خصم', 'deduction')
+                   AND a.note LIKE 'فرق عجز/زيادة الدرج — وردية %' AND (e.user_id = :cashier OR e.emp_code = :code)
+                   AND (a.note LIKE :day OR a.created_at BETWEEN CAST(:closed AS timestamptz) - interval '1 minute' AND CAST(:closed AS timestamptz) + interval '1 minute'))"""),
+        {"t": bound_tenant_id(), "s": shift.id, "cashier": shift.cashier_id, "code": str(shift.cashier_id), "closed": shift.closed_at,
+         "closing": f"% {day}", "day": f"% {day}%"})
+
+
 async def effect(db: AsyncSession, shift: Shift, amount: Decimal, user) -> Effect:
     if shift.closing_balance is None:
         return Effect(amount, ZERO, refusal=NOT_COUNTED)
@@ -80,6 +96,9 @@ async def effect(db: AsyncSession, shift: Shift, amount: Decimal, user) -> Effec
     elif shift.cashier_id == user.id and user.owner_account_id is None:
         found.refusal, found.status = HIS_OWN, 403
     if found.refusal:
+        return found
+    if await _unsure(db, shift):
+        found.paid_by = "unsure"
         return found
     # A salary being prepared still takes in whoever left since (payroll.load_month_employees).
     pay = (await db.execute(text("""
