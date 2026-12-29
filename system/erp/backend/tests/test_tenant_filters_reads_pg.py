@@ -108,6 +108,10 @@ async def _workspace(n: int) -> SimpleNamespace:
             " VALUES (gen_random_uuid(), :a, 'إيجار', :today, 'approved', :vendor, :fcat, :wh, :user)",
             "INSERT INTO shifts (id, cashier_id, warehouse_id, status, initial_amount, started_at)"
             " VALUES (:shift, :user, :wh, 'open', :a, :now)",
+            "INSERT INTO shifts (id, cashier_id, warehouse_id, status, initial_amount, started_at, closed_at, difference)"
+            " VALUES (gen_random_uuid(), :user, :wh, 'closed', 0, now(), now(), -CAST(:b AS numeric))",
+            "INSERT INTO stock_movements (id, product_id, warehouse_id, movement_type, qty, unit_cost, unit_price)"
+            " VALUES (gen_random_uuid(), :product, :wh, 'damage', 1, :a, 0)",
             "INSERT INTO drawer_transactions (id, shift_id, type, amount, note, category_id, created_by)"
             " VALUES (gen_random_uuid(), :shift, 'expense', :b, 'شاي', :fcat, :user)",
             "INSERT INTO sales (id, invoice_number, warehouse_id, cashier_id, customer_id, sale_mode, status, total, net_total,"

@@ -71,13 +71,13 @@ async def test_a_shortage_charged_to_a_salary_and_corrected_a_month_later_leaves
     shift = await _shift(env)
     payment, _ = [await _paid(env, customer, amount=a) for a in ("80", "40")]
     first, last = _last_month()
-    noon = clock.day_start(last) + timedelta(hours=12)  # all of it was last month
+    noon = clock.day_start(first) + timedelta(hours=12)  # the shift, which the books start with, and then the salary
     with _on(noon):
         await _counted(env, shift, "0")
     await _sql(env, "DELETE FROM hr_advances WHERE tenant_id = :t", t=t)
     await _sql(env, "INSERT INTO hr_advances (employee_id, amount, date, record_type, status, shift_id, note) "
                     "SELECT id, 70, :d, 'خصم', 'approved', :s, 'عجز وردية' FROM hr_employees WHERE tenant_id = :t", t=t, d=first, s=shift)
-    with _on(noon):
+    with _on(clock.day_start(last) + timedelta(hours=12)):
         await _salaries(env, f"{first:%Y-%m}")
     await _sql(env, "UPDATE shifts SET started_at = :a, closed_at = :a WHERE tenant_id = :t AND id = :s", a=noon, t=t, s=shift)
     p = await _profit(env, first, last)
