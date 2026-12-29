@@ -19,7 +19,8 @@ the owner's own folder. This file collects what is declared and names none of it
                             async preview(db, section id, values, lang, user) -> Preview, what these values
                             would make, saved or not; `values` holds all the person may see, by full name
 
-A setting's full name is `<owner>.<key>`. An owner that is a module is there only while the module is
+A setting's full name is `<owner>.<key>`; in a section that is `each` (one value for each of the things its
+page lists, as a role), `<owner>.<key>@<which>`, and its owner's values() and save() say `<key>@<which>`. An owner that is a module is there only while the module is
 on: its pages, sections and settings are then absent from the answer, so the app has nothing to show,
 find or open. Sections of several owners meet on one page by its id, and none imports another.
 """
@@ -51,7 +52,7 @@ from app.framework.loader import (
 from app.framework.screens import allowed, installed
 
 ORDER = 100  # where something that states no order goes: after what does
-NOT_SENT = ("read_by", "permission", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
+NOT_SENT = ("read_by", "permission", "feature", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
 SHOWN_TYPES = (*STORED_TYPES, "fact")  # they have a value; a "link" opens another screen
 IMAGE_MAX = 5 * 1024 * 1024
 _PICTURE = re.compile(r"data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})")
@@ -139,14 +140,16 @@ def _sent(entry: dict, **more) -> dict:
 
 
 def layout(active: list[str], granted: frozenset) -> dict:
-    """The groups, pages and sections for someone holding `granted` in a workspace with `active`
-    modules. A page with nothing on it for them isn't there."""
+    """The groups, pages and sections for someone holding `granted` in a workspace with `active` modules and
+    features (a section may say it is part of one). A page with nothing on it for them isn't there."""
     present = [o for o in owners() if o.always or installed(o.id, active)]
     pages = {p["id"]: p for o in present for p in o.declared.get("pages", []) if _here(p)}
     panels: dict[tuple[str, str], dict] = {}
     for owner in present:
         for section in owner.declared.get("sections", []):
             if section["page"] not in pages or not _here(section) or not allowed(section["permission"], granted):
+                continue
+            if section.get("feature") and f"{owner.id}.{section['feature']}" not in active:
                 continue
             rows = [_sent(s, name=f"{owner.id}.{s['key']}") for s in section.get("settings", [])
                     if allowed(s.get("permission"), granted)]
@@ -192,17 +195,21 @@ def _by_owner(names) -> dict[str, dict[str, str]]:
 
 async def pages(db: AsyncSession, user) -> dict:
     """What `user` may see of the settings, with the present values."""
-    from app.framework.activation import get_active_modules
+    from app.framework.features import open_to
 
-    out = layout(await get_active_modules(db), user.effective_permissions)
+    modules, features = await open_to(db, user)
+    out = layout([*modules, *features], user.effective_permissions)
     shown = {s["name"]: s for panel in out["sections"] for s in panel["settings"]}
+    each = {s["name"] for panel in out["sections"] if panel.get("each") for s in panel["settings"]}
     named = _by_owner(shown)
     values: dict[str, Any] = {}
     for owner in owners():
         if keys := named.get(owner.id):
             kept = await _values(db, owner)
             for key, name in keys.items():
-                if shown[name]["type"] in STORED_TYPES or key in kept:
+                if name in each:
+                    values |= {f"{owner.id}.{k}": v for k, v in kept.items() if k.startswith(f"{key}@")}
+                elif shown[name]["type"] in STORED_TYPES or key in kept:
                     values[name] = kept[key]
                 elif shown[name]["type"] == "fact":
                     values[name] = shown[name]["default"]
@@ -325,7 +332,8 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
     from app.platform.audit.service import changed, log
 
     before = await pages(db, user)
-    open_to_them = {s["name"]: s for panel in before["sections"] for s in panel["settings"] if s["type"] in STORED_TYPES}
+    declared = {s["name"]: s for panel in before["sections"] for s in panel["settings"] if s["type"] in STORED_TYPES}
+    open_to_them = {name: declared[of] for name in before["values"] if (of := name.partition("@")[0]) in declared}
     if not open_to_them:
         raise KeyError
     _refuse_wrong(changes, open_to_them)

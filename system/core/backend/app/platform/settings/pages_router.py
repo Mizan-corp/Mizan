@@ -52,7 +52,8 @@ class PreviewTab(BaseModel):
 
 
 class PageOut(BaseModel):
-    """`view`: a screen of its owner's, inside Settings. `to`: one that is elsewhere for now."""
+    """`view`: a screen of its owner's, inside Settings. `to`: one that is elsewhere for now. `each`: the things it
+    lists that others may ask something about, and where under it: {"role": "roles"}."""
     id: str
     group: str
     order: int
@@ -65,6 +66,7 @@ class PageOut(BaseModel):
     view: str | None = None
     to: str | None = None
     preview: PreviewBox | None = None
+    each: dict[str, str] | None = None
 
 
 class OptionOut(BaseModel):
@@ -80,8 +82,8 @@ class OptionOut(BaseModel):
 class SettingOut(BaseModel):
     """`max` of a text is its longest. `suggest`: words to put in an empty text with a tap, never by themselves.
     `beside`: the full name of the setting this switch is drawn next to. `needs`: that of the switch it does
-    nothing without. `missing`: said by the field while a
-    check of the first page names it."""
+    nothing without. `grant`: the permission a setting asked about each thing is about, and `not_granted` what is
+    said where it isn't given. `missing`: said by the field while a check of the first page names it."""
     name: str
     key: str
     type: Literal["boolean", "choice", "text", "long_text", "number", "image", "fact", "link"]
@@ -102,6 +104,9 @@ class SettingOut(BaseModel):
     ltr: bool | None = None
     beside: str | None = None
     needs: str | None = None
+    grant: str | None = None
+    not_granted: str | None = None
+    not_granted_en: str | None = None
     missing: str | None = None
     missing_en: str | None = None
     to: str | None = None
@@ -121,6 +126,7 @@ class BesideOut(BaseModel):
 
 
 class SectionOut(BaseModel):
+    """`each`: which of the things its page lists its settings are asked about, once for each."""
     page: str
     id: str
     order: int
@@ -133,6 +139,7 @@ class SectionOut(BaseModel):
     view: str | None = None
     preview: PreviewTab | None = None
     beside: BesideOut | None = None
+    each: str | None = None
     settings: list[SettingOut]
 
 

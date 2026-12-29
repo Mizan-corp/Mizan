@@ -1,3 +1,5 @@
+import { lazy } from "react";
+import { movedTo } from "@app/framework/moved";
 import type { ModuleDefinition } from "@app/framework/types";
 
 // Base & Core System: what this module provides to the app (docs/MODULE_STANDARD.md). Routes are
@@ -10,6 +12,10 @@ const definition: ModuleDefinition = {
   status: "active",
   screens: {},
   widgets: {},
+  routes: [{ path: "users", perm: "users", component: movedTo("/settings/staff") }],
+  settings: {
+    "core.staff": lazy(() => import("./settings/Staff")),
+  },
 };
 
 export default definition;

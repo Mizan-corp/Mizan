@@ -8,12 +8,12 @@ const CustomersPage = lazy(() => import("@app/activities/general/modules/contact
 const SettingsFrame = lazy(() => import("@app/framework/settings/SettingsFrame"));
 const CommunityEntityPage = lazy(() => import("@app/platform/community/screens/EntityPage"));
 const SuppliersPage = lazy(() => import("@app/activities/general/modules/purchases/screens/SuppliersPage"));
-const UsersPage = lazy(() => import("@app/platform/core/screens/UsersPage"));
 const ReportsPage = lazy(() => import("@app/activities/general/modules/reporting/screens/ReportsPage"));
 const ArchivePage = lazy(() => import("@app/activities/general/modules/documents/screens/ArchivePage"));
 const OperationsPage = lazy(() => import("@app/activities/general/modules/operations/screens/OperationsPage"));
 const ModulesPage = lazy(() => import("@app/platform/marketplace/screens/ModulesPage"));
 const HelpdeskPage = lazy(() => import("@app/activities/general/modules/helpdesk/screens/HelpdeskPage"));
+const EtaCodesPage = lazy(() => import("@app/integrations/eta_einvoice/screens/EtaCodesPage"));
 const EtaSetupPage = lazy(() => import("@app/integrations/eta_einvoice/screens/EtaSetupPage"));
 const TenantScopeLayout = lazy(() => import("@app/platform/core/screens/TenantScopeLayout"));
 
@@ -126,12 +126,12 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       <Route path="suppliers" element={<Guard perm="purchases|finance"><SuppliersPage /></Guard>} />
       <Route path="archive" element={<Guard perm="archive"><ArchivePage /></Guard>} />
       <Route path="reports" element={<Guard perm="reports"><ReportsPage /></Guard>} />
-      <Route path="users" element={<Guard perm="users"><UsersPage /></Guard>} />
       <Route path="customer-messages" element={<Guard perm=""><CustomerMessagesPage /></Guard>} />
       {/* The settings pages, as their owners declare them; each is open by its own permission. */}
       <Route path="settings/*" element={<Guard perm=""><SettingsFrame /></Guard>} />
       {/* The e-receipt's set-up, in no menu: the server answers 404 unless the workspace is in ETA_WORKSPACES. */}
       <Route path="eta" element={<Guard perm="settings"><EtaSetupPage /></Guard>} />
+      <Route path="eta/codes" element={<Guard perm="settings"><EtaCodesPage /></Guard>} />
       {/* Community modules (ADR-007): their records, drawn from the entity they declare. */}
       <Route path="x/:module/:entity" element={<CommunityEntityPage />} />
       <Route path="modules" element={<Guard perm=""><ModulesPage /></Guard>} />

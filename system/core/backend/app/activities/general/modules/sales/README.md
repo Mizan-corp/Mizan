@@ -34,7 +34,7 @@ Whatever the client sends:
   price needs the POS setting `allow_price_override` **and** `sales:override_price` (managers).
   Discounts need `sales:discount` and stay within the role's maximum (`services/discounts.py`), a
   percentage of each line for its own discount and of the whole sale for everything taken off; the
-  maximums are per workspace (`PUT /sales/discount-limits`, for `users`). Turning
+  maximums are per workspace, one for each role that may give discounts, set in Settings › Staff › Roles by who has `users` (`settings.json`, `discount_limits`). Turning
   `allow_manual_discount` off stops them for everyone without `sales:override_price`. The amounts are
   the lines' `discount` and the sale's `discount_amount`, on the goods only; what a manager agreed on
   a quotation is sold as agreed, whoever confirms it.

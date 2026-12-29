@@ -20,7 +20,9 @@ def default_currency(country: str | None = None) -> str:
     return _read(country)["currency"]["code"]
 
 
-def _symbol(currency: str, lang: str) -> str:
+def symbol(currency: str, lang: str | None = "ar") -> str:
+    """What a page in `lang` calls this currency: «ج.م», "EGP"."""
+    lang = "en" if str(lang or "ar").split("-")[0] != "ar" else "ar"
     for code in CODES:
         own = _read(code)["currency"]
         if own["code"] == currency:
@@ -57,5 +59,4 @@ def format(amount, lang: str | None = "ar", currency: str | None = None, country
     if text.endswith(".00"):
         text = text[:-3]
     code = (currency or default_currency(country)).upper()
-    language = "en" if str(lang or "ar").split("-")[0] != "ar" else "ar"
-    return f"{text} {_symbol(code, language)}"
+    return f"{text} {symbol(code, lang)}"

@@ -72,7 +72,30 @@ class OpenInvoice(BaseModel):
 
 
 class PaymentReverse(BaseModel):
+    """`safe_id` or `shift_id` (an open drawer): where the money leaves from, for a payment into a drawer that was closed since."""
     reason: str = Field(..., min_length=3, max_length=500)
+    safe_id: _uuid.UUID | None = None
+    shift_id: _uuid.UUID | None = None
+
+
+class SafeToGiveFrom(BaseModel):
+    id: _uuid.UUID
+    name: str
+    balance: Decimal
+
+
+class DrawerToGiveFrom(BaseModel):
+    """An open drawer: `id` is its shift, `cash` what it should hold."""
+    id: _uuid.UUID
+    branch: str | None
+    cashier: str | None
+    cash: Decimal
+
+
+class GiveBackFrom(BaseModel):
+    strict: bool
+    safes: list[SafeToGiveFrom]
+    drawers: list[DrawerToGiveFrom]
 
 
 class SetBalanceRequest(BaseModel):

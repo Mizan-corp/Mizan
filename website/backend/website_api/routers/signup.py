@@ -200,7 +200,7 @@ async def signup(data: SignupRequest, request: Request, db: AsyncSession = Depen
     except Exception as e:
         await db.rollback()
         logger.exception("Workspace creation failed: %s", e)
-        raise HTTPException(status_code=500, detail=f"فشل إنشاء مساحة العمل: {str(e)}")
+        raise HTTPException(status_code=500, detail="مساحة العمل ما اتعملتش. جرّب تاني كمان شوية.") from None
 
     # The code to verify the email (#72); signup doesn't wait on, or fail with, the mail.
     try:

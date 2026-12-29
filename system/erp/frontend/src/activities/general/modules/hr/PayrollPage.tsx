@@ -37,6 +37,8 @@ interface Period {
   changed_rules: string[];
   /** Until it's approved: advances, deductions and bonuses from earlier months, and what the month does with each. */
   earlier_records: EarlierRecord[];
+  /** Who stopped working and isn't paid right in the month, which calculating it again doesn't mend. */
+  leavers: Leaver[];
   /** Its books are closed: approving it is an expense of today, under this title. */
   month_closed: boolean; expense_title: string;
 }
@@ -47,12 +49,15 @@ type Change =
   | { what: "advances"; from: string; to: string }
   | { what: "shift"; from: string | null; to: string | null }
   | { what: Kind; change: "added" | "removed"; amount: string; date: string }
+  | { what: "left"; to: string | null }
   | { what: "attendance" }
   | { what: "lateness" }
   | { what: "hired" };
 interface Changed { employee_id: string; name: string; changes: Change[] }
-/** An entry paid without attendance: the days paid of the month's, the first of them when it isn't the 1st, and in words. */
-interface Paid { days: number; of: number; from: string | null; words: string }
+/** `day`: nobody wrote their last day; `out`: with attendance, someone stopped isn't calculated. */
+interface Leaver { id: string; name: string; left_on: string | null; needs: "day" | "out" }
+/** An entry paid without attendance: the days paid of the month's, the first and last of them when they aren't the month's own, and in words. */
+interface Paid { days: number; of: number; from: string | null; to: string | null; words: string }
 interface NotCounted { overtime: boolean; lateness: boolean; missed_punches: number }
 interface Entry {
   id: string; employee_id: string; emp_name: string; position: string | null; net_salary: string; base_salary: string;
@@ -62,10 +67,14 @@ interface Entry {
   /** Attended with no shift: what the shop's rules can't count for them. */
   not_counted?: NotCounted | null;
 }
-const paidWords = (p: Paid, L: Say) => L(p.words, p.from ? `From ${dayMonth(p.from)}: ${p.days} of ${p.of} days` : "The whole month");
+const paidWords = (p: Paid, L: Say) => {
+  const span = p.from && p.from === p.to ? `${dayMonth(p.from)} only`
+    : [p.from ? `From ${dayMonth(p.from)}` : "", p.to ? `${p.from ? "to" : "Up to"} ${dayMonth(p.to)}` : ""].filter(Boolean).join(" ");
+  return L(p.words, span ? `${span}: ${p.days} of ${p.of} days` : "The whole month");
+};
 /** What an entry needs said beside its pay: the part of the month paid, or that no attendance gave it none. */
 const payNote = (e: Entry, attendanceDays: number, L: Say) =>
-  e.without_attendance ? (e.without_attendance.from ? paidWords(e.without_attendance, L) : null)
+  e.without_attendance ? (e.without_attendance.days < e.without_attendance.of ? paidWords(e.without_attendance, L) : null)
     : attendanceDays > 0 && !e.working_days && D(e.base_pay ?? 0).isZero() && D(e.base_salary).gt(0) ? L("مفيش له حضور في الشهر", "No attendance this month") : null;
 interface Day { date: string; status: string; check_in?: string | null; check_out?: string | null; work_hours: number; late_minutes: number;
   early_minutes?: number; overtime_hours: number; note: string;
@@ -229,6 +238,7 @@ export default function PayrollPage() {
           {outdated && <ChangedSince people={changed} rules={changedRules} cur={cur} />}
           {adjustable && !asking && !stale && <WithoutShift entries={rows.filter((e) => e.not_counted)} draft={status === "draft"} />}
           {earlier.length > 0 && <EarlierRecords items={earlier} busy={busy} cur={cur} onDecide={(a, state, reason) => decide.mutate({ id: a.id, state, reason })} />}
+          {!asking && !stale && <Leavers people={period.data?.leavers ?? []} />}
           <div className="mt-4 max-md:[&_button]:h-11">
             {busy ? (
               <Button disabled><Spinner /> {L("جارٍ التنفيذ…", "Working…")}</Button>
@@ -429,6 +439,7 @@ function useSayChange(cur: string) {
     if (c.what === "hired") return L("تاريخ التعيين", "start date");
     if (c.what === "shift") return L(`الوردية كانت ${c.from ?? "مش محددة"} وبقت ${c.to ?? "مش محددة"}`, `shift was ${c.from ?? "not set"}, now ${c.to ?? "not set"}`);
     if (c.what === "salary") return L(`المرتب كان ${moneyIn(c.from, cur)} وبقى ${moneyIn(c.to, cur)}`, `salary was ${moneyIn(c.from, cur)}, now ${moneyIn(c.to, cur)}`);
+    if (c.what === "left") return c.to ? L(`آخر يوم شغل ${dayMonth(c.to)}`, `last day worked ${dayMonth(c.to)}`) : L("رجع الشغل", "back at work");
     if (c.what === "advances") return L(`السلف كانت ${moneyIn(c.from, cur)} وبقت ${moneyIn(c.to, cur)}`, `advances were ${moneyIn(c.from, cur)}, now ${moneyIn(c.to, cur)}`);
     const [ar, en] = KIND[c.what];
     return L(`${ar} ${moneyIn(c.amount, cur)} بتاريخ ${dayMonth(c.date)}`, `${en} of ${moneyIn(c.amount, cur)} on ${dayMonth(c.date)}`) + (c.change === "removed" ? L(" اتشالت", ", removed") : "");
@@ -475,13 +486,16 @@ function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string
   );
 }
 
-/** What changed after the approval. The month is paid as approved, and the next one counts it. */
+/** What changed after the approval. The month is paid as approved, and the next one counts it; but for a last day,
+ *  which only this month could. */
 function SinceApproval({ people, cur }: { people: Changed[]; cur: string }) {
   const { L } = useText();
+  const only = (left: boolean) => people.map((p) => ({ ...p, changes: p.changes.filter((c) => (c.what === "left") === left) })).filter((p) => p.changes.length > 0);
+  const next = only(false), left = only(true);
   return (
-    <div role="status" className="mt-4 text-sm text-muted">
-      <p>{L("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي", "Changed since the approval, and counted next month")}</p>
-      <ChangeLines people={people} cur={cur} />
+    <div role="status" className="mt-4 space-y-3 text-sm text-muted">
+      {next.length > 0 && <div><p>{L("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي", "Changed since the approval, and counted next month")}</p><ChangeLines people={next} cur={cur} /></div>}
+      {left.length > 0 && <div><p>{L("آخر يوم شغل اتغيّر بعد الاعتماد، والشهر هيتصرف زي ما اتعتمد. لو عايز تحسبه بأيامهم، افتح الشهر تاني.", "The last day worked changed since the approval, and the month is paid as approved. To pay by their days, open the month again.")}</p><ChangeLines people={left} cur={cur} /></div>}
     </div>
   );
 }
@@ -629,6 +643,30 @@ function WithoutShift({ entries, draft }: { entries: Entry[]; draft: boolean }) 
   );
 }
 
+/** Who stopped working and isn't paid right in the month: why, and what puts it right. */
+function Leavers({ people }: { people: Leaver[] }) {
+  const { L } = useText();
+  if (!people.length) return null;
+  const noDay = people[0].needs === "day"; // the month is paid one way, so they all need the same
+  return (
+    <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
+      <p className="font-semibold">{noDay ? L("اتوقفوا ومحدش كتب آخر يوم اشتغلوه", "Stopped, and nobody wrote their last day")
+        : L("اتوقفوا قبل حساب الشهر، فمش داخلين فيه", "Stopped before the month was calculated, so not in it")}</p>
+      <Few items={people} className="mt-1 flex flex-wrap gap-x-5 md:gap-y-1">
+        {(p) => (
+          <li key={p.id}>
+            <Link to={`/hr?${new URLSearchParams({ tab: "employees", q: p.name.slice(0, 100), employee: p.id, at: "last-day" })}`} className={LINK}
+                  aria-label={L(`آخر يوم شغل ${p.name}`, `The last day of ${p.name}`)}>{p.name}</Link>
+            {p.left_on && <span className="text-xs text-muted max-md:-mt-2 max-md:block md:ms-1.5">{L(`آخر يوم ${dayMonth(p.left_on)}`, `last day ${dayMonth(p.left_on)}`)}</span>}
+          </li>
+        )}
+      </Few>
+      <p className="mt-1 text-muted">{noDay ? L("لو اشتغلوا في الشهر ده، دوس على الاسم واكتب آخر يوم، وبعدها احسب الشهر تاني عشان ياخدوا بأيامهم.", "If they worked this month, choose a name to write their last day, then calculate the month again to pay them by days.")
+        : L("لو ليهم أيام فيه، رجّعهم واحسب الشهر وبعدها وقّفهم تاني.", "If they are owed days in it, bring them back, calculate the month, then stop them again.")}</p>
+    </div>
+  );
+}
+
 /** How the month is calculated, when it isn't simply from its attendance. */
 function PayBasis({ whole, stale, adjustable, attendanceDays }: { whole: boolean; stale: boolean; adjustable: boolean; attendanceDays: number }) {
   const { L } = useText();
@@ -639,8 +677,8 @@ function PayBasis({ whole, stale, adjustable, attendanceDays }: { whole: boolean
     return (
       <p className="mt-3 text-sm text-muted">
         <strong className="font-semibold text-ink">{L("من غير حضور:", "Without attendance:")}</strong>{" "}
-        {L("المحل مابيسجّلش حضور، فكل موظف بياخد مرتبه كامل، واللي بدأ في نص الشهر بياخد بأيامه.",
-          "you don't record attendance, so everyone gets the full salary. Whoever joined during the month is paid by days.")}{" "}
+        {L("المحل مابيسجّلش حضور، فكل موظف بياخد مرتبه كامل، واللي بدأ أو ساب في نص الشهر بياخد بأيامه.",
+          "you don't record attendance, so everyone gets the full salary. Whoever joined or left during the month is paid by days.")}{" "}
         {adjustable && <Link to={SETTINGS} className={LINK}>{L("تغيير", "Change")}</Link>}
       </p>
     );

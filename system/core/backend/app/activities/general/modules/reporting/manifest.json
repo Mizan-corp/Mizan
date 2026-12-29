@@ -15,13 +15,15 @@
   "permissions": [
     {
       "id": "reports",
-      "name": "التقارير",
-      "name_en": "Reports"
+      "name": "تقارير البيع",
+      "name_en": "Sales reports",
+      "area": "money"
     },
     {
       "id": "reports:finance",
-      "name": "التقارير المالية: الأرباح والتكاليف والمديونيات والتدفق النقدي",
-      "name_en": "Financial reports: profit, costs, debts, cash flow"
+      "name": "الأرباح والتكاليف والمديونيات",
+      "name_en": "Profit, costs and debts",
+      "area": "money"
     }
   ],
   "screens": [

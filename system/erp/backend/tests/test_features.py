@@ -14,9 +14,11 @@ from sqlalchemy import func, select
 
 from app.db.base import AsyncSessionLocal
 from app.factory import create_app
-from app.framework import activation, events, features, loader
+from app.framework import activation, events, features, loader, screens, settings
 from app.framework.features import Choices, WorkspaceChoice, must_have, of_feature, of_workspace, require_feature
 from app.platform.tenancy.context import current_tenant_id
+from main import app
+from tests.test_access_english import _member
 from tests.test_reporting import _auth, _scenario, _sql
 
 needs_db = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
@@ -227,6 +229,36 @@ def test_an_option_that_can_t_be_used(declare, rows, modules, used):
 
 # ── In a workspace ──────────────────────────────────────────────────────────────────────────────
 
+PARTS = {"screens": [{"id": "hr.days", "path": "/hr/days", "label": "الحضور", "label_en": "Attendance", "feature": "attendance"},
+                     {"id": "hr.rota", "path": "/hr/rota", "label": "الورديات", "label_en": "Rota", "feature": "rota"},
+                     {"id": "hr.people", "path": "/hr/people", "label": "الناس", "label_en": "People"}],
+         "widgets": [{"id": "hr.late", "label": "المتأخرين", "label_en": "Late today", "size": "s", "feature": "attendance"}],
+         "permissions": [{"id": "hr.days", "name": "الحضور", "name_en": "Attendance", "feature": "attendance"},
+                         {"id": "payroll", "name": "الرواتب", "name_en": "Payroll"}]}
+
+
+@pytest.mark.parametrize("kind", ["screens", "widgets", "permissions"])
+def test_what_points_to_a_feature_names_one_of_its_own_module(declare, kind):
+    first, *rest = PARTS[kind]
+    declare({"hr": {**HR, **PARTS}}, OPTIONS)
+    assert features.problems() == []
+    declare({"hr": {**HR, **PARTS, kind: [{**first, "feature": "nothing"}, *rest]}}, {})
+    assert f"hr: {first['id']} is part of 'nothing', which its manifest doesn't declare" in features.problems()
+
+
+def test_a_settings_section_that_is_part_of_a_feature(monkeypatch, tmp_path):
+    section = {"page": "staff", "id": "late", "order": 1, "permission": "settings", "title": "التأخير", "title_en": "Lateness",
+               "settings": [{"key": "grace", "type": "number", "default": 5}]}
+    declared = {"pages": [{"id": "staff", "group": "people", "order": 1, "title": "الناس", "title_en": "People"}],
+                "sections": [{**section, "feature": "attendance"}, {**section, "id": "pay", "settings": [{"key": "day", "type": "number", "default": 1}]}]}
+    monkeypatch.setattr(settings, "owners", lambda: (settings.Owner("hr", tmp_path, True, False, declared),))
+
+    def seen(*active) -> list[dict]:
+        return settings.layout(list(active), frozenset(["settings"]))["sections"]
+    assert [s["id"] for s in seen("hr", "hr.attendance")] == ["late", "pay"] and "feature" not in seen("hr", "hr.attendance")[0]
+    assert [s["id"] for s in seen("hr")] == ["pay"]
+
+
 @pytest.fixture
 async def shop(declare):
     from app.db.base import engine
@@ -342,3 +374,38 @@ async def test_a_listener_of_a_feature_that_is_off_does_not_run(shop, monkeypatc
     with pytest.raises(events.ModuleOff, match="بيعمل الفاتورة"):
         await happen()
     assert ran == []
+
+
+@needs_db
+async def test_what_is_part_of_a_feature_goes_with_it(shop, declare, monkeypatch):
+    """The menu, the first page, the role editor, and the list the app's own buttons ask."""
+    from app.platform.permissions import access
+
+    declare({"hr": {**HR, **PARTS}}, {})
+    _, owner = await _member(shop["tenant_id"], "admin", "صاحب المحل")
+    index = features.manifest_index()
+    real = screens.catalogue()
+    mine = [{s["id"]: {**s, "module": "hr"} for s in PARTS[kind]} for kind in ("screens", "widgets")]
+    monkeypatch.setattr(screens, "catalogue", lambda: ({**real[0], **mine[0]}, {**real[1], **mine[1]}))
+    monkeypatch.setattr(access, "declared_permissions", lambda: [{**p, "module": m} for m in ("hr", "users") for p in index.get(m, {}).get("permissions", [])])
+
+    async def seen(who: str) -> tuple[set[str], dict]:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            answer = (await c.get("/settings/screens", headers=_auth(shop["users"][who], shop["tenant_id"]))).json()
+        return {s["id"] for s in answer["screens"] if s["id"] in mine[0]}, answer["features"]
+
+    async def grantable() -> dict[str, bool]:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            answer = await c.get("/authz/access/permissions", headers=owner)
+        return {p["id"]: p["installed"] for p in answer.json() if p["id"] in ("hr.days", "payroll")}
+
+    assert await seen("manager") == ({"hr.days", "hr.people"}, {"hr.attendance": True, "hr.shares": True})
+    assert await grantable() == {"hr.days": True, "payroll": True}
+
+    await _pick(shop, "hr.rota", "on", place=shop["warehouse2_id"])
+    assert await seen("manager") == ({"hr.days", "hr.people", "hr.rota"}, {"hr.attendance": True, "hr.shares": True, "hr.rota": [str(shop["warehouse2_id"])]})
+    assert await seen("cashier") == ({"hr.days", "hr.people"}, {"hr.attendance": True, "hr.shares": True})  # not their branch
+
+    await _pick(shop, "hr.attendance", "off")
+    assert await seen("manager") == ({"hr.people"}, {})
+    assert await grantable() == {"hr.days": False, "payroll": True}

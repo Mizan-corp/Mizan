@@ -21,23 +21,27 @@
   "permissions": [
     {
       "id": "inventory",
-      "name": "المخزون والأصناف",
-      "name_en": "Inventory and products"
+      "name": "الأصناف والأرصدة",
+      "name_en": "Items and stock",
+      "area": "stock"
     },
     {
       "id": "inventory:opening",
-      "name": "الرصيد الافتتاحي للمخزون",
-      "name_en": "Opening stock"
+      "name": "يسجّل الرصيد الافتتاحي",
+      "name_en": "Record opening stock",
+      "area": "stock"
     },
     {
       "id": "inventory:approve_count",
-      "name": "اعتماد جرد بيغيّر رصيد مسجل",
-      "name_en": "Approve counts that change recorded stock"
+      "name": "يعتمد جرد بيغيّر رصيد مسجل",
+      "name_en": "Approve counts that change recorded stock",
+      "area": "stock"
     },
     {
       "id": "inventory:count",
-      "name": "العد في الجرد",
-      "name_en": "Count in a stocktake"
+      "name": "يعدّ في الجرد",
+      "name_en": "Count in a stocktake",
+      "area": "stock"
     }
   ],
   "screens": [
