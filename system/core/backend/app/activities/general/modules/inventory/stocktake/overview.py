@@ -61,7 +61,9 @@ _NAMED = """
                     ELSE (SELECT COUNT(DISTINCT e.product_id) FROM stocktake_entries e WHERE e.stocktake_id = s.id AND NOT e.late) END AS products,
                (SELECT COUNT(DISTINCT e.product_id) FROM stocktake_entries e LEFT JOIN stocktake_lines l
                     ON l.stocktake_id = e.stocktake_id AND l.product_id = e.product_id
-                 WHERE e.stocktake_id = s.id AND e.late AND e.round = COALESCE(l.round, 0)) AS late,
+                 WHERE e.stocktake_id = s.id AND e.late AND e.round = COALESCE(l.round, 0)
+                   AND (SELECT COUNT(*) FROM stocktake_entries x WHERE x.stocktake_id = e.stocktake_id AND x.product_id = e.product_id AND x.late AND x.round = e.round)
+                       > COALESCE((SELECT MAX(d.entries) FROM stocktake_late_decisions d WHERE d.stocktake_id = e.stocktake_id AND d.product_id = e.product_id), 0)) AS late,
                (SELECT SUM(ROUND(l.difference * l.unit_cost, 2)) FROM stocktake_lines l
                  WHERE l.stocktake_id = s.id AND l.on_hand IS NOT NULL AND NOT l.first) AS net
           FROM stocktakes s JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN categories c ON c.id = s.category_id

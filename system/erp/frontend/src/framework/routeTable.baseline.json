@@ -163,7 +163,7 @@
   },
   {
     "path": "inventory/stocktakes",
-    "perm": "inventory:count|inventory:approve_count",
+    "perm": "inventory:count|inventory:approve_count|reports:finance",
     "module": "inventory",
     "component": "StocktakesPage"
   },
@@ -187,7 +187,7 @@
   },
   {
     "path": "inventory/stocktakes/:id",
-    "perm": "inventory:approve_count",
+    "perm": "inventory:approve_count|reports:finance",
     "module": "inventory",
     "component": "ReviewPage"
   },
