@@ -35,8 +35,8 @@ export function UILangSwitch({lang}:{lang:UILang}){
  return <button type="button" className="mz-btn ghost mz-lang-btn" lang={other} onClick={()=>setUILang(other)} aria-label={other==='ar'?'الواجهة بالعربي':'Interface in English'}>{other==='ar'?'العربية':'English'}</button>;
 }
 function Thumb({tone}:{tone:'store'|'blog'|'land'}){
- const logoBg=tone==='blog'?'var(--amber)':'var(--teal)';
- const ctaBg=tone==='land'?'var(--amber)':'var(--teal)';
+ const logoBg=tone==='blog'?'var(--amber)':'var(--brand)';
+ const ctaBg=tone==='land'?'var(--amber)':'var(--brand)';
  return <div className="mz-mini"><div className="mz-mnav"><div className="mz-mlogo" style={{background:logoBg}}/><div className="mz-mlinks"><i/><i/><i/></div></div><div className="mz-mhero"><div className="l1"/><div className="l2"/><div className="cta" style={{background:ctaBg}}/><div className="mz-mgrid"><i/><i/><i/></div></div></div>;
 }
 export default function PreviewSession({config,onSignedIn,onSimple,extra}:{config:PreviewConfig;onSignedIn?:()=>void;onSimple?:()=>void;extra?:React.ReactNode}){

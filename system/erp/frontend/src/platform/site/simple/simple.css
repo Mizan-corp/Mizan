@@ -32,7 +32,7 @@
 select.sm-inp{padding-inline-end:10px}
 .sm-inp:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-tint)}
 .sm-known{display:flex;gap:10px;align-items:center;background:var(--brand-tint);border-radius:12px;padding:12px 14px;color:var(--ink);font-size:14.5px}
-.sm-known svg{color:var(--brand);flex:none;width:20px;height:20px}
+.sm-known svg{color:var(--brand-ink);flex:none;width:20px;height:20px}
 .sm-opts{display:grid;gap:10px}
 .sm-opts-tight .sm-opt{min-height:52px;padding:10px 12px}
 .sm-opt{display:flex;align-items:center;gap:12px;min-height:64px;padding:14px 16px;border:1.5px solid var(--sm-line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:start;width:100%}
