@@ -7,7 +7,8 @@
   "status": "active",
   "version": "0.3.0",
   "icon": "BookOpen",
-  "description": "دليل الحسابات ودفتر اليومية بالقيد المزدوج: قيود تلقائية للمبيعات والمشتريات والمرتجعات والدرج والخزائن والمحافظ والمصروفات والرواتب، وقيود يومية يدوية، والقيد الافتتاحي، وميزان المراجعة وقائمة الدخل والميزانية ودفتر الأستاذ وكشوف الحسابات، وإقفال الفترات والسنة المالية.",
+  "description": "القيود بتتسجّل لوحدها من البيع والشراء والخزنة والمصروفات والمرتبات، ومعاها القيود اليدوية وميزان المراجعة وقائمة الدخل والميزانية وإقفال السنة. للمحل اللي عنده محاسب.",
+  "description_en": "Journal entries record themselves from sales, purchases, cash, expenses and payroll. With entries by hand, the trial balance, the income statement, the balance sheet and year-end closing. For a shop with an accountant.",
   "dependencies": [
     "core",
     "finance"

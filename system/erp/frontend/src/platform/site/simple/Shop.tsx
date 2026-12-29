@@ -3,6 +3,7 @@ import {themeStyle,type ThemeSpec} from '../studio/treerender';
 import {SiteApiError} from '../studio/sitePages';
 import type {MediaClient} from '../studio/mediaLibrary';
 import {t} from './simpleStrings';
+import {NOT_A_PICTURE,opensAsPicture} from '@app/lib/pictures';
 import {brandFor,type Labels,type MenuClient,type MenuView,type ShopView} from './menuModel';
 
 const LOGO_TYPES=['image/png','image/jpeg','image/gif','image/webp'];
@@ -48,6 +49,7 @@ export function ShopSheet({client,view,media,theme,onSaved,onClose}:{client:Menu
   setError('');
   if(!LOGO_TYPES.includes(f.type)){setError(t('الشعار لازم يكون صورة PNG أو JPEG أو GIF أو WebP.'));return}
   if(f.size>5*1024*1024){setError(t('الصورة أكبر من 5 ميجا. اختار صورة أصغر.'));return}
+  if(!await opensAsPicture(f)){setError(t(NOT_A_PICTURE));return}
   setUploading(true);
   try{setLogo((await media.upload(f)).url)}catch{setError(t('مقدرناش نرفع الصورة. جرّب تاني.'))}
   finally{setUploading(false)}

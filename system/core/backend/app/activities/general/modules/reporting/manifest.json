@@ -1,13 +1,14 @@
 {
   "id": "reporting",
-  "name": "محرك التقارير",
-  "name_en": "Reporting engine",
+  "name": "التقارير",
+  "name_en": "Reports",
   "activity": "general",
   "kind": "business",
   "status": "active",
   "version": "0.2.0",
   "icon": "Blocks",
-  "description": "تقارير المبيعات والأرباح والمخزون والتدفق النقدي وأعمار الديون، محدودة بفروع المستخدم.",
+  "description": "المبيعات والأرباح والمخزون وحركة الفلوس والديون، وكل واحد بيشوف فروعه بس.",
+  "description_en": "Sales, profit, stock, cash flow and debts. Each person sees only their own branches.",
   "dependencies": [
     "core"
   ],
