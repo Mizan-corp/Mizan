@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_open_period, require_perm, verify_warehouse_access
 from app.platform.auth.models.user import User, user_warehouses
+from app.platform.permissions.branches import changes_every_branch, readable, reads_every_branch
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
 from app.activities.general.modules.inventory.schemas.stock import CountIn, CountOut, StockMovementCreate, StockMovementOut, TransferRequest, UncountedPage
 from app.activities.general.modules.inventory.schemas.warehouse import WarehouseCreate, WarehouseUpdate
@@ -26,7 +27,8 @@ counts = APIRouter(prefix="/inventory/stock", tags=["stock"])
 async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Depends(get_db),
                           current_user: User = Depends(get_current_user)):
     """The workspace's active warehouses; with `include_inactive` (who manages them: `settings`) the
-    stopped ones too. `mine`: the user works there (assigned, or reaches every branch)."""
+    stopped ones too. `mine`: the user works there (assigned, or reaches every branch); `seen`: the lists
+    hold its records for them (platform/permissions/branches.py)."""
     from fastapi import HTTPException
 
     from app.platform.permissions.access import can
@@ -37,11 +39,11 @@ async def list_warehouses(include_inactive: bool = False, db: AsyncSession = Dep
     if not include_inactive:
         q = q.where(Warehouse.is_active)
     result = await db.execute(q)
-    everywhere = bool(current_user.is_manager or can(current_user, "supervise"))
+    everywhere, reads_all = changes_every_branch(current_user), reads_every_branch(current_user)
     assigned = set() if everywhere else set((await db.execute(
         select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == current_user.id))).scalars().all())
     return [{"id": str(w.id), "code": w.code, "name": w.name, "warehouse_type": w.warehouse_type, "is_active": w.is_active,
-             "is_demo": w.is_demo, "mine": everywhere or w.id in assigned}
+             "is_demo": w.is_demo, "mine": everywhere or w.id in assigned, "seen": reads_all or w.id in assigned}
             for w in result.scalars().all()]
 
 
@@ -77,7 +79,7 @@ async def get_balance_bulk(warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]
     from sqlalchemy import text as sqlt
 
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    await readable(db, current_user, warehouse_id)
     if not product_ids:
         return {}
     result = await db.execute(
@@ -205,6 +207,7 @@ async def reset_warehouse_stock(
 ):
     """Delete a warehouse's hand-entered stock movements while it is being set up (see
     warehouses_service.reset_stock: refused once documents, transfers or the ledger involve them)."""
+    await verify_warehouse_access(db, current_user, warehouse_id)
     await warehouses_service.reset_stock(db, warehouse_id, current_user)
     await db.commit()
 
@@ -218,7 +221,7 @@ async def list_movements(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_perm("inventory")),
 ):
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    """The movements of the branches the user reads (or of `warehouse_id`), newest first."""
     from math import ceil
 
     from sqlalchemy import text as sqlt
@@ -227,10 +230,7 @@ async def list_movements(
     if product_id:
         conditions.append("sm.product_id = :product_id")
         params["product_id"] = product_id
-    if warehouse_id:
-        conditions.append("sm.warehouse_id = :warehouse_id")
-        params["warehouse_id"] = warehouse_id
-    where_sql = " AND ".join(conditions)
+    where_sql = " AND ".join(conditions) + (await readable(db, current_user, warehouse_id)).sql("sm.warehouse_id", params)
 
     count_result = await db.execute(sqlt(f"SELECT COUNT(*) FROM stock_movements sm WHERE sm.tenant_id = :tid AND {where_sql}"), params)
     total = count_result.scalar_one() or 0
@@ -287,7 +287,7 @@ async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     """The products that are low by the one rule (`state` "low": all branches together against the
     reorder point), then those at zero in this branch while others have them ("out_here"), each with
     this branch's quantity (`current_qty`, null where it hasn't counted the product) and the total."""
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    await readable(db, current_user, warehouse_id)
     return [{"product_id": str(r.id), "product_name": r.name, "name_en": r.name_en, "current_qty": r.here, "total_qty": r.qty,
              "reorder_point": r.reorder_point, "unit": r.unit, "state": r.state, "is_demo": r.is_demo}
             for r in await stock_service.branch_low_stock(db, warehouse_id)]
@@ -297,7 +297,7 @@ async def low_stock(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
 async def valuation(warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("inventory", "reports"))):
     """The branch's counted stock at average cost and at retail price, and how many products it leaves out
     because the branch hasn't counted them (`uncounted`)."""
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    await readable(db, current_user, warehouse_id)
     row = await stock_service.get_valuation(db, warehouse_id)
     return {"total_cost_value": row.cost_value or 0, "total_retail_value": row.retail_value or 0, "product_count": row.product_count or 0,
             "uncounted": (await stock_service.uncounted_products(db)).get(warehouse_id, 0)}
@@ -308,7 +308,7 @@ async def uncounted(warehouse_id: uuid.UUID, search: str = Query("", max_length=
                     page_size: int = Query(50, ge=1, le=200), db: AsyncSession = Depends(get_db),
                     current_user: User = Depends(require_perm("inventory", counting.APPROVE))):
     """The products this branch hasn't counted yet, the most sold first; `total` is how many."""
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    await readable(db, current_user, warehouse_id)
     return await counting.uncounted(db, warehouse_id, search=search, page=page, page_size=page_size)
 
 

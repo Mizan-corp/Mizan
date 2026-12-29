@@ -10,10 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.purchases.routes.suppliers import supplier_filters
 from app.activities.general.modules.purchases.service import TOTAL_SQL, list_filters
 from app.db.base import get_db
-from app.dependencies import require_perm, verify_warehouse_access
-from app.framework.sheets import COSTS, EXPORT_LIMIT, Search, download, sheet
+from app.dependencies import require_perm
+from app.framework.sheets import EXPORT_LIMIT, Search, download, sheet
 from app.platform.auth.models.user import User
-from app.platform.permissions.access import can
+from app.platform.permissions.branches import readable
 from app.platform.tenancy.clock import TZ_NAME, day_bounds
 
 router = APIRouter(tags=["purchases"])
@@ -25,13 +25,7 @@ async def export_purchases(from_date: date | None = None, to_date: date | None =
                            search: Search = None, status: Literal["draft", "partial", "received", "cancelled"] | None = None,
                            db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("purchases"))):
     where, params = list_filters(status, None, search)
-    if warehouse_id:
-        await verify_warehouse_access(db, user, warehouse_id)
-        where += " AND po.warehouse_id = :wh"
-        params["wh"] = warehouse_id
-    elif not (user.is_manager or can(user, "supervise", COSTS)):
-        where += " AND po.warehouse_id IN (SELECT warehouse_id FROM user_warehouses WHERE user_id = :me)"
-        params["me"] = user.id
+    where += (await readable(db, user, warehouse_id)).sql("po.warehouse_id", params)
     start, end = day_bounds(from_date, to_date)
     if start is not None:
         where += " AND po.created_at >= :start"

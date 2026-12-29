@@ -239,9 +239,9 @@ async def test_ledger_totals_cover_the_whole_range_and_payments_are_not_multipli
 
         assert (await c.get("/reports/ledger", params={"from_date": today, "to_date": today}, headers=h["cashier"])).status_code == 403
         assert (await c.get("/reports/ledger", params={"from_date": "x", "to_date": today}, headers=h["admin"])).status_code == 422
-        # a branch-limited user can't read another branch
+        # `finance` reads every branch, in the list and asked for by name; what they may change is test_branch_limits.py's
         other = await c.get("/wallets/summary", params={"warehouse_id": str(env["warehouse2_id"])}, headers=h["accountant"])
-        assert other.status_code == 403
+        assert other.status_code == 200
 
 
 # ── FIN-6, FIN-8 ──────────────────────────────────────────────────────────────────────────────

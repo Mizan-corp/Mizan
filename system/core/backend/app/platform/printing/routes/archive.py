@@ -7,15 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import get_print_user
+from app.framework.archived import branches_of
 from app.platform.tenancy import clock
 
-from . import _make_pdf, PaperSize, ar_egp, as_uuid, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
+from . import _make_pdf, PaperSize, ar_egp, fmt_date, fmt_dt, get_settings, allow, guard, h, not_found, router, store_of, top_band, wrap
 
 
 @router.get("/archive/{doc_id}", response_class=HTMLResponse)
 async def print_archive_doc(doc_id: uuid.UUID,
                              db: AsyncSession = Depends(get_db), user=Depends(get_print_user)):
-    """An archived document: `archive`, and the branch it names, if any."""
+    """An archived document: `archive`, in a branch the user reads."""
+    allow(user, ("archive",), "ليس لديك صلاحية الأرشيف")
     s = await get_settings(db)
     store = store_of(s)
     row = await db.execute(text("""
@@ -38,7 +40,7 @@ async def print_archive_doc(doc_id: uuid.UUID,
         meta = _raw_meta or {}
     if not isinstance(meta, dict):
         meta = {}
-    await guard(db, user, ("archive",), [as_uuid(meta.get("warehouse_id"))], "ليس لديك صلاحية الأرشيف")
+    await guard(db, user, await branches_of(db, doc_id))
 
     type_labels = {
         'sale_invoice': 'فاتورة مبيعات', 'quotation': 'عرض سعر',

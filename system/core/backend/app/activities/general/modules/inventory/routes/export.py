@@ -11,10 +11,11 @@ from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.services.products import product_filters
 from app.activities.general.modules.inventory.services.stock import branch_low_stock
 from app.db.base import get_db
-from app.dependencies import require_perm, verify_warehouse_access
+from app.dependencies import require_perm
 from app.framework.sheets import COSTS, EXPORT_LIMIT, Search, download, sheet, to_excel, with_fields
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import readable
 from app.platform.tenancy.context import bound_tenant_id
 
 router = APIRouter(tags=["products"])
@@ -86,5 +87,5 @@ async def export_branch_stock(warehouse_id: uuid.UUID, search: Search = None, st
                               db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
     """The products a branch's stock screen lists, each with its state there; what the branch hasn't counted
     has no quantity."""
-    await verify_warehouse_access(db, user, warehouse_id)
+    await readable(db, user, warehouse_id)
     return download(await _branch_stock(db, user, warehouse_id, search, state), "stock.xlsx")

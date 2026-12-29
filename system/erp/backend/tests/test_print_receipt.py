@@ -158,7 +158,7 @@ async def test_a_receipt_needs_the_sales_permission_and_its_branch():
     async with _client() as c:
         cashier = _token(env["users"]["cashier"], env["tenant_id"], scope="print")  # works in the other branch
         stranger = _token(other["users"]["manager"], other["tenant_id"], scope="print")
-        assert (await c.get(path, params={"token": cashier})).status_code == 403
+        assert (await c.get(path, params={"token": cashier})).status_code == 404
         assert (await c.get(path, params={"token": stranger})).status_code == 404
         assert (await c.get(path, headers=env["headers"])).status_code == 401  # a session token opens nothing (#154)
         assert (await c.get(path, params={"token": env["print"], "lang": "fr"})).status_code == 422
