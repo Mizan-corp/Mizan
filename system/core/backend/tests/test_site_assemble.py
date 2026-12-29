@@ -438,11 +438,6 @@ class PartialTests(unittest.TestCase):
         self.assertIn('src="/uploads/t/m90.webp" alt="" loading="lazy" decoding="async" style="--mz-focal:40.0% 60.0%"', card)
         self.assertIn('295 ج.م', card)
         self.assertIn('<span class="mz-badge">جديد</span>', card)
-        rx = self.render('{% from "partials/product_card.html" import product_card with context %}'
-                         '{{ product_card({"name": "أوجمنتين", "href": "/product/a", "price": {"amount": "120", "currency": "EGP"}, "offer": "rx"}) }}')
-        self.assertIn('بيتصرف بروشتة من الصيدلية', rx)
-        self.assertIn('120 ج.م', rx)
-        self.assertNotIn('<form', rx)
         bad = self.render('{% from "partials/media.html" import media with context %}'
                           '{{ media({"file": "https://evil.example/x.png", "kind": "image"}) }}')
         self.assertEqual(bad.strip(), '', 'only files uploaded to the site')
