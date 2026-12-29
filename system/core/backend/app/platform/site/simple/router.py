@@ -111,6 +111,13 @@ async def show_services(data: service.ShowServicesIn, db: AsyncSession = Depends
     return await service.show_services(db, data, user)
 
 
+@router.post("/services/off")
+async def hide_services(data: service.HideServicesIn, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_enabled)) -> dict:
+    """«مش عايز أعرضها»: the site goes out without the services. Answers the checklist."""
+    return await service.hide_services(db, data, user)
+
+
 @router.post("/contact-phone")
 async def add_contact_phone(data: contact_phone.ContactPhoneIn, db: AsyncSession = Depends(get_db),
                             user: User = Depends(require_enabled)):

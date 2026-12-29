@@ -275,6 +275,13 @@ async def _services_items(db, tenant_id, with_keys: bool = False, language: str 
     return {"items": out}
 
 
+async def _services_off(db, tenant_id) -> bool:
+    """«مش عايز أعرضها»: the owner publishes without his services (site/simple/service.py, hide_services)."""
+    from app.platform.site.simple.service import SERVICES_OFF_KEY
+    return await db.scalar(text("SELECT value FROM store_settings WHERE tenant_id = :t AND key = :k"),
+                           {"t": tenant_id, "k": SERVICES_OFF_KEY}) == "true"
+
+
 def _has_checkout_block(node) -> bool:
     """True when the tree carries the checkout block (design D8), the only block
     a signed-in visitor's default address is prefilled into."""
@@ -1827,6 +1834,8 @@ async def _serve_public(slug: str, page_path: str, kind: str | None, route_item:
                                                   with_keys=_has_request_block(page.published_tree),
                                                   language=_page_language(page.titles,
                                                                           request.query_params.get("lang")))
+            if not services_data["items"] and page_path != "services" and await _services_off(db, row.tid):
+                services_data["off"] = True  # its own page still says that there are none
             service_q = request.query_params.get("service")
             if isinstance(services_data, dict) and isinstance(service_q, str) and _SERVICE_KEY.fullmatch(service_q):
                 # Matched against the published options at render time; a key that is not

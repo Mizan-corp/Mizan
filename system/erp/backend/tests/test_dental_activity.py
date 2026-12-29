@@ -239,9 +239,17 @@ async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes
             line = next(i for i in view["checklist"] if i["id"] == "services")
             assert (line["ok"], line["agree"], line["fix"]["action"]) == (False, True, "services")
             assert (await show(c, view["state_token"])).status_code == 409  # no word given
+            # He can say that he doesn't want them there, and nothing stands in the way of «انشر».
+            off = lambda token: c.post("/site/simple/services/off", json={"state_token": token}, headers=h)  # noqa: E731
+            assert (line["may_hide"], "services" in view["blocking"]) == (True, True)
+            assert (await off("0" * 64)).status_code == 409  # a stale screen
+            view = (await off(view["state_token"])).json()
+            line = next(i for i in view["checklist"] if i["id"] == "services")
+            assert (line["ok"], line["off"], line["page_left"], view["blocking"]) == (True, True, True, [])
             shown = await c.post("/site/simple/services", headers=h, json={
                 "state_token": view["state_token"], "consent_version": "mizan.helpdesk-website-services.experimental.v1"})
             assert shown.status_code == 200, shown.text
+            assert "off" not in next(i for i in shown.json()["checklist"] if i["id"] == "services")
             value = (await c.get("/site/module-settings/helpdesk", headers=h)).json()["value"]
             assert (len(value["offerings"]), value["show_description"], value["show_starting_price"]) == (1, True, True)
     finally:

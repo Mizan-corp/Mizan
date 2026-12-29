@@ -58,11 +58,11 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();setUILang('en')});
 
-async function openChecklist(){
+async function openChecklist(title='كله تمام، وفيه حاجتين تقدر تكمّلها بعدين'){
  render(h(SimpleStudio,{apiBase:'/api',initialState:built}));
  await waitFor(()=>expect(screen.getByText('لسه مش منشور: محدش شايفه غيرك')).toBeTruthy());
  fireEvent.click(screen.getByRole('button',{name:'انشر'}));
- await waitFor(()=>expect(screen.getByRole('heading',{name:'كله تمام، وفيه حاجتين تقدر تكمّلها بعدين'})).toBeTruthy());
+ await waitFor(()=>expect(screen.getByRole('heading',{name:title})).toBeTruthy());
 }
 
 describe('one-button publish',()=>{
@@ -125,6 +125,22 @@ describe('one-button publish',()=>{
   await waitFor(()=>expect(screen.getByText('الموقع اتغيّر من مكان تاني. راجعنا القايمة تاني، انشر لما تكون جاهز.')).toBeTruthy());
   expect(calls.filter(c=>c.method==='GET'&&c.path==='/site/simple/publish').length).toBeGreaterThan(gets);
   expect(screen.queryByRole('alert')).toBeNull();
+ });
+
+ it('lets the owner leave his services off the site, and publish',async()=>{
+  setUILang('ar');
+  const asked:CheckItem={id:'services',level:'must',ok:false,count:0,module:true,catalog:true,existing:2,agree:true,may_hide:true,fix:{kind:'action',action:'services'}};
+  const off:CheckItem={...asked,level:'can_wait',ok:true,may_hide:false,off:true};
+  routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,asked],blocking:['services']}});
+  routes['POST /site/simple/services/off']=()=>({json:{...before,checklist:[...checklist,off]}});
+  await openChecklist('فيه حاجة لازم تتصلّح قبل النشر');
+  expect((screen.getByRole('button',{name:'انشر الموقع'}) as HTMLButtonElement).disabled).toBe(true);
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'مش عايز أعرضها'}))});
+  expect(calls.at(-1)).toMatchObject({method:'POST',path:'/site/simple/services/off',body:{state_token:'c'.repeat(64)}});
+  expect(screen.getByText('خدماتك مش هتظهر في الموقع')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'مش عايز أعرضها'})).toBeNull();
+  expect(screen.getByRole('button',{name:'اعرضها في الموقع'})).toBeTruthy();
+  expect((screen.getByRole('button',{name:'انشر الموقع'}) as HTMLButtonElement).disabled).toBe(false);
  });
 
  it('keeps the button off while a red item is open',async()=>{

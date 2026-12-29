@@ -376,6 +376,7 @@ ERP_HELPDESK = {"kind": "erp", "path": "/helpdesk"}
 ERP_CATALOGUE = {"kind": "erp", "path": "/settings/services"}  # where helpdesk/settings.json puts `service_catalog`
 ERP_MODULES = {"kind": "erp", "path": "/modules"}
 ACTION_SERVICES = {"kind": "action", "action": "services"}
+SERVICES_PAGE = "services"  # the kit's page of services, in its address
 
 
 def _advanced(page=None) -> dict:
@@ -398,7 +399,7 @@ async def _products_item(db: AsyncSession, snap: Snapshot) -> list[dict]:
     reason = None if v4 and on_site else ("consent" if not v4 else "none_on_site")
     items = [_item("products", "must", reason is None, count=len(on_site), categories=len(categories),
                    reason=reason, fix=SIMPLE_ANSWERS if reason == "consent" else SIMPLE_PRODUCTS)]
-    if not v4:
+    if reason:  # with no product on the site there is no price or photo to speak of
         return items
     policy = records.policy
     items.append(_item("prices", "can_wait", policy["show_price"], value=policy.get("currency"), fix=SIMPLE_ANSWERS))
@@ -454,10 +455,14 @@ def _services_item(snap: Snapshot, user) -> dict:
     if left:
         return _item("services", "can_wait", False, count=offered, module=True, catalog=True, existing=len(active), left=left,
                      fix=ACTION_SERVICES if able else None, agree=policy["schema"] != provider.SCHEMA_V1)
+    if not ok and snap.services_off:  # his word, not a fault; the page made for them stays in the menu until he takes it out
+        return _item("services", "can_wait", True, count=0, module=snap.has_helpdesk, catalog=snap.helpdesk_catalog_on, existing=len(active),
+                     off=True, page_left=any(p.slug == SERVICES_PAGE and p.status != "archived" for p in snap.pages), fix=fix if able else None,
+                     agree=(policy or {}).get("schema") != provider.SCHEMA_V1)
     # `agree`: the owner never said services may show, so the tap is that word and says what will show.
     return _item("services", "must" if ok or able else "can_wait", ok, count=offered, module=snap.has_helpdesk,
                  catalog=snap.helpdesk_catalog_on, existing=len(active), fix=fix if ok or able or fix is ERP_MODULES else None,
-                 agree=(policy or {}).get("schema") != provider.SCHEMA_V1)
+                 may_hide=not ok, agree=(policy or {}).get("schema") != provider.SCHEMA_V1)
 
 
 async def checklist(db: AsyncSession, snap: Snapshot, sv: Survey, user=None) -> list[dict]:

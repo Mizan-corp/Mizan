@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import GENERAL, canonical_activity
 from app.catalog.sectors import OFFERED
+from app.platform.settings.branding import upsert_setting
 from app.platform.settings.countries import phone, workspace_country
 from app.platform.settings.models import StoreSetting
 from app.platform.site import service as site_service
@@ -37,6 +38,7 @@ from .site_kit import site_kit
 log = logging.getLogger(__name__)
 
 RECORD_KEY = "site_simple_studio_v0"
+SERVICES_OFF_KEY = "site_services_off"  # "true": hide_services
 RECORD_SCHEMA = "mizan.simple-studio.experimental.v0"
 # The plain-language product wording the Simple Studio shows (ADR-017 D3.1). A client that
 # acknowledges any other version is refused, the same guard as the v4 card policy writer.
@@ -90,6 +92,7 @@ class Snapshot:
     offerings: list = field(default_factory=list)     # active ids, up to 201
     service_count: int = 0
     helpdesk_catalog_on: bool = False
+    services_off: bool = False  # «مش عايز أعرضها» (hide_services)
     # An active module has records customers follow on the site (framework/tracking.py: repairs).
     has_tracking: bool = False
     country: str | None = None  # whose phone rule the shop's number follows
@@ -126,7 +129,7 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
     from app.activities.general.modules.inventory.storefront.provider import SETTING_KEY as P_KEY
     from app.activities.general.modules.helpdesk.storefront.provider import SETTING_KEY as H_KEY
     from app.platform.site.simple_flag import OPT_IN_KEY
-    keys = [RECORD_KEY, "store_name", "store_phone", P_KEY, C_KEY, H_KEY, OPT_IN_KEY]
+    keys = [RECORD_KEY, "store_name", "store_phone", P_KEY, C_KEY, H_KEY, OPT_IN_KEY, SERVICES_OFF_KEY]
     rows = {row.key: row for row in (await db.execute(
         select(StoreSetting).where(StoreSetting.tenant_id == tid, StoreSetting.key.in_(keys))
         .execution_options(populate_existing=True))).scalars()}
@@ -149,7 +152,7 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
         store_name=(rows["store_name"].value if "store_name" in rows else "") or "",
         store_phone=(rows["store_phone"].value if "store_phone" in rows else "") or "",
         workspace_logo=await get_workspace_logo(db) or "", has_tracking=bool(await trackers(db)),
-        country=await workspace_country(db))
+        country=await workspace_country(db), services_off=SERVICES_OFF_KEY in rows and rows[SERVICES_OFF_KEY].value == "true")
     if snap.has_inventory:
         from app.activities.general.modules.inventory.models.product import Category, Product
         snap.p_row, snap.c_row = rows.get(P_KEY), rows.get(C_KEY)
@@ -634,6 +637,11 @@ def _perms(user) -> tuple[bool, bool]:
     return can(user, "inventory"), can(user, "helpdesk:manage")
 
 
+class HideServicesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class ShowServicesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -679,8 +687,27 @@ async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
         db.add(StoreSetting(tenant_id=current_tenant_id.get(), key=provider.SETTING_KEY, value=value))
     else:
         snap.h_row.value = value
+    if snap.services_off:
+        await upsert_setting(db, SERVICES_OFF_KEY, "false")
     await audit.log(db, "site_simple_services", "show", user.id, getattr(user, "full_name", None),
                     changes={"offerings": len(offerings), **({} if agreed else {"services_consent_version": provider.SCHEMA_V1})})
+    await db.commit()
+    return await publish.publish_view(db, user)
+
+
+async def hide_services(db: AsyncSession, body: HideServicesIn, user) -> dict:
+    """«مش عايز أعرضها»: the owner publishes without his services. A page's services sections are then not drawn
+    for visitors at all, until «اعرضها في الموقع». It says nothing of a site that already shows some."""
+    from app.platform.audit import service as audit
+
+    from . import publish
+    snap = await load_snapshot(db, lock=True)
+    if body.state_token != state_token(snap):
+        await db.rollback()
+        raise HTTPException(409, MSG_STALE)
+    if not snap.services_off:
+        await upsert_setting(db, SERVICES_OFF_KEY, "true")
+        await audit.log(db, "site_simple_services", "hide", user.id, getattr(user, "full_name", None), changes={"shown": False})
     await db.commit()
     return await publish.publish_view(db, user)
 
@@ -747,6 +774,8 @@ async def build(db: AsyncSession, body, user) -> dict:
         put(snap.c_row, C_KEY, plan.c_value)
     if plan.h_value is not None:
         put(snap.h_row, H_KEY, plan.h_value)
+        if snap.services_off:
+            await upsert_setting(db, SERVICES_OFF_KEY, "false")
     if plan.record_changed:
         put(snap.record_row, RECORD_KEY, plan.record)
     user_name = getattr(user, "full_name", None)
