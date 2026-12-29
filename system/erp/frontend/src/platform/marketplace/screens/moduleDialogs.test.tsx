@@ -93,7 +93,7 @@ describe("turning a module on", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["المخزون", "المبيعات"]);
     expect(h.post).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "تثبيت الوحدات" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "شغّل الوحدات" }));
     await waitFor(() => expect(h.post).toHaveBeenCalledWith("/modules/repairs/toggle", { enabled: true }));
   });
 
