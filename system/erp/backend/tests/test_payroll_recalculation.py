@@ -293,7 +293,7 @@ async def test_a_raise_and_an_advance_after_the_approval_are_the_next_months():
 
         r = await c.post("/hr/payroll/period/pay", params={"month": MONTH}, json={"safe_id": str(ws["safe_id"])}, headers=h)
         assert r.status_code == 200 and r.json()["total"] == 5200.0  # as approved
-        assert "2025-02-28" not in await payslips.employee_report(db, emp, MONTH, "ticket")
+        assert "28 فبراير" not in await payslips.employee_report(db, emp, MONTH, "ticket")
         await _run(db, user, NEXT, "calculate", "submit", "approve")
         e = await _entry(db, emp, NEXT)
         assert (e["base_salary"], e["advances"], e["net_salary"]) == (D("3000.00"), D("300.00"), D("2700.00"))
@@ -464,8 +464,8 @@ async def test_an_advance_no_month_collected_is_collected_by_the_next_one_and_ne
         await _run(db, user, NEXT, "calculate", "submit", "approve")
         assert (await _entry(db, emp, NEXT))["advances"] == D("300.00")
         slip = await payslips.employee_report(db, emp, NEXT, "ticket")
-        assert "2025-02-28" in slip and "300.00" in slip and "2025-01-20" not in slip
-        assert "2025-02-28" not in await payslips.employee_report(db, emp, MONTH, "ticket")
+        assert "28 فبراير" in slip and "300.00" in slip and "20 يناير" not in slip
+        assert "28 فبراير" not in await payslips.employee_report(db, emp, MONTH, "ticket")
         assert "2025-01-20" in await payslips.employee_report(db, emp, MONTH)
         months = dict((await db.execute(text("SELECT a.id::text, p.month FROM hr_advances a JOIN hr_payroll_periods p "
                                              "ON p.id = a.collected_in_period_id"))).all())
@@ -518,14 +518,14 @@ async def test_an_advance_over_the_pay_takes_what_there_is_and_the_rest_is_shown
         await _run(db, user, MONTH, "calculate", "submit", "approve")
         e = await _entry(db, emp)
         assert (e["net_salary"], e["advances"], e["advances_carried"]) == (0, D("3000.00"), D("400.00"))
-        for kind in ("ticket", "detailed"):
+        for kind, said in (("ticket", "بيتخصم الشهر الجاي"), ("detailed", "مرحّلة للشهر التالي")):
             slip = await payslips.employee_report(db, emp, MONTH, kind)
-            assert "مرحّلة للشهر التالي" in slip and "400.00" in slip
+            assert said in slip and "400.00" in slip
         await _pay(db, user, ws)
         await _run(db, user, NEXT, "calculate", "submit", "approve")
         e = await _entry(db, emp, NEXT)
         assert (e["advances"], e["net_salary"], e["advances_carried"]) == (D("400.00"), D("2200.00"), 0)  # not the 3000 again
-        assert f"من رواتب شهر {MONTH}" in await payslips.employee_report(db, emp, NEXT, "ticket")
+        assert "باقي سلفة من مرتب فبراير 2025" in await payslips.employee_report(db, emp, NEXT, "ticket")
         # The month it came from can't take the rest back from a month that collected it.
         await db.execute(text("UPDATE hr_payroll_periods SET status = 'approved' WHERE tenant_id = :t AND month = :m"),
                          {"t": bound_tenant_id(), "m": MONTH})
@@ -563,7 +563,7 @@ async def test_the_migration_links_what_a_month_deducted_and_leaves_what_it_miss
         linked = dict((await db.execute(text("SELECT id::text, collected_in_period_id IS NOT NULL FROM hr_advances"))).all())
         assert linked == {taken: True, missed: False}
         slip = await payslips.employee_report(db, emp, MONTH, "ticket")
-        assert "2025-02-20" in slip and "2025-02-05" not in slip
+        assert "20 فبراير" in slip and "5 فبراير" not in slip
         await _run(db, user, NEXT, "calculate")
         assert (await _entry(db, emp, NEXT))["advances"] == D("300.00")
         # A month calculated before and not paid yet: its advances' total is compared.

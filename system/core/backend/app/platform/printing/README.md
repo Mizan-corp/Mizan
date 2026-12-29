@@ -25,6 +25,7 @@ Each document needs its permission and a branch the user works in (a manager, `s
 | `/print/handover/{doc_number}` | one of the two cashiers, or a manager / `supervise` | the shift's |
 | `/print/archive/{id}` | `archive` | the one the document names, if any |
 | `/repairs/tickets/{id}/receipt` | `repairs:view` or `repairs:manage`, with the `repairs` module on (its own `receipt.py`) | none: tickets have no branch |
+| `/hr/payroll/report/employee/{id}?report_type=ticket` (hr, `services/slip.py`) | `payroll` | none: an employee has no branch |
 | `/inventory/labels/print` | `inventory` or `purchases` (inventory's own `labels.py`) | none: products have no branch |
 | `/print/inventory/{warehouse_id}` | `inventory` or `reports`; costs only with `reports:finance` (the sheet of `/reports/inventory/print`) | that branch |
 

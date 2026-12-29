@@ -320,8 +320,8 @@ async def test_an_approved_month_keeps_what_it_said_when_the_shop_starts_recordi
         await payroll.submit_payroll_period(db, MONTH, str(user.id))
         assert await payroll.approve_payroll_period(db, MONTH, str(user.id)) == 3900.0
         slips = [await payslips.employee_report(db, e, MONTH, "ticket") for e in ws["emps"]]
-        assert "محسوب من غير حضور" in slips[0] and "2,600.00" in slips[0] and "حضور <b>" not in slips[0]
-        assert "من 15 فبراير لآخر الشهر: 14 يوم من 28، والشهر كامل 2,600.00" in slips[1] and "1,300.00" in slips[1]
+        assert "الشهر كامل" in slips[0] and "2,600.00" in slips[0] and "حضور" not in slips[0]
+        assert "من 15 فبراير لآخر الشهر: 14 يوم من 28" in slips[1] and "2,600.00" in slips[1] and "1,300.00" in slips[1]
 
         await _says(db, True)
         await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-20', monthly_salary = 9000 WHERE tenant_id = :t"),
@@ -356,7 +356,7 @@ async def test_the_reports_say_how_it_was_calculated_and_show_no_attendance():
         emp = await _employee(db, "ياسر")
         await db.commit()
         slip, detailed = await payslips.employee_report(db, emp, MONTH, "ticket"), await payslips.employee_report(db, emp, MONTH)
-        assert "الاستقطاعات" not in slip and str(emp) not in slip + detailed + await payslips.monthly_report(db, MONTH)
+        assert "المخصوم" not in slip and str(emp) not in slip + detailed + await payslips.monthly_report(db, MONTH)
 
 
 async def test_the_ledger_records_what_was_earned():

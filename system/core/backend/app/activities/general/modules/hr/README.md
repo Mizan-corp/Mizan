@@ -192,6 +192,11 @@ HTML-escaped (`printing.routes.h`). Amounts carry the workspace's currency (stor
 attendance report marks the workspace's weekend day; a payslip shows the advance carried to the
 next month.
 
+The payslip (`report_type=ticket`, `services/slip.py`) is one of the shop's papers: built from `printing/sheet.py` on A4 and
+`receipt.py` on the roll, by the shop's paper setting (or `paper=A4|80mm`), in `lang`. A line for each earning and deduction with its
+reason, the net, and two signatures. Its lines always add up to the net: what a hand changed in the month's payroll, and what the
+pay couldn't cover, are lines too. A month not approved says so.
+
 ## Settings (`GET` / `PUT /hr/settings`)
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed

@@ -11,7 +11,7 @@ import { Link } from "react-router-dom";
 import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil, Send } from "lucide-react";
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
-import { printDocument } from "@app/lib/documents";
+import { printDocument, receiptParams } from "@app/lib/documents";
 import { D, date as fmtDate, dayMonth, readAmount, readSignedAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
@@ -168,7 +168,7 @@ export default function PayrollPage() {
     setAdjusting({ entry: e, bonus: D(e.bonus ?? 0).toFixed(2), deductions: D(e.deductions ?? 0).toFixed(2),
       drawer_variance: D(e.drawer_variance ?? 0).toFixed(2), notes: e.notes ?? "" });
   };
-  const printSlip = (e: Entry) => printDocument(`/hr/payroll/report/employee/${e.employee_id}`, { month, report_type: "ticket" });
+  const printSlip = (e: Entry) => printDocument(`/hr/payroll/report/employee/${e.employee_id}`, { month, report_type: "ticket", ...receiptParams() });
   const stepIndex = status ? { draft: 0, review: 1, approved: 2, paid: 3 }[status] : -1;
   const rows = entries.data ?? [];
   const totalNet = rows.reduce((s, e) => s.plus(D(e.net_salary ?? 0)), D(0));
@@ -331,7 +331,8 @@ export default function PayrollPage() {
             </div>
             <div>
               <label htmlFor="adj-notes" className="mb-1 block text-xs font-semibold text-muted">{L("ملاحظات", "Notes")}</label>
-              <Input id="adj-notes" maxLength={1000} value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value })} />
+              <Input id="adj-notes" maxLength={1000} aria-describedby="adj-notes-hint" value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value })} />
+              <p id="adj-notes-hint" className="mt-1 text-xs text-muted">{L("بتتطبع في قسيمة المرتب جنب المبلغ اللي غيّرته.", "Printed on the payslip, beside the amount you changed.")}</p>
             </div>
             {adjust.isError && <ErrorBox message={(adjust.error as Error).message} />}
             <StillNeeded items={adjustNeeds} />
