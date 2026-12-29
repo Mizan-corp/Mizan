@@ -205,6 +205,9 @@ def signed_release(release: dict) -> str:
     return f"{body}.{b64(KEY.sign(body.encode()))}"
 
 
+BROKEN_MIGRATION = "29991231_01_changes_the_data.sql"
+
+
 def newer_payload(install_dir: Path, tmp: Path, broken: bool) -> tuple[str, Path]:
     """This build with a bumped VERSION. broken: see update_to_newer."""
     current = (install_dir / "VERSION").read_text(encoding="utf-8").strip()
@@ -214,10 +217,17 @@ def newer_payload(install_dir: Path, tmp: Path, broken: bool) -> tuple[str, Path
     payload = BUILD / "payload"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(payload.rglob("*")):
-            if f.is_file() and f.name != "VERSION" and not (broken and f.name == "manifest.json" and "app" in f.parts):
+            if f.is_file() and f.name != "VERSION":
                 info = zipfile.ZipInfo.from_file(f, f.relative_to(payload).as_posix())
                 info.compress_type = zipfile.ZIP_DEFLATED
-                z.writestr(info, f.read_bytes())
+                data = f.read_bytes()
+                if broken and f.name == "manifest.json" and "app" in f.parts:
+                    data = json.dumps({**json.loads(data), "category": "none"}).encode()
+                z.writestr(info, data)
+        if broken:
+            core = next(payload.rglob("app/platform/core/manifest.json"))
+            z.writestr(zipfile.ZipInfo.from_file(core, core.relative_to(payload).with_name("migrations").as_posix() + "/" + BROKEN_MIGRATION),
+                       "UPDATE products SET name = name || ' ?'; CREATE TABLE left_by_a_broken_version (id integer);")
         info = zipfile.ZipInfo.from_file(payload / "VERSION", "VERSION")  # by name alone it's its owner's to read, not the service's
         z.writestr(info, newer)
     return newer, archive
@@ -225,8 +235,8 @@ def newer_payload(install_dir: Path, tmp: Path, broken: bool) -> tuple[str, Path
 
 def update_to_newer(env: dict, home: Path, install_dir: Path, tmp: Path, *, broken: bool = False, force: bool = False) -> tuple[str, dict, str]:
     """Offer this build with a bumped VERSION, as Mizan Cloud does, and take it with `mizan-server update --yes`.
-    Returns the version offered, the recorded outcome and the log. broken: without its modules' manifests, so
-    it migrates and then refuses to start (system_api/router.py)."""
+    Returns the version offered, the recorded outcome and the log. broken: it changes the shop's data and tables, and then
+    refuses to start, since a manifest with `category` isn't mounted (system_api/router.py)."""
     newer, archive = newer_payload(install_dir, tmp, broken)
     release = {"version": newer, "platform": "windows" if WINDOWS else "linux", "url": archive.as_uri(),
                "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(), "notes": "smoke test"}
@@ -553,6 +563,13 @@ class Till(threading.Thread):
         return self.sold
 
 
+def came_to_its_start(what: str, home: Path) -> None:
+    """The broken version had changed the shop's data before it failed: going back means the backup too."""
+    said = (home / "logs" / "update.log").read_text(encoding="utf-8", errors="replace").rsplit("Updating ", 1)[-1]
+    if BROKEN_MIGRATION not in said or "didn't answer" not in said:
+        raise SystemExit(f"{what}: it didn't fail at its start, after its migrations:\n{said[-3000:]}")
+
+
 def check_shop_that_sells(tmp: Path) -> None:
     """The version shops run today, with its service, brought to this build while its till sells: by the update it is
     offered, and by a new Mizan Setup run over it. Then by one that can't start, and over a half replaced program."""
@@ -658,11 +675,15 @@ def check_shop_that_sells(tmp: Path) -> None:
 
     newer, archive = newer_payload(install_dir, tmp, broken=True)
     what = f"{newer} can't start, by Mizan Setup"
+    tables = contents_of_database(home, install_dir)["the schema"]
     with selling(what):
         r = run(setup_holding(archive, tmp / f"MizanSetup-broken{EXE}"))
         if r.returncode == 0 or f"{ours} is back as it was" not in r.stdout + r.stderr:
             raise SystemExit(f"{what}: it answered {r.returncode}")
+    came_to_its_start(what, home)
     whole(what, ours)
+    if contents_of_database(home, install_dir)["the schema"] != tables:
+        raise SystemExit(f"{what}: its tables are still there")
 
     # What a Setup before 1.0.5 left: it wrote over the running programs and stopped half way.
     subprocess.run([str(server), "stop"], env=env, check=True)
@@ -728,6 +749,7 @@ def check_failed_update(tmp: Path) -> None:
     print(said)
     if last.get("ok") is not False:
         raise SystemExit(f"failed update: {newer} can't start and was recorded as {last}")
+    came_to_its_start("failed update", home)
     if (now := (install_dir / "VERSION").read_text(encoding="utf-8").strip()) != current:
         raise SystemExit(f"failed update: the program folder holds {now}, not {current}")
     status, body = request(f"{base}/api/products", token=signed_in())
