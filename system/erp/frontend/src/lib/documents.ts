@@ -1,14 +1,14 @@
 // Printing and downloading a document, with its errors shown to the user (REP-18): openPrintDoc
-// and downloadExport throw an ApiError with the server's Arabic message; these show it as a toast.
+// and downloadExport throw an ApiError whose message is a plain sentence; these show it as a toast.
 import { toast } from "sonner";
 import { ApiError, DocumentError, downloadExport, openPrintDoc } from "@/lib/api";
+import { inWords, NOT_OPENED } from "@/lib/errorWords";
 import { useI18nStore } from "@/i18n";
 
 type Params = Record<string, string | number | undefined>;
 
 export function documentErrorMessage(err: unknown): string {
-  if (err instanceof ApiError && err.message) return err.message;
-  return "تعذر فتح المستند. حاول مرة أخرى.";
+  return err instanceof ApiError && err.message ? err.message : inWords(NOT_OPENED);
 }
 
 export function showDocumentError(err: unknown): void {
