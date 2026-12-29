@@ -34,6 +34,8 @@ BOOKS = "the company's books, not one entry: which months and years have entries
 CUSTOMERS = "a customer is the company's: every branch reads what they owe and takes their payment"
 PAYROLL = "payroll is the company's: its expense names no branch"
 WEBSITE = "website orders name no branch; stock leaves the one the user works in (_stock_warehouse_id)"
+ORDER_SALE = ("website orders name no branch: whoever holds `site.orders` reads them all and completes them, which makes this same "
+              "invoice, in the branch the goods left")
 COUNT = "how many invoices the company's plan has left this month: a number"
 # "file:function" -> why it is right without the rule.
 OPEN = {
@@ -66,6 +68,10 @@ OPEN = {
     "billing/router.py:get_my_subscription": COUNT,
     "notifications/router.py:generate_system_alerts": COUNT,
     "site/orders.py:update_order_status": WEBSITE,
+    "sales/routes/orders.py:orders_without_invoice": ORDER_SALE,
+    "sales/routes/orders.py:make_order_invoice": ORDER_SALE,
+    "sales/routes/orders.py:order_recorded_by_hand": ORDER_SALE,
+    "sales/routes/orders.py:order_not_recorded_by_hand": ORDER_SALE,
 }
 
 
