@@ -1,5 +1,7 @@
 """What people are told of a transfer: that goods are coming, to who receives them there; that something didn't
 arrive as sent, to who decides. One message for each event, opening the transfer. Callers commit."""
+import uuid
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,11 +14,11 @@ from app.platform.tenancy.context import bound_tenant_id
 COMING, DIFFERENCE = "transfer_coming", "transfer_difference"
 
 
-async def _of(db: AsyncSession, t: StockTransfer, user, *permissions: str) -> tuple[list, list]:
-    """Who holds one of `permissions`, other than `user`: those put on the branch the goods went to, and those
-    who reach every branch."""
+async def who_holds(db: AsyncSession, warehouse_id: uuid.UUID, user, *permissions: str) -> tuple[list, list]:
+    """Who holds one of `permissions`, other than `user`: those put on the branch, and those who reach
+    every branch."""
     held = await people(db, bound_tenant_id(), *permissions)
-    there = set((await db.execute(select(user_warehouses.c.user_id).where(user_warehouses.c.warehouse_id == t.to_warehouse_id))).scalars())
+    there = set((await db.execute(select(user_warehouses.c.user_id).where(user_warehouses.c.warehouse_id == warehouse_id))).scalars())
     bosses = set((await db.execute(select(User.id).where(User.id.in_(held), User.is_manager.is_(True)))).scalars())
     bosses |= set(await people(db, bound_tenant_id(), "supervise"))
     others = [p for p in held if p != user.id]
@@ -31,7 +33,7 @@ async def _places(db: AsyncSession, t: StockTransfer) -> tuple[str, str]:
 
 async def coming(db: AsyncSession, t: StockTransfer, user, *permissions: str) -> None:
     """To who receives in that branch; when nobody works there, to who reaches every branch."""
-    there, bosses = await _of(db, t, user, *permissions)
+    there, bosses = await who_holds(db, t.to_warehouse_id, user, *permissions)
     source, _ = await _places(db, t)
     n = await db.scalar(select(func.count(StockTransferLine.product_id.distinct())).where(StockTransferLine.transfer_id == t.id)) or 0
     who = isolated(t.carrier) if t.carrier else None
@@ -46,7 +48,7 @@ async def coming(db: AsyncSession, t: StockTransfer, user, *permissions: str) ->
 
 async def difference(db: AsyncSession, t: StockTransfer, user, permission: str) -> None:
     """To who may decide it: whoever reaches both branches."""
-    there, bosses = await _of(db, t, user, permission)
+    there, bosses = await who_holds(db, t.to_warehouse_id, user, permission)
     at_source = set((await db.execute(select(user_warehouses.c.user_id).where(user_warehouses.c.warehouse_id == t.from_warehouse_id))).scalars())
     source, destination = await _places(db, t)
     for user_id in dict.fromkeys(bosses + [p for p in there if p in at_source]):

@@ -150,13 +150,15 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
                                delta, ref={"kind": "drawer", "id": r.warehouse_id}, warehouse_id=r.warehouse_id,
                                account=_account(chart.by_id[row]) if row else None, operational=_q(r.cash), ledger=ledger))
 
-    # Stock at average cost, per branch (what is on the way to another with the branch that sent it), and the
-    # products that have stock but no cost.
+    # Stock at average cost, per branch: on its shelves, on the way to another branch, and what left for a repair or an
+    # order that has no invoice yet. And the products that have stock but no cost.
+    out = await reports.goods_out(db, tenant_id)
     stock = (await db.execute(text(f"""
-        SELECT sb.warehouse_id, w.name AS warehouse, SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)) AS value
-        FROM {reports.HELD} sb JOIN products p ON p.id = sb.product_id LEFT JOIN warehouses w ON w.id = sb.warehouse_id
-        WHERE p.tenant_id = :t GROUP BY sb.warehouse_id, w.name
-    """), {"t": tenant_id})).all()
+        SELECT w.id AS warehouse_id, w.name AS warehouse, COALESCE(SUM(sb.qty * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)), 0) AS value
+        FROM warehouses w LEFT JOIN {reports.HELD} sb ON sb.warehouse_id = w.id
+        LEFT JOIN products p ON p.id = sb.product_id AND p.tenant_id = :t
+        WHERE w.tenant_id = :t GROUP BY w.id, w.name HAVING COUNT(p.id) > 0 OR w.id = ANY(:out)
+    """), {"t": tenant_id, "out": list(out)})).all()
     ledger_stock = {r.warehouse_id: _q(r.bal) for r in (await db.execute(text(
         "SELECT warehouse_id, SUM(debit - credit) AS bal FROM acc_lines WHERE tenant_id = :t AND account_id = :a "
         "GROUP BY warehouse_id"), {"t": tenant_id, "a": inventory["id"]})).all()}
@@ -164,11 +166,12 @@ async def plan(db: AsyncSession, tenant_id: uuid.UUID, on: date) -> dict:
     for r in sorted(stock, key=lambda r: r.warehouse or ""):
         seen.add(r.warehouse_id)
         ledger = ledger_stock.get(r.warehouse_id, ZERO)
-        delta = _q(r.value) - ledger
+        value = _q(r.value + out.get(r.warehouse_id, ZERO))
+        delta = value - ledger
         if delta:
             lines.append(_item("inventory", f"مخزون بمتوسط التكلفة — {r.warehouse or ''}".strip(" —"),
                                f"Stock at average cost — {r.warehouse or ''}".strip(" —"), delta, account=_account(inventory),
-                               warehouse_id=r.warehouse_id, operational=_q(r.value), ledger=ledger))
+                               warehouse_id=r.warehouse_id, operational=value, ledger=ledger))
     for wh, ledger in ledger_stock.items():  # the ledger holds stock where the shelves hold none
         if wh not in seen and ledger:
             lines.append(_item("inventory", "تسوية مخزون الدفاتر", "Ledger stock adjustment", -ledger, account=_account(inventory),

@@ -199,8 +199,8 @@ them, and that this document covers every file in the template.
 
 `system/erp/backend/tests/test_structure.py` keeps the structure from getting worse (ADR-022 D8). It
 fails on a method and path registered twice, an address that doesn't start with its module's id, a
-route without a response model, platform code that imports a module, and a module that imports one its
-`dependencies` don't name. Older violations are in `structure_baseline.json`, which may only shrink.
+route without a response model, platform code that imports a module, and a module that imports one
+neither its `dependencies` nor a feature's `needs` name. Older violations are in `structure_baseline.json`, which may only shrink.
 When you fix one (or delete a module), take it off the list, from `system/erp/backend`:
 `python -m tests.structure_rules --prune`.
 

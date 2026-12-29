@@ -82,7 +82,8 @@ export default function TicketPriceCard({ ticket, prices, stages, next, api, onC
   );
 }
 
-function PriceDialog({ open, ticket, api, onClose, onChanged }: {
+/** Give the repair a price, or another one. */
+export function PriceDialog({ open, ticket, api, onClose, onChanged }: {
   open: boolean; ticket: Ticket; api: RepairsClient; onClose: () => void; onChanged: () => void;
 }) {
   const lang = useUILang();
@@ -129,7 +130,8 @@ function PriceForm({ ticket, api, onClose, onChanged }: { ticket: Ticket; api: R
       </DialogHeader>
       <div className="flex flex-col gap-1.5 text-sm">
         <label htmlFor="repair-price">{t("المبلغ")}</label>
-        <AmountInput id="repair-price" className="pointer-coarse:h-11" autoComplete="off" dir="ltr" positive value={typed} onChange={setTyped} />
+        <AmountInput id="repair-price" className="pointer-coarse:h-11" autoComplete="off" dir="ltr" positive value={typed} onChange={setTyped}
+          note={!typed.trim() && t("اكتب المبلغ عشان تقدر تحفظ.")} />
       </div>
       <label className="flex flex-col gap-1.5 text-sm" htmlFor="repair-price-note">
         <span>{t("بيشمل إيه (اختياري، العميل بيشوفه)")}</span>

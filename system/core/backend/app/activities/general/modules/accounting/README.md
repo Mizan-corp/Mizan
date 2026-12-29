@@ -105,7 +105,7 @@ document's transaction. The modules emit generic events and never import account
 | `stock.adjusted` (`apply_movement` of type `adjustment_out` or `damage`; a count of many products is one entry) | `stock_movement` / `adjust` | inventory shortage and damage (`inventory_loss`) | inventory, at the movement's unit cost (the average cost when none was given) |
 | …`adjustment_in` | | inventory | other income |
 | …`opening_stock`, only once the ledger's opening entry is in force (before it, the opening entry takes the stock in) | | inventory | opening balance equity |
-| `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and on website orders not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
+| `product.cost_found` (a product valued at 0 gets its first cost) | `stock_movement` / `cost`, dated that day | inventory (on hand, and out for a website order or a repair not invoiced yet), cost of goods sold (what was sold without a cost), inventory shortage (written off) | opening balance equity; other income (written up). Before the opening entry: inventory instead of equity |
 | `stock.resetting` (a warehouse's stock reset) | refuses (409) when one of its movements is posted or the opening entry is in force | | |
 | `payroll.approved` (`approve_payroll_period`) | `payroll` (id: the approval's salaries expense) / `approve` | salaries expense = net + withheld | salaries payable per employee (net, party: employee); employee advances per employee (advances recovered, party: employee); other income (deductions, lateness and absence withheld) |
 | `payroll.reopened` (reopening an approved, unpaid month) | `payroll` / `reverse` | the approval's entry, reversed | |
@@ -329,7 +329,8 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
   whole ledger's, `difference` = operational − ledger and `matches` says whether they agree.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
-  quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding),
+  quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding), with what
+  left for a repair or a website order that has no invoice yet (`reports.goods_out`),
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee
   advances are not compared (HR keeps no open-advance balance). A workspace that never posted an
@@ -350,7 +351,7 @@ missing part):
 | suppliers | payables, balance < 0 | payables, balance > 0 | supplier |
 | safes, banks, wallets | its money account (created if needed) | | |
 | drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded) | | branch |
-| inventory | inventory: Σ on-hand quantity × average cost per branch (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
+| inventory | inventory: Σ on-hand quantity × average cost per branch, with what left for a repair or a website order not invoiced yet (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 
 Rules: the date can't be in the future, must be on or before the first existing entry of the workspace
