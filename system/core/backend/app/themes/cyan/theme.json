@@ -4,7 +4,7 @@
   "name_en": "Cyan",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "سماوي منعش وخفيف. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "سماوي منعش وخفيف.",
   "palette": "cyan",
   "fonts": {
     "body": "Almarai",

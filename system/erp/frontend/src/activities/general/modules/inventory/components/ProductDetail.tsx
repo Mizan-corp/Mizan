@@ -13,6 +13,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { NO_QUANTITY, imageSrc, movementLabel, unitCost } from "../lib";
 import "../inventoryStrings";
 import { LabelsDialog } from "./LabelsDialog";
+import { NOT_A_PICTURE, opensAsPicture } from "@app/lib/pictures";
 import { PRODUCT_IMAGE_TYPES, uploadProductImage } from "./ProductPicture";
 import { Shortage } from "./Shortage";
 
@@ -184,7 +185,10 @@ function Picture({ product }: { product: Product }) {
   const input = useRef<HTMLInputElement>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["product", product.id] }); qc.invalidateQueries({ queryKey: ["products"] }); };
   const upload = useMutation({
-    mutationFn: (file: File) => uploadProductImage(product.id, file),
+    mutationFn: async (file: File) => {
+      if (!(await opensAsPicture(file))) throw new Error(t(NOT_A_PICTURE));
+      return uploadProductImage(product.id, file);
+    },
     onSuccess: () => { toast("success", t("حُفظت الصورة")); refresh(); },
   });
   const remove = useMutation({

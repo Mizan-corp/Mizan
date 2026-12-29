@@ -166,6 +166,17 @@ async def owed_on(db: AsyncSession, sale_ids: list[uuid.UUID]) -> dict[uuid.UUID
     return {r.id: float(r.due) for r in rows}
 
 
+async def from_his_credit(db: AsyncSession, sale_id: uuid.UUID) -> Decimal:
+    """What an invoice took from money the customer had with the shop already when it was sold: no payment made since."""
+    return (await db.execute(text("""
+        SELECT COALESCE(SUM(x.amount), 0)
+        FROM customer_settlements x JOIN sales s ON s.id = x.sale_id
+        LEFT JOIN customer_payments p ON p.id = x.payment_id LEFT JOIN customer_adjustments a ON a.id = x.from_adjustment_id
+        WHERE x.tenant_id = :tid AND x.sale_id = :id
+          AND COALESCE(p.created_at, a.created_at) < COALESCE((SELECT MIN(created_at) FROM sale_payments WHERE sale_id = s.id), s.created_at)
+    """), {"tid": bound_tenant_id(), "id": sale_id})).scalar()
+
+
 async def open_invoices(db: AsyncSession, customer_id: uuid.UUID, limit: int = 200) -> list[dict]:
     """His invoices with something still owed on them, oldest first: the order a payment settles them in."""
     rows = (await db.execute(text(f"""

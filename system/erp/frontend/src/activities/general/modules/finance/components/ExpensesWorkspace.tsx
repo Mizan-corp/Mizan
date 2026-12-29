@@ -361,7 +361,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
         </form>
       </Modal>
 
-      <Modal open={!!cancelling} onClose={() => setCancelling(null)} title={`إلغاء مصروف — ${cancelling?.description ?? ""}`}>
+      <Modal open={!!cancelling} onClose={() => { setCancelling(null); setCancelReason(""); cancel.reset(); }} title={`إلغاء مصروف — ${cancelling?.description ?? ""}`}>
         <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!cancel.isPending) cancel.mutate(); }}>
           <p className="text-xs text-muted leading-relaxed">
             سيعود مبلغ <strong className="num text-ink">{moneyIn(cancelling?.amount ?? 0, cur)}</strong> إلى الخزنة أو المحفظة

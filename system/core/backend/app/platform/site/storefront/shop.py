@@ -14,6 +14,7 @@ inert sample.
 from __future__ import annotations
 
 import logging
+import re
 from decimal import Decimal
 
 from app.framework.storefront_runtime import SourceUnavailable
@@ -40,6 +41,57 @@ def shop_nodes(tree) -> list[dict]:
 
 def has_shop_block(tree) -> bool:
     return bool(shop_nodes(tree))
+
+
+CATEGORY_PAGE = re.compile(r"/category/c/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})")
+
+
+def _category_of(card) -> str | None:
+    """The category a card of «تسوّق بالفئة» leads to (simple/sections.py): a name over one button to its page."""
+    kids = card.get("children") if isinstance(card, dict) and card.get("type") == "column" else None
+    if [k.get("type") for k in kids or [] if isinstance(k, dict)] != ["heading", "button"]:
+        return None
+    if _setting(card, "background") != "card" or not isinstance(card.get("id"), str):
+        return None
+    found = {m[1] for c in (kids[1].get("content") or {}).values() if isinstance(c, dict)
+             if (m := CATEGORY_PAGE.fullmatch(c.get("href") or ""))}
+    return found.pop() if len(found) == 1 else None
+
+
+def category_rows(tree) -> list[dict]:
+    """Every row of such cards on the page: [{card id: category id}]."""
+    out, stack = [], [tree]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        kids = node.get("children") or []
+        if node.get("type") == "columns" and kids:
+            of = {k["id"]: cid for k in kids if (cid := _category_of(k))}
+            if len(of) == len(kids):
+                out.append(of)
+                continue
+        stack.extend(kids)
+    return out
+
+
+async def category_card_photos(db, tree, context) -> dict:
+    """The photo each card of «تسوّق بالفئة» draws over its name: {card id: photo or None}. A row where no category has
+    a photo isn't in it and stays as it was; in the others a card without one gets a plate of the same size."""
+    rows = category_rows(tree)
+    if not rows or "inventory" not in context.active_modules:
+        return {}
+    from app.activities.general.modules.inventory.storefront import cards, catalog
+
+    wanted = {cid for of in rows for cid in of.values()}
+    try:
+        shown = [x["id"] for x in await cards.site_categories(db, context, None) if x["id"] in wanted]
+        photos = await catalog.category_photos(db, context, shown) if shown else {}
+    except SourceUnavailable as exc:
+        logger.warning("category photos unavailable: %s", exc)
+        return {}
+    return {card: catalog.media_value(photos[cid], "", context.tenant_id) if cid in photos else None
+            for of in rows if any(cid in photos for cid in of.values()) for card, cid in of.items()}
 
 
 def _setting(node: dict, key: str, default=None):

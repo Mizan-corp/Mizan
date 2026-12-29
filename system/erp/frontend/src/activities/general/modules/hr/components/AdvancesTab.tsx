@@ -16,7 +16,7 @@ import { Pager, Rows, useEmployeeOptions } from "./common";
 
 interface Advance {
   id: string; employee_id: string; emp_name: string; amount: string; date: string; note: string | null;
-  record_type: string | null; status: "active" | "cancelled"; carried_from_period_id: string | null; cancel_reason: string | null;
+  record_type: string | null; status: "active" | "cancelled"; carried_from_period_id: string | null; collected_month: string | null; settled_reason: string | null; cancel_reason: string | null;
 }
 
 const PAGE_SIZE = 50;
@@ -40,6 +40,7 @@ export function AdvancesTab() {
   });
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["hr-advances"] });
+    qc.invalidateQueries({ queryKey: ["payroll-period"] });
     qc.invalidateQueries({ queryKey: ["safes"] });
     qc.invalidateQueries({ queryKey: ["wallets"] });
   };
@@ -124,7 +125,11 @@ export function AdvancesTab() {
                       <td className="p-3 text-xs text-muted">{fmtDate(a.date)}</td>
                       <td className="p-3 text-xs text-muted">{a.note || "—"}{a.cancel_reason ? ` · ${a.cancel_reason}` : ""}</td>
                       <td className="p-3">
-                        {a.status === "cancelled" ? <Badge tone="muted">ملغى</Badge> : a.carried_from_period_id ? (
+                        {a.status === "cancelled" ? <Badge tone="muted">ملغى</Badge> : a.collected_month ? (
+                          <span className="text-[11px] text-muted">اتخصمت في رواتب <span className="num" dir="ltr">{a.collected_month}</span></span>
+                        ) : a.settled_reason ? (
+                          <span className="text-[11px] text-muted">اتسوّت قبل كده: {a.settled_reason}</span>
+                        ) : a.carried_from_period_id ? (
                           <span className="text-[11px] text-muted">تُلغى بإعادة فتح شهرها</span>
                         ) : (
                           <Button variant="ghost" size="sm" className="h-7 text-xs text-danger" onClick={() => { setCancelling(a); setReason(""); }}>إلغاء</Button>

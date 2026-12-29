@@ -9,7 +9,8 @@ Every part takes plain text and escapes it, except where it says `Html`.
 
 A document that fits one page has its foot at the bottom of the page, and no page number. A longer one
 repeats the headings of its lines, names itself and numbers its pages, and keeps its last line, the total
-and the foot on the same page.
+and the foot on the same page: they are the end of the lines' own table (`lines(end=…)`), since Chrome forgets
+`break-before: avoid` after a table once that has crossed a page.
 CSS can't ask how long a document is, so the page's script does (and html_to_pdf for a PDF, `on_one_page`):
 without either it still prints, unnumbered.
 """
@@ -45,6 +46,10 @@ WORDS = {"ar": {"page": "صفحة", "of": "من", "tax_number": "رقم التس
          "en": {"page": "Page", "of": "of", "tax_number": "Tax registration no.", "item": "Item", "qty": "Qty", "price": "Price",
                 "less": "Discount", "line": "Total", "code": "Code", "notes": "Notes", "am": "AM", "pm": "PM"}}
 PIECE = "عدد"  # a product's unit when none was chosen: "3" says as much as "3 عدد"
+# The units Mizan itself offers (a new product's, the till's «وحدات بتتباع بالكسر», the import's examples), on an English paper.
+UNITS_EN = {"قطعة": "pcs", "علبة": "box", "كيلو": "kg", "كيلوجرام": "kg", "كجم": "kg", "كغ": "kg", "جرام": "g", "جم": "g", "طن": "ton",
+            "متر": "m", "م": "m", "سم": "cm", "متر مربع": "m²", "م2": "m²", "متر مكعب": "m³", "م3": "m³", "لتر": "L", "ل": "L", "مل": "ml",
+            "ياردة": "yd", "قدم": "ft"}
 INK = "#111111"
 HEIGHT_MM = 296  # of A4's 297: a sheet as tall as the page can push out an empty one
 
@@ -68,16 +73,16 @@ _CSS = """.sheet{width:210mm;margin:5mm auto;padding:13mm 15mm 10mm;background:#
 .party span{display:block;font-size:9pt;color:#4d4d4d}.party b{font-size:13.5pt;font-weight:700;line-height:1.5}.party p{color:#4d4d4d}
 .state{text-align:END}
 .lines{width:100%;border-collapse:collapse}
-.lines thead{display:table-header-group}.lines tr{break-inside:avoid}
+.lines thead{display:table-header-group}.lines>*>tr,.lines .last{break-inside:avoid}
 .lines th{font-size:9pt;font-weight:600;color:#4d4d4d;text-align:START;padding:0 0 2mm;border-bottom:.45mm solid #111;white-space:nowrap}
-.lines td{padding:2.6mm 0;border-bottom:.2mm solid #c9c9c9;vertical-align:baseline}
+.lines>*>tr>td{padding:2.6mm 0;border-bottom:.2mm solid #c9c9c9;vertical-align:baseline}
 .lines .ix{width:8mm;color:#4d4d4d;font-size:9pt}.lines .nm{overflow-wrap:anywhere}.lines .nm b{font-weight:600}.lines .nm small{display:block;line-height:1.5}
 .lines .n{text-align:right;width:1%;white-space:nowrap;padding-START:8mm}.lines td.n small{display:block;line-height:1.3}
 .lines .cd{width:1%;white-space:nowrap;padding-START:8mm;color:#4d4d4d;font-size:9pt}
 .lines .q{text-align:center}.lines td.q small{display:inline}
 .lines .t{font-weight:700;width:32mm}.lines th.t{font-weight:600}
-.dense .lines td{padding:1.75mm 0}.dense .lines td.n{padding-START:8mm}.dense .party{padding:4.5mm 0 5mm}
-.sum{display:flex;justify-content:space-between;align-items:flex-start;margin-top:5mm;break-inside:avoid;break-before:avoid}
+.dense .lines>*>tr>td{padding:1.75mm 0}.dense .lines>*>tr>td.n{padding-START:8mm}.sheet .lines>*>tr>.end{padding:0;border:0}.dense .party{padding:4.5mm 0 5mm}
+.sum{display:flex;justify-content:space-between;align-items:flex-start;margin-top:5mm}
 .words{width:90mm;padding-top:1mm}.words p+p{margin-top:3mm;color:#4d4d4d;font-size:9.5pt;white-space:pre-line;overflow-wrap:anywhere}
 .sum table{width:84mm;border-collapse:collapse}.sum td{padding:1.1mm 0;color:#4d4d4d;vertical-align:baseline}.sum td+td{text-align:END;color:#111;white-space:nowrap}
 /* The small totals stand in the lines' own column of totals. */
@@ -85,7 +90,7 @@ _CSS = """.sheet{width:210mm;margin:5mm auto;padding:13mm 15mm 10mm;background:#
 .sum .grand td{border-top:.45mm solid #111;border-bottom:.45mm solid #111;padding:2mm 0;color:#111;font-size:13pt;font-weight:700;vertical-align:middle}
 .sum .grand td+td{font-size:22pt;line-height:1.3;color:SHOP}.sum .grand small{font-size:10.5pt;font-weight:400}
 .sum .owed td{color:#111;font-weight:700;font-size:13pt}
-.foot{display:flex;justify-content:space-between;align-items:flex-end;padding-top:8mm;break-inside:avoid;break-before:avoid}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;padding-top:8mm}
 .policy{max-width:95mm;font-size:9.5pt;line-height:1.75;white-space:pre-line}.policy h2{font-size:10.5pt;font-weight:700}
 .sign{border-top:.3mm solid #111;padding-top:1.5mm;margin-top:14mm;width:58mm;text-align:center;font-size:9.5pt}
 .code{text-align:center;line-height:1.4}.code svg{display:block;margin:0 auto 1mm}.code span{font-weight:600;font-size:9.5pt}
@@ -283,21 +288,33 @@ class Line:
     code: str = ""  # the product's
 
 
-def lines(items: list[Line], lang: str, *, price: str = "") -> Html:
-    """The lines, with a column for codes and one for discounts only when a line has one."""
+def unit(line: Line, lang: str) -> str:
+    """A line's unit, "" when it says nothing. One of Mizan's own is in the paper's language; the shop's own, as typed."""
+    said = (line.unit or "").strip()
+    said = "قطعة" if said == "Piece" else said  # what the English form gives a new product
+    if lang == "en" and said in UNITS_EN:
+        return "pc" if UNITS_EN[said] == "pcs" and dec(line.qty) == 1 else UNITS_EN[said]
+    return "" if said == PIECE else said
+
+
+def lines(items: list[Line], lang: str, *, price: str = "", end: tuple[Html, ...] = ()) -> Html:
+    """The lines, with a column for codes and one for discounts only when a line has one. `end`: what follows
+    them (`sums`, `foot`), never on a page without a line."""
     w, less, codes = WORDS[lang], any(dec(i.less) for i in items), any(i.code for i in items)
     head = (f'<th class="ix">#</th><th>{h(w["item"])}</th>' + (f'<th class="cd">{h(w["code"])}</th>' if codes else "") + f'<th class="n q">{h(w["qty"])}</th><th class="n">{h(price or w["price"])}</th>'
             + (f'<th class="n">{h(w["less"])}</th>' if less else "") + f'<th class="n t">{h(w["line"])}</th>')
     rows = []
     for at, i in enumerate(items, 1):
         gross, off = dec(i.qty) * dec(i.price), dec(i.less)
-        unit = "" if i.unit in (None, "", PIECE) else f" <small>{h(i.unit)}</small>"
+        of = f" <small>{h(unit(i, lang))}</small>" if unit(i, lang) else ""
         share = percent(off, gross)
         off_cell = f'{amount(-off)}{f"<small>{share}</small>" if share else ""}' if off else ""
         rows.append(f'<tr><td class="ix">{at}</td><td class="nm"><b dir="auto">{h(i.name)}</b>{f"<small>{i.note}</small>" if i.note else ""}</td>'
                     + (f'<td class="cd">{code(i.code) if i.code else ""}</td>' if codes else "")
-                    + f'<td class="n q"><bdi class="m">{quantity(i.qty)}</bdi>{unit}</td><td class="n">{amount(i.price)}</td>'
+                    + f'<td class="n q"><bdi class="m">{quantity(i.qty)}</bdi>{of}</td><td class="n">{amount(i.price)}</td>'
                     + (f'<td class="n">{off_cell}</td>' if less else "") + f'<td class="n t">{amount(gross - off)}</td></tr>')
+    if end:
+        rows[-1:] = ['</tbody><tbody class="last">', *rows[-1:], f'<tr><td class="end" colspan="{5 + bool(codes) + bool(less)}">{"".join(end)}</td></tr>']
     return Html(f'<table class="lines"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>')
 
 

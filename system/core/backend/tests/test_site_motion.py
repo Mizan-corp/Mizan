@@ -40,6 +40,34 @@ def modules(html):
     return re.search(r'<html[^>]*?(?: data-mz-runtime="([^"]*)")?>', html).group(1) or ''
 
 
+class SmoothScrollTests(unittest.TestCase):
+    """The mouse wheel moves the page smoothly where the theme says so, but not a page with a form (PLAN M1-18)."""
+
+    @staticmethod
+    def asks(theme, *types, place='home', caption=None, **site):
+        sections = [dict(copy.deepcopy(TYPES[t].fixtures[1]), id=f's_smooth{n:04d}') for n, t in enumerate(types)]
+        html = render_page({'schema': 2, 'kind': 'page', 'sections': sections}, PageRender(lang='ar', languages=('ar', 'en'), place=place, data=example_data(sections, 'ar')),
+                           types=TYPES, title={'ar': 'ص'}, site={'theme': {'id': theme, **site}}, caption=caption)
+        return 'smooth-scroll' in modules(html).split(), html
+
+    def test_only_a_theme_that_asks_for_it_has_it(self):
+        self.assertEqual([self.asks(t, 'faq')[0] for t in ('tech', 'classic', 'sign')], [True, False, False])
+        self.assertTrue(self.asks('classic', 'faq', overrides={'smooth_scroll': True})[0])
+        self.assertFalse(self.asks('tech', 'faq', overrides={'smooth_scroll': False})[0])
+        self.assertFalse(self.asks('tech', 'faq', reduce_motion=True)[0], 'less motion for every visitor')
+
+    def test_a_page_with_a_form_is_scrolled_by_the_browser(self):
+        self.assertFalse(self.asks('tech', 'faq', 'form')[0])
+        self.assertEqual([p for p in ('home', 'page', 'service-list', 'cart', 'checkout', 'booking', 'track', 'account') if self.asks('tech', 'faq', place=p)[0]],
+                         ['home', 'page', 'service-list'])
+
+    def test_the_gallery_has_none_and_no_page_fetches_it_ahead(self):
+        self.assertFalse(self.asks('tech', 'faq', caption=lambda s: '')[0])
+        html = self.asks('tech', 'faq')[1]
+        self.assertIn('/nav.js">', html)
+        self.assertNotIn('/smooth-scroll.js', html)
+
+
 class WhatASectionPlaysTests(unittest.TestCase):
     def test_left_to_the_theme_it_plays_the_themes_motion(self):
         cards = ('features', 'icon-cards', {})
