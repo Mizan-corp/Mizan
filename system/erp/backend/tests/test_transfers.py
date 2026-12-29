@@ -12,6 +12,7 @@ from openpyxl import load_workbook
 
 from app.activities.general.modules.accounting.services import opening, reports
 from app.activities.general.modules.inventory.models.stock import MovementType
+from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.reporting.service import inventory_print_report
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.context import bind_tenant
@@ -133,6 +134,45 @@ async def test_goods_that_reach_a_branch_that_never_counted_them_keep_their_valu
         await _count(env, c, {pid: 9}, branch="b")  # the first count adds only what wasn't recorded
         after = await _worth(c, env)
         assert len(set(after)) == 1 and after[0] - worth[0] == 180 and await _known(env, pid, "b") == 9
+
+
+async def test_what_leaves_beyond_the_record_lowers_no_value(env):
+    """A branch that never counted a product sells and is asked to send more than is recorded; then receives, and counts."""
+    async with _client() as c:
+        pid = await _add(env, c, "سكر", opening_qty="20", opening_warehouse_id=str(env["a"]))
+        start = (await _worth(c, env))[0]
+
+        async def worth(more):
+            now = await _worth(c, env)
+            assert [v - start for v in now] == [more] * 3, (now, start)
+
+        await _sell(env, c, pid, 3, "b")  # nothing recorded: worth nothing, never less
+        await worth(0)
+        await _send(c, env, {pid: 2}, ok=400, from_warehouse_id=str(env["b"]), to_warehouse_id=str(env["a"]))
+        await worth(0)
+        await _receive(c, env, await _send(c, env, {pid: 4}))
+        await worth(0)
+        await _sell(env, c, pid, 6, "b")  # the 4 recorded, and 2 more that were on the shelf
+        await worth(-240)
+        await _receive(c, env, await _send(c, env, {pid: 5}))
+        await _arrive(env, pid, MovementType.purchase, 1, "b")
+        await worth(-180)
+        await _count(env, c, {pid: 7}, branch="b")  # 6 of them are recorded already
+        await worth(-120)
+        assert await _have(env, pid) == (11, 7)
+
+        # Counted, sold below zero where that is allowed, then not counted any more: the record is below zero.
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            await stock.apply_movement(s, product_id=uuid.UUID(pid), warehouse_id=env["b"], movement_type=MovementType.sale, qty=D(10), allow_negative=True)
+            await stock.forget(s, uuid.UUID(pid))
+            await s.commit()
+        await worth(-540)  # B's 7, and not the 3 below
+        await _arrive(env, pid, MovementType.purchase, 5, "b")
+        await worth(-420)
+        await _count(env, c, {pid: 4}, branch="b")
+        await worth(-300)
+        assert await _known(env, pid, "b") == 4
 
 
 async def test_part_now_and_the_rest_later(env):
