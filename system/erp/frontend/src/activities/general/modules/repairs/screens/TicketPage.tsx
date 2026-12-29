@@ -107,7 +107,7 @@ export default function TicketPage() {
               </Card>
               <Card className="gap-3 p-4">
                 <h2 className="m-0 text-xs font-semibold text-muted-foreground">{t("للعميل")}</h2>
-                <ForCustomer ticket={ticket} api={api} quiet={next !== "message"} onSent={() => setDetail((d) => d && { ...d, message_waiting: false })} />
+                <ForCustomer ticket={ticket} stages={stages} api={api} quiet={next !== "message"} onSent={() => setDetail((d) => d && { ...d, message_waiting: false })} />
               </Card>
               <Card className="gap-3 p-4 lg:col-start-2 lg:row-start-1 lg:row-span-3">
                 <div className="flex items-center justify-between gap-3">

@@ -463,7 +463,7 @@ export default function RepairsPage() {
 
       <StageDialog ticket={stageTarget} stages={stages} api={api} onSaved={saved} onClose={() => setStageTarget(null)} />
       <CancelDialog ticket={cancelTarget} api={api} onSaved={saved} onClose={() => setCancelTarget(null)} />
-      <ForCustomerDialog ticket={tell?.ticket ?? null} title={tell?.title ?? ""} api={api} onClose={() => setTell(null)} />
+      <ForCustomerDialog ticket={tell?.ticket ?? null} stages={stages} title={tell?.title ?? ""} api={api} onClose={() => setTell(null)} />
       <ReceiptSettingsDialog open={receiptOpen} api={api} onClose={() => setReceiptOpen(false)} />
     </section>
   );

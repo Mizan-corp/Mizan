@@ -30,6 +30,12 @@ to use it. Its contract is `manifest.json`; the layout and rules are in docs/MOD
   each when the conditions are long); A5 and the rolls are one copy that both sign. The conditions, and a
   sheet of paper (A5, A4) when the shop chose one, are the setting `repairs.receipt`: `/repairs/settings/receipt`, on `settings`. On a roll it prints on the
   shop's one roll, the till's printer setting, through platform/printing/roll.py.
+- **Handover receipt**: once the ticket is at a closed stage, the same address, paper and button print this instead of the
+  intake receipt, which says the shop has the device. It has the day the device was handed over (the move's own, from the
+  history), the customer, the device and its searchable fields (the serial), the fault, what was done and the price as
+  last given, unless the customer declined it, or how the ticket ended when it wasn't repaired. It never says the
+  price was paid: a shop with this module alone doesn't record that. The shop's conditions stay on it, except when there was
+  no repair (returned unrepaired, or its price declined): they usually say what a repair's guarantee covers.
 - **Messages** (`messages.py`): `/repairs/tickets/{id}/messages` writes, in Arabic and in English, what
   fits the ticket's stage as the customer sees it. The same texts wait in the shop's queue
   (`platform/messaging`). A person sends them: the screen opens WhatsApp. The

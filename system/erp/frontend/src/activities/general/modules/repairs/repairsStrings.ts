@@ -87,9 +87,10 @@ addStrings({
     "The number on the ticket isn’t a complete WhatsApp number, so the chat can’t be opened.",
   "مقدرناش نجهّز الرسايل.": "We couldn’t prepare the messages.",
   "اطبع إيصال الاستلام": "Print the intake receipt",
+  "اطبع إيصال التسليم": "Print the handover receipt",
   "إيصال الاستلام": "Intake receipt",
-  "الورقة اللي العميل بياخدها لما يسيب جهازه. بتتطبع عليها كل بيانات الجهاز ما عدا الحقول السرية زي الباسورد.":
-    "The paper customers take when they leave a device. It prints every device detail except private fields such as the password.",
+  "الورقة اللي العميل بياخدها لما يسيب جهازه، ولما يستلمه. بتتطبع عليها كل بيانات الجهاز ما عدا الحقول السرية زي الباسورد.":
+    "The paper customers take when they leave a device, and when they collect it. It prints every device detail except private fields such as the password.",
   "شروطك (بتتطبع زي ما تكتبها)": "Your conditions (printed as you write them)",
   "الشروط بالإنجليزي (اختياري)": "Conditions in English (optional)",
   "مقاس الورق": "Paper size",
