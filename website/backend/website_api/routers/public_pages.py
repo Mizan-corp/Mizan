@@ -48,6 +48,7 @@ from app.platform.tenancy.context import bind_tenant, bound_tenant_id, current_t
 from .. import ratelimit
 from ..limits import TooMany, until_next
 from ..plain import NothingHere
+from ..site_off import refuse_if_off
 
 router = APIRouter(tags=["Public site pages"])
 
@@ -614,7 +615,7 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
     try:
         rows = (await db.execute(text(
-            "SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme, t.country AS country,"
+            "SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme, t.country AS country, t.active_modules AS modules,"
             f" a.allow_connected_data AS allow_data, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE AND t.status = 'active'"
@@ -626,6 +627,7 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     tenants = {r.tid for r in rows}
     if len(tenants) != 1:
         raise _not_found()
+    refuse_if_off(rows[0])
     tid = next(iter(tenants))
     themes = {r.page_path: r.activation_theme for r in rows}
     try:
@@ -778,7 +780,8 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     (host, slug, page_path) triple. One row per publishable page, so an
     unrelated published page in the same site is never servable through this
     route. Runs under the request-local bypass because no tenant is bound yet;
-    the bypass is cleared before any tenant-scoped read."""
+    the bypass is cleared before any tenant-scoped read. A site switched off in «الوحدات» stops here,
+    for every page, cart, order, booking and form (site_off.py)."""
     if by_tenant_slug is None:
         # A per-workspace host must also be this tenant's own host, so the row's
         # tenant slug has to match the host label; a literal host keeps the
@@ -788,13 +791,14 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     try:
         row = (await db.execute(text(
             "SELECT a.tenant_id AS tid, t.status AS tstatus, a.allow_connected_data AS allow_data,"
-            f" a.theme AS activation_theme, t.country AS country, {_profile_sql()}"
+            f" a.theme AS activation_theme, t.country AS country, t.active_modules AS modules, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
             + (" AND t.slug = :s" if by_tenant_slug else "")
         ), {"h": host, "s": slug, "p": page_path})).first()
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
+    refuse_if_off(row)
     return row
 
 

@@ -1,5 +1,6 @@
 // /website while the shop has no website yet: what it is, and the one button that switches it on.
-// Switching on publishes nothing; the owner builds the site and publishes it from there.
+// Switching on publishes nothing; the owner builds the site and publishes it from there. A site published before was closed
+// to its visitors by switching this off, and opens again.
 import { useState } from "react";
 import { Globe } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -44,7 +45,8 @@ export default function WebsiteOff() {
             {L("الزباين يشوفوا أصنافك ويطلبوا منها، والطلبات توصلك هنا.", "Customers see your products and order them, and the orders reach you here.")}
           </p>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            {L("محدش هيشوف حاجة غير لما تجهّز الموقع وتنشره بنفسك.", "Nobody sees anything until you set the site up and publish it yourself.")}
+            {L("محدش هيشوف حاجة غير لما تجهّز الموقع وتنشره بنفسك. ولو كان منشور قبل كده، هيرجع زي ما كان.",
+              "Nobody sees anything until you set the site up and publish it yourself. A site you published before comes back as it was.")}
           </p>
         </div>
         {error && <ErrorBox message={error} />}

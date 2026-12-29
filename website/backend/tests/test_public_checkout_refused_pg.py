@@ -42,8 +42,10 @@ def tree(*types):
                 {'id': 'n_' + t.replace('_', ''), 'type': t, 'settings': {}, 'content': {}, 'children': []} for t in types]}]}]}
 
 
-@unittest.skipUnless(DB_URL, 'no migrated Postgres (MIZAN_SIMPLE_DB or DATABASE_URL)')
-class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
+class Shop(unittest.IsolatedAsyncioTestCase):
+    """A shop of three products with a home, a cart and a checkout page."""
+    PAGES = (('home', ()), ('cart', ('cart',)), ('checkout', ('checkout',)))
+
     async def asyncSetUp(self):
         from app.models.registry import load_all_models
 
@@ -94,7 +96,7 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
                            WarehouseProductStatus(tenant_id=self.t, product_id=pid, warehouse_id=shop.id, status='tracked')])
             await s.commit()
         await self.publish(self.p.values())
-        for page, blocks in (('home', ()), ('cart', ('cart',)), ('checkout', ('checkout',))):
+        for page, blocks in self.PAGES:
             await self.sql("INSERT INTO site_pages (id, tenant_id, slug, titles, status, published_tree, is_home)"
                            " VALUES (:id, :t, :s, CAST(:ti AS jsonb), 'published', CAST(:tr AS jsonb), :h)",
                            id=uuid.uuid4(), s=page, ti=json.dumps({'ar': page, 'en': page}), tr=json.dumps(tree(*blocks)),
@@ -159,6 +161,9 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
         """The cart's number on the home, cart and checkout pages."""
         return [re.findall(r'mz-header-icon-count">([^<]+)<', (await c.get(path)).text) for path in ('/', '/cart', '/checkout')]
 
+
+@unittest.skipUnless(DB_URL, 'no migrated Postgres (MIZAN_SIMPLE_DB or DATABASE_URL)')
+class CheckoutRefusedTests(Shop):
     async def test_whatever_the_product_lost_the_form_says_so_and_orders_the_rest(self):
         mouse = self.p[MOUSE]
         for why, lose, back in (

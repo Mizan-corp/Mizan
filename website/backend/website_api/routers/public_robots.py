@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 
+from ..site_off import ON_SQL
 from . import public_pages as pp
 
 router = APIRouter(tags=["Public site pages"])
@@ -92,6 +93,7 @@ async def site_indexable(db: AsyncSession, host: str, slug: str) -> bool:
             " bool_and(COALESCE(a.theme -> 'seo' -> 'index' = 'true'::jsonb, false)) AS indexable"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE AND t.slug = :s AND t.status = 'active'"
+            f" AND {ON_SQL}"
         ), {"h": host, "s": slug})).first()
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
