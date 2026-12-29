@@ -5,6 +5,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/kit/button";
 import { ErrorBox, Input, Modal, Select, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
+import { readAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { useCurrency } from "@app/lib/currency";
 import { sound } from "@/lib/sound";
 
@@ -24,7 +27,7 @@ export function WasteDialog({ open, onClose }: { open: boolean; onClose: () => v
   const [f, setF] = useState(EMPTY);
   const set = (patch: Partial<typeof EMPTY>) => setF({ ...f, ...patch });
   const save = useMutation({
-    mutationFn: () => api.post("/modules/restaurant/waste", { ...f, qty: Number(f.qty), estimated_cost: Number(f.estimated_cost), notes: f.notes || null }),
+    mutationFn: () => api.post("/modules/restaurant/waste", { ...f, qty: readAmount(f.qty)?.toNumber(), estimated_cost: readAmount(f.estimated_cost, 2)?.toNumber(), notes: f.notes || null }),
     onSuccess: () => {
       sound.success();
       toast("success", `سُجّل هادر ${f.item_name}`);
@@ -34,10 +37,11 @@ export function WasteDialog({ open, onClose }: { open: boolean; onClose: () => v
     },
     onError: () => sound.error(),
   });
+  const unread = !!amountProblem(f.qty, { places: 3, positive: true }) || !!amountProblem(f.estimated_cost);
   const label = "mb-1 block text-xs font-semibold text-foreground";
   return (
     <Modal open={open} onClose={onClose} title="تسجيل هادر أو تالف جديد">
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (!save.isPending && !unread) save.mutate(); }}>
         <div>
           <label htmlFor="waste-item" className={label}>اسم الصنف أو المادة الأولية *</label>
           <Input id="waste-item" required maxLength={128} placeholder="مثال: طماطم" value={f.item_name} onChange={(e) => set({ item_name: e.target.value })} />
@@ -45,7 +49,7 @@ export function WasteDialog({ open, onClose }: { open: boolean; onClose: () => v
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="waste-qty" className={label}>الكمية التالفة *</label>
-            <Input id="waste-qty" type="number" step="any" min="0.001" required className="num" value={f.qty} onChange={(e) => set({ qty: e.target.value })} />
+            <AmountInput id="waste-qty" places={3} positive required value={f.qty} onChange={(qty) => set({ qty })} />
           </div>
           <div>
             <label htmlFor="waste-unit" className={label}>الوحدة *</label>
@@ -56,7 +60,7 @@ export function WasteDialog({ open, onClose }: { open: boolean; onClose: () => v
           </div>
           <div>
             <label htmlFor="waste-cost" className={label}>التكلفة ({cur}) *</label>
-            <Input id="waste-cost" type="number" step="any" min="0" required className="num" value={f.estimated_cost} onChange={(e) => set({ estimated_cost: e.target.value })} />
+            <AmountInput id="waste-cost" required value={f.estimated_cost} onChange={(estimated_cost) => set({ estimated_cost })} />
           </div>
           <div>
             <label htmlFor="waste-reason" className={label}>سبب التلف *</label>

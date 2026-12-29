@@ -7,8 +7,10 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.inventory.models import Product, StockTransfer, StockTransferEvent, StockTransferLine, Warehouse
-from app.activities.general.modules.inventory.models.transfer import OPEN
+from app.activities.general.modules.inventory.models.transfer import OPEN, SHORT
+from app.activities.general.modules.inventory.services.products import PRODUCT_NOT_FOUND
 from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND, ZERO, counted_since, lines_of
+from app.core.exceptions import NotFoundError
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import changes_every_branch, readable
@@ -56,6 +58,13 @@ async def _rows(db: AsyncSession, found: list[StockTransfer], user, mine) -> lis
                SUM((l.sent - l.arrived - l.back - l.lost) * COALESCE(NULLIF(p.avg_cost, 0), p.cost_price, 0)) AS value
           FROM stock_transfer_lines l JOIN products p ON p.id = l.product_id
          WHERE l.tenant_id = :t AND l.transfer_id = ANY(:ids) GROUP BY l.transfer_id"""), {"t": bound_tenant_id(), "ids": ids})).all()}
+    gaps = {r.transfer_id: r for r in (await db.execute(text("""
+        SELECT DISTINCT ON (l.transfer_id) l.transfer_id, p.name, p.name_en, p.unit, l.extra > 0 AS extra,
+               CASE WHEN l.extra > 0 THEN l.extra ELSE l.sent - l.arrived - l.back - l.lost END AS qty
+          FROM stock_transfer_lines l JOIN products p ON p.id = l.product_id
+         WHERE l.tenant_id = :t AND l.transfer_id = ANY(:ids) AND (l.extra > 0 OR l.sent > l.arrived + l.back + l.lost)
+         ORDER BY l.transfer_id, l.extra DESC, l.position"""),
+        {"t": bound_tenant_id(), "ids": [t.id for t in found if t.status == SHORT]})).mappings()}
     places = dict((await db.execute(select(Warehouse.id, Warehouse.name).where(
         Warehouse.id.in_({w for t in found for w in (t.from_warehouse_id, t.to_warehouse_id)})))).tuples().all())
     people = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_({t.sent_by for t in found})))).tuples().all())
@@ -63,7 +72,7 @@ async def _rows(db: AsyncSession, found: list[StockTransfer], user, mine) -> lis
              "from_place": {"id": t.from_warehouse_id, "name": places[t.from_warehouse_id]},
              "to_place": {"id": t.to_warehouse_id, "name": places[t.to_warehouse_id]},
              "carrier": t.carrier, "request_number": t.request_number, "products": sums[t.id].products, "missing": sums[t.id].missing,
-             "value": Decimal(sums[t.id].value).quantize(CENT) if can(user, DECIDE) else None,
+             "value": Decimal(sums[t.id].value).quantize(CENT) if can(user, DECIDE) else None, "gap": gaps.get(t.id),
              "may": _may(t, sums[t.id].waiting, sums[t.id].extra, user, mine)} for t in found]
 
 
@@ -111,3 +120,32 @@ async def one(db: AsyncSession, t: StockTransfer, user) -> dict:
     return {**row, "version": t.version, "ended": t.ended, "note": t.note, "lines": out,
             "events": [{"kind": e.kind, "at": e.at, "by": name, "quantities": e.quantities, "responsible": e.responsible, "note": e.note}
                        for e, name in events]}
+
+
+async def sendable(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]) -> list[dict]:
+    """What the branch can send of each (as services/stock.py check_transfer refuses the rest)."""
+    rows = (await db.execute(text("""
+        SELECT p.id, st.status IS NOT DISTINCT FROM 'tracked' AS counted, GREATEST(COALESCE(b.qty, 0), 0) AS free
+          FROM products p
+          LEFT JOIN stock_balances b ON b.tenant_id = :t AND b.product_id = p.id AND b.warehouse_id = :w
+          LEFT JOIN warehouse_product_status st ON st.tenant_id = :t AND st.product_id = p.id AND st.warehouse_id = :w
+         WHERE p.tenant_id = :t AND p.id = ANY(:ids)"""), {"t": bound_tenant_id(), "w": warehouse_id, "ids": product_ids})).all()
+    return [{"product_id": r.id, "counted": r.counted, "free": r.free} for r in rows]
+
+
+async def where_is(db: AsyncSession, product_id: uuid.UUID, user) -> dict:
+    seen = await readable(db, user)
+    params: dict = {"t": bound_tenant_id(), "p": product_id}
+    if not await db.scalar(text("SELECT 1 FROM products WHERE tenant_id = :t AND id = :p"), params):
+        raise NotFoundError(PRODUCT_NOT_FOUND)
+    places = (await db.execute(text(f"""
+        SELECT w.id, w.name, CASE WHEN st.status = 'tracked' THEN COALESCE(b.qty, 0) END AS qty
+          FROM warehouses w
+          LEFT JOIN stock_balances b ON b.tenant_id = :t AND b.product_id = :p AND b.warehouse_id = w.id
+          LEFT JOIN warehouse_product_status st ON st.tenant_id = :t AND st.product_id = :p AND st.warehouse_id = w.id
+         WHERE w.tenant_id = :t AND w.is_active{seen.sql("w.id", params)} ORDER BY w.name"""), params)).mappings().all()  # noqa: S608
+    way = await db.scalar(text(f"""
+        SELECT COALESCE(SUM(l.sent - l.arrived - l.back - l.lost), 0) FROM stock_transfer_lines l JOIN stock_transfers t ON t.id = l.transfer_id
+         WHERE l.tenant_id = :t AND t.tenant_id = :t AND l.product_id = :p
+           {seen.sql_any("ARRAY[t.from_warehouse_id::text, t.to_warehouse_id::text]", params)}"""), params)  # noqa: S608
+    return {"places": places, "on_the_way": way, "total": sum((x["qty"] or ZERO for x in places), way) if seen.everything else None}

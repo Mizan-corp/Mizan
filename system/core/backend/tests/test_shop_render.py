@@ -171,6 +171,63 @@ def test_the_listing_writes_brands_and_categories_by_their_words_and_drops_empty
     assert 'class="mz-chip" href="?brand=hp"' in html and "noindex" in html
 
 
+def few(count, **more):
+    """A category's own list: `count` products at one price, all in stock, of one brand."""
+    items = [card(str(uuid.uuid4()), f"سماعة {i}", "890.00") for i in range(count)]
+    return {**listing_data(items=items), "total": count, "pages": 1, "scope": P2, "scope_name": "سماعات", "in_scope": count,
+            "facets": {"brands": [{"id": BRAND, "name": "HP", "count": count}], "categories": [], "out_of_stock": False,
+                       "price": {"min": "890", "max": "890", "currency": "EGP"}}, **more}
+
+
+def listing(data, lang="ar"):
+    html = doc(page(node("n_list01", "product_listing")), {"blocks": {"n_list01": data}, "product_page": True}, lang=lang)
+    return html[html.index('<div class="mz-lst'):]
+
+
+def test_a_list_offers_only_what_would_change_it():
+    one = listing(few(1))
+    assert 'class="mz-lst mz-lst-plain"' in one
+    assert not [x for x in ("mz-lst-side", "mz-lst-sheet", "mz-lst-sort", "mz-lst-search", "mz-lst-tools", "mz-filters") if f'class="{x}"' in one]
+    # Two products: they can be put in order, and there is still nothing to filter by.
+    two = listing(few(2))
+    assert 'class="mz-lst-sort"' in two and 'name="min"' not in two and 'class="mz-lst-side"' not in two
+    assert 'aria-label="الترتيب"' in two and "إعادة ضبط" not in two
+    # Each filter comes with the first product it could leave out.
+    prices = {"min": "350", "max": "890", "currency": "EGP"}
+    for facet, name in (({"price": prices}, "min"), ({"out_of_stock": True}, "stock"), ({"brands": [{"id": BRAND, "name": "HP", "count": 1}]}, "brand")):
+        data = few(2)
+        data["facets"].update(facet)
+        drawn = set(re.findall(r'name="(min|stock|brand)"', listing(data)))
+        assert drawn == {name}, facet
+    # One the visitor set stays, to be changed or taken off.
+    assert 'name="max"' in listing(few(1, query=ListingQuery(price_max=900))) and 'name="stock"' in listing(few(1, query=ListingQuery(in_stock=True)))
+
+
+def test_a_categorys_search_says_where_it_looks_and_comes_with_enough_products():
+    assert 'class="mz-lst-search"' not in listing(few(7))
+    assert 'placeholder="ابحث في سماعات"' in listing(few(8)) and 'placeholder="Search in Headphones"' in listing(few(8, scope_name="Headphones"), "en")
+    assert 'value="ماوس"' in listing(few(7, query=ListingQuery(q="ماوس")))  # a search that was made can be changed
+    assert 'placeholder="ابحث في المنتجات"' in listing({**listing_data(), "total": 2})  # the shop's page
+
+
+def test_the_price_filter_names_the_currency_as_the_page_writes_it():
+    data = listing_data()
+    assert "<small>ج.م</small>" in listing(data) and "<small>EGP</small>" in listing(data, "en")
+
+
+def test_all_products_under_a_category_is_outlined_on_the_pages_shops_already_have():
+    from app.platform.site.simple.kit import node_id
+
+    link = {"label": "كل المنتجات", "href": "/shop"}
+    html = doc(page(node(node_id("category", "more/button"), "button", {"style": "secondary"}, link), node("n_other1", "button", {"style": "secondary"}, link)))
+    assert re.findall(r'class="mz-button mz-button-(\w+)"', html) == ["ghost", "secondary"]
+
+
+def test_only_what_cannot_be_bought_is_red():
+    css = (Path(render.__file__).parent / "assets" / "shop.css").read_text()
+    assert ".mz-av-order{color:var(--sf-muted)}" in css and ".mz-av-out{color:#B42318}" in css
+
+
 def test_the_next_page_arrow_points_on_and_the_previous_one_back():
     data = {**listing_data(), "page": 2, "pages": 3}
     html = doc(page(node("n_list01", "product_listing")), {"blocks": {"n_list01": data}, "product_page": True})

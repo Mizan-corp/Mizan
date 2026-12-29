@@ -28,7 +28,7 @@ const ANSWERS: Record<string, unknown> = {
     { id: "s2", invoice_number: "INV-2", created_at: "2026-12-05T10:00:00Z", total: "200.00", due: "200.00" }],
   "/customers/m/open-invoices": [],
   "/customers/a/ledger": { total: 3, page: 1, pages: 1, items: [
-    line("p", "payment", { credit: 170, settled: [{ invoice: null, kind: "opening", amount: 20 }, { invoice: "INV-1", kind: "invoice", amount: 100 }], left: 50 }),
+    line("p", "payment", { credit: 170, settled: [{ invoice: null, kind: "opening", amount: 20 }, { invoice: "INV-1", kind: "invoice", amount: 100 }], left: 50, balance: -50 }),
     line("i1", "invoice", { ref: "INV-1", debit: 100, remaining: 0 }),
     line("i2", "invoice", { ref: "INV-2", debit: 200, remaining: 150 })] },
 };
@@ -101,10 +101,10 @@ describe("collecting a payment", () => {
   it("shows a customer's own credit as his, not as a settled account", async () => {
     mount();
     const mona = await row("منى");
-    expect(mona.getByText("له رصيد")).toBeTruthy();
-    expect(mona.getByText(/^\W*-150\.00$/)).toBeTruthy();
+    expect(mona.getByText("ليه عندك")).toBeTruthy();
+    expect(mona.getByText(/^[^-\d]*150\.00$/)).toBeTruthy();
     fireEvent.click(mona.getByRole("button", { name: /دفعة مقدمة/ }));
-    expect(await screen.findByText(/له رصيد عندك/)).toBeTruthy();
+    expect(await screen.findByText(/^ليه عندك 150\.00 /)).toBeTruthy();
     await waitFor(() => expect(screen.queryByLabelText("تسدّد")).toBeNull());  // no open invoice to choose
     expect(screen.getByText(/لا شيء عليه الآن\. المبلغ كله يبقى رصيداً له/)).toBeTruthy();
   });
@@ -119,6 +119,7 @@ describe("collecting a payment", () => {
       expect(statement.textContent).toMatch(/سدّدت رصيد قديم قبل ميزان .*INV-1 .*يبقى رصيداً له .*50/);
       expect(within(statement).getByText("لم يبق عليها شيء")).toBeTruthy();
       expect(within(statement).getByText(/متبقي عليها .*150/)).toBeTruthy();
+      expect(within(statement).getByText(/^ليه عندك 50\.00 /)).toBeTruthy();
       cleanup();
     }
     phone.mockRestore();
