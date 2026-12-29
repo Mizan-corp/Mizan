@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, func, text
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Numeric, String, Text, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,6 +14,7 @@ from app.db.base import Base
 class HrAdvance(TenantScoped, Base):
     """Maps to hr_advances table: an advance, deduction or bonus of one employee in a month."""
     __tablename__ = "hr_advances"
+    __table_args__ = (Index("ix_hr_advances_shift_id", "shift_id", postgresql_where=text("shift_id IS NOT NULL")),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4,
                                           server_default=text("gen_random_uuid()"))
@@ -43,6 +44,8 @@ class HrAdvance(TenantScoped, Base):
     # this month was being prepared, and undone only while it still is.
     settled_in_period_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("hr_payroll_periods.id"), nullable=True)
+    # The shift whose shortage or surplus this is (pos.service._record_payroll_variance).
+    shift_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("shifts.id", ondelete="SET NULL"), nullable=True)
     settled_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

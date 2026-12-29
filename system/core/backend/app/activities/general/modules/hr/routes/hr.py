@@ -304,21 +304,23 @@ async def calculate_payroll(
 @router.get("/payroll/period")
 async def get_payroll_period(month: Month, db: AsyncSession = Depends(get_db), _=Depends(require_perm(PAYROLL))):
     """The month's period (read only: a month nobody calculated yet is a draft without an id); `basis`: what
-    calculating it now would go by (payroll.pay_basis); `attendance_days`: the days recorded in it; `changed`
-    and `changed_rules`: the employees something changed for since it was calculated, and what, and the shop's rules
-    (recalculation.py); `earlier_records`: the advances, deductions and bonuses from earlier months it would count,
-    until it is approved (earlier_records.py); `leavers`: who stopped working and isn't paid right in it, which
-    calculating doesn't mend (leavers.py); `month_closed`: its books are closed, so approving it is an expense of
-    today, titled `expense_title`."""
+    calculating it now would go by (payroll.pay_basis); `asks`: the settings to answer first (payroll.unanswered);
+    `attendance_days`: the days recorded in it; `changed` and `changed_rules`: the employees something changed for
+    since it was calculated, and what, and the shop's rules (recalculation.py); `earlier_records`: the advances,
+    deductions and bonuses from earlier months it would count, until it is approved (earlier_records.py); `leavers`:
+    who stopped working and isn't paid right in it, which calculating doesn't mend (leavers.py); `month_closed`: its
+    books are closed, so approving it is an expense of today, titled `expense_title`."""
     start, end = payroll_service.month_range(month)
     recorded = await db.scalar(text("SELECT count(*) FROM hr_attendance WHERE tenant_id = :tid AND work_date >= :s AND work_date < :e"),
                                {"tid": bound_tenant_id(), "s": start, "e": end})
     period = await payroll_service.get_period(db, month)
-    basis = await payroll_service.pay_basis(db, await payroll_service.load_hr_settings(db))
+    stored = await payroll_service.load_hr_settings(db)
+    basis = await payroll_service.pay_basis(db, stored)
     return {**period, "attendance_days": recorded, "basis": basis, **await recalculation.changed(db, period, month),
             "earlier_records": await earlier_records.listed(db, period, month),
             "leavers": await leavers.to_look_at(db, month, period, basis),
-            "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month)}
+            "month_closed": await is_closed(db, bound_tenant_id(), start), "expense_title": payroll_service.expense_title(month),
+            "asks": payroll_service.unanswered(basis, stored)}
 
 
 @router.post("/payroll/period/earlier-records/{advance_id}", response_model=EarlierRecordDecided)

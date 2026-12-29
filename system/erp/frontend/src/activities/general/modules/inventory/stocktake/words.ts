@@ -12,6 +12,13 @@ addErpStrings({
   "أول جرد": "First count", "كل المحل": "The whole shop", "اللي لسه ما اتجردش": "Never counted before", "رف {shelf}": "Shelf {shelf}",
   "من غير تصنيف": "No category", "من غير باركود": "No barcode", "لسه ما اتجردش": "Not counted yet", " و": " and ",
 
+  // Someone with no branch yet
+  "لسه مفيش فرع": "No branch yet", "ضيف فرع": "Add a branch", "حسابك لسه مش على فرع": "You aren’t assigned to a branch yet", "افتح المستخدمين": "Open users", "صاحب المحل": "the owner",
+  "المخزون والجرد بيبقوا في فرع. ضيف أول فرع، وكل الناس هتشتغل فيه.": "Stock and counts belong to a branch. Add the first one, and everyone will work in it.",
+  "المخزون والجرد بيبقوا في فرع. اطلب من صاحب المحل يضيف أول فرع.": "Stock and counts belong to a branch. Ask the owner to add the first one.",
+  "المخزون والجرد بيبقوا في فرع. افتح «المستخدمون والصلاحيات»، دوس «الفروع» عند اسمك، واختار فرعك.": "Stock and counts belong to a branch. Open “Users and permissions”, tap “Branches” next to your name, and choose yours.",
+  "المخزون والجرد بيبقوا في فرع. اطلب من {who} يفتح «المستخدمون والصلاحيات»، ويدوس «الفروع» عند {me}، ويختار فرعك.": "Stock and counts belong to a branch. Ask {who} to open “Users and permissions”, tap “Branches” next to {me}, and choose yours.",
+
   // The first page
   "الجرد ما فتحش": "The stocktake didn’t open",
   "عِدّ رف واحد النهارده والباقي على مهلك. البيع شغال عادي، واللي لسه ما اتعدّش بيتباع عادي.": "Count one shelf today and the rest in your own time. Selling goes on, and what isn’t counted yet sells as usual.",
@@ -24,7 +31,7 @@ addErpStrings({
   "كمّل العد": "Go on counting", "راجع اللي اتعدّ": "Review what’s counted", "راجع الفرق": "Review differences",
   "كمّل دول": "Finish these", "كمّلهم": "Finish them", "ناقص سعر أو تكلفة.": "A price or a cost is missing.",
   "اللي فات": "Past counts", "فرق": "difference", "اتلغى": "Cancelled", "ابدأ جرد": "Start a count",
-  "المحل كله": "The whole shop", "اتجرد {n} من {of} صنف": "{n} of {of} products counted",
+  "المحل كله": "The whole shop", "معروف رصيد {n} من {of} صنف": "Stock known for {n} of {of} products", "رصيده متسجل من غير جرد": "On record, never counted",
   "آخر جرد {day}": "Last counted {day}", "{n} من {of}": "{n} of {of}", "بيتعدّ": "Counting", "كمّل": "Finish", "اجرد": "Count",
 
   // Starting
@@ -78,11 +85,18 @@ addErpStrings({
   "اتطلب يتعدّ من الأول قبل ما عدّك يوصل، فما اتحسبش. عِدّه تاني.": "A recount was asked for before your count arrived, so it doesn’t count. Count it again.",
   "اللي بتعدّه": "Counting", "من غير كود": "No code",
 
+  // An accountant's
+  "الجرد اللي اتعتمد في كل فرع، وغيّر إيه.": "The approved counts of each branch, and what they changed.",
+  "الفرع": "Branch", "مفيش جرد اتعتمد": "No approved counts", "أول ما جرد يتعتمد في الفرع ده هتلاقيه هنا.": "Once a count is approved in this branch, you'll find it here.",
+  "وصل متأخر: {items}": "Arrived late: {items}", "الرصيد ما اتغيّرش، ولسه ما اتقررش يتضاف ولا يتساب.": "Stock hasn't changed. Nobody has decided yet whether to add these.",
+  "الجرد ده لسه ما اتعتمدش. هتلاقيه هنا لما يتعتمد.": "This count isn't approved yet. You'll find it here once it is.",
   // The review
   "بصّ على دول الأول": "Look at these first", "عِدّه تاني": "Recount", "التفاصيل": "Details", "الرقم صح": "It’s right", "من مكانين": "Two places",
   "اتباع منه بعد العد أكتر من اللي اتعدّ. غالباً في منه في مكان تاني.": "More sold since the count than was counted. There’s probably more of it elsewhere.",
   "اتباع منه وانتو بتعدّوه، فالعد مش مؤكد. مش هيتعتمد غير لو عدّيته تاني أو قلت إن العد صح.": "Some sold while it was being counted, so the count isn’t certain. It’s left out unless you recount it or say the count is right.",
   "مكتوب {n}. الرقم ده صح؟": "It says {n}. Is that right?", "عدّيتوا {n}، والمفروض {expected}. الرقم ده صح؟": "Counted {n}, expected {expected}. Is that right?",
+  "{list}، والمفروض {expected}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني.": "{list}, and {expected} expected. If from two places, that’s {n}; if the same place, recount.",
+  "{who} عدّ {n} على {phone}": "{who} counted {n} on {phone}",
   "{list}. لو من مكانين يبقوا {n}، ولو نفس المكان عِدّه تاني.": "{list}. If from two places, that’s {n}; if the same place, recount.",
   "{who} عدّ {n}": "{who} counted {n}",
   "ناقص سعر أو تكلفة: {items}": "Without a price or a cost: {items}", "ينفع بعد الاعتماد.": "This can wait until after you approve.",
@@ -99,7 +113,7 @@ addErpStrings({
   "قلت مفيش منهم، وممكن يكون فيه جهاز لسه ما خلّصش": "You said none left, and a phone may not have finished",
   "هوافق من غير أي عدّ لسه ما وصلش": "I approve without any count that hasn’t arrived", "أجهزة ما خلّصتش": "Phones not finished", "مش معروف": "Not known",
   "فعلاً مفيش": "Really none", "هوافق من غير اللي عليه": "I approve without what’s on it", "هوافق من غير اللي عليهم": "I approve without what’s on them",
-  "اللي هيوصل بعد كده مش هيغيّر الرصيد.": "What arrives later won’t change the stock.",
+  "اللي هيوصل بعد كده مش هيغيّر الرصيد لوحده: هتقرر فيه صنف صنف.": "What arrives later won’t change the stock by itself: you decide on each product.",
   "اللي عدّيته على الجهاز ده لسه ما وصلش. استنى النت واعتمد تاني.": "What you counted on this device hasn’t arrived yet. Wait for the connection and approve again.",
   "وصل جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.": "Something new arrived since you opened the review. Look at it and approve again.",
   "فيه جهاز لسه ما خلّصش عد. حدّث الصفحة وشوف مين، وبعدها اعتمد.": "A phone hasn’t finished counting. Refresh the page to see whose, then approve.",
@@ -141,11 +155,15 @@ addErpStrings({
   "{items}، القيمة {value}.": "{items}, worth {value}.",
   "رصيد {items} اتظبط على اللي عدّيتوه، ناقص اللي اتباع بعد العد.": "Stock of {items} is now what you counted, less what sold after the count.",
   "اللي اتغيّر": "What changed", "مفيش فرق": "No differences", "كل اللي اتجرد قبل كده طلع مطابق.": "Everything counted before matched.",
-  "اللي اتجرد": "What", "اتعتمد": "Approved", "رصيد أول المدة": "Opening stock", "ما اتعدّش": "Not counted", "وصل متأخر: {items}": "Arrived late: {items}",
+  "اللي اتجرد": "What", "اتعتمد": "Approved", "رصيد أول المدة": "Opening stock", "ما اتعدّش": "Not counted", "وصل متأخر ومستنيك: {items}": "Arrived late, waiting for you: {items}",
   "وصل بعد ما الجرد اتقفل": "Arrived after the count was closed", "اتعتمد من غير اللي على": "Approved without",
-  "محفوظ هنا وما غيّرش الرصيد. لو الكمية موجودة فعلاً، اجرد الصنف تاني.": "Kept here, and stock didn’t change. If the quantity is really there, count the product again.",
-  "ما كانش معدود": "Wasn’t counted", "كان معدود {n}": "Was counted {n}", "باللي وصل": "with what arrived",
-  "اطبع المحضر": "Print the record", "كمّل الباقي": "Go on with the rest", "اتجرد {n} من {of} صنف في المحل.": "{n} of the shop’s {of} products are counted.",
+  "محفوظ هنا، ومش هيغيّر الرصيد.": "Kept here; it won’t change the stock.",
+  "الرصيد ما اتغيّرش. قول على كل صنف: تضيفه للرصيد ولا تسيبه.": "Stock didn’t change. Say for each product whether to add it or leave it.",
+  "رصيده دلوقتي {now}. لو ضفته هيبقى {n}.": "Stock now: {now}. If you add it: {n}.", "لو ضفته، رصيده هيبقى {n}.": "If you add it, its stock will be {n}.",
+  "اتجرد تاني بعدها، فرصيده مظبوط.": "It was counted again since, so its stock is right.", "اتباع منه أكتر من اللي اتعدّ. اجرده تاني.": "More was sold than counted. Count it again.",
+  "ضيفه للرصيد": "Add to stock", "سيبه": "Leave it", "وصل متأخر وقررت فيه": "Arrived late, decided", "اتضاف للرصيد": "added to stock", "اتساب": "Left out",
+  "ما كانش معدود": "Wasn’t counted", "كان معدود {n}": "Was counted {n}",
+  "اطبع المحضر": "Print the record", "كمّل الباقي": "Go on with the rest", "معروف رصيد {n} من {of} صنف في المحل.": "Stock is known for {n} of the shop’s {of} products.",
   "اجرد {what}": "Count {what}", "كمّل {what}": "Finish {what}", "مش دلوقتي": "Not now", "الجرد ده اتلغى. الرصيد ما اتغيّرش.": "This count was cancelled. Stock didn’t change.",
 
   // Prices and costs that waited
@@ -173,7 +191,8 @@ export function useWords() {
   const name = (p: { name: string; name_en: string | null }): string => x.named(p.name, p.name_en);
   /** Its unit, unless it is just pieces: a bare number says that. */
   const unit = (p: { unit: string | null }): string => (p.unit && !PIECES.has(p.unit.trim()) ? p.unit : "");
-  const names = (list: string[]): string => list.map(apart).join(x.t(" و"));
+  const joined = (list: string[]): string => list.join(x.t(" و"));
+  const names = (list: string[]): string => joined(list.map(apart)); // names only: a sentence set apart takes its first name's direction
   const shelf = (n: string | null | undefined): string => (n ? x.tf("رف {shelf}", { shelf: apart(n) }) : "");
   const title = (s: Pick<Stocktake, "scope" | "shelf" | "category_name" | "category_name_en">): string =>
     s.scope === "category" ? x.named(s.category_name ?? "", s.category_name_en) : s.scope === "shelf" ? shelf(s.shelf)
@@ -182,5 +201,5 @@ export function useWords() {
   const phone = (kind: PhoneKind): string => x.t(KINDS[kind] ?? "جهاز");
   /** The time, and the day too when it isn't today. */
   const when = (at: string): string => (new Date(at).toDateString() === new Date().toDateString() ? formatTime(at) : dateTime(at));
-  return { ...x, phone, when, items, money, worth, name, names, shelf, title, unit };
+  return { ...x, phone, when, items, money, worth, name, names, joined, shelf, title, unit };
 }

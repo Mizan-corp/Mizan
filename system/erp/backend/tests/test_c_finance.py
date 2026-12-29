@@ -48,6 +48,7 @@ async def test_an_expense_above_the_safes_balance_is_refused_while_the_setting_i
     h = env["h"]["admin"]
     async with _client() as c:
         big = await _expense(c, h, amount="1500", safe_id=str(env["safe_id"]))  # the safe holds 1000
+        assert (await c.get("/expenses", headers=h)).json()["within_balance"] is True, "the approval window says so"
         r = await c.post(f"/expenses/{big['id']}/approve", headers=h, json={"approved": True})
         assert r.status_code == 400 and "رصيد الخزنة غير كافٍ" in r.json()["detail"]
         assert await _one(env, "SELECT balance FROM safes WHERE id = :s", s=env["safe_id"]) == D("1000.00")
@@ -61,6 +62,7 @@ async def test_an_expense_above_the_safes_balance_is_refused_while_the_setting_i
         await _sql(env, "INSERT INTO store_settings (key, value) VALUES ('mod_settings_finance', :v) "
                         "ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value",
                    v=json.dumps({"strict_safe_balance": False}))
+        assert (await c.get("/expenses", headers=h)).json()["within_balance"] is False
         r = await c.post(f"/expenses/{big['id']}/approve", headers=h, json={"approved": True})
         assert r.status_code == 200, r.text
         assert await _one(env, "SELECT balance FROM safes WHERE id = :s", s=env["safe_id"]) == D("-900.00")

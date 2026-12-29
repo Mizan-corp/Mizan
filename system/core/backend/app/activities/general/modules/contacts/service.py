@@ -98,7 +98,7 @@ async def receive_payment(db: AsyncSession, customer_id: uuid.UUID, amount: Deci
                     {"customer_id": str(customer_id), "amount": float(amount), "sale_id": str(sale_id) if sale_id else None,
                      "method": method, "safe_id": str(safe_id) if safe_id else None,
                      "wallet_id": str(wallet_id) if wallet_id else None},
-                    f"دفعة من {customer.name}")
+                    f"دفعة من {customer.name}", branch_id=shift.warehouse_id if shift else sale_warehouse)
 
     label = f"دفعة من {customer.name}" + (f" — {note}" if note else "")
     if shift is not None:
@@ -153,6 +153,57 @@ async def has_transactions(db: AsyncSession, customer_id: uuid.UUID) -> bool:
 
 
 ALREADY_REVERSED = "الدفعة دي اتلغت قبل كده"
+
+
+async def _never_taken(db: AsyncSession, payment_id: uuid.UUID, user, *, lock: bool = False):
+    """The payment, its closed shift, and what cancelling it as never taken does. Locked in the order of reverse_payment."""
+    from app.activities.general.modules.pos import never_taken
+    from app.activities.general.modules.pos.models import Shift
+    from app.platform.permissions.branches import must_work_in
+
+    of_shift = select(Shift).where(Shift.id == select(CustomerPayment.shift_id).where(CustomerPayment.id == payment_id).scalar_subquery())
+    of_payment = select(CustomerPayment).where(CustomerPayment.id == payment_id)
+    shift = await db.scalar(of_shift.with_for_update() if lock else of_shift)
+    paid = await db.scalar(of_payment.with_for_update() if lock else of_payment)
+    if paid is None:
+        raise HTTPException(404, "الدفعة غير موجودة")
+    if await db.scalar(text("SELECT 1 FROM customer_payments WHERE tenant_id = :tid AND reverses_id = :id"),
+                       {"tid": bound_tenant_id(), "id": payment_id}):
+        raise HTTPException(409, ALREADY_REVERSED)
+    if shift is None or shift.closed_at is None or paid.wallet_id or paid.reverses_id or (paid.amount or 0) <= 0:
+        raise HTTPException(409, "ده للدفعة اللي دخلت درج ورديته اتقفلت بس. حدّث الصفحة وجرّب تاني")
+    # The debt is the company's, but the shortage and the pay are that branch's.
+    await must_work_in(db, user, shift.warehouse_id, what="الدفعة دي")
+    return paid, shift, await never_taken.effect(db, shift, Decimal(str(paid.amount)), user)
+
+
+async def never_taken(db: AsyncSession, payment_id: uuid.UUID, user) -> dict:
+    return (await _never_taken(db, payment_id, user))[2].out
+
+
+async def cancel_never_taken(db: AsyncSession, payment_id: uuid.UUID, reason: str, user) -> tuple[CustomerPayment, uuid.UUID | None]:
+    """Undo a receipt whose money nobody took, once the shift that recorded it is closed (for `finance`): no money moves, and
+    the shift's shortage and what its cashier was charged for it are corrected today (pos/never_taken.py). With the draft
+    expense of what he is owed, when he left."""
+    from app.activities.general.modules.pos.never_taken import pay_back
+
+    paid, shift, found = await _never_taken(db, payment_id, user, lock=True)
+    if found.refusal:
+        raise HTTPException(found.status, found.refusal)
+    customer = (await db.execute(select(Customer).where(Customer.id == paid.customer_id).with_for_update())).scalar_one()
+    reversal = CustomerPayment(customer_id=paid.customer_id, sale_id=paid.sale_id, amount=-found.amount, method=paid.method,
+                               note=f"دفعة ما اتاخدتش من {customer.name} — {reason}", created_by=user.id, reverses_id=paid.id)
+    db.add(reversal)
+    await db.flush()
+    customer.balance = (customer.balance or 0) + found.amount
+    expense_id = await pay_back(db, shift, found, customer.name, user, reversal.id)
+    did = found.out
+    await audit_log(db, "customer_payment", "never_taken", user.id, user.full_name, paid.id,
+                    {"customer_id": str(paid.customer_id), "amount": float(found.amount), "reversal_id": str(reversal.id), "reason": reason,
+                     "shift_id": str(shift.id), "shortage_corrected": str(found.corrected), "paid_back": str(did["pays_back"]),
+                     "over": str(did["over"])}, f"دفعة ما اتاخدتش من {customer.name}", branch_id=shift.warehouse_id)
+    await notify("customer_payment.reversed", db, payment=paid, reversal=reversal, user_id=user.id, shortage=found.corrected)
+    return reversal, expense_id
 
 
 async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, user, *, safe_id: uuid.UUID | None = None,

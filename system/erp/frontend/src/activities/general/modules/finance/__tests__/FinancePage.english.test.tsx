@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The finance page in English writes nothing of its own in Arabic: every tab and the dialogs. The names here
 // are English, so any Arabic left is the screen's.
-import { cleanup, configure, fireEvent, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
@@ -24,7 +24,7 @@ const API: Record<string, unknown> = {
   "/financial-categories": [{ id: "c1", name: "Rent", type: "expense", color: "#B86B76", is_active: true }, { id: "c2", name: "Tips", type: "income", color: null, is_active: false }],
   "/expense-vendors": [{ id: "v1", name: "The landlord", phone: "010", address: "Cairo", tax_id: "123456789", notes: null, is_active: true, expense_count: 1 }],
   "/stock/warehouses": [{ id: "w1", name: "Main branch" }],
-  "/expenses": { data: [expense("1", "draft"), expense("2", "approved"), expense("3", "rejected"), expense("4", "cancelled")], total: 60, page: 1, page_size: 25 },
+  "/expenses": { data: [expense("1", "draft"), expense("2", "approved"), expense("3", "rejected"), expense("4", "cancelled")], total: 60, page: 1, page_size: 25, within_balance: true },
   "/periods": [month("2026-12", { status: "open", current: true, closed_at: null }), month("2026-11", { status: "open", can_close: true, closed_at: null, reopened_at: "2026-12-02T10:00:00Z", reopen_reason: "A late bill" }),
     month("2026-10", { can_reopen: true })],
   "/settings/vat": { vat_registered: true, prices_include_vat: true, tax_number: "", tax_number_display: "", codes: [], default_code: "standard" },
@@ -77,6 +77,20 @@ describe("the finance page in English", () => {
     fireEvent.click(screen.getAllByRole("button", { name: action })[nth]);
     await screen.findByText(text);
     noArabic();
+  });
+
+  it("what a correction owes a cashier who left", async () => {
+    const expenses = API["/expenses"], his = { correction_id: "r1", owed_to: "Mohamed Ali", owed_for: "Ahmed Samir", is_recurring: false };
+    API["/expenses"] = { data: [expense("1", "draft", his), expense("2", "approved", his)], total: 2, page: 1, page_size: 25 };
+    await open("Expenses", "Bill 1");
+    for (const action of ["Approve", "Reject", "Cancel", "Edit Bill 1", "Delete Bill 1"]) {
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      expect((await screen.findByRole("dialog")).textContent).toContain("This is owed to Mohamed Ali, from the correction of Ahmed Samir's payment");
+      noArabic();
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    API["/expenses"] = expenses;
   });
 
   it("an expense of a branch the user doesn't work in", async () => {

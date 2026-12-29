@@ -7,6 +7,7 @@ import { Switch } from "@/components/kit/switch";
 import { cn } from "@/lib/utils";
 import { useBranch } from "@app/components/AppShell";
 import { useTenantNav } from "@app/lib/tenant";
+import { NoBranch } from "../components/NoBranch";
 import { type Scope, useOverview } from "./api";
 import { Failed, FOOT, Head, PAD, PAGE, Panel, TAP, Waiting } from "./parts";
 import { countUrl, HOME, smallest, useStart } from "./StocktakesPage";
@@ -19,13 +20,14 @@ export default function StartPage() {
   const { t, items, named, shelf } = useWords();
   const { tenantTo } = useTenantNav();
   const [query] = useSearchParams();
-  const { warehouses, branchId, setBranchId } = useBranch();
+  const { warehouses, branchId, setBranchId, noBranch } = useBranch();
   const overview = useOverview(branchId);
   const { busy, begin } = useStart();
   const [choice, setChoice] = useState<{ scope: "part" | "uncounted" | "all"; part?: string } | null>(null);
   const [show, setShow] = useState(false);
   const o = overview.data;
   if (overview.isError && !o) return <Failed back={HOME} title={t("الجرد ما فتحش")} message={(overview.error as Error).message} onRetry={() => overview.refetch()} />;
+  if (noBranch) return <div className={cn(PAGE, "md:max-w-2xl")}><Head back={HOME} title={t("ابدأ جرد")} /><NoBranch /></div>;
   if (!o) return <Waiting boxes={["h-12", "h-24", "h-72"]} />;
   if (o.open && !busy) return <Navigate to={tenantTo(countUrl(o.open.id))} replace />;
 
