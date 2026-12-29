@@ -27,6 +27,8 @@ const SUMMARY = {
 };
 let branches: { id: string; name: string; mine: boolean }[];
 let shift: typeof SHIFT | null;
+const NOTHING = { amount: null as string | null, cashier_name: null as string | null, closed_at: null as string | null };
+let left = NOTHING;
 
 async function mount(locale: "ar" | "en") {
   await useI18nStore.getState().setLocale(locale);
@@ -40,10 +42,12 @@ describe("the shifts screen", () => {
     auth.perms = ["pos", "shifts"];
     branches = [{ id: "a", name: "Main shop", mine: true }];
     shift = null;
+    left = NOTHING;
     api.get.mockReset();
     api.get.mockImplementation(async (path: string) => {
       if (path === "/stock/warehouses") return branches;
       if (path === "/shifts/current") return shift;
+      if (path === "/shifts/last-drawer") return left;
       if (path.endsWith("/summary")) return SUMMARY;
       return [];
     });
@@ -60,6 +64,38 @@ describe("the shifts screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "200" }));
     expect((await screen.findByRole("button", { name: "ابدأ البيع" })).getAttribute("href")).toMatch(/\/pos$/);
+  });
+
+  it("opens with what the last shift left, says whose it was, and keeps what is typed instead", async () => {
+    left = { amount: "419.50", cashier_name: "سارة", closed_at: "2026-12-28T20:00:00Z" };
+    await mount("ar");
+    const amount = await screen.findByLabelText<HTMLInputElement>("العهدة الافتتاحية (ج.م)");
+    await waitFor(() => expect(amount.value).toBe("419.50"));
+    expect(document.activeElement).toBe(amount);
+    expect([amount.selectionStart, amount.selectionEnd]).toEqual([0, 6]); // typing replaces it
+    expect(screen.getByText(/^وردية سارة اللي اتقفلت .* سابت 419\.50 ج\.م في الدرج/)).toBeTruthy();
+    expect(document.getElementById(amount.getAttribute("aria-describedby")!)!.textContent).toMatch(/^وردية سارة/);
+    expect(screen.queryByText(/اتركها 0/)).toBeNull();
+    fireEvent.change(amount, { target: { value: "400" } });
+    fireEvent.click(screen.getByRole("button", { name: "فتح الوردية" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "400" }));
+  });
+
+  it("sends what was left as it is, in English too", async () => {
+    left = { amount: "419.50", cashier_name: "Sara", closed_at: "2026-12-28T20:00:00Z" };
+    await mount("en");
+    await screen.findByText(/^Sara’s shift, closed .*, left 419\.50 .* in the drawer/);
+    fireEvent.click(screen.getByRole("button", { name: "Open the shift" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/open", { warehouse_id: "a", initial_amount: "419.5" }));
+  });
+
+  it("starts at 0 and says nothing after a shift nobody counted", async () => {
+    await mount("ar");
+    const amount = await screen.findByLabelText<HTMLInputElement>("العهدة الافتتاحية (ج.م)");
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/shifts/last-drawer", { warehouse_id: "a" }));
+    expect(amount.value).toBe("0");
+    expect(screen.queryByText(/سابت/)).toBeNull();
+    expect(screen.getByText(/اتركها 0/)).toBeTruthy();
   });
 
   it("offers the till only to who may sell", async () => {
