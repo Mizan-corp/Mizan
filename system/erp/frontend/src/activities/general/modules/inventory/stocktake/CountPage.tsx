@@ -1,6 +1,6 @@
 // Counting: scan or type, one product after another. What is counted is on this device at once and
 // reaches the server by itself; the recorded number shows only to who may see it.
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, CloudOff, Eye, Minus, Plus, ScanBarcode, Search, X } from "lucide-react";
 import { Button } from "@/components/kit/button";
@@ -20,6 +20,7 @@ import { useTenantNav } from "@app/lib/tenant";
 import { parseNumber } from "../lib";
 import { APPROVE, type NewProduct, sayDone, useStocktake } from "./api";
 import { Alert, Box, Failed, FOOT, Head, Num, PAGE, Panel, PAD, Signed, TAP, Waiting } from "./parts";
+import { useEarlyScans } from "./early";
 import { HeldHere } from "./HeldHere";
 import { phoneId, UNNAMED } from "./phone";
 import { forgetRefused, type Pending, useQueue } from "./queue";
@@ -38,6 +39,7 @@ export default function CountPage() {
   const { toast } = useToast();
   const stocktake = useStocktake(id);
   const c = useCounting(id);
+  const early = useEarlyScans(id, c.me);
   const owner = useAuth((s) => s.can)(APPROVE);
   const myName = useAuth((s) => s.user?.full_name ?? "");
   const reachable = useConnection((s) => s.reachable);
@@ -79,11 +81,24 @@ export default function CountPage() {
     if (!text.trim()) return;
     if (all.length) { setQuery(text); setBox("search"); } else setAdding({ code: null, name: text.trim() });
   };
-  useBarcodeReader((code, sure) => {
-    if (sure || byCode(c.products.values(), code)) return scan(code);
+  const ready = !!c.query.data && !!s, closed = !!s && s.status !== "open" && !c.waiting;
+  const read = (code: string, sure: boolean) => {
+    const known = byCode(c.products.values(), code);
+    if (known || (sure && !closed)) return scan(code);
     sound.error();
-    toast("error", t("الباركود ما اتقراش كله. امسحه تاني."));
-  }, { enabled: !!c.query.data && box !== "finish" });
+    toast("error", sure ? tf("الجرد ده اتقفل، والباركود {code} مش عليه.", { code }) : t("الباركود ما اتقراش كله. امسحه تاني."));
+  };
+  useBarcodeReader((code, sure) => {
+    if (ready) return read(code, sure);
+    sound.scan();
+    early.hold({ code, sure });
+  }, { enabled: box !== "finish" });
+  // One at a time: a barcode nobody knows waits for its name before the next is counted.
+  useEffect(() => {
+    if (!ready || adding || box || !early.waiting) return;
+    const first = early.next();
+    if (first) read(first.code, first.sure);
+  });
 
   const add = (text: string, qty: string, code: string | null) => {
     const product: NewProduct = { id: newLocalId(), name: text, barcode: code, same_as: null };
@@ -119,9 +134,10 @@ export default function CountPage() {
     }
   };
 
-  if (c.query.isError && !c.query.data) return <Failed back="/inventory/stocktakes" title={t("الجرد ما فتحش")} message={(c.query.error as Error).message} onRetry={() => { void c.query.refetch(); void stocktake.refetch(); }} />;
-  if (!c.query.data || !s) return <Waiting boxes={["h-12", "h-56", "h-64"]} />;
-  if (s.status !== "open" && !c.waiting) return (
+  const kept = early.waiting > 0 && <Alert>{tf("اللي مسحته محفوظ، وهيتعدّ أول ما القايمة تفتح: {n}", { n: num(early.waiting) })}</Alert>;
+  if (c.query.isError && !c.query.data) return <div className="grid gap-4">{kept}<Failed back="/inventory/stocktakes" title={t("الجرد ما فتحش")} message={(c.query.error as Error).message} onRetry={() => { void c.query.refetch(); void stocktake.refetch(); }} /></div>;
+  if (!c.query.data || !s) return <div className="grid gap-4">{kept}<Waiting boxes={["h-12", "h-56", "h-64"]} /></div>;
+  if (closed) return (
     <div className="grid gap-4">
       <Head back="/inventory/stocktakes" title={title(s)} />
       <Panel><p className={cn(PAD, "text-[15px]")}>{t("الجرد ده اتقفل. اللي اتعدّ بعد كده محفوظ في المحضر، بس مش محسوب.")}</p>
