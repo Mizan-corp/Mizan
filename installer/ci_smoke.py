@@ -30,6 +30,7 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
 import socket
 import ssl
 import subprocess
@@ -611,6 +612,13 @@ def check_shop_that_sells(tmp: Path) -> None:
 
     def install_published() -> str:
         sold.clear()
+        # As on a new computer: over the program an uninstall leaves, today's Setup asks its own version to replace it,
+        # and the published one can't.
+        for _ in range(30):
+            if not install_dir.exists():
+                break
+            shutil.rmtree(install_dir, ignore_errors=True)  # on Windows it is let go a moment after the uninstall
+            time.sleep(1)
         if run(old, "--licence", licence("desktop"), "--port", "47900", "--admin-username", "owner", "--demo", *TEST_ARGS,
                MIZAN_ADMIN_PASSWORD=PASSWORD).returncode:
             raise SystemExit("a shop that sells: the published version wasn't installed")

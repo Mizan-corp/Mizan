@@ -94,7 +94,7 @@ jobs:
             sudo chown -R "$(id -u)" "$out"
           else
             tasklist //V > "$out/processes.txt" || true
-            cp -r "$PROGRAMDATA/Mizan/logs" "$PROGRAMDATA/Mizan/mizan/state.json" "$out" || true
+            cp -r "$ALLUSERSPROFILE/Mizan/logs" "$ALLUSERSPROFILE/Mizan/mizan/state.json" "$out" || true
             (cd "$TEMP" && find . -path "./mizan-smoke-*" -name "*.log" -exec cp --parents {} "$out" \;) || true
           fi
 
