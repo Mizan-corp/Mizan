@@ -35,7 +35,16 @@
       "name_en": "Approve or reject stock requests"
     }
   ],
-  "screens": [],
+  "screens": [
+    {
+      "id": "inventory.operations",
+      "path": "/operations",
+      "label_en": "Stock log",
+      "label": "سجل المخزون",
+      "icon": "ClipboardList",
+      "permission": "operations"
+    }
+  ],
   "widgets": [],
   "variants": [
     "standard"

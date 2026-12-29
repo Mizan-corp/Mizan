@@ -45,6 +45,9 @@ class Tally:
     first_at: datetime
     last_at: datetime
     by_device: dict[tuple[uuid.UUID, uuid.UUID | None], Decimal]  # as each phone has it; below nothing when it took some back
+    # Where it was counted apart: a person and a phone, or a person alone when one of their phones showed what
+    # the others had and its typed number took it in.
+    parts: tuple[tuple[uuid.UUID, uuid.UUID | None, Decimal], ...] = ()
 
     def elsewhere(self, user_id: uuid.UUID, device_id: uuid.UUID | None) -> Decimal:
         """What a person counted on phones other than this one."""
@@ -73,8 +76,18 @@ def tally(entries: Iterable[Entry], rounds: dict[uuid.UUID, int] | None = None) 
         phones = {(u, d): sum((e.qty - (e.elsewhere or ZERO) for e in theirs), ZERO) for u, their in by.items() for d, theirs in their.items()}
         # One less than was scanned can't take a person below nothing.
         totals = {u: max(ZERO, sum((q for (who, _), q in phones.items() if who == u), ZERO)) for u in by}
-        out[product_id] = Tally(product_id, sum(totals.values(), ZERO), totals, min(times), max(times), phones)
+        out[product_id] = Tally(product_id, sum(totals.values(), ZERO), totals, min(times), max(times), phones, _parts(by, phones, totals))
     return out
+
+
+def _parts(by: dict, phones: dict, totals: dict) -> tuple:
+    out = []
+    for u, their in by.items():
+        mine = {d: phones[u, d] for d in their}
+        took_in = any(e.elsewhere and e.elsewhere >= sum(q for other, q in mine.items() if other != d) for d, es in their.items() for e in es)
+        apart = [(u, d, q) for d, q in mine.items() if q > 0]
+        out += apart if len(apart) > 1 and not took_in else [(u, None, totals[u])] if totals[u] > 0 else []
+    return tuple(out)
 
 
 @dataclass(frozen=True)

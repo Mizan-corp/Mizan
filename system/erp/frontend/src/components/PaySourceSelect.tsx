@@ -25,25 +25,44 @@ export function sourceFields(value: string): { safe_id: string | null; wallet_id
   return { safe_id: kind === "safe" ? id : null, wallet_id: kind === "wallet" ? id : null };
 }
 
+const useSafes = () => useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes") });
+const useWallets = () => useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
+
+/** The one place the shop keeps money in, so that nobody is asked to choose from a single choice; "" when there are more or none. */
+export function useOnlySource(): string {
+  const safes = useSafes().data, wallets = useWallets().data;
+  if (!safes || !wallets || safes.length + wallets.length !== 1) return "";
+  return safes[0] ? `safe:${safes[0].id}` : `wallet:${wallets[0].id}`;
+}
+
+/** What the chosen safe or wallet holds; undefined when none is chosen or the user may not see it. */
+export function useSourceBalance(value: string): string | undefined {
+  const safes = useSafes().data, wallets = useWallets().data;
+  const [kind, id] = value.split(":");
+  return (kind === "wallet" ? wallets : safes)?.find((s) => s.id === id)?.balance;
+}
+
 export function PaySourceSelect({
   id,
   value,
   onChange,
   emptyLabel,
+  className,
 }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
   emptyLabel?: string;
+  className?: string;
 }) {
   const { t, lang } = useErpText();
-  const safes = useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes") });
-  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
+  const safes = useSafes();
+  const wallets = useWallets();
   const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank");
   const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank");
 
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
+    <Select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
       <option value="">{emptyLabel ?? t("— اختر الخزنة أو المحفظة —")}</option>
       {!!cash.length && (
         <optgroup label={t("الخزائن")}>
