@@ -4,21 +4,20 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   FileText,
   FileSpreadsheet,
   HandCoins,
   Pencil,
   Plus,
   Power,
-  Search,
-  Truck,
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
-import { Badge } from "@/components/kit/badge";
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from "@/components/kit/dropdown-menu";
+import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction, RowMenu } from "@/components/app/list";
+import { Money, Num, PageHeader, SearchField, StatusBadge } from "@/components/app/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { api } from "@/lib/api";
-import { dateTime, moneyEGP, readAmount } from "@/lib/format";
+import { D, date, dateTime, moneyEGP, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { Button, Card, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { sound } from "@/lib/sound";
@@ -29,6 +28,8 @@ import { ExcelActions } from "@app/components/ExcelActions";
 import { ImportDialog } from "@app/components/import/ImportDialog";
 import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
+import { useErpText } from "@app/lib/erpStrings";
+import "../purchasesStrings";
 
 type SupplierType = "supplier" | "manufacturer" | "distributor" | "service";
 
@@ -91,7 +92,14 @@ interface Summary {
 
 const LEDGER_PAGE = 50;
 
+/** Where our account with a supplier stands, in one word: below zero we paid more than we owed. */
+function accountState(s: Supplier): { word: string; tone: "due" | "info" | "success" } {
+  const balance = D(s.balance || "0");
+  return balance.gt(0) ? { word: "ليه مستحق", tone: "due" } : balance.lt(0) ? { word: "لينا رصيد عنده", tone: "info" } : { word: "خالص", tone: "success" };
+}
+
 export default function SuppliersPage() {
+  const { t, tf, lang } = useErpText();
   const qc = useQueryClient();
   const { can } = useAuth();
   // Suppliers are managed with "purchases"; payments and charges on their accounts need "finance".
@@ -143,6 +151,34 @@ export default function SuppliersPage() {
   });
 
   const { toast } = useToast();
+
+  const owed = (s: Supplier) => D(s.balance || "0").gt(0);
+  const balance = (s: Supplier) => <Money value={D(s.balance || "0").abs().toNumber()} className={owed(s) ? "text-destructive-ink" : "text-muted-foreground"} />;
+  const openLedger = (s: Supplier) => { sound.click(); setLedgerFor(s); setLedgerPage(1); };
+  const openTx = (s: Supplier) => {
+    sound.click();
+    setLedgerFor(null);
+    setTxFor(s);
+    setTxAmount(owed(s) ? s.balance : "");
+    setTxType("credit"); // a payment lowers what we owe
+  };
+  /** `opened`: beside the title of an opened supplier; what it opens takes the statement's place. */
+  const rowMenu = (s: Supplier, opened = false) => (canManage || canPay) && (
+    <RowMenu label={tf("إجراءات {name}", { name: s.name })}>
+      {(canManage || !owed(s) || opened) && (
+        <DropdownMenuGroup>
+          {canPay && !owed(s) && <DropdownMenuItem onClick={() => openTx(s)}><HandCoins /> {t("حركة حساب")}</DropdownMenuItem>}
+          {canManage && <DropdownMenuItem onClick={() => { setLedgerFor(null); openForm(s); }}><Pencil /> {t("تعديل")}</DropdownMenuItem>}
+        </DropdownMenuGroup>
+      )}
+      {canManage && <>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem disabled={setActive.isPending} onClick={() => { setLedgerFor(null); setActive.mutate(s); }}><Power /> {s.is_active ? t("إيقاف") : t("تفعيل")}</DropdownMenuItem>
+        </DropdownMenuGroup>
+      </>}
+    </RowMenu>
+  );
 
   const openForm = (target: "new" | Supplier) => {
     sound.click();
@@ -223,108 +259,70 @@ export default function SuppliersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-5">
-        <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
-            <Truck className="size-6 text-primary" aria-hidden />
-            الموردون والالتزامات التجارية (AP)
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            إدارة حسابات الموردين، متابعة التزامات الشراء، وتسجيل دفعات السداد
-          </p>
-        </div>
-
-        {canManage && (
-          <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        title={t("الموردون")}
+        actions={canManage && (
+          <>
             <ExcelActions list="suppliers" onImport={() => setImporting(true)}
                           params={{ search: search.trim() || undefined, include_inactive: String(showInactive), inactive_with_balance: String(inactiveOwing) }} />
-            <Button
-              onClick={() => {
-                openForm("new");
-              }}
-              className="gap-2 font-semibold"
-            >
-              <Plus className="size-4" />
-              مورد جديد
-            </Button>
-          </div>
+            <Button onClick={() => openForm("new")} className="font-semibold"><Plus className="size-4" /> {t("مورد جديد")}</Button>
+          </>
         )}
+      />
         <ImportDialog open={importing} onClose={() => setImporting(false)} path="/suppliers/import" entity="suppliers"
                       noun={["الموردين", "Suppliers"]} onImported={() => qc.invalidateQueries({ queryKey: ["suppliers"] })} />
-      </div>
 
-      {/* AP Financial Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <ListSummary figures={[{ label: t("المستحق للموردين"), value: sum ? <Money value={Number(totalPayables)} /> : "—" }]}
+                   notes={sum && [<><Num value={dueCount} /> {t("ليهم فلوس من")} <Num value={totalSuppliers + (showInactive ? 0 : sum.inactive_with_balance)} /> {t("مورد")}</>]} />
+      <div className="grid grid-cols-2 gap-3 max-md:hidden sm:grid-cols-4">
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">إجمالي الالتزامات للموردين</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("المستحق للموردين")}</p>
           <p className="num mt-1 text-xl font-bold tracking-tight text-destructive-ink">
             {moneyEGP(totalPayables)}
           </p>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">مبالغ مستحقة السداد للشركات</p>
+          <p className="mt-1 text-[10px] text-muted-foreground/80">{t("لسه ما اتدفعش")}</p>
         </Card>
 
         <Card className={`p-4 ${dueCount > 0 ? "border-amber-500/40 bg-amber-500/5 dark:bg-amber-500/10" : ""}`}>
-          <p className="text-[11px] font-medium text-muted-foreground">موردون لهم مستحقات</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("موردين ليهم فلوس")}</p>
           <div className="mt-1 flex items-baseline gap-1.5">
             <p className={`num text-xl font-bold tracking-tight ${dueCount > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
               {dueCount}
             </p>
             <span className="text-[11px] text-muted-foreground">
-              من أصل <span className="num font-semibold">{totalSuppliers + (sum && !showInactive ? sum.inactive_with_balance : 0)}</span>
+              {t("من أصل")} <span className="num font-semibold">{totalSuppliers + (sum && !showInactive ? sum.inactive_with_balance : 0)}</span>
             </span>
           </div>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">تتطلب تسوية دفعات نقدية</p>
+          <p className="mt-1 text-[10px] text-muted-foreground/80">{t("محتاجين سداد")}</p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">حسابات مسواة بالكامل</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("حسابات خالصة")}</p>
           <p className="num mt-1 text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
             {settledCount}
           </p>
           <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-600/80 dark:text-emerald-400/80 font-medium">
             <CheckCircle2 className="size-3 text-emerald-500" />
-            لا توجد مبالغ مستحقة عليهم
+            {t("مفيش عليك فلوس ليهم")}
           </p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-muted-foreground">إجمالي الموردين المعتمدين</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{t("كل الموردين")}</p>
           <p className="num mt-1 text-xl font-bold tracking-tight text-foreground">
             {totalSuppliers}
           </p>
-          <p className="mt-1 text-[10px] text-muted-foreground/80">شركات وتجار جملة مسجلين</p>
+          <p className="mt-1 text-[10px] text-muted-foreground/80">{t(showInactive ? "مع الموقوفين" : "النشطون فقط")}</p>
         </Card>
       </div>
 
-      {/* Search Bar */}
-      <div className="flex flex-wrap items-center gap-3">
-      <div className="relative flex-1 rounded-xl border border-border/80 bg-card p-2.5 shadow-xs">
-        <Search className="absolute start-5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="ابحث باسم المورد أو رقم الهاتف…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="ps-10 text-xs border-0 bg-transparent shadow-none focus-visible:ring-0"
-        />
-        {search && (
-          <button
-            onClick={() => {
-              sound.click();
-              setSearch("");
-            }}
-            className="absolute end-4 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="مسح البحث"
-          >
-            ✕
-          </button>
-        )}
-      </div>
-      <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-        إظهار الموردين الموقوفين
-      </label>
-      </div>
+      <ListFilters active={showInactive ? 1 : 0}
+                   search={<SearchField value={search} onChange={setSearch} placeholder={t("اسم المورد أو رقم الهاتف")} />}>
+        <label className="col-span-2 flex items-center gap-2 text-sm text-muted-foreground max-md:min-h-11 md:h-9">
+          <input type="checkbox" className="size-4 max-md:size-5" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+          {t("إظهار الموردين الموقوفين")}
+        </label>
+      </ListFilters>
       {sum && (
         <InactiveBalancesNotice count={sum.inactive_with_balance} total={sum.inactive_balance} noun="مورد" showing={inactiveOwing}
                                 onShow={() => setInactiveOwing(true)} onClear={() => setInactiveOwing(false)} />
@@ -341,138 +339,54 @@ export default function SuppliersPage() {
       ) : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : suppliers.length === 0 ? (
-        search ? <Empty text="لا يوجد موردون مطابقون" hint="جرّب البحث بكلمة أخرى" /> : (
-          <Empty text="لسه مفيش موردين" hint="ضيف أول مورد، أو هات مورّدينك كلهم من ملف Excel."
+        search ? <Empty text={t("لا يوجد موردون مطابقون")} hint={t("جرّب البحث بكلمة أخرى")} /> : (
+          <Empty text={t("لسه مفيش موردين")} hint={t("ضيف أول مورد، أو هات مورّدينك كلهم من ملف Excel.")}
             action={canManage && (
               <div className="flex flex-wrap justify-center gap-2">
-                <Button onClick={() => openForm("new")}><Plus className="size-4" /> ضيف أول مورد</Button>
-                <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet className="size-4" /> استيراد من Excel</Button>
+                <Button onClick={() => openForm("new")}><Plus className="size-4" /> {t("ضيف أول مورد")}</Button>
+                <Button variant="outline" onClick={() => setImporting(true)}><FileSpreadsheet className="size-4" /> {t("استيراد من Excel")}</Button>
               </div>
             )} />
         )
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
-          <div className="overflow-x-auto">
+        <ResponsiveList tableFrom={820} table={
+          <div className="overflow-x-auto rounded-xl border border-border/80 bg-card shadow-xs">
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                  <TableHead className="p-3 text-start">المورد / الشركة</TableHead>
-                  <TableHead className="p-3 text-start">الهاتف</TableHead>
-                  <TableHead className="p-3 text-start">الرصيد المستحق (دائن)</TableHead>
-                  <TableHead className="p-3 text-center">حالة السداد</TableHead>
-                  <TableHead className="p-3 text-end">الإجراءات</TableHead>
+                  <TableHead className="p-3 text-start"><span className="block min-w-36">{t("المورد")}</span></TableHead>
+                  <TableHead className="p-3 text-start">{t("الهاتف")}</TableHead>
+                  <TableHead className="p-3 text-start">{t("المستحق له")}</TableHead>
+                  <TableHead className="p-3 text-center">{t("الحساب")}</TableHead>
+                  <TableHead className="p-3 text-end">{t("الإجراءات")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {suppliers.map((s) => {
-                  const bal = Number(s.balance || 0);
-                  const isDue = bal > 0;
-
+                  const { word, tone } = accountState(s);
                   return (
-                    <TableRow
-                      key={s.id}
-                      className="border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0"
-                    >
-                      <TableCell className="p-3 font-semibold text-foreground">
+                    <TableRow key={s.id} className="border-b border-border/40 text-xs transition-colors hover:bg-muted/30 last:border-0">
+                      <TableCell className="w-full max-w-0 p-3 font-semibold text-foreground">
                         <span className="flex items-center gap-2">
-                          {s.name}
+                          <bdi lang={lang(s.name)} title={s.name} className="min-w-0 truncate">{s.name}</bdi>
                           <SampleTag show={s.is_demo} />
-                          {!s.is_active && (
-                            <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">موقوف</Badge>
-                          )}
+                          {!s.is_active && <StatusBadge status="موقوف" label={t("موقوف")} tone="secondary" />}
                         </span>
                       </TableCell>
-
-                      <TableCell className="num p-3 text-xs text-muted-foreground" dir="ltr">
-                        {s.phone ?? "—"}
-                      </TableCell>
-
-                      <TableCell className="num p-3 font-bold">
-                        <span className={isDue ? "text-destructive-ink" : "text-muted-foreground"}>
-                          {moneyEGP(s.balance)}
-                        </span>
-                      </TableCell>
-
-                      <TableCell className="p-3 text-center">
-                        {isDue ? (
-                          <Badge variant="warning" className="h-5 gap-1 px-2 text-[10px] font-bold">
-                            <Clock className="size-3" />
-                            مستحق السداد
-                          </Badge>
-                        ) : (
-                          <Badge variant="success" className="h-5 gap-1 px-2 text-[10px] font-semibold">
-                            <CheckCircle2 className="size-3" />
-                            خالص
-                          </Badge>
-                        )}
-                      </TableCell>
-
+                      <TableCell className="p-3 text-muted-foreground"><Num value={s.phone ?? "—"} /></TableCell>
+                      <TableCell className="p-3 font-bold">{balance(s)}</TableCell>
+                      <TableCell className="p-3 text-center"><StatusBadge status={word} label={t(word)} tone={tone} /></TableCell>
                       <TableCell className="p-3 text-end">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            variant="ghost"
-                            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                            onClick={() => {
-                              sound.click();
-                              setLedgerFor(s);
-                              setLedgerPage(1);
-                            }}
-                          >
-                            <FileText className="size-3.5" />
-                            كشف حساب
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground" onClick={() => openLedger(s)}>
+                            <FileText className="size-3.5" /> {t("كشف حساب")}
                           </Button>
-
-                          {canManage && <Button
-                            variant="ghost"
-                            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                            onClick={() => openForm(s)}
-                            aria-label={`تعديل ${s.name}`}
-                          >
-                            <Pencil className="size-3.5" />
-                            تعديل
-                          </Button>}
-
-                          {canManage && <Button
-                            variant="ghost"
-                            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                            onClick={() => setActive.mutate(s)}
-                            disabled={setActive.isPending}
-                            aria-label={s.is_active ? `إيقاف ${s.name}` : `تفعيل ${s.name}`}
-                          >
-                            <Power className="size-3.5" />
-                            {s.is_active ? "إيقاف" : "تفعيل"}
-                          </Button>}
-
-                          {!canPay ? null : isDue ? (
-                            <Button
-                              size="sm"
-                              className="h-8 gap-1.5 px-2.5 text-xs font-semibold shadow-xs"
-                              onClick={() => {
-                                sound.click();
-                                setTxFor(s);
-                                setTxAmount(bal > 0 ? s.balance : "");
-                                setTxType("credit"); // a payment lowers what we owe
-                              }}
-                            >
-                              <HandCoins className="size-3.5" />
-                              سداد المستحق
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                              onClick={() => {
-                                sound.click();
-                                setTxFor(s);
-                                setTxAmount("");
-                                setTxType("credit");
-                              }}
-                            >
-                              <HandCoins className="size-3.5" />
-                              حركة حساب
+                          {canPay && owed(s) && (
+                            <Button size="sm" className="h-8 gap-1.5 px-2.5 text-xs font-semibold" onClick={() => openTx(s)}>
+                              <HandCoins className="size-3.5" /> {t("سداد")}
                             </Button>
                           )}
+                          {rowMenu(s)}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -481,7 +395,20 @@ export default function SuppliersPage() {
               </TableBody>
             </Table>
           </div>
-        </div>
+        }>
+          <ListRows label={t("الموردون")}>
+            {suppliers.map((s) => {
+              const { word, tone } = accountState(s);
+              return (
+                <ListRow key={s.id} title={<span lang={lang(s.name)}>{s.name}</span>} openLabel={`${s.name} · ${t("كشف حساب")}`} onOpen={() => openLedger(s)}
+                         amount={tone === "success" ? <span className="text-[13px] font-normal text-muted-foreground">{t(word)}</span> : balance(s)}
+                         details={[s.is_demo && <SampleTag show />, s.phone && <Num value={s.phone} />, !s.is_active && t("موقوف")]}
+                         aside={owed(s) && canPay ? <RowAction aria-label={tf("سداد لـ {name}", { name: s.name })} onClick={() => openTx(s)}>{t("سداد")}</RowAction>
+                           : tone === "info" && t(word)} />
+              );
+            })}
+          </ListRows>
+        </ResponsiveList>
       )}
 
       {/* Create Supplier Dialog */}
@@ -519,7 +446,7 @@ export default function SuppliersPage() {
               address: <Input id="f-supplier-address" maxLength={500} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />,
               type: (
                 <Select id="f-supplier-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as SupplierType })}>
-                  {SUPPLIER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  {SUPPLIER_TYPES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
                 </Select>
               ),
               notes: <Input id="f-supplier-notes" maxLength={2000} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />,
@@ -559,7 +486,7 @@ export default function SuppliersPage() {
             </strong>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-foreground">
                 نوع الحركة
@@ -613,9 +540,21 @@ export default function SuppliersPage() {
       <Modal
         open={!!ledgerFor}
         onClose={() => setLedgerFor(null)}
-        title={`كشف حساب المورد — ${ledgerFor?.name ?? ""}`}
+        title={tf("كشف حساب: {name}", { name: ledgerFor ? `\u2068${ledgerFor.name}\u2069` : "" })}
         wide
       >
+        {ledgerFor && (
+          <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
+            <span className="flex flex-col text-lg font-semibold">
+              <span className="text-[13px] font-normal text-muted-foreground">{t(accountState(ledgerFor).word)}</span>
+              {balance(ledgerFor)}
+            </span>
+            <span className="flex items-center gap-1">
+              {owed(ledgerFor) && canPay && <Button className="h-11" onClick={() => openTx(ledgerFor)}><HandCoins className="size-4" /> {t("سداد")}</Button>}
+              {rowMenu(ledgerFor, true)}
+            </span>
+          </div>
+        )}
         {ledger.isLoading ? (
           <div className="grid place-items-center p-8">
             <Spinner />
@@ -623,19 +562,19 @@ export default function SuppliersPage() {
         ) : ledger.isError ? (
           <ErrorBox message={(ledger.error as Error).message} onRetry={() => ledger.refetch()} />
         ) : !ledger.data?.items.length ? (
-          <Empty text="لا توجد حركات مسجلة" hint="لم تتم حركات توريد أو سداد لهذا المورد بعد" />
+          <Empty text={t("مفيش حركات لسه")} hint={t("التوريدات والدفعات هتظهر هنا")} />
         ) : (
           <div className="flex flex-col gap-3">
-          <div className="overflow-hidden rounded-xl border border-border/80">
+          <ResponsiveList table={<div className="overflow-hidden rounded-xl border border-border/80">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
-                    <TableHead className="p-3 text-start">التاريخ والوقت</TableHead>
-                    <TableHead className="p-3 text-start">البيان / الفاتورة</TableHead>
-                    <TableHead className="p-3 text-start">مستحق للمورد (+)</TableHead>
-                    <TableHead className="p-3 text-start">مسدد للمورد (−)</TableHead>
-                    <TableHead className="p-3 text-start">الرصيد</TableHead>
+                    <TableHead className="p-3 text-start">{t("التاريخ والوقت")}</TableHead>
+                    <TableHead className="p-3 text-start">{t("البيان / الفاتورة")}</TableHead>
+                    <TableHead className="p-3 text-start">{t("مستحق للمورد (+)")}</TableHead>
+                    <TableHead className="p-3 text-start">{t("مسدد للمورد (−)")}</TableHead>
+                    <TableHead className="p-3 text-start">{t("الرصيد بعدها")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -648,7 +587,7 @@ export default function SuppliersPage() {
                         {dateTime(l.date)}
                       </TableCell>
                       <TableCell className="p-3 font-medium text-foreground">
-                        {l.other_branch ? <span className="text-muted-foreground">حركة من فرع تاني</span> : l.notes ?? (l.type === "credit" ? "دفعة" : "مستحق")}
+                        {l.other_branch ? <span className="text-muted-foreground">{t("حركة من فرع تاني")}</span> : l.notes ?? t(l.type === "credit" ? "دفعة" : "مستحق")}
                         {l.reference_doc && <span className="num text-muted-foreground"> — {l.reference_doc}</span>}
                         {(l.safe_name || l.wallet_name) && (
                           <span className="text-muted-foreground"> · من {l.safe_name ?? l.wallet_name}</span>
@@ -666,7 +605,16 @@ export default function SuppliersPage() {
                 </TableBody>
               </Table>
             </div>
-          </div>
+          </div>}>
+            <ListRows label={t("كشف حساب")}>
+              {ledger.data.items.map((l) => (
+                <ListRow key={l.id} title={<>{l.other_branch ? t("حركة من فرع تاني") : l.notes ?? t(l.type === "credit" ? "دفعة" : "مستحق")}{l.reference_doc && <> <span className="num font-normal text-muted-foreground">{l.reference_doc}</span></>}</>} wholeName
+                         amount={l.type === "credit" ? <span className="text-success-ink">− <Money value={Number(l.amount)} /></span> : <>+ <Money value={Number(l.amount)} /></>}
+                         details={[<Num value={date(l.date)} />, l.safe_name ?? l.wallet_name]}
+                         aside={<>{t("الرصيد بعدها")} <Money value={Number(l.balance)} /></>} />
+              ))}
+            </ListRows>
+          </ResponsiveList>
           {ledger.data.pages > 1 && (
             <div className="flex items-center justify-center gap-3 text-xs">
               <Button variant="outline" size="sm" disabled={ledgerPage <= 1} onClick={() => setLedgerPage(ledgerPage - 1)} aria-label="الأحدث">
