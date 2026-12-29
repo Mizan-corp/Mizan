@@ -120,6 +120,18 @@
     "component": "FinancePage"
   },
   {
+    "path": "guides",
+    "perm": "guides:manage",
+    "module": "guides",
+    "component": "GuidesPage"
+  },
+  {
+    "path": "guides/:guideId",
+    "perm": "guides:manage",
+    "module": "guides",
+    "component": "GuidePage"
+  },
+  {
     "path": "helpdesk",
     "perm": "helpdesk:view",
     "module": "helpdesk",

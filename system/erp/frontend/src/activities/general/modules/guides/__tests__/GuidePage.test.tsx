@@ -1,0 +1,252 @@
+// @vitest-environment jsdom
+import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn(), postForm: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), api: calls }));
+
+import { useI18nStore } from "@/i18n";
+import { ApiError } from "@/lib/api";
+import { arabicShown } from "@app/testing/arabicShown";
+import { renderWithQuery } from "@app/testing/renderWithQuery";
+import type { Guide, GuideIn, Site } from "../api";
+import GuidePage from "../screens/GuidePage";
+
+configure({ asyncUtilTimeout: 5000 });
+
+const service = { source: "helpdesk.services", id: "s1", kind: "service", name: "تنظيف داخلي", name_en: "Inside cleaning", price: "من 350 ج.م", price_en: "From 350 EGP", photo: null, on_site: true };
+const SITE: Site = { languages: ["ar", "en"], sources: [{ id: "helpdesk.services", kind: "service", name: "خدمات", name_en: "Services" }] };
+const GUIDE: Guide = {
+  id: "g1", version: 3, title: "اللابتوب بيسخن ليه؟", title_en: "", body: "<p>من التراب.</p>", body_en: "", photo_url: null, published: true,
+  changed_at: "2026-12-20T08:00:00Z", published_at: "2026-12-20T08:00:00Z", address: "https://shop.example/guides/x", record: service,
+};
+let site: Site, guide: Guide;
+
+const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
+function mount(id: string, locale: "ar" | "en" = "ar") {
+  useI18nStore.setState({ locale });
+  renderWithQuery(
+    <MemoryRouter initialEntries={[`/c/shop/guides/${id}`]}>
+      <Where /><Link to="/c/shop/customers">العملاء</Link>
+      <Routes>
+        <Route path="/c/shop/guides" element={<p>القايمة</p>} />
+        <Route path="/c/shop/guides/:guideId" element={<div data-screen><GuidePage /></div>} />
+        <Route path="*" element={<p>شاشة تانية</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+const title = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "العنوان" });
+const type = async (text: string) => fireEvent.change(await title(), { target: { value: text } });
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const sent = (call = calls.put): GuideIn => call.mock.lastCall![1];
+
+beforeEach(() => {
+  site = SITE; guide = GUIDE;
+  for (const call of Object.values(calls)) call.mockReset();
+  calls.get.mockImplementation(async (path: string) =>
+    path === "/guides/site" ? site : path === "/guides/records" ? { items: [service, { ...service, id: "s2", name: "تغيير بطارية" }] } : guide);
+  const kept = async (_: string, data: GuideIn) => {
+    guide = { ...guide, ...data, version: guide.version + 1, record: data.record && service, address: data.published ? GUIDE.address : null } as Guide;
+    return guide;
+  };
+  calls.put.mockImplementation(kept);
+  calls.post.mockImplementation(kept);
+  calls.del.mockResolvedValue(undefined);
+});
+afterEach(() => { cleanup(); useI18nStore.setState({ locale: "ar" }); });
+
+describe("writing a new guide", () => {
+  beforeEach(() => { guide = { ...GUIDE, version: 0, title: "", body: "", published: false, published_at: null, address: null, record: null }; });
+
+  it("says what is missing, and pressing publish marks it and goes to the first", async () => {
+    mount("new");
+    await screen.findByText("ناقص عشان يتنشر: العنوان، والكلام، والخدمة أو المنتج");
+    press("انشر");
+    expect(await screen.findByText("اكتب العنوان.")).toBeTruthy();
+    expect(screen.getByText("الدليل محتاج خدمة أو منتج في آخره عشان يتنشر.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.id).toBe("g-title"));
+    expect(calls.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps a draft with only a title, then is that guide's own page", async () => {
+    mount("new");
+    await type("سؤال");
+    press("احفظ المسودة");
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/c/shop/guides/g1"));
+    expect(sent(calls.post)).toMatchObject({ title: "سؤال", published: false, record: null });
+    expect(await screen.findByText("المسودة اتحفظت")).toBeTruthy();
+    expect(screen.queryByText("تخرج من غير ما تحفظ؟")).toBeNull();
+  });
+
+  it("chooses a service from what is on the website, by name", async () => {
+    mount("new");
+    await screen.findByText("دليل جديد");
+    press("اختار خدمة أو منتج");
+    const picker = await screen.findByRole("dialog");
+    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "تنظ" } });
+    await waitFor(() => expect(calls.get).toHaveBeenCalledWith("/guides/records", { source: "helpdesk.services", q: "تنظ" }));
+    fireEvent.click(await within(picker).findByRole("button", { name: /تنظيف داخلي/ }));
+    expect(await screen.findByText("خدمة · من 350 ج.م")).toBeTruthy();
+    expect(screen.getByText("ناقص عشان يتنشر: العنوان، والكلام")).toBeTruthy();
+  });
+
+  it("asks a shop with nothing to lead to for a title and a text only", async () => {
+    site = { languages: ["ar"], sources: [] };
+    mount("new");
+    await screen.findByText("ناقص عشان يتنشر: العنوان، والكلام");
+    expect(screen.queryByText("في آخر الدليل")).toBeNull();
+    expect(screen.queryByRole("group", { name: "لغة الكلام" })).toBeNull(); // a website in one language
+  });
+});
+
+describe("a guide on the website", () => {
+  it("has no bar until something changes, then says the website changes with it", async () => {
+    mount("g1");
+    await title();
+    expect(screen.queryByRole("button", { name: "احفظ" })).toBeNull();
+    await type("عنوان جديد");
+    expect(screen.getByText("لما تحفظه بيظهر على الموقع على طول.")).toBeTruthy();
+    press("احفظ");
+    await screen.findByText("اتحفظ، والموقع اتحدّث");
+    expect(sent()).toMatchObject({ title: "عنوان جديد", published: true, version: 3, record: { source: "helpdesk.services", id: "s1" } });
+    await type("وتاني");
+    press("احفظ");
+    await waitFor(() => expect(sent()).toMatchObject({ title: "وتاني", version: 4 }));
+  });
+
+  it("comes off the website and stays as a draft, which can go back", async () => {
+    mount("g1");
+    await title();
+    press("شيله");
+    await screen.findByText("اتشال من الموقع وبقى مسودة");
+    expect(sent()).toMatchObject({ published: false });
+    press("انشر");
+    await screen.findByText("اتنشر على الموقع");
+    expect(screen.getByRole("link", { name: "افتحه" }).getAttribute("href")).toBe(GUIDE.address);
+  });
+
+  it("is written in both languages, each kept with its own", async () => {
+    mount("g1");
+    await title();
+    press("English");
+    await type("Why is it hot?");
+    expect(screen.getByText("كمّل العنوان والكلام عشان يظهر في موقعك الإنجليزي.")).toBeTruthy();
+    press("العربي");
+    expect((await title()).value).toBe(GUIDE.title);
+    press("احفظ");
+    await waitFor(() => expect(sent()).toMatchObject({ title: GUIDE.title, title_en: "Why is it hot?" }));
+  });
+
+  it("says when what it leads to left the website, and keeps it", async () => {
+    guide = { ...GUIDE, record: { ...service, name: "", name_en: "", price: null, on_site: false } };
+    mount("g1");
+    expect(await screen.findByText(/الخدمة دي مش على الموقع دلوقتي/)).toBeTruthy();
+    await type("تعديل");
+    press("احفظ");
+    await waitFor(() => expect(sent().record).toEqual({ source: "helpdesk.services", id: "s1" }));
+  });
+});
+
+describe("what was typed isn't lost", () => {
+  it("stays after a save that failed, which can be tried again", async () => {
+    calls.put.mockRejectedValueOnce(new ApiError(0, "Failed to fetch"));
+    mount("g1");
+    await type("كلام مهم");
+    press("احفظ");
+    await screen.findByText("متحفظش");
+    expect((await title()).value).toBe("كلام مهم");
+    press("جرّب تاني");
+    await screen.findByText("اتحفظ، والموقع اتحدّث");
+  });
+
+  const changed = () => new ApiError(409, "حد حفظ الدليل ده بعد ما فتحته", { detail: { message: "حد حفظ الدليل ده بعد ما فتحته", version: 7, changed_by: "منى", changed_at: "2026-12-20T13:00:00Z" } });
+
+  it("stays when someone else saved first: it says who and when, and saves over theirs only when told", async () => {
+    calls.put.mockRejectedValueOnce(changed());
+    mount("g1");
+    await type("كلامي أنا");
+    press("احفظ");
+    const said = await screen.findByRole("alertdialog");
+    expect(said.textContent).toMatch(/فيه نسخة تانية اتحفظت 20 ديسمبر.* باسم منى\. اللي كتبته لسه هنا ومتحفظش/);
+    expect((document.getElementById("g-title") as HTMLTextAreaElement).value).toBe("كلامي أنا");
+    fireEvent.click(within(said).getByRole("button", { name: "احفظ بتاعتي" }));
+    await screen.findByText("اتحفظ، والموقع اتحدّث");
+    expect(sent()).toMatchObject({ title: "كلامي أنا", version: 7 });
+  });
+
+  it("gives way to the new version when that is what the person opens", async () => {
+    calls.put.mockRejectedValueOnce(changed());
+    mount("g1");
+    await type("كلامي أنا");
+    press("احفظ");
+    guide = { ...GUIDE, title: "كلام منى", version: 7 };
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "افتح النسخة الجديدة" }));
+    await waitFor(async () => expect((await title()).value).toBe("كلام منى"));
+    await type("كلام منى وأنا");
+    press("احفظ");
+    await waitFor(() => expect(sent()).toMatchObject({ version: 7 }));
+  });
+
+  it("doesn't offer to cover theirs when nothing was typed", async () => {
+    calls.put.mockRejectedValueOnce(changed());
+    mount("g1");
+    await title();
+    press("شيله");
+    const said = await screen.findByRole("alertdialog");
+    expect(within(said).getAllByRole("button").map((b) => b.textContent)).toEqual(["افتح النسخة الجديدة"]);
+  });
+
+  it("is asked about before leaving, and can be saved on the way out", async () => {
+    mount("g1");
+    await type("لسه بكتب");
+    fireEvent.click(screen.getByRole("link", { name: "العملاء" }));
+    const asked = await screen.findByRole("alertdialog");
+    expect(screen.getByTestId("where").textContent).toBe("/c/shop/guides/g1");
+    fireEvent.click(within(asked).getByRole("button", { name: "احفظ واخرج" }));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/c/shop/customers"));
+    expect(sent().title).toBe("لسه بكتب");
+  });
+});
+
+describe("a photo and a draft's end", () => {
+  it("sends the photo when it is chosen, and says why another can't be", async () => {
+    calls.postForm.mockResolvedValue({ url: "/uploads/p.webp" });
+    mount("g1");
+    await title();
+    const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    fireEvent.change(input, { target: { files: [new File(["x"], "a.pdf", { type: "application/pdf" })] } });
+    expect(await screen.findByText("الصورة لازم تكون JPG أو PNG أو WebP")).toBeTruthy();
+    fireEvent.change(input, { target: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
+    await screen.findByRole("button", { name: "غيّرها" });
+    press("احفظ");
+    await waitFor(() => expect(sent().photo_url).toBe("/uploads/p.webp"));
+  });
+
+  it("asks before a draft is deleted, then goes to the list", async () => {
+    guide = { ...GUIDE, published: false, address: null };
+    mount("g1");
+    await title();
+    press("امسحه");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "امسحه خالص" }));
+    await screen.findByText("القايمة");
+    expect(calls.del).toHaveBeenCalledWith("/guides/g1?version=3");
+  });
+
+  it("says so when the guide isn't there", async () => {
+    calls.get.mockImplementation(async (path: string) => { if (path === "/guides/site") return site; throw new ApiError(404, "الدليل ده مش موجود"); });
+    mount("g1");
+    await screen.findByText("الدليل ده مش موجود");
+  });
+});
+
+it("is in English for an English user, beside the Arabic text it is about", async () => {
+  mount("g1", "en");
+  await screen.findByRole("textbox", { name: "Title" });
+  for (const said of ["Edit guide", "Photo", "Text", "At the end of the guide", "Service · From 350 EGP", "Take it off the website",
+    "English is optional. Without it, the guide won't show on your English site."]) expect(screen.getByText(said), said).toBeTruthy();
+  expect(arabicShown(document.querySelector("[data-screen]")!)).toEqual([]);
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "" } });
+  expect(screen.getByText("Still missing: a title.")).toBeTruthy();
+});
