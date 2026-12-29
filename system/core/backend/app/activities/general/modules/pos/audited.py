@@ -3,7 +3,7 @@ from app.platform.audit.actions import CANCELLED, MONEY, SHORT, Action, Detail, 
 
 KIND = MONEY
 _SHORT = "CAST(d ->> 'difference' AS numeric) < 0"
-RECORDS = {"shift": Record("shifts", page="/shifts", open_ar="افتح الورديات", open_en="Open shifts", needs=("shifts",))}
+RECORDS = {"shift": Record("shifts", "id", page="/shifts", open_ar="افتح الورديات", open_en="Open shifts", needs=("shifts",))}
 DETAILS = {
     "initial_amount": Detail("في الدرج أول الوردية", "In the drawer at the start", money=True),
     "expected_balance": Detail("المفروض في الدرج", "Should be in the drawer", money=True),
