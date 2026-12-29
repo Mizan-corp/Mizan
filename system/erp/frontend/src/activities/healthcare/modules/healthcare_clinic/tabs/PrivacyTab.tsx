@@ -134,8 +134,8 @@ export default function PrivacyTab() {
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30 hover:bg-muted/30">
-              <TableHead className="text-right">المستخدم والمريض</TableHead>
-              <TableHead className="text-right">السبب</TableHead>
+              <TableHead className="text-start">المستخدم والمريض</TableHead>
+              <TableHead className="text-start">السبب</TableHead>
               <TableHead className="text-center">الوقت</TableHead>
               <TableHead className="text-center">الحالة</TableHead>
               <TableHead className="text-center">إجراءات</TableHead>
@@ -200,11 +200,11 @@ export default function PrivacyTab() {
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30 hover:bg-muted/30">
-              <TableHead className="text-right">الوقت</TableHead>
-              <TableHead className="text-right">المستخدم</TableHead>
-              <TableHead className="text-right">المريض</TableHead>
-              <TableHead className="text-right">البيانات</TableHead>
-              <TableHead className="text-right">صفة الوصول</TableHead>
+              <TableHead className="text-start">الوقت</TableHead>
+              <TableHead className="text-start">المستخدم</TableHead>
+              <TableHead className="text-start">المريض</TableHead>
+              <TableHead className="text-start">البيانات</TableHead>
+              <TableHead className="text-start">صفة الوصول</TableHead>
               <TableHead className="text-center">السجلات</TableHead>
             </TableRow>
           </TableHeader>

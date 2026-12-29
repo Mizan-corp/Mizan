@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { printReceipt, printSale } from "@app/lib/documents";
-import { D, formatTime, money, moneyEGP, qty as fq } from "@/lib/format";
+import { D, formatTime, money, moneyEGP, qty as fq, signedMoney } from "@/lib/format";
 import { Money } from "@/components/app/shared";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
@@ -552,7 +552,7 @@ export default function PosPage() {
                 {totalDiscount.gt(0) && (
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <span>إجمالي الخصم</span>
-                    <span className="num font-mono">-{money(totalDiscount)} ج.م</span>
+                    <span className="num font-mono">{money(totalDiscount.neg())} ج.م</span>
                   </div>
                 )}
                 {discounts && cart.length > 0 && (
@@ -567,7 +567,7 @@ export default function PosPage() {
                 {vat.data?.vat_registered && cart.length > 0 && (
                   <div className="flex justify-between text-muted-foreground">
                     <span>{vat.data.prices_include_vat ? "منها ضريبة القيمة المضافة" : "ضريبة القيمة المضافة"}</span>
-                    <span className="num font-mono">{vat.data.prices_include_vat ? "" : "+"}{money(vatTotals.tax)} ج.م</span>
+                    <span className="num font-mono">{vat.data.prices_include_vat ? money(vatTotals.tax) : signedMoney("+", vatTotals.tax)} ج.م</span>
                   </div>
                 )}
                 <div className="flex items-baseline justify-between pt-1 border-t border-border/40">

@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { Kbd } from "@/components/kit/kbd";
-import { money } from "@/lib/format";
+import { money, signedMoney } from "@/lib/format";
 import { useErpText } from "@app/lib/erpStrings";
 import { PrescriptionPanel } from "@activities/pharmacy/variants/pos";
 import type { Till } from "../../hooks/useTill";
@@ -75,18 +75,18 @@ export function Sums({ till, bare, whole = true }: { till: Till; bare: boolean; 
   return (
     <div className="border-b border-line pb-1">
       {sums.off.gt(0) && line(t("قبل الخصم"), <span className="num">{money(sums.before)}</span>)}
-      {lineOff.gt(0) && line(t("خصم على أصناف"), <span className="num font-semibold text-success-ink">−{money(lineOff)}</span>)}
-      {bare ? whole && sums.whole.gt(0) && line(t("خصم على الفاتورة"), <span className="num font-semibold text-success-ink">−{money(sums.whole)}</span>) : (discounts || saleDiscount) && !!cart.length && (
+      {lineOff.gt(0) && line(t("خصم على أصناف"), <span className="num font-semibold text-success-ink">{signedMoney("−", lineOff)}</span>)}
+      {bare ? whole && sums.whole.gt(0) && line(t("خصم على الفاتورة"), <span className="num font-semibold text-success-ink">{signedMoney("−", sums.whole)}</span>) : (discounts || saleDiscount) && !!cart.length && (
         <div className="group/off flex min-h-11 items-center justify-between gap-2 has-data-[discount-open]:min-h-13">
           <span className="hidden font-semibold group-has-data-[discount-open]/off:inline">{t("خصم على الفاتورة")}</span>
           <DiscountControl what={WHOLE_SALE} name={t("الفاتورة كلها")} of={sums.goods} value={saleDiscount} max={maxDiscount} onSet={setSaleDiscount} onDone={() => barcodeRef.current?.focus()}
             className="flex min-h-11 w-full items-center justify-between gap-3 font-semibold text-primary hover:underline"
             face={(off) => off.gt(0)
-              ? <><span>{t("خصم على الفاتورة")}{saleDiscount?.kind === "percent" && <span className="num ms-1.5">{saleDiscount.value}%</span>}</span><span className="num text-success-ink">−{money(off)}</span></>
+              ? <><span>{t("خصم على الفاتورة")}{saleDiscount?.kind === "percent" && <span className="num ms-1.5">{saleDiscount.value}%</span>}</span><span className="num text-success-ink">{signedMoney("−", off)}</span></>
               : <><span>{t("ضيف خصم على الفاتورة")}</span><span className="flex gap-1"><Kbd>/</Kbd><Kbd>/</Kbd></span></>} />
         </div>
       )}
-      {taxed && line(t(vat.data!.prices_include_vat ? "منها ضريبة القيمة المضافة" : "ضريبة القيمة المضافة"), <span className="num">{vat.data!.prices_include_vat ? "" : "+"}{money(vatTotals.tax)}</span>)}
+      {taxed && line(t(vat.data!.prices_include_vat ? "منها ضريبة القيمة المضافة" : "ضريبة القيمة المضافة"), <span className="num">{vat.data!.prices_include_vat ? money(vatTotals.tax) : signedMoney("+", vatTotals.tax)}</span>)}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { Minus, Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { D, money, qty as fq } from "@/lib/format";
+import { D, money, qty as fq, signedMoney } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useErpText } from "@app/lib/erpStrings";
 import { DrugInfo } from "@activities/pharmacy/variants/pos";
@@ -83,7 +83,7 @@ function Row({ till, i, at, on }: { till: Till; i: CartItem; at: number; on: boo
           onWhole={() => editDiscount(WHOLE_SALE)}
           className="flex min-h-9 min-w-11 flex-col justify-center ltr:items-end rtl:items-start rounded-lg px-1.5 leading-tight hover:bg-secondary pointer-coarse:min-h-11"
           face={(taken) => taken.gt(0)
-            ? <><span className="num font-semibold text-success-ink">−{money(taken)}</span>{i.discount?.kind === "percent" && <small className="num text-[13px] text-muted-foreground">{i.discount.value}%</small>}</>
+            ? <><span className="num font-semibold text-success-ink">{signedMoney("−", taken)}</span>{i.discount?.kind === "percent" && <small className="num text-[13px] text-muted-foreground">{i.discount.value}%</small>}</>
             : on && <span className="text-[13px] font-semibold text-primary">{t("ضيف")}</span>} />}
       </span>
       <span className="pr-2 text-right"><Amount v={amount.minus(off)} className="text-base" /></span>

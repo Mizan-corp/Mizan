@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import type Decimal from "decimal.js";
-import { money } from "@/lib/format";
+import { money, signedMoney } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useErpText } from "@app/lib/erpStrings";
 import { type Discount, discountOf, readDiscount, tooMuch } from "../lib";
@@ -76,7 +76,7 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
         onClick={(e) => { e.stopPropagation(); open(); }}
         className={className ?? "rounded px-1 font-sans underline decoration-dotted underline-offset-2 hover:text-foreground pointer-coarse:min-h-11"}
       >
-        {face ? face(off) : off.gt(0) ? `${t("خصم")} −${money(off)}${value?.kind === "percent" ? ` (${value.value}%)` : ""}` : t("خصم")}
+        {face ? face(off) : off.gt(0) ? `${t("خصم")} ${signedMoney("−", off)}${value?.kind === "percent" ? ` (${value.value}%)` : ""}` : t("خصم")}
       </button>
     );
   }
