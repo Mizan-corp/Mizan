@@ -32,7 +32,9 @@ router = APIRouter(prefix="/shifts", tags=["shifts"])
 
 # Reading a drawer (the current shift, its summary and rows, the last amount left): the shifts
 # screen or the POS (POS-10); a shift of someone else only for managers and supervisors.
-_read = require_perm("shifts", "pos")
+_read = require_perm("shifts", "shifts:own", "pos")
+# `shifts:own`: whoever takes money at a desk opens and closes his own shift, and sees no one else's.
+_own = require_perm("shifts", "shifts:own")
 
 
 async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_change) -> Shift:
@@ -48,7 +50,7 @@ async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_c
 
 @router.post("/open", response_model=ShiftOut)
 @decides_after_end
-async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), current_user: User = Depends(_own)):
     from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
 
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
@@ -108,7 +110,7 @@ async def get_current_shift(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
 
 @router.post("/{shift_id}/close")
 @allowed_after_end
-async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = Depends(get_db), current_user: User = Depends(_own)):
     await _shift(db, shift_id, current_user)
     return await shift_service.close_shift(db, shift_id, data.closing_balance, data.next_day_drawer, data.notes, current_user.id)
 
@@ -122,8 +124,10 @@ async def count_shift(shift_id: uuid.UUID, data: ShiftCount, db: AsyncSession = 
 
 @router.post("/{shift_id}/close-with-manager")
 @allowed_after_end
-async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
-    await _shift(db, shift_id, current_user)
+async def close_with_manager(shift_id: uuid.UUID, data: CloseWithManagerRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(_own)):
+    shift = await _shift(db, shift_id, current_user)
+    if shift.cashier_id != current_user.id and not can(current_user, "shifts"):
+        raise HTTPException(status_code=403, detail="الوردية دي بتاعة موظف آخر")
     return await shift_service.close_shift_with_manager(db, shift_id, data, current_user)
 
 
@@ -209,7 +213,7 @@ async def list_shifts(
     cashier_id: uuid.UUID | None = None,
     open_only: bool = False,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_perm("shifts")),
+    current_user: User = Depends(_own),
 ):
     """The shifts of the branches the user reads (or of `warehouse_id`), newest first."""
     branches = await readable(db, current_user, warehouse_id)
@@ -220,6 +224,8 @@ async def list_shifts(
         q = q.where(Shift.cashier_id == cashier_id)
     if open_only:
         q = q.where(Shift.status == ShiftStatus.open)
+    if not can(current_user, "shifts"):
+        q = q.where(Shift.cashier_id == current_user.id)
     q = q.order_by(Shift.started_at.desc()).limit(limit).offset(offset)
     out = []
     for shift, cashier_name in (await db.execute(q)).all():

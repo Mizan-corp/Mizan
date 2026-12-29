@@ -18,7 +18,7 @@ const definition: ModuleDefinition = {
   },
   routes: [
     { path: "pos", perm: "pos", component: lazy(() => import("./PosPage")) },
-    { path: "shifts", perm: "shifts", component: lazy(() => import("./screens/ShiftsPage")) },
+    { path: "shifts", perm: "shifts|shifts:own", component: lazy(() => import("./screens/ShiftsPage")) },
   ],
 };
 

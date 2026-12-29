@@ -60,13 +60,16 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 
 | Event (who emits it) | Entry (source / event) | Debit | Credit |
 |---|---|---|---|
-| `sale.confirmed` (sales: POS sale, draft or quotation confirmed) | `sale` / `confirm` | each `sale_payments` line: its safe (`safe_id`), its wallet, the branch drawer (cash), the default bank (bank, cheque, card), or receivables with the customer as party (credit) | sales = the payment lines' total (the sale's `net_total`, after discounts) less the sale's `tax_amount`; VAT output = `tax_amount` (step 6) |
+| `sale.confirmed` (sales: POS sale, draft or quotation confirmed) | `sale` / `confirm` | each `sale_payments` line: its safe (`safe_id`), its wallet, the branch drawer (cash), the default bank (bank, cheque, card), receivables with the customer as party (credit), or customer deposits (held: paid before the bill) | sales = the payment lines' total (the sale's `net_total`, after discounts) less the sale's `tax_amount`; VAT output = `tax_amount` (step 6) |
 | …its cost (same entry) | | cost of goods sold = Σ `sale_items.unit_cost × qty` | inventory |
 | `sale.returned` (full or partial return document) | `sale_return` / `confirm` | sales returns = the refund total less the return's `tax_amount`; VAT output = `tax_amount` | each refund line, as above |
 | …cost of the return (same entry) | | inventory | cost of goods sold |
 | `sale.cancelled` | `sale` / `reverse` | the sale's entry, reversed | |
 | `customer_payment.received` (customers screen, or a drawer deposit for a customer) | `customer_payment` / `confirm` | the safe / wallet / drawer of its shift's branch / default bank | receivables (party: customer) |
 | `customer_payment.reversed` (`POST /customers/payments/{id}/reverse`, a receipt into a safe or wallet) | `customer_payment` / `reverse` | the receipt's entry, reversed | |
+| `held.taken` (money taken before there is a bill, `sales/services/held.py`) | `held_payment` / `confirm` | the branch drawer / wallet / default bank | customer deposits (25, role `customer_deposits`) |
+| `held.cancelled` (it was entered wrong) | `held_payment` / `reverse` | the entry, reversed | |
+| `held.given_back` | `held_back` (id: the `held_uses` row) / `confirm` | customer deposits | where it came from |
 | `customer_adjustment.created`, kind `opening` | `customer_adjustment` / `confirm` | receivables (party) — or opening balance equity when the balance goes down | opening balance equity — or receivables |
 | …kind `adjustment`, balance up | | receivables (party) | other income |
 | …kind `adjustment`, balance down | | other expenses | receivables (party) |
@@ -327,6 +330,7 @@ typed in `system/erp/frontend/src/activities/general/modules/accounting/api.ts`.
 - **Reconciliation** (a check; it changes nothing): receivables vs Σ `customers.balance`, payables vs Σ
   `suppliers.balance`, each safe/bank and each wallet vs its money account, inventory vs Σ on-hand
   quantity × average cost (`products.avg_cost`, else `cost_price`; difference under 1.00 is rounding),
+  customer deposits vs the money still held with no bill,
   and up to 50 customers/suppliers whose own balance differs. Cashier drawers are not compared: a
   drawer's cash is the open shift's, which the ledger only learns from the opening entry. Employee
   advances are not compared (HR keeps no open-advance balance). A workspace that never posted an
@@ -347,6 +351,7 @@ missing part):
 | suppliers | payables, balance < 0 | payables, balance > 0 | supplier |
 | safes, banks, wallets | its money account (created if needed) | | |
 | drawers | each branch's drawer: the open shifts' initial amount + cash sales and deposits − returns, expenses, withdrawals, revenue delivery (wallet rows excluded, cancelled rows excluded) | | branch |
+| customer_deposits | | customer deposits: the money held with no bill yet | |
 | inventory | inventory: Σ on-hand quantity × average cost per branch (a product with no cost is skipped and listed in `skipped_no_cost`) | | branch |
 | equity | opening balance equity (role `opening_equity`) when credits exceed debits | the same when debits exceed credits | |
 

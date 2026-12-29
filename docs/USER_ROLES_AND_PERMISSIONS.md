@@ -118,7 +118,7 @@ They replaced `site.manage` (v159): a role that held it holds all five, and the 
 ## 1e. Branches
 
 A role says what a user does; their branches (`user_warehouses`) say where. Managers and `supervise`
-holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `sales`, `inventory` or
+holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `shifts:own`, `sales`, `inventory` or
 `operations` works only in the branches set for them, and in none until one is (#171).
 
 - **One active branch:** it is given by itself, to a new user and, when it is the workspace's first, to
@@ -141,6 +141,7 @@ holders reach every branch. Anyone else whose role holds `pos`, `shifts`, `sales
 | `sales:override_price` | manager, admin | Sell at another price than the product's, only while the POS setting `allow_price_override` is on |
 | `sales:negative_stock` | manager, admin | Sell more than the branch's stock while the inventory setting `prevent_negative_stock` is on |
 | `shifts` / `pos` | cashier, manager, admin (pharmacist: `pos`) | Read a drawer (current shift, summary, rows, last amount): one's own, or any in reach for managers and `supervise` holders |
+| `shifts:own` | receptionist, admin | Open and close one's own shift and print its report: for whoever takes money away from the till. No rows by hand, delivery to a safe or handing over, and no one else's shift. A shop's own roles get it only when its admin grants it; the owner is told which of them take money without it |
 | `supervise` (or the manager flag with `shifts`) | manager, admin | Approve at the counter with one's password: closing a shift with a manager, revenue delivery to a safe; cancel a drawer row entered by hand (it used to rest on the manager flag alone) |
 
 Manager approvals (POS-4) used to rest on `users.is_manager` alone. Now the approver's acting role

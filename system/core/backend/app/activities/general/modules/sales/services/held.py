@@ -1,0 +1,367 @@
+"""Money taken before there is a bill: a deposit on a repair, a visit paid at the door, a table's share.
+
+A module takes it for one of its records (`Source`; its part means nothing here: what is held is the record's).
+It is in the taker's open drawer, or in the wallet, at once. Until a sale uses it, it is owed to whoever paid:
+
+- not income, and not on the customer's balance: there it would pay his oldest debt (contacts/settlements.py);
+- on the shift's report on lines of its own (pos/service.py), never with the deposits entered by hand;
+- in the ledger, in «دفعات مقدمة من العملاء» (accounting/posting/held.py).
+
+The record's sale uses it by itself (`record.record_sale`), as a payment line of its own, `held`; a return puts that
+share back here. `request` is an id from the screen, one for each press of a button: the same one twice is the first
+answer again, and with other figures it is refused. A payment is never edited (HeldPayment, HeldUse).
+
+Everything that touches a record's money first takes that record's lock (`lock_record`), before a customer's row or a
+shift's, and all the wallets it moves money in at once, before the first of them (#809). Callers commit; the module's route checks who may."""
+import uuid
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.activities.general.modules.finance.services.wallets import record_wallet_tx
+from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.sales.models.held_payment import HeldPayment, HeldUse
+from app.activities.general.modules.sales.services import checks
+from app.activities.general.modules.sales.services.record import Source, lock_record
+from app.activities.general.modules.sales.services.sales import _lock_money
+from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
+from app.framework.events import notify
+from app.platform.audit.service import log as audit_log
+from app.platform.tenancy.context import bound_tenant_id
+
+METHODS = ("cash", "wallet", "bank")
+MAX_AMOUNT = Decimal("999999999.99")
+_CENT = Decimal("0.01")
+
+NO_SHIFT = "افتح ورديتك في الفرع ده الأول، عشان الفلوس تتحسب عليها"
+OTHER_FIGURES = "العملية دي اتسجلت قبل كده بأرقام مختلفة. حدّث الصفحة وراجعها"
+NEEDS_REASON = "اكتب السبب"
+SOMEONE_ELSES = "الفلوس دي بتاعة عميل تاني"
+NOT_YOURS = "رد الفلوس دي محتاج حد معاه صلاحية المرتجعات"
+
+# What is left of each payment: what was taken, less what became of it.
+_LEFT = """
+    SELECT p.*, p.amount - COALESCE((SELECT SUM(u.amount) FROM held_uses u WHERE u.tenant_id = :tid AND u.payment_id = p.id), 0) AS left_over
+    FROM held_payments p WHERE p.tenant_id = :tid AND p.cancelled_at IS NULL
+"""
+
+
+@dataclass(frozen=True)
+class Payment:
+    id: uuid.UUID
+    amount: Decimal
+    left: Decimal
+    method: str
+    wallet_name: str | None
+    label: str
+    taken_at: datetime
+    taken_by: uuid.UUID | None
+    taken_by_name: str | None
+
+
+@dataclass(frozen=True)
+class Held:
+    total: Decimal = Decimal("0")
+    payments: list[Payment] = field(default_factory=list)
+
+
+async def held_for(db: AsyncSession, module: str, records: Iterable[uuid.UUID]) -> dict[uuid.UUID, Held]:
+    """What is held for each of a module's records, and its payments, oldest first. In one query."""
+    records = list(records)
+    rows = (await db.execute(text(f"""
+        WITH held AS ({_LEFT} AND p.module = :module AND p.record = ANY(:records))
+        SELECT h.*, w.name AS wallet_name, u.full_name AS taken_by_name FROM held h
+        LEFT JOIN payment_wallets w ON w.tenant_id = :tid AND w.id = h.wallet_id
+        LEFT JOIN users u ON u.id = h.created_by ORDER BY h.created_at, h.id
+    """), {"tid": bound_tenant_id(), "module": module, "records": records})).all()
+    paid: dict[uuid.UUID, list[Payment]] = {r: [] for r in records}
+    for r in rows:
+        paid[r.record].append(Payment(r.id, r.amount, r.left_over, r.method, r.wallet_name, r.label, r.created_at, r.created_by,
+                                      r.taken_by_name))
+    return {k: Held(sum((p.left for p in v), Decimal("0")), v) for k, v in paid.items()}
+
+
+def _money(amount) -> Decimal:
+    try:
+        amount = Decimal(str(amount)).quantize(_CENT)
+    except InvalidOperation:
+        raise BusinessError("المبلغ غير صحيح") from None
+    if not Decimal("0") < amount <= MAX_AMOUNT:
+        raise BusinessError("المبلغ لازم يكون أكبر من صفر")
+    return amount
+
+
+def _why(reason: str | None) -> str:
+    if not (reason or "").strip():
+        raise BusinessError(NEEDS_REASON)
+    return reason.strip()[:500]
+
+
+async def _open_month(db: AsyncSession, user) -> None:
+    from app.dependencies import require_open_period
+
+    await require_open_period(db, user)
+
+
+async def _own_shift(db: AsyncSession, user, warehouse_id) -> Shift | None:
+    """The user's open shift in that branch, held so that it can't close under us."""
+    return (await db.execute(select(Shift).where(
+        Shift.cashier_id == user.id, Shift.warehouse_id == warehouse_id, Shift.status == ShiftStatus.open)
+        .order_by(Shift.started_at.desc()).limit(1).with_for_update(read=True))).scalar_one_or_none()
+
+
+async def _check_way(db: AsyncSession, method: str, wallet_id) -> None:
+    if method not in METHODS:
+        raise BusinessError("طريقة الدفع كاش أو محفظة أو بنك")
+    if (method == "wallet") != bool(wallet_id):
+        raise BusinessError("اختار المحفظة اللي استلمت المبلغ" if method == "wallet" else "المحفظة بتتحدد مع الدفع بالمحفظة بس")
+    await checks.check_references(db, wallet_ids=[wallet_id])
+
+
+async def take_payment(db: AsyncSession, source: Source, amount: Decimal, method: str, user, *, request: uuid.UUID, branch: uuid.UUID,
+                       label: str, wallet_id: uuid.UUID | None = None, customer: uuid.UUID | None = None, name: str | None = None,
+                       phone: str | None = None) -> HeldPayment:
+    """Money taken for a record with no sale yet, into the user's own open shift in that branch. `label` is what
+    people read on the receipt, the drawer and the shift's report. No customer record is needed: a name and a
+    phone will do."""
+    await _open_month(db, user)
+    amount = _money(amount)
+    await lock_record(db, source)
+    before = (await db.execute(select(HeldPayment).where(HeldPayment.request == request))).scalar_one_or_none()
+    if before is not None:
+        if (before.module, before.record, before.amount, before.method, before.wallet_id) != (
+                source.module, source.record, amount, method, wallet_id):
+            raise ConflictError(OTHER_FIGURES)
+        return before
+    return await _take(db, user, HeldPayment(
+        module=source.module, record=source.record, request=request, amount=amount, method=method, wallet_id=wallet_id, warehouse_id=branch,
+        customer_id=customer, name=(name or "").strip()[:200] or None, phone=(phone or "").strip()[:32] or None, label=label))
+
+
+async def _take(db: AsyncSession, user, payment: HeldPayment) -> HeldPayment:
+    await _check_way(db, payment.method, payment.wallet_id)
+    await checks.check_references(db, warehouse_id=payment.warehouse_id, customer_id=payment.customer_id)
+    shift = await _own_shift(db, user, payment.warehouse_id)
+    if shift is None:
+        raise BusinessError(NO_SHIFT)
+    payment.shift_id, payment.created_by = shift.id, user.id
+    await _lock_money(db, [payment.wallet_id])
+    db.add(payment)
+    await db.flush()
+    if payment.method == "cash":
+        db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.deposit, amount=payment.amount, note=payment.label,
+                                 created_by=user.id, held_payment_id=payment.id))
+    elif payment.method == "wallet":
+        await record_wallet_tx(db, payment.wallet_id, payment.amount, "held", payment.id, payment.label, user.id)
+    await _audit(db, "take", user, payment, payment.amount, payment.label)
+    await notify("held.taken", db, payment=payment, user_id=user.id)
+    return payment
+
+
+async def correct_payment(db: AsyncSession, source: Source, payment_id: uuid.UUID, user, reason: str, *, request: uuid.UUID, amount: Decimal,
+                          method: str, wallet_id: uuid.UUID | None = None) -> HeldPayment:
+    """300 typed for 200, or cash for a wallet: the payment is cancelled and kept, and the right one takes its
+    place. Only by whoever took it, in the shift still open, while nothing has been used of it."""
+    await _open_month(db, user)
+    reason, amount = _why(reason), _money(amount)
+    await lock_record(db, source)
+    wrong = (await db.execute(select(HeldPayment).where(HeldPayment.id == payment_id, HeldPayment.module == source.module,
+                                                        HeldPayment.record == source.record))).scalar_one_or_none()
+    if wrong is None:
+        raise NotFoundError("الدفعة غير موجودة")
+    if wrong.cancelled_at is not None:
+        right = (await db.execute(select(HeldPayment).where(HeldPayment.replaces_id == wrong.id))).scalar_one_or_none()
+        if right is not None and (right.request, right.amount, right.method, right.wallet_id) == (request, amount, method, wallet_id):
+            return right
+        raise ConflictError("الدفعة دي اتصحّحت قبل كده")
+    if wrong.created_by != user.id:
+        raise ForbiddenError("اللي استلم الدفعة هو اللي يصحّحها")
+    if (await db.execute(text("SELECT 1 FROM held_uses WHERE tenant_id = :tid AND payment_id = :p LIMIT 1"),
+                         {"tid": bound_tenant_id(), "p": wrong.id})).first() is not None:
+        raise ConflictError("الدفعة دي اتستخدم أو اترد جزء منها، فمش هينفع تتصحّح")
+    shift = (await db.execute(select(Shift).where(Shift.id == wrong.shift_id).with_for_update(read=True))).scalar_one()
+    if shift.status != ShiftStatus.open or shift.cashier_id != user.id:
+        raise ConflictError("الوردية اللي استلمت الدفعة اتقفلت. ردّها وسجّلها من جديد")
+    await _lock_money(db, [wrong.wallet_id, wallet_id])
+
+    wrong.cancelled_at, wrong.cancelled_by, wrong.cancel_reason = datetime.now(UTC), user.id, reason
+    if wrong.method == "cash":
+        await db.execute(text("UPDATE drawer_transactions SET cancelled_at = now(), cancelled_by = :u "
+                              "WHERE tenant_id = :tid AND held_payment_id = :p AND cancelled_at IS NULL"),
+                         {"tid": bound_tenant_id(), "u": user.id, "p": wrong.id})
+    elif wrong.method == "wallet":
+        await record_wallet_tx(db, wrong.wallet_id, -wrong.amount, "held_corrected", wrong.id, f"{wrong.label} — {reason}", user.id)
+    await db.flush()
+    await _audit(db, "correct", user, wrong, wrong.amount, reason)
+    await notify("held.cancelled", db, payment=wrong, user_id=user.id)
+    return await _take(db, user, HeldPayment(
+        module=wrong.module, record=wrong.record, request=request, amount=amount, method=method, wallet_id=wallet_id,
+        warehouse_id=wrong.warehouse_id, customer_id=wrong.customer_id, name=wrong.name, phone=wrong.phone, label=wrong.label,
+        replaces_id=wrong.id))
+
+
+async def _unused(db: AsyncSession, source: Source) -> list:
+    """The record's payments with something left of them, the oldest first."""
+    return (await db.execute(text(f"WITH held AS ({_LEFT} AND p.module = :m AND p.record = :r) "
+                                  "SELECT * FROM held WHERE left_over > 0 ORDER BY created_at, id"),
+                             {"tid": bound_tenant_id(), "m": source.module, "r": source.record})).all()
+
+
+def _spread(rows: Iterable, amount: Decimal) -> list[tuple]:
+    """Which payments `amount` comes from, in their order: [(payment, how much)]."""
+    out = []
+    for r in rows:
+        step = min(r.left_over, amount)
+        if step > 0:
+            out.append((r, step))
+            amount -= step
+    return out
+
+
+async def _share(db: AsyncSession, source: Source, request: uuid.UUID, amount: Decimal | None, kind: str) -> tuple[list[HeldUse], list]:
+    """What this request did before (then nothing more is done), or which payments `amount` comes from, the
+    newest first. No amount: all that is held."""
+    await lock_record(db, source)
+    before = (await db.execute(select(HeldUse, HeldPayment.module, HeldPayment.record).join(
+        HeldPayment, HeldPayment.id == HeldUse.payment_id).where(HeldUse.request == request))).all()
+    if before:
+        uses = [b[0] for b in before]
+        if any((u.kind, module, record) != (kind, source.module, source.record) for u, module, record in before) or (
+                amount is not None and sum(u.amount for u in uses) != amount):
+            raise ConflictError(OTHER_FIGURES)
+        return uses, []
+    rows = await _unused(db, source)
+    total = sum((r.left_over for r in rows), Decimal("0"))
+    if not total:
+        raise ConflictError("مفيش فلوس مدفوعة قبل الفاتورة هنا")
+    if amount is not None and amount > total:
+        raise ConflictError(f"المدفوع قبل الفاتورة {total} ج.م بس")
+    return [], _spread(reversed(rows), total if amount is None else amount)
+
+
+async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, user, reason: str, *, request: uuid.UUID, branch: uuid.UUID,
+                    work_started: bool) -> list[HeldUse]:
+    """Give back what is held for a record, or part of it, each payment the way it came. Cash leaves the user's
+    own open shift in that branch. Whoever took it needs no manager while his shift is still open and the module
+    says the work hasn't started; anything else needs the permission returns need."""
+    await _open_month(db, user)
+    reason = _why(reason)
+    done, shares = await _share(db, source, request, None if amount is None else _money(amount), "back")
+    if done:
+        return done
+    shift = await _own_shift(db, user, branch)
+    if not checks.can(user, "sales:return"):
+        open_now = set((await db.execute(select(Shift.id).where(
+            Shift.id.in_({p.shift_id for p, _ in shares}), Shift.cashier_id == user.id, Shift.status == ShiftStatus.open))).scalars())
+        if work_started or any(p.created_by != user.id or p.shift_id not in open_now for p, _ in shares):
+            raise ForbiddenError(NOT_YOURS)
+    if shift is None and any(p.method == "cash" for p, _ in shares):
+        raise BusinessError(NO_SHIFT)
+    await _lock_money(db, [p.wallet_id for p, _ in shares])
+    out = []
+    for p, step in shares:
+        use = HeldUse(payment_id=p.id, kind="back", amount=step, request=request, warehouse_id=branch,
+                      shift_id=shift.id if shift else None, reason=reason, created_by=user.id)
+        db.add(use)
+        await db.flush()
+        note = f"رد: {p.label} — {reason}"
+        if p.method == "cash":
+            db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.withdrawal, amount=step, note=note, created_by=user.id,
+                                     held_payment_id=p.id))
+        elif p.method == "wallet":
+            await record_wallet_tx(db, p.wallet_id, -step, "held_back", use.id, note, user.id)
+        await _audit(db, "give_back", user, p, step, reason)
+        await notify("held.given_back", db, use=use, payment=p, user_id=user.id)
+        out.append(use)
+    await db.flush()
+    return out
+
+
+async def put_on_account(db: AsyncSession, source: Source, amount: Decimal | None, user, *, request: uuid.UUID,
+                         customer: uuid.UUID | None = None) -> list[HeldUse]:
+    """What is over stays on the customer's account: from then on it is his money like any other, so it pays
+    his oldest debt first. No money moves: it came in when it was taken."""
+    from app.activities.general.modules.contacts.service import receive_held
+
+    await _open_month(db, user)
+    done, shares = await _share(db, source, request, None if amount is None else _money(amount), "account")
+    if done:
+        return done
+    customers = {p.customer_id for p, _ in shares if p.customer_id}
+    customer = customer or (next(iter(customers)) if len(customers) == 1 else None)
+    if customer is None:
+        raise BusinessError("اختار العميل اللي هيتحط المبلغ على حسابه")
+    if customers - {customer}:
+        raise BusinessError(SOMEONE_ELSES)
+    total = sum((step for _, step in shares), Decimal("0"))
+    receipt = await receive_held(db, customer, total, user, note=shares[0][0].label)
+    out = [HeldUse(payment_id=p.id, kind="account", amount=step, request=request, customer_payment_id=receipt.id, created_by=user.id)
+           for p, step in shares]
+    db.add_all(out)
+    await db.flush()
+    for p, step in shares:
+        await _audit(db, "put_on_account", user, p, step, p.label)
+    return out
+
+
+async def for_sale(db: AsyncSession, source: Source, others: Sequence[Source], total: Decimal, customer: uuid.UUID | None) -> list[tuple]:
+    """Which payments a sale of `source` is paid from, up to `total`: the record's own first, then those of the
+    `others`, which must be the same customer's. Their records are locked by the caller (record_sale)."""
+    rows = list(await _unused(db, source))
+    for other in others:
+        theirs = await _unused(db, other)
+        if any(customer is None or p.customer_id != customer for p in theirs):
+            raise BusinessError(SOMEONE_ELSES)
+        rows += theirs
+    return _spread(rows, total)
+
+
+async def use(db: AsyncSession, sale, shares: list[tuple], user) -> None:
+    """The sale is paid from these. Its books and its payment line are the sale's own."""
+    db.add_all(HeldUse(payment_id=p.id, kind="sale", amount=step, sale_id=sale.id, created_by=user.id) for p, step in shares)
+    await db.flush()
+
+
+async def paid_before(db: AsyncSession, sale_ids: list[uuid.UUID]) -> dict[uuid.UUID, Decimal]:
+    """How much of these sales was money held before them, for the screens that list them."""
+    rows = await db.execute(text("SELECT sale_id, SUM(amount) FROM sale_payments WHERE tenant_id = :tid AND method = 'held' "
+                                 "AND sale_id = ANY(:ids) GROUP BY sale_id"), {"tid": bound_tenant_id(), "ids": sale_ids})
+    return {sale_id: amount for sale_id, amount in rows.all()}
+
+
+async def put_back(db: AsyncSession, sale, amount: Decimal, document_id: uuid.UUID, user_id) -> None:
+    """A return (`document_id`) of a sale paid from held money: that share is held again, for the record it was taken for."""
+    rows = (await db.execute(text("""
+        SELECT u.payment_id AS id, SUM(u.amount) AS left_over FROM held_uses u JOIN held_payments p ON p.id = u.payment_id
+        WHERE u.tenant_id = :tid AND u.sale_id IN (SELECT id FROM sales WHERE tenant_id = :tid AND (id = :sale OR return_of = :sale))
+        GROUP BY u.payment_id, p.created_at HAVING SUM(u.amount) > 0 ORDER BY p.created_at DESC, u.payment_id
+    """), {"tid": bound_tenant_id(), "sale": sale.id})).all()
+    db.add_all(HeldUse(payment_id=p.id, kind="sale", amount=-step, sale_id=document_id, created_by=user_id)
+               for p, step in _spread(rows, amount))
+    await db.flush()
+
+
+async def waiting(db: AsyncSession, page: int, page_size: int, warehouses: Sequence[uuid.UUID] | None = None) -> dict:
+    """The records money is held for with no bill yet, the oldest first, and how much in all. `warehouses`:
+    only what these branches took."""
+    params: dict = {"tid": bound_tenant_id(), "lim": page_size, "off": (page - 1) * page_size, "whs": None if warehouses is None else list(warehouses)}
+    held = f"WITH held AS ({_LEFT}{'' if warehouses is None else ' AND p.warehouse_id = ANY(:whs)'})"
+    count, total = (await db.execute(text(f"""{held}
+        SELECT COUNT(DISTINCT (module, record)), COALESCE(SUM(left_over), 0) FROM held WHERE left_over > 0"""), params)).one()
+    rows = (await db.execute(text(f"""{held}
+        SELECT h.module, h.record, SUM(h.left_over) AS held, MIN(h.created_at) AS since, COUNT(*) AS payments,
+               (array_agg(h.label ORDER BY h.created_at))[1] AS label,
+               COALESCE(MAX(c.name), (array_agg(h.name ORDER BY h.created_at) FILTER (WHERE h.name IS NOT NULL))[1]) AS name,
+               COALESCE((array_agg(h.phone ORDER BY h.created_at) FILTER (WHERE h.phone IS NOT NULL))[1], MAX(c.phone)) AS phone
+        FROM held h LEFT JOIN customers c ON c.tenant_id = :tid AND c.id = h.customer_id
+        WHERE h.left_over > 0 GROUP BY h.module, h.record ORDER BY since, h.record LIMIT :lim OFFSET :off"""), params)).mappings().all()
+    return {"items": [dict(r) for r in rows], "count": count, "total": total, "page": page, "page_size": page_size}
+
+
+async def _audit(db: AsyncSession, action: str, user, payment, amount: Decimal, note: str) -> None:
+    await audit_log(db, "held_payment", action, user.id, user.full_name, payment.id,
+                    {"module": payment.module, "record": str(payment.record), "amount": str(amount), "method": payment.method}, note)

@@ -32,6 +32,11 @@
       "id": "shifts",
       "name": "الورديات والدرج",
       "name_en": "Shifts and cash drawer"
+    },
+    {
+      "id": "shifts:own",
+      "name": "فتح وإغلاق ورديته هو فقط",
+      "name_en": "Open and close their own shift"
     }
   ],
   "screens": [
@@ -57,7 +62,7 @@
       "label_en": "Shifts",
       "label": "الورديات",
       "icon": "Clock",
-      "permission": "shifts"
+      "permission": "shifts|shifts:own"
     }
   ],
   "widgets": [
@@ -65,7 +70,7 @@
       "id": "pos.shift_status",
       "label": "حالة الوردية",
       "label_en": "Shift status",
-      "permission": "pos|shifts",
+      "permission": "pos|shifts|shifts:own",
       "size": "s"
     },
     {

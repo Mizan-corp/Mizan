@@ -64,6 +64,9 @@ export interface ModuleDefinition {
   /** What it draws itself on the settings pages, by the name its settings.json gives the page's or the
    * section's `view` ("<owner>.<name>"). Settings of the usual types need nothing here. */
   settings?: Record<string, ComponentType<SettingsViewProps>>;
+  /** The page of one of its records, for a list that names records of any module (money paid before an
+   * invoice). Without it the record is named and not linked. */
+  recordPath?: (record: string) => string;
   /** The samples its seeder writes, for the sample-data bar and its dialog. */
   samples?: ModuleSamples;
 }

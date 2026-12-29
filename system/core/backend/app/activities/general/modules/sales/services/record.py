@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
@@ -42,8 +43,7 @@ from app.platform.tenancy.context import bound_tenant_id
 
 logger = logging.getLogger(__name__)
 _CENT, _GRAM, ZERO = Decimal("0.01"), Decimal("0.001"), Decimal("0")
-# `held` is kept for money taken before the bill (shared-money, slice B) and refused until the books, the shift's
-# report and returns know it: they would take a method they don't know for money in the bank.
+# `held`, money taken before the bill, is never the caller's to say: the sale finds it (services/held.py).
 METHODS = {"cash", "wallet", "credit", "bank", "cheque"}
 
 
@@ -88,6 +88,14 @@ class Payment:
 
 
 @dataclass(frozen=True)
+class HeldMoney:
+    """The payment line for what was paid before the bill."""
+    amount: Decimal
+    method: str = "held"
+    wallet_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True)
 class Buyer:
     """Who bought, when he isn't in the shop's customers. A tax receipt asks for the national id from 150,000 EGP."""
     name: str | None = None
@@ -115,14 +123,14 @@ class Agreed:
 class Recorded:
     sale: Sale
     new: bool  # False: this same request made it before, whatever it says now
-    payments: list[Payment]  # how it was paid: what a screen shows when it wasn't new
+    payments: list[Payment | HeldMoney]  # how it was paid: what a screen shows when it wasn't new
 
 
 class AlreadyBilled(ConflictError):
     """Another press, or another device, for a record that has a live sale. Nothing was recorded, nor taken. `sale` and
     `payments` are what was recorded before; `en` is for an English screen."""
 
-    def __init__(self, sale: Sale, payments: list[Payment]):
+    def __init__(self, sale: Sale, payments: list[Payment | HeldMoney]):
         self.sale, self.payments = sale, payments
         total = f"{S._d(sale.net_total):,.2f}"
 
@@ -169,9 +177,10 @@ async def sale_of(db: AsyncSession, source: Source) -> Sale | None:
     return (await db.execute(select(Sale).options(selectinload(Sale.items)).where(*_live(source)))).scalar_one_or_none()
 
 
-async def payments_of(db: AsyncSession, sale: Sale) -> list[Payment]:
-    """How a sale was paid when it was made."""
-    return [Payment(method, amount, wallet_id) for method, amount, wallet_id, _safe in await S._payment_lines(db, sale)]
+async def payments_of(db: AsyncSession, sale: Sale) -> list[Payment | HeldMoney]:
+    """How a sale was paid when it was made, with what was paid before it."""
+    return [HeldMoney(amount) if method == "held" else Payment(method, amount, wallet_id)
+            for method, amount, wallet_id, _safe in await S._payment_lines(db, sale)]
 
 
 async def _check_module_lines(db: AsyncSession, lines: list[Line], discount: Decimal, agreed: Agreed | None, actor) -> list[dict]:
@@ -189,20 +198,22 @@ async def _check_module_lines(db: AsyncSession, lines: list[Line], discount: Dec
             for i in lines if i.list_price is not None and i.list_price != i.unit_price]
 
 
-def _rest_filled(payments: list[Payment], total: Decimal) -> list[Payment]:
-    """The payment without an amount takes what the others leave of the total."""
+def _rest_filled(payments: list[Payment], total: Decimal, before: Decimal = ZERO) -> list[Payment]:
+    """The payment without an amount takes what the others leave of the total, less what was paid `before`."""
+    total -= before
     given = sum((p.amount for p in payments if p.amount is not None), ZERO)
     if sum(p.amount is None for p in payments) > 1:
         raise ValueError("one payment at most can take the rest")
     if given > total:
-        raise BusinessError(f"المدفوع ({given}) أكبر من إجمالي الفاتورة ({total})")
+        raise BusinessError(f"المدفوع ({given}) أكبر من {'الباقي على' if before else 'إجمالي'} الفاتورة ({total})")
     filled = [p if p.amount is not None else replace(p, amount=total - given) for p in payments]
     return [p for p in filled if p.amount]
 
 
 async def record_sale(
     db: AsyncSession, *, user, branch: uuid.UUID, lines: list, source: Source | None = None, request: uuid.UUID | None = None,
-    payments: list | None = None, customer: uuid.UUID | None = None, buyer: Buyer | None = None, discount: Decimal = ZERO,
+    payments: list | None = None, held_also: Sequence[Source] = (), customer: uuid.UUID | None = None, buyer: Buyer | None = None,
+    discount: Decimal = ZERO,
     agreed: Agreed | None = None, work_done: bool = False, prices_include_vat: bool | None = None,
     notes: str | None = None, sale_mode: str = "retail",
     till: TillMoney | None = None, till_time: datetime | None = None, shift: uuid.UUID | None = None, extra: dict | None = None,
@@ -213,7 +224,9 @@ async def record_sale(
     With a `source` (a module's sale):
     - `lines` are charged as given. A price under `list_price`, a line's discount and `discount` need the seller's
       discount limit, unless the customer `agreed` to them.
-    - `payments` cover the total. Money goes into the user's open shift in the branch; a sale that takes none (all
+    - What was paid for the record before (services/held.py) comes off first, then what is held for the records in
+      `held_also`, of the same `customer`. Only what the bill needs is used; the rest stays held.
+    - `payments` cover what is left. Money goes into the user's open shift in the branch; a sale that takes none (all
       on the customer's account, or a total of zero) needs no shift.
     - `work_done`: a customer past his credit limit is billed all the same, and the sale says by how much.
     - `prices_include_vat`: True when the prices are what the customer pays, whatever the shop's own setting.
@@ -230,7 +243,8 @@ async def record_sale(
     if source is not None:
         if request is None:
             raise ValueError("a module's sale says which request it is")
-        await lock_record(db, source)
+        for one in sorted({source, *held_also}, key=lambda s: (s.module, str(s.record))):
+            await lock_record(db, one)
     if request is not None and (first := await of_request(db, request, source)) is not None:
         return Recorded(first, new=False, payments=await payments_of(db, first))
     if source is not None:
@@ -300,7 +314,13 @@ async def record_sale(
     sale.net_total = sale.total - sum((S._d(i.discount) for i in lines), ZERO) - S._d(discount)
     await S._apply_vat(db, sale, items, inclusive=prices_include_vat)
     if source is not None:
-        payments = _rest_filled(payments or [], S._d(sale.net_total))
+        from app.activities.general.modules.sales.services import held
+
+        shares = await held.for_sale(db, source, held_also, S._d(sale.net_total), customer)
+        before = sum((step for _, step in shares), ZERO)
+        payments = _rest_filled(payments or [], S._d(sale.net_total), before)
+        # Last, so that a bill paid partly now is listed under how the rest was paid.
+        payments += [HeldMoney(before)] if before else []
         if not payments and sale.net_total:
             raise BusinessError("حدد العميل هيدفع إزاي")
     await S._accept_gap(db, sale, items, payments=payments, paid_amount=money.paid_amount, inclusive=prices_include_vat)
@@ -308,6 +328,8 @@ async def record_sale(
         await S._record_payments(db, sale, seller, payments=payments, paid_amount=money.paid_amount, work_done=work_done)
     else:
         sale.paid_amount = ZERO
+    if source is not None:
+        await held.use(db, sale, shares, actor)
     if shift_id and await db.scalar(select(Shift.status).where(Shift.id == shift_id)) == ShiftStatus.closed:
         await recount(db, sale)
 

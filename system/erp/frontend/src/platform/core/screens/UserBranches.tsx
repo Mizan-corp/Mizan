@@ -11,7 +11,7 @@ export interface UserBranchInfo { branches?: BranchRef[]; all_branches?: boolean
 
 /** Work done in a branch: a role with one of these and without `supervise` can't start without one
  * (the server's BRANCH_PERMISSIONS). */
-const BRANCH_PERMISSIONS = ["pos", "shifts", "sales", "inventory", "operations"];
+const BRANCH_PERMISSIONS = ["pos", "shifts", "shifts:own", "sales", "inventory", "operations"];
 export const reachesAllBranches = (grants: string[]) => grants.includes("supervise");
 export const worksInBranch = (grants: string[]) => !reachesAllBranches(grants) && grants.some((g) => BRANCH_PERMISSIONS.includes(g));
 

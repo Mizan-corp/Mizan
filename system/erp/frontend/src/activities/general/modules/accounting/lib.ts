@@ -231,6 +231,7 @@ export function fiscalYearLabel(year: number, firstMonth: number): string {
 
 export const SOURCE_LABEL: Record<string, string> = {
   sale: "فاتورة بيع", sale_return: "مرتجع مبيعات", customer_payment: "تحصيل من عميل", customer_adjustment: "تسوية رصيد عميل",
+  held_payment: "مبلغ مدفوع قبل الفاتورة", held_back: "ردّ مبلغ مدفوع قبل الفاتورة",
   drawer_tx: "حركة درج", shift: "فرق إغلاق وردية", expense: "مصروف", safe_movement: "حركة خزنة", wallet_movement: "حركة محفظة",
   purchase: "استلام مشتريات", purchase_return: "مرتجع مشتريات", supplier_tx: "حركة مورد", stock_movement: "تسوية مخزون",
   payroll: "رواتب", hr_advance: "سلفة موظف", clinic_invoice: "فاتورة عيادة", clinic_payment: "دفعة عيادة",
@@ -246,6 +247,7 @@ export function sourceLabel(sourceType: string, event?: string, locale: Locale =
 /** The screen a document's entry links to (the app has no per-document addresses yet). */
 export const SOURCE_SCREEN: Record<string, string> = {
   sale: "/sales", sale_return: "/sales", customer_payment: "/customers", customer_adjustment: "/customers",
+  held_payment: "/sales", held_back: "/sales",
   drawer_tx: "/shifts", shift: "/shifts", expense: "/finance", safe_movement: "/finance", wallet_movement: "/finance",
   purchase: "/purchases", purchase_return: "/purchases", supplier_tx: "/suppliers", stock_movement: "/inventory",
   payroll: "/hr/payroll", hr_advance: "/hr", clinic_invoice: "/clinic", clinic_payment: "/clinic",

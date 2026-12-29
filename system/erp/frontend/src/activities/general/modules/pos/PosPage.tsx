@@ -263,7 +263,7 @@ export default function PosPage() {
   const gate = paymentGate(shift.isSuccess ? !!shift.data : undefined, settings.requireActiveShift);
   // The trial or the plan ended: no sale is started. A shift still opens for sales this device has to send.
   const ended = !!useAccess()?.ended;
-  const canOpenShift = can("shifts") && (!ended || saved.mine.length > 0);
+  const canOpenShift = can("shifts|shifts:own") && (!ended || saved.mine.length > 0);
 
   /** Going over the branch's stock, when it is known, plays a warning (#61). */
   function checkStock(p: Product, qty: Decimal, available?: string | number | null) {
@@ -994,7 +994,7 @@ export default function PosPage() {
       {!ended && <ConnectionNotice syncedAt={kept.data?.at} />}
 
       {/* Main split grid: Catalog & Fast Scanner on Left / Mechanical Receipt on Right */}
-      {ended && <SellingEnded canClose={can("shifts") && !!shift.data && shift.data.id !== LOCAL_SHIFT} />}
+      {ended && <SellingEnded canClose={can("shifts|shifts:own") && !!shift.data && shift.data.id !== LOCAL_SHIFT} />}
       <div className={ended ? "hidden" : "pos-layout-grid"}>
         {/* ── Catalog & Barcode Engine ── (columns follow this column's width, not the window's: #59) */}
         <div className="@container min-w-0 space-y-3">

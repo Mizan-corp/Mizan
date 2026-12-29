@@ -4,7 +4,7 @@
  * User: كاشير يدير درجه في الفرع، ومشرف يراجع الورديات
  * Outcome: فتح وردية، تسجيل حركات الدرج، توريد الإيرادات، تسليم العهدة، إغلاق الوردية بعد مراجعة الملخص
  * Primary information: حالة الوردية، النقدية المتوقعة في الدرج، حركات الدرج، سجل الورديات
- * Permissions: الشاشة لـ shifts؛ إلغاء حركة الدرج لمن يعتمد في الكاشير (supervise، أو مدير يملك shifts)؛
+ * Permissions: الشاشة لـ shifts، ولـ shifts:own فتح ورديته وإغلاقها فقط؛ إلغاء حركة الدرج لمن يعتمد في الكاشير (supervise، أو مدير يملك shifts)؛
  *   اعتماد الإغلاق والتوريد بكلمة مرور مدير؛ ملخص وردية زميل وإغلاقها للمشرف وحده.
  * Required states: loading, error (retry), no open shift (open form), open shift, empty history
  */
@@ -30,7 +30,7 @@ import { OpeningCashSource } from "../components/OpeningCashSource";
 import { RED_WHEN_WRONG, Under, wrong } from "../components/Under";
 import { useIssues } from "../hooks/useIssues";
 import { useOpeningCash } from "../hooks/useOpeningCash";
-import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
+import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn, txLabel } from "../lib";
 import { moneyIssue, readAs } from "../money";
 import "../shiftStrings";
 import { ShiftBadge } from "../components/ShiftCount";
@@ -41,6 +41,7 @@ import {
 interface Tx {
   id: string; type: string; amount: string; note: string | null; created_at: string; ref_id: string | null;
   category_id: string | null; payment_method: string | null; wallet_id: string | null; cancelled_at: string | null;
+  held_payment_id: string | null;
 }
 interface Category { id: string; name: string; type: string; is_active?: boolean }
 interface WalletRow { id: string; name: string }
@@ -54,6 +55,8 @@ export default function ShiftsPage() {
   const { toast } = useToast();
   const can = useAuth((s) => s.can);
   const user = useAuth((s) => s.user);
+  // Without `shifts` (only `shifts:own`): he opens and closes his own shift, and moves nothing in or out by hand.
+  const runsDrawer = can("shifts");
   const approver = canApprove(!!user?.is_manager, can);
   const { t, tf } = useErpText();
   const reachable = useConnection((s) => s.reachable);
@@ -106,10 +109,10 @@ export default function ShiftsPage() {
   const categories = useQuery({
     queryKey: ["financial-categories"],
     queryFn: () => api.get<Category[]>("/financial-categories"),
-    enabled: !!shift,
+    enabled: !!shift && runsDrawer,
     retry: false,
   });
-  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets"), enabled: !!shift });
+  const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets"), enabled: !!shift && runsDrawer });
   const history = useQuery({
     queryKey: ["shifts", wid, historyPage],
     queryFn: () => api.get<Shift[]>("/shifts", { warehouse_id: wid, limit: HISTORY_PAGE, offset: historyPage * HISTORY_PAGE }),
@@ -182,7 +185,7 @@ export default function ShiftsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{t("الورديات")}</h1>
-          <p className="text-sm text-muted-foreground">{t("درج الكاشير في الفرع: حركاته، توريده، تسليمه وإغلاقه")}</p>
+          <p className="text-sm text-muted-foreground">{t(runsDrawer ? "درج الكاشير في الفرع: حركاته، توريده، تسليمه وإغلاقه" : "درجك في الفرع: حركاته وإغلاقه")}</p>
         </div>
         {branchError && <ErrorBox message={branchError.message} onRetry={() => reloadBranches()} />}
       </div>
@@ -235,10 +238,10 @@ export default function ShiftsPage() {
             <Button variant="outline" className="max-sm:h-11" onClick={() => printDocument(`/print/shift/${shift.id}`)}>
               <Printer size={16} /> {t("تقرير الوردية")}
             </Button>
-            {!ended && <Button variant="outline" className="max-sm:h-11" onClick={() => setDelivering(true)} disabled={!summary.data || D(expected ?? 0).lte(0)}>
+            {!ended && runsDrawer && <Button variant="outline" className="max-sm:h-11" onClick={() => setDelivering(true)} disabled={!summary.data || D(expected ?? 0).lte(0)}>
               <Banknote size={16} /> {t("توريد إلى خزنة")}
             </Button>}
-            {!ended && <Button variant="outline" className="max-sm:h-11" onClick={() => setHanding(true)} disabled={!summary.data}>
+            {!ended && runsDrawer && <Button variant="outline" className="max-sm:h-11" onClick={() => setHanding(true)} disabled={!summary.data}>
               <ArrowLeftRight size={16} /> {t("تسليم العهدة")}
             </Button>}
             <Button variant="outline" className="border-destructive/40 text-destructive-ink max-sm:h-11" onClick={() => setClosing(true)}>
@@ -252,7 +255,7 @@ export default function ShiftsPage() {
             <ErrorBox message={(summary.error as Error).message} onRetry={() => summary.refetch()} />
           ) : summary.data && <SummaryView s={summary.data} />}
 
-          {!ended && <div className="rounded-xl border border-line p-3">
+          {!ended && runsDrawer && <div className="rounded-xl border border-line p-3">
             <p className="mb-2 text-sm font-bold">{t("حركة درج جديدة")}</p>
             <form
               ref={movement.form} noValidate
@@ -350,17 +353,17 @@ export default function ShiftsPage() {
                           <td className="num hidden p-2 text-xs text-muted-foreground sm:table-cell">{dateTime(row.created_at)}</td>
                           <td className="p-2">
                             <span className="flex flex-wrap items-center gap-1">
-                              <Badge tone={txIn(row.type) ? "success" : "warning"}>{t(TX_LABEL[row.type] ?? row.type)}</Badge>
+                              <Badge tone={txIn(row.type) ? "success" : "warning"}>{t(txLabel(row))}</Badge>
                               {row.payment_method === "wallet" && <Badge tone="muted">{t("محفظة")}</Badge>}
                               {cancelled && <Badge tone="muted">{t("ملغاة")}</Badge>}
                             </span>
                             <span className="mt-1 block text-xs text-muted-foreground sm:hidden">
-                              {[catName(row.category_id), row.note].filter(Boolean).join(" · ")}
+                              <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ")}</bdi>
                               <span className="block"><span className="num">{dateTime(row.created_at)}</span></span>
                             </span>
                           </td>
                           <td className="hidden p-2 text-xs text-muted-foreground sm:table-cell">
-                            {[catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—"}
+                            <bdi>{[catName(row.category_id), row.note].filter(Boolean).join(" · ") || "—"}</bdi>
                           </td>
                           <td className={`num whitespace-nowrap p-2 text-end font-bold ${cancelled ? "line-through" : ""}`}>
                             {txIn(row.type) ? "+" : "−"} {money(row.amount)}

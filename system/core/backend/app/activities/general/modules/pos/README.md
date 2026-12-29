@@ -92,11 +92,20 @@ The till goes on selling when the server can't be reached (`lib/connection.ts`, 
   user's own shift (managers and `supervise`: a shift of a branch they reach), with a manager's
   password.
 - A customer paying at the drawer lowers their balance without clamping at zero.
+- **`shifts:own`** opens and closes one's own shift, lists one's own shifts and prints their reports, and nothing
+  else: rows by hand, delivery to a safe and handing over need `shifts`. The standard receptionist holds it, so that
+  whoever takes money at a desk has a shift for it. Roles a shop made or changed aren't touched:
+  `migrate.py:tell_changed_roles` tells its owner once which of them take money without it.
+- A row with `held_payment_id` is money taken before there is a bill, or given back (`sales/services/held.py`). It
+  is cancelled by correcting that payment, never from here.
 
 ## The shift summary (POS-6)
 `GET /shifts/{id}/summary` counts the shift's sales by their payment lines (`sale_payments`): a split
 payment counts each part under its own method and wallet (it used to count the whole sale under the
 first method); sales recorded before payment lines existed count whole under their payment method.
+Money held from before the bill (method `held`) is in the breakdown but never in `sales_total` or `wallet_total`: it
+came in when it was taken, on lines of its own (`held_taken_total`, `held_back_total`, `held_breakdown` by method,
+`held_lines` with each payment and its reason).
 `wallet_total` is what came in other than cash or on credit. `rounding_total` is the piastres let go, a part
 of `discounts_total`.
 
@@ -140,5 +149,5 @@ and password (`verify_approver` in `service.py`):
 
 ## Reading drawers (POS-10)
 `/shifts/current`, `/shifts/last-drawer`, `/shifts/{id}/summary` and `/shifts/{id}/transactions`
-need `shifts` or `pos`; a shift of someone else only for managers and `supervise` holders, always
+need `shifts`, `shifts:own` or `pos`; a shift of someone else only for managers and `supervise` holders, always
 within the branches the user reaches. Errors are in Arabic.

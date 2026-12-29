@@ -301,7 +301,7 @@
   },
   {
     "path": "shifts",
-    "perm": "shifts",
+    "perm": "shifts|shifts:own",
     "module": null,
     "component": "ShiftsPage"
   },
