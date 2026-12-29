@@ -45,8 +45,8 @@ def payload_zip(version: str, *, executable: bool = True, with_server: bool = Tr
 
 
 @pytest.fixture()
-def fakes(monkeypatch):
-    calls = {"service": [], "pg": [], "restored": None, "records": [], "migrate": 0}
+def fakes(monkeypatch, tmp_path):
+    calls = {"service": [], "pg": [], "restored": None, "records": [], "migrate": 0, "backup": []}
     running = {"on": True}
 
     def control(cfg, action):
@@ -56,6 +56,11 @@ def fakes(monkeypatch):
             return True
         return running["on"]
 
+    def backup_now(cfg):
+        calls["backup"].append((running["on"], cfg.install_dir))
+        return tmp_path / "b.dump"
+
+    monkeypatch.setattr(update, "backup_now", backup_now)
     monkeypatch.setattr(service, "control", control)
     monkeypatch.setattr(postgres, "start", lambda cfg: calls["pg"].append("start"))
     monkeypatch.setattr(postgres, "stop", lambda cfg: calls["pg"].append("stop"))
@@ -106,7 +111,7 @@ def test_apply_replaces_the_program_and_keeps_the_desktop_app(tmp_path, fakes):
     archive = tmp_path / "p.zip"
     archive.write_bytes(payload_zip("1.1.0"))
     staged = update.stage(cfg, archive, {"version": "1.1.0"})
-    assert update.apply(cfg, staged, tmp_path / "backup.dump") is True
+    assert update.apply(cfg, staged) is True
     assert (cfg.install / "VERSION").read_text() == "1.1.0"
     assert (cfg.install / "server" / f"mizan-server{EXE}").read_text() == "new"
     assert (cfg.install / "Mizan.exe").read_text() == "desktop app"
@@ -126,11 +131,10 @@ def test_a_failed_migration_rolls_back_program_and_database(tmp_path, fakes, mon
         raise update.UpdateError("Migrations failed: boom")
 
     monkeypatch.setattr(update, "_migrate", broken)
-    backup = tmp_path / "backup.dump"
-    assert update.apply(cfg, staged, backup) is False
+    assert update.apply(cfg, staged) is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0"
     assert (cfg.install / "server" / f"mizan-server{EXE}").read_text() == "old"
-    assert fakes["restored"] == backup
+    assert fakes["restored"] == tmp_path / "b.dump"
     assert fakes["service"][-1] == "start"  # the old version runs again
     last = fakes["records"][-1]
     assert last["ok"] is False and "boom" in last["error"]
@@ -144,7 +148,7 @@ def test_an_unhealthy_new_version_rolls_back(tmp_path, fakes, monkeypatch):
     archive.write_bytes(payload_zip("1.1.0"))
     staged = update.stage(cfg, archive, {"version": "1.1.0"})
     monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: False)
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert update.apply(cfg, staged) is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0"
 
 
@@ -161,7 +165,7 @@ def test_a_roll_back_that_can_t_restore_still_starts_the_old_version(tmp_path, f
     import mizan_server.engine as engine
 
     monkeypatch.setattr(engine, "_wait_healthy", lambda url, timeout=90: False)
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert update.apply(cfg, staged) is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0"
     assert fakes["service"][-1] == "start"
     error = fakes["records"][-1]["error"]
@@ -178,7 +182,7 @@ def test_nobody_is_connected_when_the_old_data_is_put_back(tmp_path, fakes, monk
         raise update.UpdateError("The migrations were stopped at v9: it did nothing for 15 minutes")
 
     monkeypatch.setattr(update, "_migrate", hung)
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert update.apply(cfg, staged) is False
     assert fakes["pg"][-4:] == ["start", "end_sessions", "restore", "stop"]
     assert fakes["service"][-1] == "start" and "v9" in fakes["records"][-1]["error"]
 
@@ -285,7 +289,7 @@ def test_a_program_folder_in_use_changes_nothing(tmp_path, fakes, monkeypatch):
     cfg, staged = staged_update(tmp_path)
     monkeypatch.setattr(update, "LET_GO", 0.05)
     in_use(monkeypatch, "replace", cfg.install, float("inf"))
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert update.apply(cfg, staged) is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0"
     assert fakes["migrate"] == 0 and fakes["service"][-1] == "start"
     error = fakes["records"][-1]["error"]
@@ -296,7 +300,7 @@ def test_a_program_folder_in_use_changes_nothing(tmp_path, fakes, monkeypatch):
 def test_files_let_go_of_a_moment_later_dont_stop_the_update(tmp_path, fakes, monkeypatch):
     cfg, staged = staged_update(tmp_path)
     refused = in_use(monkeypatch, "replace", cfg.install, 3)
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is True
+    assert update.apply(cfg, staged) is True
     assert len(refused) == 3 and (cfg.install / "VERSION").read_text() == "1.1.0"
     log = (cfg.data / "logs" / "update.log").read_text(encoding="utf-8")
     assert log.count("trying again") == 1  # said once, not every second
@@ -308,7 +312,7 @@ def test_what_an_earlier_update_left_in_use_doesnt_leave_the_shop_stopped(tmp_pa
     left.mkdir()
     monkeypatch.setattr(update, "LET_GO", 0.05)
     in_use(monkeypatch, "rmtree", left, float("inf"))
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert update.apply(cfg, staged) is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0" and fakes["service"][-1] == "start"
 
 
@@ -321,11 +325,75 @@ def test_the_old_version_comes_back_over_files_still_in_use(tmp_path, fakes, mon
     if times != 3:
         monkeypatch.setattr(update, "LET_GO", 0.05)
     in_use(monkeypatch, "rmtree", cfg.install, times)
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is False
+    assert update.apply(cfg, staged) is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0"
     assert (cfg.install / "server" / f"mizan-server{EXE}").read_text() == "old"
     assert fakes["restored"] and fakes["service"][-1] == "start"
     assert "didn't answer" in fakes["records"][-1]["error"]
+
+
+def test_the_backup_is_taken_once_nothing_is_sold_any_more(tmp_path, fakes):
+    cfg, staged = staged_update(tmp_path)
+    assert update.apply(cfg, staged) is True
+    assert fakes["backup"] == [(False, str(cfg.install))]  # the service was stopped: no sale can miss it
+
+
+def test_programs_left_half_replaced_are_backed_up_with_the_new_version_s(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+    taken = update.backup_now
+
+    def with_its_own(of):
+        if of.install == cfg.install:
+            raise postgres.PostgresError("pg_ctl: not found")
+        return taken(of)
+
+    monkeypatch.setattr(update, "backup_now", with_its_own)
+    assert update.apply(cfg, staged) is True
+    assert fakes["backup"] == [(False, str(staged))] and cfg.install_dir != str(staged)
+
+
+def test_without_a_backup_nothing_is_replaced(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+
+    def full(cfg):
+        raise postgres.PostgresError("No space left on device")
+
+    monkeypatch.setattr(update, "backup_now", full)
+    assert update.apply(cfg, staged) is False
+    assert (cfg.install / "VERSION").read_text() == "1.0.0" and fakes["migrate"] == 0 and fakes["service"][-1] == "start"
+    assert fakes["records"][-1]["error"].startswith("Nothing was changed") and "No space left" in fakes["records"][-1]["error"]
+
+
+def test_the_version_is_written_last(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+    during = []
+    monkeypatch.setattr(update, "_migrate", lambda cfg: during.append((cfg.install / "VERSION").exists()))
+    assert update.apply(cfg, staged) is True
+    assert during == [False] and (cfg.install / "VERSION").read_text() == "1.1.0"
+
+
+def test_an_update_the_power_cut_off_gives_the_old_program_back(tmp_path, fakes):
+    cfg, staged = staged_update(tmp_path)
+    previous = tmp_path / "program.previous"
+    os.rename(cfg.install, previous)
+    (cfg.install / "server").mkdir(parents=True)
+    (cfg.install / "server" / f"mizan-server{EXE}").write_text("half")
+    update.mend(cfg)
+    assert (cfg.install / "server" / f"mizan-server{EXE}").read_text() == "old" and not previous.exists()
+    assert (cfg.install / "Mizan.exe").read_text() == "desktop app"
+    update.mend(cfg)  # a whole program is left alone, whatever is beside it
+    previous.mkdir()
+    (previous / "VERSION").write_text("0.9.0")
+    update.mend(cfg)
+    assert (cfg.install / "VERSION").read_text() == "1.0.0"
+
+
+def test_the_windows_service_s_settings_are_in_the_new_program(tmp_path, fakes):
+    cfg, staged = staged_update(tmp_path)
+    (cfg.install / "server" / "mizan-service.xml").write_text("<service/>")  # written at install: no release holds it
+    assert update.apply(cfg, staged) is True
+    settings = (cfg.install / "server" / "mizan-service.xml").read_text(encoding="utf-8")
+    assert str(cfg.data / "config.json") in settings and str(cfg.install) in settings
 
 
 def test_version_order():
@@ -340,7 +408,7 @@ def test_installs_without_a_service_are_updated_in_place(tmp_path, fakes, monkey
     archive.write_bytes(payload_zip("1.1.0"))
     staged = update.stage(cfg, archive, {"version": "1.1.0"})
     monkeypatch.setattr(service, "control", lambda cfg, action: fakes["service"].append(action) and False)
-    assert update.apply(cfg, staged, tmp_path / "b.dump") is True
+    assert update.apply(cfg, staged) is True
     assert (cfg.install / "VERSION").read_text() == "1.1.0"
     assert not {"start", "stop"} & set(fakes["service"])  # never started or stopped
 

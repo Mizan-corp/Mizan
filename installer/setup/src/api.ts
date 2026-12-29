@@ -21,7 +21,10 @@ export interface SetupInfo {
   install_dir: string;
   found: { key: string; source: "stamp" | "file" | "downloads" | "clipboard"; file: string | null } | null;
   licence: Licence | null;
-  installed: { mode: string; http_port: number; tls: boolean; data_dir: string } | null;
+  installed: { mode: "desktop" | "lan"; http_port: number; tls: boolean; data_dir: string } | null;
+  /** The version whose program is here. null with `installed`: only the data an uninstall kept. */
+  installed_version: string | null;
+  running: boolean;
   has_payload: boolean;
 }
 
@@ -31,6 +34,8 @@ export interface Progress {
   message?: string;
   done?: number;
   total?: number;
+  /** With an error while updating: the version that is back as it was. */
+  kept?: string;
   [k: string]: unknown;
 }
 
@@ -38,10 +43,13 @@ export interface Summary {
   url: string;
   mode: "desktop" | "lan";
   workspace: string;
-  admin: string;
+  admin: string | null;
   addresses: string[];
   ca_certificate: string | null;
   data_dir: string;
+  /** Set when Setup updated the Mizan that was here. */
+  updated_from?: string;
+  version?: string;
 }
 
 export interface InstallOptions {
@@ -69,15 +77,24 @@ const sample: Licence = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function simulate(onProgress: (p: Progress) => void): Promise<Summary> {
+/** ?installed=1.0.4 plays a computer that has Mizan, &fails=1 an update that goes back. */
+const played = new URLSearchParams(location.search);
+
+async function simulate(options: InstallOptions, onProgress: (p: Progress) => void): Promise<Summary> {
   for (let i = 0; i <= 10; i++) {
     onProgress({ step: "extract", status: i === 0 ? "running" : "progress", done: i * 120, total: 1200 });
     await sleep(120);
   }
   onProgress({ step: "extract", status: "done" });
-  for (const step of ["check", "prepare", "database", "workspace", "network", "service", "start"]) {
+  const was = options.admin_password ? null : played.get("installed");
+  for (const step of was ? ["check", "backup", "replace", "database", "start"] : ["check", "prepare", "database", "workspace", "network", "service", "start"]) {
     onProgress({ step, status: "running" });
     await sleep(step === "workspace" ? 1400 : 500);
+    if (was && step === "database" && played.has("fails")) {
+      const message = `The update to 1.0.5 didn't go through, and Mizan ${was} is back as it was. The new version didn't answer.`;
+      onProgress({ step, status: "error", message, kept: was });
+      throw new Error(message);
+    }
     onProgress({ step, status: sample.mode === "desktop" && step === "network" ? "skipped" : "done" });
   }
   const lan = sample.mode === "lan";
@@ -89,6 +106,7 @@ async function simulate(onProgress: (p: Progress) => void): Promise<Summary> {
     addresses: lan ? ["https://192.168.1.20", "https://mizan.local"] : [],
     ca_certificate: lan ? "C:\\ProgramData\\Mizan\\tls\\mizan-ca.crt" : null,
     data_dir: "C:\\ProgramData\\Mizan",
+    ...(was ? { updated_from: was, version: "1.0.5" } : {}),
   };
 }
 
@@ -98,13 +116,15 @@ export async function setupInfo(): Promise<SetupInfo> {
   if (!IN_TAURI) {
     const found = new URLSearchParams(location.search).get("nolicence") === null;
     return {
-      version: "1.0.0",
+      version: "1.0.5",
       platform: "windows",
       is_admin: false,
       install_dir: "C:\\Program Files\\Mizan",
       found: found ? { key: "MZN1.demo.demo", source: "downloads", file: "Mizan-al-amal.mzn" } : null,
       licence: found ? sample : null,
-      installed: null,
+      installed: played.has("installed") ? { mode: sample.mode, http_port: 47800, tls: sample.mode === "lan", data_dir: "C:\\ProgramData\\Mizan" } : null,
+      installed_version: played.get("installed"),
+      running: !played.has("stopped"),
       has_payload: true,
     };
   }
@@ -120,7 +140,7 @@ export async function readLicence(input: { text?: string; path?: string }): Prom
 }
 
 export async function runInstall(options: InstallOptions, onProgress: (p: Progress) => void): Promise<Summary> {
-  if (!IN_TAURI) return simulate(onProgress);
+  if (!IN_TAURI) return simulate(options, onProgress);
   const unlisten = await listen<Progress>("install-progress", (e) => onProgress(e.payload));
   try {
     return await invoke<Summary>("run_install", { options });

@@ -83,10 +83,7 @@ def _firewall_allow(cfg: Config) -> None:
             raise RuntimeError(f"Windows Firewall rule failed: {(r.stdout or r.stderr).strip()[-300:]}")
 
 
-def _install_windows(cfg: Config) -> str:
-    winsw = cfg.install / "server" / "mizan-service.exe"
-    if not winsw.exists():
-        return "manual"
+def _write_windows_settings(cfg: Config) -> None:
     (cfg.install / "server" / "mizan-service.xml").write_text(f"""<service>
   <id>Mizan</id>
   <name>Mizan (ميزان)</name>
@@ -102,6 +99,28 @@ def _install_windows(cfg: Config) -> str:
   <logpath>{cfg.data / 'logs'}</logpath>
 </service>
 """, encoding="utf-8")
+
+
+def carry(cfg: Config, previous: Path) -> None:
+    """An update puts a new program folder in place of `previous`. On Windows the service reads its settings from a
+    file in there, which no release holds: without it the new version doesn't start."""
+    if (previous / "server" / "mizan-service.xml").exists():
+        _write_windows_settings(cfg)
+
+
+def close_app(cfg: Config) -> None:
+    """Windows can't move the program folder while the Mizan window, which runs from it, is open."""
+    if IS_WINDOWS:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "Get-Process Mizan -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:MIZAN_APP } | Stop-Process -Force"],
+                       env={**os.environ, "MIZAN_APP": str(cfg.install / "Mizan.exe")}, capture_output=True, creationflags=0x08000000)
+
+
+def _install_windows(cfg: Config) -> str:
+    winsw = cfg.install / "server" / "mizan-service.exe"
+    if not winsw.exists():
+        return "manual"
+    _write_windows_settings(cfg)
     if cfg.tls:
         _firewall_allow(cfg)
     for args in (["install"], ["start"]):
@@ -119,6 +138,17 @@ def _runs_this_install(cfg: Config, user: bool) -> bool:
     """The service has one name on a computer: another install's must not be stopped, started or removed."""
     unit = _unit_path(user)
     return unit.is_file() and f'MIZAN_CONFIG={cfg.data / "config.json"}"' in unit.read_text(encoding="utf-8")
+
+
+def registered(cfg: Config) -> bool:
+    """This install has a service, running or stopped."""
+    if IS_WINDOWS:
+        winsw = cfg.install / "server" / "mizan-service.exe"
+        if not winsw.exists():
+            return False
+        r = subprocess.run([str(winsw), "status"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return r.returncode == 0 and "NonExistent" not in r.stdout
+    return bool(shutil.which("systemctl")) and _runs_this_install(cfg, os.geteuid() != 0)
 
 
 def control(cfg: Config, action: str) -> bool:

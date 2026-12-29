@@ -29,9 +29,10 @@ STEPS = ["check", "prepare", "database", "workspace", "network", "service", "sta
 
 
 class InstallError(RuntimeError):
-    def __init__(self, step: str, message: str):
+    def __init__(self, step: str, message: str, **details):
         super().__init__(message)
         self.step = step
+        self.details = details  # for Mizan Setup's own words
 
 
 def self_command() -> list[str]:
@@ -216,17 +217,109 @@ def install(
     else:
         emit("start", "skipped", hint="Start it with: mizan-server run")
 
-    summary = {
-        "url": url,
+    summary = _summary(cfg, workspace.get("name"), result.get("admin"), kind, network.get("addresses", []))
+    emit("done", "done", **summary)
+    return summary
+
+
+def _summary(cfg: Config, workspace: str | None, admin: str | None, kind: str, addresses: list[str]) -> dict:
+    return {
+        "url": cfg.url,
         "mode": cfg.mode,
-        "workspace": workspace.get("name"),
-        "admin": result.get("admin"),
+        "workspace": workspace,
+        "admin": admin,
         "data_dir": str(cfg.data),
         "service": kind,
         "addresses": [f"{'https' if cfg.tls else 'http'}://{a}" + ("" if cfg.http_port in (80, 443) else f":{cfg.http_port}")
-                      for a in network.get("addresses", []) if not a.startswith("127.")],
+                      for a in addresses if not a.startswith("127.")],
         "ca_certificate": str(cfg.data / "tls" / "mizan-ca.crt") if cfg.tls else None,
     }
+
+
+def install_over(*, licence_key: str, emit: Emit, data_dir: Path | None = None, with_service: bool = True) -> dict | None:
+    """Mizan Setup on a computer that has Mizan. Setup unpacks its version beside the installed one, and this runs from
+    there: stop it, back up, replace it, start it, and the installed one back, whole, if any of that fails (update.apply).
+    None when no install was ever finished here: Setup goes on as on a new computer."""
+    try:
+        cfg = Config.load(data_dir)
+    except FileNotFoundError:
+        return None
+    from mizan_server.runner import load_app_environment
+
+    load_app_environment(cfg)
+    from app.onprem import licence, state
+    from app.platform.licensing.keys import LicenceError
+    from mizan_server import update
+
+    update.mend(cfg)
+    current = state.licence_key()
+    if not current or not (cfg.install / "VERSION").exists():
+        # Setup writes over what is there: nothing of it may still run.
+        service.control(cfg, "stop")
+        update._wait_stopped(cfg)
+        return None
+
+    staged = install_root()
+    old, new = update.version_of(cfg.install), update.version_of(staged)
+    kept = {"kept": old, "to": new}
+    emit("found", "done", version=old, to=new, running=service.control(cfg, "status"), install_dir=cfg.install_dir)
+
+    emit("check", "running")
+    if update._version_tuple(old) > update._version_tuple(new):
+        raise InstallError("check", f"Mizan {old} is installed here, which is newer than this Setup ({new}). Nothing was changed.", **kept)
+    mine = peek_licence(current).get("workspace", {})
+    if licence_key:
+        claims = peek_licence(licence_key)
+        given = claims.get("workspace", {})
+        if claims.get("mode") not in (None, cfg.mode):
+            raise InstallError("check", f"This licence is for a {claims['mode']} install, and this computer runs a {cfg.mode} one. "
+                                        "Nothing was changed.", **kept)
+        if given.get("id") != mine.get("id"):
+            raise InstallError("check", f"This licence is for {given.get('name')}, and this computer runs Mizan for {mine.get('name')}. "
+                                        "Nothing was changed.", **kept)
+    free = shutil.disk_usage(cfg.install.parent).free
+    if free < 1_000_000_000:
+        raise InstallError("check", f"At least 1 GB of free disk space is needed ({free // 1_000_000} MB free). Nothing was changed.", **kept)
+    emit("check", "done", workspace=mine.get("name"), mode=cfg.mode)
+
+    steps: list[str] = []
+
+    def tell(step: str) -> None:
+        if steps:
+            emit(steps[-1], "done")
+        steps.append(step)
+        emit(step, "running")
+
+    if not update.apply(cfg, staged, tell, start=service.registered(cfg)):
+        error = (state.read_state().get("last_update") or {}).get("error") or ""
+        if not error.startswith("Nothing was changed"):
+            error = f"The update to {new} didn't go through, and Mizan {old} is back as it was. {error}"
+        raise InstallError(steps[-1], error, **kept)
+    emit(steps[-1], "done")
+
+    if licence_key and licence_key.strip() != current.strip():
+        try:
+            licence.accept_key(licence_key)
+        except LicenceError:
+            pass  # the installed one stays
+    kind = "manual" if not with_service else "windows-service" if IS_WINDOWS else "systemd" if is_admin() else "systemd-user"
+    if with_service and not service.registered(cfg):  # an install whose last steps never ran
+        postgres.stop(cfg)
+        try:
+            kind = service.install(cfg)
+        except RuntimeError as e:
+            raise InstallError("start", str(e)) from None
+        if kind != "manual":
+            emit("start", "running")
+            if not _wait_healthy(f"{'https' if cfg.tls else 'http'}://127.0.0.1:{cfg.http_port}"):
+                raise InstallError("start", f"Mizan didn't start. See the logs in {cfg.data / 'logs'}.")
+            emit("start", "done")
+    addresses: list[str] = []
+    if cfg.tls:
+        from mizan_server.tls import lan_addresses
+
+        addresses = lan_addresses()
+    summary = {**_summary(cfg, mine.get("name"), None, kind, addresses), "updated_from": old, "version": new}
     emit("done", "done", **summary)
     return summary
 

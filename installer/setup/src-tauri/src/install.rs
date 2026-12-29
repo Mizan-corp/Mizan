@@ -1,6 +1,10 @@
 //! The install job: unpack the payload, run `mizan-server install --json`, then
 //! (single device) put the Mizan app and its shortcuts in place.
 //!
+//! A computer that has Mizan keeps it until the new version runs: the payload is unpacked
+//! beside it, and that version's `install --over` replaces it as an update does, or puts it
+//! back whole. Nothing is ever written over a program that may be running.
+//!
 //! The wizard runs it in-process, or, on Windows when administrator rights are
 //! needed, in an elevated copy of this program that writes progress to a file
 //! the wizard follows.
@@ -43,10 +47,68 @@ pub fn default_install_dir() -> PathBuf {
     }
 }
 
+/// The Mizan this computer has: where its settings say, else in the folder asked for.
+pub fn installed(asked: &Path) -> Option<PathBuf> {
+    [crate::platform::installed_dir(), Some(asked.to_path_buf())].into_iter().flatten().find(|d| server_program(d).exists())
+}
+
+/// Said instead of installing a second Mizan beside the one the administrator installed.
+pub fn not_yours() -> Option<String> {
+    crate::platform::installed_by_the_administrator().map(|dir| {
+        format!("Mizan is installed on this computer by its administrator, in {}. Run Mizan Setup as the administrator to update it (sudo). Nothing was changed.", dir.display())
+    })
+}
+
+pub fn version_in(dir: &Path) -> Option<String> {
+    fs::read_to_string(dir.join("VERSION")).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// `mizan-server install --over` ends with this when no install was ever finished here (cli.py).
+pub const NOTHING_HERE: i32 = 4;
+/// What the wizard gets then, when it hasn't asked for a licence and a password yet.
+const UNFINISHED: &str = "unfinished";
+
+/// This version unpacked beside the installed one, app included.
+pub struct Beside(PathBuf);
+
+impl Beside {
+    pub fn unpack(emb: &Embedded, installed: &Path, progress: impl FnMut(usize, usize)) -> Result<Self, String> {
+        let mut name = installed.file_name().unwrap_or_default().to_os_string();
+        name.push(".new");
+        let beside = Beside(installed.with_file_name(name));
+        if beside.0.exists() {
+            fs::remove_dir_all(&beside.0).map_err(|e| format!("{}: {e}", beside.0.display()))?; // of a Setup that was cut off
+        }
+        embedded::extract(emb, &beside.0, progress)?;
+        if app_program(installed).exists() {
+            embedded::write_program(emb, &app_program(&beside.0)).map_err(|e| format!("Couldn't unpack the Mizan app: {e}"))?;
+        }
+        Ok(beside)
+    }
+
+    pub fn program(&self) -> PathBuf {
+        server_program(&self.0)
+    }
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        for _ in 0..20 {
+            if fs::remove_dir_all(&self.0).is_ok() || !self.0.exists() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500)); // Windows keeps a program's file for a moment after it ends
+        }
+    }
+}
+
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn needs_elevation(install_dir: &Path) -> bool {
     if !cfg!(windows) || crate::platform::is_admin() {
         return false;
+    }
+    if installed(install_dir).is_some() {
+        return true; // its service is stopped and started
     }
     // Writable without administrator rights? (e.g. a folder in the user's profile)
     let probe = install_dir.join(".mizan-write-test");
@@ -59,6 +121,22 @@ pub fn needs_elevation(install_dir: &Path) -> bool {
 pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Result<Value, String> {
     let dir = PathBuf::from(&opts.install_dir);
 
+    if let Some(why) = not_yours() {
+        return Err(why);
+    }
+    if let Some(there) = installed(&dir) {
+        emit(json!({"step": "extract", "status": "running"}));
+        let beside = Beside::unpack(emb, &there, |done, total| {
+            emit(json!({"step": "extract", "status": "progress", "done": done, "total": total}));
+        })?;
+        emit(json!({"step": "extract", "status": "done"}));
+        match engine(&beside.program(), opts, &["--over"], &mut emit)? {
+            Some(summary) => return finish(emb, &there, summary, emit),
+            None if opts.licence.trim().is_empty() || opts.admin_password.is_empty() => return Err(UNFINISHED.into()),
+            None => {}
+        }
+    }
+
     // 1. Unpack
     emit(json!({"step": "extract", "status": "running"}));
     embedded::extract(emb, &dir, |done, total| {
@@ -67,6 +145,27 @@ pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Resul
     emit(json!({"step": "extract", "status": "done"}));
 
     // 2. The engine
+    let summary = engine(&server_program(&dir), opts, &[], &mut emit)?.ok_or("The installation failed.")?;
+
+    // 3. Single device: the Mizan app and its shortcuts
+    finish(emb, &dir, summary, emit)
+}
+
+fn finish(emb: &Embedded, dir: &Path, summary: Value, mut emit: impl FnMut(Value)) -> Result<Value, String> {
+    if summary["mode"] == "desktop" {
+        emit(json!({"step": "shortcuts", "status": "running"}));
+        let app = app_program(dir);
+        if summary["updated_from"].is_null() || !app.exists() {
+            embedded::write_program(emb, &app).map_err(|e| format!("Couldn't install the Mizan app: {e}"))?;
+        }
+        crate::platform::create_shortcuts(&app);
+        emit(json!({"step": "shortcuts", "status": "done"}));
+    }
+    Ok(summary)
+}
+
+/// Run `mizan-server install`, sending on its progress. None: it ended with NOTHING_HERE.
+fn engine(program: &Path, opts: &Options, more: &[&str], emit: &mut impl FnMut(Value)) -> Result<Option<Value>, String> {
     let mut args: Vec<String> = vec![
         "install".into(), "--json".into(),
         "--licence-file".into(), "-".into(), // on standard input: see below
@@ -82,13 +181,14 @@ pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Resul
     if opts.demo {
         args.push("--demo".into());
     }
+    args.extend(more.iter().map(|a| a.to_string()));
     args.extend(opts.extra_args.iter().cloned());
     // Development/testing only: e.g. "--app-env development --cloud-url http://localhost:8003".
     if let Ok(extra) = std::env::var("MIZAN_SETUP_EXTRA_ARGS") {
         args.extend(extra.split_whitespace().map(String::from));
     }
 
-    let mut cmd = Command::new(server_program(&dir));
+    let mut cmd = Command::new(program);
     cmd.args(&args)
         .env("MIZAN_ADMIN_PASSWORD", &opts.admin_password) // neither is on the command line, which others can read
         .stdin(Stdio::piped())
@@ -118,19 +218,13 @@ pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Resul
     }
     let stderr = child.stderr.take().map(|s| BufReader::new(s).lines().map_while(Result::ok).collect::<Vec<_>>().join("\n"));
     let status = child.wait().map_err(|e| e.to_string())?;
+    if status.code() == Some(NOTHING_HERE) {
+        return Ok(None);
+    }
     if !status.success() {
         return Err(last_error.or(stderr.filter(|s| !s.is_empty())).unwrap_or_else(|| "The installation failed.".into()));
     }
-
-    // 3. Single device: the Mizan app and its shortcuts
-    if summary["mode"] == "desktop" {
-        emit(json!({"step": "shortcuts", "status": "running"}));
-        let app = app_program(&dir);
-        embedded::write_program(emb, &app).map_err(|e| format!("Couldn't install the Mizan app: {e}"))?;
-        crate::platform::create_shortcuts(&app);
-        emit(json!({"step": "shortcuts", "status": "done"}));
-    }
-    Ok(summary)
+    Ok(Some(summary))
 }
 
 /// Windows: run the job in an elevated copy of this program, following its progress file.

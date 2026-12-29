@@ -10,16 +10,19 @@
      `mizan-server apply-update` on its own, then follows it.
 
 `apply-update` runs from the unpacked copy, so nothing it replaces is in use: it stops the
-service, moves the program folder aside (<program>.previous), copies the new one in (keeping
-files the payload doesn't have, such as the desktop app), runs the migrations, starts the service
-and waits for it to answer. Any failure puts the previous folder back, restores the backup when
+service, backs up again now that nothing is sold any more, moves the program folder aside (<program>.previous), copies the new one in (keeping
+files the payload doesn't have, such as the desktop app), runs the migrations, writes VERSION, starts
+the service and waits for it to answer. Any failure puts the previous folder back, restores the backup when
 the migrations had started, and starts the old version again. Migrations that hang are a failure
 too: they are followed while they run (`_watch`), and the log names each one. The outcome is kept in the
 install's state (`last_update`), shown by `mizan-server status` and the app.
+
+Mizan Setup run on a computer that has Mizan does the same (`engine.install_over`).
 """
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import hashlib
 import json
 import os
@@ -319,56 +322,111 @@ def _end(proc: subprocess.Popen) -> None:
         pass  # its database sessions are ended before anything is put back
 
 
-def apply(cfg: Config, staged: Path, backup: Path) -> bool:
-    """Replace the program with `staged`; roll back on any failure. True if updated."""
+def _previous(cfg: Config) -> Path:
+    return cfg.install.with_name(cfg.install.name + ".previous")
+
+
+def mend(cfg: Config) -> None:
+    """An update that was cut off (the power went) leaves the new program half copied, without its VERSION, and the
+    old one whole beside it. The old one goes back, or the next update would take the half for it and delete the whole."""
+    previous = _previous(cfg)
+    if not (previous / "VERSION").exists() or (cfg.install / "VERSION").exists():
+        return
+    _log(cfg, f"An earlier update was cut off; putting {version_of(previous)} back")
+    if service.control(cfg, "status"):
+        service.control(cfg, "stop")
+    _wait_stopped(cfg)
+
+    def put_back() -> None:
+        if cfg.install.exists():
+            shutil.rmtree(cfg.install)
+        os.replace(previous, cfg.install)
+
+    _when_let_go(cfg, put_back)
+
+
+def _copy_program(staged: Path, install: Path) -> None:
+    """All of it except VERSION: a folder that has one is a whole program."""
+    shutil.copytree(staged, install, ignore=lambda folder, names: ["VERSION"] if Path(folder) == staged else [])
+
+
+def _backup_stopped(cfg: Config, staged: Path) -> Path:
+    """The backup a failed update goes back to: taken once the shop is stopped, so it holds the last sale."""
+    try:
+        return backup_now(cfg)
+    except (postgres.PostgresError, OSError) as e:
+        # Its own programs can't, e.g. a Setup before 1.0.5 stopped half way through replacing them.
+        _log(cfg, f"{version_of(cfg.install)}'s own programs didn't back up ({e}); the new version's try")
+        return backup_now(dataclasses.replace(cfg, install_dir=str(staged)))
+
+
+def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: None, *, start: bool = False) -> bool:
+    """Replace the program with `staged`; roll back on any failure. True if updated.
+    `tell` hears each step's name. start: also when its service was stopped."""
     from mizan_server.engine import _wait_healthy
 
+    mend(cfg)
     old_version = version_of(cfg.install)
     new_version = version_of(staged)
     started_at = datetime.now(UTC).isoformat(timespec="seconds")
-    previous = cfg.install.with_name(cfg.install.name + ".previous")
+    previous = _previous(cfg)
+    tell("backup")
     _log(cfg, f"Updating {old_version} → {new_version}")
 
     # Installs without a service (--no-service, or run by hand) are updated in place; whoever
     # runs them starts the new version.
-    managed = service.control(cfg, "status")
+    managed = service.control(cfg, "status") or start
     if managed:
         service.control(cfg, "stop")
     _wait_stopped(cfg)
 
-    def set_aside() -> None:
-        if previous.exists():
-            shutil.rmtree(previous)
-        os.replace(cfg.install, previous)
-
-    try:
-        _when_let_go(cfg, set_aside)
-    except OSError as e:
-        _log(cfg, f"The program's files stayed in use ({e})")
-        message = (f"Nothing was changed: another program kept using Mizan's files. Mizan {old_version} is still installed, "
-                   "with all its data. Close Mizan's windows on this computer, or restart it, then update again.")
+    def unchanged(message: str) -> bool:
         if managed and not service.control(cfg, "start"):
             message += " Mizan didn't start by itself: restart the computer."
         _log(cfg, message)
         _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": message})
         return False
 
+    try:
+        backup = _backup_stopped(cfg, staged)
+    except (postgres.PostgresError, OSError) as e:
+        return unchanged(f"Nothing was changed: the database couldn't be backed up first ({str(e)[-200:]}). "
+                         f"Mizan {old_version} is still installed, with all its data.")
+
+    def set_aside() -> None:
+        if previous.exists():
+            shutil.rmtree(previous)
+        os.replace(cfg.install, previous)
+
+    tell("replace")
+    service.close_app(cfg)
+    try:
+        _when_let_go(cfg, set_aside)
+    except OSError as e:
+        _log(cfg, f"The program's files stayed in use ({e})")
+        return unchanged(f"Nothing was changed: another program kept using Mizan's files. Mizan {old_version} is still installed, "
+                         "with all its data. Close Mizan's windows on this computer, or restart it, then update again.")
+
     migrated = False
     try:
-        shutil.copytree(staged, cfg.install)
+        _copy_program(staged, cfg.install)
         for item in previous.iterdir():  # e.g. the desktop app, which the payload doesn't carry
-            if not (cfg.install / item.name).exists():
+            if item.name != "VERSION" and not (cfg.install / item.name).exists():
                 (shutil.copytree if item.is_dir() else shutil.copy2)(item, cfg.install / item.name)
+        service.carry(cfg, previous)
         if IS_WINDOWS:
             # As the installer does: PostgreSQL must be able to read its new programs.
             postgres.grant_windows_access(cfg)
+        tell("database")
         postgres.start(cfg)
         migrated = True
         _migrate(cfg)
         postgres.stop(cfg)
+        shutil.copy2(staged / "VERSION", cfg.install / "VERSION")
         if cfg.run_as:
             subprocess.run(["chown", "-R", f"{cfg.run_as}:{cfg.run_as}", str(cfg.data)], check=False)
         if managed:
+            tell("start")
             if not service.control(cfg, "start"):
                 raise UpdateError("The service didn't start.")
             local = f"{'https' if cfg.tls else 'http'}://127.0.0.1:{cfg.http_port}"
