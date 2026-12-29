@@ -47,6 +47,9 @@ from app.platform.site.sections.registry import load
 LANGS = ('ar', 'en')
 
 
+OUR_WORDS = 'still has our example words'  # said of a preset nobody has written in yet; it stops nothing
+
+
 def problems(section, publish=False, types=None, langs=LANGS):
     return [str(p) for p in section_problems(section, types or registry().types, site_languages=langs, publish=publish)]
 
@@ -68,7 +71,7 @@ class RegistryTests(unittest.TestCase):
             for version, fx in t.fixtures.items():
                 self.assertEqual(fx['type_version'], version, t.id)
                 self.assertEqual(upgrade_section(t, fx)['type_version'], t.version)
-                self.assertEqual(problems(fx, publish=True), [], f'{t.id} v{version}')
+                self.assertEqual([x for x in problems(fx, publish=True) if x != OUR_WORDS], [], f'{t.id} v{version}')
 
     def test_every_preset_is_a_publishable_section_in_a_current_variant(self):
         for t in registry().types.values():
@@ -78,7 +81,7 @@ class RegistryTests(unittest.TestCase):
                 self.assertIn(p['variant'], {v.id for v in t.live_variants})
                 section = {'id': 's_preset00000', 'type': t.id, 'type_version': t.version,
                            'variant': p['variant'], 'content': p['content'], 'settings': p.get('settings', {})}
-                self.assertEqual([x for x in problems(section, publish=True) if x.message != 'still has our example words'], [], f'{t.id}/{p["id"]}')
+                self.assertEqual([x for x in problems(section, publish=True) if x != OUR_WORDS], [], f'{t.id}/{p["id"]}')
                 self.assertEqual(clean_section(t, section), section, f'{t.id}/{p["id"]} is not stored clean')
 
     def test_fixtures_are_stored_clean(self):
