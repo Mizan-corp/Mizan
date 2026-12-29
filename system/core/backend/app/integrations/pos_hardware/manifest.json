@@ -1,12 +1,13 @@
 {
   "id": "pos_hardware",
-  "name": "عتاد نقاط البيع والطباعة الحرارية",
-  "name_en": "POS Hardware & Thermal Printing",
+  "name": "طابعة الإيصالات",
+  "name_en": "Receipt printer",
   "activity": "general",
   "kind": "integration",
   "version": "1.0.0",
   "icon": "Printer",
   "description": "طابعة إيصالات المحل: ورق 80 مم أو 58 مم من الإعدادات أو من الكاشير (F10)، والكلام اللي على الإيصال من الإعدادات.",
+  "description_en": "The shop's receipt printer: 80 mm or 58 mm paper, from Settings or from the cashier (F10), and the words on the receipt from Settings.",
   "target_business_types": [
     "retail",
     "restaurant",

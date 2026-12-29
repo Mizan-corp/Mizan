@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
+import { useModulesStore } from "@app/stores/modules";
 import { EmployeesTab } from "../components/EmployeesTab";
 import { SettingsTab } from "../components/SettingsTab";
 import PayrollPage from "../PayrollPage";
@@ -34,7 +35,7 @@ const served = async (path: string): Promise<unknown> => {
     missing_checkout_penalty_hours: "2", apply_missing_checkout_penalty: true, overtime_enabled: true, weekend_paid: true, weekend_day: 4, day_start_hour: 5,
     default_shift_start_hour: 9, default_shift_end_hour: 21 };
   if (path === "/hr/payroll") return rows;
-  if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, ...period };
+  if (path === "/hr/payroll/period") return { id: "p", month: "2026-11", status, basis: "attendance", attendance_days: 40, changed: [], earlier_advances: [], ...period };
   if (path === "/hr/payroll/1/breakdown") return { employee: ENTRIES[0].emp_name, month: "2026-11", period_status: status, breakdown: DAYS, entry: rows[0] };
   return [];
 };
@@ -202,6 +203,113 @@ describe("employees with attendance and no shift", () => {
     expect(screen.getByText("مش محددة")).toBeTruthy(); // not "the default one": the shop set none
     fireEvent.click(screen.getByRole("button", { name: /موظف جديد/ }));
     expect(document.activeElement).toBe(await screen.findByLabelText("الاسم *"));
+  });
+});
+
+describe("a month something changed in after it was calculated", () => {
+  const advance = { what: "advance", change: "added", amount: "300.00", date: "2026-11-28" };
+  const karim = { employee_id: "9", name: "كريم حسن", changes: [advance, { what: "salary", from: "5200.00", to: "6000.00" }] };
+  beforeEach(() => { reset(); period = { changed: [karim] }; });
+  afterEach(cleanup);
+  const box = async () => (await screen.findByText("في حاجة اتغيرت بعد الحساب")).parentElement!;
+
+  it.each([["draft", /تقديم للمراجعة/], ["review", /^اعتماد$/]])("says what and who in %s, and offers only to calculate again", async (state, next) => {
+    status = state;
+    show();
+    expect((await box()).textContent).toMatch(/كريم حسن: سلفة .*300\.00.* بتاريخ \W*28 نوفمبر\W*، المرتب كان .*5,200\.00.* وبقى .*6,000\.00/);
+    expect(screen.queryByRole("button", { name: next })).toBeNull();
+    period = {};
+    fireEvent.click(screen.getByRole("button", { name: "احسب تاني" }));
+    await waitFor(() => expect(send.mock.calls.map(([p]) => p)).toEqual(["/hr/payroll/calculate"]));
+    expect(await screen.findByRole("button", { name: next })).toBeTruthy();
+  });
+
+  it("still pays an approved month, and says what waits for the next one", async () => {
+    status = "approved";
+    const shortage = { what: "deduction", change: "added", amount: "20.00", date: "2026-11-30" };
+    period = { changed: [karim, { employee_id: "8", name: "منى علي", changes: [shortage] }] };
+    show();
+    const next = (await screen.findByText("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي")).nextElementSibling!;
+    expect(next.textContent).toMatch(/كريم حسن: سلفة .*300\.00.*المرتب كان .*5,200\.00.* وبقى .*6,000\.00/);
+    expect(next.textContent).not.toContain("منى علي"); // no month counts a till shortage of this one
+    expect(screen.getByText("اتغير بعد الاعتماد، ومش هيتحسب غير لو فتحت الشهر من جديد").nextElementSibling!.textContent).toContain("منى علي: خصم");
+    expect(screen.getByRole("button", { name: /صرف الرواتب/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "إعادة فتح" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "احسب تاني" })).toBeNull();
+  });
+
+  it("shows five of many, the rest with a tap", async () => {
+    period = { changed: Array.from({ length: 7 }, (_, i) => ({ employee_id: String(i), name: `موظف ${i}`, changes: [{ what: "attendance" }] })) };
+    show();
+    expect((await box()).querySelectorAll("strong")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "و2 كمان" }));
+    expect((await box()).querySelectorAll("strong")).toHaveLength(7);
+  });
+
+  it("finds out when a step is refused", async () => {
+    status = "draft";
+    period = {};
+    show();
+    const submit = await screen.findByRole("button", { name: /تقديم للمراجعة/ });
+    period = { changed: [karim] };
+    send.mockRejectedValueOnce(new Error("في حاجة اتغيرت بعد الحساب: كريم حسن. احسب تاني."));
+    fireEvent.click(submit);
+    await box();
+    expect(screen.queryByText(/كريم حسن\. احسب تاني/)).toBeNull(); // said once
+  });
+});
+
+describe("advances from earlier months", () => {
+  const old = (id: string, more = {}) => ({ id, name: "كريم حسن", amount: "300.00", date: "2026-09-28", note: "", state: "collect", reason: null, ...more });
+  const list = () => screen.findByRole("region", { name: "سلف من شهور فاتت" });
+  beforeEach(() => { reset(); status = "draft"; });
+  afterEach(cleanup);
+
+  it.each(["draft", "review"])("are seen in %s before the approval, with what will be deducted", async (state) => {
+    status = state;
+    period = { earlier_advances: [old("1"), old("2", { name: "منى علي", amount: "50.00", state: "left_out", reason: "اتفقنا على الشهر الجاي" }), old("3", { state: "settled", reason: "اتخصمت كاش" })] };
+    show();
+    const box = await list();
+    expect(box.textContent).toMatch(/هيتخصم منها .*300\.00.* مع الشهر ده/);
+    const rows = within(box).getAllByRole("listitem").map((li) => li.textContent);
+    expect(rows[0]).toMatch(/كريم حسن.*300\.00.*2026/);
+    expect(rows[1]).toContain("متسابة الشهر ده: اتفقنا على الشهر الجاي");
+    expect(rows[2]).toContain("اتسوّت قبل كده: اتخصمت كاش");
+  });
+
+  it.each([["سيبها الشهر ده", "left_out"], ["اتسوّت قبل كده", "settled"]])("%s asks why first", async (button, state) => {
+    period = { earlier_advances: [old("1")] };
+    show();
+    fireEvent.click(within(await list()).getByText(button));
+    const dialog = await screen.findByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "حفظ" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("السبب"), { target: { value: " اتفقنا " } });
+    fireEvent.click(save);
+    await waitFor(() => expect(send.mock.calls[0]?.slice(0, 2)).toEqual([expect.stringMatching(/^\/hr\/payroll\/period\/earlier-advances\/1\?month=/), { state, reason: "اتفقنا" }]));
+  });
+
+  it.each([true, false])("says the entry is still to be made only in a shop with accounting: %s", async (books) => {
+    useModulesStore.setState({ activeModules: books ? ["hr", "accounting"] : ["hr"] });
+    period = { earlier_advances: [old("1")] };
+    show();
+    fireEvent.click(within(await list()).getByText("سيبها الشهر ده"));
+    expect(within(await screen.findByRole("dialog")).queryByText(/القيد لسه هيتعمل/)).toBeNull(); // nothing is settled
+    fireEvent.click(screen.getByRole("button", { name: "رجوع" }));
+    fireEvent.click(within(await list()).getByText("اتسوّت قبل كده"));
+    expect(!!within(await screen.findByRole("dialog")).queryByText(/القيد لسه هيتعمل/)).toBe(books);
+  });
+
+  it("deducts one again without asking, and isn't there once approved or with none", async () => {
+    period = { earlier_advances: [old("1", { state: "left_out", reason: "بعدين" })] };
+    show();
+    fireEvent.click(within(await list()).getByText("اخصمها الشهر ده"));
+    await waitFor(() => expect(send.mock.calls[0]?.[1]).toEqual({ state: "collect" }));
+    cleanup();
+    period = {};
+    show();
+    await screen.findByRole("button", { name: /تقديم للمراجعة/ });
+    expect(screen.queryByRole("region", { name: "سلف من شهور فاتت" })).toBeNull();
   });
 });
 

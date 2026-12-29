@@ -718,6 +718,10 @@ _CHECKOUT_ERROR_CSS = (".mz-form-error{margin:0;padding:10px 14px;border-radius:
                        ".mz-delivery[aria-invalid=true] .mz-delivery-option{border-color:#fda29b}")
 
 
+# A refused form opens at the field to correct: its label and the page's sticky header stay above it.
+_FORM_REFUSED_CSS = ".mz-form-input{scroll-margin-top:190px}.mz-form-field .mz-form-error{margin-top:8px}"
+
+
 def _checkout_error(error, lang: str) -> tuple[str | None, str]:
     """A refused checkout's reason (public_cart.CHECKOUT_REFUSALS): the field it is about (None:
     the order as a whole) and what to do, in the page's language. ("", "") for anything else."""
@@ -999,7 +1003,7 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
                            for k in reversed(node.get("children") or []) if isinstance(k, dict))
         return f'<div class="mz-columns mz-columns-{int(count)}{stack}{track_cls}"{track_style}>{kids}</div>'
     if ntype == "column":
-        return f'<div class="mz-column">{kids}</div>'
+        return f'<div class="mz-column">{_category_photo_html(node, lang, link_base, link_lang)}{kids}</div>'
     if ntype == "card":
         # A card draws its own surface: border, background, corner radius and padding sit on
         # the element inside the wrapper, so a card that is one link (content href) has its
@@ -1145,6 +1149,11 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
         # says so, and a post that left both empty comes back with it as the error.
         either = bool(s.get("field_phone")) and s.get("field_email") is not False
         hint_id = f"mz-f-{node_id}-contact"
+        refused = _FORM_ERROR.get() == node_id and form_sent != node_id
+        ctx = _PAGE_CTX.get() or {}
+        bad_phone = refused and ctx.get("form_field") == "phone"
+        typed = ctx.get("form_typed") or {}
+        typed = typed if refused and typed.get("node") == node_id else {}
         controls = []
         if s.get("field_name"):
             controls.append(("name", _label(lang, c.get("name_label"), "form", "name_label"), "text", 120, False))
@@ -1158,18 +1167,25 @@ def _render_node_inner(node: dict, lang: str, device: str, link_base: str | None
             label_html = f'<label class="mz-form-label" for="{_esc(field_id)}">{_esc(flabel)}</label>'
             if either and fname == "email":
                 needed = _esc(_label(lang, None, "form", "contact_needed"))
-                if _FORM_ERROR.get() == node_id and form_sent != node_id:
+                if refused and not bad_phone:
                     parts.append(f'<p class="mz-form-error" id="{_esc(hint_id)}" role="alert">{needed}</p>')
                 else:
                     parts.append(f'<p class="mz-form-note" id="{_esc(hint_id)}">{needed}</p>')
-            described = f' aria-describedby="{_esc(hint_id)}"' if either and fname in ("email", "phone") else ""
+            described, said = f' aria-describedby="{_esc(hint_id)}"' if either and fname in ("email", "phone") else "", ""
+            if fname == "phone" and bad_phone:
+                from app.platform.settings.countries import phone
+                described = f' aria-invalid="true" aria-describedby="{_esc(field_id)}-err"'
+                said = (f'<p class="mz-form-error" id="{_esc(field_id)}-err" role="alert">'
+                        f'{_esc(phone.uncallable(ctx.get("country"))["ar" if lang.split("-")[0] == "ar" else "en"])}</p>')
+            was = _esc(typed.get(fname) or "")
             if fkind == "textarea":
                 control = (f'<textarea class="mz-form-input" id="{_esc(field_id)}" name="{fname}" '
-                           f'maxlength="{fmax}" rows="4" required></textarea>')
+                           f'maxlength="{fmax}" rows="4" required>{was}</textarea>')
             else:
                 req = " required" if frequired else ""
+                value = f' value="{was}"' if was else ""
                 control = (f'<input class="mz-form-input" id="{_esc(field_id)}" name="{fname}"'
-                           f'{_input_type(fkind)} maxlength="{fmax}"{req}{described}>')
+                           f'{_input_type(fkind)} maxlength="{fmax}"{value}{req}{described}>{said}')
             parts.append(f'<div class="mz-form-field">{label_html}{control}</div>')
         submit = _esc(_label(lang, c.get("submit_label"), "form", "submit_label"))
         if form_action_base and PAGE_NODE_ID.fullmatch(node_id):
@@ -2373,6 +2389,29 @@ def _with_lang(href: str, link_lang: str | None) -> str:
     return path + hash_mark + fragment
 
 
+# The plate is the product card's (assets/shop.css): a photo is never cropped, and a card without one keeps its place.
+# On a phone the cards are stacked, so an empty plate would only push the next one down.
+CATEGORY_PHOTO_CSS = (".mz-cat-photo{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;max-height:260px;"
+                      "margin-bottom:16px;border-radius:var(--radius,8px);background:#F4F4F3;color:#7A7A76;overflow:hidden}"
+                      ".mz-cat-photo img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;"
+                      "mix-blend-mode:multiply}.mz-cat-photo .mz-icon{width:40px;height:40px;opacity:.55}"
+                      "@media (max-width:768px){.mz-cat-photo:not(:has(img)){display:none}}")
+
+
+def _category_photo_html(node: dict, lang: str, link_base: str | None, link_lang: str | None) -> str:
+    """The photo over the name on a card of «تسوّق بالفئة», leading where the card's button leads."""
+    found = (_PAGE_CTX.get() or {}).get("category_photos") or {}
+    if node.get("id") not in found:
+        return ""
+    from app.platform.site import shop_render
+    href = _safe_href(_content_ref(node["children"][1], lang, "href"))
+    plate = shop_render.category_plate(found[node["id"]], shop_render.CARD_PHOTO_SIZES)
+    if href is None:
+        return f'<div class="mz-cat-photo">{plate}</div>'
+    return (f'<a class="mz-cat-photo" href="{_esc(_site_link(href, link_base, link_lang))}" tabindex="-1"'
+            f' aria-hidden="true">{plate}</a>')
+
+
 def _site_link(href: str, link_base: str | None, link_lang: str | None = None) -> str:
     """Every internal link the renderer emits goes through here. Root-relative links
     (\"/about\") only resolve when the page is served under a mounted site base (e.g.
@@ -3376,7 +3415,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                     cart_count: int | None = None, notice: bool = False,
                     categories: list | None = None, route_kind: str | None = None,
                     shop: dict | None = None, country: str | None = None,
-                    photos: dict | None = None) -> str:
+                    photos: dict | None = None, category_photos: dict | None = None,
+                    form_field: str | None = None, form_typed: dict | None = None) -> str:
     """A full HTML document: SEO head (title and description per language, canonical, hreflang,
     Open Graph) plus the rendered page. `meta`: {"canonical": url, "titles": {lang: …},
     "descriptions": {lang: …}, "languages": [codes]}. `link_base`: when the page is served
@@ -3389,7 +3429,10 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     the badges, and `notice` makes an empty_state the page's main heading (404 pages).
     `shop`: the records the shop's blocks draw (storefront/shop.resolve_shop); without it they draw
     their inert sample. `photos`: what the media pipeline knows of the page's photos
-    (assemble.media_facts); product photos and the logo in it are offered at their widths."""
+    (assemble.media_facts); product photos and the logo in it are offered at their widths.
+    `category_photos`: the photos over the cards of «تسوّق بالفئة» (storefront/shop.category_card_photos).
+    `form_field` ("phone") and `form_typed`: which field of the form `form_error` names was refused, and what the visitor
+    had typed ({"node": its id, field: text})."""
     titles = meta.get("titles") or {}
     descriptions = meta.get("descriptions") or {}
     title = titles.get(lang) or next(iter(titles.values()), "")
@@ -3492,7 +3535,8 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
     page_ctx = {"country": countries.code(country),
                 "title": titles.get(lang) or next(iter(titles.values()), ""), "is_home": is_home, "notice": notice,
                 "storefront": sf is not None, "lang": lang, "link_base": link_base, "link_lang": link_lang,
-                "photos": photos or {},
+                "photos": photos or {}, "category_photos": category_photos or {},
+                "form_field": form_field, "form_typed": form_typed or {},
                 "whatsapp": _whatsapp_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 "phone": _phone_href(theme) if sf is not None and isinstance(theme, dict) else None,
                 # A preview (no link base) still draws the crumbs, pointing at the site root.
@@ -3547,11 +3591,13 @@ def render_document(tree: dict, meta: dict, theme: dict | None = None, lang: str
                                  + (_storefront_style(theme) if sf is not None or uses_storefront_blocks(tree) else "")
                                  + (f"<style>{SHOP_CSS}</style>" if uses_shop_css(tree, sf is not None) else "")
                                  + (f"<style>{PICTURE_CSS}</style>" if photos else "")
+                                 + (f"<style>{CATEGORY_PHOTO_CSS}</style>" if category_photos else "")
                                  + (_PAGER_CSS if pager_html(pagination, lang) else "")
                                  + (f"<style>{_TRACK_PRICE_CSS}</style>" if isinstance(track, dict) and (track.get("result") or {}).get("price") else "")
                                  + (f"<style>{_DELIVERY_CSS}</style>" if isinstance(checkout, dict) and checkout.get("delivery") else "")
                                  + (f"<style>{_UPDATES_CSS}</style>" if isinstance(checkout, dict) and checkout.get("updates") else "")
                                  + (f"<style>{_CHECKOUT_ERROR_CSS}</style>" if isinstance(checkout, dict) and "draft" in checkout or isinstance(cart, dict) and cart.get("error") == "cart_stock" else "")
+                                 + (f"<style>{_CHECKOUT_ERROR_CSS}{_FORM_REFUSED_CSS}</style>" if form_error else "")
                                  + (f"<style>{_BLOCKED_CSS}</style>" if _says_blocked(cart, checkout) else "")
                                  + (f"<style>{_ACCOUNT_CODE_CSS}</style>" if isinstance(account, dict) and account.get("code") else "")
                                  + (f"<style>{_ACCOUNT_DELETE_CSS}</style>" if isinstance(account, dict) and account.get("state") == "signed_in" else "")

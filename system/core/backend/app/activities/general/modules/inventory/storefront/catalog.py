@@ -30,6 +30,7 @@ from app.activities.general.modules.inventory.models.product import (
     Product,
     ProductAttribute,
     ProductImage,
+    category_photo_owner,
 )
 from app.framework import rich_text
 from app.framework.files import WorkspaceFile
@@ -217,6 +218,19 @@ async def _images(db, context, c: Consent, rows) -> dict:
     return out
 
 
+async def category_photos(db, context, ids: list[str]) -> dict[str, str]:
+    """The photo the shop chose for each category itself, when the file is the workspace's own upload for it."""
+    rows = (await db.execute(select(Category.id, Category.image_url).where(
+        Category.tenant_id == context.tenant_id, Category.id.in_([UUID(i) for i in ids]), Category.image_url.is_not(None)))).all()
+    if not rows:
+        return {}
+    owned = set((await db.execute(select(WorkspaceFile.owner_id, WorkspaceFile.url).where(
+        WorkspaceFile.tenant_id == context.tenant_id, WorkspaceFile.kind == "product_image",
+        WorkspaceFile.owner_id.in_([category_photo_owner(r.id) for r in rows]),
+        WorkspaceFile.content_type.in_(_IMAGE_TYPES)))).all())
+    return {str(r.id): r.image_url for r in rows if (category_photo_owner(r.id), r.image_url) in owned}
+
+
 async def extra_photo_shown(db, context, owner: str, url: str) -> bool:
     """Whether a product's page shows this extra photo now (its gallery, in `read_detail`)."""
     from app.activities.general.modules.inventory.services.catalog import image_owner
@@ -336,12 +350,14 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
     if c is None:
         return empty
     rows = await _rows(db, context, c)
-    scope = None
+    scope = scope_photo = None
     if scope_category is not None:
         if not await cards.route_category_available(db, context, scope_category):
             return empty
         scope = UUID(scope_category)
         rows = [r for r in rows if r.category_id == scope]
+        if rows:
+            scope_photo = (await category_photos(db, context, [str(scope)])).get(str(scope))
     published = {x for x in await _published_categories(db, context)}
     # Every brand and published category the shop shows, for the words its links use (sf2 trial:
     # "?brand=4f0c…" read as noise; "?brand=logitech" reads as what it is).
@@ -404,6 +420,7 @@ async def read_listing(db, context, query: ListingQuery, per_page: int = 12, sco
         "items": await _cards(db, context, c, page_rows), "total": total, "page": number, "pages": pages,
         "per_page": per_page, "query": query, "scope": str(scope) if scope else None,
         "scope_name": await _category_name(db, context, scope) if scope else None,
+        "scope_image": media_value(scope_photo, "", context.tenant_id) if scope_photo else None,
         "show_price": c.show_price, "show_availability": c.show_availability,
         "facets": {
             "brands": sorted(({"id": str(b), "slug": brand_words.get(str(b), str(b)),
@@ -542,6 +559,9 @@ async def read_tiles(db, context, limit: int = 8) -> list[dict]:
     cats = (await db.execute(select(Category.id, Category.name, Category.name_en).where(
         Category.tenant_id == context.tenant_id, Category.id.in_(list(counts)))
         .order_by(Category.code.nulls_last(), Category.created_at, Category.name))).all()
+    cats = cats[:max(1, min(limit, 12))]
+    photos = await category_photos(db, context, [str(x.id) for x in cats])
     return [{"id": str(x.id), "slug": facet_slug(x.name),
-             "name": product_name_for_language(x.name, x.name_en, context.language), "count": counts[x.id]}
-            for x in cats][:max(1, min(limit, 12))]
+             "name": product_name_for_language(x.name, x.name_en, context.language), "count": counts[x.id],
+             "image": media_value(photos[str(x.id)], "", context.tenant_id) if str(x.id) in photos else None}
+            for x in cats]

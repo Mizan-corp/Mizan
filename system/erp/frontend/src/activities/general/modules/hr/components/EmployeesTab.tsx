@@ -52,7 +52,10 @@ export function EmployeesTab() {
   const shifts = useShifts();
   const settings = useQuery({ queryKey: ["hr-settings"], queryFn: () => api.get<HrSettings>("/hr/settings") });
   const noShift = !settings.data ? "—" : settings.data.default_shift_start_hour == null ? "مش محددة" : "الافتراضية";
-  const refresh = () => qc.invalidateQueries({ queryKey: ["hr-employees"] });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["hr-employees"] });
+    qc.invalidateQueries({ queryKey: ["payroll-period"] });
+  };
   // A link to one employee (from the payroll run, about their shift) opens their form at it, once.
   const linked = list.data?.items.find((e) => e.id === params.get("employee"));
   useEffect(() => {
