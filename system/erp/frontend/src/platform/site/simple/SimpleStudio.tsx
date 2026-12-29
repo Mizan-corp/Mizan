@@ -82,8 +82,8 @@ export default function SimpleStudio({apiBase,initialState}:{apiBase:string;init
  const [previewId,setPreviewId]=useState<string|null>(null);
  const [lang,setLang]=useState<'ar'|'en'>('ar'),[device,setDevice]=useState<'mobile'|'desktop'>(()=>typeof innerWidth==='number'&&innerWidth>=1024?'desktop':'mobile');
 
- // Arabic for an Arabic shop or an Arabic browser, unless the owner picked a language here.
- useEffect(()=>{syncUILang(simpleDefaultLang(siteArabicFirst(initialState)))},[]);
+ // The ERP's language, unless the owner picked one here.
+ useEffect(()=>{syncUILang(simpleDefaultLang())},[]);
  function loadSwitches(){
   if(state.prefill?.has_inventory===false)return;
   client.switches().then(s=>{setSwitches(s);setSwitchesDenied(false)}).catch(e=>{if(e instanceof SiteApiError&&e.status===403)setSwitchesDenied(true)});

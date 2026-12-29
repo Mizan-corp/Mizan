@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog import GENERAL, canonical_activity
 from app.catalog.sectors import OFFERED
+from app.platform.settings.countries import phone, workspace_country
 from app.platform.settings.models import StoreSetting
 from app.platform.site import service as site_service
 from app.platform.site.models import SitePage, SiteSettings
@@ -92,6 +93,7 @@ class Snapshot:
     helpdesk_catalog_on: bool = False
     # An active module has records customers follow on the site (framework/tracking.py: repairs).
     has_tracking: bool = False
+    country: str | None = None  # whose phone rule the shop's number follows
 
     @property
     def has_inventory(self) -> bool:
@@ -147,7 +149,8 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
         live=live, modules=modules, activity=await workspace_activity(db),
         store_name=(rows["store_name"].value if "store_name" in rows else "") or "",
         store_phone=(rows["store_phone"].value if "store_phone" in rows else "") or "",
-        workspace_logo=await get_workspace_logo(db) or "", has_tracking=bool(await trackers(db)))
+        workspace_logo=await get_workspace_logo(db) or "", has_tracking=bool(await trackers(db)),
+        country=await workspace_country(db))
     if snap.has_inventory:
         from app.activities.general.modules.inventory.models.product import Category, Product
         snap.p_row, snap.c_row = rows.get(P_KEY), rows.get(C_KEY)
@@ -233,13 +236,14 @@ def state_view(snap: Snapshot, user) -> dict:
         "can": {"products": can(user, "inventory"), "services": can(user, "helpdesk:manage")},
         "pages": pages,
         "live": snap.live,
+        "phone_rule": {**phone.rules(snap.country), "wrong": phone.uncallable(snap.country)},
         "state_token": state_token(snap),
     }
 
 
 # --- The plan -----------------------------------------------------------------------
 
-def normalize_answers(body) -> dict:
+def normalize_answers(body, country: str | None = None) -> dict:
     name = {lang: value.strip() for lang, value in (("ar", body.name.ar), ("en", body.name.en))
             if isinstance(value, str) and value.strip()}
     if not name:
@@ -251,6 +255,8 @@ def normalize_answers(body) -> dict:
         logo["style"] = body.logo.style
     colors = body.colors
     whatsapp = (body.whatsapp or "").strip() or None
+    if whatsapp and phone.callable_number(whatsapp, country) is None:
+        raise HTTPException(422, phone.uncallable(country)["ar"])
     return {"name": name, "whatsapp": whatsapp, "logo": logo,
             "colors": {"primary": colors.primary.upper(), "dark": colors.dark.upper(),
                        "background": (colors.background or "#FFFFFF").upper(),
@@ -431,7 +437,7 @@ def _site_categories(snap: Snapshot, product_ids: list, category_ids: list) -> l
 def plan_build(snap: Snapshot, body, *, can_products: bool, can_services: bool, user_id=None, now=None) -> Plan:
     """Decide everything a build does. Writes nothing; raises HTTPException on a refusal."""
     _check_consents(body, can_products, can_services, snap)
-    answers = normalize_answers(body)
+    answers = normalize_answers(body, snap.country)
     copy = site_kit(answers["activity"])
     warnings: list = []
     products, p_value, c_value, product_ids, category_ids = _plan_products(snap, body.products, can_products, warnings)

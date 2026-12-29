@@ -26,6 +26,7 @@ load_all_models()
 from fastapi import HTTPException  # noqa: E402
 from app.activities.general.modules.inventory.storefront import cards, provider  # noqa: E402
 from app.activities.general.modules.helpdesk.storefront import provider as hd  # noqa: E402
+from app.platform.settings.countries import phone  # noqa: E402
 from app.platform.site.simple import kit, service as simple  # noqa: E402
 from app.platform.site.simple.schemas import BuildIn  # noqa: E402
 from app.platform.tenancy.context import current_tenant_id  # noqa: E402
@@ -481,6 +482,12 @@ class Bodies(unittest.TestCase):
                                              'card': '#FFFFFF', 'foreground': '#1A1A1A'})
         with self.assertRaises(HTTPException):
             simple.normalize_answers(body(name={'ar': ' '}))
+        for typed in ('01067790350', '+20 106 779 0350', '+966501234567'):
+            self.assertEqual(simple.normalize_answers(body(whatsapp=typed))['whatsapp'], typed)
+        for typed in ('+20 100 000 0009312', '0106779035'):  # two digits too many, one missing
+            with self.assertRaises(HTTPException) as refused:
+                simple.normalize_answers(body(whatsapp=typed))
+            self.assertEqual((refused.exception.status_code, refused.exception.detail), (422, phone.uncallable()['ar']))
 
 
 if __name__ == '__main__':

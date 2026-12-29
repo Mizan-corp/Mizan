@@ -80,8 +80,8 @@ export function UninstallDialog({ module, onClose, onDone }: {
               )}
               {ends.length === 0 ? (
                 <p>{t(several
-                  ? "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت أي وحدة منهم تاني هتلاقي بياناتها زي ما هي."
-                  : "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو ثبّت الوحدة تاني هتلاقيه زي ما هو.")}</p>
+                  ? "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو شغّلت أي وحدة منهم تاني هتلاقي بياناتها زي ما هي."
+                  : "مفيش بيانات هتتمسح. كل اللي سجّلته بيفضل محفوظ، ولو شغّلت الوحدة تاني هتلاقيه زي ما هو.")}</p>
               ) : (
                 <>
                   {stays.length > 0 && <p>{tf("بيانات {names} بتفضل محفوظة ومش بتتمسح.", { names: names(stays) })}</p>}
@@ -90,7 +90,7 @@ export function UninstallDialog({ module, onClose, onDone }: {
                     <label className="flex items-start gap-2 rounded-lg border border-line p-2.5">
                       <input type="radio" name="data" checked={mode === "keep"} onChange={() => setMode("keep")} className="mt-1" />
                       <span><strong>{tf("نحتفظ بيها {days} يوم", { days: p.keep_days })}</strong><br />
-                        {t("مخفية. لو ثبّت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.")}</span>
+                        {t("مخفية. لو شغّلت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.")}</span>
                     </label>
                     <label className="flex items-start gap-2 rounded-lg border border-line p-2.5">
                       <input type="radio" name="data" checked={mode === "delete"} onChange={() => setMode("delete")} className="mt-1" />

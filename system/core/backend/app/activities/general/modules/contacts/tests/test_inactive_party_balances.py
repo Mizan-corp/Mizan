@@ -70,6 +70,13 @@ async def test_a_stopped_suppliers_balance_stays_in_the_totals_and_the_ledger_ag
                              headers=h["accountant"])).status_code == 201
         before = (await c.get("/suppliers/summary", headers=h["admin"])).json()
         assert (before["due_count"], D(str(before["total_payables"])), before["settled_count"], before["total"]) == (1, D("300"), 1, 2)
+        ours = (await c.post("/suppliers", json={"name": "مورد لينا عنده"}, headers=h["admin"])).json()["id"]
+        # Goods returned after they were paid for leave the account below zero.
+        await _sql(env, "UPDATE suppliers SET balance = -20 WHERE id = :s", s=ours)
+        paid_over = (await c.get("/suppliers/summary", headers=h["admin"])).json()
+        assert (paid_over["due_count"], paid_over["settled_count"], paid_over["owes_us_count"], D(str(paid_over["owes_us"]))) == (1, 1, 1, D("20"))
+        await _sql(env, "UPDATE suppliers SET balance = 0 WHERE id = :s", s=ours)
+        assert (await c.post(f"/suppliers/{ours}/deactivate", headers=h["admin"])).status_code == 200
         for sid in (owed, settled):
             assert (await c.post(f"/suppliers/{sid}/deactivate", headers=h["admin"])).status_code == 200
 
@@ -80,7 +87,7 @@ async def test_a_stopped_suppliers_balance_stays_in_the_totals_and_the_ledger_ag
         owing = (await c.get("/suppliers", params={"inactive_with_balance": "true"}, headers=h["admin"])).json()["items"]
         assert [x["id"] for x in owing] == [owed]
         with_stopped = (await c.get("/suppliers/summary", params={"include_inactive": "true"}, headers=h["admin"])).json()
-        assert (with_stopped["total"], with_stopped["settled_count"]) == (2, 1)
+        assert (with_stopped["total"], with_stopped["settled_count"]) == (3, 2)
 
         rec = (await c.get("/accounting/reconciliation", headers=h["accountant"])).json()
         payables = next(i for i in rec["items"] if i["key"] == "payables")

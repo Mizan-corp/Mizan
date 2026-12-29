@@ -1,6 +1,6 @@
 // The Simple Studio's words: Arabic first (the key), English beside it. They join the Studio's
 // one catalogue (uiStrings.t), so the language switch and the fallback rules are the same.
-import {addStrings,t} from '../studio/uiStrings';
+import {addStrings,erpLang,t} from '../studio/uiStrings';
 import {PUBLISH_STRINGS} from './publishStrings';
 import {PHASE3_STRINGS} from './phase3Strings';
 import {TODAY_STRINGS} from './todayStrings';
@@ -187,18 +187,10 @@ export {t};
 export const SIMPLE_LANG_KEY='mizan.simple.ui-lang';
 function stored(key:string):string|null{try{return typeof localStorage==='undefined'?null:localStorage.getItem(key)}catch{return null}}
 
-/**
- * The language the Simple Studio (and its opt-in card) opens in: the owner's own choice in it,
- * else Arabic when the site or the workspace is Arabic-first or the browser prefers Arabic, else
- * English. The ERP's own language counts as the workspace's (it is Arabic unless set to English).
- */
-export function simpleDefaultLang(siteArabicFirst=false,env:{erp?:string|null;browser?:readonly string[]}={}):'ar'|'en'{
+/** The language the Simple Studio (and its opt-in card) opens in: the owner's own choice in it, else the ERP's. */
+export function simpleDefaultLang(erp?:string|null):'ar'|'en'{
  const mine=stored(SIMPLE_LANG_KEY);
- if(mine==='ar'||mine==='en')return mine;
- const erp=env.erp!==undefined?env.erp:stored('mizan.locale');
- const browser=env.browser??(typeof navigator==='undefined'?[]:(navigator.languages?.length?navigator.languages:[navigator.language]));
- const browserArabic=(browser[0]??'').toLowerCase().startsWith('ar');
- return siteArabicFirst||browserArabic||erp!=='en'?'ar':'en';
+ return mine==='ar'||mine==='en'?mine:erpLang(erp);
 }
 
 export function rememberSimpleLang(lang:'ar'|'en'){try{localStorage.setItem(SIMPLE_LANG_KEY,lang)}catch{/* private mode */}}
