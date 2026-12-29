@@ -52,10 +52,12 @@ pub fn installed(asked: &Path) -> Option<PathBuf> {
     [crate::platform::installed_dir(), Some(asked.to_path_buf())].into_iter().flatten().find(|d| server_program(d).exists())
 }
 
+const ADMINISTRATORS: &str = "Mizan is installed on this computer by its administrator";
+
 /// Said instead of installing a second Mizan beside the one the administrator installed.
 pub fn not_yours() -> Option<String> {
     crate::platform::installed_by_the_administrator().map(|dir| {
-        format!("Mizan is installed on this computer by its administrator, in {}. Run Mizan Setup as the administrator to update it (sudo). Nothing was changed.", dir.display())
+        format!("{ADMINISTRATORS}, in {}. Run Mizan Setup as the administrator to update it (sudo). Nothing was changed.", dir.display())
     })
 }
 
@@ -117,8 +119,29 @@ pub fn needs_elevation(install_dir: &Path) -> bool {
     !ok
 }
 
+/// The word the wizard says an error of this program with (setup/src/reasons.ts). The engine's come with theirs.
+fn why(error: &str) -> Option<&'static str> {
+    if ["os error 28)", "os error 112)"].iter().any(|full| error.contains(full)) {
+        Some("disk")
+    } else if error.starts_with(ADMINISTRATORS) {
+        Some("administrator")
+    } else {
+        None
+    }
+}
+
 /// Run the whole job, sending each progress event (JSON) to `emit`.
 pub fn run(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Result<Value, String> {
+    let done = job(emb, opts, &mut emit);
+    if let Err(e) = &done {
+        if let Some(why) = why(e) {
+            emit(json!({"step": "install", "status": "error", "why": why, "message": e}));
+        }
+    }
+    done
+}
+
+fn job(emb: &Embedded, opts: &Options, mut emit: impl FnMut(Value)) -> Result<Value, String> {
     let dir = PathBuf::from(&opts.install_dir);
 
     if let Some(why) = not_yours() {
@@ -242,7 +265,10 @@ pub fn run_elevated(opts: &Options, mut emit: impl FnMut(Value)) -> Result<Value
 
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let handle = crate::platform::spawn_elevated(&exe, &["--elevated-install", &opts_file.display().to_string(), &progress_file.display().to_string()])
-        .inspect_err(|_| { let _ = fs::remove_file(&opts_file); })?; // refused: the password doesn't stay behind
+        .inspect_err(|e| {
+            let _ = fs::remove_file(&opts_file); // refused: the password doesn't stay behind
+            emit(json!({"step": "install", "status": "error", "why": "permission", "message": e}));
+        })?;
 
     let mut pos = 0u64;
     let mut summary = Value::Null;

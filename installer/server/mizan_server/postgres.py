@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import tempfile
@@ -18,7 +19,13 @@ DB_PORT = 25432
 
 
 class PostgresError(RuntimeError):
-    pass
+    why = "database"
+
+
+def why(e: Exception) -> str | None:
+    """The word Mizan Setup says it with (setup/src/reasons.ts), if it has one."""
+    full = re.search(r"No space left|Errno 28\b|WinError 112\b", str(e))
+    return "disk" if full else getattr(e, "why", None)
 
 
 def _as_user(cfg: Config, cmd: list[str]) -> list[str]:

@@ -36,6 +36,10 @@ export interface Progress {
   total?: number;
   /** With an error while updating: the version that is back as it was. */
   kept?: string;
+  /** With an error: what the wizard says it with (reasons.ts). `message` is the English for support. */
+  why?: string | null;
+  /** With an error: Mizan is installed as it was, and isn't running. */
+  stopped?: boolean;
   [k: string]: unknown;
 }
 
@@ -77,8 +81,9 @@ const sample: Licence = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** ?installed=1.0.4 plays a computer that has Mizan, &fails=1 an update that goes back. */
+/** ?installed=1.0.4 plays a computer that has Mizan, &fails=no_answer (a `why`) an update that goes back. */
 const played = new URLSearchParams(location.search);
+const FAILS_AT: Record<string, string> = { backup: "backup", in_use: "replace", database: "database" };
 
 async function simulate(options: InstallOptions, onProgress: (p: Progress) => void): Promise<Summary> {
   for (let i = 0; i <= 10; i++) {
@@ -90,9 +95,10 @@ async function simulate(options: InstallOptions, onProgress: (p: Progress) => vo
   for (const step of was ? ["check", "backup", "replace", "database", "start"] : ["check", "prepare", "database", "workspace", "network", "service", "start"]) {
     onProgress({ step, status: "running" });
     await sleep(step === "workspace" ? 1400 : 500);
-    if (was && step === "database" && played.has("fails")) {
-      const message = `The update to 1.0.5 didn't go through, and Mizan ${was} is back as it was. The new version didn't answer.`;
-      onProgress({ step, status: "error", message, kept: was });
+    const why = played.get("fails");
+    if (was && why && step === (FAILS_AT[why] ?? "start")) {
+      const message = `The update to 1.0.5 didn't go through, and Mizan ${was} is back as it was. (${why})`;
+      onProgress({ step, status: "error", message, kept: was, why, stopped: played.has("stays-off") });
       throw new Error(message);
     }
     onProgress({ step, status: sample.mode === "desktop" && step === "network" ? "skipped" : "done" });

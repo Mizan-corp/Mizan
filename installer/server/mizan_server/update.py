@@ -56,7 +56,9 @@ LET_GO = 120
 
 
 class UpdateError(Exception):
-    pass
+    def __init__(self, message: str, why: str | None = None):
+        super().__init__(message)
+        self.why = why  # postgres.why
 
 
 def _log(cfg: Config, message: str) -> None:
@@ -262,7 +264,7 @@ def _migrate(cfg: Config) -> None:
     lines = [ln for ln in said.splitlines() if ln.startswith("{")]
     result = json.loads(lines[-1]) if lines else {}
     if proc.returncode != 0 or not result.get("ok", False):
-        raise UpdateError("Migrations failed: " + (result.get("error") or (errors or said).strip()[-500:]))
+        raise UpdateError("Migrations failed: " + (result.get("error") or (errors or said).strip()[-500:]), why="database")
 
 
 def _watch(cfg: Config, proc: subprocess.Popen, out: Path) -> None:
@@ -300,7 +302,7 @@ def _watch(cfg: Config, proc: subprocess.Popen, out: Path) -> None:
         elif spent > OVERALL:
             problem = f"wasn't finished after {spent / 3600:.0f} hours"
         if problem:
-            raise UpdateError(f"The migrations were stopped at {step}: it {problem}")
+            raise UpdateError(f"The migrations were stopped at {step}: it {problem}", why="database")
         if spent - told > 300:
             told = spent
             _log(cfg, f"Still at {step} after {spent / 60:.0f} minutes ({'waiting for a lock' if waiting else 'working' if working else 'quiet'})")
@@ -381,18 +383,20 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
         service.control(cfg, "stop")
     _wait_stopped(cfg, staged)
 
-    def unchanged(message: str) -> bool:
-        if managed and not service.control(cfg, "start"):
+    def unchanged(message: str, why: str) -> bool:
+        stopped = managed and not service.control(cfg, "start")
+        if stopped:
             message += " Mizan didn't start by itself: restart the computer."
         _log(cfg, message)
-        _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": message})
+        _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": message, "why": why, "stopped": stopped})
         return False
 
     try:
         backup = _backup_stopped(cfg, staged)
     except (postgres.PostgresError, OSError) as e:
         return unchanged(f"Nothing was changed: the database couldn't be backed up first ({str(e)[-200:]}). "
-                         f"Mizan {old_version} is still installed, with all its data.")
+                         f"Mizan {old_version} is still installed, with all its data.",
+                         "disk" if postgres.why(e) == "disk" else "backup")
 
     def set_aside() -> None:
         if previous.exists():
@@ -406,7 +410,7 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
     except OSError as e:
         _log(cfg, f"The program's files stayed in use ({e})")
         return unchanged(f"Nothing was changed: another program kept using Mizan's files. Mizan {old_version} is still installed, "
-                         "with all its data. Close Mizan's windows on this computer, or restart it, then update again.")
+                         "with all its data. Close Mizan's windows on this computer, or restart it, then update again.", "in_use")
 
     migrated = False
     try:
@@ -429,10 +433,10 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
         if managed:
             tell("start")
             if not service.control(cfg, "start"):
-                raise UpdateError("The service didn't start.")
+                raise UpdateError("The service didn't start.", why="no_start")
             local = f"{'https' if cfg.tls else 'http'}://127.0.0.1:{cfg.http_port}"
             if not _wait_healthy(local):
-                raise UpdateError("The new version didn't answer.")
+                raise UpdateError("The new version didn't answer.", why="no_answer")
     except Exception as e:  # anything: put the previous version back
         _log(cfg, f"Update failed ({e}); restoring {old_version}")
         if managed:
@@ -463,9 +467,9 @@ def apply(cfg: Config, staged: Path, tell: Callable[[str], None] = lambda step: 
                 # (migrations stay backward compatible): start it, and say where the backup is.
                 _log(cfg, f"The database wasn't restored ({failed}); its backup is {backup}")
                 error += f" · the database wasn't restored; its backup is {backup}"
-        if managed:
-            service.control(cfg, "start")
-        _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": error})
+        stopped = managed and not service.control(cfg, "start")
+        _record({"from": old_version, "to": new_version, "at": started_at, "ok": False, "error": error,
+                 "why": postgres.why(e), "stopped": stopped})
         return False
 
     shutil.rmtree(previous, ignore_errors=True)

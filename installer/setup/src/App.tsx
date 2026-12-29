@@ -31,6 +31,7 @@ import {
   setupInfo,
   type Summary,
 } from "./api";
+import { reason, UNKNOWN } from "./reasons";
 
 type Step = "found" | "welcome" | "licence" | "account" | "options" | "install" | "done";
 const STEPS: { id: Step; label: string }[] = [
@@ -613,6 +614,12 @@ function UpdatedStep({ summary }: { summary: Summary }) {
   );
 }
 
+/** The step an error stopped at: the one it names, or whichever was running. */
+function failedAt(states: Record<string, string>, step?: string): Record<string, string> {
+  const at = Object.entries(states).map(([id, st]) => [id, st === "running" || st === "progress" ? "error" : st]);
+  return { ...Object.fromEntries(at), ...(step && step !== "install" ? { [step]: "error" } : {}) };
+}
+
 // ─── The wizard ────────────────────────────────────────────────────────────
 
 export default function App() {
@@ -685,9 +692,12 @@ export default function App() {
       const s = await runInstall(options, (p: Progress) => {
         setLog((l) => [...l, JSON.stringify(p)]);
         if (p.step === "extract" && p.status === "progress" && p.total) setExtract((p.done ?? 0) / p.total);
-        setStates((st) => ({ ...st, [p.step]: p.status }));
         if (p.kept) setKept(p.kept);
-        if (p.status === "error" && p.message !== "unfinished") setError(p.message ?? "حدث خطأ");
+        if (p.status !== "error") setStates((st) => ({ ...st, [p.step]: p.status }));
+        else {
+          setStates((st) => failedAt(st, p.step));
+          if (p.message !== "unfinished") setError((said) => (said && said !== UNKNOWN ? said : reason(p)));
+        }
       });
       setSummary(s);
       setStep("done");
@@ -698,7 +708,11 @@ export default function App() {
         setUpdating(false);
         setUnfinished(true);
         setStep("licence");
-      } else setError(said);
+      } else {
+        setLog((l) => (l.some((line) => line.includes(JSON.stringify(said).slice(1, -1))) ? l : [...l, said]));
+        setStates((st) => failedAt(st));
+        setError((shown) => shown ?? UNKNOWN);
+      }
     }
   }
 

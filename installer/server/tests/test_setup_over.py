@@ -71,7 +71,7 @@ def test_a_step_that_fails_leaves_the_old_copy_running(shop, monkeypatch):
         shop.run()
     assert (shop.cfg.install / "VERSION").read_text() == "1.0.0" and shop.fakes["restored"]
     assert shop.fakes["service"][-1] == "start"
-    assert "1.0.0 is back as it was" in str(e.value) and e.value.step == "start" and e.value.details == {"kept": "1.0.0", "to": "1.1.0"}
+    assert "1.0.0 is back as it was" in str(e.value) and e.value.step == "start" and e.value.details == {"kept": "1.0.0", "to": "1.1.0", "why": "no_answer", "stopped": False}
 
 
 def test_an_older_setup_changes_nothing(shop):

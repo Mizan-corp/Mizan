@@ -183,10 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         result = asyncio.run(run(args.licence, admin_username=args.admin_username, admin_password=args.admin_password,
                                  admin_name=args.admin_name, demo=args.demo))
     except licensing.LicenceError as e:
-        print(json.dumps({"ok": False, "error": str(e)}), file=sys.stderr)
+        print(json.dumps({"ok": False, "error": str(e), "why": "licence"}), file=sys.stderr)
         return 2
     except MigrationError as e:
-        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": str(e), "why": "database"}, ensure_ascii=False))
         return 1
     print(json.dumps({"ok": True, **result}, ensure_ascii=False))
     return 0

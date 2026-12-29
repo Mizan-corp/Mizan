@@ -295,6 +295,7 @@ def test_a_program_folder_in_use_changes_nothing(tmp_path, fakes, monkeypatch):
     error = fakes["records"][-1]["error"]
     assert "Nothing was changed" in error and "Mizan 1.0.0 is still installed" in error
     assert "Access is denied" not in error  # the log has it
+    assert fakes["records"][-1]["why"] == "in_use" and fakes["records"][-1]["stopped"] is False
 
 
 def test_files_let_go_of_a_moment_later_dont_stop_the_update(tmp_path, fakes, monkeypatch):
@@ -380,6 +381,16 @@ def test_without_a_backup_nothing_is_replaced(tmp_path, fakes, monkeypatch):
     assert update.apply(cfg, staged) is False
     assert (cfg.install / "VERSION").read_text() == "1.0.0" and fakes["migrate"] == 0 and fakes["service"][-1] == "start"
     assert fakes["records"][-1]["error"].startswith("Nothing was changed") and "No space left" in fakes["records"][-1]["error"]
+    assert fakes["records"][-1]["why"] == "disk"
+
+
+def test_an_old_version_that_doesnt_start_again_is_said(tmp_path, fakes, monkeypatch):
+    cfg, staged = staged_update(tmp_path)
+    monkeypatch.setattr(update, "_migrate", lambda cfg: (_ for _ in ()).throw(update.UpdateError("Migrations failed: boom", why="database")))
+    control = service.control
+    monkeypatch.setattr(service, "control", lambda cfg, action: action != "start" and control(cfg, action))
+    assert update.apply(cfg, staged) is False
+    assert (fakes["records"][-1]["why"], fakes["records"][-1]["stopped"]) == ("database", True)
 
 
 def test_the_version_is_written_last(tmp_path, fakes, monkeypatch):
