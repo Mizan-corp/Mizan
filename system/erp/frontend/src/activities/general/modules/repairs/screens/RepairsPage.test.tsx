@@ -154,6 +154,7 @@ describe("RepairsPage", () => {
   it("lists the devices that went without their invoice for who may make it, where there are invoices", async () => {
     const gone = { ...row, stage: "delivered", step_key: "delivered", unbilled: { reason: "دفع لصاحب المحل", by: "منى", at: "2026-12-29T10:00:00Z" } };
     state.list.mockResolvedValue({ items: [gone], stages: STAGES });
+    useModulesStore.setState({ activeModules: ["repairs"], isLoaded: true });
     render(<MemoryRouter><RepairsPage /></MemoryRouter>);
     expect((await screen.findByText(/من غير فاتورة: دفع لصاحب المحل/)).textContent).toContain("منى");
     expect(screen.queryByRole("button", { name: "من غير فاتورة" })).toBeNull();
