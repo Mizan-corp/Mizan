@@ -164,6 +164,15 @@ code / net ("recorded before VAT data"), so history is not rewritten.
 | `purchase_returns` | `tax_amount` numeric(14,2) NOT NULL DEFAULT 0 | The VAT in `total` |
 | `expenses` | `tax_amount` numeric(14,2) NOT NULL DEFAULT 0 | Input VAT included in `amount` (registered workspaces only, less than `amount`) |
 
+### Papers that print by themselves (migration `printing/20261229_01_papers`)
+
+Tenant tables with RLS. A paper is written in the transaction of what it tells of, by `printing/papers.py`.
+
+| Table | Columns | Meaning |
+|---|---|---|
+| `print_papers` | `key` (unique per workspace), `branch_id`, `place`, `place_name`, `title`, `lang`, `body`, `test`, `sent_by`, `sent_at`, `asked_at`, `times`, `page`, `printed_at`, `dropped_at`, `told_at`, `known_at` | One paper for a place with a printer. `times` counts the copies handed to a device, `page` is the open page that has it, `dropped_at` means nobody needs it any more, `told_at` that its sender's screen said it is late, `known_at` that somebody told the place themselves (it then prints headed so). `sent_at` is the time of the order. Deleted after 7 days |
+| `print_stations` | `branch_id`, `place` (key with the workspace), `device`, `page`, `seen_at`, `works_at` | Which open page prints for a place. Silent for 90 seconds, it is free for another. `works_at`: somebody saw its test paper come out |
+
 ## 3. Platform Tables (not tenant-scoped)
 
 These belong to Mizan itself, not to a workspace, and have no RLS policy. Only the owner,

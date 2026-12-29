@@ -71,3 +71,22 @@ missing document or a bad link as an Arabic page with the same status; API clien
 `paper_size` is `A4` (default: the workspace's setting) or a receipt roll (`80mm`).
 
 Tests: `system/erp/backend/tests/test_print_documents.py`, `test_invoice_pdf.py`, `test_sale_document.py`; `e2e/api/test_print.py`.
+
+## Papers that print by themselves (`papers.py`, `stations.py`)
+A device beside a printer keeps one page open and prints the papers of its places (a kitchen, a bar). The paper is the module's; the
+station only prints it.
+- A module names its places in its own `papers.py` (`PAPERS = Papers(places)`) and calls `send_paper(…)` in the transaction of what the paper
+  tells of. `key` is its name for the paper: sent twice, it is one paper. `withdraw(key)` takes back one that no device has had; when it
+  answers False, print another paper that says so.
+- One open page prints for a place. Another waits, and takes over when the first is closed or silent for 90 seconds, or by hand.
+- A page gets one paper at a time and reports it with its next question. A paper that may be out already, or is asked for again, is headed
+  «نسخة تانية».
+- What waited over 15 minutes waits for somebody's yes.
+- What isn't out in a minute is told to its sender (`GET /print/papers/late`). Whoever manages the branch gets it too after three minutes, or
+  at once when there is nobody to tell (from the website, or the sender's screen is off). One «قلتلهم» closes it for everyone.
+- A paper they told the kitchen of still prints, headed «اتبلّغتوا بيها», so the dish isn't made twice. Every paper has the time of the order, in
+  large type when it prints more than 5 minutes after it. Give `ordered_at` when that isn't the moment of sending.
+- Printed means given to the printer. Nothing here sees an empty roll, so no screen may claim more.
+- **Not proven yet:** no real receipt printer has been seen printing without a window. Until one has, on Windows, no shop, page or guide is told that
+  papers "print by themselves", and the page that explains it says that we haven't tried it.
+- Whoever holds the place's own permission may open the page, in the branches they work in. Papers are deleted after 7 days.
