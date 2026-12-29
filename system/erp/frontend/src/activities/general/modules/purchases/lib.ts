@@ -2,7 +2,7 @@
 // so it is tested on its own.
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
-import { parseNumber } from "@activities/general/modules/inventory/lib";
+import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { POStatus, PurchaseLine, Suggestion } from "./api";
 
 export const STATUS: Record<POStatus, { label: string; tone: "muted" | "success" | "warning" | "danger" | "brand" }> = {
@@ -51,12 +51,12 @@ export function receiveIssues(rows: ReceiveRow[]): string[] {
   const out: string[] = [];
   let any = false;
   for (const r of rows) {
-    const q = r.qty.trim() === "" ? D(0) : parseNumber(r.qty);
+    const q = r.qty.trim() === "" ? D(0) : readAmount(r.qty);
     if (q === null) { out.push(`كمية «${r.product_name}» غير صحيحة`); continue; }
     if (q.gt(D(r.remaining))) { out.push(`كمية «${r.product_name}» أكبر من المتبقي (${D(r.remaining).toString()})`); continue; }
     if (q.gt(0)) {
       any = true;
-      if (parseNumber(r.unit_cost, 2) === null) out.push(`تكلفة «${r.product_name}» غير صحيحة`);
+      if (readAmount(r.unit_cost, 2) === null) out.push(`تكلفة «${r.product_name}» غير صحيحة`);
     }
   }
   if (!any && !out.length) out.push("أدخل كمية صنف واحد على الأقل");
@@ -66,12 +66,12 @@ export function receiveIssues(rows: ReceiveRow[]): string[] {
 /** The receipt's lines for the server: every line named by its id (0 for what doesn't arrive now). */
 export function receivePayload(rows: ReceiveRow[]) {
   return rows.map((r) => {
-    const q = r.qty.trim() === "" ? D(0) : parseNumber(r.qty) ?? D(0);
+    const q = r.qty.trim() === "" ? D(0) : readAmount(r.qty) ?? D(0);
     if (q.lte(0)) return { item_id: r.item_id, qty_received: "0" };
     return {
       item_id: r.item_id,
       qty_received: q.toString(),
-      unit_cost: (parseNumber(r.unit_cost, 2) ?? D(0)).toString(),
+      unit_cost: (readAmount(r.unit_cost, 2) ?? D(0)).toString(),
       batch_number: r.batch_number.trim() || null,
       expiry_date: r.expiry_date || null,
     };
@@ -81,8 +81,8 @@ export function receivePayload(rows: ReceiveRow[]) {
 /** The value of what arrives now (before VAT is worked out by the server). */
 export function receiveTotal(rows: ReceiveRow[]): Decimal {
   return rows.reduce((sum, r) => {
-    const q = parseNumber(r.qty) ?? D(0);
-    const c = parseNumber(r.unit_cost, 2) ?? D(0);
+    const q = readAmount(r.qty) ?? D(0);
+    const c = readAmount(r.unit_cost, 2) ?? D(0);
     return sum.plus(q.times(c));
   }, D(0));
 }
@@ -91,16 +91,16 @@ export function receiveTotal(rows: ReceiveRow[]): Decimal {
 export interface OrderLine { product_id: string; name: string; qty: string; unit_cost: string }
 
 export function orderTotal(lines: OrderLine[]): Decimal {
-  return lines.reduce((s, l) => s.plus((parseNumber(l.qty) ?? D(0)).times(parseNumber(l.unit_cost, 2) ?? D(0))), D(0));
+  return lines.reduce((s, l) => s.plus((readAmount(l.qty) ?? D(0)).times(readAmount(l.unit_cost, 2) ?? D(0))), D(0));
 }
 
 export function orderIssues(lines: OrderLine[]): string[] {
   if (!lines.length) return ["أضف صنفاً واحداً على الأقل"];
   const out: string[] = [];
   for (const l of lines) {
-    const q = parseNumber(l.qty);
+    const q = readAmount(l.qty);
     if (!q || q.lte(0)) out.push(`كمية «${l.name}»`);
-    if (parseNumber(l.unit_cost, 2) === null) out.push(`تكلفة «${l.name}»`);
+    if (readAmount(l.unit_cost, 2) === null) out.push(`تكلفة «${l.name}»`);
   }
   return out;
 }

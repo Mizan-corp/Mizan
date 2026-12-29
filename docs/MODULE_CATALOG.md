@@ -150,6 +150,7 @@ Turns on: `pos`, `inventory`, `sales`, `finance`, `hr`. Adapts: `pos`.
 
 | Module | Name | What it does |
 |---|---|---|
+| `eta_einvoice` | Tax authority e-receipts |  |
 | `fawry` | Fawry payments |  |
 | `instapay` | InstaPay payments |  |
 | `pos_hardware` | Receipt printer | طابعة إيصالات المحل: ورق 80 مم أو 58 مم من الإعدادات أو من الكاشير (F10)، والكلام اللي على الإيصال من الإعدادات. |

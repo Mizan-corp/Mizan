@@ -15,6 +15,17 @@ Three things in the repo are wrong today and this ADR corrects them:
   "Tax QR (TLV encoded)". TLV is the Saudi ZATCA format. The Egyptian receipt QR is a URL (R7). The
   placeholder must not be presented as an ETA QR.
 
+## Revised 2026-12-28
+Building has started, in small parts that stay off until a pilot shop's receipts are accepted
+(`ETA_WORKSPACES`). Where this differs from the text below, this holds:
+- **E-receipts first,** e-invoices after: receipts need no signing device and cover the till.
+- **Mizan connects as the shop's accounting system (ERP),** not as an approved till.
+- **One chain of receipts per till registered with ETA,** kept on the server.
+- **A sale never waits for ETA and never fails because of it.** In an outage the customer gets the normal
+  receipt, and the tax receipt once ETA accepts it.
+- **Shops' ETA credentials** are encrypted under a key of their own, `TENANT_SECRETS_KEY`
+  (`docs/SECURITY_STANDARDS.md` §3).
+
 ## Context
 
 ### What the law requires (research, sources at the end)
