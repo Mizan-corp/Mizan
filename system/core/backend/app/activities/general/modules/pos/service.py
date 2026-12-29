@@ -778,6 +778,45 @@ async def cancel_movement(db: AsyncSession, tx_id: uuid.UUID, user, reason: str 
     await delete_drawer_transaction(db, tx_id, user.id, reason)
 
 
+async def drawer_to_give_from(db: AsyncSession, shift_id: uuid.UUID, user) -> Shift:
+    """An open drawer of a branch the user works in, locked: it can't be closed until the money has left it."""
+    from app.platform.permissions.branches import must_change
+
+    shift = await db.scalar(select(Shift).where(Shift.id == shift_id).with_for_update())
+    if shift is None:
+        raise NotFoundError(SHIFT_NOT_FOUND)
+    await must_change(db, user, shift.warehouse_id, missing=SHIFT_NOT_FOUND, what="الوردية دي")
+    if shift.status != ShiftStatus.open:
+        raise BusinessError("الدرج ده ورديته اتقفلت. اختار خزنة أو درج مفتوح")
+    return shift
+
+
+async def give_from_drawer(db: AsyncSession, shift: Shift, amount: Decimal, note: str, user, payment_id: uuid.UUID) -> None:
+    """A customer's payment given back out of this drawer after its own shift was closed (contacts.reverse_payment)."""
+    from app.activities.general.modules.finance.services.safes import strict_balance
+
+    cash = Decimal(str((await compute_summary(db, shift.id))["expected_balance"]))
+    if cash < amount and await strict_balance(db):
+        raise BusinessError(f"الدرج ده فيه {cash:,.2f} ج.م بس. اختار خزنة أو درج تاني")
+    db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.withdrawal, amount=amount, note=note, created_by=user.id,
+                             customer_payment_id=payment_id))
+    await db.flush()
+
+
+async def open_drawers(db: AsyncSession, user) -> list[dict]:
+    """The open drawers of the branches the user works in, with the cash each should hold."""
+    from app.platform.permissions.branches import changes_every_branch
+
+    params = {"tid": bound_tenant_id(), "every": changes_every_branch(user), "u": user.id}
+    rows = (await db.execute(sqlt("""
+        SELECT s.id, w.name AS branch, u.full_name AS cashier FROM shifts s
+        LEFT JOIN warehouses w ON w.id = s.warehouse_id LEFT JOIN users u ON u.id = s.cashier_id
+        WHERE s.tenant_id = :tid AND s.status = 'open'
+          AND (:every OR s.warehouse_id IN (SELECT warehouse_id FROM user_warehouses WHERE user_id = :u))
+        ORDER BY w.name, u.full_name"""), params)).mappings().all()
+    return [{**r, "cash": (await compute_summary(db, r["id"]))["expected_balance"]} for r in rows]
+
+
 async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_user_id: uuid.UUID, reason: str | None = None) -> None:
     """Cancel a drawer row entered by hand (who may: cancel_movement). The row is kept and marked cancelled (ADR-014 D4), so the
     shift's totals skip it; a wallet movement it made is reversed, and a customer receipt it
@@ -801,6 +840,9 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         raise BusinessError("هذه العملية ملغاة بالفعل")
     if tx["ref_id"] is not None:
         raise BusinessError("هذه العملية تخص فاتورة — ألغِ الفاتورة أو سجّل مرتجعاً بدلاً من حذفها")
+
+    if tx["type"] == "withdrawal" and tx.get("customer_payment_id"):
+        raise BusinessError("الفلوس دي رجعت لعميل من كشف حسابه، ودينه رجع عليه. لو رجّعها للدرج، سجّلها دفعة جديدة منه")
 
     amt = Decimal(str(tx["amount"]))
     from app.activities.general.modules.finance.services.periods import is_closed
