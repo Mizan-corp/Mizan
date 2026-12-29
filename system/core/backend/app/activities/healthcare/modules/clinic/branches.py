@@ -18,7 +18,7 @@ NONE_OPEN = "المحل مفيهوش فرع شغال. شغّل فرع من إع�
 async def working_in(db: AsyncSession, user, named: uuid.UUID | None = None) -> uuid.UUID | None:
     """The branch the user is working in: the one the page names, else the shop's only one, else the only one
     they work in, else their usual one. None when that doesn't say, or the shop has no branch."""
-    if named:
+    if named and await _several(db):  # nobody has to be added to a clinic's only branch
         await must_work_in(db, user, named)
     active = await _active(db)
     if named or len(active) < 2:

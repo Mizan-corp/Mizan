@@ -185,6 +185,20 @@ async def test_what_is_from_before_branches_is_found_and_takes_the_branch_it_is_
         assert [str(r.warehouse_id) for r in await _sql("SELECT warehouse_id FROM sales WHERE id = :s", s=paid["sale_id"])] == [env["new"]]
 
 
+async def test_nobody_has_to_be_added_to_a_clinics_only_branch():
+    async with _client() as c:
+        env = await _env()
+        only = await _branch(env, "الدقي", 2024)
+        assert (await _booked(c, env, "reception", warehouse_id=only))["warehouse_id"] == only
+        # With a second one, she is told which branch she isn't in.
+        await _branch(env, "المعادي", 2026)
+        pid = await _patient(c, env, "منى")
+        refused = await c.post("/clinic/appointments", headers=env["h"]["reception"], json={
+            "patient_id": pid, "doctor_user_id": str(env["users"]["doc_a"].id), "department": "باطنة", "appointment_date": "2026-11-14",
+            "time_slot": _next_slot(), "consultation_fee": 250, "warehouse_id": only})
+        assert refused.status_code == 403 and "الدقي" in refused.json()["detail"]
+
+
 @pytest.mark.parametrize("branches", [1, 2])
 async def test_the_migration_fills_only_what_is_known(branches):
     async with _client() as c:
