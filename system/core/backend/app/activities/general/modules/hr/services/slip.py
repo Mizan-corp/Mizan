@@ -31,7 +31,7 @@ WORDS = {
            "uncovered": "Deductions the pay couldn't cover", "rest": "Difference from the net on record", "rest_why": "Not all of this month's details were kept", "from_month": "Rest of an advance from {month}'s pay",
            "till": "Drawer difference of a shift", "not_deducted": "Lateness and early leave this month: {time}. Nothing was deducted for it."},
 }
-_SHEET = """<style>.month{font-size:14pt;color:#111}.lines .n{width:34mm;padding-START:4mm}.lines td.n{font-weight:700}.note{margin-top:4mm;color:#4d4d4d;font-size:9.5pt}
+_SHEET = """<style>.month{font-size:14pt;color:#111}.lines .n{width:34mm;padding-START:4mm}.lines td.n{font-weight:700}[dir=rtl] .lines .n:last-child{width:1%}[dir=rtl] .made tr:not(.grand) .m{width:var(--wide)}.note{margin-top:4mm;color:#4d4d4d;font-size:9.5pt}
 .signs{display:flex;gap:6mm;padding-top:10mm;break-inside:avoid}
 .signs .sign{flex:1;width:auto;margin-top:16mm}.signs .sign b{display:block;font-weight:600}
 .dense .lines>*>tr>td.n{padding-START:4mm}.dense .sum{margin-top:3mm}.dense .signs{padding-top:1mm}.dense .signs .sign{margin-top:12mm}</style>"""
@@ -181,7 +181,9 @@ def slip(shop: Shop, employee: dict, month: str, pay: dict, records: list[dict],
     rows = [f'<tr><td class="ix">{at}</td><td class="nm"><b>{h(i.name)}</b>{f"<small>{text(i.why)}</small>" if i.why else ""}</td>'
                    f'<td class="n">{"" if i.off else amount(i.value)}</td>{taken(i)}</tr>' for at, i in enumerate(items, 1)]
     signed = "".join(f'<p class="sign">{h(label)}<b dir="auto">{h(who) or "&nbsp;"}</b></p>' for label, who in signs)
-    end = f'{sheet.sums(shop, totals, w["net"], net)}{f"""<p class="note">{h(late_said)}</p>""" if late_said else ""}<div class="signs">{signed}</div>'
+    # The sums' figures are as wide as the longest: in Arabic they end at the page's edge, as the net does.
+    wide = max((sum(1 if x.isdigit() or x == "-" else 0.45 for x in f"{value:,.2f}") for _, value in totals), default=0)
+    end = f'<div class="made" style="--wide:{wide:.2f}ch">{sheet.sums(shop, totals, w["net"], net)}</div>{f"""<p class="note">{h(late_said)}</p>""" if late_said else ""}<div class="signs">{signed}</div>'
     # The net and the signatures never stand on a page without a line, as in sheet.lines.
     rows[-1:] = ['</tbody><tbody class="last">', *rows[-1:], f'<tr><td class="end" colspan="{3 + some}">{end}</td></tr>']
     monthly = Html(f'{amount(pay["base_salary"])} <small>{h(sheet.currency(shop))}</small>')
