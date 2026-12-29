@@ -2,8 +2,10 @@
 // it, the way the Studio's catalogues are (#497). These follow the ERP's language (its locale), not
 // the Studio's. A key with no English stays Arabic, so a missing entry shows today's screen.
 import { useI18nStore, type Locale } from "@/i18n";
+import { translateRefusalsWith } from "@/lib/errorWords";
 
 const EN: Record<string, string> = {};
+translateRefusalsWith((ar) => EN[ar]);
 
 export function addErpStrings(more: Record<string, string>) {
   for (const [k, v] of Object.entries(more)) if (!(k in EN)) EN[k] = v;
