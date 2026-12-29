@@ -10,6 +10,7 @@ from app.core.exceptions import NotFoundError
 from app.core.pagination import Page
 from app.db.base import get_db
 from app.dependencies import require_perm
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import readable
 from app.activities.general.modules.inventory.schemas.collection import CollectionCreate, CollectionUpdate
@@ -77,7 +78,7 @@ async def _insert_items(db: AsyncSession, cid, data: CollectionCreate) -> None:
 
 
 @router.post("", status_code=201)
-async def create_collection(data: CollectionCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+async def create_collection(data: CollectionCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
     await _check_items(db, data)
     r = await db.execute(text("""
         INSERT INTO product_collections (name, description, retail_price, wholesale_price, is_active)
@@ -85,38 +86,45 @@ async def create_collection(data: CollectionCreate, db: AsyncSession = Depends(g
     """), {"name": data.name, "desc": data.description, "retail": data.retail_price, "wholesale": data.wholesale_price})
     coll = dict(r.fetchone()._mapping)
     await _insert_items(db, coll["id"], data)
+    await audit_log(db, "collection", "create", user.id, user.full_name, coll["id"], {"name": coll["name"]})
     await db.commit()
     return coll
 
 
 @router.put("/{cid}")
-async def update_collection(cid: uuid.UUID, data: CollectionUpdate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+async def update_collection(cid: uuid.UUID, data: CollectionUpdate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
     await _check_items(db, data)
     # Collections are not sold (README): the screen doesn't send prices, and a PUT without them
     # keeps the stored ones instead of zeroing them.
     sent = data.model_fields_set
-    r = await db.execute(text("""
+    stored = text("SELECT name, description, retail_price, wholesale_price FROM product_collections WHERE id = :id AND is_active FOR UPDATE")
+    before = (await db.execute(stored, {"id": cid})).mappings().first()
+    if before is None:
+        raise NotFoundError(COLLECTION_NOT_FOUND)
+    await db.execute(text("""
         UPDATE product_collections SET name=:name, description=:desc,
         retail_price = CASE WHEN :set_retail THEN :retail ELSE retail_price END,
         wholesale_price = CASE WHEN :set_wholesale THEN :wholesale ELSE wholesale_price END
         WHERE id=:id AND is_active
     """), {"name": data.name, "desc": data.description, "retail": data.retail_price, "set_retail": "retail_price" in sent,
            "wholesale": data.wholesale_price, "set_wholesale": "wholesale_price" in sent, "id": cid})
-    if r.rowcount == 0:
-        raise NotFoundError(COLLECTION_NOT_FOUND)
     # Replace items
     await db.execute(text("DELETE FROM collection_items WHERE tenant_id = :tid AND collection_id=:id"),
                      {"tid": bound_tenant_id(), "id": cid})
     await _insert_items(db, cid, data)
+    after = (await db.execute(stored, {"id": cid})).mappings().one()
+    await audit_log(db, "collection", "update", user.id, user.full_name, cid,
+                    {"collection": before["name"], "items": len(data.items), **changed(before, after)})
     await db.commit()
     return {"ok": True}
 
 
 @router.delete("/{cid}", status_code=204)
-async def delete_collection(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    r = await db.execute(text("UPDATE product_collections SET is_active=false WHERE id=:id AND is_active"), {"id": cid})
-    if r.rowcount == 0:
+async def delete_collection(cid: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    name = await db.scalar(text("UPDATE product_collections SET is_active=false WHERE id=:id AND is_active RETURNING name"), {"id": cid})
+    if name is None:
         raise NotFoundError(COLLECTION_NOT_FOUND)
+    await audit_log(db, "collection", "delete", user.id, user.full_name, cid, {"name": name})
     await db.commit()
 
 
