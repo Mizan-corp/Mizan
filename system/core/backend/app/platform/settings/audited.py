@@ -15,13 +15,15 @@ def _declared() -> dict[str, dict]:
 
 
 def detail_of(key: str) -> Detail | None:
-    """A setting by the name its page gives it, and its choices by theirs."""
-    if not (setting := _declared().get(key)) or not setting.get("label"):
+    """A setting by the name its page gives it, and its choices by theirs. One kept for each role is `<name>@<role's
+    code>` (framework/settings.py): whose it is, the page says itself."""
+    if not (setting := _declared().get(key.partition("@")[0])) or not setting.get("label"):
         return None
     choices = {str(o["value"]): (str(o["label"]), str(o.get("label_en") or o["label"])) for o in setting.get("options", [])}
     if setting["type"] == "boolean":
         choices = {value: words for on, words in ((True, ("شغال", "On")), (False, ("مقفول", "Off"))) for value in (str(on), str(on).lower())}
-    return Detail(setting["label"], setting.get("label_en") or setting["label"], words=choices or None)
+    unit = " %" if setting.get("unit") == "%" else ""
+    return Detail(setting["label"] + unit, (setting.get("label_en") or setting["label"]) + unit, words=choices or None)
 
 
 AUDITED = {"settings.change": Action("تغيير في الإعدادات", "Changed settings", changes=True)}
