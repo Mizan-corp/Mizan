@@ -13,7 +13,7 @@ from app.platform.printing import typefaces
 from app.platform.printing.barcodes import encode
 from app.platform.printing.engine import Html
 from app.platform.printing.roll import PRINTED, WIDTHS, roll_page
-from app.platform.printing.sheet import PIECE, WORDS, Line, Shop, amount, code, currency, dec, h, percent, quantity, text
+from app.platform.printing.sheet import WORDS, Line, Shop, amount, code, currency, dec, h, percent, quantity, text, unit
 from app.platform.tenancy import clock
 
 LESS = {"ar": "خصم", "en": "less"}
@@ -65,13 +65,13 @@ def items(lines: list[Line], lang: str) -> Html:
     rows = []
     for i in lines:
         gross, off = dec(i.qty) * dec(i.price), dec(i.less)
-        unit = "" if i.unit in (None, "", PIECE) else f" {h(i.unit)}"
+        of = f" {h(unit(i, lang))}" if unit(i, lang) else ""
         note, total = f"<small>{i.note}</small>" if i.note else "", f"<em>{amount(gross - off)}</em>"
-        if dec(i.qty) == 1 and not off and not unit:
+        if dec(i.qty) == 1 and not off and not of:
             rows.append(f'<li><div class="one"><b dir="auto">{h(i.name)}</b>{total}</div>{note}</li>')
             continue
         less = f'<i> · </i><span class="less">{LESS[lang]} {percent(off, gross) or amount(off)}</span>' if off else ""
-        rows.append(f'<li><b dir="auto">{h(i.name)}</b>{note}<p><span><bdi class="m">{quantity(i.qty)}</bdi>{unit} × {amount(i.price)}{less}</span>{total}</p></li>')
+        rows.append(f'<li><b dir="auto">{h(i.name)}</b>{note}<p><span><bdi class="m">{quantity(i.qty)}</bdi>{of} × {amount(i.price)}{less}</span>{total}</p></li>')
     return Html(f'<ul class="items">{"".join(rows)}</ul>')
 
 

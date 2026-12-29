@@ -88,6 +88,19 @@ describe('carousel', () => {
     start(startCarousel);
   }
 
+  it('starts on the next page’s list, and once on one come back to', () => {
+    strip('ltr', 1000);
+    const list = document.querySelector('[data-mz-carousel]')!;
+    list.replaceWith(list.cloneNode(true));
+    Object.defineProperties(track(), { scrollWidth: { value: 1000 }, clientWidth: { value: 500 } });
+    track().scrollBy = vi.fn();
+    document.dispatchEvent(new CustomEvent('mz:page'));
+    document.dispatchEvent(new CustomEvent('mz:page'));
+    expect(off()).toEqual([true, false]);
+    document.querySelector<HTMLElement>('[data-mz-go="1"]')!.click();
+    expect(vi.mocked(track().scrollBy)).toHaveBeenCalledTimes(1);
+  });
+
   it('offers an arrow only where there is more to see', () => {
     strip('ltr', 500);
     expect(off()).toEqual([true, true]);
