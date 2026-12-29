@@ -4,6 +4,7 @@
     "en": "Title over a photo"
   },
   "variant": "banner",
+  "example": ["title"],
   "content": {
     "title": {
       "ar": "صيانة أجهزتك،",

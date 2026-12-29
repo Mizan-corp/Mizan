@@ -32,6 +32,7 @@ and forms post. A module upgrades what is already on the page and never draws wh
 | `carousel` | The arrows of a list that scrolls sideways (`[data-mz-carousel]`): each shows only where there is more to see, and moves four fifths of what is in view. |
 | `cart` | Adding to the cart from a card (`form[data-mz-add]`) without leaving the page: the count, a tick and a message; what the server refuses is said in the page's words (`data-mz-cart`). Without it the form posts and the page says it. |
 | `share` | The product page's share button: the phone's share sheet, else the address copied. |
+| `editor-bridge` | Only in the site editor's preview (`app/platform/site/preview.py`): says to the editor which section was pressed, marks the one it is on, and puts on a new draft without loading the whole page. It answers the origin in `data-mz-editor` alone. |
 
 A module is a file in `src/modules/` exporting `init(runtime)` (`src/runtime.ts`); its name must be
 one of the names a variant may declare (`RUNTIME_MODULES` in `sections/declare.py`).

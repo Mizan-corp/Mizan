@@ -21,6 +21,7 @@ from app.activities.general.modules.accounting.services import chart as chart_se
 from app.activities.general.modules.accounting.services import posting, reports
 from app.activities.general.modules.accounting.services import settings as acc_settings
 from app.activities.general.modules.accounting.services.posting import PostLine
+from app.activities.general.modules.finance.services.periods import closed_through
 from app.core.exceptions import BusinessError
 
 ZERO = Decimal("0")
@@ -44,9 +45,8 @@ async def _open_months(db: AsyncSession, tenant_id: uuid.UUID, start: date, end:
     first = await db.scalar(text("SELECT MIN(date) FROM acc_entries WHERE tenant_id = :t AND source_type <> :s"),
                             {"t": tenant_id, "s": SOURCE})
     begin = max(start, first.replace(day=1)) if first else start
-    closed = set((await db.execute(text(
-        "SELECT month FROM accounting_periods WHERE tenant_id = :t AND status = 'closed'"), {"t": tenant_id})).scalars().all())
-    return [m for m in _months(begin, end) if m not in closed]
+    through = await closed_through(db, tenant_id)
+    return [m for m in _months(begin, end) if m > through]
 
 
 async def _plan(db: AsyncSession, tenant_id: uuid.UUID, start: date, end: date) -> list[PostLine]:

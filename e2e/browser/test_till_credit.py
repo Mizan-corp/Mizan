@@ -172,7 +172,7 @@ def test_without_a_connection_the_same_rules_hold(till: Till):
     """What is kept on the device says what was received, and is recorded so when the line is back."""
     drawer, page = till.summary(), till.page
     page.context.set_offline(True)
-    expect(page.get_by_text("لا يوجد اتصال، والبيع مستمر.")).to_be_visible()
+    expect(page.get_by_text("مفيش نت، وكمّل بيع عادي.")).to_be_visible()
     till.scan_and_pay()
     till.received.fill("20")
     expect(till.confirm).to_be_disabled()
@@ -186,6 +186,6 @@ def test_without_a_connection_the_same_rules_hold(till: Till):
     till.confirm.click()
     page.get_by_role("button", name="فاتورة جديدة").click()
     page.context.set_offline(False)
-    expect(page.get_by_text("محفوظة على الجهاز وستُرسل")).to_be_hidden(timeout=30_000)
+    expect(page.get_by_text("محفوظة على الجهاز، هتتبعت لوحدها")).to_be_hidden(timeout=30_000)
     assert till.summary() == drawer + Decimal("64.5") and till.owes() == PRICE - 20
     assert till.summary("rounding_total") == Decimal("0.5")

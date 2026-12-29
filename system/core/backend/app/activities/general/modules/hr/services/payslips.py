@@ -9,10 +9,13 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.hr.services import full_salary
+from app.activities.general.modules.hr.services import full_salary, slip
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, effective_settings, employee_shift, in_hours, parse_shift, shift_minutes
 from app.activities.general.modules.hr.services.reports import Employee, ReportGenerator
+from app.platform.printing.roll import roll_width
+from app.platform.printing.routes import get_paper_size
+from app.platform.printing.sheet import shop_on_paper
 from app.platform.tenancy.context import bound_tenant_id
 
 KIND_LABEL = {"advance": "سلفة", "deduction": "خصم", "bonus": "مكافأة"}
@@ -146,7 +149,9 @@ async def monthly_report(db: AsyncSession, month: str) -> str:
     return ReportGenerator.generate_payroll_report(payrolls, month)
 
 
-async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str = "detailed") -> str:
+async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str = "detailed", lang: str = "ar", paper: str | None = None) -> str:
+    """The month of one employee: the detailed report, or the payslip (`ticket`) in `lang`, on the paper the shop's
+    documents have (Settings) or `paper`."""
     status = await payroll_service.get_period_status(db, month)
     settings = await payroll_service.load_hr_settings(db)
     shifts_map = await payroll_service.load_shifts_map(db)
@@ -170,7 +175,15 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
     kept = stored[0]["entry"]["calculated_from"] if stored else None
     records = kept["records"] if kept else (await payroll_service.load_records(db, month, emp["id"])).get(emp["id"], [])
     if stored and not kept and status in payroll_service.LOCKED_STATUSES:  # approved before entries kept them
-        records = [r for r in records if r["kind"] != "advance" or r["collected"]]
+        records = [r for r in records if r["collected"]]
+    if report_type == "ticket":
+        when = (await db.execute(text("SELECT approved_at, paid_at FROM hr_payroll_periods WHERE tenant_id = :tid AND month = :m"),
+                                 {"tid": bound_tenant_id(), "m": month})).mappings().first() if status in payroll_service.LOCKED_STATUSES else None
+        width = None if (paper or await get_paper_size(db)).upper() == "A4" else await roll_width(db)
+        entry = stored[0]["entry"] if stored else payroll  # what was stored, as it is
+        return slip.slip(await shop_on_paper(db, lang, black=width is not None), emp, month, entry, records,
+                         kept=bool(kept) or not stored, note=entry["notes"] if entry.get("notes_on_slip") else "", width=width,
+                         approved=when and when["approved_at"], paid=when and when["paid_at"])
     finances = [{"type": KIND_LABEL[r["kind"]], "amount": float(r["amount"]), "date": str(r["date"]), "note": r["note"]}
                 for r in records]
 
@@ -180,8 +193,6 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
         hire_date=str(emp["hire_date"]) if emp.get("hire_date") else None,
         ignore_lateness=bool(emp.get("ignore_lateness")),
     )
-    if report_type == "ticket":
-        return ReportGenerator.generate_payslip_ticket(employee_obj, payroll, finances=finances)
     # The days come from the payroll's daily breakdown (payroll["daily"]).
     return ReportGenerator.generate_employee_report(employee_obj, [], payroll, finances=finances)
 

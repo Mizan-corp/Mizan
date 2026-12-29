@@ -244,14 +244,14 @@ function NewPassword({ person, onDone }: { person: Person; onDone: () => void })
   const [password, setPassword] = useState("");
   const [short, setShort] = useState(false);
   const save = useMutation({
-    mutationFn: () => api.post(`/users/${person.id}/reset-password`, { new_password: password }),
+    mutationFn: (new_password: string) => api.post(`/users/${person.id}/reset-password`, { new_password }),
     onSuccess: () => { toast("success", tf("كلمة سر {name} اتغيّرت.", { name: person.full_name })); onDone(); },
   });
   return (
     <form noValidate className="space-y-4" onSubmit={(e) => {
       e.preventDefault();
       if (password.length < SHORTEST_PASSWORD) { setShort(true); document.getElementById(id)?.focus(); return; }
-      if (!save.isPending) save.mutate();
+      if (!save.isPending) save.mutate(password);
     }}>
       <div>
         <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{t("كلمة السر الجديدة")}</label>

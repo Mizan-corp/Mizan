@@ -4,6 +4,7 @@
     "en": "Text beside a photo"
   },
   "variant": "split",
+  "example": ["title"],
   "content": {
     "title": {
       "ar": "صيانة أجهزتك،",

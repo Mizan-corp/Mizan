@@ -50,9 +50,7 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
     branches: needs && !branches.length ? t("اختار فرع واحد على الأقل: من غيره مش هيقدر يبيع ولا يفتح وردية.") : "",
   };
   const add = useMutation({
-    mutationFn: () => api.post<{ id: string }>("/users", {
-      full_name: form.full_name.trim(), username: signIn, password: form.password, role: form.role, ...(chooses && { warehouse_ids: branches }),
-    }),
+    mutationFn: (person: object) => api.post<{ id: string }>("/users", person),
     onSuccess: async (made) => {
       await qc.invalidateQueries();
       onDone();
@@ -78,7 +76,7 @@ function Form({ shop, onDone }: { shop: Shop; onDone: () => void }) {
       setTried(true);
       const first = (Object.keys(wrong) as (keyof typeof wrong)[]).find((k) => wrong[k]);
       if (first) document.getElementById(`${id}-${first}`)?.focus();
-      else if (!add.isPending) add.mutate();
+      else if (!add.isPending) add.mutate({ full_name: form.full_name.trim(), username: signIn, password: form.password, role: form.role, ...(chooses && { warehouse_ids: branches }) });
     }}>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("full_name", t("الاسم"), { autoFocus: true, dir: "auto" })}

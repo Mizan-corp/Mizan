@@ -104,4 +104,6 @@ class HrPayrollEntry(TenantScoped, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft", server_default="draft")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Written where the screen says it is printed; an older note stays off the slip.
+    notes_on_slip: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
     __table_args__ = (UniqueConstraint("period_id", "employee_id", name="hr_payroll_entries_period_id_employee_id_key"),)

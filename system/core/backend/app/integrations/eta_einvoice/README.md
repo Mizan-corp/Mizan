@@ -18,6 +18,9 @@ authority.** The plan is [ADR-018](../../../../../../docs/decisions/ADR-018-eta-
   guessed: one refused receipt refuses the whole batch it is in. Delivery is a line with a code of its own.
   Factory barcodes are offered, and used only when the shop says so; Mizan's own barcodes (10 digits) never are.
 - **Units:** a unit with one meaning («كيلو») is matched by itself; one with several («علبة») is asked about.
+- **The receipt itself** (`receipt.py`): `make` turns a sale or a return into the text to send and its UUID.
+  Nothing calls it yet. `problems` says what the authority would refuse; the sale stands either way. The UUIDs in
+  `tests/test_eta_receipt.py` come from the authority's own toolkit, and the test says how to ask it again.
 - **From Excel** (`codes_import.py`, `/eta/codes/import`): the template carries the shop's own products and
   their codes, those without one first, so it is the export too.
 - **Screens**, for `settings`, in `system/erp/frontend/src/integrations/eta_einvoice/screens/`: `/eta` (`EtaSetupPage.tsx`)

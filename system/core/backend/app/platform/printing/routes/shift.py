@@ -15,12 +15,32 @@ from app.platform.tenancy.context import bound_tenant_id
 from . import _make_pdf, PaperSize, ar_egp, ar_qty, fmt_date, fmt_dt, get_settings, allow, guard, h, not_found, router, store_of, top_band, wrap
 
 
+def _held_table(summary: dict) -> str:
+    """Money taken before there was a bill for it, and given back: each payment with its reason, apart from the sales."""
+    if not summary["held_lines"]:
+        return ""
+    cell = "padding:4px 6px;font-size:10px;border-bottom:1px solid #eee;border-left:1px solid #ccc"
+    money = f"{cell};font-weight:700;text-align:left;white-space:nowrap"
+    rows = []
+    for r in summary["held_lines"]:
+        wrong, amount = r["kind"] == "corrected", ar_egp(float(r["amount"]))
+        said = (r["label"], r["name"], f"اتسجّلت {float(r['amount']):,.2f} واتصحّحت" if wrong else None, r["reason"])
+        way = r["wallet_name"] or {"cash": "نقدي", "bank": "تحويل بنكي"}.get(r["method"], r["method"])
+        rows.append(f'''<tr><td style="{cell}">{" — ".join(h(x) for x in said if x)}</td><td style="{cell};white-space:nowrap">{h(way)}</td>
+          <td style="{money};color:#166534">{amount if r["kind"] == "taken" else ""}</td><td style="{money};color:#991b1b">{amount if r["kind"] == "back" else ""}</td></tr>''')
+    head = "".join(f'<th style="padding:5px 6px;color:#fff;font-size:9px;text-align:{align};border-left:1px solid #333;white-space:nowrap{wide}">{name}</th>' for name, align, wide in (
+        ("فلوس قبل الفاتورة (مش مبيعات)", "right", ";width:100%"), ("الطريقة", "right", ""), ("اتاخد", "left", ""), ("اترجع", "left", "")))
+    return f'''<table style="width:100%;border-collapse:collapse;border:1px solid #ccc;margin-top:10px"><thead><tr style="background:#111">{head}</tr></thead>
+      <tbody>{"".join(rows)}</tbody><tfoot><tr style="border-top:2px solid #111;background:#f5f5f5"><td colspan="2" style="{cell};font-weight:800">المجموع</td>
+      <td style="{money};color:#166534">{ar_egp(float(summary["held_taken_total"]))}</td><td style="{money};color:#991b1b">{ar_egp(float(summary["held_back_total"]))}</td></tr></tfoot></table>'''
+
+
 @router.get("/shift/{shift_id}", response_class=HTMLResponse)
 async def print_shift_summary(shift_id: uuid.UUID,
                                db: AsyncSession = Depends(get_db), user=Depends(get_print_user)):
     """A shift's hand-over sheet: the cashier's own shift, or any shift for a manager or a holder of
     `supervise` (as the shift summary), in a branch the user reaches."""
-    allow(user, ("shifts", "pos", "supervise"))
+    allow(user, ("shifts", "shifts:own", "pos", "supervise"))
     s = await get_settings(db)
     store = store_of(s)
 
@@ -61,6 +81,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
         FROM drawer_transactions dt
         LEFT JOIN payment_wallets pw ON pw.id = dt.wallet_id
         WHERE dt.tenant_id = :tid AND dt.shift_id = :sid AND dt.type IN ('deposit','expense','withdrawal') AND dt.cancelled_at IS NULL
+          AND dt.held_payment_id IS NULL
         ORDER BY dt.created_at
     """), {"tid": bound_tenant_id(), "sid": shift_id})
     txns = [dict(r._mapping) for r in tx_rows.fetchall()]
@@ -70,7 +91,8 @@ async def print_shift_summary(shift_id: uuid.UUID,
                COALESCE(s.discount_amount, 0) as discount_amount, s.rounding_amount, s.delivery_fee,
                COALESCE(s.net_total, 0) as net_total,
                (SELECT COUNT(DISTINCT (sp.method, sp.wallet_id)) FROM sale_payments sp
-                 WHERE sp.tenant_id = s.tenant_id AND sp.sale_id = s.id) as ways
+                 WHERE sp.tenant_id = s.tenant_id AND sp.sale_id = s.id) as ways,
+               (SELECT SUM(sp.amount) FROM sale_payments sp WHERE sp.tenant_id = s.tenant_id AND sp.sale_id = s.id AND sp.method = 'held') as paid_before
         FROM sales s
         LEFT JOIN payment_wallets pw ON pw.id = s.wallet_id
         WHERE s.tenant_id = :tid AND s.shift_id = :sid AND s.status = 'confirmed'
@@ -117,6 +139,14 @@ async def print_shift_summary(shift_id: uuid.UUID,
             wn = t["wallet_name"]
             wallet_totals[wn] = wallet_totals.get(wn, 0) + (float(t["amount"]) if t["type"] == "deposit" else -float(t["amount"]))
 
+    # Money taken before there is a bill: its cash is in the drawer's figure, its wallets are added here.
+    held_cash = {"taken": 0.0, "back": 0.0}
+    for w in summary["held_breakdown"]:
+        if w["wallet_name"]:
+            wallet_totals[w["wallet_name"]] = wallet_totals.get(w["wallet_name"], 0) + float(w["taken"] - w["back"])
+        elif w["method"] == "cash":
+            held_cash = {"taken": float(w["taken"]), "back": float(w["back"])}
+
     cash_in = float(summary.get("cash_in_drawer", 0))
     total_all = cash_in + sum(wallet_totals.values())
     TX_AR = {"deposit": "دواخل", "expense": "خوارج", "withdrawal": "سحب"}
@@ -126,11 +156,12 @@ async def print_shift_summary(shift_id: uuid.UUID,
         <td style="padding:3px 10px;text-align:left;font-weight:700;font-size:10px;border-bottom:1px solid #eee;white-space:nowrap">{ar_egp(v)}</td></tr>
     """ for wn, v in wallet_totals.items())
 
-    # The drawer's own movements, by the names the database keeps (return_): with the opening balance they come to
-    # cash_in_drawer.
+    # The drawer's own movements, by the names the database keeps (return_): with the opening balance and the money held
+    # before a bill they come to cash_in_drawer.
     drawer = dict((await db.execute(text("""
         SELECT type, SUM(amount) FROM drawer_transactions
         WHERE tenant_id = :tid AND shift_id = :sid AND cancelled_at IS NULL AND COALESCE(payment_method, 'cash') <> 'wallet'
+          AND held_payment_id IS NULL
         GROUP BY type
     """), {"tid": bound_tenant_id(), "sid": shift_id})).tuples().all())
 
@@ -158,6 +189,8 @@ async def print_shift_summary(shift_id: uuid.UUID,
                              (f"ضريبة القيمة المضافة {number}", max(added, Decimal("0")))):
             if amount:
                 flat_rows.append(row(when, name, note, total=amount))
+        if s2["paid_before"]:
+            flat_rows.append(row(when, f"مدفوع قبل كده من {number}: {ar_egp(s2['paid_before'])}", "مش فلوس جديدة"))
     for r2 in returns:
         flat_rows.append(row(r2["created_at"], r2["invoice_number"], "مرتجع", "return", ret=r2["total"]))
     for t2 in txns:
@@ -184,9 +217,11 @@ async def print_shift_summary(shift_id: uuid.UUID,
         ("الرصيد الافتتاحي", ar_egp(shift["initial_amount"]), "#111"),
         *((name, ar_egp(drawer.get(kind, 0)), "#166534") for name, kind, always in (("مبيعات نقدي", "sale", True), ("دواخل", "deposit", False))
           if always or drawer.get(kind)),
+        *((("اتاخد قبل الفاتورة", ar_egp(held_cash["taken"]), "#166534"),) if held_cash["taken"] else ()),
         *((name, f"({ar_egp(drawer.get(kind, 0))})", "#991b1b")
           for name, kind, always in (("مرتجعات", "return_", True), ("مصروفات", "expense", True), ("سحب", "withdrawal", False),
-                                     ("توريد إلى خزنة", "revenue_delivery", False)) if always or drawer.get(kind))))
+                                     ("توريد إلى خزنة", "revenue_delivery", False)) if always or drawer.get(kind)),
+        *((("اترجع من المدفوع قبل الفاتورة", f"({ar_egp(held_cash['back'])})", "#991b1b"),) if held_cash["back"] else ())))
 
     B = "border-left:1px solid #ccc"
     flat_rows_html = "".join(f"""
@@ -201,6 +236,8 @@ async def print_shift_summary(shift_id: uuid.UUID,
           <td style="padding:4px 4px;font-size:8px;color:#888;text-align:center;white-space:nowrap">{r['note']}</td>
         </tr>
     """ for r in flat_rows)
+
+    held_html = _held_table(summary)
 
     body = f"""
 {top_band(store, "تسليم عهدة الوردية", "", fmt_date(shift.get('started_at')))}
@@ -259,12 +296,13 @@ async def print_shift_summary(shift_id: uuid.UUID,
     </tfoot>
   </table>
 
+  {held_html}
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;page-break-inside:avoid;break-inside:avoid">
     <table style="border-collapse:collapse;border:1px solid #ccc;font-size:10px">
       <thead><tr><th colspan="2" style="padding:4px 8px;text-align:right;border-bottom:1.5px solid #111;background:#f5f5f5;color:#111;font-size:9px">ملخص النقدي</th></tr></thead>
       <tbody>
         {drawer_html}
-        <tr><td style="padding:5px 8px;font-weight:800;font-size:11px">💵 صافي النقدي</td><td style="padding:5px 8px;text-align:left;font-weight:900;font-size:14px;white-space:nowrap">{ar_egp(cash_in)}</td></tr>
+        <tr><td style="padding:5px 8px;font-weight:800;font-size:11px">صافي النقدي</td><td style="padding:5px 8px;text-align:left;font-weight:900;font-size:14px;white-space:nowrap">{ar_egp(cash_in)}</td></tr>
       </tbody>
     </table>
     <div style="display:flex;flex-direction:column;gap:6px">

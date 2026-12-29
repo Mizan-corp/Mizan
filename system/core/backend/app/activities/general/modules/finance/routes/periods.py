@@ -36,31 +36,27 @@ def _check_month(month: str) -> None:
 @router.post("/{month}/close")
 async def close_period(month: str, db: AsyncSession = Depends(get_db),
                        current_user: User = Depends(require_perm(*CLOSE_PERMS))):
-    """Close a past month. Every earlier month since the books began must be closed first."""
+    """Close a past month, and every earlier one that is still open with it."""
     _check_month(month)
     if month >= periods_service.current_month():
         raise BusinessError("لا يمكن إغلاق الشهر الحالي أو المستقبلي")
-    # One close at a time per workspace, so two months can't both pass the order check.
+    # One close at a time per workspace, so a month is closed once.
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"periods:{current_user.tenant_id}"})
-    existing = (await db.execute(text("SELECT status FROM accounting_periods WHERE tenant_id = :tid AND month=:m"),
-                                 {"tid": current_user.tenant_id, "m": month})).scalar_one_or_none()
-    if existing == "closed":
+    through = await periods_service.closed_through(db, current_user.tenant_id)
+    if month <= through:
         raise BusinessError(f"شهر {month} مغلق بالفعل")
-    first = await periods_service.first_month(db, current_user.tenant_id)
-    if first and first < month:
-        closed = set((await db.execute(text("SELECT month FROM accounting_periods WHERE tenant_id = :tid AND status = 'closed'"),
-                                       {"tid": current_user.tenant_id})).scalars().all())
-        missing = [m for m in periods_service.months_between(first, periods_service.previous(month)) if m not in closed]
-        if missing:
-            raise BusinessError(f"أغلق الأشهر السابقة أولاً بالترتيب: {', '.join(missing[:6])}{' …' if len(missing) > 6 else ''}")
-    await db.execute(text("""
-        INSERT INTO accounting_periods (month, status, closed_by, closed_at)
-        VALUES (:m, 'closed', :by, now())
-        ON CONFLICT (tenant_id, month) DO UPDATE SET status='closed', closed_by=:by, closed_at=now(), updated_at=now()
-    """), {"m": month, "by": current_user.id})
-    await audit_log(db, "accounting_period", "close", current_user.id, current_user.full_name, None, {"month": month})
+    first = await periods_service.first_month(db, current_user.tenant_id) or month
+    closing = [m for m in periods_service.months_between(min(first, month), month) if m > through]
+    for m in closing:  # each has its row, so they reopen one at a time
+        await db.execute(text("""
+            INSERT INTO accounting_periods (month, status, closed_by, closed_at)
+            VALUES (:m, 'closed', :by, now())
+            ON CONFLICT (tenant_id, month) DO UPDATE SET status='closed', closed_by=:by, closed_at=now(), updated_at=now()
+        """), {"m": m, "by": current_user.id})
+    await audit_log(db, "accounting_period", "close", current_user.id, current_user.full_name, None,
+                    {"month": month, **({"with": closing[:-1]} if closing[1:] else {})})
     await db.commit()
-    return {"detail": f"شهر {month} مغلق"}
+    return {"detail": f"شهر {month} مغلق", "closed": closing}
 
 
 class ReopenRequest(BaseModel):
@@ -74,9 +70,7 @@ async def reopen_period(month: str, data: ReopenRequest, db: AsyncSession = Depe
     the closed months always run back from the latest one without gaps."""
     _check_month(month)
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"periods:{current_user.tenant_id}"})
-    existing = (await db.execute(text("SELECT status FROM accounting_periods WHERE tenant_id = :tid AND month=:m"),
-                                 {"tid": current_user.tenant_id, "m": month})).scalar_one_or_none()
-    if not existing or existing != "closed":
+    if month > await periods_service.closed_through(db, current_user.tenant_id):
         raise BusinessError(f"شهر {month} غير مغلق")
     later = (await db.execute(text(
         "SELECT month FROM accounting_periods WHERE tenant_id = :tid AND status = 'closed' AND month > :m"
