@@ -39,9 +39,10 @@ def sent(data, name='photo.jpg', declared='image/jpeg'):
 
 class PictureTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        room = patch('app.framework.storage.ensure_room', AsyncMock())
-        room.start()
-        self.addCleanup(room.stop)
+        for allowed in (patch('app.framework.storage.ensure_room', AsyncMock()),
+                        patch.object(purchases.purchase_service, 'order_in_reach', AsyncMock())):  # the branch rule has its own tests
+            allowed.start()
+            self.addCleanup(allowed.stop)
 
     def test_the_type_is_read_from_the_bytes(self):
         from PIL import Image
