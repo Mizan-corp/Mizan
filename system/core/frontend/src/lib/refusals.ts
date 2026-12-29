@@ -165,6 +165,7 @@ export const REFUSALS: Record<string, string> = {
   "الوردية اللي استلمت الدفعة اتقفلت. ردّها وسجّلها من جديد": "The shift that took this payment is closed. Give it back and record it again.",
   "مفيش فلوس مدفوعة قبل الفاتورة هنا": "There is no money paid before the invoice here.",
   "المدفوع قبل الفاتورة {} ج.م بس": "Only EGP {} was paid before the invoice.",
+  "الباقي من الدفعة دي {} ج.م بس": "Only EGP {} is left of this payment.",
   "اختار العميل اللي هيتحط المبلغ على حسابه": "Choose the customer whose account it goes on.",
   "افتح ورديتك في الفرع ده الأول، عشان الفلوس تتحسب عليها": "Open your shift in this branch first, so the money is counted in it.",
   "العملية دي اتسجلت قبل كده بأرقام مختلفة. حدّث الصفحة وراجعها": "This was already recorded with other figures. Refresh the page and check it.",

@@ -79,15 +79,18 @@ invoice yet. The module's own route takes it, corrects it and gives it back, and
 are the contract. In short:
 - **Nobody's income until a sale uses it.** It is owed to whoever paid: account 25 in the books, and never on the
   customer's balance, where it would pay his oldest debt.
-- **`take_payment`** puts it in the taker's open drawer, in a wallet, or in the bank. No customer record is needed: a
-  name and a phone are kept as text. The label the module sends («عربون صيانة MNT-…») is what every list, report and
+- **`take_payment`** puts it in the taker's open drawer, or in the safe, bank account or wallet the module names. A card
+  always names its bank account. Named, it needs no shift when the module says `shift_needed=False`. **`take_payments`**
+  takes one press paid in several ways, all of it or none, and prints as one receipt. Neither takes credit or a cheque:
+  it goes back the way it came. No customer record is needed: a name and a phone are kept as text. The label the module sends («مقدم صيانة MNT-…») is what every list, report and
   receipt says it is for.
 - **`record_sale` finds it.** What is held for the record comes off the bill first, the oldest first, then what is held
   for the records named in `held_also`, of the same customer. Its payment line is `held`; a caller can't send that
   method. What the bill doesn't need stays held. A return or a cancelled sale puts it back where it was.
 - **`correct_payment`**: only by who took it, while his shift is still open and none of it was used, with a reason. The
   wrong line stays, cancelled, and the new one names it.
-- **`give_back`**: by the way it came, the newest payment first. Who took it may, while the work hasn't started and the
+- **`give_back`**: by the way it came, out of the same account, the newest payment first, or those that `payments`
+  names (one guest's share); `to` names another place, by someone with `finance`. Who took it may, while the work hasn't started and the
   shift it went into is still open; anyone else needs `sales:return`. Cash needs an open shift.
 - **`put_on_account`** leaves it on the customer's account instead, as a receipt that moves no cash.
 - `GET /sales/held` lists what is held with no invoice, over the sales screen while there is any. A module's

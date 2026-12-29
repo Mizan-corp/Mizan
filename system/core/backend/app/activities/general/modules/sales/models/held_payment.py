@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,7 +20,7 @@ class HeldPayment(TenantScoped, Base):
     recorded once. It is never edited: a correction cancels it, and the payment that takes its place points at it."""
     __tablename__ = "held_payments"
     __table_args__ = (
-        Index("uq_held_payments_request", "tenant_id", "request", unique=True),
+        Index("uq_held_payments_request", "tenant_id", "request", "line", unique=True),
         Index("ix_held_payments_record", "tenant_id", "module", "record"),
         CheckConstraint("amount > 0", name="ck_held_payments_amount"),
         CheckConstraint("(method = 'wallet') = (wallet_id IS NOT NULL)", name="ck_held_payments_wallet"),
@@ -32,6 +32,7 @@ class HeldPayment(TenantScoped, Base):
     module: Mapped[str] = mapped_column(String(64), nullable=False)
     record: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     request: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    line: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))  # its place in that press
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     method: Mapped[str] = mapped_column(String(16), nullable=False)
     wallet_id: Mapped[uuid.UUID | None] = _ref("payment_wallets.id")

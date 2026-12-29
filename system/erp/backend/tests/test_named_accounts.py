@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from app.activities.general.modules.accounting.services import reports
 from app.activities.general.modules.pos.service import compute_summary
-from app.activities.general.modules.sales.services import checks, held, papers
+from app.activities.general.modules.sales.services import held, papers
 from app.activities.general.modules.sales.services.payment_receipt import payment_receipt
 from app.activities.general.modules.sales.services.record import Line, Payment, Source, record_sale, undo_sale
 from app.db.base import AsyncSessionLocal
@@ -416,11 +416,17 @@ async def test_the_books_the_cash_flow_and_the_accounts_agree():
     assert D(str(flow["net_cash_flow"])) == moved
 
 
-async def test_the_papers_name_the_account():
+async def _print_token(c, env) -> str:
+    return (await c.post("/auth/print-token", json={}, headers=env["h"]["admin"])).json()["token"]
+
+
+async def test_the_customers_papers_say_the_way_and_the_invoices_page_says_the_account():
+    """Which safe or bank account has the money is the shop's own business; a wallet is what the customer paid to."""
     env = await _shop()
     safe = await _one(env, "SELECT name FROM safes WHERE id = :s", s=env["safe_id"])
-    says = {"cash": (f"مدفوع كاش ({safe})", f"Paid in cash ({safe})"), "bank": ("مدفوع بتحويل بنكي (بنك مصر)", "Paid by bank transfer (بنك مصر)"),
-            "card": ("مدفوع بالكارت (بنك مصر)", "Paid by card (بنك مصر)"), "wallet": ("مدفوع على فودافون كاش", "Paid to فودافون كاش")}
+    says = {"cash": ("مدفوع كاش", "Paid in cash"), "bank": ("مدفوع بتحويل بنكي", "Paid by bank transfer"), "card": ("مدفوع بالكارت", "Paid by card"),
+            "wallet": ("مدفوع على فودافون كاش", "Paid to فودافون كاش")}
+    has = {"cash": (None, safe), "bank": (None, "بنك مصر"), "card": (None, "بنك مصر"), "wallet": ("فودافون كاش", None)}
     paid = {m: (await _in(env, m, press=m)).id for m in NAMED}
     for method in NAMED:
         sale = (await _in(env, method, by="sale", record=uuid.uuid4())).sale
@@ -428,9 +434,112 @@ async def test_the_papers_name_the_account():
             await bind_tenant(s, env["tenant_id"])
             for lang, words in zip(("ar", "en"), says[method], strict=True):
                 paper = await papers.read(s, sale.id, lang)
-                assert [papers.way(paper.w["paid"], m, account) for m, _, account in paper.ways] == [words]
-                assert words in await payment_receipt(s, paid[method], lang)
+                assert [papers.way(paper.w["paid"], m, wallet) for m, _, wallet in paper.ways] == [words]
+                receipt = await payment_receipt(s, paid[method], lang)
+                assert words in receipt and safe not in receipt and "بنك مصر" not in receipt
+                for path in ("receipt", "document"):
+                    async with _client() as c:
+                        r = await c.get(f"/sales/{sale.id}/{path}", params={"token": env.setdefault("print", await _print_token(c, env)), "lang": lang})
+                    assert r.status_code == 200 and safe not in r.text and "بنك مصر" not in r.text, path
+        async with _client() as c:
+            page = (await c.get(f"/sales/{sale.id}", headers=env["h"]["admin"])).json()
+        assert [(p["method"], p["wallet_name"], p["safe_name"], D(p["amount"])) for p in page["paid_by"]] == [(method, *has[method], 100)]
     one = (await _held(env)).payments
     assert {p.method: (p.wallet_name, p.safe_name, p.safe_id) for p in one} == {
         "cash": (None, safe, env["safe_id"]), "bank": (None, "بنك مصر", env["bank_id"]), "card": (None, "بنك مصر", env["bank_id"]),
         "wallet": ("فودافون كاش", None, None)}
+
+
+# ── Several ways at one press ──────────────────────────────
+
+async def _press(env, *payments, press="p1", user=None, record=TICKET, **kw):
+    kw = {"branch": env["warehouse_id"], "label": "نصيب 1 من 4", **kw}
+    return await _do(env, held.take_payments, Source("restaurant", record), list(payments), user=user, request=_key(f"{press}{record}"), **kw)
+
+
+async def test_one_press_takes_several_ways_and_the_same_press_again_is_the_first():
+    env = await _shop()
+    share = [Payment("cash", D(100)), Payment("wallet", D(62), wallet_id=env["wallet_id"]), Payment("card", D(8), safe_id=env["bank_id"])]
+    paid = await _press(env, *share)
+    assert [(p.method, p.amount) for p in paid] == [("cash", 100), ("wallet", 62), ("card", 8)]
+    assert [p.id for p in await _press(env, *share)] == [p.id for p in paid]
+    assert await _drawer(env) == 100
+    assert await _account(env, _into(env, "wallet")) == (62, 62) and await _account(env, _into(env, "card")) == (8, 8)
+
+    for other in (share[:2], share[:1], [*share, Payment("cash", D(1))], [share[1], share[0], share[2]], [Payment("cash", D(101)), *share[1:]]):
+        assert (await _refusal(_press(env, *other))).status_code == 409
+    assert await _one(env, "SELECT SUM(amount) FROM held_payments") == 170
+
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        page = await payment_receipt(s, paid[1].id, "ar")
+    for words in ("المدفوع", "170", "كاش", "فودافون كاش", "كارت"):
+        assert words in page, words
+    await _agree(env)
+
+
+async def test_a_press_is_taken_whole_or_not_at_all():
+    env = await _shop()
+    before = await _written(env)
+    good = Payment("wallet", D(62), wallet_id=env["wallet_id"])
+    for bad in (Payment("credit", D(10)), Payment("cheque", D(10)), Payment("card", D(10)), Payment("cash", D(0)), Payment("cash", D(10), safe_id=env["bank_id"])):
+        assert (await _refusal(_press(env, good, bad))).status_code == 400, bad
+    assert (await _refusal(_press(env, good, Payment("cash", D(10)), user=env["admin_id"], shift_needed=False))).status_code == 400
+    for nothing in ([], [good, Payment("cash")]):
+        with pytest.raises(ValueError):
+            await _press(env, *nothing)
+    assert await _written(env) == before
+
+
+async def test_shares_of_a_bill_two_of_them_together_and_what_is_over_goes_back_as_it_is_billed():
+    """A table of three: two shares, a dish is cancelled, and the bill is less than what they paid. In one transaction it is
+    billed and the difference given back."""
+    env = await _shop()
+    await _press(env, Payment("cash", D(60)))
+    await _press(env, Payment("cash", D(40)), Payment("wallet", D(20), wallet_id=env["wallet_id"]), press="p2")
+    table = Source("restaurant", TICKET)
+
+    async def bill(s, user):
+        done = await record_sale(s, user=user, source=table, request=_key("bill"), branch=env["warehouse_id"], lines=[Line(env["product_id"], D(1), D(90))])
+        await held.give_back(s, table, None, user, "طبق اتلغى", request=_key("over"), branch=env["warehouse_id"], work_started=False)
+        return done
+    done = await _do(env, bill)
+    assert done.sale.net_total == 90
+    assert await _one(env, "SELECT SUM(amount) FROM held_uses WHERE kind = 'sale'") == 90
+    assert await _one(env, "SELECT SUM(amount) FROM held_uses WHERE kind = 'back'") == 30
+    assert await _drawer(env) + (await _account(env, _into(env, "wallet")))[0] == 90
+    await _agree(env)
+
+
+async def test_whose_money_goes_back_can_be_named():
+    """Three guests paid their shares: the first one's goes back to him, both ways he paid it, not the last one's."""
+    env = await _shop()
+    first = [p.id for p in await _press(env, Payment("cash", D(100)), Payment("wallet", D(62), wallet_id=env["wallet_id"]))]
+    others = [p.id for press in ("p2", "p3") for p in await _press(env, Payment("cash", D(200)), press=press)]
+    table = Source("restaurant", TICKET)
+
+    async def back(amount, press, payments, record=table):
+        return await _do(env, held.give_back, record, amount, reason="مشي", request=_key(press), branch=env["warehouse_id"], work_started=False, payments=payments)
+    async def left() -> dict:
+        async with AsyncSessionLocal() as s:
+            await bind_tenant(s, env["tenant_id"])
+            return {p.id: p.left for p in (await held.held_for(s, "restaurant", [TICKET]))[TICKET].payments}
+
+    await back(D(30), "part", first[:1])
+    assert await left() == {first[0]: 70, first[1]: 62, others[0]: 200, others[1]: 200}
+    await back(D(30), "part", first[:1])  # the same press
+    assert (await _refusal(back(D(30), "part", others[:1]))).status_code == 409
+    no = await _refusal(back(D(71), "more", first[:1]))
+    assert no.status_code == 409 and "70" in no.detail, "never more than is left of it, though more is held for the table"
+    await back(None, "all", first)
+    assert (await left()).get(first[0], 0) == (await left()).get(first[1], 0) == 0
+    assert await _drawer(env) == 400 and await _account(env, _into(env, "wallet")) == (0, 0)
+    assert (await _refusal(back(None, "again", first))).status_code == 409
+
+    # Another record's payment, and one nobody took, aren't this table's to give back.
+    for payments, record in (([others[0]], Source("restaurant", uuid.uuid4())), ([uuid.uuid4()], table), ([], table)):
+        assert (await _refusal(back(None, "wrong", payments, record))).status_code == 404
+    # Nobody named: the newest first, as before.
+    await back(D(50), "newest", None)
+    assert (await left())[others[1]] == 150
+    await _agree(env)
