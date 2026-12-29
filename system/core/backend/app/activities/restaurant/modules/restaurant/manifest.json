@@ -12,7 +12,6 @@
   ],
   "version": "1.0.0",
   "icon": "UtensilsCrossed",
-  "badge": "جديد",
   "description": "خريطة الصالة والطاولات والحجز، وحساب كل طاولة وهي شغّالة.",
   "description_en": "The dining hall's map, tables and reservations, and each table's running bill.",
   "dependencies": [
