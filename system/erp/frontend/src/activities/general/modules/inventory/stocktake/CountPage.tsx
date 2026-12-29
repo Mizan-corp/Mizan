@@ -156,7 +156,7 @@ export default function CountPage() {
           {unsafe && <Alert>{t("المتصفح ده مش بيحفظ حاجة على الجهاز. خليك متوصل بالنت، وما تقفلش الصفحة قبل ما يبان «محفوظ».")}</Alert>}
           {reachable && error && c.waiting > 0 && <Alert>{tf("اللي عدّيته لسه على الجهاز وما اتبعتش: {why}", { why: error })}</Alert>}
           <HeldHere stocktake={id} />
-          {otherPhones.length > 0 && <Alert>{tf("الحساب ده مفتوح على جهاز تاني في نفس الجرد: {phone}. اللي بيتعدّ على الاتنين بيتجمع، فما تعدّوش نفس المكان مرتين.", { phone: otherPhones.map((x) => phone(x.kind)).join(t("، ")) })}</Alert>}
+          {otherPhones.length > 0 && <Alert>{tf("الحساب ده مفتوح على جهاز تاني في نفس الجرد: {phone}. اللي بيتعدّ على الاتنين بيتجمع، فما تعدّوش نفس المكان مرتين.", { phone: [...new Set(otherPhones.map((x) => phone(x.kind)))].join(t("، ")) })}</Alert>}
           {adding ? (
             <Adder key={adding.code ?? "bare"} code={adding.code} first={adding.name ?? ""} products={c.products} onAdd={add} onKnown={itIs} onScan={scan} onClose={() => setAdding(null)} />
           ) : !p ? (
