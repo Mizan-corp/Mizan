@@ -11,7 +11,7 @@ export function useOpeningCash(id: string, branchId: string | null | undefined) 
   const [typed, setTyped] = useState<string | null>(null);
   const { data } = useQuery({
     queryKey: ["shift", "left-in-drawer", branchId],
-    queryFn: () => api.get<LeftInDrawer>("/shifts/last-drawer", { warehouse_id: branchId }),
+    queryFn: () => api.get<LeftInDrawer>("/shifts/last-drawer", { warehouse_id: branchId ?? undefined }),
     enabled: !!branchId,
     staleTime: 0,
     retry: false,
