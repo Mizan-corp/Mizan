@@ -81,12 +81,12 @@ class HeroTests(unittest.TestCase):
         self.assertNotIn('mz-path-services', draw(section('hero'), services=three))  # its photo is there
         s = section('hero')
         del s['content']['cards'][0]['photo']
-        html = draw(s, services=three)
+        html = draw(s, rows=ROWS, services=three)
         self.assertRegex(html, r'<li><span>فحص</span>\s*<bdi class="mz-sv-price mz-sv-price--free">مجانًا</bdi></li>')
         self.assertRegex(html, r'<li><span>تنظيف</span>\s*<bdi class="mz-sv-price">من 350')
         self.assertIn('<li><span>بوردة</span><span class="mz-sv-price mz-sv-price--quote">', html)
         self.assertNotIn('mz-path--short', html)
-        few = draw(s, services=three[:2])
+        few = draw(s, rows=ROWS, services=three[:2])
         self.assertEqual((few.count('mz-path--short'), few.count('<li><span>')), (1, 2))
         self.assertNotIn('mz-path-services', draw(s))
 
