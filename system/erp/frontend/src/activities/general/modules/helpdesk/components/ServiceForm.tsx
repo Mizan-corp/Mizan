@@ -1,9 +1,12 @@
 // One form to add a service or change one: its names, how it is priced and its icon on the website.
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { readAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import Choices from "@app/components/Choices";
 import { BilingualField } from "@app/framework/BilingualField";
 import { useErpText } from "@app/lib/erpStrings";
@@ -35,18 +38,21 @@ export default function ServiceForm({ service, onSaved, onClose, onReload }: {
     if (service) form.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
   }, [service]);
   const quote = now.price_kind === "quote";
+  const rule = { positive: now.price_kind !== "fixed" };
+  const amount = readAmount(now.starting_amount, 2)?.toFixed(2) ?? "";
+  const wrong = !quote && !!amountProblem(now.starting_amount, rule);
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...now, starting_amount: quote ? "0" : now.starting_amount };
+      const body = { ...now, starting_amount: quote ? "0" : amount };
       return service ? api.patch(`/helpdesk/offerings/${service.id}`, { expected: values(service), values: body }) : api.post("/helpdesk/offerings", body);
     },
     onSuccess: () => { if (!service) setNow({ ...EMPTY, currency: now.currency }); onSaved(); },
   });
-  const typed = quote || now.starting_amount !== "";
+  const typed = quote || (!!amount && !wrong);
 
   return (
     <form ref={form} aria-label={service ? t("تعديل الخدمة") : t("إضافة خدمة")} className="scroll-mt-4 space-y-4 self-start rounded-2xl border border-border bg-card p-5"
-      onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      onSubmit={(e) => { e.preventDefault(); if (!wrong) save.mutate(); }}>
       <h2 className="text-lg font-bold">{service ? t("تعديل الخدمة") : t("إضافة خدمة")}</h2>
       <fieldset disabled={save.isPending || save.isError} className="space-y-4">
         <BilingualField id="svc-name" label={t("اسم الخدمة")} required maxLength={256} value={{ ar: now.name, en: now.name_en }}
@@ -59,14 +65,14 @@ export default function ServiceForm({ service, onSaved, onClose, onReload }: {
             options={[{ id: "starting_at", name: t("يبدأ من") }, { id: "fixed", name: t("سعر ثابت") }, { id: "quote", name: t("حسب الحالة") }]} />
           {/* The currency is asked for even without an amount: the service keeps it for the day it gets one. */}
           <div className="grid grid-cols-2 gap-2 pt-1">
-            {!quote && <Input aria-label={t("المبلغ")} placeholder={t("المبلغ")} required type="number" min={now.price_kind === "fixed" ? "0" : "0.01"} max="999999999999.99"
-              step="0.01" inputMode="decimal" value={now.starting_amount} onChange={(e) => set({ starting_amount: e.target.value })} className="pointer-coarse:h-11" />}
+            {!quote && <AmountInput aria-label={t("المبلغ")} placeholder={t("المبلغ")} required {...rule} value={now.starting_amount}
+              onChange={(starting_amount) => set({ starting_amount })} className="pointer-coarse:h-11" />}
             <Select aria-label={t("العملة")} required value={now.currency} onChange={(e) => set({ currency: e.target.value })} className="pointer-coarse:h-11">
               <option value="">{t("اختر العملة")}</option>
               {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </Select>
           </div>
-          {typed && now.currency && <p className="text-xs text-muted-foreground">{tf("يقرأه الزائر: {price}", { price: priceWords(now, { t, tf }, locale) })}</p>}
+          {typed && now.currency && <p className="text-xs text-muted-foreground">{tf("يقرأه الزائر: {price}", { price: priceWords({ ...now, starting_amount: amount }, { t, tf }, locale) })}</p>}
         </div>
         <div className="space-y-1.5">
           <span id="svc-icon" className="block text-xs font-semibold">{t("أيقونة الخدمة في الموقع (اختيارية)")}</span>

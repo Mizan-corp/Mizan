@@ -70,6 +70,10 @@ describe("quantities", () => {
       expect(readDiscount(half, "amount")).toEqual({ discount: { kind: "amount", value: "0.5" } });
     }
   });
+  it("asks about «1,500» of what is sold in fractions", () => {
+    expect(readQty("1,500", true)).toEqual({ issue: "two" });
+    expect(readQty("1,500", false)).toEqual({ qty: "1500" });
+  });
   it("steps without binary drift, never down to nothing", () => {
     expect(stepQty("1.005", 1)).toBe("2.005"); // 2.0049999999999994 in floats
     expect(stepQty("2.5", -1)).toBe("1.5");

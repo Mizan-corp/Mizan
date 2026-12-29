@@ -2,6 +2,7 @@
 // so it is tested on its own.
 import Decimal from "decimal.js";
 import { D } from "@/lib/format";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { POStatus, PurchaseLine, Suggestion } from "./api";
 
@@ -51,7 +52,8 @@ export function receiveIssues(rows: ReceiveRow[]): string[] {
   const out: string[] = [];
   let any = false;
   for (const r of rows) {
-    const q = r.qty.trim() === "" ? D(0) : readAmount(r.qty);
+    const q = r.qty.trim() === "" ? D(0) : readQuantity(r.qty, r.unit);
+    if (readsTwoWays(r.qty, r.unit)) { out.push(`اختار كمية «${r.product_name}»`); continue; }
     if (q === null) { out.push(`كمية «${r.product_name}» غير صحيحة`); continue; }
     if (q.gt(D(r.remaining))) { out.push(`كمية «${r.product_name}» أكبر من المتبقي (${D(r.remaining).toString()})`); continue; }
     if (q.gt(0)) {
@@ -66,7 +68,7 @@ export function receiveIssues(rows: ReceiveRow[]): string[] {
 /** The receipt's lines for the server: every line named by its id (0 for what doesn't arrive now). */
 export function receivePayload(rows: ReceiveRow[]) {
   return rows.map((r) => {
-    const q = r.qty.trim() === "" ? D(0) : readAmount(r.qty) ?? D(0);
+    const q = r.qty.trim() === "" ? D(0) : readQuantity(r.qty, r.unit) ?? D(0);
     if (q.lte(0)) return { item_id: r.item_id, qty_received: "0" };
     return {
       item_id: r.item_id,
@@ -81,7 +83,7 @@ export function receivePayload(rows: ReceiveRow[]) {
 /** The value of what arrives now (before VAT is worked out by the server). */
 export function receiveTotal(rows: ReceiveRow[]): Decimal {
   return rows.reduce((sum, r) => {
-    const q = readAmount(r.qty) ?? D(0);
+    const q = readQuantity(r.qty, r.unit) ?? D(0);
     const c = readAmount(r.unit_cost, 2) ?? D(0);
     return sum.plus(q.times(c));
   }, D(0));
