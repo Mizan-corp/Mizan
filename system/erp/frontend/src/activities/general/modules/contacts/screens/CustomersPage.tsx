@@ -22,7 +22,8 @@ import { ListFilters, ListRow, ListRows, ListSummary, ResponsiveList, RowAction,
 import { Money, Num, PageHeader, SearchField, StatCard, StatusBadge, TablePagination, TableShell } from "@/components/app/shared";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { api } from "@/lib/api";
-import { D, date, dateTime, money, moneyEGP, pound } from "@/lib/format";
+import { D, date, dateTime, money, moneyEGP, pound, readAmount, readSignedAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { useDebounced } from "@/lib/useDebounced";
 import { useAuth } from "@/stores/auth";
 import { Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
@@ -116,8 +117,6 @@ const unbroken = (text: string) => text.split(/([A-Z]+-\d+)/).map((part, i) => (
 const isolated = (name: string | undefined) => (name ? `\u2068${name}\u2069` : "");
 /** An amount as it is typed: the server sends it as a number or a string. */
 const written = (v: number | string) => D(v).toFixed(2);
-/** The amount typed, or null while it isn't one. */
-const typed = (v: string) => (/^\d+(\.\d*)?$/.test(v.trim()) ? D(v.trim()) : null);
 
 const LEDGER_PAGE = 50;
 const emptyForm = { name: "", phone: "", email: "", tax_id: "", credit_limit: "", address: "" };
@@ -219,12 +218,12 @@ export default function CustomersPage() {
         phone: form.phone.trim() || null,
         email: form.email.trim() || null,
         tax_id: form.tax_id.trim() || null,
-        credit_limit: form.credit_limit ? D(form.credit_limit).toFixed(2) : null,
+        credit_limit: readAmount(form.credit_limit, 2)?.toFixed(2) ?? null,
         address: form.address.trim() || null,
         extra: cleanExtra(extra),
       };
       // A new customer without a limit typed gets the workspace's default credit limit (contacts setting).
-      if (formFor === "new" && !form.credit_limit) delete body.credit_limit;
+      if (formFor === "new" && !form.credit_limit.trim()) delete body.credit_limit;
       return formFor === "new" ? api.post("/customers", body) : api.put(`/customers/${(formFor as Customer).id}`, body);
     },
     onSuccess: () => {
@@ -244,7 +243,7 @@ export default function CustomersPage() {
   const pay = useMutation({
     mutationFn: () =>
       api.post<{ settled: Settled[]; left: number }>(`/customers/${payFor!.id}/payments`, {
-        amount: D(payAmount).toFixed(2), method: "cash", ...sourceFields(paySource), sale_id: payInvoice || null, client_id: payClientId,
+        amount: readAmount(payAmount, 2)!.toFixed(2), method: "cash", ...sourceFields(paySource), sale_id: payInvoice || null, client_id: payClientId,
       }),
     onSuccess: (paid) => {
       sound.success();
@@ -259,7 +258,7 @@ export default function CustomersPage() {
   });
 
   const setBalance = useMutation({
-    mutationFn: () => api.put(`/customers/${balanceFor!.id}/balance`, { balance: D(newBalance || "0").toFixed(2), note: balanceNote || null }),
+    mutationFn: () => api.put(`/customers/${balanceFor!.id}/balance`, { balance: readSignedAmount(newBalance, 2)!.toFixed(2), note: balanceNote || null }),
     onSuccess: () => {
       sound.success();
       toast("success", t("سُجّلت تسوية الرصيد"));
@@ -312,8 +311,10 @@ export default function CustomersPage() {
     onError: () => sound.error(),
   });
 
+  const limitOk = !form.credit_limit.trim() || !!readAmount(form.credit_limit, 2);
+  const balanceOk = !!readSignedAmount(newBalance, 2);
   // What the payment being typed will do, said before it is recorded.
-  const amount = typed(payAmount);
+  const amount = readAmount(payAmount, 2);
   const owed = D(payFor?.balance ?? 0);
   const chosen = openInvoices.data?.find((i) => i.id === payInvoice);
   const tooMuch = !!chosen && !!amount?.gt(D(chosen.due));
@@ -528,7 +529,7 @@ export default function CustomersPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!save.isPending && form.name.trim() && !missing.length) save.mutate();
+            if (!save.isPending && form.name.trim() && !missing.length && limitOk) save.mutate();
           }}
           className="flex flex-col gap-4"
         >
@@ -549,8 +550,8 @@ export default function CustomersPage() {
                        onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               ),
               credit_limit: (
-                <Input id="f-customer-credit_limit" className="num text-xs" inputMode="decimal" placeholder={formFor === "new" ? t("فارغ: الحد الافتراضي للمنشأة") : t("فارغ: بلا حد")} value={form.credit_limit}
-                       onChange={(e) => setForm({ ...form, credit_limit: e.target.value })} />
+                <AmountInput id="f-customer-credit_limit" className="text-xs" placeholder={formFor === "new" ? t("فارغ: الحد الافتراضي للمنشأة") : t("فارغ: بلا حد")}
+                             value={form.credit_limit} onChange={(credit_limit) => setForm({ ...form, credit_limit })} />
               ),
               email: (
                 <Input id="f-customer-email" type="email" className="text-xs" dir="ltr" maxLength={254} placeholder="name@example.com" value={form.email}
@@ -568,7 +569,8 @@ export default function CustomersPage() {
             <p className="text-[11px] text-muted-foreground">{t("لو عليه رصيد قديم قبل ميزان، يُسجَّل بعد الحفظ من زر «تسوية الرصيد».")}</p>
           )}
           {save.isError && <ErrorBox message={(save.error as Error).message} />}
-          <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || missing.length > 0}>
+          <StillNeeded items={[!form.name.trim() && "الاسم", !limitOk && "الحد الائتماني"]} />
+          <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || missing.length > 0 || !limitOk}>
             {save.isPending ? <Spinner /> : t("حفظ")}
           </Button>
         </form>
@@ -577,7 +579,7 @@ export default function CustomersPage() {
       {/* Opening balance or correction */}
       <Modal open={!!balanceFor} onClose={() => setBalanceFor(null)} title={tf("تسوية رصيد — {name}", { name: balanceFor?.name ?? "" })}>
         <form className="flex flex-col gap-4"
-              onSubmit={(e) => { e.preventDefault(); if (!setBalance.isPending && newBalance !== "") setBalance.mutate(); }}>
+              onSubmit={(e) => { e.preventDefault(); if (!setBalance.isPending && balanceOk) setBalance.mutate(); }}>
           <p className="text-xs text-muted-foreground leading-relaxed">
             {t("أدخل الرصيد الصحيح للعميل. يُسجَّل الفرق تسويةً (أو «رصيد قديم قبل ميزان» لعميل بلا حركات) ويظهر في كشف الحساب، ولا يُستبدل الرصيد دون أثر. تخفيض الرصيد إعدام لدين.")}
           </p>
@@ -586,14 +588,15 @@ export default function CustomersPage() {
           </div>
           <div>
             <label htmlFor="new-balance" className="mb-1.5 block text-xs font-semibold">{t("الرصيد الصحيح (ج.م) *")}</label>
-            <Input id="new-balance" className="num text-lg font-bold" inputMode="decimal" value={newBalance} onChange={(e) => setNewBalance(e.target.value)} />
+            <AmountInput id="new-balance" className="text-lg font-bold" minus value={newBalance} onChange={setNewBalance} />
           </div>
           <div>
             <label htmlFor="balance-note" className="mb-1.5 block text-xs font-semibold">{t("السبب")}</label>
             <Input id="balance-note" maxLength={500} value={balanceNote} onChange={(e) => setBalanceNote(e.target.value)} />
           </div>
           {setBalance.isError && <ErrorBox message={(setBalance.error as Error).message} />}
-          <Button type="submit" className="w-full h-10 font-bold" disabled={setBalance.isPending || newBalance === ""}>
+          <StillNeeded items={[!balanceOk && "الرصيد الصحيح"]} />
+          <Button type="submit" className="w-full h-10 font-bold" disabled={setBalance.isPending || !balanceOk}>
             {setBalance.isPending ? <Spinner /> : t("تسجيل التسوية")}
           </Button>
         </form>
@@ -601,15 +604,15 @@ export default function CustomersPage() {
 
       {/* Collect a payment */}
       <Modal open={!!payFor} onClose={() => setPayFor(null)} title={tf("تحصيل دفعة — {name}", { name: isolated(payFor?.name) })}>
-        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount && !tooMuch) pay.mutate(); }} className="flex flex-col gap-4">
+        <form onSubmit={(e) => { e.preventDefault(); if (!pay.isPending && amount?.gt(0) && !tooMuch) pay.mutate(); }} className="flex flex-col gap-4">
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3 text-xs">
             <span className="text-muted-foreground">{owed.lt(0) ? t("له رصيد عندك:") : t("الرصيد المستحق القائم:")} </span>
             <strong className={`text-sm font-bold ${owed.lt(0) ? "text-success-ink" : owed.gt(0) ? "text-destructive-ink" : "text-foreground"}`}><Money value={owed.abs().toNumber()} /></strong>
           </div>
           <div>
             <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-semibold text-foreground">{tf("المبلغ المحصّل ({egp}) *", { egp: pound() })}</label>
-            <Input id="pay-amount" autoFocus className="num text-lg font-bold max-md:h-11" inputMode="decimal" placeholder="0.00" value={payAmount}
-                   onChange={(e) => setPayAmount(e.target.value)} aria-describedby="pay-effect" aria-invalid={tooMuch || undefined} required />
+            <AmountInput id="pay-amount" autoFocus className="text-lg font-bold max-md:h-11" positive placeholder="0.00" value={payAmount}
+                   onChange={setPayAmount} aria-describedby="pay-effect" aria-invalid={tooMuch || undefined} required />
           </div>
           <div>
             {openInvoices.data?.length !== 0 && (
@@ -641,6 +644,7 @@ export default function CustomersPage() {
             <p className="mt-1 text-[11px] text-muted-foreground">{t("بدون وردية مفتوحة اختر الخزنة أو الحساب البنكي أو المحفظة التي استلمت المبلغ.")}</p>
           </div>
           {pay.isError && <ErrorBox message={(pay.error as Error).message} />}
+          <StillNeeded items={[!amount?.gt(0) && "المبلغ المحصّل"]} />
           <Button type="submit" className="w-full h-11 font-bold" disabled={pay.isPending || !amount?.gt(0) || tooMuch}>
             {pay.isPending ? <Spinner /> : t("تأكيد تسجيل الدفعة")}
           </Button>

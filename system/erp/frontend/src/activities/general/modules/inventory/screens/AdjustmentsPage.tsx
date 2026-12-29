@@ -13,7 +13,7 @@ import { Button, Card, Empty, ErrorBox, Input, Select, Spinner, useToast } from 
 import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, useWarehouses } from "../api";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ProductPicker } from "../components/ProductPicker";
-import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, parseNumber } from "../lib";
+import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, readAmount } from "../lib";
 import { useErpText } from "@app/lib/erpStrings";
 import "../inventoryStrings";
 
@@ -95,8 +95,8 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       if (f.type === "count") {
         const [line] = (await saveCount({
           warehouse_id: warehouseId, note: f.note.trim() || null,
-          items: [{ product_id: product!.id, qty: parseNumber(f.qty)!.toString(),
-                    ...(f.unit_cost.trim() ? { unit_cost: parseNumber(f.unit_cost, 2)!.toString() } : {}) }],
+          items: [{ product_id: product!.id, qty: readAmount(f.qty)!.toString(),
+                    ...(f.unit_cost.trim() ? { unit_cost: readAmount(f.unit_cost, 2)!.toString() } : {}) }],
         })).items;
         if (line.status === "needs_approval") {
           throw new Error(line.before === null
@@ -110,8 +110,8 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       product_id: product!.id,
       warehouse_id: warehouseId,
       movement_type: f.type,
-      qty: parseNumber(f.qty)!.toString(),
-      unit_cost: inbound && f.unit_cost.trim() ? parseNumber(f.unit_cost, 2)!.toString() : "0",
+      qty: readAmount(f.qty)!.toString(),
+      unit_cost: inbound && f.unit_cost.trim() ? readAmount(f.unit_cost, 2)!.toString() : "0",
       note: f.note.trim() || null,
       batch_number: inbound && f.batch.trim() ? f.batch.trim() : null,
       expiry_date: inbound && f.expiry ? f.expiry : null,
@@ -202,7 +202,7 @@ function TransferForm() {
   const source = from || branchId || list[0]?.id || "";
   const target = to || list.find((w) => w.id !== source)?.id || "";
   const available = useAvailable(product?.id, source);
-  const q = parseNumber(qtyText);
+  const q = readAmount(qtyText);
   const same = !!source && source === target;
   const ready = !!product && !!q && q.gt(0) && !same && !!target && available !== null;
 
