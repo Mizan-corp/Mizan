@@ -771,7 +771,8 @@ export function useTill() {
   const openShift = useMutation({
     networkMode: "always",
     mutationFn: async () => {
-      const start = { warehouse_id: openShiftFor!.id, initial_amount: (readMoney(initialAmount).amount ?? D(0)).toString() };
+      // Its id is made before the first try: that one may reach the server and its answer be lost.
+      const start = { local_id: newLocalId(), warehouse_id: openShiftFor!.id, initial_amount: (readMoney(initialAmount).amount ?? D(0)).toString() };
       if (isReachable()) {
         try {
           return await api.post("/shifts/open", start, { timeoutMs: SALE_TIMEOUT_MS });

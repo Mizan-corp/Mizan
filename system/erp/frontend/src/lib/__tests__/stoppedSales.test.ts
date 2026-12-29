@@ -59,8 +59,19 @@ it("made after his shift was closed elsewhere: a new shift of his, from the firs
   api.get.mockResolvedValueOnce([]).mockResolvedValue([{ id: "opened" }]);
   expect(await sendInNewShift("sayed")).toMatchObject({ sent: 2, failed: 0 });
   expect(api.post.mock.calls[0].slice(0, 2)).toEqual(["/shifts/open",
-    { warehouse_id: "w", initial_amount: "0", opened_at: "2026-12-28T14:30:00Z", cashier_id: "sayed", cashier_opened: false }]);
+    { local_id: expect.any(String), warehouse_id: "w", initial_amount: "0", opened_at: "2026-12-28T14:30:00Z", cashier_id: "sayed", cashier_opened: false }]);
   expect([...device.sales.keys()]).toEqual(["2026-12-28T09:00:00Z"]);
+  expect(device.kv.size).toBe(0);
+});
+
+it("a shift opened here goes out with its own id, and its sales name it: closed since, it still takes them", async () => {
+  const here = (id: string, payload: object) => sale(id, "boss", { payload: { local_id: `l-${id}`, warehouse_id: "w", shift_id: null, items: [], ...payload } });
+  device.sales = new Map([here("5", {}), here("6", { shift_id: "older" }), here("7", { warehouse_id: "other" })].map((s) => [s.id, s]));
+  device.kv.set("shift|boss|w", { local_id: "dev-1", warehouse_id: "w", initial_amount: "500", at: "2026-12-28T08:00:00Z" });
+  api.get.mockResolvedValue(null); // the server has it, and it is closed there
+  await sendWaiting();
+  expect(api.post.mock.calls[0].slice(0, 2)).toEqual(["/shifts/open", { local_id: "dev-1", warehouse_id: "w", initial_amount: "500", opened_at: "2026-12-28T08:00:00Z" }]);
+  expect(api.post.mock.calls.slice(1).map(([, b]) => [b.local_id, b.shift_id])).toEqual([["l-5", "opened"], ["l-6", "older"], ["l-7", null]]);
   expect(device.kv.size).toBe(0);
 });
 

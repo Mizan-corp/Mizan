@@ -46,6 +46,12 @@ async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_c
     return shift
 
 
+async def _named(db: AsyncSession, shift: Shift) -> ShiftOut:
+    out = ShiftOut.model_validate(shift)
+    out.cashier_name = await db.scalar(text("SELECT full_name FROM users WHERE id=:id"), {"id": shift.cashier_id})
+    return out
+
+
 # ── Open ──────────────────────────────────────────────────────────────────────
 
 @router.post("/open", response_model=ShiftOut)
@@ -54,6 +60,9 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
     from app.activities.general.modules.pos.offline import till_takes
     from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
 
+    # Sent again, it is answered as the first time before anything else is asked.
+    if (first := await shift_service.sent_before(db, data.local_id)) is not None:
+        return await _named(db, first)
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
     before = datetime.min.replace(tzinfo=UTC)
     await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=before)
@@ -65,7 +74,7 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
         cashier, by = await stopped_till.stand_in(db, current_user, data.cashier_id), current_user
     name = cashier.full_name
     shift = await shift_service.open_shift(db, cashier.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at,
-                                           by=by, cashier_opened=data.cashier_opened)
+                                           by=by, cashier_opened=data.cashier_opened, local_id=data.local_id)
     out = ShiftOut.model_validate(shift)
     out.cashier_name = name
     return out
@@ -102,10 +111,7 @@ async def get_current_shift(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
     shift = result.scalar_one_or_none()
     if not shift:
         return None  # no open shift — 200 null (the UI treats it as "مغلقة")
-    out = ShiftOut.model_validate(shift)
-    name = (await db.execute(text("SELECT full_name FROM users WHERE id=:id"), {"id": shift.cashier_id})).scalar()
-    out.cashier_name = name
-    return out
+    return await _named(db, shift)
 
 
 # ── Close ──────────────────────────────────────────────────────────────────────

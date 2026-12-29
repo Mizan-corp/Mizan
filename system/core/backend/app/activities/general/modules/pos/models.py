@@ -41,6 +41,7 @@ class Shift(TenantScoped, Base):
         # One open shift per cashier and branch (POS-3).
         Index("uq_shifts_open_cashier_warehouse", "tenant_id", "cashier_id", "warehouse_id", unique=True,
               postgresql_where=text("status = 'open'")),
+        Index("uq_shifts_device_id", "tenant_id", "local_id", unique=True, postgresql_where=text("local_id IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -61,6 +62,8 @@ class Shift(TenantScoped, Base):
     # or paid, for them to settle. Above: a surplus counted while their till held, or could hold, sales not sent yet,
     # which may be those sales' cash. Pay itself isn't touched (recount.py).
     pay_to_settle: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default="0")
+    # The id the device gave it: sent again, it is this shift, open or closed since.
+    local_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     # The manager who opened it in the stopped cashier's name (stopped_till.py); null: the cashier did.
     opened_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Closed by the nightly job, with no count (closing_balance is null), and counted later (uncounted.py).

@@ -1,7 +1,6 @@
 """Idempotent writes: a retried request returns the first one's result instead of moving money again.
 
-A client that may send the same write twice (a double click, an answer lost on a bad connection, an
-offline replay) names the attempt: an `Idempotency-Key` header, or a `client_id` in the body. The
+A client that may send the same write twice (a double click, an answer lost on a bad connection) names the attempt: an `Idempotency-Key` header, or a `client_id` in the body. The
 route claims the key in its own transaction before doing the work, and stores its answer in the same
 transaction, so either both are saved or neither is:
 
@@ -16,6 +15,9 @@ A second request with the same key waits for the first to finish (the unique ind
 answer. A failed request leaves no claim, so its retry runs again. The same key with a different
 request is refused (422): it is a mistake in the client, not a retry. Keys are kept 7 days
 (purge_old, the nightly job `idempotency_cleanup`).
+
+Not for what a device keeps and sends when it can, which may be weeks later: that record keeps the device's id
+itself, unique in the workspace (sales.local_id, shifts.local_id, a stocktake's entries).
 """
 from __future__ import annotations
 
@@ -113,7 +115,7 @@ KEEP_DAYS = 7
 
 async def purge_old(db: AsyncSession, days: int = KEEP_DAYS) -> int:
     """Delete the keys of every workspace older than `days` (the nightly job `idempotency_cleanup`):
-    a retry comes within minutes or, from an offline till, within days, never a week later (a key
+    a retry comes within minutes, never a week later (a key
     is claimed and answered in one transaction, so none is still in progress by then). Runs with no
     workspace bound, so the bypass is set for this transaction only. Returns how many were deleted."""
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))

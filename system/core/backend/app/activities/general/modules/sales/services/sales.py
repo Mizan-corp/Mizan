@@ -712,6 +712,14 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     return (await till_sale(db, data, cashier_id, actor)).sale
 
 
+async def sent_before(db: AsyncSession, local_id: uuid.UUID | None) -> "Recorded | None":
+    """The sale a till sent with this id, and how it was paid."""
+    from app.activities.general.modules.sales.services import record
+
+    first = await record.of_request(db, local_id, None) if local_id else None
+    return record.Recorded(first, new=False, payments=await record.payments_of(db, first)) if first else None
+
+
 async def till_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None) -> "Recorded":
     """A confirmed sale (POS), recorded where every sale is (services/record.py). The server decides everything
     the client used to (SAL-1): prices, discounts and stock follow the workspace's settings and the user's

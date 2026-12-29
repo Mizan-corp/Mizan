@@ -68,9 +68,19 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
     await after_sale(db, user.tenant_id)
 
 
+def _made(done: record.Recorded) -> SaleMade:
+    return SaleMade.model_validate(done.sale).model_copy(update={
+        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in done.payments]})
+
+
 @router.post("", response_model=SaleMade)
 @decides_after_end
-async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
+async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos"))):
+    # Sent again, it is answered as the first time before anything else is asked. Refused for what changed since (the plan
+    # ended, the month was closed), it would stay on the till as never recorded, and be written again by hand.
+    if (first := await sale_service.sent_before(db, data.local_id)) is not None:
+        return _made(first)
+    await require_open_period(db, current_user)
     await _writable(db, current_user, data)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     cashier_id = current_user.id
@@ -82,8 +92,7 @@ async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), curr
     except PriceChanged as e:
         return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
     await record.after_sale(db, done.sale)
-    return SaleMade.model_validate(done.sale).model_copy(update={
-        "already_recorded": not done.new, "payments": [PaidBy(method=p.method, amount=p.amount, wallet_id=p.wallet_id) for p in done.payments]})
+    return _made(done)
 
 
 @router.post("/draft", response_model=SaleOut)
