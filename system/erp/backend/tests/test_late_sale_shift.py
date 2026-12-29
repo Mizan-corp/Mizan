@@ -188,7 +188,7 @@ async def _over_with_a_manager():
         await s.commit()
     async with AsyncSessionLocal() as s:  # 150 over, with a manager: it goes on the cashier's pay
         await books.pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
-            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None), env["cashier_id"])
+            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None, sales_waiting=False), env["cashier_id"])
     return env, made
 
 
@@ -216,7 +216,7 @@ async def test_the_ledger_and_the_cashiers_pay_take_back_the_same_amount():
         await s.commit()
     async with AsyncSessionLocal() as s:  # 150 over, with a manager: it goes on the cashier's pay
         await books.pos_service.close_shift_with_manager(s, env["shift_id"], SimpleNamespace(
-            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None), env["cashier_id"])
+            manager_id=env["cashier_id"], manager_password="Pass123!", closing_balance=D("1150"), next_day_drawer=None, notes=None, sales_waiting=False), env["cashier_id"])
     assert (await books._balances())["cash_surplus"] == -150
     for surplus, shortage in ((0, 50), (0, 250)):  # each sale is 200
         async with AsyncSessionLocal() as s:

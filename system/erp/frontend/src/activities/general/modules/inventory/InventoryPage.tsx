@@ -145,7 +145,7 @@ export default function InventoryPage() {
               className={cn(buttonVariants({ size: "sm" }), "h-9 gap-1.5 text-xs font-semibold max-md:h-11 max-md:text-sm")}
             >
               <SlidersHorizontal className="size-3.5" />
-              {t("العمليات المخزنية")}
+              {t("طلبات المخزون والسجل")}
               <ArrowUpRight className="size-3 opacity-70 max-md:hidden" />
             </Link>
           </>
@@ -283,15 +283,6 @@ export default function InventoryPage() {
             {t("سجل حركات المخزون")}
           </button>
         </div>
-
-        {/* Info strip about Operations unification */}
-        <p className="text-[11px] text-muted-foreground hidden sm:block">
-          لتحويل البضائع بين الفروع أو تسجيل محاضر الجرد، استخدم{" "}
-          <Link to={tenantTo("/operations")} className="font-semibold text-primary underline underline-offset-2">
-            شاشة العمليات المخزنية
-          </Link>
-          .
-        </p>
       </div>
 
       {/* Tab Panels */}

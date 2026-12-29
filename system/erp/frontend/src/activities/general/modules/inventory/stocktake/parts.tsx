@@ -48,6 +48,9 @@ export function Panel({ title, side, children, tone, className }: { title?: Reac
     </section>
   );
 }
+export const Alert = ({ children }: { children: ReactNode }) => (
+  <p role="status" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-[14px] leading-relaxed text-warning-ink">{children}</p>
+);
 export const PAD = "px-4 py-3.5 md:px-5";
 export const ROW = "border-line [&+&]:border-t";
 

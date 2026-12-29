@@ -73,6 +73,8 @@ Documents copy it onto their lines when they are made; changing it never changes
   Goods the receiving branch had already counted (`in_count`) come in and go out again, off the account that count was posted to.
   `arrived: true` sends and receives in one step, as `POST /stock/transfer` and `/operations/dispatch` do.
   While goods are on the way neither branch can be stopped, and the product can't become a service.
+  One message for each event (`transfers/messages.py`): goods coming, to who receives there, or to who reaches every branch when
+  nobody does; a difference, to who may decide it. The note (`transfers/printing.py`, `/print/{id}`) is A4 or the roll, with no prices.
 - **Stock reset** (`DELETE /stock/movements?warehouse_id=`): only while every movement of the
   warehouse is opening stock, an adjustment or damage, and none is in the ledger (the accounting
   module refuses through `stock.resetting` when one is posted or the opening entry is in force).
@@ -113,7 +115,7 @@ Documents copy it onto their lines when they are made; changing it never changes
 ## Screens (phase C, INV-9)
 The inventory tabs (`InventoryHeader`): balances and valuation (`/inventory`), products (`/products`),
 categories (`/inventory/categories`), adjustments and transfers (`/inventory/adjustments`),
-collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, `settings`).
+collections (`/inventory/collections`), and a link to the branches' settings page (`/settings/branches`, `settings`).
 - **Products:** filter by category and active / stopped (`GET /products?status=active|inactive|all`;
   stopped ones only for `inventory`, 403 otherwise). A product may have no category
   (`subcategory_id` optional on create; `clear_subcategory` on update takes it out of one); the
@@ -124,13 +126,17 @@ collections (`/inventory/collections`) and warehouses (`/inventory/warehouses`, 
   (`PUT is_active`). `ProductOut` carries `image_url` (the till shows it).
 - **Categories:** add, rename, move a subcategory to another category, delete one no active product
   uses (stopped products are left without a category).
-- **Warehouses:** `GET /stock/warehouses?include_inactive=true` (`settings`) lists stopped ones too,
-  each with `is_active`. Add (audited), edit, stop (`PUT is_active=false`: refused while it holds
+- **Branches and stores** (a settings page, declared in `settings.json`): `GET /inventory/branches` (`settings`) lists them, stopped
+  ones last, with who works in each, its own address and phone (printed instead of the shop's on what it sells), what keeps it from
+  being stopped, and how many the plan has. They are changed through `/stock/warehouses`: add (audited; it gets a code by itself), edit, stop (`PUT is_active=false`: refused while it holds
   stock or an open shift) and bring back; bringing one back counts against the plan's branches like
   adding one (403 past the limit).
-- **Adjustments and transfers:** adjustment in / out, damage (reason required), opening stock (with
-  `inventory:opening`), batch and expiry for stock coming in; a transfer between two branches with
-  the source's available quantity shown; the branch's latest movements.
+- **Transfers** (a tab of their own, `/inventory/transfers`; `transfers/` in the ERP): the list starts with what waits for this person (a decision, goods to receive, a
+  branch's request), then what is on the way, then the past. In the menu and the tabs from the second place on (the screen's
+  `needs: "branches"`). Someone who works in both places, with nobody else to receive, moves goods in one tap.
+- **Adjustments:** adjustment in / out, damage (reason required), opening stock (with
+  `inventory:opening`), batch and expiry for stock coming in; the branch's latest movements.
+  Who has only `inventory`, not `operations`, still moves one product between two branches here.
 - **Collections:** add, edit, delete, what one costs (its items at average cost, for those who see
   costs) and how many can be assembled in a branch. No selling price (see Collections).
 

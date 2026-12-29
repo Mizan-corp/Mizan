@@ -139,7 +139,8 @@ async def till_seen(db: AsyncSession, user, warehouse_id: uuid.UUID, at: str) ->
     await db.commit()
 
 
-def away_since(shift) -> datetime | None:
-    """When the till of an open shift was last heard from, if that is too long ago to be sure it sent everything."""
+def away_since(shift, stopped: bool = False) -> datetime | None:
+    """When the till of an open shift was last heard from, if that is too long ago to be sure it sent everything,
+    or its cashier can't sign in any more (`stopped`): it won't be heard from again."""
     seen = shift.till_seen_at
-    return seen if shift.closed_at is None and seen and datetime.now(UTC) - seen > AWAY else None
+    return seen if shift.closed_at is None and seen and (stopped or datetime.now(UTC) - seen > AWAY) else None

@@ -409,7 +409,7 @@ async def test_posting_into_a_closed_month_is_refused():
         user = await _user(s, env)
         with pytest.raises(BusinessError) as e:
             await expenses.decide(s, eid, True, None, user)
-        assert "مغلقة" in str(e.value.detail if hasattr(e.value, "detail") else e.value)
+        assert "مغلق" in str(e.value.detail if hasattr(e.value, "detail") else e.value)
         await s.rollback()
     # Nothing happened: the expense is still a draft and the safe untouched.
     assert await _count("SELECT count(*) FROM expenses WHERE id = :id AND status = 'draft'", id=eid) == 1

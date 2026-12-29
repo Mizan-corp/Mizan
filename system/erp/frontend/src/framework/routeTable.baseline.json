@@ -186,6 +186,30 @@
     "component": "ReviewPage"
   },
   {
+    "path": "inventory/transfers",
+    "perm": "operations:receive|operations|operations:approve",
+    "module": "inventory",
+    "component": "TransfersPage"
+  },
+  {
+    "path": "inventory/transfers/new",
+    "perm": "operations",
+    "module": "inventory",
+    "component": "SendPage"
+  },
+  {
+    "path": "inventory/transfers/:id/receive",
+    "perm": "operations:receive|operations",
+    "module": "inventory",
+    "component": "ReceivePage"
+  },
+  {
+    "path": "inventory/transfers/:id",
+    "perm": "operations:receive|operations|operations:approve",
+    "module": "inventory",
+    "component": "TransferPage"
+  },
+  {
     "path": "inventory/warehouses",
     "perm": "settings",
     "module": null,

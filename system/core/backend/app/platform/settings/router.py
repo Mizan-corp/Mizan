@@ -2,7 +2,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,18 +29,6 @@ MAX_UPLOAD_SIZE = 5 * 1024 * 1024
 
 class SettingsUpdate(BaseModel):
     settings: dict[str, Any] | None = None
-
-
-@router.post("/upload-logo")
-async def upload_logo(
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_perm("settings")),
-):
-    """The workspace's logo, and square PWA icons made from it (files service, #114)."""
-    from app.platform.settings import branding
-    await audit_log(db, "settings", "change", current_user.id, current_user.full_name, changes={"logo_url": {"hidden": True}})
-    return await branding.store_workspace_logo(db, file)
 
 
 @router.post("/upload-cover")
@@ -302,48 +290,6 @@ async def workspace_profile(db: AsyncSession = Depends(get_db), _: User = Depend
         "settings": {m: s for m in variants.variants_for(activity_id) if (s := variants.setting_defaults(m, activity_id))},
         "fields": {r: await F.fields_for(db, r, activity_id) for r in F.RECORDS},
     }
-
-
-class BusinessProfileIn(BaseModel):
-    """Only what changed: the details (business_profile.LONGEST) and the switches (business_profile.DETAILS)."""
-    values: dict[str, str | None] = Field(default_factory=dict)
-    show: dict[str, bool] = Field(default_factory=dict)
-
-
-async def _business_profile(db: AsyncSession, tenant_id) -> dict:
-    from app.platform.settings import business_profile
-    from app.platform.site.service import get_settings
-
-    # A site that follows the workspace's look (a switch in the Studio) wears its logo whatever the
-    # profile's own switch says; the screen tells the owner so.
-    return {**await business_profile.load(db, tenant_id),
-            "site_wears_logo": (await get_settings(db)).get("follow_workspace") is True}
-
-
-@router.get("/business-profile")
-async def get_business_profile(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("settings"))):
-    """The shop's details and which of them its site shows (PLAN E1-07)."""
-    return await _business_profile(db, user.tenant_id)
-
-
-@router.put("/business-profile")
-async def put_business_profile(data: BusinessProfileIn, lang: str = "ar", db: AsyncSession = Depends(get_db),
-                               user: User = Depends(require_perm("settings"))):
-    """Save the details and switches sent; a wrong one is refused in `lang` and nothing is saved."""
-    from app.platform.settings import business_profile
-
-    before = await business_profile.load(db, user.tenant_id)
-    try:
-        await business_profile.save(db, user.tenant_id, data.values, data.show, lang)
-    except business_profile.ProfileError as e:
-        await db.rollback()
-        raise HTTPException(422, str(e)) from None
-    after = await business_profile.load(db, user.tenant_id)
-    if changes := {**changed(before["values"], after["values"]),
-                   **changed({f"show.{k}": v for k, v in before["show"].items()}, {f"show.{k}": v for k, v in after["show"].items()})}:
-        await audit_log(db, "settings", "change", user.id, user.full_name, changes=changes)
-    await db.commit()
-    return await _business_profile(db, user.tenant_id)
 
 
 @router.get("/country")
