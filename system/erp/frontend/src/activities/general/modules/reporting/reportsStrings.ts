@@ -64,7 +64,6 @@ addErpStrings({
   "لا ديون مفتوحة على العملاء": "No customer owes anything",
   "لا ديون مفتوحة للموردين": "Nothing is owed to suppliers",
   "{percent}% من الإجمالي": "{percent}% of the total",
-  "من {amount}": "of {amount}",
   "الشركة كلها": "the whole company",
   "المبيعات بعد الخصومات والمرتجعات وبدون الضريبة؛ المخزون بمتوسط التكلفة؛ النقدية كما تتوقعها الأدراج المفتوحة.": "Sales after discounts and returns, without tax; stock at average cost; cash as the open drawers expect it.",
   "نظرة عامة — الفروع": "Overview — branches",

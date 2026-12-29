@@ -296,7 +296,7 @@ export function AgingView({ range, onRange }: { range: Range; onRange: (r: Range
 }
 
 function AgingRow({ party, currency, open, onToggle }: { party: AgingSide["items"][number]; currency: string; open: boolean; onToggle: () => void }) {
-  const { tf, lang } = useErpText();
+  const { tf, lang } = useErpText({ "من {amount}": "of {amount}" });
   return (
     <>
       <tr className="border-b border-line/60 last:border-0">
