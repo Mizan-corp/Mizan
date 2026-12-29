@@ -6,7 +6,7 @@ Mizan enforces a hybrid, multi-layered isolation model to ensure that no tenant 
 1. **Application-Layer Scoping** (`app/platform/tenancy/context.py`):
    - All tenant-owned models inherit `TenantScoped` (`tenant_id` UUID, references `tenants`, not null, indexed).
    - A `before_flush` hook stamps the bound workspace's `tenant_id` on new rows (and refuses a row carrying another one).
-   - Every ORM select, update and delete gets `tenant_id = <bound workspace>` added (`with_loader_criteria`).
+   - Every ORM select, update and delete gets `tenant_id = <bound workspace>` added (`with_loader_criteria`). Every shape of query, one workspace after the other: `tests/test_tenant_filter_shapes.py`.
 
 2. **Database-Layer Row-Level Security (RLS):**
    - RLS is enabled and forced on every workspace table: `USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid OR current_setting('app.bypass', true) = 'on')`.
@@ -76,6 +76,9 @@ Besides the ERP's own records, every workspace has (all tenant-scoped, with RLS)
 |---|---|
 | `sales.return_of` | A return is its own document: a `sales` row with status `returned`, number `RET-…`, its returned lines (at the cost they left at), its own totals (`total` = returned lines, `discount_amount` = its share of the sale's invoice discount, `net_total` = refunded) and refund lines in `sale_payments`, pointing to the sale it returns. The sale stays `confirmed` and its `returns_total` grows. Partial returns made before `v80` were linked from the "مرتجع جزئي من …" text of their notes and got their totals from their lines; full returns made before `v80` (the sale itself marked `returned`) are left as they were. |
 | `sale_payments.safe_id` | The safe a payment went into when it didn't go through a drawer (a quotation confirmed into a safe). Bank and cheque lines are recorded with no account yet (ADR-014 D12, step 2). A cancelled sale keeps its `sale_payments` rows; reports count only `confirmed` sales. |
+| `held_payments` | Money taken for a module's record before there is a bill (`module`, `record`; `sales/services/held.py`): `amount`, `method`, `wallet_id`, `label` (what it is for), `customer_id` or `name`/`phone` as text, `warehouse_id`, `shift_id`, `request` (the press of the button, unique in the workspace). Never edited: a wrong one is cancelled with its reason, and the one that replaced it names it in `replaces_id`. |
+| `held_uses` | What became of it, one row per payment and step: `kind` `sale` (`sale_id`; negative when a return puts it back), `back` (given back, with its reason and shift) or `account` (left on the customer's account). A payment's amount less its uses is what is still held. |
+| `drawer_transactions.held_payment_id` | The drawer's row of such a payment: a deposit when taken, a withdrawal when given back. The deposits and withdrawals entered by hand leave these out. |
 | `sales.local_id` | The POS's own id for a sale (a UUID made on the device, kept across retries and the offline queue; `v95`), or a module's request. Unique in the workspace: a sale sent again is the one already recorded. |
 | `sales.from_module`, `from_record`, `from_part`, `from_live` | The module's record a sale is the invoice of (`sales/services/record.py`). One live sale per record and part (`uq_sales_from`); `from_live` goes false when it is cancelled or returned in full. |
 | `sale_items.return_of_item_id` | On a return: the sale's line it takes back. NULL on returns made before it was kept. |
@@ -146,7 +149,7 @@ reports (D8) only read these tables.
 | `acc_drafts` | `date`, `memo`, `warehouse_id`, `status` (`draft`/`posted`, CHECK), `entry_id` (the entry it became), `created_by`, `updated_by`, `posted_by`, `posted_at` | A manual journal entry being written (D9, migration `v93_accounting_journal_drafts`). Kept apart from `acc_entries` (immutable, balanced at commit): a draft is edited and may be unbalanced. Posting writes an entry with source `manual` / the draft's id / event `post` and keeps the draft read-only; only drafts are deleted |
 | `acc_draft_lines` | `draft_id` (cascade), `position`, `account_id`, `debit`, `credit` (≥ 0, CHECK), `party_type` (`customer`/`supplier`/`employee`, CHECK), `party_id`, `warehouse_id` | A draft's lines, replaced as a whole on each save |
 | `financial_categories` | `account_id` | The account a category posts to; none → other income / other expenses |
-| `accounting_periods` | `reopened_by`, `reopened_at`, `reopen_reason` | Months close in order (every earlier month since the first entry or first closed month); reopening needs a reason (also in the audit log) and later months reopened first. Posting into a closed month is refused by the posting service |
+| `accounting_periods` | `reopened_by`, `reopened_at`, `reopen_reason` | The latest closed month closes every month before it, with a row or without; reopening needs a reason (also in the audit log) and later months reopened first. Posting into a closed month is refused by the posting service |
 
 ### VAT on documents (ADR-014 D6, step 6; migration `v94_vat`)
 
@@ -163,6 +166,15 @@ code / net ("recorded before VAT data"), so history is not rewritten.
 | `purchase_orders` | `tax_amount` NOT NULL DEFAULT 0, `prices_include_vat` boolean (NULL until received) | The order's VAT at receipt and whether its unit costs included VAT |
 | `purchase_returns` | `tax_amount` numeric(14,2) NOT NULL DEFAULT 0 | The VAT in `total` |
 | `expenses` | `tax_amount` numeric(14,2) NOT NULL DEFAULT 0 | Input VAT included in `amount` (registered workspaces only, less than `amount`) |
+
+### Papers that print by themselves (migration `printing/20261229_01_papers`)
+
+Tenant tables with RLS. A paper is written in the transaction of what it tells of, by `printing/papers.py`.
+
+| Table | Columns | Meaning |
+|---|---|---|
+| `print_papers` | `key` (unique per workspace), `branch_id`, `place`, `place_name`, `title`, `lang`, `body`, `test`, `sent_by`, `sent_at`, `asked_at`, `times`, `page`, `printed_at`, `dropped_at`, `told_at`, `known_at` | One paper for a place with a printer. `times` counts the copies handed to a device, `page` is the open page that has it, `dropped_at` means nobody needs it any more, `told_at` that its sender's screen said it is late, `known_at` that somebody told the place themselves (it then prints headed so). `sent_at` is the time of the order. Deleted after 7 days |
+| `print_stations` | `branch_id`, `place` (key with the workspace), `device`, `page`, `seen_at`, `works_at` | Which open page prints for a place. Silent for 90 seconds, it is free for another. `works_at`: somebody saw its test paper come out |
 
 ## 3. Platform Tables (not tenant-scoped)
 

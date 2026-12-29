@@ -72,6 +72,12 @@
     "component": "ArchivePage"
   },
   {
+    "path": "audit",
+    "perm": "audit",
+    "module": null,
+    "component": "ActivityPage"
+  },
+  {
     "path": "clinic",
     "perm": "",
     "module": "healthcare_clinic",
@@ -204,6 +210,18 @@
     "component": "SendPage"
   },
   {
+    "path": "inventory/transfers/ask",
+    "perm": "operations",
+    "module": "operations",
+    "component": "AskPage"
+  },
+  {
+    "path": "inventory/transfers/requests/:id",
+    "perm": "operations|operations:approve",
+    "module": "operations",
+    "component": "RequestPage"
+  },
+  {
     "path": "inventory/transfers/:id/receive",
     "perm": "operations:receive|operations",
     "module": "inventory",
@@ -318,6 +336,12 @@
     "component": "KitchenDisplayPage"
   },
   {
+    "path": "restaurant/setup/:part?",
+    "perm": "restaurant:setup",
+    "module": "restaurant",
+    "component": "SetupPage"
+  },
+  {
     "path": "restaurant/tables",
     "perm": "restaurant:serve|restaurant:recipes|restaurant:waste",
     "module": "restaurant",
@@ -337,7 +361,7 @@
   },
   {
     "path": "shifts",
-    "perm": "shifts",
+    "perm": "shifts|shifts:own",
     "module": "pos",
     "component": "ShiftsPage"
   },

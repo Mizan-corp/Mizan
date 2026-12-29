@@ -11,7 +11,7 @@ import { Link } from "react-router-dom";
 import { Calculator, CheckCircle2, Coins, FileText, ListChecks, LockOpen, Pencil, Send } from "lucide-react";
 import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
-import { printDocument } from "@app/lib/documents";
+import { printDocument, receiptParams } from "@app/lib/documents";
 import { D, date as fmtDate, dayMonth, latinDigits, readAmount, readSignedAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
@@ -67,6 +67,8 @@ interface Entry {
   base_pay: string | null; bonus: string | null; deductions: string | null; advances: string | null; advances_carried: string | null;
   lateness_deduction: string | null; overtime_pay: string | null; bonus_payment: string | null; drawer_variance: string | null;
   working_days: number | null; notes: string | null; without_attendance: Paid | null;
+  /** The note was written where it says it is printed; an older one stays off the payslip. */
+  notes_on_slip?: boolean;
   /** Attended with no shift: what the shop's rules can't count for them. */
   not_counted?: NotCounted | null;
 }
@@ -100,7 +102,7 @@ export default function PayrollPage() {
   const [paying, setPaying] = useState(false);
   const [paySource, setPaySource] = useState("");
   const [reopening, setReopening] = useState(false);
-  const [adjusting, setAdjusting] = useState<{ entry: Entry; bonus: string; deductions: string; drawer_variance: string; notes: string } | null>(null);
+  const [adjusting, setAdjusting] = useState<{ entry: Entry; bonus: string; deductions: string; drawer_variance: string; notes: string; wrote: boolean } | null>(null);
   const [detail, setDetail] = useState<Entry | null>(null);
   const can = useAuth((s) => s.can);
   const canApprove = can("payroll:approve");
@@ -159,7 +161,7 @@ export default function PayrollPage() {
     mutationFn: (a: NonNullable<typeof adjusting>) =>
       api.put(`/hr/payroll/${a.entry.id}`, {
         bonus: readAmount(a.bonus, 2)?.toFixed(2) ?? "0", deductions: readAmount(a.deductions, 2)?.toFixed(2) ?? "0",
-        drawer_variance: readSignedAmount(a.drawer_variance, 2)?.toFixed(2) ?? "0", notes: a.notes || null,
+        drawer_variance: readSignedAmount(a.drawer_variance, 2)?.toFixed(2) ?? "0", notes: a.notes || null, notes_on_slip: a.wrote,
       }),
     onSuccess: () => { setAdjusting(null); invalidate(L("حُفظ تعديل الراتب", "Pay change saved")); },
   });
@@ -169,9 +171,9 @@ export default function PayrollPage() {
   const openAdjust = (e: Entry) => {
     setDetail(null);
     setAdjusting({ entry: e, bonus: D(e.bonus ?? 0).toFixed(2), deductions: D(e.deductions ?? 0).toFixed(2),
-      drawer_variance: D(e.drawer_variance ?? 0).toFixed(2), notes: e.notes ?? "" });
+      drawer_variance: D(e.drawer_variance ?? 0).toFixed(2), notes: e.notes ?? "", wrote: false });
   };
-  const printSlip = (e: Entry) => printDocument(`/hr/payroll/report/employee/${e.employee_id}`, { month, report_type: "ticket" });
+  const printSlip = (e: Entry) => printDocument(`/hr/payroll/report/employee/${e.employee_id}`, { month, report_type: "ticket", ...receiptParams() });
   const stepIndex = status ? { draft: 0, review: 1, approved: 2, paid: 3 }[status] : -1;
   const rows = entries.data ?? [];
   const totalNet = rows.reduce((s, e) => s.plus(D(e.net_salary ?? 0)), D(0));
@@ -335,7 +337,10 @@ export default function PayrollPage() {
             </div>
             <div>
               <label htmlFor="adj-notes" className="mb-1 block text-xs font-semibold text-muted">{L("ملاحظات", "Notes")}</label>
-              <Input id="adj-notes" maxLength={1000} value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value })} />
+              <Input id="adj-notes" maxLength={1000} aria-describedby="adj-notes-hint" value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value, wrote: true })} />
+              <p id="adj-notes-hint" className="mt-1 text-xs text-muted">{adjusting.notes && !adjusting.wrote && !adjusting.entry.notes_on_slip
+                ? L("الملاحظة دي قديمة وما بتتطبعش في إيصال المرتب. لو عدّلتها هتتطبع.", "This is an older note and isn't printed on the payslip. If you change it, it will be.")
+                : L("بتتطبع في إيصال المرتب جنب المبلغ اللي غيّرته.", "Printed on the payslip, beside the amount you changed.")}</p>
             </div>
             {adjust.isError && <ErrorBox message={(adjust.error as Error).message} />}
             <StillNeeded items={adjustNeeds} />
@@ -398,7 +403,7 @@ export default function PayrollPage() {
                           </Button>
                         )}
                         <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => printSlip(e)}>
-                          {L("قسيمة", "Payslip")}
+                          {L("إيصال المرتب", "Payslip")}
                         </Button>
                       </div>
                     </td>
@@ -474,16 +479,17 @@ function ChangeLines({ people, cur }: { people: Changed[]; cur: string }) {
 }
 
 /** What changed after the month was calculated, and for whom, in place of the month's next step. */
-/** Not a setting the shop changed: the release did (recalculation.py). */
-const COUNTED_ONCE = "missed_punch_counted_once";
+/** Not settings the shop changed: a release did (recalculation.py). */
+const COUNTED_ONCE = "missed_punch_counted_once", AWAY_COUNTED = "days_away_counted";
 
 function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string[]; cur: string }) {
   const { L } = useText();
-  const theirs = rules.filter((k) => k !== COUNTED_ONCE);
+  const theirs = rules.filter((k) => k !== COUNTED_ONCE && k !== AWAY_COUNTED);
   return (
     <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
       <p className="font-semibold">{L("في حاجة اتغيرت بعد الحساب", "Something changed after the calculation")}</p>
       {rules.includes(COUNTED_ONCE) && <p className="py-1">{L("خصم نسيان البصمة بقى بيتحسب مرة واحدة. كان بيتحسب مرتين لما بصمة الخروج تنقص.", "The deduction for a missed punch is now taken once. A missed check-out used to take it twice.")}</p>}
+      {rules.includes(AWAY_COUNTED) && <p className="py-1">{L("الإجازة والمأمورية اللي متسجلين من غير وقت بقوا بيتحسبوا. كانوا بيتحسبوا غياب.", "A leave or an errand recorded with no time is now counted. It used to be taken for an absence.")}</p>}
       {theirs.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(theirs.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
       <ChangeLines people={people} cur={cur} />
     </div>
@@ -788,7 +794,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap gap-2 max-md:[&_button]:h-11">
             {onAdjust && <Button variant="outline" size="sm" onClick={() => onAdjust(entry)}><Pencil size={16} /> {L("تعديل الراتب", "Change pay")}</Button>}
-            <Button variant="outline" size="sm" onClick={() => onPrint(entry)}><FileText size={16} /> {L("قسيمة", "Payslip")}</Button>
+            <Button variant="outline" size="sm" onClick={() => onPrint(entry)}><FileText size={16} /> {L("إيصال المرتب", "Payslip")}</Button>
           </div>
           <table className="w-full text-sm [&_td.num]:whitespace-nowrap">
             <tbody>

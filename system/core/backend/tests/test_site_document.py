@@ -165,6 +165,17 @@ class SiteDocumentTests(unittest.TestCase):
         self.assertEqual(problems(unlabelled), [])
         self.assertProblem(unlabelled, 'menus.tabs.items.0.link.label.ar: has no label in this language', publish=True)
 
+    def test_what_the_editor_offers_for_the_whole_site(self):
+        from app.platform.site.site_document import describe
+
+        out = describe()
+        self.assertEqual(['classic', 'tech', 'sign'], [t['id'] for t in out['themes']])
+        self.assertEqual(('#00A8E8', None), (out['themes'][1]['colors']['primary'], out['themes'][1]['colors']['accent']))
+        self.assertIn({'id': 'exo-2', 'name': 'Exo 2', 'scripts': ['latin']}, out['typefaces'])
+        for name, field in {**out['identity']['properties'], **out['menu']['items']['properties']}.items():
+            if name != 'id':
+                self.assertEqual({'ar', 'en'}, set(field['x-label']), name)
+
     def test_size(self):
         doc = full()
         doc['menus']['main']['items'][0]['children'] = [

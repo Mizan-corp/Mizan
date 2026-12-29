@@ -2,7 +2,7 @@
 .mz-faq--two .mz-faq-items{grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));align-items:start}
 .mz-faq-item{background:var(--mz-surface-2);border:1px solid var(--mz-border);border-radius:var(--mz-radius-card)}
 .mz-faq-q{display:flex;align-items:center;justify-content:space-between;gap:var(--mz-gap-s);padding:var(--mz-gap-m)}
-.mz-faq-qtext{margin:0;font-size:var(--mz-text-h3);line-height:1.4;font-weight:600}
+.mz-faq-qtext{margin:0;line-height:1.4;font-weight:600}
 .mz-faq-a{padding:0 var(--mz-gap-m) var(--mz-gap-m);margin:0;color:var(--mz-muted)}
 .mz-faq--accordion summary{cursor:pointer;list-style:none;min-height:44px}
 .mz-faq--accordion summary::-webkit-details-marker{display:none}
@@ -15,7 +15,7 @@
 .mz-faq-row summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-block-size:4rem;padding-block:1rem;color:var(--mz-heading);cursor:pointer;list-style:none}
 .mz-faq-row summary::-webkit-details-marker{display:none}
 .mz-faq-row summary:hover{color:var(--mz-link)}
-.mz-faq-row .mz-faq-qtext{color:inherit;font-size:clamp(1.0625rem,1rem + .3vw,1.25rem)}
+.mz-faq-row .mz-faq-qtext{color:inherit}
 .mz-faq-row summary .mz-i{color:var(--mz-muted);transition:rotate calc(var(--mz-motion) * 350ms) var(--mz-ease)}
 .mz-faq-row[open] summary .mz-i{rotate:180deg;color:var(--mz-link)}
 .mz-faq-row .mz-faq-a{max-inline-size:62ch;padding:0 0 1.25rem;font-size:1.0625rem;line-height:1.75}

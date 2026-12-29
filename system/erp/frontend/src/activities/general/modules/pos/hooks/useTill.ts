@@ -21,6 +21,7 @@ import { useBranch } from "@app/components/AppShell";
 import { useAfterScans } from "./useAfterScans";
 import { useOpeningCash } from "./useOpeningCash";
 import { usePayment } from "./usePayment";
+import { useTemporaryReceipt } from "./useTemporaryReceipt";
 import { discountControlId, WHOLE_SALE } from "../components/DiscountControl";
 import { type MissedCode } from "../components/MissedCodes";
 import { quantityFieldId } from "../components/QuantityField";
@@ -33,6 +34,7 @@ import { documentTaxes, sumTaxes, useVat, type TaxCode } from "@app/lib/vat";
 import { useAuth } from "@/stores/auth";
 import { useCurrentShift, useDiscountLimit, usePosSettings } from "../api";
 import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
+import { type Sold, soldFrom } from "../temporaryReceipt";
 import { useNoPrice } from "../noPrice";
 import type { Payment, Saved } from "../components/PaymentPanel";
 import {
@@ -72,8 +74,8 @@ export interface HeldBill { id: string; cart: CartItem[]; discount?: Discount | 
 const SALE_TIMEOUT_MS = 12_000;
 
 /** How a sale is paid, from the payment window or from the panel beside the cart: what the server is sent, what
- * goes in the drawer, and what is said after. */
-interface Paid { request: ReturnType<typeof usePayment>["request"]; due: Decimal; cash: Decimal; change: Decimal; owed: Decimal; customerId: string }
+ * goes in the drawer, and what is said after. `parts`: from the panel, each way and its amount. */
+interface Paid { request: ReturnType<typeof usePayment>["request"]; due: Decimal; cash: Decimal; change: Decimal; owed: Decimal; customerId: string; parts?: Payment["parts"] }
 
 function fromPanel(p: Payment, total: Decimal): Paid {
   const credit = D(p.onAccount).gt(0);
@@ -81,7 +83,7 @@ function fromPanel(p: Payment, total: Decimal): Paid {
   const paid = sum(p.parts), back = changeOf(p.parts);
   const one = !credit && p.parts.length === 1 ? p.parts[0] : null;
   return {
-    due: credit ? total : total.minus(p.rounding), change: back, owed: D(p.onAccount),
+    due: credit ? total : total.minus(p.rounding), change: back, owed: D(p.onAccount), parts: p.parts,
     cash: sum(p.parts.filter((x) => x.method === "cash")), customerId: p.customerId ?? "",
     request: {
       is_credit: credit, payment_method: credit ? "credit" : one?.method ?? "cash", wallet_id: one?.wallet_id ?? null,
@@ -167,7 +169,8 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const reachable = useConnection((s) => s.reachable);
   const keys = useHasKeys();
   const saved = useSaleQueue();
-  const [savedSale, setSavedSale] = useState<{ total: string; change: string } | null>(null);
+  const [savedSale, setSavedSale] = useState<{ id: string; change: string; receipt: Sold } | null>(null);
+  const printTemporary = useTemporaryReceipt();
   useEffect(() => { void checkDeviceKeeps(); }, []);
   const settings = usePosSettings();
   const override = canOverridePrice(settings, can);
@@ -245,7 +248,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const gate = paymentGate(shift.isSuccess ? !!shift.data : undefined, settings.requireActiveShift);
   // The trial or the plan ended: no sale is started. A shift still opens for sales this device has to send.
   const ended = !!useAccess()?.ended;
-  const canOpenShift = can("shifts") && (!ended || saved.mine.length > 0);
+  const canOpenShift = can("shifts|shifts:own") && (!ended || saved.mine.length > 0);
   // With a panel the shift is opened where the paying is, for the branch the till is on.
   const { amount: initialAmount, setAmount: setInitialAmount, left: leftInDrawer } = useOpeningCash("pos-opening",
     panel ? (shiftMissing && canOpenShift ? warehouseId : null) : openShiftFor?.id);
@@ -738,6 +741,13 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     }
   }
 
+  /** The cart and its payment as a temporary receipt tells them. */
+  const receiptNow = (at: string, paid: Paid): Sold => soldFrom({
+    at, seller: useAuth.getState().user?.full_name, branch: branchName ?? undefined, customer: customers.data?.find((c) => c.id === paid.customerId)?.name, sums,
+    payment: paid.parts ? { due: paid.due, cash: paid.cash, isCredit: paid.owed.gt(0), onCredit: paid, request: { wallet_id: null, payments: paid.parts } } : payment,
+    lines: cart.map((i, n) => ({ name: i.product.name, qty: String(i.qty), unit: i.product.unit ?? "", price: unitPrice(i).toFixed(2), less: sums.lines[n].off.toFixed(2) })),
+  });
+
   /** The sale as the device keeps it: with the last sync's prices, and the cart. */
   function toKeep(payload: ReturnType<typeof body>, catalogue: Awaited<ReturnType<typeof keptCatalogue>>, paid: Paid): NewSale {
     const user = useAuth.getState().user;
@@ -754,6 +764,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
         total: paid.due.toFixed(2), cash: paid.cash.toFixed(2), customer: customers.data?.find((c) => c.id === paid.customerId)?.name ?? null,
         lines: cart.map((i) => ({ name: i.product.name, qty: i.qty, unit: i.product.unit })),
       },
+      receipt: receiptNow(tillTime(catalogue), paid),
       bill,
     };
   }
@@ -761,7 +772,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
   const checkout = useMutation({
     networkMode: "always",
     onMutate: () => setPaying(true),
-    mutationFn: async (given: Payment | undefined): Promise<{ id: string; sale: SaleResult; before: Before | null } | { id: string; saved: { total: string; change: string } }> => {
+    mutationFn: async (given: Payment | undefined): Promise<{ id: string; sale: SaleResult; before: Before | null } | { id: string; saved: { change: string; receipt: Sold } }> => {
       const paid = given ? fromPanel(given, total) : inWindow;
       const catalogue = await keptCatalogue(warehouseId);
       const payload = body(paid, tillTime(catalogue));
@@ -782,7 +793,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
       else if (done.why instanceof ApiError && done.why.status === 401) toast("warning", t("انتهت الجلسة. الفاتورة محفوظة على الجهاز، وتُرسل بعد دخولك من جديد."));
       else if (done.why) toast("warning", tf("لم يتأكد تسجيلها، وستُرسل من جديد: {why}", { why: (done.why as Error).message }));
       void navigator.storage?.persist?.().catch(() => undefined);
-      return { id: done.id, saved: { total: paid.due.toFixed(2), change: paid.change.toFixed(2) } };
+      return { id: done.id, saved: { change: paid.change.toFixed(2), receipt: receiptNow(tillTime(catalogue), paid) } };
     },
     onSuccess: (r) => {
       const before = "sale" in r ? r.before : null;
@@ -791,7 +802,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
       clearSale();
       shownRef.current = r.id;
       if ("saved" in r) {
-        setSavedSale(r.saved);
+        setSavedSale({ id: r.id, ...r.saved });
         return;
       }
       setSaleDone({ ...r.sale, before: before && { ...before, missing: before.missing.map((id) => names.get(id) ?? "") } });
@@ -841,8 +852,13 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     const win = settings.autoPrintReceipt ? window.open("about:blank", "_blank") : null;
     return checkout.mutateAsync(given, {
       onSuccess: async (r) => {
+        if ("saved" in r) {
+          if (win && printTemporary) printTemporary(r.id, r.saved.receipt, win);
+          else win?.close();
+          return;
+        }
         // Not printed by itself either when it isn't what was confirmed: the cashier reads that first.
-        if ("saved" in r || r.before) { win?.close(); return; }
+        if (r.before) { win?.close(); return; }
         if (!settings.autoPrintReceipt) return;
         if (!win) {
           toast("warning", t("تعذر فتح الطباعة التلقائية — اسمح للمتصفح بفتح النوافذ ثم اطبع من زر الطباعة"));
@@ -944,7 +960,7 @@ export function useTill({ panel = false }: { panel?: boolean } = {}) {
     addToCart, scanBarcode, queueOpen, setQueueOpen, unfinished, hardwareModalOpen, setHardwareModalOpen, shortcutsModalOpen, setShortcutsModalOpen,
     scannable, rxNeeds, inFractions, unitPrice, vat, sums, vatTotals, total, subtotalBeforeDiscount, totalDiscount, payment, isCredit, cashInput,
     setCashInput, split, setSplit, onCredit, settled, cashIssue, persistHeld, resume, restOnCredit, scans, start, editDiscount, checkout, putBack, payBlocked,
-    pay, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
+    pay, printTemporary, saveQuotation, openShift, creditWarning, handleNumpadPress, handleQuickTender,
     pick, save, clearCart, moreOpen, setMoreOpen, billNo, paidBy, setPaidBy, dialogOpen, rxMissing, paying, offered, entered, setEntered, sheet, setSheet,
   };
 }

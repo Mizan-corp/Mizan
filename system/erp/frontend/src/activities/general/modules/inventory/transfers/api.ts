@@ -27,9 +27,18 @@ export interface Transfer extends Row { version: number; ended: boolean; note: s
 export interface Page { items: Row[]; total: number; page: number; pages: number; value: string | null }
 export interface Stock { product_id: string; counted: boolean; free: string }
 export interface Where { places: (Place & { qty: string | null })[]; on_the_way: string; total: string | null }
+interface AskLine { product_id: string; name: string; qty: number }
 export interface Ask {
-  id: string; doc_number: string;
-  metadata: { from: string; to: string; from_id: string; to_id: string; items?: { product_id: string; name: string; qty: number }[] };
+  id: string; doc_number: string; status: string | null; created_by: string | null; created_at: string;
+  metadata: { from: string; to: string; from_id: string; to_id: string; items?: AskLine[]; approved_items?: AskLine[]; refused?: boolean; cancelled_at?: string };
+}
+/** What to prepare: what was approved, when it is less than what was asked. */
+export const wanted = ({ metadata: { items = [], approved_items } }: Ask): AskLine[] =>
+  (approved_items ? items.flatMap((i) => { const yes = approved_items.find((a) => a.product_id === i.product_id); return yes ? [{ ...i, qty: yes.qty }] : []; }) : items);
+export interface AskedLine { product_id: string; name: string; name_en: string | null; unit: string; asked: string; approved: string | null; available: string | null }
+export interface Request {
+  id: string; number: string; status: "pending" | "approved" | "fulfilled" | "cancelled"; refused: boolean; from_place: Place; to_place: Place; asked_by: string; asked_at: string; mine: boolean;
+  note: string | null; answered_by: string | null; answered_at: string | null; reason: string | null; lines: AskedLine[]; may: { answer: boolean; cancel: boolean; prepare: boolean };
 }
 
 export const KEYS = { all: ["transfers"] as const, one: (id: string) => ["transfers", id] as const };
@@ -44,11 +53,22 @@ export const usePast = () => useInfiniteQuery({
   queryKey: [...KEYS.all, "past"], initialPageParam: 1, queryFn: ({ pageParam }) => api.get<Page>(HOME, { state: "past", page: pageParam, page_size: 20 }),
   getNextPageParam: (last) => (last.page < last.pages ? last.page + 1 : undefined),
 });
-/** The requests of other branches someone approved: goods to prepare. */
-export const useAsks = (enabled: boolean) => useQuery({
-  queryKey: ["operations", "asks"], enabled,
-  queryFn: () => api.get<{ items: Ask[] }>("/operations/", { doc_type: "stock_request", status: "approved", page_size: 50 }).then((r) => r.items),
+/** The requests in one state, of the branches this person reads. */
+export const useAsks = (status: "pending" | "approved" | "cancelled", enabled: boolean) => useQuery({
+  queryKey: ["operations", "asks", status], enabled,
+  queryFn: () => api.get<{ items: Ask[] }>("/operations/", { doc_type: "stock_request", status, page_size: 50 }).then((r) => r.items),
 });
+const ASKS = "/operations/stock-requests";
+export const REQUESTS = `${HOME}/requests`;
+export const useRequest = (id: string | null) => useQuery({ queryKey: ["operations", "request", id], enabled: !!id, queryFn: () => api.get<Request>(`${ASKS}/${id}`) });
+/** Whether the branch has enough of each; nothing for who may not read it. */
+export const useEnough = (branch: string, items: { product_id: string; qty: string }[]) => useQuery({
+  queryKey: ["operations", "enough", branch, items], enabled: items.length > 0, placeholderData: keepPreviousData,
+  queryFn: () => api.post<{ product_id: string; enough: boolean }[]>(`${ASKS}/enough`, { warehouse_id: branch, items }),
+});
+export const askFor = (body: { from_warehouse_id: string; to_warehouse_id: string; items: { product_id: string; qty: string }[]; notes: string | null; client_id: string }) => api.post<{ id: string }>("/operations/stock-request", body);
+export const approve = (id: string, items: { product_id: string; qty: string }[]) => api.post<unknown>(`${ASKS}/${id}/approve`, { items });
+export const endRequest = (id: string, reason: string | null) => api.post<unknown>(`${ASKS}/${id}/cancel`, { reason });
 export const useTransfer = (id: string | null) => useQuery({ queryKey: KEYS.one(id ?? ""), enabled: !!id, queryFn: () => api.get<Transfer>(`${HOME}/${id}`) });
 export const useStock = (branch: string, products: string[]) => useQuery({
   queryKey: [...KEYS.all, "stock", branch, [...products].sort()], enabled: !!branch && products.length > 0, placeholderData: keepPreviousData,

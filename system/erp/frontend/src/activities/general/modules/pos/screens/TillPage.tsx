@@ -51,7 +51,7 @@ function Counter({ till }: { till: Till }) {
       {till.noBranch ? <main className="col-span-2 overflow-y-auto p-6"><NoBranch title="نقطة البيع" /></main> : (<>
       <main className="flex min-h-0 min-w-0 flex-col gap-3 p-3 xl:p-4">
         <ConnectionNotice syncedAt={till.kept.data?.at} />
-        {ended ? <SellingEnded canClose={till.can("shifts") && !!shift.data && shift.data.id !== LOCAL_SHIFT} /> : <Sale till={till} />}
+        {ended ? <SellingEnded canClose={till.can("shifts|shifts:own") && !!shift.data && shift.data.id !== LOCAL_SHIFT} /> : <Sale till={till} />}
       </main>
       <aside className="flex min-h-0 flex-col overflow-y-auto border-s border-line bg-card px-4 py-4 xl:px-5"><PaySide till={till} /></aside>
       </>)}

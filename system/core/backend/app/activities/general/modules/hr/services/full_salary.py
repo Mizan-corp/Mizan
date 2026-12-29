@@ -12,6 +12,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.activities.general.modules.hr.services.payroll_engine import _cents, _money
+from app.platform.printing.sheet import EN_MONTHS
 
 UNRECORDED = "unrecorded"
 NOTES = {"pre-hire": "قبل تاريخ التعيين", "left": "بعد آخر يوم شغل", UNRECORDED: ""}
@@ -52,15 +53,30 @@ def worked(daily: list[dict] | None) -> dict | None:
         return None
     out = {"days": len(paid), "of": len(daily), "from": paid[0] if paid[0] != daily[0]["date"] else None,
            "to": paid[-1] if paid[-1] != daily[-1]["date"] else None}
-    return {**out, "words": _words(out)}
+    return {**out, "words": words(out)}
 
 
 def _days(n: int) -> str:
     return "يوم واحد" if n == 1 else "يومين" if n == 2 else f"{n} أيام" if n <= 10 else f"{n} يوم"
 
 
-def _words(paid: dict) -> str:
+def _in_english(paid: dict) -> str:
+    """As the payroll page says it (PayrollPage.tsx, paidWords)."""
+    def day(iso: str) -> str:
+        return f"{int(iso[8:10])} {EN_MONTHS[int(iso[5:7]) - 1]}"
+
+    start, end = paid["from"], paid["to"]
+    if not start and not end:
+        return "The whole month"
+    said = f"{day(start)} only" if start == end else f"From {day(start)} to {day(end)}" if start and end else f"From {day(start)}" if start else f"Up to {day(end)}"
+    return f"{said}: {paid['days']} of {paid['of']} days"
+
+
+def words(paid: dict, lang: str = "ar") -> str:
     """A sentence for a slip and the payroll page: «من 11 نوفمبر لآخر الشهر: 20 يوم من 30»."""
+    if lang == "en":
+        return _in_english(paid)
+
     def day(iso: str) -> str:
         return f"{int(iso[8:10])} {MONTHS[int(iso[5:7]) - 1]}"
 

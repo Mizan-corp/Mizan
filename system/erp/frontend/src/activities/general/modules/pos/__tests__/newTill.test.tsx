@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 const sound = vi.hoisted(() => ({ click: vi.fn(), error: vi.fn(), scan: vi.fn(), success: vi.fn(), hold: vi.fn(), warning: vi.fn() }));
+/** With `off`, no connection: the sale stays on the device, as `kept`. */
+const cut = vi.hoisted(() => ({ off: false, kept: null as { receipt: Sold } | null }));
 vi.mock("@/lib/sound", async (real) => ({ ...(await real<object>()), sound }));
 vi.mock("@/lib/api", () => ({
   api, apiUrl: (p: string) => p, ApiError: class extends Error { status = 0; }, isUnreachable: () => false, openPrintDoc: vi.fn(), signOutSession: vi.fn(),
@@ -16,10 +18,11 @@ vi.mock("@/stores/auth", () => {
   return { useAuth: Object.assign((sel?: (s: typeof state) => unknown) => (sel ? sel(state) : state), { getState: () => state }) };
 });
 vi.mock("../offlineTill", async (real) => ({ ...(await real<object>()), syncCatalogue: async () => null, keptCatalogue: async () => null }));
-vi.mock("@app/lib/saleSync", async (real) => ({ ...(await real<object>()), checkout: async (_: unknown, __: boolean, send: () => Promise<unknown>) => ({ id: "1", recorded: await send() }) }));
+vi.mock("@app/lib/saleSync", async (real) => ({ ...(await real<object>()), checkout: async (sale: { receipt: Sold }, _: boolean, send: () => Promise<unknown>) => (cut.off ? (cut.kept = sale, { id: "4f2a91c7-0000-4000-8000-000000000000" }) : { id: "1", recorded: await send() }) }));
 
 import { ToastProvider } from "@/components/ui";
 import TillPage from "../screens/TillPage";
+import type { Sold } from "../temporaryReceipt";
 
 const TEA = "6221000000039", GUM = "96385074"; // an EAN-13 and an EAN-8
 const CHEESE = "6221000000058"; // weighed
@@ -27,7 +30,7 @@ const PRODUCTS = [[TEA, "شاي", "45.00"], [GUM, "لبان", "5.00"], ["MZ-100"
   .map(([id, name, retail_price]) => ({ id, name, barcode: id, unit: id === CHEESE ? "كجم" : "قطعة", retail_price, wholesale_price: "0", current_qty: "50", extra: {} }));
 const ANSWERS: Record<string, unknown> = {
   "/stock/warehouses": [{ id: "b", name: "الفرع", mine: true }], "/shifts/current": { id: "s", started_at: "2026-12-29T08:00:00Z" },
-  "/products": { items: PRODUCTS }, "/pos/settings": { values: { allow_price_override: true } }, "/wallets": [], "/sales/discount-limit": { percent: "50" },
+  "/products": { items: PRODUCTS }, "/pos/settings": { values: { allow_price_override: true } }, "/wallets": [], "/sales/receipt/blank": { page: "", units: {}, words: {} }, "/sales/discount-limit": { percent: "50" },
   "/customers": [{ id: "m", name: "أحمد", phone: null, balance: "0", credit_limit: null }], "/settings/workspace-profile": { activity: "general", variants: {}, fields: {} },
 };
 /** Holds back a scan's answer until it is let go. */
@@ -61,7 +64,7 @@ const sold = () => api.post.mock.calls.filter(([path]) => path === "/sales").map
 const received = () => screen.getByLabelText<HTMLInputElement>("استلمت");
 
 beforeEach(() => {
-  slow = null;
+  slow = null; cut.off = false;
   Element.prototype.scrollIntoView = () => {}; // jsdom has none
   api.get.mockImplementation(async (path: string) => {
     if (!path.startsWith("/pos/scan/")) return ANSWERS[path] ?? null;
@@ -157,6 +160,23 @@ describe("at a counter", () => {
     await act(async () => answer());
     await waitFor(() => expect(sold()).toHaveLength(2));
     expect(sold()[1].items).toMatchObject([{ product_id: GUM, qty: "1" }]);
+  }, 30_000);
+
+  it("sold without a connection: it has a temporary number and receipt, which says how it was paid", async () => {
+    cut.off = true;
+    await open("counter");
+    await scan(TEA, 1);
+    await press("بنك", "radio");
+    await press(/^التحويل وصل/);
+    await screen.findByText("T-4F2A-91C7");
+    expect(screen.getByRole("button", { name: "طباعة إيصال مؤقت" })).toBeTruthy();
+    expect(cut.kept!.receipt).toMatchObject({ ways: [["bank", "45.00"]], owed: "0.00", total: "45.00", customer: "" });
+    await press("بيعة جديدة");
+    await scan(GUM, 1);
+    await press("آجل", "radio");
+    await press(/أحمد/);
+    await press(/^سجّل على الحساب/);
+    await waitFor(() => expect(cut.kept!.receipt).toMatchObject({ ways: [], owed: "5.00", customer: "أحمد" }));
   }, 30_000);
 
   it("a sale that was recorded before another way says so, and stays until it is read", async () => {

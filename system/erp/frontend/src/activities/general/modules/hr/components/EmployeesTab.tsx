@@ -9,8 +9,9 @@ import { date as fmtDate, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
-import { printDocument } from "@app/lib/documents";
+import { printDocument, receiptParams } from "@app/lib/documents";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { pageCount } from "../../finance/lib";
 import { currentMonth, type HrSettings, lastDayOf, today } from "../lib";
@@ -118,6 +119,13 @@ export function EmployeesTab() {
   const activeShifts = (shifts.data ?? []).filter((s) => s.is_active || s.id === form?.shift_id);
   const rows = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
+  const stop = (e: Employee) => {
+    setActive.reset();
+    if (e.is_active) setStopping({ emp: e, lastDay: today() });
+    else setActive.mutate({ e });
+  };
+  const editing = form?.id ? rows.find((e) => e.id === form.id) : undefined;
+  const changed = !!editing && JSON.stringify(form) !== JSON.stringify(formOf(editing));
 
   return (
     <div className="flex flex-col gap-4">
@@ -139,6 +147,7 @@ export function EmployeesTab() {
                action={<Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> {L("موظف جديد", "New employee")}</Button>} />
       ) : (
         <>
+          <ResponsiveList tableFrom={820} table={
           <div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
@@ -150,12 +159,12 @@ export function EmployeesTab() {
                 <th className="p-3 text-start">{L("تاريخ التعيين", "Start date")}</th>
                 <th className="p-3 text-end">{L("الراتب الشهري", "Monthly salary")}</th>
                 <th className="p-3 text-start">{L("الحالة", "Status")}</th>
-                <th className="p-3" />
+                <th className="p-3"><span className="sr-only">{L("إجراءات", "Actions")}</span></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((e) => (
-                <tr key={e.id} className={`border-b border-line/60 last:border-0 hover:bg-elevated/40 ${e.is_active ? "" : "opacity-60"}`}>
+                <tr key={e.id} className="border-b border-line/60 last:border-0 hover:bg-elevated/40">
                   <td className="num p-3 text-muted" dir="ltr">{e.emp_code ?? "—"}</td>
                   <td className="p-3 font-bold">{e.name}</td>
                   <td className="p-3">{e.position || "—"}</td>
@@ -175,7 +184,7 @@ export function EmployeesTab() {
                       </Button>
                       <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={e.is_active ? L(`إيقاف ${e.name}`, `Stop ${e.name}`) : L(`تفعيل ${e.name}`, `Bring back ${e.name}`)}
                               disabled={setActive.isPending}
-                              onClick={() => { setActive.reset(); if (e.is_active) setStopping({ emp: e, lastDay: today() }); else setActive.mutate({ e }); }}>
+                              onClick={() => stop(e)}>
                         <Power className="size-4" />
                       </Button>
                     </div>
@@ -185,6 +194,16 @@ export function EmployeesTab() {
             </tbody>
           </table>
           </div>
+          }>
+            <ListRows label={L("الموظفون", "Employees")}>
+              {rows.map((e) => (
+                <ListRow key={e.id} title={e.name} openLabel={L(`بيانات ${e.name}`, `Details of ${e.name}`)} onOpen={() => setForm(formOf(e))}
+                         amount={<span className="num">{moneyIn(e.monthly_salary, cur)}</span>}
+                         details={[e.position, e.shift_name ?? (e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : e.emp_code && <span className="num" dir="ltr">{e.emp_code}</span>)]}
+                         aside={!e.is_active && (e.left_on ? `${L("آخر يوم", "Last day")} ${fmtDate(e.left_on)}` : L("موقوف", "Stopped"))} />
+              ))}
+            </ListRows>
+          </ResponsiveList>
           <Pager page={page} pages={pageCount(total, EMPLOYEES_PAGE)} total={total} unit={L("موظف", total === 1 ? "employee" : "employees")} busy={list.isFetching} onPage={setPage} />
         </>
       )}
@@ -192,6 +211,16 @@ export function EmployeesTab() {
       <Modal open={!!form} onClose={closeForm} title={form?.id ? L(`تعديل ${form.name}`, `Edit ${form.name}`) : L("موظف جديد", "New employee")} wide>
         {form && (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!save.isPending && form.name.trim() && salaryOk(form)) save.mutate(form); }}>
+            {editing && (
+              <div className="flex flex-wrap gap-2 max-md:[&_button]:h-11">
+                <Button type="button" variant="outline" size="sm" disabled={changed} onClick={() => { closeForm(); setReport({ emp: editing, month: currentMonth() }); }}>
+                  <FileText className="size-4" /> {L("إيصال المرتب والتقرير", "Payslip and report")}
+                </Button>
+                <Button type="button" variant="outline" size="sm" disabled={changed || setActive.isPending} onClick={() => { closeForm(); stop(editing); }}>
+                  <Power className="size-4" /> {editing.is_active ? L("إيقاف", "Stop") : L("تفعيل", "Bring back")}
+                </Button>
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label htmlFor="emp-name" className={LABEL}>{L("الاسم *", "Name *")}</label>
@@ -275,8 +304,8 @@ export function EmployeesTab() {
                 <FileText className="size-4" /> {L("التقرير التفصيلي", "Detailed report")}
               </Button>
               <Button variant="outline" disabled={!report.month}
-                      onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "ticket" })}>
-                <FileText className="size-4" /> {L("قسيمة الراتب", "Payslip")}
+                      onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "ticket", ...receiptParams() })}>
+                <FileText className="size-4" /> {L("إيصال المرتب", "Payslip")}
               </Button>
             </div>
             <p className="text-[11px] text-muted">{L("الشهر المعتمد يُعرض كما اعتُمد؛ الشهر الذي لم يُحسب بعد يُعرض تقديراً بالبيانات الحالية.", "An approved month shows as it was approved. A month not calculated yet shows an estimate from today's records.")}</p>

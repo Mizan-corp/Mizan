@@ -41,6 +41,7 @@ CORE = (
     "app.platform.notifications.models.device_token",
     "app.platform.notifications.models.notification",
     "app.platform.permissions.models",
+    "app.platform.printing.models",
     "app.platform.settings.models",
     "app.platform.site.models",
     "app.platform.site_analytics.models",

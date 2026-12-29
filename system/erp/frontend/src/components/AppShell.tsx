@@ -641,6 +641,8 @@ export default function Shell() {
   // A screen with its own frame is drawn without the menu, unless it is shut (its module off, or not this person's to open).
   const own = moduleDefinitions.flatMap((m) => m.routes ?? []).find((r) => r.frame === "own" && isPathActive(`/${r.path}`));
   const off = useModulesStore((s) => s.isLoaded && !!own?.module && !own.module.split("|").some(s.hasModule));
+  // Moving within one settings page (from one person to the next) keeps it as it is.
+  const screen = inSettings ? pathname.replace(/(\/settings\/[^/]+)\/.*$/, "$1") : pathname;
   const settingsList = inSettings && SHELL_VARIANTS[CLASSIC_SHELL].nav;
 
   useEffect(() => {
@@ -696,7 +698,7 @@ export default function Shell() {
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-[25px] lg:pt-[26px]">
           {/* Around the transition, not in each screen: the one on screen stays until the next one's code is here. */}
           <Suspense fallback={<PageSpinner />}>
-            <PageTransition routeKey={pathname}>
+            <PageTransition routeKey={screen}>
               <Outlet />
             </PageTransition>
           </Suspense>

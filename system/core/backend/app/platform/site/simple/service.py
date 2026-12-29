@@ -28,6 +28,7 @@ from app.platform.settings.countries import phone, workspace_country
 from app.platform.settings.models import StoreSetting
 from app.platform.site import service as site_service
 from app.platform.site.models import SitePage, SiteSettings
+from app.platform.site.site_document import SITE_KIND
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
@@ -152,8 +153,9 @@ async def load_snapshot(db: AsyncSession, *, lock: bool = False) -> Snapshot:
         country=await workspace_country(db))
     if snap.has_inventory:
         from app.activities.general.modules.inventory.models.product import Category, Product
+        from app.activities.general.modules.inventory.storefront.medicines import on_site
         snap.p_row, snap.c_row = rows.get(P_KEY), rows.get(C_KEY)
-        active = (Product.tenant_id == tid, Product.is_active.is_(True))
+        active = (Product.tenant_id == tid, on_site())
         snap.products = [tuple(r) for r in (await db.execute(
             select(Product.id, Product.category_id, Product.subcategory_id).where(*active)
             .order_by(Product.id).limit(SITE_LIMIT + 1))).all()]
@@ -626,6 +628,8 @@ async def get_state(db: AsyncSession, user) -> dict:
     view = state_view(await load_snapshot(db), user)
     # As the shop's papers name it, so a shop that typed no name in its settings starts from its workspace's.
     view["prefill"]["name"] = {lang: (await shop_of(db, lang))["name"] for lang in ("ar", "en")}
+    # A site made of sections (ADR-021) has its own editor; the wizard and the older one can't open its pages.
+    view["sections"] = await db.scalar(select(SitePage.id).where(SitePage.kind == SITE_KIND).limit(1)) is not None
     return view
 
 

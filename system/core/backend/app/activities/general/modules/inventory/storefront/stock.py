@@ -15,7 +15,7 @@ or the workspace declares that field).
 """
 import uuid
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, select
 
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
@@ -63,7 +63,7 @@ async def stock_state(db, tenant_id, product_id):
     """(available, allow_backorder) for one product.
 
     `available` is None when the product is not tracked (always sellable),
-    otherwise the movement balance the POS itself sells against.
+    otherwise what the till itself can sell of it, in all the branches that counted it.
     """
     row = (await db.execute(select(Product.stock_status, Product.allow_backorder).where(
         Product.tenant_id == tenant_id, Product.id == product_id))).first()
@@ -72,25 +72,34 @@ async def stock_state(db, tenant_id, product_id):
     tracked, backorder = row[0], row[1] is True
     if tracked != "tracked":
         return None, backorder
-    balance = dict((await db.execute(_balance_query(tenant_id, [product_id]))).all()).get(product_id)
-    return int(balance or 0), backorder
+    return int((await _balances(db, tenant_id, [product_id])).get(product_id) or 0), backorder
 
 
-def _balance_query(tenant_id, product_ids):
-    """What the branches that counted a product hold of it together (services/stock.py)."""
-    return (select(StockBalance.product_id, func.sum(StockBalance.qty))
-            .join(WarehouseProductStatus, and_(WarehouseProductStatus.product_id == StockBalance.product_id,
-                                               WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id))
-            .where(StockBalance.tenant_id == tenant_id, StockBalance.product_id.in_(product_ids),
-                   WarehouseProductStatus.status == "tracked")
-            .group_by(StockBalance.product_id))
+async def _balances(db, tenant_id, product_ids, *, for_sale=True) -> dict:
+    """What the branches that counted a product hold of it together (services/stock.py), less what they can't sell of
+    it, a pharmacy's expired packs: the till's own number. `for_sale=False`: all they hold."""
+    from app.activities.general.modules.inventory.services.stock import not_for_sale
+
+    if not product_ids:
+        return {}
+    held = (await db.execute(
+        select(StockBalance.product_id, StockBalance.warehouse_id, StockBalance.qty)
+        .join(WarehouseProductStatus, and_(WarehouseProductStatus.product_id == StockBalance.product_id,
+                                           WarehouseProductStatus.warehouse_id == StockBalance.warehouse_id))
+        .where(StockBalance.tenant_id == tenant_id, StockBalance.product_id.in_(product_ids),
+               WarehouseProductStatus.status == "tracked"))).all()
+    cut = await not_for_sale(db, product_ids) or {} if for_sale else {}
+    out: dict = {}
+    for product, branch, qty in held:
+        out[product] = out.get(product, 0) + qty - sum(cut.get((product, branch), {}).values())
+    return out
 
 
 async def availability_for(db, tenant_id, rows) -> dict:
     """`availability` for many products at once: rows with `id`, `stock_status` and
     `allow_backorder`, as the catalogue reads them."""
     tracked = [r.id for r in rows if r.stock_status == "tracked"]
-    balances = dict((await db.execute(_balance_query(tenant_id, tracked))).all()) if tracked else {}
+    balances = await _balances(db, tenant_id, tracked)
     return {r.id: availability(int(balances.get(r.id) or 0) if r.stock_status == "tracked" else None,
                                r.allow_backorder) for r in rows}
 
@@ -102,7 +111,7 @@ async def below_zero(db, tenant_id, product_ids) -> list[dict]:
     ids = list(dict.fromkeys(product_ids))
     if not ids:
         return []
-    balances = dict((await db.execute(_balance_query(tenant_id, ids))).all())
+    balances = await _balances(db, tenant_id, ids, for_sale=False)
     neg = [pid for pid in ids if (balances.get(pid) or 0) < 0]
     if not neg:
         return []
@@ -151,6 +160,6 @@ async def order_lead(db, tenant_id, lines) -> dict | None:
                                     Product.lead_days_max).where(
         Product.tenant_id == tenant_id, Product.id.in_(list(wanted))))).all()
     tracked = [r.id for r in rows if r.stock_status == "tracked"]
-    balances = dict((await db.execute(_balance_query(tenant_id, tracked))).all()) if tracked else {}
+    balances = await _balances(db, tenant_id, tracked)
     return longest(lead_of(int(balances.get(r.id) or 0) if r.stock_status == "tracked" else None,
                            wanted[r.id], r.lead_days_min, r.lead_days_max) for r in rows)
