@@ -47,18 +47,9 @@ describe("tenant surfaces", () => {
     expect(shell).toContain("WorkspaceMark");
   });
 
-  it("draw the workspace mark on the workspace sign-in page, and Mizan's only without a workspace", () => {
-    const login = read("../../platform/core/screens/LoginPage.tsx");
-    expect(login).toContain("WorkspaceMark");
-    // Every remaining use of the platform mark sits in a branch for "no workspace at all"
-    // (the platform's own sign-in), and the powered-by line is words only.
-    const lines = login.split("\n");
-    const markLines = lines.filter((line) => line.includes("<MizanLogo"));
-    expect(markLines.length).toBe(2);
-    for (const line of markLines) {
-      const at = lines.indexOf(line);
-      const above = lines.slice(Math.max(0, at - 8), at).join("\n");
-      expect(above).toContain(") : (");
-    }
+  it("draw the workspace mark on the workspace sign-in page, never Mizan's", () => {
+    const page = read("../../platform/core/screens/LoginPage.tsx") + read("../../platform/core/components/signin/SignInFrame.tsx");
+    expect(page).toContain("WorkspaceMark");
+    expect(page).not.toContain("MizanLogo");
   });
 });

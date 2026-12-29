@@ -544,6 +544,26 @@ async def test_every_seeder_marks_its_rows_and_they_all_go(made, sector):  # noq
 
 
 @pg
+async def test_nobody_is_written_to_from_a_sample(made):  # noqa: F811
+    """A sample's number may be somebody's: the message of a sample invoice, or of a real one made out to a sample
+    customer, can be read, and there is no chat to open."""
+    tid, h = await _new(made, demo_data=True)
+    async with _client() as c:
+        async def says(path):
+            m = await _ok(c.get(path, headers=h))
+            assert m["items"] and all(i["text"] and i["text_en"] for i in m["items"]), path
+            return m["whatsapp"], m["sample"]
+
+        sample_sale, = (await _exec(tid, "SELECT id FROM sales WHERE tenant_id = :t AND is_demo LIMIT 1"))[0]
+        assert await says(f"/invoices/{sample_sale}/messages") == (None, True)
+        sample_customer, = (await _exec(tid, "SELECT id FROM customers WHERE tenant_id = :t AND is_demo AND phone IS NOT NULL LIMIT 1"))[0]
+        await _exec(tid, "UPDATE sales SET is_demo = FALSE, customer_id = :c WHERE tenant_id = :t AND id = :i", c=sample_customer, i=sample_sale)
+        assert await says(f"/invoices/{sample_sale}/messages") == (None, True)
+        await _exec(tid, "UPDATE customers SET is_demo = FALSE WHERE tenant_id = :t AND id = :i", i=sample_customer)
+        assert not (await says(f"/invoices/{sample_sale}/messages"))[1]
+
+
+@pg
 async def test_a_clinic_keeps_the_patient_it_treated(made):  # noqa: F811
     from app.activities.healthcare.modules.healthcare_clinic.seed import seed_clinic_records
 
