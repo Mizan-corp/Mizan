@@ -168,7 +168,7 @@ async def test_a_branchs_value_is_what_its_stock_page_lists_and_what_is_recorded
             r = await c.get("/stock/valuation", params={"warehouse_id": str(env[branch])}, headers=h)
             assert r.status_code == 200, (branch, r.text)
             value, (cost_value, retail_value, counted, silent, cost) = r.json(), await _stock_page(c, env, branch)
-            assert silent == everything - listed and cost[rice] not in (30, 40), branch
+            assert silent == everything - listed and cost[rice] not in (30, 40), branch  # `gone`, counted at zero, is known
             assert D(str(value["total_cost_value"])).quantize(D("0.01")) == (cost_value + sum(q * cost[p] for p, q in recorded.items())).quantize(D("0.01")), branch
             assert D(str(value["total_retail_value"])) == retail_value + 100 * sum(recorded.values()), branch
             assert (value["product_count"], value["uncounted"]) == (counted, len(silent)), branch

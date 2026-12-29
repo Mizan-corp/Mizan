@@ -98,7 +98,8 @@ async def get_balance_bulk(warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]
         "SELECT product_id FROM warehouse_product_status WHERE warehouse_id=:wid AND status='tracked' AND product_id = ANY(:ids)"
     ), {"wid": warehouse_id, "ids": list(product_ids)})).fetchall()
     raised = {str(r[0]) for r in st_rows}
-    out = {str(row.product_id): float(row.qty) for row in result.all() if str(row.product_id) in raised}
+    # Counted at zero and never moved: it has no balance row, and its quantity is known.
+    out = dict.fromkeys(raised, 0.0) | {str(row.product_id): float(row.qty) for row in result.all() if str(row.product_id) in raised}
     out["__tracked__"] = {str(pid): str(pid) in raised for pid in product_ids}
     return out
 
