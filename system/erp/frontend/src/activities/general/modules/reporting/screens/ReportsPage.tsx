@@ -12,7 +12,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { CalendarRange, Download, Globe, Printer, Receipt } from "lucide-react";
 import { api } from "@/lib/api";
-import { downloadFile, printDocument } from "@app/lib/documents";
+import { printDocument } from "@app/lib/documents";
+import { useDownload } from "@app/lib/useDownload";
 import { qty as fq } from "@/lib/format";
 import { Money, Num, PageHeader, StatCard, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
@@ -20,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/kit/chart";
 import { Input, Select } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
+import { Spinner } from "@/components/kit/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { Empty, ErrorBox } from "@/components/ui";
@@ -86,6 +88,7 @@ export default function ReportsPage() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [from, setFrom] = useState(daysAgo(13));
+  const [making, download] = useDownload();
   const [to, setTo] = useState(iso(now));
   const [wid, setWid] = useState("");
   // Without "supervise" (or reports:finance) the server limits every report to the user's own branches.
@@ -139,9 +142,9 @@ export default function ReportsPage() {
         description="المبيعات والدفاتر والأرباح والتدفق النقدي والديون"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => void downloadFile("/export/sales", { from_date: from, to_date: to, warehouse_id: wid || undefined }, "sales.xlsx")}>
-              <Download data-icon="inline-start" />
-              تصدير المبيعات (Excel)
+            <Button variant="outline" disabled={making} onClick={() => void download("/export/sales", { from_date: from, to_date: to, warehouse_id: wid || undefined }, "sales.xlsx")}>
+              {making ? <Spinner data-icon="inline-start" aria-hidden /> : <Download data-icon="inline-start" />}
+              {making ? "بنجهّز الملف…" : "تصدير المبيعات (Excel)"}
             </Button>
             <Button variant="outline" disabled={!printWid} onClick={printInventory}>
               <Printer data-icon="inline-start" />
