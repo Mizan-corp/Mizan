@@ -2,7 +2,7 @@
 import json
 from dataclasses import dataclass
 from uuid import UUID
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from app.framework import rich_text
 from app.framework.storefront_runtime import SourceUnavailable
 from app.framework.storefront_values import media_value, price_value, product_name_for_language
@@ -483,6 +483,7 @@ async def route_category_available(db, context, category_id):
         StoreSetting.key == _provider.SETTING_KEY))
     if category_uuid not in _provider.publication_ids(publication_raw)['categories']:
         return False
+    from sqlalchemy import or_
     return not await db.scalar(select(or_(*(only_controlled(context.tenant_id, c, category_uuid) for c in (Product.category_id, Product.subcategory_id)))))
 
 
