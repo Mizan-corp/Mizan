@@ -136,6 +136,45 @@ async def test_goods_that_reach_a_branch_that_never_counted_them_keep_their_valu
         assert len(set(after)) == 1 and after[0] - worth[0] == 180 and await _known(env, pid, "b") == 9
 
 
+async def _stock_page(c, env, branch) -> tuple:
+    """What the stock page's list adds up to in a branch, each row its quantity there times its cost and price as the
+    page works them out; how many rows have stock, and the products with no quantity."""
+    h, w = env["h"]["manager"], {"warehouse_id": str(env[branch])}
+    rows = {p["id"]: p for p in (await c.get("/products", params={"page_size": 100}, headers=h)).json()["items"]}
+    there = (await c.post("/stock/balance/bulk", params=w, json=list(rows), headers=h)).json()
+    known = {k: D(str(v)) for k, v in there.items() if k != "__tracked__"}
+    cost = {k: D(str(p["avg_cost"] or 0)) or D(str(p["cost_price"] or 0)) for k, p in rows.items()}
+    return (sum((q * cost[k] for k, q in known.items()), D(0)), sum((q * D(str(rows[k]["retail_price"])) for k, q in known.items()), D(0)),
+            sum(1 for q in known.values() if q > 0), rows.keys() - known.keys(), cost)
+
+
+async def test_a_branchs_value_is_what_its_stock_page_lists_and_what_is_recorded_of_the_rest(env):
+    """A has only counted products, C only ones it hasn't counted, B both; their costs differ, and one was bought at another."""
+    h = env["h"]["manager"]
+    env["c"] = uuid.uuid4()
+    await _sql(env, "INSERT INTO warehouses (id, tenant_id, code, name, is_active) VALUES (:i, :t, 'C', 'فرع أكتوبر', true)", i=env["c"], t=env["tenant_id"])
+    await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["users"]["cashier"], w=env["c"])
+    async with _client() as c:
+        rice, oil = await _add(env, c, "أرز", cost_price="30", retail_price="45"), await _add(env, c, "زيت", cost_price="80", retail_price="95")
+        gone = await _add(env, c, "ملح", cost_price="5", retail_price="7")
+        await _count(env, c, {rice: 12, oil: 5, gone: 0})
+        for branch, pid in (("b", rice), ("c", rice), ("c", oil)):  # sold before anyone counted it there
+            await _sell(env, c, pid, 1, branch)
+        await _arrive(env, rice, MovementType.purchase, 4, "b", cost="40")
+        await _arrive(env, rice, MovementType.purchase, 3, "c", cost="40")
+        await _arrive(env, oil, MovementType.purchase, 2, "c", cost="80")
+        everything = {str(env["product"]), rice, oil, gone}
+        for branch, listed, recorded in (("a", everything, {}), ("b", {str(env["product"])}, {rice: 4}), ("c", set(), {rice: 3, oil: 2})):
+            r = await c.get("/stock/valuation", params={"warehouse_id": str(env[branch])}, headers=h)
+            assert r.status_code == 200, (branch, r.text)
+            value, (cost_value, retail_value, counted, silent, cost) = r.json(), await _stock_page(c, env, branch)
+            assert silent == everything - listed and cost[rice] not in (30, 40), branch
+            retail = {rice: 45, oil: 95}
+            assert D(str(value["total_cost_value"])).quantize(D("0.01")) == (cost_value + sum(q * cost[p] for p, q in recorded.items())).quantize(D("0.01")), branch
+            assert D(str(value["total_retail_value"])) == retail_value + sum(q * retail[p] for p, q in recorded.items()), branch
+            assert (value["product_count"], value["uncounted"]) == (counted, len(silent)), branch
+
+
 async def test_what_leaves_beyond_the_record_lowers_no_value(env):
     """A branch that never counted a product sells and is asked to send more than is recorded; then receives, and counts."""
     async with _client() as c:
