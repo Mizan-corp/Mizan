@@ -19,8 +19,8 @@ const HINTS: Record<string, [ar: string, en: string]> = {
   "": ["لحد ما تختار، المرتبات بتتحسب من الحضور لو فيه حضور متسجل، ولو مفيش هنسألك قبل الحساب.",
     "Until you choose, pay is worked out from attendance if any is recorded. If there is none, we ask before calculating."],
   yes: ["الموظف بياخد عن أيامه وساعاته المسجلة، بالقواعد اللي تحت.", "Each employee is paid for the days and hours recorded, by the rules below."],
-  no: ["المرتب الشهري كامل، ناقص السلف والخصومات. واللي بدأ في نص الشهر بياخد بأيامه.",
-    "The whole monthly salary, less advances and deductions. Whoever joined during the month is paid by days."],
+  no: ["المرتب الشهري كامل، ناقص السلف والخصومات. واللي بدأ أو ساب في نص الشهر بياخد بأيامه.",
+    "The whole monthly salary, less advances and deductions. Whoever joined or left during the month is paid by days."],
 };
 
 export function SettingsTab() {

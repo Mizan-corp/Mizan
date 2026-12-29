@@ -1,9 +1,10 @@
 """What changed since a month was calculated. Each entry keeps what it was calculated from: the salary, the
-advances, deductions and bonuses, a digest of the month's attendance, the shift, and the shop's payroll rules. Submitting and approving compare
+advances, deductions and bonuses, a digest of the month's attendance or, without it, the last day worked, the shift, and the shop's payroll rules. Submitting and approving compare
 them with what is there now and refuse on any difference (`refuse_if_changed`), so an advance given after the
 calculation can't leave the safe and be missing from the net. An approved month is paid as approved, whatever
 changed since: the page only says what (`changed`), and the next month counts it."""
 import hashlib
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -30,8 +31,9 @@ RULES = {"records_attendance": "تسجيل الحضور", "days_in_month": "أي
          "missing_checkout_penalty_hours": "خصم نسيان البصمة", "apply_missing_checkout_penalty": "خصم نسيان البصمة",
          "overtime_enabled": "العمل الإضافي", "weekend_paid": "العطلة الأسبوعية مدفوعة", "weekend_day": "يوم العطلة الأسبوعية",
          "day_start_hour": "بداية يوم الحضور"}
-# After the approval only these are said: the next month counts them. A new shift or rule is the next month's anyway.
-NEXT_MONTHS = ("salary", "advances", "advance", "deduction", "bonus")
+# After the approval only these are said: the next month counts them, but for a last day, which no month does unless
+# this one is opened again. A new shift or rule is the next month's anyway.
+AFTER_APPROVAL = ("salary", "advances", "advance", "deduction", "bonus", "left")
 
 
 def _digest(days: list[dict] | None) -> str:
@@ -59,13 +61,22 @@ def _rules(settings: dict, basis: str) -> dict:
     return {"records_attendance": True, **{k: _plain(cfg[k]) for k in RULES if k != "records_attendance"}}
 
 
-def calculated_from(emp: dict, records: list[dict], days: list[dict] | None, settings: dict, shifts_map: dict, basis: str) -> dict:
+def last_day(left_on, month: str) -> str | None:
+    """The last day worked, when `month` isn't paid to its end because of it."""
+    from app.activities.general.modules.hr.services.payroll import month_range
+
+    return left_on.isoformat() if left_on and left_on < month_range(month)[1] - timedelta(days=1) else None
+
+
+def calculated_from(emp: dict, records: list[dict], days: list[dict] | None, settings: dict, shifts_map: dict, basis: str,
+                    month: str) -> dict:
     """What an entry is calculated from, as it is kept on it (JSON)."""
     by_attendance = basis == "attendance"
     return {"salary": str(Decimal(str(emp["monthly_salary"] or 0))), "attendance": _digest(days) if by_attendance else None,
             "shift": _shift(emp, days, shifts_map, effective_settings(settings)) if by_attendance else None,
             "lateness": [bool(emp["ignore_lateness"]), emp["max_lateness_before_overtime_cancellation"]] if by_attendance else None,
-            "hired": emp["hire_date"].isoformat() if emp["hire_date"] else None, "rules": _rules(settings, basis),
+            "hired": emp["hire_date"].isoformat() if emp["hire_date"] else None,
+            "left": last_day(emp["left_on"], month) if basis == "full" else None, "rules": _rules(settings, basis),
             "records": [{"id": str(r["id"]), "kind": r["kind"], "amount": str(r["amount"]), "date": r["date"].isoformat(),
                          "note": r["note"]} for r in records]}
 
@@ -79,6 +90,8 @@ def _compare(entry: dict, now: dict) -> list[dict]:
     salary = Decimal(before["salary"]) if before else entry["base_salary"]
     if salary != Decimal(now["salary"]):
         out.append({"what": "salary", "from": str(salary), "to": now["salary"]})
+    if (before or {}).get("left") != now["left"]:
+        out.append({"what": "left", "to": now["left"]})
     if before is None:  # calculated before entries kept this: the advances' total is what can be compared
         if (entry["advances"] or 0) != total(now, "advance"):
             out.append({"what": "advances", "from": str(entry["advances"] or 0), "to": str(total(now, "advance"))})
@@ -123,7 +136,7 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
         return [], [], {}
     entries = (await db.execute(text("""
         SELECT pe.employee_id, pe.base_salary, pe.advances, pe.calculated_from, pe.daily_breakdown::text LIKE :twice AS taken_twice, e.name, e.monthly_salary, e.shift_schedule,
-               e.shift_id, e.hire_date, e.ignore_lateness, e.max_lateness_before_overtime_cancellation
+               e.shift_id, e.hire_date, e.left_on, e.ignore_lateness, e.max_lateness_before_overtime_cancellation
         FROM hr_payroll_entries pe JOIN hr_employees e ON e.id = pe.employee_id
         WHERE pe.tenant_id = :tid AND pe.period_id = :p ORDER BY e.name
     """), {"tid": bound_tenant_id(), "p": period["id"], "twice": f"%{TAKEN_TWICE}%"})).mappings().all()
@@ -136,12 +149,27 @@ async def _changed(db: AsyncSession, period: dict | None, month: str) -> tuple[l
     approved = period["status"] in payroll.LOCKED_STATUSES
     out, rules = [], set()
     for e in entries:
-        now = calculated_from(e, records.get(e["employee_id"], []), attendance.get(e["employee_id"]), settings, shifts_map, basis)
-        if changes := [c for c in _compare(dict(e), now) if not approved or c["what"] in NEXT_MONTHS]:
+        now = calculated_from(e, records.get(e["employee_id"], []), attendance.get(e["employee_id"]), settings, shifts_map, basis, month)
+        if changes := [c for c in _compare(dict(e), now) if not approved or c["what"] in AFTER_APPROVAL]:
             out.append({"employee_id": str(e["employee_id"]), "name": e["name"], "changes": changes})
         if not approved:
             rules |= _rules_changed(e["calculated_from"], now) | ({COUNTED_ONCE} if e["taken_twice"] else set())
+    if basis == "full" and not approved:
+        out += await _not_in_it(db, period, month)
     return out, [k for k in (*RULES, COUNTED_ONCE) if k in rules], records
+
+
+async def _not_in_it(db: AsyncSession, period: dict, month: str) -> list[dict]:
+    """Without attendance: who worked in the month and has no pay in it, as their last day was written after."""
+    from app.activities.general.modules.hr.services.payroll import month_range
+
+    start, end = month_range(month)
+    rows = await db.execute(text("""
+        SELECT e.id, e.name, e.left_on FROM hr_employees e
+        WHERE e.tenant_id = :tid AND e.left_on >= :start AND (e.hire_date IS NULL OR e.hire_date < :end)
+          AND NOT EXISTS (SELECT 1 FROM hr_payroll_entries pe WHERE pe.tenant_id = :tid AND pe.period_id = :p AND pe.employee_id = e.id)
+        ORDER BY e.name"""), {"tid": bound_tenant_id(), "p": period["id"], "start": start, "end": end})
+    return [{"employee_id": str(r.id), "name": r.name, "changes": [{"what": "left", "to": r.left_on.isoformat()}]} for r in rows]
 
 
 OTHER = {"attendance": "الحضور", "lateness": "إعدادات التأخير بتاعته", "hired": "تاريخ التعيين"}
@@ -156,7 +184,12 @@ def _say(c: dict) -> str:
         return OTHER[c["what"]]
     if c["what"] == "advances":
         return f"السلف كانت {Decimal(c['from']):,.2f} وبقت {Decimal(c['to']):,.2f}"
-    day = f"{int(c['date'][8:10])} {MONTHS[int(c['date'][5:7]) - 1]}"
+    if c["what"] == "left" and not c["to"]:
+        return "رجع الشغل"
+    iso = c["to"] if c["what"] == "left" else c["date"]
+    day = f"{int(iso[8:10])} {MONTHS[int(iso[5:7]) - 1]}"
+    if c["what"] == "left":
+        return f"آخر يوم شغل {day}"
     return f"{KINDS[c['what']]} {Decimal(c['amount']):,.2f} بتاريخ {day}" + (" اتشالت" if c["change"] == "removed" else "")
 
 

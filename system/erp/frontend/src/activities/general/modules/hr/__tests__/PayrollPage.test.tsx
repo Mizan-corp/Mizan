@@ -238,6 +238,15 @@ describe("a month something changed in after it was calculated", () => {
     expect(screen.queryByRole("button", { name: "احسب تاني" })).toBeNull();
   });
 
+  it("says a last day changed since the approval is counted by no month, unless this one is opened again", async () => {
+    status = "approved";
+    period = { changed: [{ ...karim, changes: [{ what: "left", to: "2026-11-10" }] }] };
+    show();
+    const said = await screen.findByText(/آخر يوم شغل اتغيّر بعد الاعتماد، والشهر هيتصرف زي ما اتعتمد/);
+    expect(said.nextElementSibling!.textContent).toMatch(/كريم حسن: آخر يوم شغل \W*10 نوفمبر/);
+    expect(screen.queryByText("اتغير بعد الاعتماد، وهيتحسب الشهر الجاي")).toBeNull();
+  });
+
   it("names the shop's rules and a shift that changed", async () => {
     status = "review";
     period = { changed: [{ ...karim, changes: [{ what: "shift", from: "09:00-17:00", to: null }, { what: "lateness" }, { what: "hired" }] }],
@@ -402,6 +411,30 @@ describe("the month's payroll on a phone", () => {
   });
 });
 
+describe("who left", () => {
+  beforeEach(() => { reset(); status = "draft"; });
+  afterEach(cleanup);
+
+  it("names whose last day nobody wrote, with the way to write it", async () => {
+    period = { basis: "full", leavers: [{ id: "e7", name: "ياسر", needs: "day", left_on: null }] };
+    rows = [entry("2", "سارة علي", "4000.00", { working_days: null, without_attendance: { days: 30, of: 30, from: null, to: null, words: "الشهر كامل" } })];
+    show();
+    const link = await screen.findByRole("link", { name: "آخر يوم شغل ياسر" });
+    const to = new URL(link.getAttribute("href")!, "http://x");
+    expect([to.pathname, to.searchParams.get("employee"), to.searchParams.get("at")]).toEqual(["/hr", "e7", "last-day"]);
+    expect(screen.getByText(/دوس على الاسم واكتب آخر يوم/)).toBeTruthy();
+  });
+
+  it("asks to calculate again when a last day was written after, and not before", async () => {
+    period = { basis: "full", leavers: [], changed: [{ employee_id: "e8", name: "هالة", changes: [{ what: "left", to: "2026-11-14" }] }] };
+    rows = [entry("2", "سارة علي", "4000.00", { working_days: null, without_attendance: { days: 30, of: 30, from: null, to: null, words: "الشهر كامل" } })];
+    show();
+    expect((await screen.findByText("هالة:")).parentElement!.textContent).toMatch(/آخر يوم شغل .*14/);
+    expect(screen.getByRole("button", { name: /احسب تاني/ })).toBeTruthy();
+    expect(screen.queryByText(/محدش كتب/)).toBeNull();
+  });
+});
+
 describe("the page in English", () => {
   // Only the shop's own words (names, positions) may be Arabic.
   const arabic = () => (document.body.textContent ?? "").replace(/محمد|سارة|بائع/g, "").match(/[\u0600-\u06ff]+/g);
@@ -430,6 +463,22 @@ describe("the page in English", () => {
     show();
     expect((await screen.findByText("Without attendance:")).parentElement!.textContent).toContain("everyone gets the full salary");
     expect((await screen.findByRole("list", { name: "The month's payroll" })).textContent).toMatch(/From .*11 November.*: 20 of 30 days/);
+    expect(arabic()).toBeNull();
+  });
+
+  it.each([
+    [null, "2026-11-14", 14, /Up to .*14 November.*: 14 of 30 days/],
+    ["2026-11-05", "2026-11-14", 10, /From .*5 November.* to .*14 November.*: 10 of 30 days/],
+    ["2026-11-14", "2026-11-14", 1, /14 November.* only: 1 of 30 days/],
+  ])("says a leaver's days in words: from %s to %s", async (from, to, days, words) => {
+    period = { basis: "full", attendance_days: 0, leavers: [{ id: "l1", name: "محمد", needs: "day", left_on: null }],
+      changed: [{ employee_id: "l2", name: "محمد", changes: [{ what: "left", to }, { what: "left", to: null }] }] };
+    rows = [entry("2", "سارة", "4000.00", { working_days: null, without_attendance: { days, of: 30, from, to, words: "كلام" } })];
+    onAPhone();
+    show();
+    expect((await screen.findByRole("list", { name: "The month's payroll" })).textContent).toMatch(words);
+    expect(screen.getByRole("link", { name: "The last day of محمد" })).toBeTruthy();
+    expect(screen.getByText("محمد:").parentElement!.textContent).toMatch(/last day worked .*; back at work/);
     expect(arabic()).toBeNull();
   });
 

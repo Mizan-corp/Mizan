@@ -39,6 +39,8 @@ class EmployeeUpdate(BaseModel):
     shift_schedule: str | None = Field(None, max_length=64)
     shift_id: str | None = Field(None, max_length=32)
     hire_date: date_type | None = None
+    # The last day worked, of a stopped employee (services/employees.py).
+    left_on: date_type | None = None
     is_active: bool | None = None
     ignore_lateness: bool | None = None
     max_lateness_before_overtime_cancellation: int | None = Field(None, ge=0, le=1440)
