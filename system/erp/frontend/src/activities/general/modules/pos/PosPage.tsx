@@ -35,7 +35,7 @@ import {
 import { Skeleton } from "@/components/kit/skeleton";
 import { api, ApiError, apiUrl, isUnreachable } from "@/lib/api";
 import { printDocument, printReceipt, receiptParams, receiptPath } from "@app/lib/documents";
-import { D, formatTime, money, qty as fq, writeWhen } from "@/lib/format";
+import { D, formatTime, money, moneyEGP, qty as fq, writeWhen } from "@/lib/format";
 import { Button, ConfirmDialog, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/kit/input-group";
@@ -59,6 +59,7 @@ import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/Dis
 import { MissedCodes, type MissedCode } from "./components/MissedCodes";
 import { NoBranch } from "./components/NoBranch";
 import { SellingEnded } from "./components/SellingEnded";
+import { AccountBalance } from "./components/AccountBalance";
 import { NoProducts } from "./components/NoProducts";
 import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
@@ -78,7 +79,7 @@ import { availableQty, keptCatalogue, offerFor, refusal, scanKept, searchKept, s
 import { useNoPrice } from "./noPrice";
 import "./posStrings";
 import {
-  canOverridePrice, type Discount, discountOf, hasPrice, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
+  canOverridePrice, type Discount, discountOf, hasPrice, inCredit, itemCount, lineAmount, linePrice, listedPrice, overLimit, paymentGate, priceChanged, readQty, soldInFractions, splitScan, stepQty, tooMuch,
 } from "./lib";
 import { readMoney, UNREAD } from "./money";
 
@@ -1474,7 +1475,7 @@ export default function PosPage() {
                 <Select id="pos-credit-customer" value={customerId} onChange={(e) => { sound.click(); setCustomerId(e.target.value); }}>
                   <option value="">— اختر العميل —</option>
                   {customers.data?.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} (المديونية: {money(c.balance)} ج.م)</option>
+                    <option key={c.id} value={c.id}>{c.name} ({inCredit(c.balance, tf) ?? tf("المديونية: {amount}", { amount: moneyEGP(c.balance) })})</option>
                   ))}
                 </Select>
               </div>
@@ -1483,7 +1484,7 @@ export default function PosPage() {
                 <div className="rounded-lg bg-secondary/50 p-2.5 text-xs space-y-1">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">الرصيد السابق:</span>
-                    <span className="num font-mono font-bold">{money(customer.balance)} ج.م</span>
+                    <AccountBalance value={customer.balance} />
                   </div>
                   {customer.credit_limit && (
                     <div className="flex justify-between">
@@ -1493,7 +1494,7 @@ export default function PosPage() {
                   )}
                   <div className="flex justify-between border-t border-border/40 pt-1 font-bold">
                     <span>الرصيد الجديد المتوقع:</span>
-                    <span className="num font-mono text-primary">{money(D(customer.balance).plus(onCredit.owed))} ج.م</span>
+                    <AccountBalance value={D(customer.balance).plus(onCredit.owed)} className="text-primary" />
                   </div>
                 </div>
               )}

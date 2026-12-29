@@ -2,7 +2,7 @@
 // tested: the workspace's POS settings, a cart line's price (the product's, or another one for
 // those allowed), whether a sale can be paid without a shift, and the drawer's rows.
 import Decimal from "decimal.js";
-import { D } from "@/lib/format";
+import { D, moneyEGP } from "@/lib/format";
 import { countForm } from "@app/lib/countForm";
 import { parseNumber } from "../inventory/lib";
 import { readMoney, UNREAD } from "./money";
@@ -270,3 +270,7 @@ export function nextDayIssue(counted: string, keep: string): string | null {
 const ITEMS = ["صنف واحد", "صنفين", "{n} أصناف", "{n} صنف"];
 /** How many products a cart has: «صنف واحد», «3 أصناف», «11 صنف». */
 export const itemCount = (n: number, tf: (ar: string, vars: { n: number }) => string) => tf(ITEMS[countForm(n)], { n });
+
+/** What a customer has left with the shop, in words, when his balance is below zero; null when he owes or is settled. */
+export const inCredit = (balance: Decimal.Value, tf: (ar: string, vars: { amount: string }) => string): string | null =>
+  D(balance).lt(0) ? tf("ليه عندك {amount}", { amount: moneyEGP(D(balance).neg()) }) : null;
