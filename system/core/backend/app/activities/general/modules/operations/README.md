@@ -6,14 +6,15 @@
 ## What it does (`/operations`, permission `operations`)
 - `POST /operations/dispatch` (إذن صرف): goods move from one warehouse to another, both of which the
   user works in (`verify_warehouse_access`); the source must hold the stock; the same batches arrive.
-  Archived as `dispatch_order` and audited.
+  Archived as `dispatch_order` and audited. It is a transfer of one step (inventory's `transfers/`); one that is
+  received later is `POST /inventory/transfers`.
 - `POST /operations/stock-request` (طلب نواقص): a request document into a warehouse the user works in;
   no stock moves.
 - `POST /operations/{id}/cancel` (`operations:cancel`: managers, admin): cancels a dispatch. What
   arrived at the destination goes back to the source by the same path (transfer out and in,
   batches followed), as `dispatch_cancel` movements under the dispatch's reference; refused when the
   destination no longer holds it. Both warehouses must be the user's. The document stays, marked
-  `cancelled` (who, when, reason), and the cancel is audited.
+  `cancelled` (who, when, reason), and the cancel is audited. One that someone received there can't be cancelled (409).
 - `GET /operations/?doc_type&page&page_size` (≤ 200): `{items, total, page, pages}`, newest first;
   each item has its `status` (`done`, `pending`, `cancelled`).
 
@@ -25,7 +26,8 @@
   (`DSP-…`) from the source to the requesting warehouse for the requested quantities, or less
   (`items`, each at most what was asked; a product left out isn't sent). As any dispatch it needs both
   warehouses and the stock. The request keeps the dispatch's number and what was sent; the dispatch
-  names the request. `Idempotency-Key` or `client_id` make a retry return the first answer.
+  names the request. With `arrived: false` the goods are only sent, and the branch that asked receives them.
+  `Idempotency-Key` or `client_id` make a retry return the first answer.
 - `POST /operations/stock-requests/{id}/cancel`: its maker while it is pending, or a holder of
   `operations:approve` while pending or approved (a rejection); `reason` is kept.
 - Every step is audited (`stock_request`: create, approve, fulfil, cancel). `GET /operations/` takes
