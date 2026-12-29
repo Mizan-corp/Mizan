@@ -4,6 +4,11 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  // At an address the shop had before (MovedBanner)
+  "تغيّر عنوان محلك إلى {host}.": "Your shop's address is now {host}.",
+  "على هذا الجهاز بيع لم يكتمل: أكمله هنا أولًا.": "This device still has sales to finish: finish them here first.",
+  "سجّل دخولك هناك مرة واحدة.": "Sign in there once.",
+  "افتح العنوان الجديد": "Open the new address",
   // Sidebar
   "مساحة العمل": "Workspace",
   "القائمة الرئيسية": "Main menu",

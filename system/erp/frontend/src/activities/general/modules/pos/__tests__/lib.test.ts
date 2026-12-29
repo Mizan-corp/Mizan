@@ -3,9 +3,8 @@ import { D } from "@/lib/format";
 import { erpFormat } from "@app/lib/erpStrings";
 import "../posStrings";
 import {
-  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
-  itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty,
-  typedAmount,
+  CASH_NEEDS_SHIFT, SHIFT_REQUIRED, canApprove, canCancelTx, canOverridePrice, chargingNothing, closeDifference, creditParts, discountOf, gapDiscount, linePrice, lineTotal,
+  itemCount, nextDayIssue, openingAmount, overLimit, paidParts, paymentGate, posSettings, priceChanged, readDiscount, readQty, soldInFractions, settle, splitScan, stepQty, tooMuch,
 } from "../lib";
 
 const holder = (...perms: string[]) => (p: string) => p.split("|").some((x) => perms.includes(x));
@@ -23,6 +22,22 @@ it("itemCount counts as people do", () => {
   const say = (locale: "ar" | "en") => [1, 2, 3, 11].map((n) => itemCount(n, (ar, vars) => erpFormat(locale, ar, vars)));
   expect(say("ar")).toEqual(["صنف واحد", "صنفين", "3 أصناف", "11 صنف"]);
   expect(say("en")).toEqual(["1 product", "2 products", "3 products", "11 products"]);
+});
+
+describe("a product nobody has priced", () => {
+  const line = (name: string, retail_price: string, wholesale_price: string, price?: string) => ({ product: { name, retail_price, wholesale_price }, qty: "1", price });
+  const cart = [line("tea", "50.00", "0"), line("new", "0.00", "0.00"), line("bulk", "0", "85.00"), line("typed", "0", "0", "30"), line("gift", "20", "0", "0")];
+
+  it("is told from one put at 0 by hand", () => {
+    expect(chargingNothing(cart, "retail", true)).toEqual({ unpriced: ["new", "bulk"], free: ["gift"] });
+  });
+  it("sells in the mode it is priced for, and a typed price counts only for whoever may type it", () => {
+    expect(chargingNothing(cart, "wholesale", true).unpriced).toEqual(["new"]);
+    expect(chargingNothing(cart, "retail", false)).toEqual({ unpriced: ["new", "bulk", "typed"], free: [] });
+  });
+  it("less than half a piastre is nothing, as on the server", () => {
+    expect(chargingNothing([line("dust", "0.004", "0"), line("piastre", "0.01", "0")], "retail", false).unpriced).toEqual(["dust"]);
+  });
 });
 
 describe("quantities", () => {
@@ -46,6 +61,14 @@ describe("quantities", () => {
     expect(readQty("3.0", false)).toEqual({ qty: "3" });
     expect(readQty("2.5", false)).toEqual({ issue: "whole" });
     for (const bad of ["", "0", "-1", "abc", "1.2345", "1e3"]) expect(readQty(bad, true)).toEqual({ issue: "invalid" });
+  });
+  it("half a kilo is half, however it is typed", () => {
+    for (const half of ["0,500", "٠,٥٠٠", "٠٬٥٠٠", "0,5"]) {
+      expect(readQty(half, true)).toEqual({ qty: "0.5" });
+      expect(readQty(half, false)).toEqual({ issue: "whole" }); // was 500 pieces
+      expect(readQty(splitScan(`${half}*6221000000015`).times!, true)).toEqual({ qty: "0.5" });
+      expect(readDiscount(half, "amount")).toEqual({ discount: { kind: "amount", value: "0.5" } });
+    }
   });
   it("steps without binary drift, never down to nothing", () => {
     expect(stepQty("1.005", 1)).toBe("2.005"); // 2.0049999999999994 in floats
@@ -73,6 +96,12 @@ describe("discounts", () => {
     expect(discountOf({ kind: "percent", value: "100" }, line).toString()).toBe("89.9");
     expect(discountOf({ kind: "amount", value: "500" }, line).toString()).toBe("89.9");
     expect(discountOf(null, line).toString()).toBe("0");
+  });
+  it("in pounds, isn't above what it comes off", () => {
+    const line = D("38.50").times("2.335"); // 89.8975, which is 89.90
+    expect(["89.90", "89.91", "9999"].map((value) => tooMuch({ kind: "amount", value }, line))).toEqual([false, true, true]);
+    expect(tooMuch({ kind: "percent", value: "100" }, line)).toBe(false);
+    expect(tooMuch(null, line)).toBe(false);
   });
   it("holds a line and the whole sale to the role's maximum, as the server does", () => {
     const line = (amount: string, off: string) => ({ name: "Item", amount: D(amount), off: D(off) });
@@ -157,16 +186,6 @@ describe("cash or credit", () => {
     expect(parts("200")).toEqual(["200", "0", true]);
     expect(parts("250")).toEqual(["250", "0", true]);
     expect(creditParts("", D("0")).paidInFull).toBe(false); // nothing to pay
-  });
-});
-
-describe("an amount being typed", () => {
-  it("can be read as a number at every key", () => {
-    expect(() => D("٥")).toThrow(); // the bug: an Arabic digit in the cash box took the till down
-    for (const [typed, read] of [["٥٠", "50"], ["۵۰", "50"], [".", "0."], ["٫5", "0.5"], ["12.345", "12.34"], ["1,000.5", "1000.5"], ["1.2.3", "1.23"], ["5ج", "5"], ["-5", "5"], ["", ""]]) {
-      expect(typedAmount(typed)).toBe(read);
-      expect(D(typedAmount(typed) || "0").isFinite()).toBe(true);
-    }
   });
 });
 

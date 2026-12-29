@@ -14,6 +14,7 @@ LISTENERS = {
     "drawer.transaction_cancelled": pos.on_drawer_cancelled,
     "drawer.revenue_delivered": pos.on_revenue_delivered,
     "shift.closed": pos.on_shift_closed,
+    "shift.recounted": pos.on_shift_recounted,
     "expense.approved": finance.on_expense_approved,
     "expense.cancelled": finance.on_expense_cancelled,
     "safe.deposited": finance.on_safe_deposited,

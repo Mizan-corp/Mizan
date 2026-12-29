@@ -401,8 +401,8 @@ async def test_drafts_are_cancelled_deleted_and_edited_and_received_orders_are_n
         r = await c.put(f"/purchases/{draft}", headers=env["h"]["manager"], json={"items": [
             {"product_id": str(env["other"]), "qty": 1, "unit_cost": 1}, {"product_id": str(env["other"]), "qty": 1, "unit_cost": 1}]})
         assert r.status_code == 400  # one line per product
-        # A storekeeper of A can't change an order of B.
-        assert (await c.put(f"/purchases/{draft}", headers=env["h"]["storekeeper"], json={"notes": "x"})).status_code == 403
+        # To a storekeeper of A, an order of B doesn't exist.
+        assert (await c.put(f"/purchases/{draft}", headers=env["h"]["storekeeper"], json={"notes": "x"})).status_code == 404
 
         r = await c.post(f"/purchases/{draft}/cancel", headers=env["h"]["manager"], json={"reason": "خطأ"})
         assert r.status_code == 200 and r.json()["status"] == "cancelled"

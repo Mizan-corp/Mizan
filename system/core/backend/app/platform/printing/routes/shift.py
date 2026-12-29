@@ -12,7 +12,7 @@ from app.activities.general.modules.pos.service import compute_summary
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import _make_pdf, PaperSize, ar_egp, ar_qty, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of, top_band, wrap
+from . import _make_pdf, PaperSize, ar_egp, ar_qty, fmt_date, fmt_dt, get_settings, allow, guard, h, not_found, router, store_of, top_band, wrap
 
 
 @router.get("/shift/{shift_id}", response_class=HTMLResponse)
@@ -20,6 +20,7 @@ async def print_shift_summary(shift_id: uuid.UUID,
                                db: AsyncSession = Depends(get_db), user=Depends(get_print_user)):
     """A shift's hand-over sheet: the cashier's own shift, or any shift for a manager or a holder of
     `supervise` (as the shift summary), in a branch the user reaches."""
+    allow(user, ("shifts", "pos", "supervise"))
     s = await get_settings(db)
     store = store_of(s)
 
@@ -35,9 +36,9 @@ async def print_shift_summary(shift_id: uuid.UUID,
     if shift_row is None:
         raise not_found("الوردية")
     shift = dict(shift_row._mapping)
+    await guard(db, user, [shift.get("warehouse_id")], "الوردية")
     if shift["cashier_id"] != user.id and not (user.is_manager or can(user, "supervise")):
         raise HTTPException(status_code=403, detail="لا يمكنك طباعة وردية موظف آخر")
-    await guard(db, user, ("shifts", "pos", "supervise"), [shift.get("warehouse_id")])
 
     summary = await compute_summary(db, shift_id)
 

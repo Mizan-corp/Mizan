@@ -47,6 +47,19 @@ class Tenant(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class WorkspaceAddress(Base):
+    """A name a workspace has or had as its address (tenancy/addresses.py). Written by a trigger."""
+
+    __tablename__ = "workspace_addresses"
+
+    slug: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # NULL: the workspace was deleted and its name is kept.
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class Subscription(Base):
     """A plan activation request / record. Payment integration lands later."""
 

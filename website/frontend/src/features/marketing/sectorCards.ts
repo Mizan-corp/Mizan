@@ -9,9 +9,12 @@ export function startingSector(named: string | null, offered: string[]): string 
   return cards.includes("retail") ? "retail" : cards[0] ?? "";
 }
 
+/** Shops that sell or repair devices have no card of their own yet: they are retail, with repair tickets added to it. */
+const DEVICES = "كمبيوتر كمبيوترات لابتوب موبايل موبايلات تليفونات هواتف اكسسوارات إلكترونيات صيانة تصليح ورشة computers laptops mobiles phones accessories electronics repairs";
+
 /** What people call these shops and the cards don't say, for the search. */
 const ALSO: Record<string, string> = {
-  retail: "محل دكان بقالة ميني ماركت سوبر ماركت مكتبة supermarket grocery mini market shop store",
+  retail: "محل دكان بقالة ميني ماركت سوبر ماركت مكتبة supermarket grocery mini market shop store " + DEVICES,
   pharmacy: "صيدلية أدوية drugstore chemist medicines",
   plumbing: "محل سباكة حدايد hardware sanitary",
   electrical: "محل كهرباء لمبات كابلات lighting cables",
@@ -23,8 +26,14 @@ const ALSO: Record<string, string> = {
 const plain = (text: string) =>
   text.toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 
+const words = (search: string) => plain(search).split(/\s+/).filter(Boolean);
+
+/** Whether the search is for a shop that sells or repairs devices. */
+export const asksForDevices = (search: string): boolean =>
+  words(search).some((word) => word.length > 2 && plain(DEVICES).split(" ").some((d) => d.startsWith(word)));
+
 /** Whether every word searched for is somewhere in the card's own texts or its other names. */
 export function sectorMatches(value: string, texts: (string | undefined)[], search: string): boolean {
   const all = plain([value, ...texts, ALSO[value]].filter(Boolean).join(" "));
-  return plain(search).split(/\s+/).every((word) => all.includes(word));
+  return words(search).every((word) => all.includes(word));
 }

@@ -61,7 +61,7 @@ export function ShiftsTab() {
       {list.isLoading ? <Rows n={3} /> : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data?.length ? (
-        <Empty text="لا توجد ورديات" hint="بدون وردية يُحسب الموظف على الوردية الافتراضية من الإعدادات" icon={<Clock className="size-10" />} />
+        <Empty text="لا توجد ورديات" hint="موظف من غير وردية يُحسب على الوردية الافتراضية لو محددة في الإعدادات، وإلا فكل يوم حضور يوم كامل من غير إضافي" icon={<Clock className="size-10" />} />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">

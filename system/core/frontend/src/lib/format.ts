@@ -7,13 +7,14 @@ export const D = (v: string | number | Decimal | null | undefined): Decimal =>
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
-/** A quantity or amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point.
+/** A quantity or amount typed by hand: Arabic or Persian digits, "٫" or "," as the decimal point. A comma or "٬" that
+ * groups thousands is left out ("1,234" is 1234), and no group follows a 0: "0,500" is half, not 500.
  * null: not a number, negative, or more decimals than `places`. "" is null too (nothing typed). */
 export function parseNumber(raw: string | null | undefined, places = 3): Decimal | null {
   let s = (raw ?? "").trim();
   if (!s) return null;
-  s = latinDigits(s).replace(/\s/g, "");
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+  s = latinDigits(s.replace(/٬/g, ",")).replace(/\s/g, "");
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
   else s = s.replace(/,/g, ".");
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   const v = D(s);

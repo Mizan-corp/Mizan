@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { D, dateTime } from "@/lib/format";
 import { Badge, Button, Card, ConfirmDialog, Empty, ErrorBox, Input, Select, Spinner } from "@/components/ui";
+import { BranchNote } from "@app/components/BranchNote";
 import { newLocalId } from "@app/lib/offline";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
@@ -90,6 +91,7 @@ export default function OperationsPage() {
       {tab === "dispatch" && <DispatchForm />}
       {tab === "receipt" && <ReceiptNotice />}
       {tab === "request" && <RequestForm />}
+      {(tab === "requests" || tab === "history") && <BranchNote />}
       {tab === "requests" && <StockRequests />}
       {tab === "history" && <History />}
     </div>

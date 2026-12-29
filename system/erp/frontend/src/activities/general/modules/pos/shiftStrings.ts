@@ -2,6 +2,14 @@
 import { addErpStrings } from "@app/lib/erpStrings";
 
 addErpStrings({
+  "عِدّ اللي في الدرج واكتبه. لو فاضي اكتب 0.": "Count the drawer and write it here. If it’s empty, write 0.",
+  "اكتب مبلغ أكبر من صفر": "Write an amount above zero",
+  "اكتب المبلغ اللي هيستلمه. لو مفيش اكتب 0.": "Write the amount being handed over. If there’s none, write 0.",
+  "اختار المحفظة": "Choose the wallet",
+  "اختار الخزنة": "Choose the safe",
+  "اختار المدير": "Choose the manager",
+  "المدير يكتب كلمة مروره": "The manager types their password",
+  "اختار اللي هيستلم": "Choose who takes it over",
   "إلغاء الحركة": "Cancel the movement",
   "فُتحت الوردية": "Shift opened",
   "سُجِّلت الحركة": "Movement recorded",
@@ -88,6 +96,22 @@ addErpStrings({
   "خصومات الوردية: {amount}، مخصومة بالفعل من المبيعات ومن المتوقع في الدرج.":
     "Discounts this shift: {amount}, already taken off sales and the expected cash.",
   "منها خصم تقريب {amount}.": "Of that, {amount} rounded off.",
+  "فواتير بيعت في هذه الوردية ووصلت بعد إغلاقها: {n}، نقديتها {cash}. حُسبت في المتوقع.":
+    "Sales made in this shift that arrived after it closed: {n}, with {cash} in cash. They are counted in the expected cash.",
+  "اتقفلت من غير عدّ": "Closed without a count",
+  "لم يعدّ أحد درج هذه الوردية عند إغلاقها، ولا فرق مسجَّل حتى يُدخل المدير العدّ. الوردية التي تبقى مفتوحة أكثر من 24 ساعة تُغلق تلقائيًا.":
+    "Nobody counted this shift’s drawer when it closed, and no difference is recorded until a manager enters the count. A shift left open for more than 24 hours is closed automatically.",
+  "النقدية المعدودة": "Cash counted",
+  "تسجيل العدّ": "Record the count",
+  "سُجّل العدّ": "Count recorded",
+  "أُغلقت من غير عدّ، وعدّها {name} لاحقًا، {when}.": "It closed without a count, and {name} counted it later, {when}.",
+  "كان الفرق {before}، وأصبح {now}.": "The difference was {before} and is now {now}.",
+  "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. صِلها بالإنترنت أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
+    "This shift’s till last connected {when} and may hold sales not sent yet. Connect it first if you can: otherwise their cash shows as a surplus until they arrive.",
+  "راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.":
+    "That month’s pay was already approved or paid and didn’t change: the cashier has {amount} to settle.",
+  "عجز {amount}": "{amount} short",
+  "زيادة {amount}": "{amount} over",
   "المبيعات حسب طريقة الدفع": "Sales by payment method",
   "النقدي وحده في الدرج؛ المحافظ والبنك والآجل خارجه.":
     "Only cash is in the drawer; wallets, bank and credit are not.",
@@ -108,7 +132,6 @@ addErpStrings({
   "النقدية المعدودة في الدرج *": "Cash counted in the drawer *",
   "يُترك في الدرج للوردية التالية": "Left in the drawer for the next shift",
   "كل المعدود": "All of it",
-  "المبلغ المتروك في الدرج غير صحيح": "The amount left in the drawer isn’t valid",
   "المبلغ المتروك أكبر من الرصيد المعدود": "The amount left is more than the cash counted",
   "ملاحظات": "Notes",
   "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة مروره":

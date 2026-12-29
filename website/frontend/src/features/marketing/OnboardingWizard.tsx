@@ -46,15 +46,8 @@ import { useTranslation } from "@/i18n";
 import { MizanLogo } from "@/components/MizanLogo";
 import { Link } from "@app/seo/LocaleLink";
 import { localizeHref } from "@app/seo/paths";
-import { sectorMatches, startingSector } from "./sectorCards";
-
-interface OwnerDraft {
-  full_name: string;
-  username: string;
-  password: string;
-  email?: string;
-  phone?: string;
-}
+import { asksForDevices, sectorMatches, startingSector } from "./sectorCards";
+import { accountDraft, forgetSignup, keepSetup, logoDraft, setupDraft } from "./signupDraft";
 
 interface ThemeSummary {
   id: string;
@@ -145,19 +138,12 @@ const CATEGORIES = [
 export default function OnboardingWizard() {
   const nav = useNavigate();
   const [searchParams] = useSearchParams();
-  const draft: OwnerDraft | null = (() => {
-    try {
-      return JSON.parse(
-        sessionStorage.getItem("mizan.owner") ?? sessionStorage.getItem("vendora.owner") ?? "null"
-      );
-    } catch {
-      return null;
-    }
-  })();
+  const draft = accountDraft();
+  const [kept] = useState(setupDraft);
 
   const { locale } = useTranslation();
   const L = (ar: string, english: string) => (locale === "en" ? english : ar);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(kept.step ?? 0);
   const named = searchParams.get("sector");
   // Empty until the server says which activities are on offer.
   const [sector, setSector] = useState("");
@@ -165,17 +151,17 @@ export default function OnboardingWizard() {
   const [listTry, setListTry] = useState(0);
   const [sectorCategory, setSectorCategory] = useState<string>("all");
   const [sectorSearch, setSectorSearch] = useState<string>("");
-  const [company, setCompany] = useState("");
+  const [company, setCompany] = useState(kept.company ?? "");
   // Empty unless the owner asks for sample records: a new shop must not open on sales it never made.
-  const [samples, setSamples] = useState(false);
-  const [palette, setPalette] = useState<string>("mizan");
-  const [colorsOverride, setColorsOverride] = useState<string | null>(null); // independent palette pick (theme's own when null)
+  const [samples, setSamples] = useState(kept.samples ?? false);
+  const [palette, setPalette] = useState<string>(kept.palette ?? "mizan");
+  const [colorsOverride, setColorsOverride] = useState<string | null>(kept.colors ?? null); // independent palette pick (theme's own when null)
   const [branding, setBranding] = useState<BrandingOptions | null>(null);
   const [bodyFont, setBodyFont] = useState<string>("");
   const [displayFont, setDisplayFont] = useState<string>("");
   const [catalogOpen, setCatalogOpen] = useState(false);
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(logoDraft.file);
+  const [logoPreview, setLogoPreview] = useState<string | null>(() => (logoDraft.file ? URL.createObjectURL(logoDraft.file) : null));
   const [logoError, setLogoError] = useState<string | null>(null);
   const [pendingSession, setPendingSession] = useState<{ access_token: string } | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -213,13 +199,17 @@ export default function OnboardingWizard() {
   // Real theme packs + this sector's recommendations; the static grid is the fallback.
   useEffect(() => {
     let live = true;
+    const noList = () => {
+      setListFailed(true);
+      setStep(0); // reopened further on: this step says so, and tries again
+    };
     setListFailed(false);
     api.get<BrandingOptions>("/platform/branding")
       .then((b) => {
         if (!live) return;
-        const first = startingSector(named, b.offered ?? []);
+        const first = startingSector(named ?? kept.sector ?? null, b.offered ?? []);
         if (!first) {
-          setListFailed(true);
+          noList();
           return;
         }
         setBranding(b);
@@ -231,15 +221,14 @@ export default function OnboardingWizard() {
         const pack = b.full?.[start];
         if (pack) {
           setPalette(start);
-          const body = pack.fonts?.body ?? "";
-          const display = pack.fonts?.display ?? body;
+          const body = kept.body || (pack.fonts?.body ?? "");
+          const display = kept.display || (pack.fonts?.display ?? body);
           setBodyFont(body);
           setDisplayFont(display);
-          const files = [...(pack.fonts?.files ?? [])];
-          applyTheme({ ...pack, fonts: { ...pack.fonts, body, display, files } });
+          applyWithFonts(start, body, display, colorsOverride, b);
         }
       })
-      .catch(() => live && setListFailed(true));
+      .catch(() => live && noList());
     return () => {
       live = false;
     };
@@ -269,6 +258,11 @@ export default function OnboardingWizard() {
     return () => el.remove();
   }, [branding]);
 
+  useEffect(() => {
+    if (sector) keepSetup({ step, sector, company, samples, palette, colors: colorsOverride, body: bodyFont, display: displayFont });
+    logoDraft.file = logoFile;
+  }, [step, sector, company, samples, palette, colorsOverride, bodyFont, displayFont, logoFile]);
+
   // Leaving the wizard restores the site's own look.
   useEffect(
     () => () => {
@@ -278,7 +272,7 @@ export default function OnboardingWizard() {
     []
   );
 
-  if (!draft || !draft.email || !draft.phone) {
+  if (!draft.username || !draft.password || !draft.email || !draft.phone) {
     // No account step yet, or one saved before signup asked for the email and phone (#72).
     return (
       <Centered>
@@ -287,16 +281,16 @@ export default function OnboardingWizard() {
     );
   }
 
-  function applyWithFonts(themeId: string, body: string, display: string, colorsId: string | null = colorsOverride) {
-    const pack = branding?.full?.[themeId];
+  function applyWithFonts(themeId: string, body: string, display: string, colorsId: string | null = colorsOverride, from = branding) {
+    const pack = from?.full?.[themeId];
     if (!pack) return;
     const files = [...(pack.fonts?.files ?? [])];
     for (const fam of [body, display]) {
       if (!fam || files.some((f) => f.family === fam)) continue;
-      files.push(...(branding?.family_files?.[fam] ?? []));
+      files.push(...(from?.family_files?.[fam] ?? []));
     }
     // Independent palette: recolor the theme with a registry palette, keeping its fonts/radius.
-    const overrideColors = colorsId ? branding?.palettes?.find((pl) => pl.id === colorsId)?.colors : undefined;
+    const overrideColors = colorsId ? from?.palettes?.find((pl) => pl.id === colorsId)?.colors : undefined;
     const colors = overrideColors?.light && overrideColors?.dark
       ? { light: overrideColors.light, dark: overrideColors.dark } : pack.colors;
     applyTheme({ ...pack, colors, fonts: { ...pack.fonts, body: body || pack.fonts?.body, display: display || pack.fonts?.display, files } });
@@ -371,8 +365,7 @@ export default function OnboardingWizard() {
   }
 
   function proceed() {
-    sessionStorage.removeItem("mizan.owner");
-    sessionStorage.removeItem("vendora.owner");
+    forgetSignup();
 
     // The new owner lands in the owner panel, signed in, where a short tour
     // shows their workspace, how to open it, the trial and subscriptions.
@@ -394,11 +387,11 @@ export default function OnboardingWizard() {
         colors: colorsOverride ?? undefined,
         fonts: bodyFont ? { body: bodyFont, display: displayFont || bodyFont } : undefined,
         features: getSectorDefaultFeatures(sector),
-        owner_username: draft!.username,
-        owner_password: draft!.password,
-        owner_full_name: draft!.full_name,
-        owner_email: draft!.email ?? "",
-        owner_phone: draft!.phone ?? "",
+        owner_username: draft.username,
+        owner_password: draft.password,
+        owner_full_name: draft.full_name,
+        owner_email: draft.email,
+        owner_phone: draft.phone,
       });
 
       // Signs the new owner in. The code lasts a minute, so before the logo; if this fails the
@@ -419,8 +412,9 @@ export default function OnboardingWizard() {
       proceed();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setError(L("اسم المستخدم محجوز — ارجع للخطوة السابقة واختر اسمًا آخر.", "This username is taken. Go back to your account and choose another."));
-        setStep(0);
+        // Taken since the account step asked, or the email has an account: back to its box, with everything kept.
+        const name = await api.get<{ free: boolean }>("/platform/signup/username", { username: draft.username ?? "" }).catch(() => null);
+        nav(localizeHref("/signup", locale), { state: { taken: name && !name.free ? "username" : "email" } });
       } else {
         setError(err instanceof ApiError ? err.message : L("تعذر تجهيز مساحة العمل — حاول مجددًا", "Could not set up the workspace. Try again"));
       }
@@ -554,7 +548,7 @@ export default function OnboardingWizard() {
                   {L("ما هو نوع وطبيعة نشاطك التجاري؟", "What kind of business is it?")}
                 </legend>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {L("سيقوم محرك ميزان بتهيئة الدليل المحاسبي، شاشات نقاط البيع، والمخزون، وقوالب الفواتير لتناسب قطاعك فورياً.",
+                  {L("على حسب نشاطك، ميزان بيجهّز لك الحسابات والكاشير والمخزون وشكل الفواتير.",
                      "Mizan sets up the accounts, the till, the stock and the invoice templates to suit it.")}
                 </p>
               </div>
@@ -639,6 +633,12 @@ export default function OnboardingWizard() {
                   </div>
                 ) : (
                   <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {asksForDevices(sectorSearch) && filteredSectors.some((s) => s.value === "retail") && (
+                      <p role="status" className="col-span-full text-xs leading-relaxed text-muted-foreground">
+                        {L("محلات الكمبيوتر والموبايل والصيانة تبدأ بالتجارة والتجزئة. تذاكر الصيانة تضيفها بعد التسجيل من «الوحدات».",
+                           "Computer, mobile and repair shops start with Retail. Add repair tickets after sign-up, from Modules.")}
+                      </p>
+                    )}
                     {filteredSectors.map((o) => {
                       const IconComponent = o.icon;
                       const isSelected = sector === o.value;
@@ -722,9 +722,6 @@ export default function OnboardingWizard() {
                       <p className="text-[10px] text-muted-foreground truncate">{sectorLine(selectedSectorObj)}</p>
                     </div>
                   </div>
-                  <span className="shrink-0 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                    {L("جاهز للتخصيص ✓", "Ready to set up ✓")}
-                  </span>
                 </div>
               )}
             </fieldset>
@@ -1175,12 +1172,6 @@ export default function OnboardingWizard() {
             </fieldset>
           )}
 
-          {error && (
-            <div className="mt-5">
-              <ErrorBox message={error} />
-            </div>
-          )}
-
           {/* Workspace was created but the logo upload failed: say so plainly,
               offer a retry of the upload alone, or continue without a logo. */}
           {pendingSession && (
@@ -1205,19 +1196,20 @@ export default function OnboardingWizard() {
           )}
 
           {/* Wizard Action Controls */}
-          <div className="sticky bottom-0 z-10 -mx-5 sm:-mx-8 -mb-5 sm:-mb-8 mt-8 flex items-center justify-between gap-3 border-t border-border/60 bg-card/95 px-5 sm:px-8 py-3 backdrop-blur-sm rounded-b-2xl">
+          <div className="sticky bottom-0 z-10 -mx-5 sm:-mx-8 -mb-5 sm:-mb-8 mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-card/95 px-5 sm:px-8 py-3 backdrop-blur-sm rounded-b-2xl">
+            {error && <div className="basis-full"><ErrorBox message={error} /></div>}
             <Button
               variant="outline"
               onClick={() => (step === 0 ? nav(localizeHref("/signup", locale)) : setStep((s) => s - 1))}
               className="text-xs font-medium"
             >
-              {L("← رجوع", "← Back")}
+              {L("→ رجوع", "← Back")}
             </Button>
 
             {step < 3 ? (
               <Button
                 onClick={() => setStep((s) => s + 1)}
-                disabled={step === 0 ? !sector : step === 1 && !company.trim()}
+                disabled={!sector || (step === 1 && !company.trim())}
                 className="font-bold text-xs px-6"
               >
                 {L("التالي ←", "Next →")}
@@ -1229,7 +1221,7 @@ export default function OnboardingWizard() {
                 {L("مساحة عملك اتجهزت ✓", "Your workspace is ready ✓")}
               </Button>
             ) : (
-              <Button onClick={create} disabled={busy} className="font-bold text-xs px-6 shadow-md">
+              <Button onClick={create} disabled={busy || !sector} className="font-bold text-xs px-6 shadow-md">
                 {busy ? L("جارٍ تجهيز مساحة عملك...", "Setting up your workspace…") : L("أنشئ مساحة عملي الآن ✓", "Create my workspace ✓")}
               </Button>
             )}

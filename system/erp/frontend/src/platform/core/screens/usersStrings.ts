@@ -44,6 +44,8 @@ addErpStrings({
     "Their role reaches every branch now. What you pick here applies when they act in another role.",
   "يبيع ويفتح ورديته ويعمل على المخزون في الفروع المختارة وحدها.":
     "They sell, open their shift and work on stock in the chosen branches only.",
+  "يشوف حسابات كل الفروع، ويضيف ويعدّل في الفروع المختارة وحدها.":
+    "They see every branch's accounts, and add or change only in the chosen branches.",
   "حفظ الفروع": "Save branches",
   "بلا فرع ولا يستطيعون البيع أو العمل على المخزون: {names}. اضغط «الفروع» في سطر كل منهم.":
     "No branch, so they can’t sell or work on stock: {names}. Press “Branches” on each one’s row.",

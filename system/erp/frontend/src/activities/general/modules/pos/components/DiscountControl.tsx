@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import type Decimal from "decimal.js";
-import { useToast } from "@/components/ui";
 import { money } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useErpText } from "@app/lib/erpStrings";
-import { type Discount, discountOf, readDiscount } from "../lib";
+import { type Discount, discountOf, readDiscount, tooMuch } from "../lib";
 import "../posStrings";
+import { Under, wrong } from "./Under";
 
 export const WHOLE_SALE = "sale";
 export const discountControlId = (what: string) => `discount-${what}`;
@@ -27,31 +27,37 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
   onWhole?: () => void;
 }) {
   const { t, tf } = useErpText();
-  const { toast } = useToast();
   const [draft, setDraft] = useState<{ text: string; kind: Discount["kind"] } | null>(null);
+  const [issue, setIssue] = useState<string | null>(null);
   const closing = useRef(false);
+  const field = `${discountControlId(what)}-field`;
 
+  function type(next: { text: string; kind: Discount["kind"] } | null) {
+    setDraft(next);
+    setIssue(null);
+  }
   function open() {
     closing.current = false;
-    setDraft({ text: value?.value ?? "", kind: value?.kind ?? "amount" });
+    type({ text: value?.value ?? "", kind: value?.kind ?? "amount" });
   }
   function close(back = true) {
     closing.current = true;
-    setDraft(null);
+    type(null);
     if (back) onDone();
   }
+  function refuse(why: string): false {
+    sound.error();
+    setIssue(why);
+    return false;
+  }
+  /** False when it can't be taken: it stays as it was typed, with why under it. */
   function keep(): boolean {
     const read = readDiscount(draft!.text, draft!.kind);
-    if ("issue" in read) {
-      sound.error();
-      toast("warning", t("اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%"));
-      return false;
-    }
+    if ("issue" in read) return refuse(t("اكتب خصمًا صحيحًا: مبلغ، أو نسبة حتى 100%"));
     const most = discountOf({ kind: "percent", value: max }, of);
-    if (discountOf(read.discount, of).gt(most)) {
-      sound.error();
-      toast("warning", tf("أقصى خصم لدورك {max}%: {most} هنا", { max, most: money(most) }));
-      return false;
+    if (discountOf(read.discount, of).gt(most)) return refuse(tf("أقصى خصم لدورك {max}%: {most} هنا", { max, most: money(most) }));
+    if (tooMuch(read.discount, of)) {
+      return refuse(tf(what === WHOLE_SALE ? "الخصم أكبر من الفاتورة كلها: {most} ج.م" : "الخصم أكبر من تمن الصنف: {most} ج.م", { most: money(of) }));
     }
     onSet(read.discount);
     return true;
@@ -73,24 +79,24 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
   }
   return (
     <span
-      className="inline-flex items-center gap-1"
+      className="inline-flex flex-wrap items-center gap-1"
       onClick={(e) => e.stopPropagation()}
       onBlur={(e) => {
         if (closing.current || e.currentTarget.contains(e.relatedTarget)) return;
-        keep();
-        close(false);
+        if (keep()) close(false);
       }}
     >
       <input
         autoFocus
+        {...wrong(field, issue)}
         data-cart-number="true"
         inputMode="decimal"
         autoComplete="off"
         aria-label={tf("خصم على {name}", { name })}
         value={draft.text}
-        className="num h-7 w-16 rounded border border-primary bg-background text-center text-xs font-bold text-foreground outline-none pointer-coarse:h-11"
+        className="num h-7 w-16 rounded border border-primary bg-background text-center text-xs font-bold text-foreground outline-none aria-invalid:border-destructive pointer-coarse:h-11"
         onFocus={(e) => e.target.select()}
-        onChange={(e) => setDraft({ kind: /[%٪]/.test(e.target.value) ? "percent" : draft.kind, text: e.target.value.replace(/[%٪]/g, "") })}
+        onChange={(e) => type({ kind: /[%٪]/.test(e.target.value) ? "percent" : draft.kind, text: e.target.value.replace(/[%٪]/g, "") })}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
@@ -112,12 +118,13 @@ export function DiscountControl({ what, name, of, value, max, onSet, onDone, onW
           type="button"
           data-discount-kind
           aria-pressed={draft.kind === kind}
-          onClick={(e) => { setDraft({ ...draft, kind }); (e.currentTarget.parentElement?.querySelector("input"))?.focus(); }}
+          onClick={(e) => { type({ ...draft, kind }); (e.currentTarget.parentElement?.querySelector("input"))?.focus(); }}
           className={`h-7 min-w-7 rounded border px-1 text-[11px] font-bold pointer-coarse:size-11 ${draft.kind === kind ? "border-primary bg-primary/10 text-primary" : "border-line text-muted-foreground"}`}
         >
           {kind === "percent" ? "%" : t("ج.م")}
         </button>
       ))}
+      <Under of={field} text={issue} className="basis-full whitespace-normal font-sans" />
     </span>
   );
 }

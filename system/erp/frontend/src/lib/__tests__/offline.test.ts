@@ -133,11 +133,14 @@ describe("sending the saved sales", () => {
     expect(queue.get("1")).toMatchObject({ status: "waiting", error: "خطأ" });
   });
 
-  it("a sale whose shift has closed goes into the open one, or waits for one", async () => {
-    const sales = [sale("1")];
+  it("says when and in which shift it was sold, and waits when the server has no open shift for it", async () => {
+    const made = "2026-12-28T08:11:00.000Z";
+    const sales = [sale("1", { payload: { local_id: "lid-1", warehouse_id: "w", shift_id: "s1", items: [], created_at: made } }),
+      // Kept by a till from before it said the time; and sold in a shift opened on the device.
+      sale("2", { savedAt: "2026-12-28T09:00:00.000Z", payload: { local_id: "lid-2", warehouse_id: "w", shift_id: null, items: [] } })];
     const open = world(sales, "s2");
     await sendSales(sales, open.io);
-    expect(open.recorded.get("lid-1")).toBe("s2");
+    expect(open.io.post.mock.calls.map(([p]) => [p.shift_id, p.created_at])).toEqual([["s1", made], ["s2", "2026-12-28T09:00:00.000Z"]]);
 
     const none = world(sales, null);
     none.io.post.mockRejectedValue(new ApiError(400, "هذه الوردية مغلقة"));

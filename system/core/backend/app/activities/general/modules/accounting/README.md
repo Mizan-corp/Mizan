@@ -76,6 +76,7 @@ wallet movements) post on today's date in Africa/Cairo; an approved expense post
 | `drawer.transaction_cancelled` | `drawer_tx` (or `customer_payment`) / `reverse` | the row's entry (or its receipt's), reversed | |
 | `drawer.revenue_delivered` (drawer → safe) | `drawer_tx` / `revenue_delivery` | the safe | the branch drawer |
 | `shift.closed` (close, close with manager, hand-over) with a difference | `shift` / `close` | short: cash shortage; over: the drawer | short: the drawer; over: cash surplus |
+| `shift.recounted` (a sale arrived after its shift closed) | `sale` / `shift_difference` | cash surplus, as far as the shift was over; the rest cash shortage | the drawer |
 | `expense.approved` (not payroll) | `expense` / `approve` | the category's account, else other expenses (`amount` − `tax_amount`); VAT input = `tax_amount` | the safe or wallet it was paid from (`amount`) |
 | `expense.cancelled` | `expense` / `reverse` | the approval, reversed | |
 | `safe.deposited` from a shift flow (closing with a manager) | `safe_movement` / `deposit` | the safe | that shift's branch drawer |

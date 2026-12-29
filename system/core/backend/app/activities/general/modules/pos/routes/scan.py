@@ -37,4 +37,6 @@ async def offline_catalogue(warehouse_id: uuid.UUID, db: AsyncSession = Depends(
                             current_user: User = Depends(require_perm("pos"))):
     """The branch's products, prices and stock for the till to keep on the device (no costs)."""
     await verify_warehouse_access(db, current_user, warehouse_id)
-    return await offline.catalogue(db, current_user, warehouse_id)
+    kept = await offline.catalogue(db, current_user, warehouse_id)
+    await offline.till_seen(db, current_user, warehouse_id, kept["at"])
+    return kept

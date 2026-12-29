@@ -8,6 +8,7 @@ addErpStrings({
   "أقسام المخزون": "Inventory sections",
   "الأرصدة والتقييم": "Stock and valuation",
   "الأصناف": "Products",
+  "الجرد": "Stocktake",
   "التصنيفات": "Categories",
   "التسويات والتحويلات": "Adjustments and transfers",
   "المجموعات": "Bundles",

@@ -1,18 +1,17 @@
 """Who reads which money: the permissions and branches the finance routes check.
 
-Balances, histories and money reports need `finance` (`reports` for the summaries). A user who
-neither supervises every branch (the manager flag, `supervise`, or `finance`: accountants answer for
-the company's money) nor names a branch they may use
-sees only their own branches: `branch_scope` gives the list to filter on (None: every branch).
+Balances, histories and money reports need `finance` (`reports` for the summaries). Their branches are
+those the user reads (platform/permissions/branches.py), and `finance` opens these pages whole:
+`branch_scope` gives the list to filter on (None: every branch).
 """
 import uuid
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dependencies import get_current_user, require_perm, verify_warehouse_access
-from app.platform.auth.models.user import User, user_warehouses
+from app.dependencies import get_current_user, require_perm
+from app.platform.auth.models.user import User
+from app.platform.permissions.branches import readable
 
 MANAGER_ONLY = "هذه العملية تحتاج إلى مدير لديه صلاحية المالية"
 
@@ -21,10 +20,6 @@ def can(user, *perms: str) -> bool:
     from app.platform.permissions.access import can as _can
 
     return _can(user, *perms)
-
-
-def supervises(user) -> bool:
-    return bool(getattr(user, "is_manager", False)) or can(user, "supervise") or can(user, "finance")
 
 
 def sees_balances(user) -> bool:
@@ -46,13 +41,7 @@ async def require_finance_or_manager(user: User = Depends(get_current_user)) -> 
 
 
 async def branch_scope(db: AsyncSession, user, warehouse_id: uuid.UUID | None) -> list[uuid.UUID] | None:
-    """The branches a read covers: the one asked for (if the user may use it), else every branch for
-    a supervisor, else the user's own branches (possibly none)."""
-    if warehouse_id is not None:
-        await verify_warehouse_access(db, user, warehouse_id)
-        return [warehouse_id]
-    if supervises(user):
-        return None
-    return list((await db.execute(
-        select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user.id)
-    )).scalars().all())
+    """The branches a read covers (None: every one): the one asked for, if the user may use it, else
+    those they read (possibly none). `finance` opens these pages whole."""
+    scope = await readable(db, user, warehouse_id, also=("finance",))
+    return None if scope.everything else list(scope.warehouses)

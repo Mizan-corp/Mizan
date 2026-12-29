@@ -18,7 +18,7 @@ from app.db.base import get_db
 from app.dependencies import get_print_user, require_perm
 from app.platform.auth.models.user import User
 from app.platform.printing.roll import receipt_words, roll_width, set_roll_width
-from app.platform.printing.routes import PrintRoute, guard, not_found
+from app.platform.printing.routes import PrintRoute, allow, guard, not_found
 
 router = APIRouter(tags=["sales"], route_class=PrintRoute)
 
@@ -31,10 +31,11 @@ COUNTER = require_perm("pos", "settings")  # who changes the paper in the printe
 
 async def printed_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)) -> uuid.UUID:
     """The sale's id, once the user may print it: the permission, and its branch."""
+    allow(user, PERMS, "ليس لديك صلاحية طباعة الفواتير")
     branch = (await db.execute(select(Sale.warehouse_id).where(Sale.id == sale_id))).first()
     if branch is None:
         raise not_found("الفاتورة")
-    await guard(db, user, PERMS, branch, "ليس لديك صلاحية طباعة الفواتير")
+    await guard(db, user, branch, "الفاتورة")
     return sale_id
 
 

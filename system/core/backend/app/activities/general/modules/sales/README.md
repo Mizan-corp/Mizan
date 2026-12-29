@@ -74,6 +74,10 @@ The POS sends `local_id`, a UUID made on the device and kept across retries and 
 (`system/erp/frontend/src/lib/offline.ts`). It is stored in `sales.local_id`, unique per (workspace,
 cashier); a sale sent again returns the sale already recorded.
 
+`created_at` is when a sale was made, `received_at` when it reached the server: the same, except for one
+made without a connection (`services/sold_at.py`). Its stock, payments, drawer and wallet rows and its ledger
+entry are dated when it was made, so it counts in that day's reports. Its number follows the order of arrival.
+
 ## Numbers
 Per workspace (`app/platform/archive/numbering.py`): `INV-000001` invoices, `RET-` returns, `QUO-`
 quotations, `DRF-` drafts (a draft gets its invoice number only when it is confirmed).

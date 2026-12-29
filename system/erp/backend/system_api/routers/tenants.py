@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.catalog.sectors import SECTOR_PRIMARY_MODULES, SECTOR_PRIMARY_ROUTES
 from app.db.base import get_db
 from app.platform.settings.models import StoreSetting
+from app.platform.tenancy.addresses import moved_workspace
 from app.platform.tenancy.models import Tenant
 from app.platform.themes.service import resolved as workspace_theme
 
@@ -30,6 +31,9 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
         | (func.lower(Tenant.storefront_slug) == clean_identifier)
     )
     tenant = (await db.execute(stmt)).scalar_one_or_none()
+    moved = tenant is None
+    if moved:  # an address it had before: `slug` in the answer is the one it has now
+        tenant = await moved_workspace(db, clean_identifier)
     if not tenant:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -91,6 +95,7 @@ async def resolve_tenant_slug(slug_or_domain: str, db: AsyncSession = Depends(ge
         # initial, never the platform's mark.
         "logo_url": login_config["logo_url"] or None,
         "slug": tenant.slug,
+        "moved": moved,
         "custom_domain": tenant.custom_domain,
         "business_type": tenant.business_type,
         "sector": tenant.sector,

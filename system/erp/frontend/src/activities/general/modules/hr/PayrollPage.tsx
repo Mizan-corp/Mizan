@@ -31,11 +31,14 @@ interface Period {
 }
 /** An entry paid without attendance: the days paid of the month's, the first of them when it isn't the 1st, and in words. */
 interface Paid { days: number; of: number; from: string | null; words: string }
+interface NotCounted { overtime: boolean; lateness: boolean; missed_punches: number }
 interface Entry {
   id: string; employee_id: string; emp_name: string; position: string | null; net_salary: string; base_salary: string;
   base_pay: string | null; bonus: string | null; deductions: string | null; advances: string | null; advances_carried: string | null;
   lateness_deduction: string | null; overtime_pay: string | null; bonus_payment: string | null; drawer_variance: string | null;
   working_days: number | null; notes: string | null; without_attendance: Paid | null;
+  /** Attended with no shift: what the shop's rules can't count for them. */
+  not_counted?: NotCounted | null;
 }
 const paidWords = (p: Paid, L: Say) => L(p.words, p.from ? `From ${dayMonth(p.from)}: ${p.days} of ${p.of} days` : "The whole month");
 /** What an entry needs said beside its pay: the part of the month paid, or that no attendance gave it none. */
@@ -43,7 +46,9 @@ const payNote = (e: Entry, attendanceDays: number, L: Say) =>
   e.without_attendance ? (e.without_attendance.from ? paidWords(e.without_attendance, L) : null)
     : attendanceDays > 0 && !e.working_days && D(e.base_pay ?? 0).isZero() && D(e.base_salary).gt(0) ? L("مفيش له حضور في الشهر", "No attendance this month") : null;
 interface Day { date: string; status: string; check_in?: string | null; check_out?: string | null; work_hours: number; late_minutes: number;
-  early_minutes?: number; overtime_hours: number; note: string }
+  early_minutes?: number; overtime_hours: number; note: string;
+  /** Time missing from the shift that was paid: the shop set no rule to deduct it, or the employee has no shift. */
+  credited_hours?: number; no_shift?: boolean }
 interface Breakdown { employee: string; month: string; period_status: string; breakdown: Day[] | null; entry: Record<string, string | number | null> }
 
 const ADJUSTABLE = ["draft", "review"];
@@ -181,6 +186,7 @@ export default function PayrollPage() {
               </Button>
             )}
           </div>
+          {adjustable && !asking && !stale && <WithoutShift entries={rows.filter((e) => e.not_counted)} draft={status === "draft"} />}
           <div className="mt-4 max-md:[&_button]:h-11">
             {busy ? (
               <Button disabled><Spinner /> {L("جارٍ التنفيذ…", "Working…")}</Button>
@@ -381,6 +387,49 @@ function AskAttendance({ onAnswer }: { onAnswer: (records: boolean) => void }) {
 const SETTINGS = "/hr?tab=settings";
 const LINK = "font-semibold text-ink underline underline-offset-4 max-md:block max-md:w-fit max-md:py-3";
 
+const NAMES_SHOWN = 5;
+
+/** Before the month is approved: what isn't counted, and for whom, as no shift gives the hour it would start from or its price. */
+function WithoutShift({ entries, draft }: { entries: Entry[]; draft: boolean }) {
+  const { L } = useText();
+  const [all, setAll] = useState(false);
+  if (!entries.length) return null;
+  const more = entries.length - NAMES_SHOWN;
+  // Whoever missed a punch first, so folding the list never hides them.
+  const names = [...entries].sort((a, b) => (b.not_counted?.missed_punches ?? 0) - (a.not_counted?.missed_punches ?? 0));
+  const has = (part: keyof NotCounted) => entries.some((e) => e.not_counted?.[part]);
+  const parts = [has("overtime") && L("الإضافي", "overtime"), has("lateness") && L("خصم التأخير", "lateness"),
+    has("missed_punches") && L("خصم نسيان البصمة", "missed punches")].filter(Boolean) as string[];
+  return (
+    <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
+      <p className="font-semibold">
+        {L(`موظفين ليهم حضور ومالهمش وردية: ${entries.length}.`, `Employees with attendance but no shift: ${entries.length}.`)}{" "}
+        {parts.length === 1 && has("overtime") ? L("الإضافي بتاعهم مش محسوب.", "Their overtime isn't counted.")
+          : L(`مش محسوب ليهم: ${parts.join("، ")}.`, `Not counted for them: ${parts.join(", ")}.`)}
+      </p>
+      <ul className="mt-1 flex flex-wrap gap-x-5 md:gap-y-1">
+        {(all ? names : names.slice(0, NAMES_SHOWN)).map((e) => (
+          <li key={e.id}>
+            <Link to={`/hr?${new URLSearchParams({ tab: "employees", q: e.emp_name.slice(0, 100), employee: e.employee_id })}`} className={LINK}
+                  aria-label={L(`تحديد وردية ${e.emp_name}`, `Set the shift of ${e.emp_name}`)}>{e.emp_name}</Link>
+            {!!e.not_counted?.missed_punches && (
+              <span className="text-xs text-muted max-md:-mt-2 max-md:block md:ms-1.5">{L(`نسيان بصمة: ${e.not_counted.missed_punches}`, `missed punches: ${e.not_counted.missed_punches}`)}</span>
+            )}
+          </li>
+        ))}
+        {more > 0 && !all && (
+          <li><button type="button" className={LINK} onClick={() => setAll(true)}>{L(`و${more} كمان`, `and ${more} more`)}</button></li>
+        )}
+      </ul>
+      <p className="mt-1 text-muted">
+        {draft ? L("حدد الوردية من اسم الموظف وبعدها أعد الحساب، أو عدّل المبلغ بإيدك من تعديل الراتب.", "Choose a name to set the shift, then calculate again. Or change the amount by hand in Change pay.")
+          : L("عشان يتحسب، حدد الوردية وأعد فتح الشهر واحسبه تاني. أو عدّل المبلغ بإيدك من تعديل الراتب.", "To count it, set the shift, open the month again and calculate it. Or change the amount by hand in Change pay.")}{" "}
+        {more > 0 && <Link to={SETTINGS} className={LINK}>{L("وردية واحدة لكل اللي مالهمش", "One shift for everyone without")}</Link>}
+      </p>
+    </div>
+  );
+}
+
 /** How the month is calculated, when it isn't simply from its attendance. */
 function PayBasis({ whole, stale, adjustable, attendanceDays }: { whole: boolean; stale: boolean; adjustable: boolean; attendanceDays: number }) {
   const { L } = useText();
@@ -446,6 +495,8 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
   const wholeMonth = !!paid && paid.days === paid.of;
   const shown = (key: string) => key === "net_salary" || key === "base_salary"
     || (!D(String(d!.entry[key])).isZero() && !(key === "base_pay" && wholeMonth));
+  const noShift = (d?.breakdown ?? []).some((day) => day.no_shift && (day.check_in || day.check_out));
+  const paidAnyway = noShift || (d?.breakdown ?? []).some((day) => day.credited_hours && !day.no_shift);
   return (
     <Modal open={!!entry} onClose={onClose} title={L(`تفصيل راتب ${entry?.emp_name ?? ""}`, `Pay of ${entry?.emp_name ?? ""}`)} wide>
       {q.isLoading ? <Rows n={4} /> : q.isError ? (
@@ -468,6 +519,15 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
           </table>
           {entry.notes && <p className="text-sm text-muted">{entry.notes}</p>}
           {paid && <p className="text-sm text-muted">{L("محسوب من غير حضور", "Worked out without attendance")}{wholeMonth ? `: ${paidWords(paid, L)}` : ""}.</p>}
+          {paidAnyway && (
+            <p className="rounded-xl border border-line p-3 text-sm">
+              {noShift
+                ? L("لا توجد وردية محددة لهذا الموظف، فحُسب كل يوم حضور يومًا كاملًا، من غير إضافي ولا خصم تأخير أو نسيان بصمة. تحددها من بيانات الموظف.",
+                  "This employee has no shift, so each day attended is a full day, with no overtime and nothing deducted for lateness or a missed punch. You set one in the employee's details.")
+                : L("التأخير والانصراف المبكر يظهران هنا ولم يُخصم شيء مقابلهما، لأن قاعدة الخصم لم تُحدَّد. تحددها من إعدادات الرواتب.",
+                  "Lateness and leaving early are shown here, and nothing is deducted for them because no deduction rule is set. You set one in the payroll settings.")}
+            </p>
+          )}
           {!paid && <ResponsiveList tableFrom={700} table={
           <div className="max-h-96 overflow-auto rounded-xl border border-line">
             <table className="w-full text-xs">
@@ -479,6 +539,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
                   <th className="p-2 text-start">{L("انصراف", "Out")}</th>
                   <th className="p-2 text-right">{L("ساعات", "Hours")}</th>
                   <th className="p-2 text-right">{L("تأخير (د)", "Late (min)")}</th>
+                  <th className="p-2 text-right">{L("انصراف مبكر (د)", "Left early (min)")}</th>
                   <th className="p-2 text-right">{L("إضافي (س)", "Overtime (h)")}</th>
                   <th className="p-2 text-start">{L("ملاحظة", "Note")}</th>
                 </tr>
@@ -494,6 +555,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
                       <td className="num p-2" dir="ltr">{clockOf(day.check_out)}</td>
                       <td className="num p-2 text-end">{day.work_hours || "—"}</td>
                       <td className="num p-2 text-end">{day.late_minutes || "—"}</td>
+                      <td className="num p-2 text-end">{day.early_minutes || "—"}</td>
                       <td className="num p-2 text-end">{day.overtime_hours || "—"}</td>
                       <td className="p-2 text-muted">{dayNote(day.note, en)}</td>
                     </tr>
@@ -506,7 +568,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
             <ListRows label={L("أيام الشهر", "The month's days")}>
               {(d.breakdown ?? []).map((day) => (
                 <ListRow key={day.date} title={fmtDate(day.date)}
-                         amount={day.status === "present" ? <span className="num">{day.work_hours} {L("س", "h")}</span>
+                         amount={day.status === "present" ? <span className="num">{day.no_shift && !day.work_hours ? "—" : <>{day.work_hours} {L("س", "h")}</>}</span>
                            : <span className={day.status === "absent" ? "text-destructive-ink" : "font-normal text-muted-foreground"}>{statusOf(day)}</span>}
                          details={[day.check_in && <span className="num" dir="ltr">{clockOf(day.check_in)}{day.check_out && ` – ${clockOf(day.check_out)}`}</span>,
                                    day.note !== ATTENDANCE_STATUS[day.status]?.label && dayNote(day.note, en)]}

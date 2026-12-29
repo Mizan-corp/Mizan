@@ -67,6 +67,8 @@ interface LedgerEntry {
   notes: string | null;
   safe_name: string | null;
   wallet_name: string | null;
+  /** Of a branch the user doesn't see: the amount counts in the balance, but nothing says what it was. */
+  other_branch?: boolean;
 }
 
 interface LedgerPage {
@@ -651,7 +653,7 @@ export default function SuppliersPage() {
                         {dateTime(l.date)}
                       </TableCell>
                       <TableCell className="p-3 font-medium text-foreground">
-                        {l.notes ?? (l.type === "credit" ? "دفعة" : "مستحق")}
+                        {l.other_branch ? <span className="text-muted-foreground">حركة من فرع تاني</span> : l.notes ?? (l.type === "credit" ? "دفعة" : "مستحق")}
                         {l.reference_doc && <span className="num text-muted-foreground"> — {l.reference_doc}</span>}
                         {(l.safe_name || l.wallet_name) && (
                           <span className="text-muted-foreground"> · من {l.safe_name ?? l.wallet_name}</span>

@@ -2,10 +2,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/stores/auth", () => ({ useAuth: { getState: () => ({ user: { id: "u1" } }) }, COOKIE_SESSION: false }));
+vi.mock("@app/lib/deviceStore", async (real) => ({ ...(await real<object>()), kvSet: async () => undefined }));
 
+import { api } from "@/lib/api";
 import type { QueuedSale } from "@app/lib/offline";
 import "../posStrings";
-import { availableQty, type Catalogue, type KeptProduct, offerFor, refusal, scanKept, searchKept } from "../offlineTill";
+import { availableQty, type Catalogue, type KeptProduct, offerFor, refusal, scanKept, searchKept, syncCatalogue, tillTime } from "../offlineTill";
 
 const product = (id: string, over: Partial<KeptProduct> = {}): KeptProduct => ({
   id, name: `Item ${id}`, barcode: null, barcodes: [], code: null, unit: "قطعة", image_url: null, extra: {},
@@ -76,5 +78,17 @@ describe("stock as of the last sync", () => {
     expect(offerFor(c, "a")).toEqual({ at: c.at, retail: "10.00", wholesale: "9.00", sig: "sig-a" });
     expect(offerFor(c, "unknown")).toBeUndefined();
     expect(offerFor(null, "a")).toBeUndefined();
+  });
+});
+
+describe("the till's time", () => {
+  it("is the server's, as of the last sync, on a device whose clock is wrong", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-28T05:00:00Z"), toFake: ["Date"] });
+    vi.spyOn(api, "get").mockResolvedValue(catalogue([], { at: "2026-12-28T08:00:00+00:00" }));
+    const kept = await syncCatalogue("w");
+    vi.setSystemTime(new Date("2026-12-28T05:11:00Z"));
+    expect(tillTime(kept)).toBe("2026-12-28T08:11:00.000Z");
+    expect(tillTime(null)).toBe("2026-12-28T05:11:00.000Z");
+    vi.useRealTimers();
   });
 });

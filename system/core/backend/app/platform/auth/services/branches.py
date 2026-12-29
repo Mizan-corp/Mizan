@@ -38,12 +38,16 @@ async def set_branches(db: AsyncSession, user_id: uuid.UUID, warehouse_ids: list
 
 async def branches_of_users(db: AsyncSession) -> dict[uuid.UUID, dict]:
     """For the users list, by user id: `branches` (active ones), `all_branches` (the manager flag or a
-    role with `supervise`), and `needs_branch`: one of their roles works in a branch and none is set."""
+    role with `supervise`), `sees_accounts` (a role that reads every branch's accounts and changes only
+    their own branches': platform/permissions/branches.py), and `needs_branch`: one of their roles works in a branch and none is set."""
     rows = (await db.execute(text(f"""
         SELECT u.id,
                (u.is_manager OR EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
                                          WHERE a.user_id = u.id AND a.is_active
                                            AND jsonb_exists(r.grants, 'supervise'))) AS all_branches,
+               EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
+                        WHERE a.user_id = u.id AND a.is_active
+                          AND jsonb_exists_any(r.grants, ARRAY['finance', 'reports:finance'])) AS sees_accounts,
                (u.is_active AND NOT COALESCE(u.is_manager, false) AND {_WITHOUT_BRANCH}
                 AND EXISTS (SELECT 1 FROM user_role_assignments a JOIN sys_roles r ON r.id = a.role_id
                              WHERE a.user_id = u.id AND a.is_active AND jsonb_exists_any(r.grants, :work)
@@ -53,7 +57,7 @@ async def branches_of_users(db: AsyncSession) -> dict[uuid.UUID, dict]:
                           WHERE uw.user_id = u.id AND w.tenant_id = u.tenant_id AND w.is_active), '[]'::json) AS branches
           FROM users u WHERE u.tenant_id = :t"""),
         {"t": bound_tenant_id(), "work": list(BRANCH_PERMISSIONS)})).mappings().all()
-    return {r["id"]: {"branches": r["branches"], "all_branches": bool(r["all_branches"]),
+    return {r["id"]: {"branches": r["branches"], "all_branches": bool(r["all_branches"]), "sees_accounts": bool(r["sees_accounts"]),
                       "needs_branch": bool(r["needs_branch"])} for r in rows}
 
 

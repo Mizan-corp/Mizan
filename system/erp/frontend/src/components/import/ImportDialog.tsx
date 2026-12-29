@@ -14,8 +14,10 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Upload, X
 import { Button, ErrorBox, Modal, Select, Spinner } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import {
+  type DecimalMark,
   type ImportMapping,
   type ImportMode,
+  type ImportNumbers,
   type ImportOptions,
   type ImportPreview,
   type ImportResult,
@@ -28,7 +30,9 @@ import {
   rowsToImport,
   runBlocker,
   runImport,
+  unanswered,
 } from "./importApi";
+import { NumberQuestions } from "./NumberQuestions";
 import { HISTORY_KEY, ImportHistory, UndoThisImport } from "./UndoImport";
 
 const SHOWN_ISSUES = 200;
@@ -58,14 +62,15 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   const [file, setFile] = useState<File | null>(null);
   const [mapping, setMapping] = useState<ImportMapping | undefined>(undefined);
   const [options, setOptions] = useState<ImportOptions | undefined>(undefined);
+  const [numbers, setNumbers] = useState<ImportNumbers>({});
   const [mode, setMode] = useState<ImportMode>("all");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
 
   const check = useMutation({
-    mutationFn: (args: { file: File; mapping?: ImportMapping; options?: ImportOptions }) =>
-      previewImport(path, args.file, { mapping: args.mapping, options: args.options }),
+    mutationFn: ({ file: sheet, ...settings }: { file: File; mapping?: ImportMapping; options?: ImportOptions; numbers?: ImportNumbers }) =>
+      previewImport(path, sheet, settings),
     onSuccess: (p) => {
       setPreview(p);
       setMapping(p.mapping);
@@ -74,7 +79,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   });
   const qc = useQueryClient();
   const run = useMutation({
-    mutationFn: () => runImport(path, file!, { mapping, options, mode }),
+    mutationFn: () => runImport(path, file!, { mapping, options, numbers, mode }),
     onSuccess: (r) => {
       setResult(r);
       if (r.committed) {
@@ -88,6 +93,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
     setFile(null);
     setMapping(undefined);
     setOptions(undefined);
+    setNumbers({});
     setMode("all");
     setPreview(null);
     setResult(null);
@@ -101,18 +107,27 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
   function choose(f: File | null | undefined) {
     if (!f) return;
     setFile(f);
+    setNumbers({});
     setResult(null);
     check.mutate({ file: f });
   }
   function remap(key: string, value: string) {
     const next = { ...(mapping ?? {}), [key]: value === "" ? null : Number(value) };
     setMapping(next);
-    check.mutate({ file: file!, mapping: next, options });
+    // The answer was about the column it read before.
+    const { [key]: _, ...rest } = numbers;
+    setNumbers(rest);
+    check.mutate({ file: file!, mapping: next, options, numbers: rest });
   }
   function reoption(key: string, value: string | boolean) {
     const next = { ...(options ?? {}), [key]: value };
     setOptions(next);
-    check.mutate({ file: file!, mapping, options: next });
+    check.mutate({ file: file!, mapping, options: next, numbers });
+  }
+  function answer(key: string, mark: DecimalMark) {
+    const next = { ...numbers, [key]: mark };
+    setNumbers(next);
+    check.mutate({ file: file!, mapping, options, numbers: next });
   }
   const msg = (m: { message: string; message_en: string }) => (en ? m.message_en : m.message);
 
@@ -163,7 +178,7 @@ export function ImportDialog({ open, onClose, path, entity, noun, onImported }: 
             busy={check.isPending} running={run.isPending} fileName={file?.name ?? preview.file_name} entity={entity}
             failed={result && !result.committed ? result : null}
             runError={run.isError ? (run.error as Error).message : check.isError ? (check.error as Error).message : null}
-            onRemap={remap} onOption={reoption} onMode={setMode}
+            numbers={numbers} onRemap={remap} onOption={reoption} onAnswer={answer} onMode={setMode}
             onRun={() => { setResult(null); run.mutate(); }}
             onChangeFile={() => { reset(); setTimeout(() => inputRef.current?.click(), 0); }}
             msg={msg}
@@ -212,9 +227,10 @@ function Issues({ issues, msg }: { issues: ImportPreview["issues"]; msg: (m: { m
 }
 
 function Review(props: {
-  preview: ImportPreview; mapping: ImportMapping; options: ImportOptions; mode: ImportMode; busy: boolean; running: boolean;
+  preview: ImportPreview; mapping: ImportMapping; options: ImportOptions; numbers: ImportNumbers; mode: ImportMode; busy: boolean; running: boolean;
   fileName: string; entity: string; failed: ImportResult | null; runError: string | null;
   onRemap: (key: string, value: string) => void; onOption: (key: string, value: string | boolean) => void;
+  onAnswer: (key: string, mark: DecimalMark) => void;
   onMode: (m: ImportMode) => void; onRun: () => void; onChangeFile: () => void;
   msg: (m: { message: string; message_en: string }) => string;
 }) {
@@ -223,6 +239,8 @@ function Review(props: {
   const shown = props.failed ?? p;
   const blocker = runBlocker(p, mode);
   const total = rowsToImport(p);
+  // What the rows would do isn't known until their numbers are.
+  const asking = unanswered(p);
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-elevated/40 px-3 py-2 text-sm">
@@ -240,15 +258,21 @@ function Review(props: {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <Count label={L("جديد", "New")} value={p.counts.create} tone="success" />
-        <Count label={L("هيتحدّث", "Will update")} value={p.counts.update} />
-        <Count label={L("هيتساب", "Left as is")} value={p.counts.skip} />
-        <Count label={L("فيها أخطاء", "With errors")} value={p.counts.errors} tone="danger" />
-        <Count label={L("تنبيهات", "Warnings")} value={p.counts.warnings} tone="warning" />
-      </div>
+      <NumberQuestions questions={p.numbers ?? []} answers={props.numbers} disabled={props.busy || props.running} onAnswer={props.onAnswer} />
 
-      <Notes notes={p.notes} msg={msg} />
+      {!asking && (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <Count label={L("جديد", "New")} value={p.counts.create} tone="success" />
+            <Count label={L("هيتحدّث", "Will update")} value={p.counts.update} />
+            <Count label={L("هيتساب", "Left as is")} value={p.counts.skip} />
+            <Count label={L("فيها أخطاء", "With errors")} value={p.counts.errors} tone="danger" />
+            <Count label={L("تنبيهات", "Warnings")} value={p.counts.warnings} tone="warning" />
+          </div>
+
+          <Notes notes={p.notes} msg={msg} />
+        </>
+      )}
 
       <Mapping preview={p} mapping={mapping} onRemap={props.onRemap} />
 
@@ -276,9 +300,9 @@ function Review(props: {
         </section>
       )}
 
-      <Rows preview={p} />
+      {!asking && <Rows preview={p} />}
 
-      <section className="flex flex-col gap-2">
+      {!asking && <section className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold">{L("مراجعة السطور", "Row check")}</h3>
           {shown.error_file && (
@@ -292,7 +316,7 @@ function Review(props: {
             <CheckCircle2 className="size-4" /> {L("كل السطور سليمة", "Every row is valid")}
           </p>
         )}
-      </section>
+      </section>}
 
       <fieldset className="flex flex-col gap-2 rounded-xl border border-line p-3 text-xs">
         <legend className="px-1 text-sm font-bold">{L("طريقة الاستيراد", "How to import")}</legend>
@@ -311,7 +335,7 @@ function Review(props: {
       {props.runError && <ErrorBox message={props.runError} />}
       {blocker && <p className="text-xs text-muted-foreground">{en ? blocker[1] : blocker[0]}</p>}
       <Button className="h-10 w-full font-bold" disabled={!!blocker || props.busy || props.running} onClick={props.onRun}>
-        {props.running ? <Spinner /> : L(`استورد ${total.toLocaleString("en")} سطر`, `Import ${total.toLocaleString("en")} rows`)}
+        {props.running ? <Spinner /> : asking ? L("استورد", "Import") : L(`استورد ${total.toLocaleString("en")} سطر`, `Import ${total.toLocaleString("en")} rows`)}
       </Button>
     </>
   );

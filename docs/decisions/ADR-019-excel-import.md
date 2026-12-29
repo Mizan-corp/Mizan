@@ -16,7 +16,8 @@ routes of its own.
   decimal and thousands marks, thousands separators, a currency written next to the amount, a
   minus typed after the number, accounting brackets, numbers stored as text and text stored as
   numbers (a barcode as `6221000012345.0`, a phone `01012345678` as `1012345678`), trailing and
-  non-breaking spaces and invisible direction marks.
+  non-breaking spaces and invisible direction marks. A number typed as text that can be read two
+  ways ("1,500" is 1500 or 1.5) is never guessed: see the amendment of 28 Dec.
 - `reader.py` turns an `.xlsx` (openpyxl, read-only) or `.csv` (UTF-8 or Windows-1256; comma,
   semicolon or tab) into a header row and data rows with their line numbers. Empty rows are
   skipped; the template's guide sheet is never data. Limits: **5 MB and 5,000 rows**; an old
@@ -36,7 +37,7 @@ routes of its own.
   is skipped alone. Both answer with the counts, the problems and the error file (base64).
 - `routes.py`: `import_router(prefix, Importer, permission)` gives a module
   `GET <prefix>/template`, `POST <prefix>/preview` and `POST <prefix>/run` (multipart `file` and
-  a `settings` JSON: `mapping`, `options`, `mode`). The upload is sent again with each call:
+  a `settings` JSON: `mapping`, `options`, `numbers`, `mode`). The upload is sent again with each call:
   nothing is stored on the server between preview and run.
 - `parties.py`: what customers and suppliers share (contact columns, matching by phone or name,
   the opening balance rule).
@@ -134,3 +135,19 @@ English with the app's language. Every change of a column or option asks the ser
 - **Column matching** folds to one line when every required field is matched and no column of the
   file is left over.
 - Opening balances are noted «استيراد من ملف «file»» (the line's label already says «رصيد افتتاحي»).
+
+## Amendment, 28 Dec 2026: numbers with two readings
+"0,500" was read as 500, and "1,500" always as 1500, so half a kilo typed with a comma entered the
+stock as 500. Now:
+
+- A group of thousands never starts with 0, so "0,500" is 0.5. "٬" counts as a comma, because people
+  type it for both; "٫" is always the decimal mark. "1,8500" is refused, as in the forms.
+- A column settles its own commas when one of them surely groups thousands ("1,250.50",
+  "1,234,567") and none is surely the decimal mark ("12,5").
+- Otherwise the preview's `numbers` asks **once for the whole column**, with how many of its
+  numbers are unclear, up to three of them with their lines, and both readings. The person's answer
+  (`settings.numbers`: `dot` or `comma`, the mark that opens the decimals) applies only to those; a
+  number with one reading keeps it.
+- Until every such column is answered `run` writes nothing, in either mode.
+- A dot is the decimal mark, except beside a number like "1.250,50", where "1.500" is asked about too.
+- A cell Excel holds as a number has one reading, so a normal `.xlsx` is asked nothing.

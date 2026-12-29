@@ -12,6 +12,7 @@ import { Badge, Button, Empty, ErrorBox, Input } from "@/components/ui";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { useTenantNav } from "@app/lib/tenant";
 import type { POStatus, PurchaseRow } from "./api";
+import { BranchNote } from "@app/components/BranchNote";
 import { OrderForm } from "./components/OrderForm";
 import { PurchasesHeader } from "./components/PurchasesHeader";
 import { STATUS } from "./lib";
@@ -52,6 +53,7 @@ export default function PurchasesPage() {
           <Button onClick={() => setCreating(true)}><Plus className="size-4" /> أمر شراء جديد</Button>
         </>}
       />
+      <BranchNote />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="حالة الأمر">

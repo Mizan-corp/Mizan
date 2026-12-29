@@ -150,6 +150,36 @@
     "component": "InventoryCollectionsPage"
   },
   {
+    "path": "inventory/stocktakes",
+    "perm": "inventory:count|inventory:approve_count",
+    "module": null,
+    "component": "StocktakesPage"
+  },
+  {
+    "path": "inventory/stocktakes/start",
+    "perm": "inventory:approve_count",
+    "module": null,
+    "component": "StartPage"
+  },
+  {
+    "path": "inventory/stocktakes/unfinished",
+    "perm": "inventory:approve_count",
+    "module": null,
+    "component": "UnfinishedPage"
+  },
+  {
+    "path": "inventory/stocktakes/:id/count",
+    "perm": "inventory:count|inventory:approve_count",
+    "module": null,
+    "component": "CountPage"
+  },
+  {
+    "path": "inventory/stocktakes/:id",
+    "perm": "inventory:approve_count",
+    "module": null,
+    "component": "ReviewPage"
+  },
+  {
     "path": "inventory/warehouses",
     "perm": "settings",
     "module": null,
