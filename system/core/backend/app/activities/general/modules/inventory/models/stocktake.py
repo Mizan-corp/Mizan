@@ -37,6 +37,8 @@ class Stocktake(TenantScoped, Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Whether every phone that opened it said so (StocktakeDevice). Not so for one from before phones were known.
+    phones_known: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     not_counted: Mapped[int | None] = mapped_column(Integer)  # how many of what it set out to count nobody had, when approved
 
 
@@ -60,6 +62,8 @@ class StocktakeEntry(TenantScoped, Base):
     counted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # the device's time, corrected by the server's
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     late: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))  # after the approval: kept, changes nothing
+    device_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # the phone it was counted on (StocktakeDevice)
+    elsewhere: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))  # of a typed number: what the person's other phones showed then
 
 
 class StocktakeLine(TenantScoped, Base):
@@ -67,7 +71,7 @@ class StocktakeLine(TenantScoped, Base):
 
     __tablename__ = "stocktake_lines"
     __table_args__ = (
-        CheckConstraint("decision IN ('keep', 'skip', 'none')", name="stocktake_lines_decision_check"),
+        CheckConstraint("decision IN ('keep', 'skip', 'none', 'gone')", name="stocktake_lines_decision_check"),
         # A first count has nothing to compare with.
         CheckConstraint("first IS NOT TRUE OR (expected IS NULL AND difference IS NULL)", name="stocktake_lines_first_check"),
     )
@@ -91,7 +95,24 @@ class StocktakePerson(TenantScoped, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_entry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # not written any more: StocktakeDevice.done_at
+
+
+class StocktakeDevice(TenantScoped, Base):
+    """A phone the stocktake was opened on, for each person signed in on it (stocktake/devices.py)."""
+
+    __tablename__ = "stocktake_devices"
+
+    stocktake_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stocktakes.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    device_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # made by the browser, kept in it
+    kind: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_entry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    waiting: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))  # counts still on it when last heard from
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    left_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the owner approved without it
 
 
 class StocktakeProduct(TenantScoped, Base):

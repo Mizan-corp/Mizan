@@ -44,8 +44,9 @@ async def seed_catalog(db, ctx) -> None:
             if len(products) >= ctx.n_products:
                 break
             item = items[j % len(items)]
-            # An item is a name, or (name, retail price) when the activity knows realistic prices.
-            base_name, price = (item, None) if isinstance(item, str) else item
+            # An item is a name; (name, retail price) when the activity knows realistic prices; and
+            # (name, retail price or None, unit) when it isn't sold by the piece.
+            base_name, price, unit = (*((item,) if isinstance(item, str) else item), None, None)[:3]
             variant, times = VARIANTS[len(products) % len(VARIANTS)]
             if base_name not in prices:
                 prices[base_name] = Decimal(str(price)) if price is not None else rng.randrange(15, 900) * Decimal("1.35")
@@ -54,7 +55,7 @@ async def seed_catalog(db, ctx) -> None:
             products.append(Product(
                 id=ctx.new_id(), subcategory_id=sub.id, category_id=cat.id, name=base_name + variant,
                 code=f"P{len(products)+1:04d}", barcode=f"62{rng.randrange(10**11, 10**12)}",
-                unit=rng.choice(["عدد", "عدد", "عدد", "متر", "كجم"]),
+                unit=unit or "عدد",
                 retail_price=retail, wholesale_price=(retail * Decimal("0.88")).quantize(Decimal("0.25")),
                 cost_price=cost, reorder_point=Decimal(rng.randrange(5, 25)),
                 stock_status="tracked",  # seed_stock stocks every one, as a receipt would mark it

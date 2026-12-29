@@ -78,10 +78,13 @@ class OptionOut(BaseModel):
 
 
 class SettingOut(BaseModel):
-    """`max` of a text is its longest. `suggest`: words to put in an empty text with a tap, never by themselves."""
+    """`max` of a text is its longest. `suggest`: words to put in an empty text with a tap, never by themselves.
+    `beside`: the full name of the setting this switch is drawn next to. `needs`: that of the switch it does
+    nothing without. `missing`: said by the field while a
+    check of the first page names it."""
     name: str
     key: str
-    type: Literal["boolean", "choice", "text", "long_text", "number", "fact", "link"]
+    type: Literal["boolean", "choice", "text", "long_text", "number", "image", "fact", "link"]
     order: int
     label: str
     label_en: str
@@ -97,8 +100,24 @@ class SettingOut(BaseModel):
     placeholder: str | None = None
     suggest: str | None = None
     ltr: bool | None = None
+    beside: str | None = None
+    needs: str | None = None
+    missing: str | None = None
+    missing_en: str | None = None
     to: str | None = None
     also_on: list[str] | None = None
+
+
+class BesideOut(BaseModel):
+    """The column of switches next to a section's fields: its heading, its name on a phone, and each state."""
+    title: str
+    title_en: str
+    label: str
+    label_en: str
+    on: str
+    on_en: str
+    off: str
+    off_en: str
 
 
 class SectionOut(BaseModel):
@@ -113,6 +132,7 @@ class SectionOut(BaseModel):
     advanced: bool | None = None
     view: str | None = None
     preview: PreviewTab | None = None
+    beside: BesideOut | None = None
     settings: list[SettingOut]
 
 
@@ -129,7 +149,7 @@ class PagesOut(ValuesOut):
 
 class CheckOut(BaseModel):
     """Something the shop has to finish: `title` says what while it isn't done, `name` once it is. `none`:
-    what to tap for a shop that has none ("" when it isn't offered)."""
+    what to tap for a shop that has none ("" when it isn't offered). `missing`: the settings still to write."""
     page: str
     done: bool
     name: str
@@ -140,6 +160,7 @@ class CheckOut(BaseModel):
     help_en: str
     none: str
     none_en: str
+    missing: list[str]
 
 
 class SettingsOut(PagesOut):
