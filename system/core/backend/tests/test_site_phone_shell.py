@@ -103,7 +103,7 @@ class AppBarTests(unittest.TestCase):
         self.assertIn('<p class="mz-ab-title">متجر</p>', draw('page', shell={'page': {'title': 'site'}}))
         self.assertIn('<p class="mz-ab-title"></p>', draw('page', shell={'page': {'title': 'none'}}))
         self.assertNotIn('href="/search"', draw('page', shell={'page': {'actions': []}}))
-        self.assertIn('data-mz-runtime="core overlay share"', html)
+        self.assertIn('data-mz-runtime="core nav overlay share"', html)
 
 
 class TabBarTests(unittest.TestCase):

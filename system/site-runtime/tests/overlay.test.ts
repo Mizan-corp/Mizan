@@ -360,3 +360,27 @@ describe('a browser without <dialog>', () => {
     expect($('open-menu').hasAttribute('role')).toBe(false);
   });
 });
+
+describe('when the next page takes this one\'s place', () => {
+  it('hands its links to `nav`, and leaves without a step back once the page is there', async () => {
+    phone = true;
+    await start();
+    const visit = vi.fn(() => true);
+    runtime.visit = visit;
+    click($('open-menu'));
+    expect(click($('about')).defaultPrevented).toBe(true);
+    expect(visit).toHaveBeenCalledWith($('about'), true); // in place of the drawer's own entry
+    expect(isOpen('menu')).toBe(true); // it hides the change until then
+    runtime.emit('page-leaving');
+    expect([isOpen('menu'), root.hasAttribute('data-overlay'), steps]).toEqual([false, false, []]);
+  });
+
+  it('makes ready the openers it brings', async () => {
+    await start();
+    click($('open-menu'));
+    $('outside').outerHTML = '<a id="new-menu" href="#menu" data-mz-open="menu">Menu</a><a id="new-cart" href="/cart" data-mz-open="cart">Cart</a>';
+    runtime.emit('page');
+    expect(['new-menu', 'new-cart'].map((id) => $(id).getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    expect([$('new-menu').getAttribute('aria-controls'), $('new-menu').getAttribute('role')]).toEqual(['menu', 'button']);
+  });
+});

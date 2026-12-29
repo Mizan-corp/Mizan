@@ -13,10 +13,9 @@ export function passed(top: number, height: number, screen: number): number {
   return Math.min(1, Math.max(0, (screen - top) / (height + screen)));
 }
 
-export function scrollPhotos(win: Win): void {
-  if (win.CSS?.supports?.('animation-timeline', 'view()') || win.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const photos = [...win.document.querySelectorAll<HTMLElement>(PHOTOS)];
-  if (!photos.length) return;
+/** Returns what starts it on the photos of the page as it is now. */
+export function scrollPhotos(win: Win): () => void {
+  if (win.CSS?.supports?.('animation-timeline', 'view()') || win.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
   const near = new Set<HTMLElement>();
   let queued = false;
   const update = (): void => {
@@ -35,7 +34,9 @@ export function scrollPhotos(win: Win): void {
     for (const { target, isIntersecting } of entries) near[isIntersecting ? 'add' : 'delete'](target as HTMLElement);
     later();
   }, { rootMargin: '10% 0px' });
-  photos.forEach((photo) => seen.observe(photo));
   win.addEventListener('scroll', later, { passive: true });
   win.addEventListener('resize', later);
+  const start = () => win.document.querySelectorAll(PHOTOS).forEach((photo) => seen.observe(photo));
+  start();
+  return start;
 }
