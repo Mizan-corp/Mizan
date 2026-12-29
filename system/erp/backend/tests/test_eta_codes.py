@@ -63,10 +63,13 @@ def test_only_units_with_one_meaning_are_matched_by_themselves(unit, code):
 
 
 @needs_db
-async def test_the_category_stands_in_until_the_product_has_its_own():
+@pytest.mark.parametrize("filed", ["subcategory_id", "category_id"])
+async def test_the_category_stands_in_until_the_product_has_its_own(filed):
     env = await _env()
     h, cat = env["h"]["manager"], await _category(env)
-    await _exec(env, "UPDATE products SET subcategory_id = :s WHERE id = :o", s=env["sub"], o=env["other"])
+    under = {"subcategory_id": env["sub"], "category_id": cat}
+    await _exec(env, "UPDATE products SET subcategory_id = NULL, category_id = NULL WHERE id = :o", o=env["other"])
+    await _exec(env, f"UPDATE products SET {filed} = :s WHERE id = :o", s=under[filed], o=env["other"])
     async with _client() as c:
         now = await _codes(c, env)
         assert now["products"] == {"all": 2, "own": 0, "category": 0, "waiting": 0, "without": 2, "barcodes": 0}
