@@ -119,7 +119,8 @@ Decisions where the design was open:
 - A supplier **debit** entered by hand ("we owe more" without goods: a service invoice, a fee) is
   an expense: Dr other expenses / Cr payables. An opening supplier balance should come in through
   the opening entry (step 4), not as a manual debit.
-- A purchase order with no supplier posts its payables with no party.
+- A purchase order with no supplier posts its payables with no party; a supplier put on it later takes over
+  what was left unpaid (event `supplier`: Dr payables with no party / Cr payables with the supplier).
 - Purchase returns leave stock at the line's cost (`return_out`, a new movement type), recalculating the
   workspace average without those units; the supplier is owed less by the value, minus any refund taken
   into a safe or wallet. A return can't take more than the order received and not yet returned, nor more

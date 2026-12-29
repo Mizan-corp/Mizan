@@ -47,11 +47,13 @@ export function PaySourceSelect({
   value,
   onChange,
   emptyLabel,
+  className,
 }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
   emptyLabel?: string;
+  className?: string;
 }) {
   const { t, lang } = useErpText();
   const safes = useSafes();
@@ -60,7 +62,7 @@ export function PaySourceSelect({
   const banks = (safes.data ?? []).filter((s) => s.safe_type === "bank");
 
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
+    <Select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value)} disabled={safes.isLoading || wallets.isLoading}>
       <option value="">{emptyLabel ?? t("— اختر الخزنة أو المحفظة —")}</option>
       {!!cash.length && (
         <optgroup label={t("الخزائن")}>

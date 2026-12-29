@@ -71,6 +71,11 @@ the whole account in one query so every page is right. `page_size` 1–500 (100 
   The order's planned `amount_paid` is paid with its first receipt only; after that the order's
   `amount_paid` is what all its receipts paid. The order line keeps the totals of its receipts
   (`qty_received`, `net_amount`, `tax_amount`) and its ordered unit cost.
+- **Without a supplier** (`no_supplier.py`): what is received is paid in full (`pay_all` pays its value with
+  its VAT), or a supplier is chosen with it (`supplier_id`); anything less is a 400, since the rest would be
+  owed to nobody. Orders received before that rule may have such a rest (`owed_to_nobody` on the order):
+  `POST /purchases/{id}/supplier` puts a supplier on the order, once, and the rest goes on their account,
+  dated that day (`purchase.supplier_chosen`).
 - **Closing:** `POST /purchases/{id}/close` makes a partly received order received with what arrived
   (the rest won't come); nothing is posted.
 - **Returns** are allowed from a partly or fully received order, up to what its receipts brought in

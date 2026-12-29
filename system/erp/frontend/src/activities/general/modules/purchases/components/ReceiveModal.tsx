@@ -9,6 +9,7 @@ import { D, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { ResponsiveList } from "@/components/app/list";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
+import Choices from "@app/components/Choices";
 import { PaySourceSelect, sourceFields, useOnlySource, useSourceBalance } from "@app/components/PaySourceSelect";
 import { useErpText } from "@app/lib/erpStrings";
 import { QtyUnit } from "@app/components/QtyUnit";
@@ -18,6 +19,7 @@ import { useVat } from "@app/lib/vat";
 import { readAmount } from "@activities/general/modules/inventory/lib";
 import type { PurchaseDetail } from "../api";
 import { type ReceiveRow, receiveIssues, receivePayload, receiveRows, receiveTotal } from "../lib";
+import { SupplierField, useSupplierChoice } from "./SupplierField";
 import "../receiveStrings";
 
 export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null; onClose: () => void }) {
@@ -33,6 +35,10 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const held = useSourceBalance(source);
   const [notes, setNotes] = useState("");
   const [inclusive, setInclusive] = useState<boolean | null>(null);
+  // An order without a supplier: paid in full, or on the account of one chosen here.
+  const nobody = !!order && !order.supplier_id;
+  const [onAccount, setOnAccount] = useState(false);
+  const choice = useSupplierChoice();
 
   useEffect(() => {
     if (!order) return;
@@ -42,14 +48,18 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
     setSource("");
     setNotes("");
     setInclusive(order.prices_include_vat);
-  }, [order]);
+    setOnAccount(!canPay);
+    choice.clear();
+  }, [order]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const paying = canPay && (readAmount(paid, 2)?.gt(0) ?? false);
+  const all = nobody && !onAccount;
+  const paying = canPay && (all || (readAmount(paid, 2)?.gt(0) ?? false));
   const issues = receiveIssues(rows, tf);
-  if (paid.trim() && readAmount(paid, 2) === null) issues.push(t("المبلغ المدفوع غير صحيح"));
+  if (!all && paid.trim() && readAmount(paid, 2) === null) issues.push(t("المبلغ المدفوع غير صحيح"));
   if (paying && !source) issues.push(t("اختار الفلوس خارجة من أنهي خزنة أو محفظة"));
-  // The server never pays a supplier more than the safe or wallet holds.
-  const short = paying && held != null && readAmount(paid, 2)!.gt(D(held));
+  if (nobody && !all && !choice.ready) issues.push(t(choice.adding ? "اكتب اسم المورد الجديد" : "اختار المورد"));
+  // The server never pays more than the safe or wallet holds.
+  const short = paying && held != null && (all ? D(receiveTotal(rows)) : readAmount(paid, 2)!).gt(D(held));
   const set = (i: number, patch: Partial<ReceiveRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const qty = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("الكمية المستلمة من {name}", { name: r.product_name })} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })}
@@ -63,9 +73,10 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
     <Input type="date" className={width} aria-label={tf("صلاحية {name}", { name: r.product_name })} value={r.expiry_date} onChange={(e) => set(i, { expiry_date: e.target.value })} />);
 
   const receive = useMutation({
-    mutationFn: () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
+    mutationFn: async () => api.post<{ receipt_number: string; status: string }>(`/purchases/${order!.id}/receive`, {
       items: receivePayload(rows),
-      amount_paid: paying ? readAmount(paid, 2)!.toString() : "0",
+      ...(all ? { pay_all: true } : { amount_paid: paying ? readAmount(paid, 2)!.toString() : "0" }),
+      ...(nobody && !all ? { supplier_id: await choice.save() } : {}),
       ...(paying ? sourceFields(source) : {}),
       notes: notes.trim() || null,
       ...(vat.data?.vat_registered ? { prices_include_vat: inclusive ?? vat.data.prices_include_vat } : {}),
@@ -82,7 +93,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!issues.length && !short && !receive.isPending) receive.mutate(); }}>
         <p className="text-xs text-muted">
           {t("أدخل ما وصل فعلاً: الكمية (0 لما لم يصل بعد، ويبقى لاستلام لاحق)، وتكلفة الوحدة كما في فاتورة المورد، ورقم التشغيلة والصلاحية عند الحاجة.")}{" "}
-          {t("تدخل الكميات المخزن ويُضاف قدرها إلى حساب المورد.")}
+          {t(nobody ? "تدخل الكميات المخزن." : "تدخل الكميات المخزن ويُضاف قدرها إلى حساب المورد.")}
         </p>
         <ResponsiveList tableFrom={600} table={
           <div className="overflow-x-auto rounded-xl border border-line">
@@ -145,26 +156,37 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
             {t("التكلفة شاملة ضريبة القيمة المضافة (تُسجَّل ضريبة مدخلات، والمخزون بالتكلفة قبل الضريبة)")}
           </label>
         )}
+        {nobody && (
+          <div className="flex flex-col gap-1.5">
+            <span id="rc-how" className="text-xs font-semibold text-muted">{t("اتدفع تمنها إزاي؟")}</span>
+            <Choices labelledBy="rc-how" picked={onAccount ? "account" : "all"} onPick={(id) => id && setOnAccount(id === "account")}
+                     options={[{ id: "all", name: t("اتدفعت كلها"), disabled: !canPay }, { id: "account", name: t("على حساب مورد") }]} />
+            {!canPay && <p className="text-[13px] text-muted">{t("«اتدفعت كلها» بيختارها اللي معاه صلاحية المالية، لأن الفلوس بتخرج من خزنة. اختار المورد، والقيمة تتسجل على حسابه.")}</p>}
+          </div>
+        )}
+        {nobody && onAccount && <SupplierField choice={choice} />}
         <div className="grid gap-3 sm:grid-cols-2">
-          {canPay && (
+          {canPay && !all && (
             <div>
               <label htmlFor="rc-paid" className="mb-1 block text-xs font-semibold text-muted">{t("المدفوع الآن (ج.م)")}</label>
-              <Input id="rc-paid" className="num font-bold" inputMode="decimal" placeholder="0.00" value={paid} onChange={(e) => setPaid(e.target.value)} />
+              <Input id="rc-paid" className="num h-11 font-bold sm:h-9" inputMode="decimal" placeholder="0.00" value={paid} onChange={(e) => setPaid(e.target.value)} />
             </div>
           )}
           {paying && (
             <div>
               <label htmlFor="rc-source" className="mb-1 block text-xs font-semibold text-muted">{t("دُفع من *")}</label>
-              <PaySourceSelect id="rc-source" value={source} onChange={setSource} />
-              {short && <p id="rc-short" role="alert" className="mt-1 text-[13px] font-medium text-destructive-ink">{tf("فيها {held} بس. قلّل المدفوع أو اختار مكان تاني، والباقي يفضل على حساب المورد.", { held: moneyEGP(held) })}</p>}
+              <PaySourceSelect id="rc-source" className="h-11 sm:h-9" value={source} onChange={setSource} />
+              {short && <p id="rc-short" role="alert" className="mt-1 text-[13px] font-medium text-destructive-ink">{all ? tf("فيها {held} بس، والبضاعة بـ {total}. اختار مكان تاني، أو سجّلها على حساب مورد.", { held: moneyEGP(held!), total: moneyEGP(receiveTotal(rows)) })
+                : tf("فيها {held} بس. قلّل المدفوع أو اختار مكان تاني، والباقي يفضل على حساب المورد.", { held: moneyEGP(held) })}</p>}
+              {all && !short && <p className="mt-1 text-[13px] text-muted">{t(vat.data?.vat_registered ? "تمن البضاعة كله وضريبتها هيخرجوا من المكان ده." : "تمن البضاعة كله هيخرج من المكان ده.")}</p>}
             </div>
           )}
           <div className="sm:col-span-2">
             <label htmlFor="rc-notes" className="mb-1 block text-xs font-semibold text-muted">{t("ملاحظات (رقم فاتورة المورد مثلاً)")}</label>
-            <Input id="rc-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <Input id="rc-notes" className="h-11 sm:h-9" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
-        {!canPay && <p className="text-[11px] text-muted">{t("الدفع للمورد يسجله من يملك صلاحية المالية؛ يُضاف كامل قيمة الاستلام إلى رصيد المورد.")}</p>}
+        {!canPay && !nobody && <p className="text-[11px] text-muted">{t("الدفع للمورد يسجله من يملك صلاحية المالية؛ يُضاف كامل قيمة الاستلام إلى رصيد المورد.")}</p>}
         {issues.length > 0 && <p id="rc-missing" className="text-[13px] font-medium text-foreground">{issues.join(en ? ", " : "، ")}</p>}
         {receive.isError && <ErrorBox message={(receive.error as Error).message} />}
         <Button type="submit" className="h-11 w-full font-bold" aria-describedby={[issues.length && "rc-missing", short && "rc-short"].filter(Boolean).join(" ") || undefined} disabled={!!issues.length || short || receive.isPending}>

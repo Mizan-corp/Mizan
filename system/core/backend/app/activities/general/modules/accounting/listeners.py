@@ -23,6 +23,7 @@ LISTENERS = {
     "wallet.balance_reset": finance.on_wallet_reset,
     "purchase.received": purchases.on_purchase_received,
     "purchase.returned": purchases.on_purchase_returned,
+    "purchase.supplier_chosen": purchases.on_supplier_chosen,
     "supplier.payment": purchases.on_supplier_payment,
     "supplier.charge": purchases.on_supplier_charge,
     "stock.adjusted": inventory.on_stock_adjusted,

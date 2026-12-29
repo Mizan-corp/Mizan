@@ -14,7 +14,7 @@ import { arabicShown } from "@app/testing/arabicShown";
 import type { PurchaseDetail } from "../api";
 import { ReceiveModal } from "../components/ReceiveModal";
 
-const ORDER = { id: "o1", po_number: "PO-000001", status: "draft", amount_paid: "0", prices_include_vat: false,
+const ORDER = { id: "o1", po_number: "PO-000001", status: "draft", supplier_id: "u1", amount_paid: "0", prices_include_vat: false,
   items: [{ id: "l1", product_id: "p1", product_name: "كابل نحاس", unit: "لفة", qty_ordered: "10", qty_remaining: "10", unit_cost: "1250.5" }] } as unknown as PurchaseDetail;
 const SAFE = { id: "s1", name: "الخزنة الرئيسية", safe_type: "main" };
 
