@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useErpText } from "@app/lib/erpStrings";
 import "../guidesStrings";
 import type { GuideRecord } from "../api";
+import { dirOf } from "../lib";
 import { Panel, Wrong } from "./Panel";
 import { RecordPicture } from "./RecordPicker";
 
@@ -28,7 +29,7 @@ export default function LeadsTo({ record, wrong, canChoose, onChoose }: { record
             <>
               <RecordPicture record={record} className="size-14" />
               <span className="min-w-0 flex-1 max-sm:basis-1/2">
-                <span className="block font-medium break-words" lang={lang(name)} dir="auto">{name || kind}</span>
+                <span className="block font-medium break-words"><bdi lang={lang(name)} dir={dirOf(name || kind)}>{name || kind}</bdi></span>
                 <span className="block text-[13px] text-muted-foreground">{[name && kind, price].filter(Boolean).join(" · ")}</span>
               </span>
             </>

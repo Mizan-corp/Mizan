@@ -13,7 +13,7 @@ import { TenantLink } from "@app/lib/tenant";
 import "../guidesStrings";
 import { type GuideCard, type Show, useGuides } from "../api";
 import GuideState from "../components/GuideState";
-import { photoSrc, when } from "../lib";
+import { dirOf, photoSrc, when } from "../lib";
 
 const SEARCH_FROM = 10; // more guides than this, and the list has a search box
 
@@ -84,7 +84,7 @@ function Row({ guide }: { guide: GuideCard }) {
         {src ? <img src={src} alt="" className="size-full object-cover" /> : <BookOpen className="size-5" aria-hidden />}
       </span>
       <span className="min-w-0">
-        {title ? <span className="block text-[15px] leading-relaxed font-semibold break-words" lang={lang(title)} dir="auto">{title}</span>
+        {title ? <span className="block text-[15px] leading-relaxed font-semibold break-words"><bdi lang={lang(title)} dir={dirOf(title)}>{title}</bdi></span>
           : <span className="block text-[15px] leading-relaxed font-semibold">{t("من غير عنوان")}</span>}
         <LeadsTo guide={guide} />
       </span>
@@ -110,7 +110,7 @@ function LeadsTo({ guide: { record, published } }: { guide: GuideCard }) {
   const Icon = service ? Headset : Package;
   return (
     <span className="flex items-start gap-1.5 text-[13px] leading-relaxed text-muted-foreground">
-      <Icon className="mt-0.75 size-3.5 shrink-0" aria-hidden /><bdi>{name || t(service ? "خدمة" : "منتج")}</bdi>
+      <Icon className="mt-0.75 size-3.5 shrink-0" aria-hidden /><bdi dir={dirOf(name || t(service ? "خدمة" : "منتج"))}>{name || t(service ? "خدمة" : "منتج")}</bdi>
     </span>
   );
 }

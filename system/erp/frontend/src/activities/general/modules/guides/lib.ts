@@ -44,6 +44,9 @@ export function when(iso: string, now: Date = new Date()): string {
   return new Date(iso).getFullYear() === now.getFullYear() ? dayMonth(iso) : date(iso);
 }
 
+/** Which way a name reads: «SSD ولا هارد عادي؟» is Arabic, though it begins with a Latin word. */
+export const dirOf = (text: string): "rtl" | "ltr" => (/[\u0600-\u06ff]/.test(text) ? "rtl" : "ltr");
+
 export const photoSrc = (url: string | null | undefined): string | null => (!url ? null : /^https?:\/\//.test(url) ? url : apiUrl(url));
 
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY, linkOf, listed, missing, photoProblem, same, when } from "../lib";
+import { dirOf, EMPTY, linkOf, listed, missing, photoProblem, same, when } from "../lib";
 import type { GuideRecord } from "../api";
 
 const record: GuideRecord = { source: "helpdesk.services", id: "s1", kind: "service", name: "تنظيف", name_en: "", price: null, price_en: null, photo: null, on_site: true };
@@ -50,4 +50,8 @@ it("says why a file can't be the photo", () => {
   expect(photoProblem(file("image/webp", 1000))).toBeNull();
   expect(photoProblem(file("application/pdf", 1000))).toBe("الصورة لازم تكون JPG أو PNG أو WebP");
   expect(photoProblem(file("image/png", 6 * 1024 * 1024))).toBe("الصورة أكبر من 5 ميجا");
+});
+
+it("reads a name the way its language does, whatever word it begins with", () => {
+  expect([dirOf("SSD ولا هارد عادي؟"), dirOf("هارد SSD"), dirOf("Why is it hot?")]).toEqual(["rtl", "rtl", "ltr"]);
 });

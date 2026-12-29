@@ -26,7 +26,7 @@ import { Field, Panel, Wrong } from "../components/Panel";
 import PhotoField from "../components/PhotoField";
 import RecordPicker from "../components/RecordPicker";
 import SitePreview, { PreviewDialog } from "../components/SitePreview";
-import { EMPTY, type Form, type Need, type Side, bare, bodyOf, formOf, listed, missing, same, titleOf, when } from "../lib";
+import { EMPTY, type Form, type Need, type Side, bare, bodyOf, dirOf, formOf, listed, missing, same, titleOf, when } from "../lib";
 
 type Done = "published" | "saved" | "draft" | "off";
 const DONE: Record<Done, string> = {
@@ -263,7 +263,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("تمسح الدليل ده؟")}</AlertDialogTitle>
-            <AlertDialogDescription><bdi>{titleOf(before, main) || t("من غير عنوان")}</bdi></AlertDialogDescription>
+            <AlertDialogDescription><bdi dir={dirOf(titleOf(before, main) || t("من غير عنوان"))}>{titleOf(before, main) || t("من غير عنوان")}</bdi></AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button variant="outline" onClick={() => setOpen(null)}>{t("سيبه")}</Button>

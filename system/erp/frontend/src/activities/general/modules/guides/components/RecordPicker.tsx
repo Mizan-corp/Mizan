@@ -11,7 +11,7 @@ import Choices from "@app/components/Choices";
 import { useErpText } from "@app/lib/erpStrings";
 import "../guidesStrings";
 import { type GuideRecord, type Source, useRecords } from "../api";
-import { photoSrc } from "../lib";
+import { dirOf, photoSrc } from "../lib";
 
 export function RecordPicture({ record, className }: { record: { kind: string; photo: string | null }; className?: string }) {
   const src = photoSrc(record.photo), Icon = record.kind === "service" ? Headset : Package;
@@ -57,7 +57,7 @@ export default function RecordPicker({ sources, current, onPick, onClose }: {
                               className="flex min-h-16 w-full items-center gap-3 px-5 py-2.5 text-start hover:bg-secondary/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                         <RecordPicture record={r} />
                         <span className="min-w-0 flex-1">
-                          <span className="block font-medium" lang={lang(name)} dir="auto">{name}</span>
+                          <span className="block font-medium"><bdi lang={lang(name)} dir={dirOf(name)}>{name}</bdi></span>
                           <span className="block text-[13px] text-muted-foreground">{(en ? r.price_en : r.price) ?? ""}</span>
                         </span>
                         {now && <Check className="size-5 shrink-0 text-primary" aria-hidden />}
