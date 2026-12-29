@@ -163,12 +163,13 @@ async def test_a_branchs_value_is_what_its_stock_page_lists_and_what_is_recorded
         await _arrive(env, rice, MovementType.purchase, 4, "b", cost="40")
         await _arrive(env, rice, MovementType.purchase, 3, "c", cost="40")
         await _arrive(env, oil, MovementType.purchase, 2, "c", cost="80")
-        everything = {str(env["product"]), rice, oil, gone}
+        other = {str(r.id) for r in await _sql(env, "SELECT id FROM products WHERE tenant_id = :t AND name = 'صنف آخر'", t=env["tenant_id"])}
+        everything = {str(env["product"]), rice, oil, gone}  # and `other`, which no branch has counted
         for branch, listed, recorded in (("a", everything, {}), ("b", {str(env["product"])}, {rice: 4}), ("c", set(), {rice: 3, oil: 2})):
             r = await c.get("/stock/valuation", params={"warehouse_id": str(env[branch])}, headers=h)
             assert r.status_code == 200, (branch, r.text)
             value, (cost_value, retail_value, counted, silent, cost) = r.json(), await _stock_page(c, env, branch)
-            assert silent == everything - listed and cost[rice] not in (30, 40), branch  # `gone`, counted at zero, is known
+            assert silent == other | (everything - listed) and cost[rice] not in (30, 40), branch  # `gone`, counted at zero, is known
             assert D(str(value["total_cost_value"])).quantize(D("0.01")) == (cost_value + sum(q * cost[p] for p, q in recorded.items())).quantize(D("0.01")), branch
             assert D(str(value["total_retail_value"])) == retail_value + 100 * sum(recorded.values()), branch
             assert (value["product_count"], value["uncounted"]) == (counted, len(silent)), branch
