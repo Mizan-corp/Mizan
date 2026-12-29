@@ -11,9 +11,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Landmark, Lock, LockOpen, Wallet, ReceiptText, BookOpen, CalendarCheck, Building2, Coins, Tags } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
+import { ListRow, ListRows, ResponsiveList } from "@/components/app/list";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
-import { D, dateTime } from "@/lib/format";
+import { D, dateTime, signedMoney } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { Badge, ErrorBox, Input } from "@/components/ui";
 import { UncostedNotice, type Uncosted } from "@app/components/UncostedNotice";
@@ -309,7 +310,7 @@ function CashMovementsWorkspace() {
           <p className="text-xs text-muted mt-1">{t("تظهر هنا إيداعات ومسحوبات ومصروفات أدراج الورديات.")}</p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-line bg-card overflow-hidden shadow-xs">
+        <ResponsiveList tableFrom={760} table={<div className="rounded-2xl border border-line bg-card overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -344,7 +345,21 @@ function CashMovementsWorkspace() {
               </tbody>
             </table>
           </div>
-        </div>
+        </div>}>
+          <ListRows label={t("حركة الخزينة والمصروفات")}>
+            {rows.map((r) => {
+              const into = r.type === "deposit";
+              const kind = t(CASH_TYPE_LABEL[r.type] ?? r.type);
+              return (
+                <ListRow key={r.id} wholeName title={r.note ? <span lang={lang(r.note)}>{r.note}</span> : kind}
+                         amount={<span className={`num ${into ? "text-success-ink" : ""}`}>{signedMoney(into ? "+" : "−", r.amount)} {cur}</span>}
+                         details={[r.created_at && dateTime(r.created_at), r.category_name && <span lang={lang(r.category_name)}>{r.category_name}</span>,
+                                   r.warehouse_name && <span lang={lang(r.warehouse_name)}>{r.warehouse_name}</span>]}
+                         aside={r.note && kind} />
+              );
+            })}
+          </ListRows>
+        </ResponsiveList>
       )}
     </div>
   );

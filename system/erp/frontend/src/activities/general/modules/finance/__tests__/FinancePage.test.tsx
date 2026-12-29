@@ -163,3 +163,31 @@ it("opens on the expense a link names, and says whose it is before anything is d
   dialog = await press("إلغاء");
   expect(within(dialog).getByText(`${his}، فهيتسجّل تاني مصروف مسودة لحد ما ياخده.`)).toBeTruthy();
 });
+
+it("shows on a phone what each movement moved and which way, for the drawers and for a safe", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(358);
+  const at = "2026-12-28T12:00:00Z";
+  api.get.mockImplementation(async (path: string) =>
+    path === "/safes" ? [{ id: "s1", name: "الخزينة الرئيسية", balance: 5000, is_active: true, safe_type: "permanent", location: null }]
+      : path === "/safes/s1/history" ? [
+        { id: "m1", tx_type: "adjustment", amount: "-75.50", note: "فرق جرد الخزنة", created_at: at, user_name: "منى" },
+        { id: "m2", tx_type: "deposit", amount: "12500.00", note: null, created_at: at }]
+      : path === "/financial-ledger" ? { total_income: 900, total_expense: 350.5, net: 549.5, categories: [{ name: "x", entries: [
+        { id: "c1", type: "expense", amount: 350.5, note: "كهربا المحل", created_at: at, category_name: "مرافق", warehouse_name: "الفرع الرئيسي", cashier_name: null },
+        { id: "c2", type: "deposit", amount: 900, note: null, created_at: at, category_name: null, warehouse_name: null, cashier_name: null }] }] }
+      : path.startsWith("/reports") ? {} : []);
+  try {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    const words = (list: HTMLElement) => within(list).getAllByRole("listitem").map((li) => li.textContent!.replace(/[\u2066\u2069]/g, ""));
+    const drawers = words(await screen.findByRole("list", { name: "حركة الخزينة والمصروفات" }));
+    expect(drawers[0]).toMatch(/كهربا المحل.*−350\.50.*مرافق · الفرع الرئيسي.*مصروف/);
+    expect(drawers[1]).toMatch(/إيداع.*\+900\.00/);
+
+    fireEvent.click(screen.getByRole("button", { name: "الخزائن والمحافظ النقدية" }));
+    fireEvent.click(await screen.findByRole("button", { name: "سجل الخزينة الرئيسية" }));
+    const safe = words(await within(await screen.findByRole("dialog")).findByRole("list"));
+    expect(safe[0]).toMatch(/فرق جرد الخزنة.*−75\.50.*منى.*تسوية/);
+    expect(safe[1]).toMatch(/إيداع.*\+12,500\.00/);
+  } finally { width.mockRestore(); }
+});
