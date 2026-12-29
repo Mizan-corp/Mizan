@@ -2,6 +2,7 @@
 // Studio's one catalogue (uiStrings.t), so they follow the same language switch; keys it already has
 // are not repeated here. The stages' names come with their own English.
 import "@app/framework/stageStrings"; // the stage history's words
+import { HOME_WORDS } from "./homeWords";
 import { addStrings } from "@app/platform/site/studio/uiStrings";
 
 addStrings({
@@ -12,6 +13,9 @@ addStrings({
   "أجهزة العملاء اللي بتتصلّح عندك. كل تذكرة ليها كود، ولو عندك موقع العميل يتابع جهازه بيه.":
     "Customers’ devices you are repairing. Each ticket has a code; if you have a website, the customer follows the device with it.",
   "تذكرة جديدة": "New ticket",
+  ...HOME_WORDS,
+  "مفيش تذاكر بالبحث ده": "No tickets match",
+  "امسح البحث أو اختار «الكل».": "Clear the search or choose “All”.",
   "المزيد": "More",
   "العميل والجهاز": "Customer and device",
   "صحّح الاسم أو الرقم": "Correct the name or number",

@@ -1,25 +1,35 @@
 import { ScanBarcode, X } from "lucide-react";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
 import "../posStrings";
 
 /** A scanned code that added nothing. `unknown`: no product has it. `cut`: none does, and it came with a long pause
- * in it, so it may be a part of one. `error`: it couldn't be looked up. */
-export interface MissedCode { code: string; why: "unknown" | "cut" | "error"; error?: string }
+ * in it, so it may be a part of one. `error`: it couldn't be looked up. `two`: «1,500*code» of something weighed, where 1,500 may be 1.5. */
+export interface MissedCode { code: string; why: "unknown" | "cut" | "error" | "two"; error?: string; of?: { typed: string; name: string; unit: string } }
 
 /** They stay until the cashier has read them: he looks at the goods while scanning, not at the screen. */
-export function MissedCodes({ codes, onSeen }: { codes: MissedCode[]; onSeen: (code: string) => void }) {
+export function MissedCodes({ codes, onSeen, onPick }: {
+  codes: MissedCode[]; onSeen: (code: string) => void; onPick: (code: string, qty: string) => void;
+}) {
   const { t, tf } = useErpText();
   if (!codes.length) return null;
   return (
     <ul role="alert" className="mt-2 max-h-40 space-y-1 overflow-y-auto">
-      {codes.map(({ code, why, error }) => (
+      {codes.map(({ code, why, error, of }) => (
         <li key={code} className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 ps-3 text-sm text-destructive-ink">
           <ScanBarcode className="size-4 shrink-0" aria-hidden />
-          <p className="min-w-0 flex-1 py-2">
-            <bdi dir="ltr" className="num font-bold break-all">{code}</bdi>{" "}
-            {why === "error" ? tf("ما اتضافش، لأننا ما عرفناش ندوّر عليه: {why}", { why: error ?? "" })
-              : t(why === "cut" ? "الباركود ما اتقراش كله. امسحه تاني." : "ما اتضافش: مفيش منتج عليه الباركود ده.")}
-          </p>
+          {of ? (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-2">
+              <p className="min-w-0">{tf("«{name}» لسه ما اتضافش. كتبت {typed}.", { name: of.name, typed: of.typed })}</p>
+              <TwoReadings typed={of.typed} unit={of.unit} onPick={(qty) => onPick(code, qty)} />
+            </div>
+          ) : (
+            <p className="min-w-0 flex-1 py-2">
+              <bdi dir="ltr" className="num font-bold break-all">{code}</bdi>{" "}
+              {why === "error" ? tf("ما اتضافش، لأننا ما عرفناش ندوّر عليه: {why}", { why: error ?? "" })
+                : t(why === "cut" ? "الباركود ما اتقراش كله. امسحه تاني." : "ما اتضافش: مفيش منتج عليه الباركود ده.")}
+            </p>
+          )}
           <button type="button" onClick={() => onSeen(code)} aria-label={tf("شيل {code} من هنا", { code })}
             className="grid size-9 shrink-0 place-items-center rounded-md hover:bg-destructive/10 pointer-coarse:size-11">
             <X className="size-4" aria-hidden />

@@ -9,19 +9,17 @@ const KEY=STUDIO_LANG_KEY;
 function stored(key:string):string|null{try{return typeof localStorage==='undefined'?null:localStorage.getItem(key)}catch{return null}}
 /** The language the owner picked in the Studio itself, if they ever did. */
 export function chosenUILang():UILang|null{const v=stored(KEY);return v==='ar'||v==='en'?v:null}
+/** The language the ERP is in: Arabic until someone sets it to English. */
+export function erpLang(erp:string|null=stored('mizan.locale')):UILang{return erp==='en'?'en':'ar'}
 /**
  * The language the Studio opens in when the owner never picked one here: the one they picked in
- * the Simple Studio, else Arabic when the site is Arabic-first, the browser prefers Arabic or the
- * ERP is in Arabic (it is unless set to English), else English. The same rule as the Simple
- * Studio's, so moving between the two never switches the language under the owner.
+ * the Simple Studio, else the ERP's. The same rule as the Simple Studio's, so moving between the
+ * two never switches the language under the owner.
  */
-export function studioDefaultLang(env:{siteArabicFirst?:boolean;simple?:string|null;erp?:string|null;browser?:readonly string[]}={}):UILang{
+export function studioDefaultLang(env:{simple?:string|null;erp?:string|null}={}):UILang{
  const simple=env.simple!==undefined?env.simple:stored('mizan.simple.ui-lang');
  if(simple==='ar'||simple==='en')return simple;
- const erp=env.erp!==undefined?env.erp:stored('mizan.locale');
- const browser=env.browser??(typeof navigator==='undefined'?[]:(navigator.languages?.length?navigator.languages:[navigator.language]));
- const browserArabic=(browser[0]??'').toLowerCase().startsWith('ar');
- return env.siteArabicFirst||browserArabic||erp!=='en'?'ar':'en';
+ return erpLang(env.erp);
 }
 let current:UILang=chosenUILang()??studioDefaultLang();
 const listeners=new Set<()=>void>();
@@ -131,6 +129,7 @@ const en:Record<string,string>={
   "أدوار ألوان الموقع":"Site color roles",
   "أصل مستقل":"Standalone asset",
   "أقصى عدد عناصر":"Maximum items",
+  "اكتب رقم صحيح من غير كسور":"Write a whole number",
   "استخدم عنوان /مسار أو https:// سليم للوجو، من غير مسافات زيادة.":"Use a safe /path or https:// address for the logo, without outer spaces.",
   "كل مجموعة لينكات فوتر تحتاج عنوان قصير وحتى ٦ لينكات سليمة.":"Every footer link group needs a short title and up to 6 valid links.",
   "أقصى عدد كروت منتجات":"Maximum product cards",

@@ -4,6 +4,7 @@ import {
   PRODUCTS_CONSENT_VERSION, PRODUCTS_WORDING, SERVICES_CONSENT_VERSION,
   type BuildBody, type Colors, type Lang, type ProductSwitches, type Sells, type SimpleState,
 } from './simpleApi';
+import { callableNumber, type PhoneRule } from '@app/lib/phone';
 
 /** keep: the site's current logo · upload: a new picture · name: the shop's name in a clear typeface. */
 export type LogoKind = 'keep' | 'upload' | 'name' | 'none';
@@ -15,6 +16,7 @@ export type Answers = {
   nameAr: string;
   nameEn: string;
   whatsapp: string;
+  phoneRule: PhoneRule | null;
   logo: LogoKind;
   logoUrl: string;
   /** The logo the site shows today (its header), offered first as «خلّي الشعار الحالي». */
@@ -78,18 +80,16 @@ export function readableOn(hex: string): string {
 }
 
 /**
- * A WhatsApp number in the international form the kit turns into `https://wa.me/<digits>`.
- * Egyptian mobiles written the local way (01xxxxxxxxx) get +20; "00" becomes "+". Empty is
- * allowed (null); anything that is still not 8–15 digits after that is refused.
+ * A WhatsApp number in the international form the kit turns into `https://wa.me/<digits>`: a mobile of the
+ * shop's country, or a number from abroad with its country code. Empty is allowed (null). Without the
+ * country's rule the server alone checks it.
  */
-export function normalizeWhatsapp(raw: string): { ok: boolean; value: string | null } {
-  const western = raw.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
-  const compact = western.replace(/[\s\-().]/g, '');
-  if (!compact) return { ok: true, value: null };
-  let v = compact.startsWith('00') ? '+' + compact.slice(2) : compact;
-  if (/^01\d{9}$/.test(v)) v = '+20' + v.slice(1);
-  else if (/^\d{8,15}$/.test(v) && !v.startsWith('0')) v = '+' + v;
-  return /^\+[1-9]\d{7,14}$/.test(v) ? { ok: true, value: v } : { ok: false, value: null };
+export function normalizeWhatsapp(raw: string, rule: PhoneRule | null): { ok: boolean; value: string | null } {
+  if (!raw.trim()) return { ok: true, value: null };
+  if (!rule) return { ok: true, value: raw.trim() };
+  const found = callableNumber(raw, rule);
+  if (!found || found.landline) return { ok: false, value: null };
+  return { ok: true, value: found.number.startsWith('+') ? found.number : `+${rule.cc}${found.number.slice(rule.trunk.length)}` };
 }
 
 export function langList(choice: LangChoice): Lang[] {
@@ -172,7 +172,7 @@ export function initialAnswers(state: SimpleState, switches: ProductSwitches | n
   const selection = switches && switches.counts.on_site > 0 ? 'none' : 'all_active';
   return {
     nameAr: name.ar, nameEn: name.en,
-    whatsapp: saved?.whatsapp ?? pre.phone ?? '',
+    whatsapp: saved?.whatsapp ?? pre.phone ?? '', phoneRule: state.phone_rule ?? null,
     logo, logoUrl: '', currentLogo, logoStyle: style,
     palette, logoColors, siteColors,
     activity, sells, languages,
@@ -198,7 +198,7 @@ export function stepProblem(step: number, a: Answers, activeProducts: number | n
   if (step === 1) {
     if (!a.nameAr.trim() && !a.nameEn.trim()) return 'name';
     if (a.nameAr.length > 80 || a.nameEn.length > 80) return 'name';
-    if (!normalizeWhatsapp(a.whatsapp).ok) return 'whatsapp';
+    if (!normalizeWhatsapp(a.whatsapp, a.phoneRule).ok) return 'whatsapp';
   }
   if (step === 2 && a.logo === 'upload' && !a.logoUrl) return 'logo';
   if (step === 4 && a.sells.products && a.products.selection === 'all_active' && activeProducts !== null && activeProducts > limit) return 'too_many';
@@ -218,7 +218,7 @@ export function buildBody(a: Answers, stateToken: string, consentVersion: string
   const body: BuildBody = {
     state_token: stateToken,
     name: namesFor(a),
-    whatsapp: normalizeWhatsapp(a.whatsapp).value,
+    whatsapp: normalizeWhatsapp(a.whatsapp, a.phoneRule).value,
     logo: a.logo === 'keep' && a.currentLogo ? { kind: 'upload', url: a.currentLogo }
       : a.logo === 'upload' && a.logoUrl ? { kind: 'upload', url: a.logoUrl }
       : a.logo === 'name' ? { kind: 'name', style: a.logoStyle } : { kind: 'none' },

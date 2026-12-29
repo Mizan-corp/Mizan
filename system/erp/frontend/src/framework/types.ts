@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import type { SettingsViewProps } from "./settings/types";
 
@@ -38,6 +39,14 @@ export interface ModuleSamples {
   }) => string;
 }
 
+export interface HomeStart {
+  label: string;
+  label_en: string;
+  icon: LucideIcon;
+  to: string;
+  perm: string;
+}
+
 export interface ModuleDefinition {
   id: string;
   activity: string;
@@ -45,6 +54,12 @@ export interface ModuleDefinition {
   status: ModuleStatus;
   screens: Record<string, ComponentType>;
   widgets: Record<string, ComponentType>;
+  /** What waits on a screen that is some role's first, by the screen's id: one plain line, for the home's card that opens it. */
+  waiting?: Record<string, ComponentType>;
+  /** What is started from a screen all day, by the screen's id: a button at the top of the home, for whoever has the screen and `perm`. */
+  start?: Record<string, HomeStart>;
+  /** Widgets that are rows of one card on a phone, when the layout has them side by side. Each draws its own row below `sm`. */
+  phoneRows?: string[];
   /** Routes this module registers in the ERP; App.tsx builds the route table from every module's list. */
   routes?: ModuleRoute[];
   /** What it draws itself on the settings pages, by the name its settings.json gives the page's or the

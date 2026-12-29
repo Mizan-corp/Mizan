@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import BusinessError
+from app.core.exceptions import BusinessError, ConflictError
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.models.stock_balance import StockBalance
@@ -361,6 +361,23 @@ async def apply_movement(db: AsyncSession, *, product_id, warehouse_id, movement
 
         await notify("stock.adjusted", db, movements=[mv], user_id=created_by)
     return mv, (results[0] or []) if results else []
+
+
+async def put_on_sale(db: AsyncSession, goods: dict[uuid.UUID, tuple[uuid.UUID, Decimal]], sale_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
+    """Goods that left before their invoice (a part put on a repair) are on it now: `goods` is movement →
+    (product, quantity). They don't leave again. Returns what each cost; a movement is on one sale at most."""
+    rows = {r.id: r for r in (await db.execute(text(
+        "SELECT id, product_id, qty, COALESCE(unit_cost, 0) AS unit_cost, sale_id, movement_type::text AS kind FROM stock_movements "
+        "WHERE tenant_id = :t AND id = ANY(:ids) ORDER BY id FOR UPDATE"), {"t": bound_tenant_id(), "ids": list(goods)})).all()}
+    for movement_id, (product_id, qty) in goods.items():
+        r = rows.get(movement_id)
+        if r is None or r.kind != "sale" or r.product_id != product_id or Decimal(str(r.qty)) != Decimal(str(qty)):
+            raise ValueError(f"stock movement {movement_id} is not {qty} of product {product_id} going out")
+        if r.sale_id is not None:
+            raise ConflictError("فيه صنف هنا متسجّل على فاتورة قبل كده")
+    await db.execute(text("UPDATE stock_movements SET sale_id = :s WHERE tenant_id = :t AND id = ANY(:ids)"),
+                     {"s": sale_id, "t": bound_tenant_id(), "ids": list(goods)})
+    return {r.id: Decimal(str(r.unit_cost)) for r in rows.values()}
 
 
 async def _take_in(db: AsyncSession, product_id, warehouse_id, movement_type: MovementType, qty, refs: dict) -> None:

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The modules page says what comes on with a module and what goes with it before it does either.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -72,8 +72,8 @@ describe("what the page lists", () => {
   it("speaks the reader's language, names what a module needs, and gives no switch to a part of Mizan", () => {
     useI18nStore.setState({ locale: "en" });
     on = ["inventory", "contacts"];
-    useModulesStore.setState({ activeModules: on, activePreset: "retail",
-      presets: [{ id: "retail", name: "تجارة", name_en: "Retail" }] as never, families: [{ id: "x", name: "عام", name_en: "General" }] as never,
+    useModulesStore.setState({ activeModules: on, activity: { name: "محل صيانة وإلكترونيات", name_en: "Repair & electronics shop" },
+      families: [{ id: "x", name: "عام", name_en: "General" }] as never,
       catalog: [module("inventory", "المخزون", "Inventory", { is_installed: true, description: "منتجاتك وكمياتها.", description_en: "Your products and how many you have." }),
         module("contacts", "العملاء", "Customers", { is_installed: true, is_core: true, dependencies: ["core"] }),
         module("core", "النواة", "Core", { is_installed: true, is_core: true, listed: false }),
@@ -81,8 +81,12 @@ describe("what the page lists", () => {
     h.get.mockImplementation(() => new Promise(() => {}));
     const { container } = mount();
     expect(container.textContent).not.toMatch(/[\u0600-\u06FF]/);
-    expect(container.textContent).toContain("Your business: Retail (1 on)");
+    expect(container.textContent).toContain("Your business: Repair & electronics shop (1 on)");
     expect(container.textContent).toContain("Your products and how many you have.");
+    // A workspace with no activity of its own isn't given one.
+    act(() => useModulesStore.setState({ activity: null }));
+    expect(container.textContent).not.toContain("Your business");
+    expect(container.textContent).toContain("1 on");
     expect(container.textContent).toContain("Needs: Inventory");
     expect(container.textContent).not.toMatch(/core|v1/i);
     expect(screen.getAllByRole("switch").map((x) => [x.getAttribute("aria-label"), x.getAttribute("aria-checked")]))
@@ -177,6 +181,8 @@ describe("turning a module off", () => {
     expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
     expect(dialog.textContent).toContain("نعمل إيه في بيانات العيادة؟");
     expect(dialog.textContent).toContain("بيانات المخزون بتفضل محفوظة");
+    expect(dialog.textContent).toContain("لو شغّلت الوحدة تاني قبل كده");
+    expect(dialog.textContent).not.toMatch(/ثبّت/); // the button on the page says «شغّل»
     expect(dialog.textContent).not.toContain("مفيش بيانات هتتمسح");
     const go = within(dialog).getByRole<HTMLButtonElement>("button", { name: "إزالة الوحدات" });
     expect(dialog.textContent).toContain("للتأكيد اكتب مسح");
