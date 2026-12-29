@@ -1,9 +1,11 @@
+// @vitest-environment jsdom
 import {afterEach,describe,expect,it} from 'vitest';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {wearAppLook} from './appLook';
 
-const read=(path:string)=>readFileSync(fileURLToPath(new URL(path,import.meta.url)),'utf8');
+const at=(path:string)=>fileURLToPath(new URL(path,import.meta.url).href);
+const read=(path:string)=>readFileSync(at(path),'utf8');
 const css=read('./studio.css'),tokens=read('../../../../../../core/frontend/src/tokens.css');
 const theme={id:'ocean',colors:{light:{primary:'#00557A'},dark:{primary:'#77CCEE'}}};
 
@@ -23,7 +25,7 @@ describe('the website editor wears the app’s look',()=>{
  it('takes every colour of its own from the app, with none of the old green',()=>{
   const own=css.match(/^html\{[^}]*\}/m)![0];
   for(const [,name] of own.matchAll(/var\(--([a-z-]+)[,)]/g))if(!own.includes(`--${name}:`)&&name!=='font-sans')expect(tokens,name).toContain(`--${name}:`);
-  const sheets=[css,...['.','./edit','./editor'].flatMap(dir=>readdirSync(fileURLToPath(new URL(`../simple/${dir}`,import.meta.url))).filter(f=>f.endsWith('.css')).map(f=>read(`../simple/${dir}/${f}`)))];
+  const sheets=[css,...['.','./edit','./editor'].flatMap(dir=>readdirSync(at(`../simple/${dir}`)).filter(f=>f.endsWith('.css')).map(f=>read(`../simple/${dir}/${f}`)))];
   for(const sheet of sheets)expect(sheet).not.toMatch(/--teal|#0A5C4C|[^,]#0E7C66/i);
   // Text takes the dark one of each colour: a workspace's own may be yellow (honey) on white.
   for(const sheet of sheets)expect(sheet).not.toMatch(/[^-\w]color:var\(--(brand|good|danger)\)/);

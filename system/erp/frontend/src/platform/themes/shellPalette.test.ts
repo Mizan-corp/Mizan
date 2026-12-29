@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { themeCss, type ThemePack } from "@/lib/theme";
 
 const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
-const CSS = readFileSync(here("../../../../../core/frontend/src/tokens.css"), "utf8");
+const CSS = ["tokens.css", "styles.css"].map((file) => readFileSync(here(`../../../../../core/frontend/src/${file}`), "utf8")).join("\n");
 const PALETTE = JSON.parse(readFileSync(here("../../../../../core/backend/app/themes/_palettes/mizan.json"), "utf8")) as {
   id: string;
   colors: { light: Record<string, string>; dark: Record<string, string> };
