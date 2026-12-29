@@ -123,11 +123,12 @@ async def test_a_calculated_months_slip_keeps_the_days_it_was_divided_by():
         await _attend(db, emp, 3)
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         before = await payslips.employee_report(db, emp, MONTH)
-        assert "26.00 × 8" in before
+        divided_by = "<span>أيام الشغل في الشهر</span><b>26</b>"
+        assert divided_by in before and "<b>208 ساعة</b>" in before
         await db.execute(text("UPDATE hr_settings SET value = '30' WHERE tenant_id = :t AND key = 'days_in_month'"), {"t": ws["tid"]})
         await db.commit()
         after = await payslips.employee_report(db, emp, MONTH)
-        assert "26.00 × 8" in after and "30.00 ×" not in after
+        assert divided_by in after and "<b>208 ساعة</b>" in after
 
 
 async def test_the_whole_salary_less_advances_and_what_was_typed():
