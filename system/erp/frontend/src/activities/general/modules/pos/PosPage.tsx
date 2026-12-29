@@ -1423,9 +1423,9 @@ export default function PosPage() {
 
       {/* ── High-Velocity Payment Modal with Cash Tender Numpad ── */}
       <Modal open={payOpen} onClose={() => { if (!checkout.isPending) setPayOpen(false); }} title="إتمام الدفع والمحاسبة">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 pointer-coarse:gap-2.5">
           {/* Due hero banner */}
-          <div className="precision-surface flex items-center justify-between rounded-xl p-4 bg-secondary/30">
+          <div className="precision-surface flex items-center justify-between rounded-xl p-4 pointer-coarse:py-2 bg-secondary/30">
             <div>
               <p className="text-xs text-muted-foreground font-medium">المطلوب سداده</p>
               <p className="num font-mono text-3xl font-black text-foreground mt-0.5">
@@ -1536,7 +1536,7 @@ export default function PosPage() {
               {/* Tender input + Quick denomination chips */}
               {gate.cashAllowed && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between pointer-coarse:-mt-2 text-xs">
                   <label className="font-bold">المبلغ المستلم نقداً</label>
                   <div className="flex items-center gap-2.5">
                     {cashInput && (

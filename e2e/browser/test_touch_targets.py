@@ -37,10 +37,10 @@ def test_shared_buttons_fit_a_finger(browser: Browser, workspace, touch):
 QUICK = ["مسح", "استلام المبلغ بالكامل", "20", "50", "100", "200", "500", "لأقرب 50"]
 
 
-@pytest.mark.parametrize("width,touch", [(390, True), (1024, True), (1280, False)], ids=["phone", "tablet", "mouse"])
-def test_the_amounts_in_the_payment_window_fit_a_finger(browser: Browser, shop, width, touch):  # noqa: F811
+@pytest.mark.parametrize("width,height,touch", [(390, 844, True), (1024, 768, True), (1280, 844, False)], ids=["phone", "tablet", "mouse"])
+def test_the_amounts_in_the_payment_window_fit_a_finger(browser: Browser, shop, width, height, touch):  # noqa: F811
     """They were 26 px high, and the two beside the box 16 (28 Dec 2026)."""
-    context = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=touch, has_touch=touch, locale="ar-EG", reduced_motion="reduce")
+    context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch, locale="ar-EG", reduced_motion="reduce")
     context.set_default_timeout(30_000)
     try:
         page = context.new_page()
@@ -55,10 +55,12 @@ def test_the_amounts_in_the_payment_window_fit_a_finger(browser: Browser, shop, 
         small = {name: (b["width"], b["height"]) for name, b in boxes.items() if min(b["width"], b["height"]) < 44}
         if touch:
             assert not small
+            last = till.pay.get_by_role("button", name="0", exact=True).bounding_box()
+            assert last["y"] + last["height"] <= confirm["y"]  # the number keys too, down to the last row
         else:
             assert max(b["height"] for b in boxes.values()) < 30
         assert all(b["x"] >= window["x"] and b["x"] + b["width"] <= window["x"] + window["width"] for b in boxes.values())
-        assert confirm["y"] + confirm["height"] <= 844  # without scrolling
+        assert confirm["y"] + confirm["height"] <= height  # without scrolling
         assert all(b["y"] + b["height"] <= confirm["y"] for b in boxes.values())
         till.pay.get_by_role("button", name="50", exact=True).click()
         expect(till.received).to_have_value("50.00")
