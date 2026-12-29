@@ -28,6 +28,7 @@ import { ImportDialog } from "@app/components/import/ImportDialog";
 import { RecordFormFields, cleanExtra, missingRequired, useRecordForm, type ExtraValues } from "@app/framework/forms";
 import { useVat, type TaxCode } from "@app/lib/vat";
 import { useErpText } from "@app/lib/erpStrings";
+import { readQuantity } from "@app/lib/quantity";
 import { useBranch } from "@app/components/AppShell";
 import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
@@ -113,11 +114,11 @@ export default function ProductsPage() {
   const { warehouses, branchId } = useBranch();
   const openingBranch = form.opening_warehouse_id || branchId || warehouses[0]?.id || "";
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
-  const opening = readAmount(form.opening_qty);
+  const opening = readQuantity(form.opening_qty, form.unit);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
   // The quantity in all branches that needs an order; empty is no point (0), and a product nobody counts has none.
   const counted = form.kind === "stocked" && !form.never_count;
-  const reorderPoint = readAmount(form.reorder_point);
+  const reorderPoint = readQuantity(form.reorder_point, form.unit);
   const pointProblem = counted && !!form.reorder_point.trim() && !reorderPoint;
   // What is typed in the prices: Arabic or English digits. A price that can't be read stops the save.
   const price = (raw: string) => readAmount(raw, 2);
@@ -558,11 +559,11 @@ export default function ProductsPage() {
                 <NeverCountSwitch id="f-product-never_count" value={form.never_count} onChange={(v) => setForm({ ...form, never_count: v })} />
               ),
               opening_qty: asksQty ? (
-                <OpeningQtyField id="f-product-opening_qty" qty={form.opening_qty} warehouseId={openingBranch} warehouses={warehouses}
+                <OpeningQtyField id="f-product-opening_qty" qty={form.opening_qty} unit={form.unit} warehouseId={openingBranch} warehouses={warehouses}
                                  onChange={(q, w) => setForm({ ...form, opening_qty: q, opening_warehouse_id: w })} />
               ) : undefined,
               reorder_point: counted ? (
-                <ReorderPointField id="f-product-reorder_point" value={form.reorder_point} onChange={(v) => setForm({ ...form, reorder_point: v })} />
+                <ReorderPointField id="f-product-reorder_point" value={form.reorder_point} unit={form.unit} onChange={(v) => setForm({ ...form, reorder_point: v })} />
               ) : undefined,
               image: <ProductPictureField id="f-product-image" current={editing?.image_url} file={picture} onFile={setPicture} name={form.name} />,
               // A service never runs out: it isn't sold out of stock, and doesn't wait for any.
