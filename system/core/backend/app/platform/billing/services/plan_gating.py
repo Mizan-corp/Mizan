@@ -128,8 +128,8 @@ def month_start() -> datetime:
 
 
 async def monthly_invoice_count(db: AsyncSession, tenant_id: uuid.UUID, day: date | None = None) -> int:
-    """Confirmed sales invoices dated this month, or the month of `day` (the sale's date: a draft or
-    quotation confirmed later keeps the date it was made)."""
+    """Confirmed sales invoices dated this month, or the month of `day` (the sale's date: a draft's
+    or a quotation's is the day it was confirmed)."""
     stmt = select(func.count(Sale.id)).where(Sale.tenant_id == tenant_id, counted_invoice())
     if day is None:
         stmt = stmt.where(Sale.created_at >= month_start())

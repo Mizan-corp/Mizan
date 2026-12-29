@@ -1467,7 +1467,7 @@ async def _refresh_activation_theme(db: AsyncSession, page, *, commit: bool = Tr
         await db.commit()
 
 
-async def refresh_activation_themes(db: AsyncSession) -> None:
+async def refresh_activation_themes(db: AsyncSession, *, commit: bool = True) -> None:
     """Re-snapshot this workspace's settings into its activation rows on this
     deployment's host after the workspace theme or logo changes. Only sites that
     follow the workspace are touched: any other site's activation snapshot stays
@@ -1485,7 +1485,8 @@ async def refresh_activation_themes(db: AsyncSession) -> None:
         "UPDATE site_activation SET theme = CAST(:theme AS jsonb), updated_at = now()"
         " WHERE host = :h AND slug = :s"
     ), {"theme": json.dumps(theme, ensure_ascii=False), "h": host, "s": slug})
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def get_settings(db: AsyncSession) -> dict:

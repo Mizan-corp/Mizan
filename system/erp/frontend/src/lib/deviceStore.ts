@@ -68,11 +68,14 @@ export const kvDelete = (key: string) => idb<void>(KV, "readwrite", (s) => s.del
 /** A shift opened without a connection, still to be opened on the server: `shift|<user>|<branch>`. */
 export const SHIFT_KEY = "shift|";
 
+/** When this device last synced as a cashier's till: `synced|<user>|<branch>`. A manager who signs in on it reads it. */
+export const SYNCED_KEY = "synced|";
+
 /** Drop the answers kept for anyone but `exceptUserId` (or for everyone): customers' names and
  * balances don't stay on a shared device. What is still to be sent is never dropped. */
 export async function forgetAnswers(exceptUserId?: string): Promise<void> {
   const keys = await idb<IDBValidKey[]>(KV, "readonly", (s) => s.getAllKeys());
   for (const k of keys.map(String)) {
-    if (!k.startsWith(SHIFT_KEY) && !(exceptUserId && k.startsWith(`${exceptUserId}|`))) await kvDelete(k);
+    if (!k.startsWith(SHIFT_KEY) && !k.startsWith(SYNCED_KEY) && !(exceptUserId && k.startsWith(`${exceptUserId}|`))) await kvDelete(k);
   }
 }

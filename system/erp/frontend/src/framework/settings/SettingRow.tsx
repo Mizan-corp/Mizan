@@ -1,42 +1,58 @@
-import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
-import { useId } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Upload } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/kit/button";
 import { Switch } from "@/components/kit/switch";
 import { useErpText } from "@app/lib/erpStrings";
+import { opensAsPicture } from "@app/lib/pictures";
 import { useTenantNav } from "@app/lib/tenant";
 import { useDeclared, useShown } from "./data";
 import { Roll } from "./Paper";
-import type { Setting, SettingOption, SettingValue } from "./types";
+import type { Setting, SettingOption, SettingsColumn, SettingValue } from "./types";
 
 // A field's edge has to be seen (3:1, WCAG 1.4.11) in every theme: the usual input border is far lighter.
 const EDGE = "border-[color-mix(in_srgb,var(--foreground)_50%,var(--card))]";
-const FIELD = cn("w-full rounded-lg border bg-card px-3 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm",
+export const FIELD = cn("w-full rounded-lg border bg-card px-3 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm",
   "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive", EDGE);
 const ROW = "border-t border-border px-4 py-3.5 text-sm leading-relaxed first:border-t-0 sm:px-5";
 
 const TEXT = "grid items-start gap-x-6 gap-y-2 md:grid-cols-[12.5rem_minmax(0,1fr)]";
+/** The width of a section's column of switches, for its heading and every row under it. */
+export const COLUMN = "md:w-[8.75rem]";
+const TEXT_AND_COLUMN = "grid items-start gap-x-6 gap-y-2 md:grid-cols-[11.875rem_minmax(0,1fr)_8.75rem]";
+const SWITCH = cn("data-[size=default]:h-[26px] data-[size=default]:w-11 data-unchecked:bg-[color-mix(in_srgb,var(--foreground)_50%,var(--card))]",
+  "after:-inset-y-2.5 [&_[data-slot=switch-thumb]]:size-5! [&_[data-slot=switch-thumb]]:mx-0.5");
+/** Types whose problem is said right under the field itself, before the switch beside it on a phone. */
+const WRITTEN = ["text", "long_text", "image"];
+const PICTURES = ["image/png", "image/jpeg", "image/webp"], MOST_MB = 5;
 
-/** One setting, on one line: its name, what it changes, its control. */
-export function SettingRow({ setting, value, onChange, problem, lit }: {
-  setting: Setting; value: SettingValue; onChange: (value: SettingValue) => void; problem?: string; lit?: boolean;
+/** What stands in the section's column beside a field: its switch, or an empty place that keeps the fields in line. */
+export interface Beside { column: SettingsColumn; setting?: Setting; value?: SettingValue; onChange: (value: SettingValue) => void; problem?: string; lit?: boolean }
+
+/** One setting, on one line: its name, what it changes, its control. `idle`: the switch it needs is off.
+ * `asked`: the shop is asked to write it, so an empty one says what it costs. */
+export function SettingRow({ setting, value, onChange, problem, lit, beside, idle, asked }: {
+  setting: Setting; value: SettingValue; onChange: (value: SettingValue) => void; problem?: string; lit?: boolean; beside?: Beside; idle?: boolean; asked?: boolean;
 }) {
   const id = useId();
   const tx = useDeclared();
   const shown = useShown();
   const { t } = useErpText();
-  const label = tx(setting, "label"), help = tx(setting, "help");
+  const label = tx(setting, "label"), help = tx(setting, "help"), missing = asked && !value ? tx(setting, "missing") : "";
   const { type } = setting;
   if (type === "link") return <GoRow to={setting.to!} name={setting.name} label={label} help={help} now={shown(setting, value)} away lit={lit} />;
 
-  const described = [help && `${id}-help`, problem && `${id}-problem`].filter(Boolean).join(" ") || undefined;
+  const described = [help && `${id}-help`, missing && `${id}-missing`, problem && `${id}-problem`].filter(Boolean).join(" ") || undefined;
   const a11y = { id, "aria-describedby": described, "aria-invalid": problem ? true : undefined } as const;
   const words = (forInput: boolean) => (
     <div className="min-w-0">
       {forInput ? <label htmlFor={id} className="font-medium">{label}</label> : <p id={`${id}-label`} className="font-medium">{label}</p>}
-      {help && <p id={`${id}-help`} className="text-[13px] leading-relaxed text-muted-foreground">{help}</p>}
+      {help && type !== "image" && <p id={`${id}-help`} className="text-[13px] leading-relaxed text-muted-foreground">{help}</p>}
+      {missing && <p id={`${id}-missing`} className="text-[13px] leading-relaxed text-warning-ink">{missing}</p>}
     </div>
   );
+  const fields = beside ? TEXT_AND_COLUMN : TEXT;
   const longest = setting.max ?? 500, short = !setting.options?.some((o) => o.help);
   const ready = setting.suggest && !value && (
     <button type="button" onClick={() => { onChange(setting.suggest!); document.getElementById(id)?.focus(); }}
@@ -52,9 +68,7 @@ export function SettingRow({ setting, value, onChange, problem, lit }: {
       {type === "boolean" && (
         <div className="flex items-center justify-between gap-6">
           {words(true)}
-          <Switch {...a11y} checked={value === true} onCheckedChange={(on) => onChange(on)}
-            className={cn("data-[size=default]:h-[26px] data-[size=default]:w-11 data-unchecked:bg-[color-mix(in_srgb,var(--foreground)_50%,var(--card))]",
-              "after:-inset-y-2.5 [&_[data-slot=switch-thumb]]:size-5! [&_[data-slot=switch-thumb]]:mx-0.5")} />
+          <Switch {...a11y} checked={value === true} disabled={idle} onCheckedChange={(on) => onChange(on)} className={SWITCH} />
         </div>
       )}
       {type === "number" && (
@@ -67,22 +81,36 @@ export function SettingRow({ setting, value, onChange, problem, lit }: {
         </div>
       )}
       {type === "text" && (
-        <div className={TEXT}>
+        <div className={fields}>
           {words(true)}
           <div>
             <input {...a11y} dir={setting.ltr ? "ltr" : "auto"} placeholder={setting.placeholder} autoComplete="off" maxLength={longest} value={text}
               onChange={(e) => onChange(e.target.value)} className={cn(FIELD, "h-11 md:h-10", setting.ltr && "rtl:text-right")} />
             {ready}
+            {why}
           </div>
+          {beside && <BesideSwitch {...beside} field={setting} written={!!text.trim()} />}
         </div>
       )}
       {type === "long_text" && (
-        <div className={TEXT}>
+        <div className={fields}>
           {words(true)}
           <div>
             <textarea {...a11y} dir="auto" rows={2} maxLength={longest} value={text} onChange={(e) => onChange(e.target.value)} className={cn(FIELD, "block min-h-20 resize-y py-2 leading-relaxed")} />
             {ready}
+            {why}
           </div>
+          {beside && <BesideSwitch {...beside} field={setting} written={!!text.trim()} />}
+        </div>
+      )}
+      {type === "image" && (
+        <div className={fields}>
+          {words(false)}
+          <div>
+            <Picture id={id} what={label} help={help} described={described} value={text} onChange={onChange} />
+            {why}
+          </div>
+          {beside && <BesideSwitch {...beside} field={setting} written={!!text} />}
         </div>
       )}
       {type === "choice" && (
@@ -95,7 +123,63 @@ export function SettingRow({ setting, value, onChange, problem, lit }: {
       {type === "fact" && (
         <div className="flex items-center justify-between gap-6">{words(false)}<span dir="auto" className="shrink-0 font-medium">{shown(setting, value)}</span></div>
       )}
-      {why}
+      {!WRITTEN.includes(type) && why}
+    </div>
+  );
+}
+
+/** The switch about a field, in the section's column. With nothing written there is nothing to switch on. */
+function BesideSwitch({ column, setting, value, onChange, problem, lit, field, written }: Beside & { field: Setting; written: boolean }) {
+  const id = useId();
+  const tx = useDeclared();
+  const { t } = useErpText();
+  if (!setting) return <span className="max-md:hidden" />;
+  const on = written && value === true;
+  return (
+    <div data-setting={setting.name} className={cn("scroll-my-28 rounded-md transition-colors duration-1000", lit && "bg-secondary")}>
+      <div className="flex min-h-11 items-center gap-2 text-[13px] text-muted-foreground max-md:justify-between md:min-h-10">
+        <span className="md:hidden">{tx(column, "label")}</span>
+        <Switch aria-label={tx(setting, "label")} aria-describedby={problem ? `${id}-problem` : undefined} checked={on} disabled={!written} onCheckedChange={(now) => onChange(now)} className={SWITCH} />
+        <span className="max-md:hidden">{written ? tx(column, on ? "on" : "off") : t(field.type === "image" ? "ارفعه الأول" : "اكتبه الأول")}</span>
+      </div>
+      {problem && <p id={`${id}-problem`} role="alert" className="text-[13px] text-destructive-ink">{problem}</p>}
+    </div>
+  );
+}
+
+/** A picture: what is there, and a button to put one or change it. It goes with the page's save, like any other value. */
+function Picture({ id, what, help, described, value, onChange }: { id: string; what: string; help: string; described?: string; value: string; onChange: (value: string) => void }) {
+  const { tf, t, en } = useErpText();
+  const file = useRef<HTMLInputElement>(null);
+  const [wrong, setWrong] = useState("");
+  const named = { what: en ? what.toLowerCase() : what };
+  const take = async (picked: File | undefined) => {
+    if (!picked) return;
+    if (!PICTURES.includes(picked.type)) return setWrong(t("النوع ده مش مدعوم. ارفع PNG أو JPG أو WebP."));
+    if (picked.size > MOST_MB * 1024 * 1024) return setWrong(tf("الصورة أكبر من {n} ميجا.", { n: MOST_MB }));
+    if (!(await opensAsPicture(picked))) return setWrong(t("الملف ده مش صورة، حتى لو اسمه كده. اختار صورة بتفتح عندك."));
+    setWrong("");
+    const reader = new FileReader();
+    reader.onload = () => onChange(String(reader.result));
+    reader.onerror = () => setWrong(t("الصورة ماتقريتش. جرّب صورة تانية."));
+    reader.readAsDataURL(picked);
+  };
+  return (
+    <div>
+      <div className="flex items-center gap-3.5">
+        <span className={cn("grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg border text-muted-foreground", value ? "bg-white" : "border-dashed", EDGE)}>
+          {value ? <img src={value} alt={what} className="size-full object-contain" /> : <ImagePlus className="size-6" aria-hidden />}
+        </span>
+        <div className="flex flex-wrap items-center gap-x-1">
+          <Button id={id} type="button" variant="outline" data-control aria-describedby={described} className="h-11 bg-card md:h-10" onClick={() => file.current?.click()}>
+            <Upload className="size-4" aria-hidden />{tf(value ? "غيّر {what}" : "ارفع {what}", named)}
+          </Button>
+          {value && <Button type="button" variant="ghost" className="h-11 md:h-10" onClick={() => { setWrong(""); onChange(""); }}>{tf("شيل {what}", named)}</Button>}
+        </div>
+      </div>
+      <input ref={file} type="file" hidden accept={PICTURES.join(",")} onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+      {help && <p id={`${id}-help`} className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{help}</p>}
+      {wrong && <p role="alert" className="mt-1.5 text-[13px] text-destructive-ink">{wrong}</p>}
     </div>
   );
 }

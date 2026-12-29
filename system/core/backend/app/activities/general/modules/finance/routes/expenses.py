@@ -3,6 +3,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy import text as sqlt
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -255,8 +256,13 @@ async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession =
 async def approve_expense(eid: uuid.UUID, data: ExpenseApprove, db: AsyncSession = Depends(get_db),
                           current_user=Depends(require_perm("finance"))):
     await _check_refs(db, current_user, {"safe_id": data.safe_id, "wallet_id": data.wallet_id})
-    row = await expenses_service.decide(db, eid, data.approved, data.notes, current_user,
-                                        safe_id=data.safe_id, wallet_id=data.wallet_id)
+    if data.approved:
+        await require_open_period(db, current_user)
+    try:
+        row = await expenses_service.decide(db, eid, data.approved, data.notes, current_user,
+                                            safe_id=data.safe_id, wallet_id=data.wallet_id, date_today=data.date_today)
+    except expenses_service.MonthClosed as e:
+        return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "can_date_today": True})
     await db.commit()
     return row
 

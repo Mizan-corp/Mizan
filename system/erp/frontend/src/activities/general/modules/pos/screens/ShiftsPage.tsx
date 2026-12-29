@@ -26,8 +26,10 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useSaleQueue } from "@app/lib/saleSync";
 import { TenantLink } from "@app/lib/tenant";
 import { NoBranch } from "../components/NoBranch";
+import { OpeningCashSource } from "../components/OpeningCashSource";
 import { RED_WHEN_WRONG, Under, wrong } from "../components/Under";
 import { useIssues } from "../hooks/useIssues";
+import { useOpeningCash } from "../hooks/useOpeningCash";
 import { canApprove, canCancelTx, MANUAL_TYPES, TX_LABEL, txIn } from "../lib";
 import { moneyIssue, readAs } from "../money";
 import "../shiftStrings";
@@ -60,7 +62,6 @@ export default function ShiftsPage() {
   const canOpen = useSaleQueue().mine.length > 0 || !ended;
   const supervisor = !!user?.is_manager || can("supervise");
   const { branchId, noBranch, branchError, reloadBranches } = useBranch();
-  const [openAmount, setOpenAmount] = useState("0");
   const [tx, setTx] = useState({ type: "expense", amount: "", note: "", method: "cash", wallet_id: "", category_id: "" });
   const [cancelling, setCancelling] = useState<Tx | null>(null);
   const [closing, setClosing] = useState(false);
@@ -91,6 +92,7 @@ export default function ShiftsPage() {
     retry: false,
   });
   const shift = current.data ?? null;
+  const { amount: openAmount, setAmount: setOpenAmount, left: leftInDrawer } = useOpeningCash("open-amount", canOpen && current.isSuccess && !shift ? wid : null);
   const summary = useQuery({
     queryKey: ["shift-summary", shift?.id],
     queryFn: () => api.get<ShiftSummary>(`/shifts/${shift!.id}/summary`),
@@ -148,7 +150,6 @@ export default function ShiftsPage() {
   const cancelTx = useMutation({
     mutationFn: (id: string) => api.del(`/shifts/transactions/${id}`),
     onSuccess: () => { toast("success", t("أُلغيت الحركة")); setCancelling(null); refresh(); },
-    onError: (e) => { setCancelling(null); toast("error", (e as Error).message); },
   });
 
   const expenseCats = (categories.data ?? []).filter((c) => c.type === "expense" && c.is_active !== false);
@@ -206,7 +207,10 @@ export default function ShiftsPage() {
               <Input {...wrong("open-amount", opening.said("amount"))} autoFocus onFocus={(e) => e.currentTarget.select()} className="num h-11 font-bold" inputMode="decimal" value={openAmount}
                      aria-describedby={opening.said("amount") ? "open-amount-wrong" : "open-amount-hint"} onChange={(e) => setOpenAmount(e.target.value)} />
               <Under of="open-amount" text={opening.said("amount")} />
-              <p id="open-amount-hint" className="mt-1 text-xs text-muted-foreground">{t("النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.")}</p>
+              <div id="open-amount-hint">
+                {leftInDrawer ? <OpeningCashSource left={leftInDrawer} />
+                  : <p className="mt-1 text-xs text-muted-foreground">{t("النقدية الموجودة في الدرج الآن. اتركها 0 إن كان الدرج فارغًا.")}</p>}
+              </div>
             </div>
             <Button type="submit" className="h-11 font-bold" disabled={openShift.isPending || !wid}>
               {openShift.isPending ? <Spinner /> : t("فتح الوردية")}
@@ -447,15 +451,17 @@ export default function ShiftsPage() {
 
       <ConfirmDialog
         open={!!cancelling}
-        onClose={() => setCancelling(null)}
+        onClose={() => { setCancelling(null); cancelTx.reset(); }}
         onConfirm={() => cancelling && !cancelTx.isPending && cancelTx.mutate(cancelling.id)}
         title={cancelling ? tf("إلغاء حركة {type} {amount}", { type: t(TX_LABEL[cancelling.type] ?? ""), amount: moneyEGP(cancelling.amount) }) : ""}
         message={t("تبقى الحركة في السجل مُعلَّمة ملغاة ولا تدخل في رصيد الدرج؛ تُعكس حركة المحفظة إن وُجدت، ويعود دين العميل إن كانت تحصيلاً.")}
         confirmLabel={t("إلغاء الحركة")}
+        backLabel={t("رجوع")}
+        error={cancelTx.isError ? (cancelTx.error as Error).message : undefined}
       />
       <CloseShiftModal shift={closing ? shift : null} summary={summary.data} onClose={() => setClosing(false)} />
       <RevenueDeliveryModal shift={delivering ? shift : null} expected={expected} onClose={() => setDelivering(false)} />
-      <HandoverModal shift={handing ? shift : null} expected={expected} awaySince={summary.data?.till_away_since} onClose={() => setHanding(false)} />
+      <HandoverModal shift={handing ? shift : null} expected={expected} awaySince={summary.data?.till_away_since} stopped={summary.data?.cashier_stopped} onClose={() => setHanding(false)} />
       <CloseShiftModal shift={colleague} summary={theirs.data} managerId={user?.id} onClose={() => setColleague(null)} />
       <ShiftSummaryModal shift={viewing} onClose={() => setViewing(null)}
         onCloseShift={viewing?.status === "open" && viewing.cashier_id !== user?.id && supervisor

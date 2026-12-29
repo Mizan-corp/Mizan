@@ -91,6 +91,8 @@ class SaleCreate(BaseModel):
     # offline queue): sending it again returns the sale already recorded (SAL-2). Whether stock
     # may go below zero is decided on the server, never by the client.
     local_id: uuid.UUID | None = None
+    # The stopped cashier who sold it, when a manager sends what their till kept (pos/stopped_till.py).
+    sold_by: uuid.UUID | None = None
     # Sent from the device's queue: how long ago the till saved it (pos/offline.saved_at).
     saved_seconds_ago: int | None = Field(default=None, ge=0, le=10 * 366 * 86400)
     # When the till made the sale; the server decides whether to take it (services/sold_at.py).
@@ -181,6 +183,8 @@ class SaleOut(BaseModel):
     created_at: datetime
     # When it reached the server: later than created_at for a sale made without a connection.
     received_at: datetime | None = None
+    # When it was written, if it was a quotation or a draft first: created_at is when it was confirmed.
+    drafted_at: datetime | None = None
     items: list[SaleItemOut] = []
     model_config = {"from_attributes": True}
 

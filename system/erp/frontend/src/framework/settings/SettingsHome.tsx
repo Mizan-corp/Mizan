@@ -163,7 +163,7 @@ function ToFinish({ answer }: { answer: SettingsAnswer }) {
                 )}
               </div>
               <Button variant="outline" className="h-11 shrink-0 bg-card px-4 md:h-10" nativeButton={false}
-                render={<Link to={tenantTo(addressOf(answer.pages.find((p) => p.id === c.page)!))} aria-label={`${t("كمّلها")}: ${tx(c, "title")}`} />}>{t("كمّلها")}</Button>
+                render={<Link to={tenantTo(c.missing?.[0] ? `/settings/${c.page}?at=${c.missing[0]}` : addressOf(answer.pages.find((p) => p.id === c.page)!))} aria-label={`${t("كمّلها")}: ${tx(c, "title")}`} />}>{t("كمّلها")}</Button>
             </li>
           ))}
         </ul>

@@ -22,6 +22,9 @@ class Warehouse(TenantScoped, Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     warehouse_type: Mapped[str] = mapped_column(String(20), nullable=False, default="warehouse")  # 'showroom' | 'warehouse'
+    # On the papers of what it sells, instead of the shop's own; empty: the shop's.
+    address: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
+    phone: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

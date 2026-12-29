@@ -13,6 +13,7 @@ import { useBranch } from "@app/components/AppShell";
 import { useTenantNav } from "@app/lib/tenant";
 import { InventoryHeader } from "../components/InventoryHeader";
 import { APPROVE, type Group, KEYS, type Overview, type Scope, start, type Stocktake, useOverview, usePast } from "./api";
+import { HeldHere } from "./HeldHere";
 import { Failed, GoTo, Meter, Notice, PAD, Panel, ROW, SignedMoney, SMALL, TAP, Waiting } from "./parts";
 import { useSender } from "./useCounting";
 import { num, useWords } from "./words";
@@ -62,6 +63,7 @@ export default function StocktakesPage() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <InventoryHeader tabs="desk" title={t("الجرد")} subtitle={t("عِدّ المحل حتة حتة. البيع شغال عادي وانت بتعدّ.")}
         actions={o && !first && !o.open && owner ? <GoTo primary to={`${HOME}/start`}><Plus className="size-4" aria-hidden />{t("ابدأ جرد")}</GoTo> : undefined} />
+      <HeldHere />
       {overview.isError && !o ? <Failed title={t("الجرد ما فتحش")} message={(overview.error as Error).message} onRetry={() => overview.refetch()} />
         : !o ? (noBranch ? null : <div className="grid gap-4 lg:grid-cols-2"><Waiting boxes={["h-44", "h-52"]} /><Waiting boxes={["h-96"]} /></div>)
           : !owner && !o.open ? <Notice icon={<ClipboardCheck className="size-8" aria-hidden />} title={t("الجرد")} text={t("لسه مفيش جرد مفتوح. صاحب المحل هو اللي بيبدأه، وبعدها هتلاقيه هنا.")} />
@@ -148,7 +150,7 @@ function Past({ s }: { s: Stocktake }) {
     <li className={ROW}>
       <Link to={tenantTo(`${HOME}/${s.id}`)} className="flex min-h-16 items-center gap-3 px-4 py-2.5 hover:bg-background md:px-5">
         <span className="min-w-0 flex-1"><b className="block font-semibold [overflow-wrap:anywhere]">{title(s)}</b>
-          <span className="block text-[13px] text-muted-foreground">{[dayMonth(s.closed_at ?? s.started_at), items(s.products), s.counted_by.length > 0 && tf("عدّ: {who}", { who: names(s.counted_by) })].filter(Boolean).join(" · ")}</span></span>
+          <span className="block text-[13px] text-muted-foreground">{[dayMonth(s.closed_at ?? s.started_at), items(s.products), s.counted_by.length > 0 && tf("عدّ: {who}", { who: names(s.counted_by) }), s.late > 0 && tf("وصل متأخر: {items}", { items: items(s.late) })].filter(Boolean).join(" · ")}</span></span>
         <span className="shrink-0 text-end text-sm">
           {s.status === "cancelled" ? <span className="text-muted-foreground">{t("اتلغى")}</span> : s.net === null ? <b className="font-semibold">{t("أول جرد")}</b>
             : <><b className={cn("font-semibold", n < 0 ? "text-destructive-ink" : n > 0 && "text-success-ink")}><SignedMoney value={s.net} /></b><small className="block text-[13px] text-muted-foreground">{t("فرق")}</small></>}

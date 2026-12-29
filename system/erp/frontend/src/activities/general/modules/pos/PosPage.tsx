@@ -53,6 +53,7 @@ import { useHasKeys } from "@/lib/keyboard";
 import { sound } from "@/lib/sound";
 import { useBranch } from "@app/components/AppShell";
 import { useAfterScans } from "./hooks/useAfterScans";
+import { useOpeningCash } from "./hooks/useOpeningCash";
 import { usePayment } from "./hooks/usePayment";
 import { ThermalReceiptSettingsModal } from "./components/ThermalReceiptSettingsModal";
 import { DiscountControl, discountControlId, WHOLE_SALE } from "./components/DiscountControl";
@@ -64,6 +65,7 @@ import { PriceField } from "./components/PriceField";
 import { PriceNow } from "./components/PriceNow";
 import { QuantityField, quantityFieldId } from "./components/QuantityField";
 import { ConnectionNotice, SavedSalesChips, SavedSalesDialog } from "./components/SavedSales";
+import { OpeningCashSource } from "./components/OpeningCashSource";
 import { Under, wrong } from "./components/Under";
 import { UnfinishedSale } from "./components/UnfinishedSale";
 import { useOpenCart } from "./openCart";
@@ -172,7 +174,7 @@ export default function PosPage() {
   });
   const [resumeOpen, setResumeOpen] = useState(false);
   const [openShiftFor, setOpenShiftFor] = useState<Warehouse | null>(null);
-  const [initialAmount, setInitialAmount] = useState("0");
+  const { amount: initialAmount, setAmount: setInitialAmount, left: leftInDrawer } = useOpeningCash("pos-opening", openShiftFor?.id);
   const barcodeRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const { toast } = useToast();
@@ -794,7 +796,6 @@ export default function PosPage() {
       sound.success();
       void sendWaiting(); // sales that were waiting for an open shift
       setOpenShiftFor(null);
-      setInitialAmount("0");
       qc.invalidateQueries({ queryKey: ["shift"] });
     },
   });
@@ -1814,6 +1815,7 @@ export default function PosPage() {
               </InputGroupAddon>
             </InputGroup>
             <Under of="pos-opening" text={readMoney(initialAmount).unread ? UNREAD : null} />
+            <OpeningCashSource left={leftInDrawer} />
           </div>
           {openShift.isError && <ErrorBox message={(openShift.error as Error).message} />}
           <Button className="tactile-btn w-full font-bold" disabled={openShift.isPending}

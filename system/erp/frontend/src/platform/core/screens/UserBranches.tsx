@@ -53,7 +53,7 @@ export function NewUserBranches({ branches, grants, value, onChange }: {
   const note = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>;
   if (reachesAllBranches(grants)) return note(t("هذا الدور يعمل في كل الفروع."));
   if (!worksInBranch(grants) && branches.length < 2) return null;
-  if (!branches.length) return note(t("لا يوجد فرع بعد. أول فرع تضيفه من «المخازن والفروع» يُسند إليه تلقائيًا."));
+  if (!branches.length) return note(t("لا يوجد فرع بعد. أول فرع تضيفه من «الفروع والمخازن» يُسند إليه تلقائيًا."));
   if (branches.length === 1) return note(tf("يعمل في «{name}»، الفرع الوحيد في المنشأة.", { name: branches[0].name }));
   const required = worksInBranch(grants);
   return (
@@ -92,7 +92,7 @@ export function UserBranchesDialog({ user, onClose }: { user: { id: string; full
         ) : branches.data.length ? (
           <BranchPicker branches={branches.data} value={ids} onChange={setIds} />
         ) : (
-          <p className="text-sm">{t("لا يوجد فرع بعد. أول فرع تضيفه من «المخازن والفروع» يُسند إليه تلقائيًا.")}</p>
+          <p className="text-sm">{t("لا يوجد فرع بعد. أول فرع تضيفه من «الفروع والمخازن» يُسند إليه تلقائيًا.")}</p>
         )}
         {save.isError && <ErrorBox message={(save.error as Error).message} />}
         <Button type="submit" className="h-10 w-full font-bold" disabled={save.isPending || !branches.data?.length}>
