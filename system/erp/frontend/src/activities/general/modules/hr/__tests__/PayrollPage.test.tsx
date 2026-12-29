@@ -238,7 +238,8 @@ describe("employees with attendance and no shift", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("مش محددة")).toBeTruthy(); // not "the default one": the shop set none
     fireEvent.click(screen.getByRole("button", { name: /موظف جديد/ }));
-    expect(document.activeElement).toBe(await screen.findByLabelText("الاسم *"));
+    const name = await screen.findByLabelText("الاسم *");
+    await waitFor(() => expect(document.activeElement).toBe(name));
   });
 });
 
