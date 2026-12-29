@@ -61,7 +61,7 @@ describe("the review", () => {
     }));
     const said = await screen.findAllByText("3 في تحويل DSP-000006 لسه ما دخلوش الرصيد. لو اتعدّوا، يبقوا مش زيادة.");
     expect(said).toHaveLength(2); // the phone's line and the table's
-    for (const x of said) expect(x.closest("li, tr")?.textContent).toContain("ماوس");
+    for (const x of said) expect((x.closest("li") ?? x.closest("tr")?.previousElementSibling)?.textContent).toContain("ماوس"); // the table gives it the row under the product
     fireEvent.click(screen.getAllByRole("button", { name: "اعتمد الجرد" })[0]);
     expect(await screen.findByText("زيادة ممكن تكون بضاعة تحويل: صنف واحد. بصّ عليها قبل ما تعتمد.")).toBeTruthy();
   });
