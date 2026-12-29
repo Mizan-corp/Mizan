@@ -12,10 +12,11 @@ import { D, latinDigits } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useBranch } from "@app/components/AppShell";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { newLocalId } from "@app/lib/offline";
+import { readQuantity, readsTwoWays } from "@app/lib/quantity";
 import { useTenantNav } from "@app/lib/tenant";
 import { saveCount } from "../api";
-import { parseNumber } from "../lib";
 import { Box, Failed, FOOT, GoTo, Head, Notice, PAD, PAGE, Panel, TAP, Waiting } from "../stocktake/parts";
 import { type Ask, type Branch, fulfil, HOME, send, TOUCHED, useAsks, useBranches, useStock, useTransfer } from "./api";
 import { amount, Goods, type Item, type Product, useGoods } from "./Goods";
@@ -142,7 +143,7 @@ function HowMany({ product, place: at, onClose, onSaved }: { product: Product; p
   const { t, tf, name, place, why } = useWords();
   const { toast } = useToast();
   const [qty, setQty] = useState("");
-  const n = parseNumber(qty);
+  const n = readQuantity(qty, product.unit);
   const save = useMutation({
     mutationFn: () => saveCount({ warehouse_id: at.id, note: null, items: [{ product_id: product.id, qty: n!.toString() }] }),
     onSuccess: (r) => { if (r.items[0]?.status === "needs_approval") toast("error", t("العدد ده محتاج موافقة المدير.")); onSaved(); },
@@ -153,6 +154,7 @@ function HowMany({ product, place: at, onClose, onSaved }: { product: Product; p
     <Box title={name(product)} onClose={onClose} foot={<Button className={cn(TAP, "flex-1")} disabled={!ok} onClick={() => save.mutate()}>{t("سجّل")}</Button>}>
       <label className="grid gap-1.5 font-medium"><span>{tf("فيه كام دلوقتي في {place}؟", { place: place(at) })}</span>
         <Input className={FIELD} dir="ltr" inputMode="decimal" autoComplete="off" value={qty} onChange={(e) => setQty(latinDigits(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter" && ok) save.mutate(); }} /></label>
+      {readsTwoWays(qty, product.unit) && <TwoReadings typed={qty} unit={product.unit} onPick={setQty} className="mt-2" />}
       <p className="mt-2 text-[14px] text-muted-foreground">{t("عِدّه قبل ما تطلّع منه.")}</p>
     </Box>
   );
