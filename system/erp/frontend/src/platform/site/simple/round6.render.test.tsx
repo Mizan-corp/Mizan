@@ -6,6 +6,7 @@ import {createElement as h} from 'react';
 import {render,fireEvent,cleanup,waitFor,screen,within} from '@testing-library/react';
 import SimpleStudio from './SimpleStudio';
 import {MenuSummary} from './Menu';
+import Tour from './Tour';
 import {sameShop} from './Shop';
 import {setUILang} from '../studio/uiStrings';
 import {createMenuClient,type MenuView} from './menuModel';
@@ -110,6 +111,16 @@ describe('«اعمل جولة»',()=>{
   expect(done({...base,switches:switches as never,publish:published,shared:true})).toEqual(['products','publish','share']);
   expect(done({...base,publish:{...published,pending:[{id:'1',slug:'home',role:'home',titles:{},reason:'changed' as const,private:false}]}})).toEqual([]);
   expect(tourItems({...base,hasInventory:false}).map(i=>i.id)).not.toContain('products');
+  // The name is there in one language: the step asks for the other one, not for "the name".
+  const name=(f:Partial<TourFacts>)=>tourItems({...base,...f})[0]!.action;
+  expect([name({}),name({shop:{name:{en:'Reem'},logo:null,show_name:false}}),name({shop:{name:{},logo:null,show_name:false}})]).toEqual(['اكتبه بالإنجليزي','اكتبه بالعربي','اكتب الاسم']);
+ });
+ it('asks for no name and no logo before it knows they are missing',async()=>{
+  render(h(Tour,{menu:{...createMenuClient({baseUrl:'/api'}),get:()=>new Promise<never>(()=>{})},switches:null,hasInventory:true,publish:null,live:false,name:'ريم',onStep:()=>{}}));
+  const tour=screen.getByRole('region',{name:'اعمل جولة'});
+  expect(within(tour).queryByRole('button',{name:'اكتب الاسم'})).toBeNull();
+  expect(within(tour).queryByRole('button',{name:'حط الشعار'})).toBeNull();
+  expect(within(tour).getByRole('button',{name:'افتح المنتجات'})).toBeTruthy();
  });
  it('sits on the home, opens each step and hides for good',async()=>{
   const {unmount}=render(h(SimpleStudio,{apiBase:'/api',initialState:built}));

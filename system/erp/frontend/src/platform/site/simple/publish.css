@@ -9,6 +9,7 @@
 .sm-ck b{display:block;font-weight:600;line-height:1.5}
 .sm-ck b bdi{font-weight:700}
 .sm-ck small{display:block;color:var(--ink-2);font-size:12.5px;line-height:1.55}
+.sm-ck-no{min-height:44px;font-size:14px}
 .sm-ck .mz-btn{min-height:44px;padding:0 12px;font-size:14px;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}
 .sm-ck .mz-btn.ghost{border-color:transparent;background:none;color:var(--brand-ink)}
 .sm-ck .mz-btn.soft{background:var(--brand-tint);border-color:transparent;color:var(--brand-ink)}

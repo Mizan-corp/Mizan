@@ -52,7 +52,7 @@ async def build(data: BuildIn, db: AsyncSession = Depends(get_db), user: User = 
 @router.get("/publish")
 async def publish_state(db: AsyncSession = Depends(get_db), user: User = Depends(require_enabled)):
     """What one press of «انشر» would publish, and the plain checklist before it."""
-    return await publisher.publish_view(db)
+    return await publisher.publish_view(db, user)
 
 
 @router.post("/publish")
@@ -109,6 +109,13 @@ async def show_services(data: service.ShowServicesIn, db: AsyncSession = Depends
     """«اعرض خدماتي»: every active service on the site, for a site built before they were added.
     Answers the checklist; visitors see them from the next «انشر»."""
     return await service.show_services(db, data, user)
+
+
+@router.post("/services/off")
+async def hide_services(data: service.HideServicesIn, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(require_enabled)) -> dict:
+    """«مش عايز أعرضها»: the site goes out without the services. Answers the checklist."""
+    return await service.hide_services(db, data, user)
 
 
 @router.post("/contact-phone")

@@ -4,7 +4,7 @@ import {SiteApiError,siteRequestHeaders} from '../studio/sitePages';
 import {getUILang} from '../studio/uiStrings';
 import {t,tf} from './simpleStrings';
 import {countText} from './count';
-import type {Role} from './simpleApi';
+import {SERVICES_CONSENT_VERSION,type Role} from './simpleApi';
 
 export type Fix =
  | {kind:'simple';screen:'answers'|'rebuild'|'menu'|'translate'}
@@ -16,6 +16,7 @@ export type Fix =
  | {kind:'action';action:'contact_phone'}
  /** Services exist, but the site was built before them: one tap shows them. */
  | {kind:'action';action:'services'}
+ | {kind:'action';action:'services_off'}
  /** ADR-020: pages that open with the white card holding their name get the title band. */
  | {kind:'action';action:'title_bands';page_id?:string}
  /** «يظهر في جوجل»: a switch in the row, not a button. */
@@ -38,8 +39,19 @@ export type CheckItem = {
  missing?:string[];
  home?:boolean;
  catalog?:boolean;
+ /** The services' module is on. */
+ module?:boolean;
+ /** Services the site doesn't show, beside others that it does. */
+ left?:number;
+ /** The owner was never asked whether his services show: the tap says so, and what shows. */
+ agree?:boolean;
  /** services: how many active services the workspace has, on the site or not. */
  existing?:number;
+ /** services: the owner can say he doesn't want them on the site; `off`: he said so. */
+ may_hide?:boolean;
+ off?:boolean;
+ /** services: the site still has its own page of services. */
+ page_left?:boolean;
  page?:string;
  /** title_bands: each page with the title its band will print. */
  pages?:TitleBandPage[];
@@ -105,7 +117,9 @@ export function createPublishClient(options:{baseUrl:string;fetchImpl?:FetchLike
   titleBands:(stateToken:string,pageId?:string)=>call<PublishState>('POST',pageId?{state_token:stateToken,page_id:pageId}:{state_token:stateToken},'/site/simple/title-bands'),
   homeTitle:(stateToken:string,nodeId:string)=>call<PublishState>('POST',{state_token:stateToken,node_id:nodeId},'/site/simple/home-title'),
   /** «اعرضها في الموقع»: every active service on the site's list; answers the list again. */
-  showServices:(stateToken:string)=>call<PublishState>('POST',{state_token:stateToken},'/site/simple/services'),
+  showServices:(stateToken:string,agree=false)=>call<PublishState>('POST',agree?{state_token:stateToken,consent_version:SERVICES_CONSENT_VERSION}:{state_token:stateToken},'/site/simple/services'),
+  /** «مش عايز أعرضها»: the site goes out without the services; answers the list again. */
+  hideServices:(stateToken:string)=>call<PublishState>('POST',{state_token:stateToken},'/site/simple/services/off'),
   /** «ضيف خانة الموبايل»: the phone field on in every contact form's draft; answers the list again. */
   contactPhone:(stateToken?:string)=>call<PublishState>('POST',stateToken?{state_token:stateToken}:{},'/site/simple/contact-phone'),
   /** «يظهر في جوجل» on or off: a draft on a live site, like the menu; answers the list again. */
@@ -187,11 +201,18 @@ export function itemView(i:CheckItem):ItemView{
    if(i.ok)return {tone,title:t('كل اللينكات شغالة'),detail:'',action:t('راجعها')};
    return {tone,title:countText(n,'dead_links'),detail:t('العميل هيوصل لصفحة مش موجودة'),action:fix};
   case 'services':
+   if(i.off)return {tone,title:t('خدماتك مش هتظهر في الموقع'),
+    detail:t(i.page_left?'زي ما اخترت. صفحة «الخدمات» لسه موجودة، شيلها من القائمة لو مش عايزها.':'زي ما اخترت. تقدر تعرضها في أي وقت.'),
+    action:!i.fix?'':i.catalog===false?t('افتح الإعدادات'):i.existing?t('اعرضها في الموقع'):t('ضيف خدمة')};
    if(i.ok)return {tone,title:tf('الخدمات ظاهرة: {n}',{n}),detail:t('الطلبات بتوصلك في الدعم الفني'),action:t('راجعها')};
-   if(i.catalog===false)return {tone,title:t('كتالوج الخدمات مقفول في الدعم الفني'),detail:t('شغّله من إعدادات الدعم الفني'),action:fix};
+   if(i.module===false)return {tone,title:t('«مكتب الخدمات والدعم» مقفول'),detail:t('قسم الخدمات هيظهر فاضي لحد ما تشغّله، أو شيل القسم من الصفحة.'),action:t('افتح الوحدات')};
+   if(i.left)return {tone,title:tf('خدمات مش ظاهرة في الموقع: {n}',{n:i.left}),action:i.fix?t('اعرضها في الموقع'):'',
+    detail:t(i.agree?'الظاهر منها دلوقتي أساميها بس. لو ضغطت، كل خدماتك هتظهر بوصفها وأسعارها.':'خدماتك التانية ظاهرة. لو ضغطت، كلها هتظهر.')};
+   if(!i.fix)return {tone,title:t('مفيش خدمات ظاهرة في الموقع'),detail:t('تقدر تنشر من غيرها. اللي ليه صلاحية الخدمات يقدر يظهرها.'),action:''};
+   if(i.catalog===false)return {tone,title:t('الخدمات مقفولة في الإعدادات'),detail:t('شغّل «اعرض خدماتك وأسعار البداية» من الإعدادات › الخدمات.'),action:t('افتح الإعدادات')};
    if(i.existing===0)return {tone,title:t('ضيف خدمة واحدة على الأقل'),detail:t('صفحة الخدمات فاضية. ضيف خدمة وسعرها، وارجع هنا.'),action:t('ضيف خدمة')};
-   if(i.fix?.kind==='action')return {tone,title:t('خدماتك لسه مش ظاهرة في الموقع'),detail:tf('خدماتك في الدعم الفني: {n}. الموقع اتعمل قبلها.',{n:i.existing??0}),action:t('اعرضها في الموقع')};
-   return {tone,title:t('مفيش خدمات ظاهرة في الموقع'),detail:t('اختار الخدمات اللي تظهر من الدعم الفني'),action:fix};
+   return {tone,title:t('خدماتك لسه مش ظاهرة في الموقع'),action:t('اعرضها في الموقع'),
+    detail:tf(i.agree?'خدماتك في الدعم الفني: {n}. هتظهر للناس بأساميها ووصفها وأسعارها.':'خدماتك في الدعم الفني: {n}. الموقع اتعمل قبلها.',{n:i.existing??0})};
   case 'offsite':
    return {tone,title:tf('صفحة «{page}» فيها لينك لبرّه موقعك',{page:i.page??''}),detail:t('النشر بيرفضه لحد ما تشيله أو تغيّره من الوضع المتقدّم'),action:fix};
   case 'menu':{
