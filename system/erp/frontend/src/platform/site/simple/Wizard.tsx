@@ -6,6 +6,7 @@ import {useUILang} from '../studio/uiStrings';
 import Shell from './Shell';
 import ProductPicker from './ProductPicker';
 import {t,tf} from './simpleStrings';
+import {NOT_A_PICTURE,opensAsPicture} from '@app/lib/pictures';
 import {peekTheme,peekTree} from './peek';
 import {colorsFromImage} from './logoColors';
 import {pageName,pendingFromPlan,pendingRows,replaceOffers,roleTitle,wantedRoles,type Kind,type PageNames,type Row} from './plan';
@@ -136,6 +137,7 @@ export default function Wizard(p:WizardProps){
   setLogoError('');
   if(!LOGO_TYPES.includes(file.type)){setLogoError(t('الشعار لازم يكون صورة PNG أو JPEG أو GIF أو WebP.'));return}
   if(file.size>5*1024*1024){setLogoError(t('الصورة أكبر من 5 ميجا. اختار صورة أصغر.'));return}
+  if(!await opensAsPicture(file)){setLogoError(t(NOT_A_PICTURE));return}
   setLogoBusy(true);
   try{
    const local=URL.createObjectURL(file);

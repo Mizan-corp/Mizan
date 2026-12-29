@@ -9,6 +9,7 @@ from app.db.base import get_db
 from app.framework import idempotency
 from app.framework.events import notify
 from app.dependencies import get_current_user, require_perm
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.activities.general.modules.finance.schemas.safe import SafeCreate, SafeDepositCreate, SafeTransferCreate, SafeUpdate, SafeWithdrawCreate
 from app.activities.general.modules.finance.services import safes as safes_service
@@ -34,30 +35,30 @@ async def list_safes(include_inactive: bool = False, db: AsyncSession = Depends(
 
 @router.post("", status_code=201)
 async def create_safe(data: SafeCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
-    safe = await safes_service.create_safe(db, user.tenant_id, data.name, data.location, data.safe_type)
+    safe = await safes_service.create_safe(db, user, data.name, data.location, data.safe_type)
     await db.commit()
     return safe
 
 
 @router.put("/{safe_id}")
 async def update_safe(safe_id: uuid.UUID, data: SafeUpdate, db: AsyncSession = Depends(get_db),
-                      _=Depends(require_perm("finance"))):
-    safe = await safes_service.update_safe(db, safe_id, data.model_dump(exclude_unset=True))
+                      user: User = Depends(require_perm("finance"))):
+    safe = await safes_service.update_safe(db, safe_id, data.model_dump(exclude_unset=True), user)
     await db.commit()
     return safe
 
 
 @router.delete("/{safe_id}")
-async def deactivate_safe(safe_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
+async def deactivate_safe(safe_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
     """Stop a safe (it keeps its history). Only an empty safe can be stopped."""
-    safe = await safes_service.set_active(db, safe_id, False)
+    safe = await safes_service.set_active(db, safe_id, False, user)
     await db.commit()
     return safe
 
 
 @router.post("/{safe_id}/activate")
-async def activate_safe(safe_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("finance"))):
-    safe = await safes_service.set_active(db, safe_id, True)
+async def activate_safe(safe_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("finance"))):
+    safe = await safes_service.set_active(db, safe_id, True, user)
     await db.commit()
     return safe
 
@@ -102,6 +103,10 @@ async def deposit_to_safe(
                                          received_by_id=data.received_by_id, notes=data.notes)
     await notify("safe.deposited", db, movement_id=uuid.uuid4(), safe_id=safe_id, amount=data.amount, income=data.income,
                  note=f"{result['doc_number']} {data.notes or ''}".strip(), user_id=current_user.id)
+    balance = await db.scalar(text("SELECT balance FROM safes WHERE id = :id"), {"id": safe_id})
+    await audit_log(db, "safe", "deposit", current_user.id, current_user.full_name, safe_id,
+                    {"amount": str(data.amount), "doc_number": result["doc_number"], "safe": result["safe"],
+                     **changed({"balance": balance - data.amount}, {"balance": balance})}, data.notes, branch_id=data.warehouse_id)
     await idempotency.remember(db, "safe.deposit", key, result)
     await db.commit()
     return result

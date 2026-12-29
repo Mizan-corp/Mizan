@@ -87,11 +87,12 @@ addErpStrings({
     "They are signed out of every device at once and can’t sign in again. Their name, their sales and everything they did stay as they are, and you can let them back in at any time.",
   "عنده وردية مفتوحة من {when}، وهتفضل مفتوحة لحد ما مدير يعدّ الدرج ويقفلها.":
     "They have a shift open since {when}. It stays open until a manager counts the drawer and closes it.",
+  "آخر مرة جهازه اتصل بالنت: {when}.": "Their till last connected {when}.",
   "لو عنده وردية مفتوحة، هتفضل مفتوحة لحد ما مدير يعدّ الدرج ويقفلها.":
     "If they have a shift open, it stays open until a manager counts the drawer and closes it.",
   "عدّ الدرج واقفل الوردية": "Count the drawer and close the shift",
-  "لو كان بيبيع والنت مقطوع، ممكن يكون على جهازه فواتير لسه ما اتبعتتش، وبعد الإيقاف مش هتتبعت إلا لما ترجّع دخوله ويدخل من نفس الجهاز. وصّل الجهاز بالنت الأول وهو لسه داخل، واستنى لحد ما تتبعت.":
-    "If they were selling with no internet, their device may still hold sales that haven’t been sent, and once stopped those are sent only if you let them back in and they sign in on that same device. Connect the device first, while they are still signed in, and wait until they are sent.",
+  "لو كان بيبيع والنت مقطوع، ممكن يكون على جهازه فواتير لسه ما اتبعتتش. الأحسن توصّل الجهاز بالنت الأول وهو لسه داخل، وتستنى لحد ما تتبعت. ولو وقفته قبلها، ادخل بحسابك على نفس الجهاز وابعتها إنت، وهتتسجل باسمه.":
+    "If they were selling with no internet, their device may still hold sales that haven’t been sent. It’s best to connect it first, while they are still signed in, and wait until they are sent. If you stop them before that, sign in on that same device and send them yourself; they are recorded under their name.",
   "بعدين": "Later",
   "رجوع": "Back",
   // New password

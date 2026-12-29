@@ -147,6 +147,33 @@ class LivePublishTests(unittest.IsolatedAsyncioTestCase):
         res = await self.call('POST', '/site/simple/build', body)
         self.assertEqual(res.status_code, 200, res.text)
 
+    async def test_a_category_a_page_leads_to_goes_live_with_it(self):
+        """A shop whose product was filed under a new category after it went on the site: the card's own page was missing."""
+        from sqlalchemy import text
+
+        from app.activities.general.modules.inventory.storefront import provider
+        from app.platform.site.simple import sections
+
+        await self.build()
+        self.assertEqual((await self.press()).status_code, 200)
+        new, unlinked = uuid.uuid4(), uuid.uuid4()
+
+        async def on_site():
+            row = await self.rows(f"SELECT value FROM store_settings WHERE tenant_id = :t AND key = '{provider.SETTING_KEY}'")
+            return set(provider.publication_ids(row[0]['value'])['categories'])
+        async with self.engine.begin() as conn:
+            products = [r[0] for r in await conn.execute(text('SELECT id FROM products WHERE tenant_id = :t AND is_active ORDER BY id'), {'t': self.tid})]
+            for category, product in zip((new, unlinked), products):
+                await conn.execute(text('INSERT INTO categories (id, tenant_id, name) VALUES (:c, :t, :n)'), {'c': category, 't': self.tid, 'n': str(category)[:8]})
+                await conn.execute(text('UPDATE products SET category_id = :c, subcategory_id = NULL WHERE id = :p'), {'c': category, 'p': product})
+        self.assertFalse({new, unlinked} & await on_site())
+        cards = sections.build('categories', {'categories': [{'id': str(new), 'name': 'كابلات'}], 'title': {}}, {'languages': ['ar', 'en']})
+        async with self.engine.begin() as conn:
+            await conn.execute(text("UPDATE site_pages SET draft_tree = jsonb_set(published_tree, '{children}', published_tree->'children' || CAST(:rows AS jsonb))"
+                                    " WHERE tenant_id = :t AND slug = 'home'"), {'t': self.tid, 'rows': json.dumps(cards)})
+        self.assertEqual((await self.press()).status_code, 200)
+        self.assertEqual({new, unlinked} & await on_site(), {new})
+
     async def test_one_press_and_its_guarantees(self):
         await self.build()
         view = (await self.call('GET', '/site/simple/publish')).json()

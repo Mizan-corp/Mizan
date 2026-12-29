@@ -2,6 +2,7 @@
 owner reads is what goes, what they used stays, and their cash and stock are kept to the unit."""
 import asyncio
 import os
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
@@ -605,7 +606,7 @@ async def _migrate_again(tid, migration="v185_sample_records"):
         await db.execute(text("SET LOCAL ROLE mizan_app"))
         conn = await db.connection()
         for statement in split_statements(sql):
-            if statement.strip().startswith(("UPDATE", "INSERT")):
+            if re.sub(r"^(\s*--.*\n)+", "", statement).strip().startswith(("UPDATE", "INSERT")):
                 await conn.exec_driver_sql(statement)
         await db.commit()
 
@@ -639,6 +640,34 @@ async def test_a_shop_from_before_owes_the_same_on_both_screens(made):  # noqa: 
     assert await _one(tid, "SELECT SUM(balance) FROM customers WHERE tenant_id = :t") == credit[0].net_total - 5
     assert await _exec(tid, "SELECT id FROM suppliers WHERE tenant_id = :t") == [(renamed,)]
     assert await _one(tid, "SELECT balance FROM safes WHERE tenant_id = :t") == 5
+
+
+@pg
+async def test_a_shop_on_1_0_3_keeps_the_samples_it_made_its_own(made):  # noqa: F811
+    """On a shop's own computer that version recorded nothing about how its samples were made, so the ones the
+    shop had edited would be removed with the rest."""
+    tid, h = await _new(made, plan="pro", scale="medium", demo_data=True)
+
+    async def listed():
+        return {(t, i): state for t, i, state in await _exec(tid, "SELECT table_name, record_id, state FROM sample_records WHERE tenant_id = :t")}
+
+    as_made = await listed()
+    await _exec(tid, "DELETE FROM sample_records WHERE tenant_id = :t")
+    mine = {table: str(await _one(tid, f"SELECT id FROM {table} WHERE tenant_id = :t AND is_demo ORDER BY id LIMIT 1"))
+            for table in ("products", "customers", "suppliers", "payment_wallets")}
+    async with _client() as c:
+        await _ok(c.put(f"/products/{mine['products']}", headers=h, json={"retail_price": "77.5"}))
+        await _ok(c.put(f"/customers/{mine['customers']}", headers=h, json={"credit_limit": "900"}))
+        await _ok(c.put(f"/suppliers/{mine['suppliers']}", headers=h, json={"name": "مورد المحل"}))
+        await _ok(c.put(f"/wallets/{mine['payment_wallets']}", headers=h, json={"phone": "01012345678"}))
+        for module in ("inventory", "contacts", "finance"):
+            await _migrate_again(tid, f"{module}/20261229_01_samples_never_listed.sql")
+        now, edited = await listed(), set(mine.items())
+        assert {k for k, state in now.items() if state is None} == edited
+        assert {k: s for k, s in now.items() if k not in edited} == {k: s for k, s in as_made.items() if k not in edited}
+        await _remove(c, h)
+    for table, kept in mine.items():
+        assert [str(r[0]) for r in await _exec(tid, f"SELECT id FROM {table} WHERE tenant_id = :t")] == [kept], table
 
 
 @pg

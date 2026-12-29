@@ -4,7 +4,7 @@
   "name_en": "Lime",
   "version": "1.0.0",
   "kind": "theme",
-  "description": "ليموني حيوي بروح شابة. تركيبة أصلية من ألوان Open Color (MIT).",
+  "description": "ليموني حيوي بروح شابة.",
   "palette": "lime",
   "fonts": {
     "body": "Almarai",

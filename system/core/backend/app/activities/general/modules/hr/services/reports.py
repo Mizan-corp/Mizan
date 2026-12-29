@@ -663,6 +663,14 @@ class ReportGenerator:
                         <td class="amount-negative">-{fmt(payroll['deduction'])}</td>
                     </tr>"""
 
+            # Not deducted this month: the net couldn't cover it (HR-9).
+            carried_row_html = f"""
+                    <tr class="calc-row">
+                        <td>سلفة مرحّلة للشهر التالي <div class="info-label">لم يغطها صافي الراتب</div></td>
+                        <td>-</td>
+                        <td class="amount-positive">+{fmt(payroll['advances_carried'])}</td>
+                    </tr>""" if payroll.get('advances_carried', 0) > 0 else ''
+
             # Generate rows for advances
             advance_rows_html = ""
             for item in advance_items:
@@ -815,6 +823,8 @@ class ReportGenerator:
                     {deduct_rows_html}
 
                     {advance_rows_html}
+
+                    {carried_row_html}
 
                     <tr class="total-row">
                         <td colspan="2">صــــافي الراتـــــب النهائي</td>
