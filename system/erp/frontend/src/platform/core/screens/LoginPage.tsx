@@ -1,27 +1,28 @@
-import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import {
-  Eye,
-  EyeOff,
-  LogIn,
-  Lock,
-  User as UserIcon,
-  Globe,
-} from "lucide-react";
+// The shop's own sign-in page, in the look its owner chose (Settings, «صفحة الدخول»).
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { businessName } from "@/lib/businessName";
-import { ErrorBox, Spinner } from "@/components/ui";
-import { useAuth, type User, type TenantInfo } from "@/stores/auth";
+import { errorWords } from "@/lib/errorWords";
+import { useAuth, type TenantInfo, type User } from "@/stores/auth";
 import { sound } from "@/lib/sound";
-import { MizanLogo } from "@/components/MizanLogo";
-import { WorkspaceMark } from "@/components/WorkspaceMark";
 import { useTranslation } from "@/i18n";
-import { appUrl } from "@/lib/urls";
 import { IS_ON_PREMISE } from "@app/lib/deployment";
+import { useErpText } from "@app/lib/erpStrings";
 import { HOST_WORKSPACE } from "@app/lib/tenant";
 import { LanCertificateHelp } from "@app/components/LanCertificateHelp";
+import { coloursOf, lookOf } from "../components/signin/looks";
+import { forgetPerson, peopleHere, rememberPerson, type Person } from "../components/signin/people";
+import { SignInFrame } from "../components/signin/SignInFrame";
+import { ChooseName, Face, SignInForm } from "../components/signin/SignInParts";
 
 const auth = () => useAuth.getState();
+
+// What the server says when it refuses (app/platform/auth/services/auth.py, app/dependencies.py), read from the error's
+// `raw`: its `message` is in the page's language. tests/test_refusals_english.py fails if either is written otherwise there.
+const STOPPED = "دخولك متوقّف. كلّم صاحب المحل.";
+const SHOP_STOPPED = "تم إيقاف مساحة العمل هذه مؤقتًا من إدارة منصة ميزان. تواصل مع الدعم لإعادة تفعيلها.";
 
 interface LoginResponse {
   access_token: string;
@@ -37,298 +38,177 @@ export interface LoginPageProps {
   onSuccess?: () => void;
 }
 
-export default function LoginPage(props: LoginPageProps = {}) {
+/** A failed sign-in, as a sentence with its number apart (the page can be read in either language), or as the server's
+ * own words with their `status`. */
+interface Why { say: string; n?: string; status?: number }
+function whyNot(err: unknown, person: boolean): Why {
+  if (!(err instanceof ApiError)) return { say: "حصلت مشكلة عندنا. جرّب تاني بعد شوية." };
+  if (err.status === 0) return { say: IS_ON_PREMISE ? "الجهاز ده مش واصل لجهاز ميزان الرئيسي. اتأكد إنه شغّال وجرّب تاني." : "مفيش اتصال. شيّك على النت وجرّب تاني." };
+  if (err.status === 429) {
+    const n = /\d+/.exec(err.raw)?.[0];
+    return n ? { say: "محاولات كتير. استنى {n} ثانية وجرّب تاني.", n } : { say: "محاولات كتير. استنى دقيقة وجرّب تاني." };
+  }
+  if (err.status >= 500) return { say: "حصلت مشكلة عندنا. جرّب تاني بعد شوية." };
+  if (err.status === 401) return { say: person ? "كلمة السر غلط. جرّب تاني." : "اسم المستخدم أو كلمة السر غلط." };
+  if (err.raw === SHOP_STOPPED) return { say: "المحل متوقّف على ميزان دلوقتي. كلّم صاحب المحل." };
+  return { say: err.raw, status: err.status };
+}
+
+function SignIn({ tenant, slug, name, onSuccess }: { tenant?: TenantInfo | null; slug?: string; name: string; onSuccess?: () => void }) {
+  const { t, tf, named, en } = useErpText();
+  const { toggleLocale } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
   const handed = (location.state ?? {}) as { notice?: string; username?: string };
+
+  const config = tenant?.login_config;
+  const look = lookOf(config?.look);
+  const shop = tenant?.id;
+  const [people, setPeople] = useState(() => (look === "people" ? peopleHere(shop) : []));
+  // Whose password is asked for; "other" asks for a username too; null shows the names.
+  const [who, setWho] = useState<Person | "other" | null>(() =>
+    !people.length ? "other" : handed.username ? people.find((p) => p.username === handed.username) ?? "other" : null);
+  const person = who && who !== "other" ? who : undefined;
+
   const [username, setUsername] = useState(handed.username ?? "");
   const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const navigate = useNavigate();
-  const { locale, dir, toggleLocale } = useTranslation();
-  const isAr = locale === "ar";
+  const [error, setError] = useState<Why | null>(null);
+  const [notice, setNotice] = useState<{ say: string; name: string } | null>(handed.notice ? { say: handed.notice, name: "" } : null);
 
-  const authTenant = useAuth((s) => s.tenant);
-  const currentTenant = props.tenant || authTenant;
-  const rawSlug = props.tenantSlug || HOST_WORKSPACE || currentTenant?.slug;
-  const targetSlug = rawSlug && rawSlug !== "undefined" && rawSlug !== "null" ? rawSlug : undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const before = useRef(who);
+  useEffect(() => {
+    // The names again: a keyboard or a screen reader starts from their heading. A form focuses its own box.
+    if (who === null && before.current !== null) heading.current?.focus();
+    before.current = who;
+  }, [who]);
 
-  const loginCfg = currentTenant?.login_config;
-  // The business name in this page's language, then the other language, then the
-  // single stored name, then the tenant record.
-  const customCompany = businessName(loginCfg, currentTenant?.name, isAr);
-  const customLogo = loginCfg?.logo_url || currentTenant?.logo_url;
-  const customTitle = loginCfg?.login_title;
-  const customSubtitle = loginCfg?.login_subtitle;
-  const customCover = loginCfg?.cover_url;
-  const customSupport = loginCfg?.support_contact;
-  const customPrimary = loginCfg?.primary_color;
-  const showPoweredBy = loginCfg?.show_powered_by !== false;
-  const isCustomPortal = Boolean(targetSlug || currentTenant);
+  function go(next: Person | "other" | null) {
+    setWho(next);
+    setPassword("");
+    setUsername("");
+    setError(null);
+    setNotice(null);
+  }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  function takeOff(p: Person) {
+    const left = forgetPerson(shop, p.username);
+    setPeople(left);
+    go(left.length ? null : "other");
+    setNotice({ say: "{name} اتشال من الجهاز ده.", name: p.name });
+  }
+
+  async function submit() {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       sound.click();
       const r = await api.post<LoginResponse>("/auth/login", {
-        username,
-        password,
-        tenant_slug: targetSlug || undefined,
+        username: person?.username ?? username, password, tenant_slug: slug,
       });
       auth().setToken(r.access_token);
       try {
         const me = await api.get<User & { tenant?: TenantInfo }>("/auth/me");
+        if (look === "people") rememberPerson(shop, me);
         auth().setUser(me);
-        if (me.tenant) {
-          auth().setTenant(me.tenant);
-        }
+        if (me.tenant) auth().setTenant(me.tenant);
       } catch (meErr) {
         auth().logout();
         throw meErr;
       }
       sound.success();
-      if (props.onSuccess) {
-        props.onSuccess();
-      } else {
-        const prefix = HOST_WORKSPACE
-          ? "/"
-          : targetSlug
-          ? location.pathname.startsWith("/c/")
-            ? `/c/${targetSlug}`
-            : `/${targetSlug}`
-          : "/";
+      if (onSuccess) onSuccess();
+      else {
+        const prefix = HOST_WORKSPACE || !slug ? "/" : location.pathname.startsWith("/c/") ? `/c/${slug}` : `/${slug}`;
         navigate(prefix, { replace: true });
       }
     } catch (err) {
       sound.error();
-      const fallback = isAr
-        ? "تعذر تسجيل الدخول، تأكد من صحة البيانات والمحاولة مجدداً"
-        : "Couldn't sign in. Check the username and password, and try again.";
-      setError(err instanceof ApiError ? err.message : fallback);
+      if (person && err instanceof ApiError && err.raw === STOPPED) {
+        // Their name goes from this device, and the page says why where they are sent.
+        const left = forgetPerson(shop, person.username);
+        setPeople(left);
+        go(left.length ? null : "other");
+      }
+      setError(whyNot(err, !!person));
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <div
-      dir={dir}
-      className={`min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-background text-foreground ${
-        isAr ? "font-body" : "font-sans"
-      }`}
-    >
-      {/* ── LEFT PANEL: deep brand cover (--brand-deep) ── */}
-      <div
-        className="lg:col-span-5 bg-brand-deep text-brand-deep-foreground hero-concentric-arcs p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-e border-brand-deep-foreground/15"
-        style={customCover ? { backgroundImage: `linear-gradient(rgba(53, 21, 29, 0.85), rgba(53, 21, 29, 0.94)), url('${customCover}')`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
-      >
-        {/* Top Header */}
-        <div className="flex items-center justify-between z-10">
-          <a href={appUrl("website", "/")} aria-label={customCompany || "Mizan ERP"} className="flex items-center gap-3">
-            {isCustomPortal ? (
-              <div className="flex items-center gap-2.5">
-                <WorkspaceMark name={customCompany} logoUrl={customLogo} size="md" tone="dark" />
-                {customCompany && (
-                  <span className="font-semibold text-sm tracking-tight text-brand-deep-foreground">
-                    {customCompany}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <MizanLogo size="lg" theme="dark" locale={locale} />
-            )}
-          </a>
-          <button
-            onClick={toggleLocale}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 text-xs text-brand-deep-foreground/70 hover:bg-white/10 transition-colors"
-          >
-            <Globe className="h-3.5 w-3.5 text-brand-deep-accent" />
-            <span>{isAr ? "English" : "العربية"}</span>
-          </button>
-        </div>
-
-        {/* Center Brand Statement */}
-        <div className="my-auto py-12 space-y-4 text-center z-10 max-w-sm mx-auto">
-          <div className="flex justify-center mb-6">
-            <div className="p-4 rounded-3xl bg-white/5 border border-white/10 shadow-2xl backdrop-blur-md">
-              {isCustomPortal ? (
-                <WorkspaceMark name={customCompany} logoUrl={customLogo} size="xl" tone="dark" />
-              ) : (
-                <MizanLogo size="xl" variant="icon" theme="dark" />
-              )}
-            </div>
-          </div>
-
-          <h2
-            className={`text-2xl sm:text-3xl lg:text-4xl font-normal text-brand-deep-foreground tracking-tight leading-snug ${
-              isAr ? "font-serif-ar" : "font-serif-en"
-            }`}
-          >
-            {customTitle ? (
-              <span>{customTitle}</span>
-            ) : (
-              <>
-                {isAr ? "مرحباً بعودتك،" : "Welcome back,"}
-                <br />
-                <span className="italic text-brand-deep-accent">
-                  {customCompany ? customCompany : (isAr ? "لنكمل معاً رحلتك." : "let's continue your journey.")}
-                </span>
-              </>
-            )}
-          </h2>
-
-          {customSubtitle && (
-            <p className="text-xs sm:text-sm text-brand-deep-foreground/70 leading-relaxed font-light">{customSubtitle}</p>
-          )}
-        </div>
-
-        {/* Bottom Status */}
-        <div className="pt-6 border-t border-white/10 flex items-center justify-between text-xs text-brand-deep-foreground/60 z-10 font-mono">
-          <span>© {new Date().getFullYear()} {customCompany || "Mizan ERP"}</span>
-        </div>
-      </div>
-
-      {/* ── RIGHT PANEL: form area on the theme background ── */}
-      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12 lg:p-16">
-        <div className="w-full max-w-md space-y-8 bg-card p-8 sm:p-10 rounded-3xl border border-border shadow-xl">
-          <div className="space-y-2 text-start">
-            {customLogo && (
-              <div className="mb-3 flex items-center gap-2.5">
-                <img
-                  src={customLogo}
-                  alt={customCompany || "Logo"}
-                  className="h-9 w-auto max-w-[120px] rounded-lg object-contain border border-border p-1 bg-background"
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
-                />
-                {customCompany && (
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    {customCompany}
-                  </span>
-                )}
-              </div>
-            )}
-            <h1
-              className={`text-2xl sm:text-3xl font-semibold text-foreground tracking-tight ${
-                isAr ? "font-serif-ar" : "font-serif-en"
-              }`}
-            >
-              {customCompany
-                ? (isAr ? `تسجيل الدخول إلى ${customCompany}` : `Sign In to ${customCompany}`)
-                : (isAr ? "تسجيل الدخول" : "Sign In to Mizan")}
-            </h1>
-          </div>
-
-          {handed.notice && !error && (
-            <p role="status" className="rounded-2xl border border-border bg-background px-4 py-3 text-xs leading-relaxed text-foreground">
-              {handed.notice}
-            </p>
-          )}
-          {error && <ErrorBox message={error} />}
-
-          <form onSubmit={submit} className="space-y-5">
-            <div className="space-y-1.5 text-start">
-              <label htmlFor="login-username" className="text-xs font-semibold text-foreground">
-                {isAr ? "اسم المستخدم أو البريد" : "Username or Email"}
-              </label>
-              <div className="relative">
-                <UserIcon className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="login-username"
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                  autoFocus
-                  autoComplete="username"
-                  placeholder={isAr ? "اسم المستخدم (مثال: admin)" : "Username (e.g. admin)"}
-                  className="w-full rounded-xl border border-border bg-background py-2.5 ps-10 pe-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:bg-card focus:outline-none transition-colors"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5 text-start">
-              <div className="flex items-center justify-between">
-                <label htmlFor="login-password" className="text-xs font-semibold text-foreground">
-                  {isAr ? "كلمة المرور" : "Password"}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShow(!show)}
-                  className="text-xs text-primary hover:underline"
-                >
-                  {show ? (isAr ? "إخفاء" : "Hide") : (isAr ? "إظهار" : "Show")}
-                </button>
-              </div>
-              <div className="relative">
-                <Lock className="absolute top-1/2 -translate-y-1/2 start-3.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="login-password"
-                  type={show ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-border bg-background py-2.5 ps-10 pe-10 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:bg-card focus:outline-none transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShow(!show)}
-                  className="absolute top-1/2 -translate-y-1/2 end-3 text-muted-foreground hover:text-foreground"
-                  aria-label={show ? "Hide password" : "Show password"}
-                >
-                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={busy}
-              style={customPrimary ? { backgroundColor: customPrimary } : undefined}
-              className="w-full rounded-full bg-primary hover:bg-primary-hover text-primary-foreground py-3 text-sm font-semibold shadow-md transition-all flex items-center justify-center gap-2 hover:scale-[1.01] disabled:opacity-50"
-            >
-              {busy ? (
-                <Spinner className="size-4" />
-              ) : (
-                <>
-                  <LogIn className="h-4 w-4" />
-                  <span>{isAr ? "تسجيل الدخول" : "Sign In"}</span>
-                </>
-              )}
-            </button>
-          </form>
-
-          {customSupport && (
-            <div className="p-3.5 rounded-2xl bg-background border border-border text-xs text-center space-y-1">
-              <span className="font-semibold text-foreground">
-                {isAr ? "للدعم الفني والمساعدة:" : "Need Help & Support?"}
-              </span>
-              <p className="text-primary font-mono select-all dir-ltr font-semibold">{customSupport}</p>
-            </div>
-          )}
-
-          <LanCertificateHelp />
-
-          {isCustomPortal ? (
-            showPoweredBy && (
-              <div className="pt-4 border-t border-border flex items-center justify-center gap-2 text-xs text-muted-foreground/70 font-mono">
-                <span>{isAr ? "مشغّل بواسطة منصة ميزان ERP" : "Powered by Mizan ERP Engine"}</span>
-              </div>
-            )
-          ) : IS_ON_PREMISE ? null : (
-            <div className="pt-4 border-t border-border text-center text-xs text-muted-foreground">
-              <span>{isAr ? "ليس لديك حساب بعد؟" : "Don't have an account yet?"} </span>
-              <a href={appUrl("website", "/signup")} className="font-semibold text-primary hover:underline">
-                {isAr ? "أنشئ حساباً جديداً مجاناً" : "Start 14-day free trial"}
-              </a>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+  const said = error && (error.status ? errorWords(error.status, { detail: error.say }, en) : tf(error.say, { n: error.n ?? "" }));
+  const note = notice && tf(notice.say, { name: notice.name });
+  const form = (
+    <SignInForm person={person} username={username} password={password} busy={busy} error={said} notice={note}
+      onUsername={setUsername} onPassword={setPassword} onSubmit={submit} />
   );
+
+  return (
+    <SignInFrame
+      look={look}
+      shop={{
+        name, logo: config?.logo_url || tenant?.logo_url, cover: config?.cover_url,
+        title: config?.login_title, subtitle: config?.login_subtitle, support: config?.support_contact,
+        credited: config?.show_powered_by !== false,
+        colours: coloursOf(config?.primary_color, tenant?.theme?.colors?.light?.primary),
+      }}
+      language={<button type="button" className="si-lang" lang={en ? "ar" : "en"} onClick={toggleLocale}>{en ? "العربية" : "English"}</button>}
+      help={IS_ON_PREMISE && <LanCertificateHelp />}
+    >
+      {look !== "people" ? form : who === null ? (
+        <ChooseName people={people} greeting={config?.login_title || config?.login_subtitle} said={said} note={note} heading={heading}
+          onPick={go} onOther={() => go("other")} />
+      ) : (
+        <div className="si-one">
+          {person ? (
+            <>
+              <Face person={person} />
+              <h1 dir="auto">{person.name}</h1>
+              {person.role && <p className="si-job" dir="auto">{named(person.role, person.role_en)}</p>}
+            </>
+          ) : (
+            <>
+              <h1 dir="auto">{config?.login_title || t("سجّل دخولك")}</h1>
+              {config?.login_subtitle && <p className="si-hello" dir="auto">{config.login_subtitle}</p>}
+            </>
+          )}
+          {form}
+          {people.length > 0 && (
+            <div className="si-after">
+              <button type="button" className="si-link" onClick={() => go(null)}>{person ? t("مش أنا") : t("ارجع للأسماء")}</button>
+              {person && <button type="button" className="si-link si-quiet" onClick={() => takeOff(person)}>{t("شيل اسمي من الجهاز ده")}</button>}
+            </div>
+          )}
+        </div>
+      )}
+    </SignInFrame>
+  );
+}
+
+export default function LoginPage(props: LoginPageProps = {}) {
+  const { en } = useErpText();
+  const kept = useAuth((s) => s.tenant);
+  const known = props.tenant || kept;
+  // A shop's own server has one shop and its page is plain /login: it says which shop that is.
+  const asks = IS_ON_PREMISE && !known && !props.tenantSlug;
+  const here = useQuery({
+    queryKey: ["onprem-shop"],
+    queryFn: async () => {
+      const { slug, workspace } = await api.get<{ slug?: string | null; workspace?: string | null }>("/onprem/status");
+      const tenant = slug ? await api.get<TenantInfo>(`/tenants/resolve/${encodeURIComponent(slug)}`).catch(() => null) : null;
+      return { tenant, workspace };
+    },
+    enabled: asks,
+    retry: false,
+  });
+  if (asks && here.isPending) return <div className="min-h-screen bg-white" aria-busy="true" />;
+
+  const tenant = known || here.data?.tenant;
+  const slug = props.tenantSlug || HOST_WORKSPACE || tenant?.slug;
+  // The business name in this page's language, then the other language, then the single stored name,
+  // then the shop's record.
+  const name = businessName(tenant?.login_config, tenant?.name ?? here.data?.workspace, !en) || (en ? "Mizan" : "ميزان");
+  return <SignIn key={tenant?.id} tenant={tenant} slug={slug && slug !== "undefined" && slug !== "null" ? slug : undefined} name={name} onSuccess={props.onSuccess} />;
 }

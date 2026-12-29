@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, and_, false, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activities.general.modules.repairs import prices as P
@@ -122,13 +122,39 @@ async def own_ticket(db: AsyncSession, ticket_id: uuid.UUID, user, *, lock: bool
     return ticket
 
 
-async def list_tickets(db: AsyncSession, user, *, stage: str | None, search: str | None, page: int, page_size: int) -> dict:
+OPEN = ("ready", "answer", "workshop")
+
+
+async def _open(db: AsyncSession, stages: list[dict]) -> dict[str, ColumnElement[bool]]:
+    """What puts an open ticket in each of OPEN. A shop names, hides and adds stages, so only what no shop can change is
+    read: `ready` is a stage every shop keeps, and a price waits until the customer answers the last one given."""
+    live = and_(RepairTicket.cancelled_at.is_(None), RepairTicket.stage.not_in([s["id"] for s in stages if s["kind"] in ("done", "cancelled")]))
+    ready = RepairTicket.stage == "ready"
+    unanswered = select(RepairPrice.decision.is_(None)).where(
+        RepairPrice.tenant_id == RepairTicket.tenant_id, RepairPrice.ticket_id == RepairTicket.id
+    ).order_by(RepairPrice.number.desc()).limit(1).correlate(RepairTicket).scalar_subquery()
+    asked = func.coalesce(unanswered, false())
+    if stage := (await P.stage_ids(db)).get(P.ASKED):  # an activity's own stage for it, which someone may pick by hand
+        asked = or_(asked, RepairTicket.stage == stage)
+    return {"ready": and_(live, ready), "answer": and_(live, not_(ready), asked), "workshop": and_(live, not_(ready), not_(asked))}
+
+
+async def open_tickets(db: AsyncSession, user) -> dict[str, int]:
+    where = await _open(db, await stages_of(db))
+    counts = (await db.execute(select(*[func.count().filter(where[k]).label(k) for k in OPEN]).select_from(RepairTicket)
+                               .where(RepairTicket.tenant_id == _tenant(user)))).one()
+    return dict(counts._mapping)
+
+
+async def list_tickets(db: AsyncSession, user, *, stage: str | None, now: str | None, search: str | None, page: int, page_size: int) -> dict:
     stages, fields = await stages_of(db), await fields_of(db)
     stmt = select(RepairTicket).where(RepairTicket.tenant_id == _tenant(user))
     if stage and stage != "all":
         if S.by_id(stages, stage) is None:
             raise HTTPException(status_code=422, detail=S.UNKNOWN)
         stmt = stmt.where(RepairTicket.stage == stage)
+    if now:
+        stmt = stmt.where((await _open(db, stages))[now])
     if search and search.strip():
         like = f"%{search.strip()}%"
         stmt = stmt.where(or_(

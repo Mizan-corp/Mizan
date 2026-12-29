@@ -106,14 +106,17 @@ async def suppliers_summary(type: SupplierType | None = None, include_inactive: 
     never depends on that: stopping a supplier does not settle their account, so `due_count`,
     `total_payables` and `settled_count` count stopped suppliers too (a stopped supplier with nothing
     open is not counted as settled), and `inactive_with_balance` / `inactive_balance` say how many
-    stopped suppliers still have an open balance, and its sum."""
+    stopped suppliers still have an open balance, and its sum. `owes_us_count` / `owes_us` are the suppliers
+    we paid more than we owed, and by how much: they are not settled."""
     where, params = supplier_filters(type, include_inactive, search)
     everyone, _ = supplier_filters(type, True, search)
     row = (await db.execute(text(f"""
         SELECT (SELECT COUNT(*) FROM suppliers WHERE tenant_id = :tid AND {where}) AS total,
                COUNT(*) FILTER (WHERE balance > 0) AS due_count,
                COALESCE(SUM(balance) FILTER (WHERE balance > 0), 0) AS total_payables,
-               COUNT(*) FILTER (WHERE balance <= 0 AND (is_active OR :all)) AS settled_count,
+               COUNT(*) FILTER (WHERE balance = 0 AND (is_active OR :all)) AS settled_count,
+               COUNT(*) FILTER (WHERE balance < 0) AS owes_us_count,
+               COALESCE(-SUM(balance) FILTER (WHERE balance < 0), 0) AS owes_us,
                COUNT(*) FILTER (WHERE NOT is_active AND balance <> 0) AS inactive_with_balance,
                COALESCE(SUM(balance) FILTER (WHERE NOT is_active AND balance <> 0), 0) AS inactive_balance
         FROM suppliers WHERE tenant_id = :tid AND {everyone}

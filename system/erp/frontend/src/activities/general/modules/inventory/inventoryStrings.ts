@@ -10,7 +10,7 @@ addErpStrings({
   "الأصناف": "Products",
   "الجرد": "Stocktake",
   "التصنيفات": "Categories",
-  "التسويات والتحويلات": "Adjustments and transfers",
+  "التسويات": "Adjustments", "التحويلات": "Transfers",
   "المجموعات": "Bundles",
   "الفروع والمخازن": "Branches and stores",
 
@@ -361,7 +361,7 @@ addErpStrings({
   "أرصدة المخازن، التقييم بالتكلفة والبيع، وحدود إعادة الطلب": "Stock in each branch, its value at cost and at selling price, and reorder points",
   "تحديد الفرع أو المخزن": "Choose a branch or store",
   "طباعة كشف الجرد": "Print the stock sheet",
-  "العمليات المخزنية": "Stock operations",
+  "طلبات المخزون والسجل": "Stock requests and log",
   "اختيار أصناف لحد الطلب": "Choose products for a reorder point",
   "قيمة المخزون بالتكلفة": "Value at cost",
   "قيمة المخزون بالبيع": "Value at selling price",
@@ -377,4 +377,5 @@ addErpStrings({
   "جارٍ الحفظ…": "Saving…",
   "تطبيق حد إعادة الطلب للمحدد": "Set it for the selected",
   "اكتب العدد الموجود قدام صنف واحد على الأقل": "Write how many there are beside at least one product",
+  "ننبّهك لما اللي في كل الفروع يوصل للعدد ده. فاضية: ننبّهك لما يخلص بس.": "We tell you when all branches together are down to this many. Empty: only when it runs out.",
 });

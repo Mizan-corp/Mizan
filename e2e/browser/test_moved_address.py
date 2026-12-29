@@ -6,7 +6,7 @@ dev server, so they are two real origins with storage of their own."""
 import re
 
 import pytest
-from conftest import APP, DB, submit_sign_in
+from conftest import APP, DB, by_username, submit_sign_in
 from playwright.sync_api import Page, Route, expect
 from test_till_offline import SAVED, _sell, shop  # noqa: F401  (the fixture)
 
@@ -38,8 +38,9 @@ def addresses(page: Page, db: DB, shop):  # noqa: F811
 def _sign_in(page: Page, shop: dict) -> None:  # noqa: F811
     """On the sign-in page the address led to; conftest's erp_sign_in opens the shop's own instead."""
     def submit() -> None:
+        by_username(page)
         page.get_by_label("اسم المستخدم").fill(shop["login"])
-        page.get_by_label("كلمة المرور", exact=True).fill(shop["password"])
+        page.get_by_label("كلمة السر", exact=True).fill(shop["password"])
         page.locator("button[type=submit]").last.click()
 
     assert submit_sign_in(page, submit).ok

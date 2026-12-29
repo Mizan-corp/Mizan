@@ -7,13 +7,15 @@ import asyncio
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.activities.general.modules.finance.services import wallets
 from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.sales.services import sales
+from app.activities.general.modules.sales.services.record import Line, Payment, Source, record_sale
 from app.activities.general.modules.storefront.models import StorefrontOrderItem
 from app.db.base import AsyncSessionLocal
+from app.platform.auth.models.user import User
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
 from tests import test_first_cost as shop
 from tests import test_site_order_ledger as site
@@ -88,6 +90,16 @@ async def _sell(env, *products, qty=1, **sale) -> dict:
                             **{"payments": [{"method": "cash", "amount": 114 * qty * len(products)}], **sale})
 
 
+async def _bill(env, *products, payments=None) -> None:
+    """A module's sale of these products (record_sale), as its route makes it: in its own transaction."""
+    async with AsyncSessionLocal() as s:
+        await bind_tenant(s, env["tenant_id"])
+        seller = await s.scalar(select(User).where(User.username.like("own_%")))
+        await record_sale(s, user=seller, branch=env["a"], source=Source("repairs", uuid.uuid4()), request=uuid.uuid4(),
+                          lines=[Line(p, D(1), D(114)) for p in products], payments=payments or [Payment("cash")])
+        await s.commit()
+
+
 async def _pay(env, customer: str, wallet: str, amount: int) -> None:
     async with _client() as c:
         r = await c.post(f"/customers/{customer}/payments", headers=env["h"], json={"amount": amount, "method": "wallet", "wallet_id": wallet})
@@ -139,6 +151,20 @@ async def test_a_sale_cancelled_and_one_made_with_the_same_two_wallets(monkeypat
 
     sold = await _sell(env, env["pa"], payments=split(one, two))
     await _cross(monkeypatch, wallets, "record_wallet_tx", shop._call(env, "PUT", f"/sales/{sold['id']}/cancel"), _sell(env, env["pb"], payments=split(two, one)))
+
+
+async def test_a_modules_sale_takes_its_products_as_the_till_does(monkeypatch):
+    """Billed in the other order than the one they are locked in."""
+    env = await _shop(books=False)
+    await _cross(monkeypatch, stock, "_movement_cost", _bill(env, env["pb"], env["pa"]), _sell(env, env["pa"], env["pb"]))
+
+
+async def test_a_modules_sale_and_one_cancelled_with_the_same_two_wallets(monkeypatch):
+    env = await _shop(books=False)
+    one, two = sorted([(await shop._call(env, "POST", "/wallets", ok=201, name=n, type="vodafone_cash"))["id"] for n in ("محفظة", "محفظة تانية")])
+    sold = await _sell(env, env["pa"], payments=[{"method": "wallet", "amount": 57, "wallet_id": w} for w in (one, two)])
+    billed = _bill(env, env["pb"], payments=[Payment("wallet", D(57), uuid.UUID(w)) for w in (two, one)])
+    await _cross(monkeypatch, wallets, "record_wallet_tx", billed, shop._call(env, "PUT", f"/sales/{sold['id']}/cancel"))
 
 
 async def test_a_customer_returns_one_sale_and_buys_another_on_credit(monkeypatch):

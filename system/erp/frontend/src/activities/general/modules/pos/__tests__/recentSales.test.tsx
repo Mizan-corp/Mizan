@@ -47,6 +47,19 @@ describe("the home's recent sales", () => {
     expect(await row("RET-4")).not.toContain("79.90");
   });
 
+  it("are rows on a phone, with the amount and the status in each", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(342);
+    mount("en");
+    for (const [i, s] of SALES.entries()) {
+      const item = (await screen.findByText(s.invoice_number)).closest("li")!;
+      expect(item.textContent).toContain("265.00");
+      expect(item.textContent).toContain(EN[i]);
+    }
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(arabicShown()).toEqual([]);
+    width.mockRestore();
+  });
+
   it("say it in English on an English screen", async () => {
     mount("en");
     for (const [i, s] of SALES.entries()) expect(await row(s.invoice_number)).toContain(EN[i]);
