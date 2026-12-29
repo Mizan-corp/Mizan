@@ -18,7 +18,7 @@ UNREADABLE = """([name, texts]) => {
   return Object.fromEntries([name, ...texts].map((text) => {
     const e = [...row.querySelectorAll('*')].find((x) => says(x, text) && ![...x.children].some((c) => says(c, text)) && x.getClientRects().length);
     if (!e) return [text, 'not in the row'];
-    e.scrollIntoView({ block: 'center', inline: 'nearest' });
+    e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });  // the page itself glides
     for (let box = e.parentElement; box; box = box.parentElement) box.scrollLeft = 0;
     let { left, right, top, height } = e.getBoundingClientRect();
     const cut = text === name && e.parentElement.closest('.truncate');
