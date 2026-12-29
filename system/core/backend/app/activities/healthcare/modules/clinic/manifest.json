@@ -11,7 +11,8 @@
   "dependencies": [
     "core",
     "inventory",
-    "finance"
+    "finance",
+    "scheduling"
   ],
   "business_types": [
     "clinic",

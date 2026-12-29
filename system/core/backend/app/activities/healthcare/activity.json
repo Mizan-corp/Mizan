@@ -20,6 +20,7 @@
   },
   "modules": [
     "clinic",
+    "scheduling",
     "pharmacy",
     "finance",
     "inventory",

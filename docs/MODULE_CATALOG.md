@@ -45,7 +45,7 @@ Turns on: `core`, `contacts`, `inventory`, `operations`, `sales`, `purchases`, `
 
 ملفات المرضى ومواعيد الكشف، والعلاجات وأسعارها، وموقع للعيادة
 
-Turns on: `clinic`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `clinic`, `helpdesk`.
+Turns on: `clinic`, `scheduling`, `helpdesk`, `finance`, `hr`, `website`, `site`. Adapts: `clinic`, `helpdesk`.
 
 ## Repair & electronics shop (`electronics`, commerce)
 
@@ -63,7 +63,7 @@ Turns on: `pos`, `inventory`, `sales`, `purchases`, `finance`, `hr`, `website`, 
 
 ملفات مرضى، حجز مواعيد، روشتات، وفواتير تأمين طبي
 
-Turns on: `clinic`, `pharmacy`, `finance`, `inventory`, `hr`.
+Turns on: `clinic`, `scheduling`, `pharmacy`, `finance`, `inventory`, `hr`.
 
 | Module | Name | Status | What it does |
 |---|---|---|---|
