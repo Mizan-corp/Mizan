@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-// What a closed shift says of the sales that arrived after it closed: how many, and the difference before them.
+// What a closed shift says of what was found out after it closed: sales that arrived since, with the difference before them, and
+// payments nobody took.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
-import { LateSales, type ShiftSummary } from "../components/ShiftDialogs";
+import { Corrections, LateSales, type ShiftSummary } from "../components/ShiftDialogs";
 
 afterEach(cleanup);
 const s = (over: Partial<ShiftSummary>) => ({ variance: "0", late_count: 2, late_cash: "200.00", ...over }) as ShiftSummary;
@@ -38,4 +39,12 @@ it("tells of a closing whose sales hadn't arrived: the surplus isn't on the pay,
   render(<LateSales s={s({ late_count: 1, late_cash: "20", pay_to_settle: "0" })} counted />);
   expect(text()).toContain("كان الفرق زيادة 20.00 ج.م، وأصبح مطابق");
   expect(text()).not.toContain("مرتب");
+});
+
+it("says which part of its shortage was corrected since, by which payment, and when", () => {
+  render(<Corrections s={s({ corrections: [{ amount: "100.00", on: "2026-12-29", customer: "محمد علي" }, { amount: "0", on: "2026-12-30", customer: "هدى" }] })} />);
+  expect(text().replace(/[\u2066-\u2069]/g, "")).toBe("اتصحّح 100.00 ج.م من العجز ده يوم 29 ديسمبر 2026: دفعة محمد علي ما اتاخدتش.");
+  cleanup();
+  render(<Corrections s={s({})} />);
+  expect(text()).toBe("");
 });

@@ -121,6 +121,8 @@ addErpStrings({
     "What they take goes into the business’s safe if it has one active cash safe. A shortage is deducted from the employee’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
   "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ويُسجَّل العجز على صاحب الوردية. أما الزيادة فلا تُسجَّل له، فقد تكون نقدية فواتير لم تصل بعد.":
     "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. A shortage is deducted from the cashier’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
+  "اتصحّح {amount} من العجز ده يوم {on}: دفعة {customer} ما اتاخدتش.":
+    "{amount} of this shortage was corrected on {on}: a payment from {customer} was never taken.",
   "راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.":
     "That month’s pay was already approved or paid and didn’t change: the cashier has {amount} to settle.",
   "فتحها {name} باسم الكاشير": "Opened by {name} in the cashier’s name",

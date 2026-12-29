@@ -86,8 +86,28 @@ addErpStrings({
   "{name}: {amount}": "{name}: {amount}",
   "{name}: {amount}، مش كفاية": "{name}: {amount}, not enough",
   "سجّل رجوع الفلوس": "Record it as given back",
-  "الوردية اتقفلت والدفعة دي محسوبة فيها، فإلغاؤها هيغيّر عجز الكاشير ومرتبه. ميزان لسه ما بيعملش ده. سيبها زي ما هي، وما تعدّلش رصيد العميل بإيدك عشان الربح ما يطلعش غلط.":
-    "The shift was closed with this payment counted in it, so cancelling it would change the cashier's shortage and pay. Mizan can't do that yet. Leave it as it is, and don't change the customer's balance by hand, or the profit will come out wrong.",
+  // Never taken: what it changes, and why it can't be (the refusals are the server's, pos/never_taken.py).
+  "{amount} ترجع على حساب العميل. أرقام الوردية المقفولة ما بتتغيرش.": "The customer owes {amount} again. The closed shift's figures don't change.",
+  "{amount} ترجع على حساب العميل، ويرجع للكاشير {back} في أول مرتب لسه ما اتعتمدش. أرقام الوردية المقفولة ما بتتغيرش.":
+    "The customer owes {amount} again, and the cashier gets back {back} in the first salary not approved yet. The closed shift's figures don't change.",
+  "الكاشير ساب الشغل. الـ {back} اللي ليه هتتسجّل مصروف مسودة باسمه، ولما تسلّمهاله اعتمد المصروف من الخزنة اللي طلعت منها.":
+    "The cashier no longer works here. The {back} he is owed will be recorded as a draft expense in his name. When you hand it to him, approve the expense from the safe it left.",
+  "مش واضح أنهي خصم في المرتبات بتاع الوردية دي، فالكاشير مش هيرجعله حاجة لوحدها. راجع خصوماته، ولو العجز ده اتخصم منه، سجّله مكافأة بـ {back}.":
+    "We can't tell which payroll deduction came from this shift, so nothing goes back to the cashier by itself. Check his deductions, and if this shortage was taken from him, record a {back} bonus for him.",
+  "اتلغت الدفعة ورجع المبلغ على حساب العميل، واتسجّل للكاشير مصروف مسودة بـ {back}.": "The payment is cancelled and the customer owes it again. A draft expense of {back} is recorded for the cashier.",
+  "افتح المصروف": "Open the expense",
+  "عجز الوردية كان {short} بس. لو كمّلت، {over} هيتسجّلوا فلوس زيادة في الدرج.": "The shift was only {short} short. If you go on, {over} is recorded as extra cash in the drawer.",
+  "الباقي من عجز الوردية {short} بس. لو كمّلت، {over} هيتسجّلوا فلوس زيادة في الدرج.": "Only {short} of the shift's shortage is left. If you go on, {over} is recorded as extra cash in the drawer.",
+  "الوردية دي اتقفلت من غير عجز، يعني الفلوس كانت في الدرج. لو كانت من عميل تاني، اختار «الفلوس رجعت للعميل» من خزنة، وبعدها سجّلها على حساب العميل الصح في نفس الخزنة.":
+    "This shift closed with no shortage, so the money was in the drawer. If it came from another customer, choose “The money was given back to the customer” from a safe, then record it on the right customer's account in the same safe.",
+  "عجز الوردية دي اتصحّح كله بدفعة قبل دي، يعني الفلوس دي كانت في الدرج. لو كانت من عميل تاني، اختار «الفلوس رجعت للعميل» من خزنة، وبعدها سجّلها على حساب العميل الصح في نفس الخزنة.":
+    "All of this shift's shortage was corrected by an earlier payment, so this money was in the drawer. If it came from another customer, choose “The money was given back to the customer” from a safe, then record it on the right customer's account in the same safe.",
+  "الوردية دي اتقفلت من غير ما حد يعدّ درجها. سجّل العدّ من شاشة الورديات، وبعدها الغي الدفعة من هنا.":
+    "This shift closed without anyone counting its drawer. Enter the count on the Shifts screen, then cancel the payment from here.",
+  "دي ورديتك إنت، وإلغاء الدفعة دي هيقلّل العجز اللي عليك. خلّي صاحب المحل أو حد تاني معاه صلاحية المالية يعملها من هنا.":
+    "This is your own shift, and cancelling this payment would lower your shortage. Ask the owner, or someone else with the finance permission, to do it from here.",
+  "إلغاء دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية. اطلب منه يعمله من هنا.":
+    "Cancelling a payment whose shift is closed takes the finance permission. Ask someone who has it to do it from here.",
   "رد دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية. اطلب منه يعمله من هنا.":
     "Giving back a payment whose shift is closed takes the finance permission. Ask someone who has it to do it from here.",
   "اتلغت الدفعة ورجع المبلغ على حساب العميل": "Payment cancelled. The customer owes the amount again",

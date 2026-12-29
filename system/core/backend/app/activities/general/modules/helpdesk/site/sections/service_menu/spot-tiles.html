@@ -4,7 +4,7 @@
 {% set rows = s.data.get("services") or [] %}
 {%- if rows %}
 <div class="mz-wrap">
-{{ section_heading(c, h.title, ids.title, "h2") }}
+{{ section_heading(c, h.title, ids.title) }}
 {{ service_tiles(rows, c.service_link, {"h1": "h2", "h2": "h3"}[h.title] if c.title is shown else h.title) }}
 </div>
 {%- endif %}

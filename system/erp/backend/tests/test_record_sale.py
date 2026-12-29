@@ -215,6 +215,21 @@ async def test_a_device_id_is_one_sale_in_the_shop_whoever_sends_it():
     assert sent[0].json()["id"] == sent[1].json()["id"]
 
 
+async def test_the_till_is_told_a_sale_was_recorded_before_and_how_it_was_paid():
+    """Its first answer was lost, and the cashier paid it another way: it was told "done" about a payment nobody kept."""
+    env = await _env()
+    await _sql(env, "INSERT INTO user_warehouses (user_id, warehouse_id) VALUES (:u, :w)", u=env["cashier_id"], w=env["warehouse_id"])
+    body = {"warehouse_id": str(env["warehouse_id"]), "local_id": str(uuid.uuid4()),
+            "items": [{"product_id": str(env["product_id"]), "qty": 2, "unit_price": 100}]}
+    async with _client() as c:
+        first, again = [(await c.post("/sales", json={**body, **how}, headers=_auth(env["cashier_id"], env["tenant_id"]))).json()
+                        for how in ({}, {"payment_method": "bank", "items": [{**body["items"][0], "qty": 3}]})]
+    assert (first["already_recorded"], again["already_recorded"], again["id"]) == (False, True, first["id"])
+    assert D(again["items"][0]["qty"]) == 2
+    for told in (first, again):
+        assert [(p["method"], D(p["amount"]), p["wallet_id"]) for p in told["payments"]] == [("cash", D("200"), None)]
+
+
 # ── Stock ────────────────────────────────────────────────────────────────────────────────────────
 
 async def test_goods_that_left_before_the_invoice_do_not_leave_twice():

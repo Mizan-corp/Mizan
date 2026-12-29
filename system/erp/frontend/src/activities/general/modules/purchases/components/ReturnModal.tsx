@@ -52,10 +52,12 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
   });
 
   return (
-    <Modal open={!!order} onClose={close} title={`مرتجع للمورد — ${order?.po_number ?? ""}`} wide>
+    <Modal open={!!order} onClose={close} title={`${order?.supplier_id ? "مرتجع للمورد" : "مرتجع"} — ${order?.po_number ?? ""}`} wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!needs.length && !send.isPending) send.mutate(); }}>
         <p className="text-xs text-muted">
-          ترجع البضاعة بتكلفتها في أمر الشراء وتخرج من المخزن، بحد أقصى ما استُلم ولم يُرجع. تُخصم القيمة من رصيد المورد، أو تدخل الخزنة أو المحفظة إن استرددتها نقداً.
+          ترجع البضاعة بتكلفتها في أمر الشراء وتخرج من المخزن، بحد أقصى ما استُلم ولم يُرجع.{" "}
+          {order?.supplier_id ? "تُخصم القيمة من رصيد المورد، أو تدخل الخزنة أو المحفظة إن استرددتها نقداً."
+            : "الأمر من غير مورد، فقيمة المرتجع كلها تدخل الخزنة أو المحفظة."}
         </p>
         {info.isLoading ? <Skeleton className="h-20 w-full" /> : info.isError ? (
           <ErrorBox message={(info.error as Error).message} onRetry={() => info.refetch()} />
@@ -96,7 +98,7 @@ export function ReturnModal({ order, onClose }: { order: PurchaseRow | null; onC
         <div className="grid gap-3 sm:grid-cols-2">
           {canPay && (
             <div>
-              <label htmlFor="ret-refund" className="mb-1 block text-xs font-semibold text-muted">المسترد نقداً من المورد — اختياري</label>
+              <label htmlFor="ret-refund" className="mb-1 block text-xs font-semibold text-muted">{order?.supplier_id ? "المسترد نقداً من المورد — اختياري" : "المسترد نقداً *"}</label>
               <AmountInput id="ret-refund" className="font-bold" placeholder="0.00" value={refund} onChange={setRefund} />
             </div>
           )}

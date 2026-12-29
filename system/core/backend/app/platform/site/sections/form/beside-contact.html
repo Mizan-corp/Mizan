@@ -10,5 +10,5 @@
 {%- if facts %}
 <div class="mz-facts mz-facts--column">{% for f in facts if f.kind != "socials" or not email %}{{ fact_tile(f, follow if f.kind == "email" else [], tag="h2") }}{% endfor %}</div>
 {%- endif %}
-<div class="mz-panel mz-form-card">{{ section_heading(c, h.title, ids.title, "h3") }}{{ form_body(form_view(ids.base, s.id, c), c, ids.base) }}</div>
+<div class="mz-panel mz-form-card">{{ section_heading(c, h.title, ids.title) }}{{ form_body(form_view(ids.base, s.id, c), c, ids.base) }}</div>
 </div>
