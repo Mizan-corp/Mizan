@@ -6,6 +6,7 @@ import { RowMenu } from "@/components/app/list";
 import { Button } from "@/components/kit/button";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
 import { Spinner } from "@/components/kit/spinner";
+import { cn } from "@/lib/utils";
 import { useErpText } from "@app/lib/erpStrings";
 import { useDownload } from "@app/lib/useDownload";
 
@@ -32,7 +33,7 @@ export function ExcelActions({ list, params, onImport, more = [] }: {
   return (
     <>
       {actions.filter((a) => !a.phoneOnly).map(({ icon: Icon, label, run, busy }) => (
-        <Button key={label} variant="outline" size="lg" className="max-md:hidden" disabled={busy} onClick={run}>{busy ? <Spinner aria-hidden /> : <Icon />} {busy ? wait : label}</Button>
+        <Button key={label} variant="outline" size="lg" className={cn("max-md:hidden", busy && "disabled:opacity-100")} disabled={busy} onClick={run}>{busy ? <Spinner aria-hidden /> : <Icon />} {busy ? wait : label}</Button>
       ))}
       <div className="md:hidden">
         <RowMenu label={en ? "More" : "المزيد"} busy={making ? wait : undefined}>
