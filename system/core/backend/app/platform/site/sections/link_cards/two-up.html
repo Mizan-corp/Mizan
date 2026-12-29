@@ -2,7 +2,7 @@
 {% from "partials/heading.html" import section_heading with context %}
 {% from "partials/link_row.html" import link_row with context %}
 <div class="mz-wrap">
-{{ section_heading(c, h.title, ids.title, "h3") }}
+{{ section_heading(c, h.title, ids.title) }}
 <ul class="mz-lc-tiles mz-lc-tiles--{{ s.settings.columns }}" data-mz-items>
 {%- for it in c["items"] or [] %}
 <li>{{ link_row(it, "mz-lc-tile", arrow=False) }}</li>

@@ -13,6 +13,6 @@ describe("what a refused request says", () => {
 
   it.each([[{ detail: "" }], [{ detail: "  " }], [{}]])("is never empty: %j", async (body) => {
     answer(500, body);
-    await expect(api.get("/x")).rejects.toMatchObject({ message: "فشل الطلب (500)" });
+    await expect(api.get("/x")).rejects.toMatchObject({ message: expect.stringContaining("المشكلة من عندنا") });
   });
 });

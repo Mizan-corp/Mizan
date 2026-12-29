@@ -55,7 +55,7 @@ BUSINESS_PRESETS: dict[str, BusinessPreset] = {
         name_en="Pharmacy & Pharmaceuticals",
         icon="Pill",
         badge="مخصص للصيدليات",
-        description="إدارة صرف الروشتات، حساب نسب التأمين، تتبع تواريخ الصلاحية والتشغيلات (FEFO)، وبدائل الأدوية العلمية، ودفتر السموم والمخدرات.",
+        description="إدارة صرف الروشتات، تتبع تواريخ الصلاحية والتشغيلات (FEFO)، وبدائل الأدوية العلمية، ودفتر السموم والمخدرات.",
         modules=["core", "inventory", "pos", "finance", "pharmacy"],
     ),
     "healthcare": BusinessPreset(
@@ -92,7 +92,7 @@ async def get_active_modules(db: AsyncSession) -> list[str]:
             from app.framework.composition import system_modules
 
             return canonical_modules(["core", *system_modules(), *mods])
-    return list(DEFAULT_MODULES)
+    return with_dependencies(DEFAULT_MODULES)
 
 
 async def get_active_preset(db: AsyncSession) -> str:

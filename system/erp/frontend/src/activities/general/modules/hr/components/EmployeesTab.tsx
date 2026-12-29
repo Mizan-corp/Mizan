@@ -7,12 +7,14 @@ import { FileText, Pencil, Power, UserPlus, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { date as fmtDate, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { sound } from "@/lib/sound";
-import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { printDocument } from "@app/lib/documents";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { pageCount } from "../../finance/lib";
-import { currentMonth, type HrSettings } from "../lib";
+import { currentMonth, type HrSettings, lastDayOf, today } from "../lib";
+import { useText } from "../strings";
 import { EMPLOYEES_PAGE, type Employee, Pager, Rows, useEmployees, useShifts } from "./common";
 
 interface Form {
@@ -22,90 +24,95 @@ interface Form {
   position: string;
   monthly_salary: string;
   hire_date: string;
+  /** Of a stopped employee only: null for whoever still works here. */
+  left_on: string | null;
   shift_id: string;
   shift_schedule: string;
   ignore_lateness: boolean;
   max_lateness: string;
 }
 
-const empty: Form = { name: "", emp_code: "", position: "", monthly_salary: "", hire_date: "", shift_id: "", shift_schedule: "",
+/** Minutes late, as the server takes them. */
+const LATENESS = { places: 0, min: 0, max: 1440 };
+const empty: Form = { name: "", emp_code: "", position: "", monthly_salary: "", hire_date: "", left_on: null, shift_id: "", shift_schedule: "",
   ignore_lateness: false, max_lateness: "" };
 
 const formOf = (e: Employee): Form => ({
   id: e.id, name: e.name, emp_code: e.emp_code ?? "", position: e.position ?? "", monthly_salary: String(e.monthly_salary ?? ""),
-  hire_date: e.hire_date ?? "", shift_id: e.shift_id ?? "", shift_schedule: e.shift_schedule ?? "",
+  hire_date: e.hire_date ?? "", left_on: e.is_active ? null : e.left_on ?? "", shift_id: e.shift_id ?? "", shift_schedule: e.shift_schedule ?? "",
   ignore_lateness: !!e.ignore_lateness, max_lateness: String(e.max_lateness_before_overtime_cancellation ?? ""),
 });
 
+const LABEL = "mb-1 block text-xs font-semibold text-muted";
+
 export function EmployeesTab() {
+  const { L } = useText();
   const qc = useQueryClient();
   const { toast } = useToast();
   const cur = useCurrency();
-  const [all, setAll] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
-  const [atShift, setAtShift] = useState(false); // opened to set the shift
-  const [stopping, setStopping] = useState<Employee | null>(null);
+  const [at, setAt] = useState(""); // opened to set this field
+  const [stopping, setStopping] = useState<{ emp: Employee; lastDay: string } | null>(null);
   const [report, setReport] = useState<{ emp: Employee; month: string } | null>(null);
   const [page, setPage] = useState(1);
   const [params, setParams] = useSearchParams();
+  const [all, setAll] = useState(params.get("at") === "last-day"); // only someone stopped has one
   const [q, setQ] = useState(params.get("q") ?? "");
   const list = useEmployees(all, page, q);
   const shifts = useShifts();
   const settings = useQuery({ queryKey: ["hr-settings"], queryFn: () => api.get<HrSettings>("/hr/settings") });
-  const noShift = !settings.data ? "—" : settings.data.default_shift_start_hour == null ? "مش محددة" : "الافتراضية";
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["hr-employees"] });
-    qc.invalidateQueries({ queryKey: ["payroll-period"] });
-  };
-  // A link to one employee (from the payroll run, about their shift) opens their form at it, once.
+  const noShift = !settings.data ? "—" : settings.data.default_shift_start_hour == null ? L("مش محددة", "Not set") : L("الافتراضية", "Default");
+  // Whether stopping someone pays them by days is the month's to say (attendance pays by what is recorded).
+  const month = useQuery({ queryKey: ["payroll-period", currentMonth()], queryFn: () => api.get<{ basis: string }>("/hr/payroll/period", { month: currentMonth() }), enabled: !!stopping });
+  const refresh = () => ["hr-employees", "payroll-period"].forEach((key) => void qc.invalidateQueries({ queryKey: [key] }));
+  // A link to one employee (from the payroll run, about their shift or last day) opens their form at it, once.
   const linked = list.data?.items.find((e) => e.id === params.get("employee"));
   useEffect(() => {
     if (!linked) return;
     setForm(formOf(linked));
-    setAtShift(true);
-    setParams((p) => { p.delete("employee"); p.delete("q"); return p; }, { replace: true });
-  }, [linked, setParams]);
+    setAt(params.get("at") === "last-day" && !linked.is_active ? "emp-left" : "emp-shift");
+    setParams((p) => { ["employee", "q", "at"].forEach((k) => p.delete(k)); return p; }, { replace: true });
+  }, [linked, params, setParams]);
   useEffect(() => {
-    if (!atShift) return;
-    const shift = document.getElementById("emp-shift");
-    shift?.focus({ preventScroll: true });
-    shift?.scrollIntoView?.({ block: "center" });
-  }, [atShift]);
-  const closeForm = () => { setForm(null); setAtShift(false); };
+    if (!at) return;
+    const field = document.getElementById(at);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ block: "center" });
+  }, [at]);
+  const closeForm = () => { setForm(null); setAt(""); };
 
   const salaryOk = (f: Form) => !f.monthly_salary.trim() || !!readAmount(f.monthly_salary, 2);
+  const latenessOk = (f: Form) => !amountProblem(f.max_lateness, LATENESS);
   const save = useMutation({
     mutationFn: (f: Form) => {
       const body = {
         name: f.name.trim(), position: f.position.trim() || null,
         monthly_salary: readAmount(f.monthly_salary, 2)?.toFixed(2) ?? "0",
-        hire_date: f.hire_date || null, shift_id: f.shift_id || null,
+        hire_date: f.hire_date || null, ...(f.left_on ? { left_on: f.left_on } : {}), shift_id: f.shift_id || null,
         shift_schedule: f.shift_id ? null : f.shift_schedule.trim() || null,
         ignore_lateness: f.ignore_lateness,
-        max_lateness_before_overtime_cancellation: f.max_lateness.trim() ? Number(f.max_lateness) : null,
+        max_lateness_before_overtime_cancellation: readAmount(f.max_lateness, 0)?.toNumber() ?? null,
       };
       return f.id ? api.put(`/hr/employees/${f.id}`, body) : api.post("/hr/employees", { ...body, emp_code: f.emp_code.trim() || null });
     },
     onSuccess: (_r, f) => {
       sound.success();
-      toast("success", f.id ? "حُفظ الموظف" : "أُضيف الموظف");
+      toast("success", f.id ? L("حُفظ الموظف", "Employee saved") : L("أُضيف الموظف", "Employee added"));
       closeForm();
       refresh();
     },
     onError: () => sound.error(),
   });
+  // Stopped with their last day, or brought back without one.
   const setActive = useMutation({
-    mutationFn: ({ e, active }: { e: Employee; active: boolean }) =>
-      active ? api.put(`/hr/employees/${e.id}`, { is_active: true }) : api.del(`/hr/employees/${e.id}`),
-    onSuccess: (_r, { active }) => {
-      toast("success", active ? "أُعيد تفعيل الموظف" : "أُوقف الموظف");
+    mutationFn: ({ e, lastDay }: { e: Employee; lastDay?: string }) =>
+      lastDay ? api.del(`/hr/employees/${e.id}?last_day=${lastDay}`) : api.put(`/hr/employees/${e.id}`, { is_active: true }),
+    onSuccess: (_r, { lastDay }) => {
+      toast("success", lastDay ? L("أُوقف الموظف", "Employee stopped") : L("أُعيد تفعيل الموظف", "Employee is back"));
       setStopping(null);
       refresh();
     },
-    onError: (err) => {
-      setStopping(null);
-      toast("error", (err as Error).message);
-    },
+    onError: (err, { lastDay }) => { if (!lastDay) toast("error", (err as Error).message); }, // the dialog shows its own
   });
 
   const activeShifts = (shifts.data ?? []).filter((s) => s.is_active || s.id === form?.shift_id);
@@ -116,32 +123,33 @@ export function EmployeesTab() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Input className="w-56" type="search" maxLength={100} aria-label="بحث بالاسم أو الكود" placeholder="بحث بالاسم أو الكود"
+          <Input className="w-56" type="search" maxLength={100} aria-label={L("بحث بالاسم أو الكود", "Search by name or code")} placeholder={L("بحث بالاسم أو الكود", "Search by name or code")}
                  value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
           <label className="flex items-center gap-2 text-xs text-muted">
-            <input type="checkbox" checked={all} onChange={(e) => { setAll(e.target.checked); setPage(1); }} /> إظهار الموظفين الموقوفين
+            <input type="checkbox" checked={all} onChange={(e) => { setAll(e.target.checked); setPage(1); }} /> {L("إظهار الموظفين الموقوفين", "Show stopped employees")}
           </label>
         </div>
-        <Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> موظف جديد</Button>
+        <Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> {L("موظف جديد", "New employee")}</Button>
       </div>
       {list.isLoading ? <Rows /> : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !rows.length ? (
-        <Empty text={q.trim() ? "لا يوجد موظف بهذا الاسم أو الكود" : "لا يوجد موظفون"} hint="أضف الموظفين برواتبهم ووردياتهم لحساب الرواتب من الحضور" icon={<Users className="size-10" />}
-               action={<Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> موظف جديد</Button>} />
+        <Empty text={q.trim() ? L("لا يوجد موظف بهذا الاسم أو الكود", "No employee has this name or code") : L("لا يوجد موظفون", "No employees yet")}
+               hint={L("أضف الموظفين برواتبهم عشان تحسب رواتب الشهر", "Add your employees with their salaries to calculate the month's payroll")} icon={<Users className="size-10" />}
+               action={<Button onClick={() => setForm({ ...empty })}><UserPlus className="size-4" /> {L("موظف جديد", "New employee")}</Button>} />
       ) : (
         <>
           <div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
-                <th className="p-3 text-start">الكود</th>
-                <th className="p-3 text-start">الاسم</th>
-                <th className="p-3 text-start">الوظيفة</th>
-                <th className="p-3 text-start">الوردية</th>
-                <th className="p-3 text-start">تاريخ التعيين</th>
-                <th className="p-3 text-end">الراتب الشهري</th>
-                <th className="p-3 text-start">الحالة</th>
+                <th className="p-3 text-start">{L("الكود", "Code")}</th>
+                <th className="p-3 text-start">{L("الاسم", "Name")}</th>
+                <th className="p-3 text-start">{L("الوظيفة", "Job")}</th>
+                <th className="p-3 text-start">{L("الوردية", "Shift")}</th>
+                <th className="p-3 text-start">{L("تاريخ التعيين", "Start date")}</th>
+                <th className="p-3 text-end">{L("الراتب الشهري", "Monthly salary")}</th>
+                <th className="p-3 text-start">{L("الحالة", "Status")}</th>
                 <th className="p-3" />
               </tr>
             </thead>
@@ -154,19 +162,20 @@ export function EmployeesTab() {
                   <td className="p-3 text-xs">{e.shift_name ?? (e.shift_schedule ? <span className="num" dir="ltr">{e.shift_schedule}</span> : noShift)}</td>
                   <td className="p-3 text-xs text-muted">{e.hire_date ? fmtDate(e.hire_date) : "—"}</td>
                   <td className="num p-3 text-end font-bold">{moneyIn(e.monthly_salary, cur)}</td>
-                  <td className="p-3"><Badge tone={e.is_active ? "success" : "muted"}>{e.is_active ? "نشط" : "موقوف"}</Badge></td>
+                  <td className="p-3"><Badge tone={e.is_active ? "success" : "muted"}>{e.is_active ? L("نشط", "Active") : L("موقوف", "Stopped")}</Badge>
+                    {e.left_on && <span className="mt-1 block whitespace-nowrap text-xs text-muted">{L("آخر يوم", "Last day")} {fmtDate(e.left_on)}</span>}</td>
                   <td className="p-3">
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`تقرير ${e.name}`}
+                      <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={L(`تقرير ${e.name}`, `Report of ${e.name}`)}
                               onClick={() => setReport({ emp: e, month: currentMonth() })}>
                         <FileText className="size-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={`تعديل ${e.name}`} onClick={() => setForm(formOf(e))}>
+                      <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={L(`تعديل ${e.name}`, `Edit ${e.name}`)} onClick={() => setForm(formOf(e))}>
                         <Pencil className="size-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={e.is_active ? `إيقاف ${e.name}` : `تفعيل ${e.name}`}
+                      <Button variant="ghost" size="icon" className="size-8 px-0!" aria-label={e.is_active ? L(`إيقاف ${e.name}`, `Stop ${e.name}`) : L(`تفعيل ${e.name}`, `Bring back ${e.name}`)}
                               disabled={setActive.isPending}
-                              onClick={() => (e.is_active ? setStopping(e) : setActive.mutate({ e, active: true }))}>
+                              onClick={() => { setActive.reset(); if (e.is_active) setStopping({ emp: e, lastDay: today() }); else setActive.mutate({ e }); }}>
                         <Power className="size-4" />
                       </Button>
                     </div>
@@ -176,107 +185,129 @@ export function EmployeesTab() {
             </tbody>
           </table>
           </div>
-          <Pager page={page} pages={pageCount(total, EMPLOYEES_PAGE)} total={total} unit="موظف" busy={list.isFetching} onPage={setPage} />
+          <Pager page={page} pages={pageCount(total, EMPLOYEES_PAGE)} total={total} unit={L("موظف", total === 1 ? "employee" : "employees")} busy={list.isFetching} onPage={setPage} />
         </>
       )}
 
-      <Modal open={!!form} onClose={closeForm} title={form?.id ? `تعديل ${form.name}` : "موظف جديد"} wide>
+      <Modal open={!!form} onClose={closeForm} title={form?.id ? L(`تعديل ${form.name}`, `Edit ${form.name}`) : L("موظف جديد", "New employee")} wide>
         {form && (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!save.isPending && form.name.trim() && salaryOk(form)) save.mutate(form); }}>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <label htmlFor="emp-name" className="mb-1 block text-xs font-semibold text-muted">الاسم *</label>
-                <Input id="emp-name" autoFocus={!atShift} maxLength={128} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <label htmlFor="emp-name" className={LABEL}>{L("الاسم *", "Name *")}</label>
+                <Input id="emp-name" autoFocus={!at} maxLength={128} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </div>
               <div>
-                <label htmlFor="emp-code" className="mb-1 block text-xs font-semibold text-muted">الكود (جهاز البصمة)</label>
+                <label htmlFor="emp-code" className={LABEL}>{L("الكود (جهاز البصمة)", "Code (fingerprint device)")}</label>
                 <Input id="emp-code" dir="ltr" maxLength={32} disabled={!!form.id} value={form.emp_code}
                        onChange={(e) => setForm({ ...form, emp_code: e.target.value })} />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label htmlFor="emp-pos" className="mb-1 block text-xs font-semibold text-muted">الوظيفة</label>
+                <label htmlFor="emp-pos" className={LABEL}>{L("الوظيفة", "Job")}</label>
                 <Input id="emp-pos" maxLength={64} value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
               </div>
               <div>
-                <label htmlFor="emp-salary" className="mb-1 block text-xs font-semibold text-muted">الراتب الشهري ({cur})</label>
+                <label htmlFor="emp-salary" className={LABEL}>{L("الراتب الشهري", "Monthly salary")} ({cur})</label>
                 <AmountInput id="emp-salary" value={form.monthly_salary} onChange={(monthly_salary) => setForm({ ...form, monthly_salary })} />
               </div>
               <div>
-                <label htmlFor="emp-hire" className="mb-1 block text-xs font-semibold text-muted">تاريخ التعيين</label>
+                <label htmlFor="emp-hire" className={LABEL}>{L("تاريخ التعيين", "Start date")}</label>
                 <Input id="emp-hire" type="date" className="num" value={form.hire_date} onChange={(e) => setForm({ ...form, hire_date: e.target.value })} />
               </div>
+              {form.left_on !== null && (
+                <div>
+                  <label htmlFor="emp-left" className={LABEL}>{L("آخر يوم شغل", "Last day worked")}</label>
+                  <Input id="emp-left" type="date" className="num" min={form.hire_date || undefined} max={lastDayOf(currentMonth())} value={form.left_on}
+                         onChange={(e) => setForm({ ...form, left_on: e.target.value })} />
+                </div>
+              )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="emp-shift" className="mb-1 block text-xs font-semibold text-muted">الوردية</label>
+                <label htmlFor="emp-shift" className={LABEL}>{L("الوردية", "Shift")}</label>
                 <Select id="emp-shift" value={form.shift_id} onChange={(e) => setForm({ ...form, shift_id: e.target.value })}>
-                  <option value="">— بلا وردية من القائمة —</option>
+                  <option value="">{L("— بلا وردية من القائمة —", "No shift from the list")}</option>
                   {activeShifts.map((s) => <option key={s.id} value={s.id}>{`${s.name} (${s.start_time}–${s.end_time})`}</option>)}
                 </Select>
               </div>
               {!form.shift_id && (
                 <div>
-                  <label htmlFor="emp-schedule" className="mb-1 block text-xs font-semibold text-muted">أو مواعيد مكتوبة</label>
+                  <label htmlFor="emp-schedule" className={LABEL}>{L("أو مواعيد مكتوبة", "Or written hours")}</label>
                   <Input id="emp-schedule" dir="ltr" className="num" maxLength={64} placeholder="09:00-17:00" value={form.shift_schedule}
                          onChange={(e) => setForm({ ...form, shift_schedule: e.target.value })} />
-                  <p className="mt-1 text-[11px] text-muted">فارغ: الوردية الافتراضية إن حفظتها في إعدادات الرواتب، وإلا فكل يوم حضور يوم كامل من غير إضافي.</p>
+                  <p className="mt-1 text-[11px] text-muted">{L("فارغ: الوردية الافتراضية إن حفظتها في إعدادات الرواتب، وإلا فكل يوم حضور يوم كامل من غير إضافي.", "Empty: the default shift, if you saved one in the payroll settings. Without one, each day attended is a full day with no overtime.")}</p>
                 </div>
               )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex items-center gap-2 text-xs font-medium">
                 <input type="checkbox" checked={form.ignore_lateness} onChange={(e) => setForm({ ...form, ignore_lateness: e.target.checked })} />
-                لا يُخصم منه تأخير
+                {L("لا يُخصم منه تأخير", "Don't deduct lateness")}
               </label>
               <div>
-                <label htmlFor="emp-maxlate" className="mb-1 block text-xs font-semibold text-muted">تأخير يلغي الإضافي (دقائق)</label>
-                <Input id="emp-maxlate" type="number" min={0} max={1440} className="num" value={form.max_lateness}
-                       onChange={(e) => setForm({ ...form, max_lateness: e.target.value })} />
-                <p className="mt-1 text-[11px] text-muted">فارغ: التأخير لا يلغي الإضافي.</p>
+                <label htmlFor="emp-maxlate" className={LABEL}>{L("تأخير يلغي الإضافي (دقائق)", "Lateness that cancels overtime (minutes)")}</label>
+                <AmountInput id="emp-maxlate" {...LATENESS} value={form.max_lateness} onChange={(max_lateness) => setForm({ ...form, max_lateness })} />
+                <p className="mt-1 text-[11px] text-muted">{L("فارغ: التأخير لا يلغي الإضافي.", "Empty: lateness doesn't cancel overtime.")}</p>
               </div>
             </div>
-            <p className="text-[11px] text-muted">يُطبَّق الراتب والوردية الجديدان من الحساب التالي؛ الشهر المعتمد يبقى كما اعتُمد. كل تعديل يُسجَّل في سجل التدقيق.</p>
+            <p className="text-[11px] text-muted">{L("يُطبَّق الراتب والوردية الجديدان من الحساب التالي؛ الشهر المعتمد يبقى كما اعتُمد. كل تعديل يُسجَّل في سجل التدقيق.", "A new salary or shift applies from the next calculation. An approved month stays as it was approved. Every change is kept in the audit log.")}</p>
             {save.isError && <ErrorBox message={(save.error as Error).message} />}
-            <StillNeeded items={[!form.name.trim() && "الاسم", !salaryOk(form) && "الراتب"]} />
-            <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || !salaryOk(form)}>
-              {save.isPending ? <Spinner /> : "حفظ"}
+            <StillNeeded items={[!form.name.trim() && L("الاسم", "the name"), !salaryOk(form) && L("الراتب", "the salary"), !latenessOk(form) && L("تأخير يلغي الإضافي (دقائق)", "Lateness that cancels overtime (minutes)")]} />
+            <Button type="submit" className="w-full h-10 font-bold" disabled={save.isPending || !form.name.trim() || !salaryOk(form) || !latenessOk(form)}>
+              {save.isPending ? <Spinner /> : L("حفظ", "Save")}
             </Button>
           </form>
         )}
       </Modal>
 
-      <Modal open={!!report} onClose={() => setReport(null)} title={`تقرير ${report?.emp.name ?? ""}`}>
+      <Modal open={!!report} onClose={() => setReport(null)} title={L(`تقرير ${report?.emp.name ?? ""}`, `Report of ${report?.emp.name ?? ""}`)}>
         {report && (
           <div className="flex flex-col gap-4">
             <div>
-              <label htmlFor="rep-month" className="mb-1 block text-xs font-semibold text-muted">الشهر</label>
+              <label htmlFor="rep-month" className={LABEL}>{L("الشهر", "Month")}</label>
               <Input id="rep-month" type="month" className="num w-44" value={report.month} onChange={(e) => setReport({ ...report, month: e.target.value })} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!report.month}
                       onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "detailed" })}>
-                <FileText className="size-4" /> التقرير التفصيلي
+                <FileText className="size-4" /> {L("التقرير التفصيلي", "Detailed report")}
               </Button>
               <Button variant="outline" disabled={!report.month}
                       onClick={() => printDocument(`/hr/payroll/report/employee/${report.emp.id}`, { month: report.month, report_type: "ticket" })}>
-                <FileText className="size-4" /> قسيمة الراتب
+                <FileText className="size-4" /> {L("قسيمة الراتب", "Payslip")}
               </Button>
             </div>
-            <p className="text-[11px] text-muted">الشهر المعتمد يُعرض كما اعتُمد؛ الشهر الذي لم يُحسب بعد يُعرض تقديراً من الحضور الحالي.</p>
+            <p className="text-[11px] text-muted">{L("الشهر المعتمد يُعرض كما اعتُمد؛ الشهر الذي لم يُحسب بعد يُعرض تقديراً بالبيانات الحالية.", "An approved month shows as it was approved. A month not calculated yet shows an estimate from today's records.")}</p>
           </div>
         )}
       </Modal>
 
-      <ConfirmDialog
-        open={!!stopping}
-        onClose={() => setStopping(null)}
-        onConfirm={() => stopping && setActive.mutate({ e: stopping, active: false })}
-        title={`إيقاف ${stopping?.name ?? ""}`}
-        message="لا يدخل الموظف الموقوف في حساب الرواتب القادمة ولا يُختار في الحضور والسلف، ويبقى سجله ورواتبه السابقة. يمكن إعادة تفعيله."
-        confirmLabel="إيقاف"
-      />
+      <Modal open={!!stopping} onClose={() => setStopping(null)} title={L(`إيقاف ${stopping?.emp.name ?? ""}`, `Stop ${stopping?.emp.name ?? ""}`)}>
+        {stopping && (
+          <form className="flex flex-col gap-4 max-md:[&_button]:h-11 max-md:[&_input]:h-11"
+                onSubmit={(e) => { e.preventDefault(); if (stopping.lastDay && !setActive.isPending) setActive.mutate({ e: stopping.emp, lastDay: stopping.lastDay }); }}>
+            <div>
+              <label htmlFor="stop-day" className={LABEL}>{L("آخر يوم شغل", "Last day worked")}</label>
+              <Input id="stop-day" type="date" className="num" required min={stopping.emp.hire_date ?? undefined} max={lastDayOf(currentMonth())}
+                     aria-describedby="stop-pay" value={stopping.lastDay} onChange={(e) => setStopping({ ...stopping, lastDay: e.target.value })} />
+              <p id="stop-pay" className="mt-1.5 min-h-10 text-[13px] leading-relaxed text-muted">
+                {month.data?.basis === "full" ? L("آخر مرتب بيتحسب بالأيام لحد اليوم ده.", "Their last salary is paid by days, up to this day.")
+                  : month.data?.basis === "attendance" && L("المرتبات عندك بتتحسب من الحضور، واللي اتوقف مابيدخلش في حساب الشهر. لو له أيام الشهر ده، احسب الشهر قبل ما توقفه.",
+                    "Your salaries go by attendance, and someone stopped isn't in the month's calculation. If they are owed days this month, calculate it before you stop them.")}
+              </p>
+            </div>
+            <p className="text-sm leading-relaxed">{L("بعد كده مايتختارش في الحضور والسلف. سجله ومرتباته اللي فاتت بيفضلوا، وتقدر ترجّعه في أي وقت.",
+              "After that you can't choose them in attendance and advances. Their record and past salaries stay, and you can bring them back at any time.")}</p>
+            {setActive.isError && <ErrorBox message={(setActive.error as Error).message} />}
+            <div className="flex gap-2.5">
+              <Button type="submit" variant="danger" className="h-10 flex-1 font-bold" disabled={!stopping.lastDay || setActive.isPending}>{setActive.isPending ? <Spinner /> : L("إيقاف", "Stop")}</Button>
+              <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => setStopping(null)}>{L("إلغاء", "Cancel")}</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

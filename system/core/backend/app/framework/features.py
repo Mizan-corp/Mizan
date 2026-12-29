@@ -1,6 +1,7 @@
 """What a module can also do, on or off (features), and what it does in one of several ways (variations): ADR-024.
 
-A module declares them in its manifest and holds their code. A workspace's picks are rows of `workspace_choices`,
+A module declares them in its manifest and holds their code. What belongs to a feature points to it: `"feature": "attendance"`
+on a screen, a widget, a permission or a settings section, and it is there while the feature is on. A workspace's picks are rows of `workspace_choices`,
 and no row means what the manifest says, so an update turns nothing on or off in any shop.
 
     "features":   [{"id": "attendance", "name": "…", "name_en": "…", "opens": "…", "opens_en": "…", "default": "on",
@@ -38,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, get_db
-from app.framework.loader import manifest_index
+from app.framework.loader import declared_settings, manifest_index
 from app.platform.permissions.branches import called, readable
 from app.platform.tenancy.context import TenantScoped, bound_tenant_id, current_tenant_id
 
@@ -205,6 +206,19 @@ async def of_workspace(db: AsyncSession) -> Choices:
     return choices
 
 
+async def open_to(db: AsyncSession, user=None) -> tuple[list[str], dict[str, bool | list[str]]]:
+    """The modules that are on, and the features: {name: True}, or for one that is per branch the ids of the branches
+    where it is on. `user`: only the branches they read."""
+    on = await of_workspace(db)
+    found: dict[str, bool | list[str]] = {name: True for name, f in declared().features.items() if f.per != "branch" and on.has(name)}
+    if per_branch := [name for name, f in declared().features.items() if f.per == "branch" and on.anywhere(name)]:
+        theirs = (await readable(db, user)).warehouses if user is not None else None
+        if theirs is None:
+            theirs = (await db.execute(text("SELECT id FROM warehouses WHERE tenant_id = :t"), {"t": on.workspace})).scalars().all()
+        found |= {name: places for name in per_branch if (places := [str(b) for b in theirs if on.has(name, b)])}
+    return sorted(on.modules), found
+
+
 # ── What "off" closes ───────────────────────────────────────────────────────────────────────────
 
 class FeatureOff(HTTPException):
@@ -304,6 +318,12 @@ def problems() -> list[str]:
             found.append(f"{name}: its default needs something, so 'otherwise' names the option for when that is off")
         if options[name].get(one.get("otherwise"), {}).get("needs"):
             found.append(f"{name}: 'otherwise' can't need anything")
+
+    for module, manifest in sorted(index.items()):
+        settings = declared_settings(Path(manifest["_dir"])).get("sections", ())
+        for one in (*manifest.get("screens", ()), *manifest.get("widgets", ()), *manifest.get("permissions", ()), *settings):
+            if isinstance(one, dict) and "feature" in one and f"{module}.{one['feature']}" not in features:
+                found.append(f"{module}: {one['id']} is part of {one['feature']!r}, which its manifest doesn't declare")
 
     for event, module, feature in parts():
         if f"{module}.{feature}" not in features:

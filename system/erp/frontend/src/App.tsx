@@ -14,6 +14,7 @@ const ArchivePage = lazy(() => import("@app/activities/general/modules/documents
 const OperationsPage = lazy(() => import("@app/activities/general/modules/operations/screens/OperationsPage"));
 const ModulesPage = lazy(() => import("@app/platform/marketplace/screens/ModulesPage"));
 const HelpdeskPage = lazy(() => import("@app/activities/general/modules/helpdesk/screens/HelpdeskPage"));
+const EtaCodesPage = lazy(() => import("@app/integrations/eta_einvoice/screens/EtaCodesPage"));
 const EtaSetupPage = lazy(() => import("@app/integrations/eta_einvoice/screens/EtaSetupPage"));
 const TenantScopeLayout = lazy(() => import("@app/platform/core/screens/TenantScopeLayout"));
 
@@ -21,6 +22,7 @@ const TenantScopeLayout = lazy(() => import("@app/platform/core/screens/TenantSc
 
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { PageSpinner } from "@app/components/PageSpinner";
+import { ModuleOff } from "@app/components/ModuleOff";
 import { ScreenBoundary } from "@app/components/ScreenBoundary";
 import PricingPage from "@/features/billing/PricingPage";
 import { Lock } from "lucide-react";
@@ -62,28 +64,10 @@ export function Guard({ perm, module, off: Off, children }: { perm: string; modu
   const { pathname } = useLocation();
 
   if (!token || !user) return <Navigate to={tenantTo("/login")} replace />;
-  if (module && !hasModule(module)) {
+  if (module && !module.split("|").some(hasModule)) {
     // On a first sign-in the list is still on its way: wait for it before saying the module is off.
     if (!modulesKnown) return <PageSpinner />;
-    if (Off) return <ScreenBoundary path={pathname}><Off /></ScreenBoundary>;
-    return (
-      <Empty className="mx-auto mt-16 max-w-md border border-dashed">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Lock />
-          </EmptyMedia>
-          <EmptyTitle>الوحدة غير مفعّلة في منشأتك</EmptyTitle>
-          <EmptyDescription>
-            هذه الشاشة تتطلب تفعيل وحدة متخصصة لمجال عملك. يمكنك تفعيلها فوراً بنقرة واحدة من مركز الوحدات والتطبيقات.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button nativeButton={false} render={<Link to={tenantTo("/modules")} />}>
-            الانتقال إلى مركز الوحدات والتطبيقات
-          </Button>
-        </EmptyContent>
-      </Empty>
-    );
+    return <ScreenBoundary path={pathname}>{Off ? <Off /> : <ModuleOff />}</ScreenBoundary>;
   }
   if (perm && !can(perm)) {
     const fallback = roleScreens.data?.screens[0] ? { to: roleScreens.data.home || roleScreens.data.screens[0].path, label: roleScreens.data.screens[0].label } : undefined;
@@ -120,10 +104,10 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
     <>
       {includeIndex && <Route index element={<Guard perm=""><DashboardPage /></Guard>} />}
       <Route path="dashboard" element={<Guard perm=""><DashboardPage /></Guard>} />
-      <Route path="products" element={<Guard perm="inventory"><ProductsPage /></Guard>} />
-      <Route path="operations" element={<Guard perm="operations"><OperationsPage /></Guard>} />
-      <Route path="customers" element={<Guard perm="customers"><CustomersPage /></Guard>} />
-      <Route path="suppliers" element={<Guard perm="purchases|finance"><SuppliersPage /></Guard>} />
+      <Route path="products" element={<Guard perm="inventory" module="inventory"><ProductsPage /></Guard>} />
+      <Route path="operations" element={<Guard perm="operations" module="operations"><OperationsPage /></Guard>} />
+      <Route path="customers" element={<Guard perm="customers" module="contacts"><CustomersPage /></Guard>} />
+      <Route path="suppliers" element={<Guard perm="purchases|finance" module="purchases|finance"><SuppliersPage /></Guard>} />
       <Route path="archive" element={<Guard perm="archive"><ArchivePage /></Guard>} />
       <Route path="reports" element={<Guard perm="reports"><ReportsPage /></Guard>} />
       <Route path="users" element={<Guard perm="users"><UsersPage /></Guard>} />
@@ -132,6 +116,7 @@ function renderErpChildRoutes(includeIndex: boolean = true) {
       <Route path="settings/*" element={<Guard perm=""><SettingsFrame /></Guard>} />
       {/* The e-receipt's set-up, in no menu: the server answers 404 unless the workspace is in ETA_WORKSPACES. */}
       <Route path="eta" element={<Guard perm="settings"><EtaSetupPage /></Guard>} />
+      <Route path="eta/codes" element={<Guard perm="settings"><EtaCodesPage /></Guard>} />
       {/* Community modules (ADR-007): their records, drawn from the entity they declare. */}
       <Route path="x/:module/:entity" element={<CommunityEntityPage />} />
       <Route path="modules" element={<Guard perm=""><ModulesPage /></Guard>} />

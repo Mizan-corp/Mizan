@@ -10,14 +10,14 @@ WORDS = {
     "ar": {"title": "محضر جرد", "no": "رقم", "what": "اللي اتجرد", "by": "عدّ", "ok": "اعتمد", "product": "الصنف", "expected": "المفروض",
            "counted": "العدد", "difference": "الفرق", "cost": "التكلفة", "value": "القيمة", "total": "الإجمالي", "sign_by": "توقيع اللي عدّ",
            "sign_owner": "توقيع صاحب المحل", "same": "مطابق", "nothing": "كل اللي اتجرد قبل كده طلع مطابق.",
-           "without": "اتعتمد من غير اللي على أجهزة لسه ما خلّصتش", "seen": "آخر اتصال", "unknown": "الجرد بدأ قبل ما السيستم يعرف الأجهزة اللي بتعدّ، فمش معروف لو فيه جهاز ما خلّصش", "late": "وصل بعد الاعتماد وما غيّرش الرصيد",
+           "without": "اتعتمد من غير اللي على أجهزة لسه ما خلّصتش", "seen": "آخر اتصال", "unknown": "الجرد بدأ قبل ما السيستم يعرف الأجهزة اللي بتعدّ، فمش معروف لو فيه جهاز ما خلّصش", "late": "وصل بعد الاعتماد وما غيّرش الرصيد", "added": "وصل بعد الاعتماد واتضاف للرصيد",
            "all": "كل المحل", "uncounted": "اللي لسه ما اتجردش", "shelf": "رف", DIFFERENCE: "الفرق", GONE: "مفيش منه",
            FIRST: "أول مرة يتجرد (رصيد أول المدة)"},
     "en": {"title": "Stock count record", "no": "No.", "what": "What", "by": "Counted by", "ok": "Approved by", "product": "Product",
            "expected": "Expected", "counted": "Counted", "difference": "Difference", "cost": "Cost", "value": "Value", "total": "Total",
            "sign_by": "Counted by (signature)", "sign_owner": "Owner’s signature", "same": "Matching",
            "nothing": "Everything counted before matched.",
-           "without": "Approved without phones that hadn’t finished", "seen": "last heard from", "unknown": "Started before phones were known, so it can’t say whether one hadn’t finished", "late": "Arrived after the approval; stock didn’t change", "all": "The whole shop", "uncounted": "Never counted before",
+           "without": "Approved without phones that hadn’t finished", "seen": "last heard from", "unknown": "Started before phones were known, so it can’t say whether one hadn’t finished", "late": "Arrived after the approval; stock didn’t change", "added": "Arrived after the approval and added to the stock", "all": "The whole shop", "uncounted": "Never counted before",
            "shelf": "Shelf", DIFFERENCE: "Differences", GONE: "None left", FIRST: "Counted for the first time (opening stock)"},
 }
 # What a sheet has no part for: a heading over each list of lines, the list's total, and the signatures. These two
@@ -71,8 +71,13 @@ def record(shop: Shop, s: dict, review: dict) -> str:
     same = f'<p>{h(w["same"])}: {review["totals"]["same"]}</p>' if review["totals"]["same"] else ""
     comma = ", " if lang == "en" else "، "
     phones = comma.join(f'<bdi>{h(p["full_name"])}</bdi> ({h(w["seen"])} {sheet.moment(p["last_seen_at"], lang)})' for p in review["phones"])
-    late = comma.join(f'<bdi>{h(named(x["name"], x["name_en"]))}</bdi> {number(sum(x["by_person"].values(), Decimal(0)))}{unit(x)}' for x in review["late_lines"])
-    said = ("" if review["phones_known"] else f'<p>{h(w["unknown"])}</p>') + "".join(f"<p>{h(w[k])}: {v}</p>" for k, v in (("without", phones), ("late", late)) if v)
+
+    def after(added: bool) -> str:
+        return comma.join(f'<bdi>{h(named(x["name"], x["name_en"]))}</bdi> '
+                          f'{number(x["difference"], True) if added else number(sum(x["by_person"].values(), Decimal(0)))}{unit(x)}'
+                          for x in review["late_lines"] if (x["decision"] == "added") is added)
+
+    said = ("" if review["phones_known"] else f'<p>{h(w["unknown"])}</p>') + "".join(f"<p>{h(w[k])}: {v}</p>" for k, v in (("without", phones), ("late", after(False)), ("added", after(True))) if v)
     end = f'{same}{said}<footer class="foot"><p class="sign">{h(w["sign_by"])}</p><p class="sign">{h(w["sign_owner"])}</p></footer>'
     kinds = [k for k in (DIFFERENCE, GONE, FIRST) if any(x["status"] == k for x in review["lines"])]
     return sheet.page(

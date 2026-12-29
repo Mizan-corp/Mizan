@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Barcode, Printer } from "lucide-react";
 import { api } from "@/lib/api";
-import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { Button, ErrorBox, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { readAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { printDocument } from "@app/lib/documents";
 import { useErpText } from "@app/lib/erpStrings";
 import "../inventoryStrings";
@@ -82,10 +85,12 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
   const bare = rows.filter((p) => !p.barcode);
   const stopped = info.data ? ids.length - rows.length : 0;
   const fits = (p: Info) => p.sizes.includes(choice.size);
-  const count = (p: Info) => (fits(p) ? Math.max(0, Math.floor(Number(copies[p.id]) || 0)) : 0);
+  const wrongCount = (p: Info) => amountProblem(copies[p.id] ?? "", { places: 0 });
+  const count = (p: Info) => (fits(p) ? readAmount(copies[p.id], 0)?.toNumber() ?? 0 : 0);
   const total = rows.reduce((sum, p) => sum + count(p), 0);
   const sheet = SHEETS[choice.size];
-  const from = sheet ? Math.min(Math.max(1, Math.floor(Number(start) || 1)), sheet.count) : 1;
+  const from = sheet ? readAmount(start, 0)?.toNumber() ?? 1 : 1;
+  const unread = rows.some((p) => fits(p) && wrongCount(p)) || (!!sheet && !!amountProblem(start, { places: 0, min: 1, max: sheet.count }));
 
   const print = () => printDocument("/inventory/labels/print", {
     items: rows.filter((p) => count(p) > 0).map((p) => `${p.id}:${count(p)}`).join(","),
@@ -113,9 +118,9 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
             </Select>
           </label>
           {sheet && (
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">{t("ابدأ من الملصق رقم")}
-              <Input type="number" min={1} max={sheet.count} dir="ltr" value={start} onChange={(e) => setStart(e.target.value)} />
-            </label>
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground"><label htmlFor="labels-start">{t("ابدأ من الملصق رقم")}</label>
+              <AmountInput id="labels-start" places={0} min={1} max={sheet.count} dir="ltr" value={start} onChange={setStart} />
+            </div>
           )}
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -153,15 +158,16 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
               {rows.map((p) => {
                 const name = named(p.name, p.name_en);
                 return (
-                  <li key={p.id} className="flex items-center gap-3 px-3 py-2">
+                  <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 break-words font-medium" lang={dataLang(name)}>{name}</span>
                       {p.barcode && <span className="num block text-xs text-muted-foreground" dir="ltr">{p.barcode}</span>}
                       {!p.barcode ? <span className="block text-xs text-muted-foreground">{t("من غير باركود")}</span>
                         : !fits(p) && <span className="block text-xs text-destructive-ink">{t(p.sizes.length ? "الباركود طويل على المقاس ده. اختار مقاس أعرض." : "الباركود ده مينفعش يتطبع: فيه حروف عربي أو طويل زيادة.")}</span>}
                     </span>
-                    <Input type="number" min={0} dir="ltr" className="w-20" aria-label={tf("عدد ملصقات {name}", { name })} disabled={!fits(p)}
-                      value={fits(p) ? copies[p.id] ?? "" : ""} onChange={(e) => setCopies((now) => ({ ...now, [p.id]: e.target.value }))} />
+                    <AmountInput quiet places={0} dir="ltr" className="w-20" aria-label={tf("عدد ملصقات {name}", { name })} disabled={!fits(p)}
+                      value={fits(p) ? copies[p.id] ?? "" : ""} onChange={(typed) => setCopies((now) => ({ ...now, [p.id]: typed }))} />
+                    {fits(p) && wrongCount(p) && <p role="alert" className="basis-full text-xs text-destructive-ink">{t(wrongCount(p)!)}</p>}
                   </li>
                 );
               })}
@@ -172,7 +178,7 @@ export function LabelsDialog({ items, onClose }: { items: { id: string; copies: 
           {t(sheet ? "في نافذة الطباعة اختار ورق A4 ومقياس 100%، من غير هوامش." : "في نافذة الطباعة اختار طابعة الملصقات ومقاس الورق نفسه، من غير هوامش.")}
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={!total || total > MAX_LABELS} onClick={() => void print()}>
+          <Button disabled={!total || unread || total > MAX_LABELS} onClick={() => void print()}>
             <Printer className="size-4" /> {tf("اطبع الملصقات ({n})", { n: total })}
           </Button>
           {total > MAX_LABELS && <span role="alert" className="text-xs text-destructive-ink">{tf("الحد الأقصى {n} ملصق في المرة", { n: MAX_LABELS })}</span>}

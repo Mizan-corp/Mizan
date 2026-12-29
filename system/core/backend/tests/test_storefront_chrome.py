@@ -18,7 +18,7 @@ import storefront_parity_cases  # noqa: E402
 from app.framework.manifest import PAGE_BLOCKS, page_problems  # noqa: E402
 from app.platform.site import render, tokens  # noqa: E402
 from app.platform.site.service import STOREFRONT_TAB_ICONS, check_settings  # noqa: E402
-from app.platform.site.storefront_css import SOURCE, TARGET, canvas_css  # noqa: E402
+from app.platform.site.storefront_css import SHOP_SOURCE, SHOP_TARGET, SOURCE, TARGET, canvas_css  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "storefront_chrome"
 META = {"canonical": "https://x.test/site/s/shop", "titles": {"ar": "المتجر", "en": "Shop"},
@@ -267,8 +267,10 @@ def test_arabic_typography_rules_in_the_stylesheet():
     assert "left:" not in css.replace("inset-inline", "") and "right:" not in css.replace("inset-inline", "")
 
 
-def test_canvas_stylesheet_is_generated_from_the_public_one():
+def test_canvas_stylesheets_are_generated_from_the_public_ones():
     assert TARGET.read_text(encoding="utf-8") == canvas_css(SOURCE.read_text(encoding="utf-8")), \
+        "run: python -m app.platform.site.storefront_css"
+    assert SHOP_TARGET.read_text(encoding="utf-8") == canvas_css(SHOP_SOURCE.read_text(encoding="utf-8"), "shop.css"), \
         "run: python -m app.platform.site.storefront_css"
     generated = TARGET.read_text()
     assert "@media (max-width" not in generated and "@container (max-width:768px)" in generated

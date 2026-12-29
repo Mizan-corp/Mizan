@@ -11,10 +11,10 @@ import ReviewPage from "../ReviewPage";
 
 const line = (more: Partial<Line>): Line => ({
   product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "first", ask: null, first: true, counted: "11", expected: null,
-  difference: null, on_hand: "10", unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { u1: "11" }, last_at: "2026-12-28T10:00:00Z", ...more,
+  difference: null, on_hand: "10", unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { u1: "11" }, parts: [], last_at: "2026-12-28T10:00:00Z", ...more,
 });
 const review = (lines: Line[], more: Partial<Review> = {}): Review => ({
-  id: "s1", number: 1, status: "open", version: "v", first_time: true, lines, people: [], not_counted: 1, late: 0, phones_known: true, phones: [], late_lines: [],
+  id: "s1", number: 1, status: "open", version: "v", first_time: true, lines, people: [], not_counted: 1, late: 0, phones_known: true, phones: [], late_lines: [], closed_by_name: null, closed_at: null,
   left: [{ product_id: "p7", name: "شنطة", name_en: null, unit: "عدد", shelf_number: null, recorded: null, none_left: false }],
   totals: { first: { products: 1, value: "500" }, short: { products: 0, value: "0" }, over: { products: 0, value: "0" }, same: 0, left_out: 0 }, ...more,
 });

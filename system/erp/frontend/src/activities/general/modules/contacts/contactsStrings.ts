@@ -6,7 +6,7 @@ addErpStrings({
   "العملاء": "Customers",
   "خالص": "Settled",
   "عليه مستحق": "Owes",
-  "له رصيد": "In credit",
+  "ليه عندك": "In credit",
   "تجاوز السقف": "Over limit",
   "موقوف": "Stopped",
   "كشف حساب": "Statement",
@@ -16,7 +16,7 @@ addErpStrings({
   "تحصيل دفعة من {name}": "Collect payment from {name}",
   "دفعة مقدمة": "Advance payment",
   "الرصيد": "Balance",
-  "عكس": "Reverse",
+  "إلغاء": "Cancel",
   "إجراءات {name}": "Actions for {name}",
   "تعديل": "Edit",
   "تسوية الرصيد": "Adjust balance",
@@ -25,7 +25,6 @@ addErpStrings({
   "حذف": "Delete",
   // Collecting a payment
   "تحصيل دفعة — {name}": "Collect payment — {name}",
-  "له رصيد عندك:": "In credit:",
   "الرصيد المستحق القائم:": "Owes now:",
   "المبلغ المحصّل ({egp}) *": "Amount taken ({egp}) *",
   "تسدّد": "Pays for",
@@ -58,21 +57,60 @@ addErpStrings({
   "فاتورة آجلة": "Credit invoice",
   "مرتجع": "Return",
   "دفعة": "Payment",
-  "عكس دفعة": "Payment reversed",
+  "إلغاء دفعة": "Payment cancelled",
   "رصيد قديم قبل ميزان": "Balance from before Mizan",
   "تسوية رصيد": "Balance correction",
   "متبقي عليها {due}": "{due} left on it",
   "لم يبق عليها شيء": "Nothing left on it",
-  "له {amount}": "{amount} in credit",
   "الأحدث": "Newer",
   "الأقدم": "Older",
   "صفحة {page} من {pages} ({n} حركة)": "Page {page} of {pages} ({n} entries)",
   // Reversing a payment
-  "يخرج مبلغ {amount} من الخزنة أو المحفظة التي استلمته، ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.":
-    "{amount} goes back out of the safe or wallet that took it, the customer owes it again, and its journal entry is reversed. The payment and its reversal both stay on the statement.",
+  "يخرج مبلغ {amount} من الخزنة أو المحفظة التي استلمته، ويعود مستحقاً على العميل. تبقى الدفعة وإلغاؤها في الكشف.":
+    "{amount} goes back out of the safe or wallet that took it, and the customer owes it again. The payment and its cancellation both stay on the statement.",
+  "يخرج مبلغ {amount} من درج الوردية المفتوحة، ويعود مستحقاً على العميل. تبقى الدفعة وإلغاؤها في الكشف.":
+    "{amount} goes back out of the open shift's drawer and the customer owes it again. The payment and its cancellation both stay on the statement.",
   "السبب *": "Reason *",
-  "تأكيد العكس": "Reverse it",
-  "عُكست الدفعة وعاد المبلغ إلى رصيد العميل": "Payment reversed. The customer owes the amount again",
+  "إلغاء الدفعة": "Cancel the payment",
+  "رجوع": "Back",
+  "وردية الدفعة دي اتقفلت. حصل إيه في الـ {amount}؟": "The shift that took this payment is closed. What happened to the {amount}?",
+  "الفلوس رجعت للعميل": "The money was given back to the customer",
+  "الفلوس ما اتاخدتش أصلًا": "The money was never taken",
+  "بيتسجّل بتاريخ النهارده، ويرجع {amount} على حساب العميل. أرقام الوردية المقفولة ما بتتغيرش.":
+    "Recorded as of today, and the customer owes {amount} again. The closed shift's figures don't change.",
+  "طلعت منين؟ *": "Where did it leave from? *",
+  "اختار الخزنة أو الدرج": "Choose the safe or drawer",
+  "جارٍ التحميل…": "Loading…",
+  "الخزائن": "Safes",
+  "أدراج مفتوحة": "Open drawers",
+  "{name}: {amount}": "{name}: {amount}",
+  "{name}: {amount}، مش كفاية": "{name}: {amount}, not enough",
+  "سجّل رجوع الفلوس": "Record it as given back",
+  // Never taken: what it changes, and why it can't be (the refusals are the server's, pos/never_taken.py).
+  "{amount} ترجع على حساب العميل. أرقام الوردية المقفولة ما بتتغيرش.": "The customer owes {amount} again. The closed shift's figures don't change.",
+  "{amount} ترجع على حساب العميل، ويرجع للكاشير {back} في أول مرتب لسه ما اتعتمدش. أرقام الوردية المقفولة ما بتتغيرش.":
+    "The customer owes {amount} again, and the cashier gets back {back} in the first salary not approved yet. The closed shift's figures don't change.",
+  "الكاشير ساب الشغل. الـ {back} اللي ليه هتتسجّل مصروف مسودة باسمه، ولما تسلّمهاله اعتمد المصروف من الخزنة اللي طلعت منها.":
+    "The cashier no longer works here. The {back} he is owed will be recorded as a draft expense in his name. When you hand it to him, approve the expense from the safe it left.",
+  "مش واضح أنهي خصم في المرتبات بتاع الوردية دي، فالكاشير مش هيرجعله حاجة لوحدها. راجع خصوماته، ولو العجز ده اتخصم منه، سجّله مكافأة بـ {back}.":
+    "We can't tell which payroll deduction came from this shift, so nothing goes back to the cashier by itself. Check his deductions, and if this shortage was taken from him, record a {back} bonus for him.",
+  "اتلغت الدفعة ورجع المبلغ على حساب العميل، واتسجّل للكاشير مصروف مسودة بـ {back}.": "The payment is cancelled and the customer owes it again. A draft expense of {back} is recorded for the cashier.",
+  "افتح المصروف": "Open the expense",
+  "عجز الوردية كان {short} بس. لو كمّلت، {over} هيتسجّلوا فلوس زيادة في الدرج.": "The shift was only {short} short. If you go on, {over} is recorded as extra cash in the drawer.",
+  "الباقي من عجز الوردية {short} بس. لو كمّلت، {over} هيتسجّلوا فلوس زيادة في الدرج.": "Only {short} of the shift's shortage is left. If you go on, {over} is recorded as extra cash in the drawer.",
+  "الوردية دي اتقفلت من غير عجز، يعني الفلوس كانت في الدرج. لو كانت من عميل تاني، اختار «الفلوس رجعت للعميل» من خزنة، وبعدها سجّلها على حساب العميل الصح في نفس الخزنة.":
+    "This shift closed with no shortage, so the money was in the drawer. If it came from another customer, choose “The money was given back to the customer” from a safe, then record it on the right customer's account in the same safe.",
+  "عجز الوردية دي اتصحّح كله بدفعة قبل دي، يعني الفلوس دي كانت في الدرج. لو كانت من عميل تاني، اختار «الفلوس رجعت للعميل» من خزنة، وبعدها سجّلها على حساب العميل الصح في نفس الخزنة.":
+    "All of this shift's shortage was corrected by an earlier payment, so this money was in the drawer. If it came from another customer, choose “The money was given back to the customer” from a safe, then record it on the right customer's account in the same safe.",
+  "الوردية دي اتقفلت من غير ما حد يعدّ درجها. سجّل العدّ من شاشة الورديات، وبعدها الغي الدفعة من هنا.":
+    "This shift closed without anyone counting its drawer. Enter the count on the Shifts screen, then cancel the payment from here.",
+  "دي ورديتك إنت، وإلغاء الدفعة دي هيقلّل العجز اللي عليك. خلّي صاحب المحل أو حد تاني معاه صلاحية المالية يعملها من هنا.":
+    "This is your own shift, and cancelling this payment would lower your shortage. Ask the owner, or someone else with the finance permission, to do it from here.",
+  "إلغاء دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية. اطلب منه يعمله من هنا.":
+    "Cancelling a payment whose shift is closed takes the finance permission. Ask someone who has it to do it from here.",
+  "رد دفعة ورديتها اتقفلت محتاج حد معاه صلاحية المالية. اطلب منه يعمله من هنا.":
+    "Giving back a payment whose shift is closed takes the finance permission. Ask someone who has it to do it from here.",
+  "اتلغت الدفعة ورجع المبلغ على حساب العميل": "Payment cancelled. The customer owes the amount again",
   // The page around the list, and its other dialogs
   "إجمالي المديونيات": "Total owed",
   "مستحقات آجلة لدى العملاء": "On credit, not yet paid",

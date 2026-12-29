@@ -1,4 +1,3 @@
-import { ApiError } from "@/lib/api";
 import { PLANS as SHARED_PLANS } from "@/lib/plans";
 
 const egp = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -36,14 +35,8 @@ export function ago(iso: string | null | undefined): string {
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.status === 0) return "Can't reach the admin API. Check your connection and try again.";
-    // Server messages are English; anything else falls back to the status.
-    return /[\u0600-\u06FF]/.test(e.message) ? `Request failed (${e.status})` : e.message;
-  }
-  return e instanceof Error ? e.message : "Something went wrong";
-}
+/** What to say about an error. A failed request's message is already a sentence (lib/errorWords). */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : "Something went wrong");
 
 // ─── Labels ────────────────────────────────────────────────────────────────
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.framework import events, hooks, loader, messages, samples, settings, tracking, variants
+from app.framework import composition, events, hooks, loader, messages, samples, settings, tracking, variants
 from app.framework.loader import APP_DIR, ModuleRegistry
 from app.models.registry import model_files
 from app.platform.site import runtime_files
@@ -32,6 +32,7 @@ def _found() -> dict:
         "messages": [module for module, _ in messages._sources.__wrapped__()],
         "samples": list(samples.modules.__wrapped__()),
         "settings": [owner.id for owner in settings.owners.__wrapped__() if owner.code()],
+        "open_work": list(composition.unfinished()),
         "sections": sorted(types.types),
         "models": model_files(),
         "styles": sorted(runtime_files.stylesheets.__wrapped__()),

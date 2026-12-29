@@ -39,8 +39,9 @@ def test_hr_settings(owner_api):
     body = owner_api.ok(owner_api.get("/hr/settings"))
     # Typed, every rule with its default (HR-12).
     assert {"days_in_month", "weekend_day", "day_start_hour", "paid_leave_days", "default_shift_start_hour"} <= set(body)
-    saved = owner_api.ok(owner_api.put("/hr/settings", json={"settings": {"paid_leave_days": body["paid_leave_days"]}}))
-    assert saved["paid_leave_days"] == body["paid_leave_days"]
+    leave = body["paid_leave_days"] or 0  # null until the shop answers
+    saved = owner_api.ok(owner_api.put("/hr/settings", json={"settings": {"paid_leave_days": leave}}))
+    assert saved["paid_leave_days"] == leave
     assert owner_api.put("/hr/settings", json={"settings": {"weekend_day": 9}}).status_code == 422
     assert owner_api.put("/hr/settings", json={"settings": {"unknown": 1}}).status_code == 422
 
@@ -84,6 +85,8 @@ def test_hr_employees_crud_and_attendance(owner_api, reg):
     page = owner_api.ok(owner_api.get("/hr/attendance", params={"employee_id": e["id"], "page_size": 10}))
     assert page["total"] >= 1 and any(x.get("employee_id") == e["id"] for x in page["items"])
 
+    # The payroll's report waits for the shop's two answers, as calculating does.
+    owner_api.ok(owner_api.put("/hr/settings", json={"settings": {"days_in_month": 26, "paid_leave_days": 4}}))
     for rep in ("/hr/attendance/report", "/hr/payroll/report/monthly"):
         r = owner_api.get(rep, params={"month": _now_month(), "token": _print_token(owner_api)})
         assert r.status_code == 200, rep
@@ -128,9 +131,9 @@ def test_hr_import_csv_and_no_device_sync(owner_api):
 def test_payroll_full_flow(owner_api, reg, safe):
     e = _employee(owner_api, reg)
     month = _future_month()
-    # From attendance, said out loud: a shop that never recorded any is asked first, and with whole
-    # salaries a month that hasn't started isn't calculated.
-    owner_api.ok(owner_api.put("/hr/settings", json={"settings": {"records_attendance": True}}))
+    # From attendance, said out loud: a shop that never recorded any is asked first, with what the salary is
+    # divided by and the paid leave, and with whole salaries a month that hasn't started isn't calculated.
+    owner_api.ok(owner_api.put("/hr/settings", json={"settings": {"records_attendance": True, "days_in_month": 26, "paid_leave_days": 4}}))
 
     calc = owner_api.ok(owner_api.post("/hr/payroll/calculate", json={"month": month}))
     assert calc["month"] == month

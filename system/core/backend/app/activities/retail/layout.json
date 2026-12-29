@@ -36,13 +36,14 @@
         },
         {
           "screen": "inventory.inventory",
-          "label_en": "Stock and stocktaking",
-          "label": "المخزون والجرد"
+          "label_en": "Stock",
+          "label": "المخزون"
         },
         {
-          "screen": "inventory.operations",
-          "label_en": "Transfers, adjustments and waste",
-          "label": "التحويلات والتسويات والهالك"
+          "screen": "inventory.transfers"
+        },
+        {
+          "screen": "inventory.operations"
         },
         {
           "screen": "inventory.purchases",
@@ -175,8 +176,11 @@
           "items": [
             {
               "screen": "inventory.inventory",
-              "label_en": "Stock and stocktaking",
-              "label": "المخزون والجرد"
+              "label_en": "Stock",
+              "label": "المخزون"
+            },
+            {
+              "screen": "inventory.transfers"
             },
             {
               "screen": "inventory.products",
@@ -184,9 +188,7 @@
               "label": "الأصناف والباركود والموازين"
             },
             {
-              "screen": "inventory.operations",
-              "label_en": "Transfers, adjustments and waste",
-              "label": "التحويلات والتسويات والهالك"
+              "screen": "inventory.operations"
             },
             {
               "screen": "inventory.purchases",

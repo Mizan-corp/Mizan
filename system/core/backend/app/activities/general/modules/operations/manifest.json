@@ -20,6 +20,11 @@
       "name_en": "Stock operations"
     },
     {
+      "id": "operations:receive",
+      "name": "استلام البضاعة المحوّلة للفرع",
+      "name_en": "Receive goods sent to the branch"
+    },
+    {
       "id": "operations:cancel",
       "name": "إلغاء أذون الصرف (إرجاع البضاعة إلى المصدر)",
       "name_en": "Cancel dispatches (stock goes back to the source)"
@@ -30,7 +35,16 @@
       "name_en": "Approve or reject stock requests"
     }
   ],
-  "screens": [],
+  "screens": [
+    {
+      "id": "inventory.operations",
+      "path": "/operations",
+      "label_en": "Stock requests and log",
+      "label": "طلبات المخزون والسجل",
+      "icon": "ClipboardList",
+      "permission": "operations"
+    }
+  ],
   "widgets": [],
   "variants": [
     "standard"
