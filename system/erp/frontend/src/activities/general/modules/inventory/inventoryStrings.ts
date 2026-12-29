@@ -167,6 +167,8 @@ addErpStrings({
     "JPEG, PNG or WebP up to 5 MB. It shows at the point of sale, and on the site’s product cards when product photos are on.",
   "نوع الملف غير مدعوم. الأنواع المسموحة: JPEG, PNG, GIF, WebP": "This file type isn’t supported. Allowed types: JPEG, PNG, GIF, WebP",
   "حجم الملف يتجاوز 5 ميجابايت": "The file is larger than 5 MB",
+  "الملف ده مش صورة، حتى لو اسمه كده. اختار صورة بتفتح عندك: JPEG أو PNG أو GIF أو WebP.":
+    "This file isn’t a picture, even if its name says so. Choose one that opens on your device: JPEG, PNG, GIF or WebP.",
   // The lead time
   "مدة التجهيز عدد أيام من 0 لـ {max}، أو سيبها فاضية.": "The lead time is a number of days from 0 to {max}, or leave it empty.",
   "«من» لازم تكون أقل من «إلى» أو زيها.": "“From” must be less than or equal to “to”.",

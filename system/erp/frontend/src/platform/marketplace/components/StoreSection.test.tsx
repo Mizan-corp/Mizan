@@ -60,6 +60,21 @@ describe("StoreSection listing images", () => {
     expect(h.media).toHaveBeenCalledWith("/modules/store/acme.visits/media/assets/2.png");
   });
 
+  it("isn't there while the store has nothing in it, and stays when a filter finds nothing", async () => {
+    h.get.mockImplementation(() => Promise.resolve({ items: [] }));
+    const { container } = mount();
+    await waitFor(() => expect(h.get).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(container.innerHTML).toBe("");
+    cleanup();
+    h.get.mockImplementation((_: string, q: { kind?: string }) => Promise.resolve({ items: q?.kind ? [] : [plain] }));
+    mount();
+    await screen.findByText("بسيط");
+    fireEvent.click(screen.getByRole("radio", { name: "مظاهر" }));
+    await waitFor(() => expect(screen.queryByText("بسيط")).toBeNull());
+    expect(screen.getByRole("radio", { name: "مظاهر" })).toBeTruthy();
+  });
+
   it("a listing without media shows no images at all", async () => {
     h.get.mockImplementation((path: string) => Promise.resolve(
       path === "/modules/store" ? { items: [plain] }

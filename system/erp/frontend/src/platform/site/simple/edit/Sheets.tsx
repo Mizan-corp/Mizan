@@ -68,8 +68,6 @@ export function TextSheet({title,where,field,type,langs,current,values,plain,onT
 }
 
 function pictureError(e:unknown):string{
- if(e==='type')return t('الصورة لازم تكون PNG أو JPEG أو GIF أو WebP.');
- if(e==='size')return t('الصورة أكبر من 5 ميجا. اختار صورة أصغر.');
  if(e instanceof SiteApiError&&e.status===403)return t('محتاج صلاحية المخزن: اطلب من صاحب المحل.');
  if(e instanceof SiteApiError&&e.detail&&e.status<500)return e.detail;
  return t('مقدرناش نرفع الصورة. جرّب تاني.');
@@ -96,8 +94,8 @@ export function PicturePicker({media,src,onPick,productPhotos=[]}:{media:MediaCl
  useEffect(()=>{media.list().then(r=>setItems(uniquePhotos(r.items))).catch(()=>setItems([]))},[media]);
  async function upload(f:File|undefined){
   if(!f)return;
-  const problem=pictureProblem(f);
-  if(problem){setError(pictureError(problem));return}
+  const problem=await pictureProblem(f);
+  if(problem){setError(problem);return}
   setBusy(true);setError('');
   try{const item=await media.upload(f);setItems(list=>uniquePhotos([item,...(list??[])]));onPick(item.url)}
   catch(e){setError(pictureError(e))}
@@ -182,8 +180,8 @@ export function ProductSheet({productId,uiLang,edit,simple,onChanged,onClose}:{p
  }
  async function photo(f:File|undefined){
   if(!f)return;
-  const problem=pictureProblem(f);
-  if(problem){setError(pictureError(problem));return}
+  const problem=await pictureProblem(f);
+  if(problem){setError(problem);return}
   setBusy('photo');setError('');
   try{const r=await edit.setProductImage(productId,f);setP(x=>x?{...x,image_url:r.image_url}:x);onChanged()}
   catch(e){setError(pictureError(e))}

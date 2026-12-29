@@ -64,7 +64,7 @@ async def start(db: AsyncSession, data, user) -> Stocktake:
     await db.flush()
     await db.refresh(s)
     await log(db, "stocktake", "start", user.id, user.full_name, s.id,
-              {"number": number, "scope": s.scope, "warehouse_id": str(warehouse.id)}, f"بدأ جرد رقم {number}")
+              {"number": number, "scope": s.scope, "warehouse_id": str(warehouse.id)}, f"بدأ جرد رقم {number}", branch_id=warehouse.id)
     return s
 
 
@@ -232,7 +232,7 @@ async def recount(db: AsyncSession, stocktake_id: uuid.UUID, product_id: uuid.UU
         index_elements=[StocktakeLine.stocktake_id, StocktakeLine.product_id],
         set_={"round": StocktakeLine.round + 1, "decision": None}).returning(StocktakeLine.round))
     await log(db, "stocktake", "recount", user.id, user.full_name, s.id, {"product_id": str(product_id), "round": number},
-              f"إعادة عد صنف في جرد رقم {s.number}")
+              f"إعادة عد صنف في جرد رقم {s.number}", branch_id=s.warehouse_id)
     return number
 
 
@@ -241,6 +241,7 @@ async def cancel(db: AsyncSession, stocktake_id: uuid.UUID, user) -> Stocktake:
     s = await find(db, stocktake_id, lock="update")
     must_be_open(s)
     s.status, s.closed_by, s.closed_at = CANCELLED, user.id, datetime.now(UTC)
-    await log(db, "stocktake", "cancel", user.id, user.full_name, s.id, {"number": s.number}, f"إلغاء جرد رقم {s.number}")
+    await log(db, "stocktake", "cancel", user.id, user.full_name, s.id, {"number": s.number}, f"إلغاء جرد رقم {s.number}",
+              branch_id=s.warehouse_id)
     await db.flush()
     return s
