@@ -109,7 +109,8 @@ def test_planted_duplicate_route():
     ("app.platform.site.router", "/site/pages", []),
     ("app.platform.site.orders", "/orders", ["orders <- platform/site"]),
     ("app.platform.auth.router", "/users/{id}", []),
-    ("app.platform.audit.router", "/audit", ["audit <- platform/audit"]),  # a new engine asks for its place in RESERVED
+    ("app.platform.audit.router", "/audit", []),
+    ("app.platform.mailbox.router", "/mailbox", ["mailbox <- platform/mailbox"]),  # a new engine asks for its place in RESERVED
     ("system_api.routers.platform", "/reports", ["reports <- system_api"]),
 ])
 def test_planted_foreign_segment(module, path, expected):
