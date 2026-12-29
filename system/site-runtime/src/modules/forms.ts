@@ -137,7 +137,9 @@ export function init(runtime: Runtime): void {
   // The browser's own bubbles would show instead of the page's words, one field at a time.
   const own = (form: HTMLFormElement) => { form.noValidate = true; };
 
-  doc.querySelectorAll<HTMLFormElement>(FORM).forEach(own);
+  const all = () => doc.querySelectorAll<HTMLFormElement>(FORM).forEach(own);
+  all();
+  runtime.on('page', all);
   // On the way out, whatever opens it: a tap, the keyboard, or a new tab by the middle button.
   for (const way of ['click', 'auxclick']) doc.addEventListener(way, carry);
   doc.addEventListener('focusin', (event) => {

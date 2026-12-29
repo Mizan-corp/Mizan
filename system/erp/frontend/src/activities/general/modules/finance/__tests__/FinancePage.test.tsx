@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Money taken out of a safe isn't an expense; if it was spent on the shop, the form leads to where it is one.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -34,4 +34,31 @@ it("takes a withdrawal that was spent on the shop to the expense form, with what
   const typed = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[role=dialog] input, [role=dialog] select")].map((e) => e.value);
   expect(typed).toEqual(expect.arrayContaining(["350", "تصليح التكييف", "safe:s1"]));
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it("says why an expense isn't cancelled, and leaves neither the refusal nor the reason on the next one", async () => {
+  const refused = "المصروف «إيجار» من شهر 2026-11، وهو مغلق، فمش هيتلغي. لو فلوسه رجعت، سجّلها إيراد من الوردية، وهتتسجل بتاريخ النهارده.";
+  const expense = (id: string, description: string, date: string) => ({
+    id, description, date, amount: 500, tax_amount: 0, status: "approved", payment_method: "safe", is_recurring: false });
+  const rows = [expense("e1", "إيجار", "2026-11-05"), expense("e2", "كهربا", "2026-12-05")];
+  api.get.mockImplementation(async (path: string) =>
+    path === "/expenses" ? { data: rows, total: 2, page: 1, page_size: 25 } : path.startsWith("/reports") || path === "/financial-ledger" || path === "/expenses/summary" ? {} : []);
+  api.post.mockRejectedValue(new Error(refused));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter><ToastProvider><FinancePage /></ToastProvider></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "مصادقات وسجل المصروفات" }));
+  const open = async (description: string) => {
+    const row = (await screen.findAllByText(description)).map((e) => e.closest("tr")).find(Boolean)!;
+    fireEvent.click(within(row).getByRole("button", { name: "إلغاء" }));
+    return screen.findByRole("dialog");
+  };
+  let dialog = await open("إيجار");
+  fireEvent.change(within(dialog).getByLabelText("سبب الإلغاء"), { target: { value: "اتسجل غلط" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "تأكيد الإلغاء وإرجاع المبلغ" }));
+  await within(dialog).findByText(refused);
+  fireEvent.keyDown(dialog, { key: "Escape" });
+
+  dialog = await open("كهربا");
+  expect(within(dialog).queryByText(refused)).toBeNull();
+  expect(within(dialog).getByLabelText<HTMLInputElement>("سبب الإلغاء").value).toBe("");
 });

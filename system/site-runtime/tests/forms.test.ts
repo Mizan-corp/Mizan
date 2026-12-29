@@ -212,3 +212,11 @@ describe('on send', () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 });
+
+it('checks the forms of the next page too', () => {
+  document.body.insertAdjacentHTML('beforeend', '<form id="next" data-mz-form="next-sent"></form>');
+  const next = document.querySelector<HTMLFormElement>('#next')!;
+  expect(next.noValidate).toBe(false);
+  document.dispatchEvent(new CustomEvent('mz:page'));
+  expect(next.noValidate).toBe(true);
+});
