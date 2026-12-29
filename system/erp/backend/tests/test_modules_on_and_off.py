@@ -84,6 +84,14 @@ async def test_the_page_lists_what_is_finished_and_what_the_shop_has():
     assert not (await _module(env, CLINIC))["is_installed"] and CLINIC in await on("pharmacy")
 
 
+async def test_the_page_calls_the_shops_activity_by_its_own_name():
+    env = await _shop("core")
+    for sector, name in (("electronics", "Repair & electronics shop"), ("dental", "Dental clinic"), ("paint", "Paints"), ("general", None)):
+        await _sql(env, "UPDATE tenants SET sector = :s WHERE id = :t", s=sector, t=env["tid"])
+        said = (await _call(env, "GET", ""))["activity"]
+        assert (said and said["name_en"]) == name, sector
+
+
 async def test_the_page_never_lists_mizans_own_engine():
     env = await _shop("core", "inventory", "automation_worker", "layout_studio", "themes")
     catalog = {m["id"]: m for m in (await _call(env, "GET", ""))["catalog"]}

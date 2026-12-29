@@ -6,6 +6,7 @@ addErpStrings({
   "شغّل اللي محلك محتاجه، ووقّف اللي مش بتستخدمه.": "Turn on what your shop needs, and turn off what you don’t use.",
   "نشاطك:": "Your business:",
   "({n} شغّالة)": "({n} on)",
+  "{n} شغّالة": "{n} on",
   "حدّث القايمة": "Refresh the list",
   "المطعم شغّال عندك": "The restaurant is on",
   "رتّب الصالة والطاولات، أو تابع الطلبات على شاشة المطبخ.": "Arrange the hall and its tables, or follow orders on the kitchen screen.",

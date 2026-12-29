@@ -80,10 +80,9 @@ const ICON_MAP: Record<string, any> = {
 
 export default function ModulesPage() {
   const {
-    activePreset,
+    activity,
     activeModules,
     catalog,
-    presets,
     families,
     isLoading,
     fetchModules,
@@ -101,8 +100,6 @@ export default function ModulesPage() {
     queryFn: () => api.get<{ id: string; module_id: string; mode: "kept" | "deleted"; purge_after: string | null; removed_at: string; has_export: boolean }[]>("/modules/retention"),
   });
   const { toast } = useToast();
-
-  const activePresetObj = presets.find((p) => p.id === activePreset);
 
   function handleToggle(mod: ModuleManifest) {
     if (mod.is_core) return;
@@ -164,10 +161,10 @@ export default function ModulesPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {activePresetObj && (
+          {(activity || !!catalog.length) && (
             <p className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs leading-relaxed text-primary">
-              {t("نشاطك:")} <strong className="font-bold">{named(activePresetObj.name, activePresetObj.name_en)}</strong>
-              {!!catalog.length && <> <span className="num whitespace-nowrap font-bold">{tf("({n} شغّالة)", { n: running })}</span></>}
+              {activity && <>{t("نشاطك:")} <strong className="font-bold">{named(activity.name, activity.name_en)}</strong> </>}
+              {!!catalog.length && <span className="num whitespace-nowrap font-bold">{tf(activity ? "({n} شغّالة)" : "{n} شغّالة", { n: running })}</span>}
             </p>
           )}
 
