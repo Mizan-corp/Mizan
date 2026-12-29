@@ -8,7 +8,7 @@ from app.platform.auth.models.user import User
 from app.platform.auth.services import logins
 
 # The same words whichever of the two is wrong.
-WRONG = "اسم المستخدم أو كلمة المرور غير صحيحة"
+WRONG = "اسم المستخدم أو كلمة السر غير صحيحة"
 STOPPED = "دخولك متوقّف. كلّم صاحب المحل."
 OWNER_STOPPED = "هذا الحساب موقوف. تواصل مع دعم ميزان."  # as authenticate_owner says it: no one above him in the shop
 
@@ -153,7 +153,7 @@ async def create_user(db: AsyncSession, data, by: User) -> User:
 
 async def change_password(db: AsyncSession, user: User, current_password: str, new_password: str):
     if not verify_password(current_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="كلمة المرور الحالية غلط")
+        raise HTTPException(status_code=400, detail="كلمة السر الحالية غلط")
     logins.check_password(new_password, user.username)
     user.password_hash = hash_password(new_password)
     await audit_log(db, "user", "change_password", user.id, user.full_name, user.id)

@@ -8,7 +8,7 @@ addErpStrings({
   "اختار المحفظة": "Choose the wallet",
   "اختار الخزنة": "Choose the safe",
   "اختار المدير": "Choose the manager",
-  "المدير يكتب كلمة مروره": "The manager types their password",
+  "المدير يكتب كلمة سره": "The manager types their password",
   "اختار اللي هيستلم": "Choose who takes it over",
   "إلغاء الحركة": "Cancel the movement",
   "رجوع": "Back",
@@ -36,7 +36,7 @@ addErpStrings({
   "إغلاق الوردية": "Close the shift",
   "إغلاق وردية {name}": "Close {name}’s shift",
   "عدّ الدرج وإغلاق الوردية": "Count the drawer and close the shift",
-  "تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة مرورك.": "You receive the rest (what was counted, less what is left) and approve with your password.",
+  "تستلم الباقي (المعدود ناقص المتروك) وتعتمد بكلمة سرك.": "You receive the rest (what was counted, less what is left) and approve with your password.",
   "حركة درج جديدة": "New drawer movement",
   "النوع": "Type",
   "المبلغ": "Amount",
@@ -140,7 +140,7 @@ addErpStrings({
   "جارٍ التحميل…": "Loading…",
   "لا يوجد من يعتمد": "No one can approve",
   "— اختر المدير —": "— Choose the manager —",
-  "كلمة مرور المدير *": "Manager’s password *",
+  "كلمة سر المدير *": "Manager’s password *",
   "أُغلقت الوردية، والدرج مطابق": "Shift closed, the drawer matches",
   "أُغلقت الوردية بعجز {amount}": "Shift closed, short by {amount}",
   "أُغلقت الوردية بزيادة {amount}": "Shift closed, over by {amount}",
@@ -150,7 +150,7 @@ addErpStrings({
   "كل المعدود": "All of it",
   "المبلغ المتروك أكبر من الرصيد المعدود": "The amount left is more than the cash counted",
   "ملاحظات": "Notes",
-  "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة مروره":
+  "الإغلاق بحضور مدير يستلم الباقي (المعدود ناقص المتروك) ويعتمد بكلمة سره":
     "Close with a manager, who takes the rest (counted less what stays) and approves with their password",
   "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة، ويُسجَّل الفرق على الموظف (خصم أو مكافأة).":
     "What they take goes into the business’s safe if it has one active cash safe, and any difference is recorded on the employee (a deduction or a bonus).",

@@ -319,13 +319,13 @@ function AccountStep({
         <Field label="اسم المستخدم">
           <input className={cx(INPUT, "code text-start")} value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
         </Field>
-        <Field label="كلمة المرور" hint="8 أحرف على الأقل. احفظها في مكان آمن.">
+        <Field label="كلمة السر" hint="8 أحرف على الأقل. احفظها في مكان آمن.">
           <input type="password" className={cx(INPUT, "code text-start")} value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <Field label="تأكيد كلمة المرور">
+        <Field label="تأكيد كلمة السر">
           <input type="password" className={cx(INPUT, "code text-start", mismatch && "border-bad")} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
-        {mismatch && <p className="-mt-2 text-[13px] text-bad">كلمتا المرور غير متطابقتين.</p>}
+        {mismatch && <p className="-mt-2 text-[13px] text-bad">كلمتا السر غير متطابقتين.</p>}
         <label className="mt-1 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-card p-3.5">
           <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} className="mt-1 size-4 accent-wine" />
           <span>
@@ -482,7 +482,7 @@ function DoneStep({ summary }: { summary: Summary }) {
       <div className="mb-5 grid size-14 place-items-center rounded-2xl bg-ok/12">
         <Check className="size-7 text-ok" strokeWidth={2.4} />
       </div>
-      <Title sub={`ادخل باسم المستخدم ${summary.admin} وكلمة المرور التي اخترتها.`}>
+      <Title sub={`ادخل باسم المستخدم ${summary.admin} وكلمة السر التي اخترتها.`}>
         {lan ? `خادم ميزان جاهز لـ ${summary.workspace}` : `ميزان جاهز على هذا الجهاز`}
       </Title>
       {lan ? (
