@@ -35,7 +35,7 @@ CUSTOMERS = "a customer is the company's: every branch reads what they owe and t
 PAYROLL = "payroll is the company's: its expense names no branch"
 WEBSITE = "website orders name no branch; stock leaves the one the user works in (_stock_warehouse_id)"
 ORDER_SALE = ("website orders name no branch: whoever holds `site.orders` reads them all and completes them, which makes this same "
-              "invoice, in the branch the goods left")
+              "invoice, in the branch the goods left. These ask for `sales` as well: stricter than completing one")
 COUNT = "how many invoices the company's plan has left this month: a number"
 # "file:function" -> why it is right without the rule.
 OPEN = {
