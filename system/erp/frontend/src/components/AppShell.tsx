@@ -482,7 +482,7 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
         </DropdownMenu>
 
         {/* Active Shift Indicator: for whoever opens one */}
-        {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden sm:block">
+        {can("shifts") && <Link to={tenantTo("/shifts")} className="hidden shrink-0 whitespace-nowrap sm:block">
           {shift.data ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-chip px-2 py-0.5 text-[12px] font-bold text-chip-foreground">
               <span className="size-1.5 animate-pulse rounded-full bg-chip-foreground/70" aria-hidden />
@@ -498,14 +498,14 @@ function AppTopbar({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpe
       </div>
 
       {/* Zone 2: Centered Global Command Search, except where the screen has its own */}
-      {onOpenSearch && <div className="flex-1 max-w-md mx-4 hidden md:block">
+      {onOpenSearch && <div className="@container mx-4 hidden min-w-22 max-w-md flex-1 md:block">
         <button
           onClick={onOpenSearch}
-          className="flex h-9 w-full items-center gap-2 rounded-lg border border-border/80 bg-background/60 px-3 text-xs text-muted-foreground transition hover:border-border hover:bg-background hover:text-foreground shadow-2xs"
+          className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-border/80 bg-background/60 px-3 text-xs text-muted-foreground transition hover:border-border hover:bg-background hover:text-foreground shadow-2xs"
           aria-label={t("بحث شامل (Ctrl+K)")}
         >
           <Search className="size-3.5 text-muted-foreground/70" aria-hidden />
-          <span className="flex-1 text-start">{t("ابحث أو أمر…")}</span>
+          <span className="hidden flex-1 whitespace-nowrap text-start @[15rem]:block">{t("ابحث أو أمر…")}</span>
           <Kbd className="text-[10px] bg-muted/60 text-muted-foreground border-border/60">⌘K</Kbd>
         </button>
       </div>}
