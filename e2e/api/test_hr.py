@@ -85,6 +85,8 @@ def test_hr_employees_crud_and_attendance(owner_api, reg):
     page = owner_api.ok(owner_api.get("/hr/attendance", params={"employee_id": e["id"], "page_size": 10}))
     assert page["total"] >= 1 and any(x.get("employee_id") == e["id"] for x in page["items"])
 
+    # The payroll's report waits for the shop's two answers, as calculating does.
+    owner_api.ok(owner_api.put("/hr/settings", json={"settings": {"days_in_month": 26, "paid_leave_days": 4}}))
     for rep in ("/hr/attendance/report", "/hr/payroll/report/monthly"):
         r = owner_api.get(rep, params={"month": _now_month(), "token": _print_token(owner_api)})
         assert r.status_code == 200, rep

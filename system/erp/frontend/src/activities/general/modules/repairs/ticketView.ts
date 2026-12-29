@@ -30,6 +30,11 @@ export const STEP_CHIPS: Record<string, string> = {
   cancelled: "ملغي",
 };
 
+/** What the server said about a request it refused, in the page's language when the catalogue has it. */
+export const said = (err: unknown, otherwise: string): string => t(err instanceof Error && err.message ? err.message : otherwise);
+
+/** A link inside a line of text: the same 44 px under a finger, without moving the line. */
+export const TOUCH_LINK = "pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3.5";
 /** Every button of these screens: 44 px where it is touched. */
 export const TOUCH = "max-md:h-11 max-md:px-4 pointer-coarse:h-11 pointer-coarse:px-4";
 
@@ -125,15 +130,26 @@ export const canChange = (ticket: Ticket): boolean =>
 export const isClosed = (ticket: Ticket, stages: Stage[]): boolean =>
   ticket.cancelled || ["done", "cancelled"].includes(stages.find((s) => s.id === currentKey(ticket))?.kind ?? "");
 
-export type Step = "price" | "message" | "answer" | "stage";
+/** The stage that hands the device over, when the ticket may move to it. `next`: it is the very next one. */
+export function handOver(ticket: Ticket, stages: Stage[]): { stage: Stage; next: boolean } | null {
+  const ladder = stages.filter((s) => !s.hidden && s.kind !== "cancelled");
+  const at = ladder.findIndex((s) => s.id === currentKey(ticket));
+  const done = ladder.findIndex((s, i) => i > at && s.kind === "done");
+  if (done < 0 || !ticket.moves?.some((m) => m.id === ladder[done].id && m.how === "forward")) return null;
+  return { stage: ladder[done], next: done === at + 1 };
+}
+
+export type Step = "price" | "message" | "answer" | "invoice" | "stage";
 
 /** What the ticket needs next: the one button in the main colour. A step this person can't do is passed over. */
-export function nextStep(ticket: Ticket, stages: Stage[], message: boolean, can: (permission: string) => boolean): Step | null {
+export function nextStep(ticket: Ticket, stages: Stage[], message: boolean, can: (permission: string) => boolean, canBill = false): Step | null {
   const open = !isClosed(ticket, stages);
   if (open && !ticket.price && can("repairs:price")) return "price";
   if (message) return "message";
   if (open && ticket.price?.state === "asked" && can("repairs:manage")) return "answer";
-  return can("repairs:manage") && canChange(ticket) ? "stage" : null;
+  // Ready to be handed over: its invoice does both.
+  if (canBill && can("repairs:manage") && can("repairs:bill") && handOver(ticket, stages)?.next) return "invoice";
+  return open && can("repairs:manage") && canChange(ticket) ? "stage" : null;
 }
 
 export const PRICE_STATE: Record<TicketPrice["state"], { label: string; tone: BadgeTone }> = {

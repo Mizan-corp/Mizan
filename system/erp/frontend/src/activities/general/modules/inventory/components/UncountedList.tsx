@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { qty as fq } from "@/lib/format";
 import { SampleTag } from "@app/components/SampleTag";
 import { useErpText } from "@app/lib/erpStrings";
+import { unitName } from "@app/lib/unitName";
 import { type CountedLine, type Paged, STOCK_KEYS, type UncountedProduct, saveCount } from "../api";
 import { TwoReadings } from "@app/components/TwoReadings";
 import { readQuantity, readsTwoWays } from "@app/lib/quantity";
@@ -24,7 +25,7 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
   const top = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { t, tf, named, lang } = useErpText();
+  const { t, tf, en, named, lang } = useErpText();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -154,7 +155,7 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
                         <Input className="num h-9 w-20 max-md:h-11" inputMode="decimal" value={value} aria-label={tf("الموجود من {name}", { name })}
                                aria-invalid={(!!value.trim() && readQuantity(value, r.unit) === null) || undefined}
                                onChange={(e) => { remember(r); setTyped({ ...typed, [r.product_id]: e.target.value }); }} />
-                        <span className="text-[10px] text-muted-foreground" lang={lang(r.unit)}>{r.unit}</span>
+                        <span className="text-[10px] text-muted-foreground" lang={lang(unitName(r.unit, en))}>{unitName(r.unit, en)}</span>
                       </span>
                       {readsTwoWays(value, r.unit) && (
                         <TwoReadings typed={value} unit={r.unit} className="mt-1.5 max-w-36" onPick={(qty) => setTyped({ ...typed, [r.product_id]: qty })} />

@@ -84,7 +84,7 @@ it("opens at the last day from the payroll page, and saves someone without one a
   items = [person("e2", "سارة", { is_active: false })];
   show("/hr?tab=employees&q=سارة&employee=e2&at=last-day");
   const form = within(await screen.findByRole("dialog"));
-  expect(document.activeElement).toBe(form.getByLabelText("آخر يوم شغل"));
+  await waitFor(() => expect(document.activeElement).toBe(form.getByLabelText("آخر يوم شغل")));
   fireEvent.click(form.getByRole("button", { name: "حفظ" }));
   await waitFor(() => expect(send).toHaveBeenCalled());
   expect(send.mock.calls[0][1]).not.toHaveProperty("left_on"); // nobody wrote it: never guessed

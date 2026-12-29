@@ -13,6 +13,10 @@ from pathlib import Path
 from mizan_server.layout import EXE, IS_WINDOWS, Config
 
 
+# Below the ports that Windows (49152 up) and Linux (32768 up) lend to any program that connects somewhere.
+DB_PORT = 25432
+
+
 class PostgresError(RuntimeError):
     pass
 
@@ -55,7 +59,8 @@ def tool(cfg: Config, name: str) -> str:
 
 def port_free(port: int, host: str = "127.0.0.1") -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if not IS_WINDOWS:  # there it takes a port another program is using
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind((host, port))
             return True
@@ -127,6 +132,7 @@ def running(cfg: Config) -> bool:
 
 
 def start(cfg: Config) -> None:
+    """Start the database, on another port when its own is taken; `cfg.listening_port` says which."""
     if running(cfg):
         return
     log = cfg.data / "logs" / "postgres-start.log"
@@ -136,13 +142,19 @@ def start(cfg: Config) -> None:
     # Not a pipe: the server inherits pg_ctl's output handles, and on Windows a
     # captured pipe would then never close.
     out_path = cfg.data / "logs" / "pg_ctl.out"
-    with open(out_path, "w") as out:
-        r = subprocess.run(_as_user(cfg, [tool(cfg, "pg_ctl"), "start", "-D", str(cfg.pgdata), "-l", str(log), "-w", "-t", "90"]),
-                           stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                           env=_env(cfg), creationflags=0x08000000 if IS_WINDOWS else 0)
-    if r.returncode != 0:
-        detail = out_path.read_text(encoding="utf-8", errors="replace").strip() or (log.read_text(encoding="utf-8", errors="replace")[-800:] if log.exists() else "")
-        raise PostgresError(f"pg_ctl start failed: {detail[-800:]}")
+    for _ in range(3):
+        port = cfg.db_port if port_free(cfg.db_port) else free_port(DB_PORT)
+        elsewhere = [] if port == cfg.db_port else ["-o", f"-p {port}"]
+        with open(out_path, "w") as out:
+            r = subprocess.run(_as_user(cfg, [tool(cfg, "pg_ctl"), "start", "-D", str(cfg.pgdata), "-l", str(log), "-w", "-t", "90", *elsewhere]),
+                               stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                               env=_env(cfg), creationflags=0x08000000 if IS_WINDOWS else 0)
+        if r.returncode == 0:
+            return
+        if port_free(port):  # else someone took it in between
+            break
+    detail = out_path.read_text(encoding="utf-8", errors="replace").strip() or (log.read_text(encoding="utf-8", errors="replace")[-800:] if log.exists() else "")
+    raise PostgresError(f"pg_ctl start failed: {detail[-800:]}")
 
 
 def stop(cfg: Config) -> None:
@@ -151,7 +163,7 @@ def stop(cfg: Config) -> None:
 
 
 def _conn(cfg: Config) -> list[str]:
-    return ["-h", "127.0.0.1", "-p", str(cfg.db_port), "-U", cfg.db_user]
+    return ["-h", "127.0.0.1", "-p", str(cfg.listening_port), "-U", cfg.db_user]
 
 
 def ensure_database(cfg: Config) -> None:
@@ -159,6 +171,11 @@ def ensure_database(cfg: Config) -> None:
                    f"SELECT 1 FROM pg_database WHERE datname = '{cfg.db_name}'"])
     if r.stdout.strip() != "1":
         _run(cfg, [tool(cfg, "createdb"), *_conn(cfg), cfg.db_name])
+
+
+def open_shifts(cfg: Config) -> int:
+    return int(_run(cfg, [tool(cfg, "psql"), *_conn(cfg), "-d", cfg.db_name, "-qtAc",
+                          "SELECT count(*) FROM shifts WHERE status = 'open'"]).stdout.strip())
 
 
 def sessions(cfg: Config) -> list[dict]:

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
+import { useModulesStore } from "@app/stores/modules";
 import { useI18nStore } from "@/i18n";
 import type { Ask, Branch, Line, Row, Stock, Transfer } from "../api";
 
@@ -31,6 +32,7 @@ const transfer = (more: Partial<Transfer> = {}): Transfer => ({ ...row(), versio
 
 let open: Row[], past: Row[], places: Branch[], asks: Ask[], one: Transfer, stock: Stock[];
 beforeEach(() => {
+  useModulesStore.setState({ activeModules: ["inventory", "operations"] });
   open = []; past = []; places = branches(); asks = []; one = transfer(); stock = [{ product_id: "p1", counted: true, free: "12" }];
   speak("ar");
   grant("operations", "operations:approve");

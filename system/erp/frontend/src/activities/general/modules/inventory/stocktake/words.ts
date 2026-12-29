@@ -1,6 +1,7 @@
 // Stocktaking in English (lib/erpStrings): Arabic first, as the key.
 import { addErpStrings, useErpText } from "@app/lib/erpStrings";
 import { D, dateTime, formatTime } from "@/lib/format";
+import { unitName } from "@app/lib/unitName";
 import type { Stocktake } from "./api";
 import type { PhoneKind } from "./phone";
 
@@ -195,7 +196,7 @@ export function useWords() {
   const worth = (v: string): string => (Number(v) ? money(v) : x.t("من غير تكلفة لسه"));
   const name = (p: { name: string; name_en: string | null }): string => x.named(p.name, p.name_en);
   /** Its unit, unless it is just pieces: a bare number says that. */
-  const unit = (p: { unit: string | null }): string => (p.unit && !PIECES.has(p.unit.trim()) ? p.unit : "");
+  const unit = (p: { unit: string | null }): string => (p.unit && !PIECES.has(p.unit.trim()) ? unitName(p.unit, x.en) : "");
   const joined = (list: string[]): string => list.join(x.t(" و"));
   const names = (list: string[]): string => joined(list.map(apart)); // names only: a sentence set apart takes its first name's direction
   const shelf = (n: string | null | undefined): string => (n ? x.tf("رف {shelf}", { shelf: apart(n) }) : "");

@@ -8,7 +8,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import service, tryout
+from . import passes, service, tryout
 
 tryout_router = APIRouter(prefix="/site/try-out", tags=["Site pages"], dependencies=[Depends(require_perm("site.design"))])
 
@@ -49,5 +49,5 @@ async def open_try_out(db: AsyncSession = Depends(get_db)):
     if home is None:
         raise HTTPException(409, "التجربة بتفتح لما يكون موقعك ظاهر للناس وله صفحة رئيسية")
     host, slug = home
-    value = tryout.pass_for(bound_tenant_id(), "link", tryout.LINK_SECONDS)
+    value = passes.issue(tryout.LINK, bound_tenant_id(), tryout.LINK_SECONDS)
     return {"url": service.public_address(host, slug, f"/_try/{value}"), "minutes": tryout.LINK_SECONDS // 60}

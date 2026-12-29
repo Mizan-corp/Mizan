@@ -59,8 +59,8 @@ describe("a cashier with no branch", () => {
     auth.perms = ["pos", "users"];
     branches = [{ id: "a", name: "المحل", mine: false }];
     await mount("ar");
-    const link = await screen.findByRole("button", { name: "فتح المستخدمين" });
-    expect(link.getAttribute("href")).toContain("/users");
+    const link = await screen.findByRole("button", { name: "افتح صفحتك" });
+    expect(link.getAttribute("href")).toContain("/settings/staff/u1");
   });
 
   it("a branch remembered on this till by someone else is not used", async () => {

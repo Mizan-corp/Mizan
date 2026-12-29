@@ -98,7 +98,7 @@ class Pattern(Kind):
 
 
 def _menu_link() -> dict[str, Kind]:
-    return {"link": Link(40, styles=("link",)), "icon": Icon(optional=True)}
+    return {"link": Link(40, styles=("link",), label={"ar": "اللينك", "en": "Link"}), "icon": Icon(optional=True, label={"ar": "أيقونة", "en": "Icon"})}
 
 
 # The owner's own on top of the theme (D8, M1-12); what is absent stays the theme's.
@@ -115,12 +115,14 @@ THEME = Fields({
     "reduce_motion": Bool(optional=True),  # «قلّل الحركة لكل الزوار»: whatever the theme or a section says
 })
 IDENTITY = Fields({
-    "name": Text(60, optional=True),  # checked below: required in the default language only
-    "tagline": Text(120, optional=True),
-    "logo": Media(optional=True),
-    "logo_on_dark": Media(optional=True),  # for `ink` and `brand` surfaces and dark themes
-    "icon": Media(optional=True),  # square: favicon and the installed app (PWA)
-    "share_image": Media(optional=True),
+    "name": Text(60, optional=True, label={"ar": "اسم الموقع", "en": "Site name"}),  # checked below: required in the default language only
+    "tagline": Text(120, optional=True, label={"ar": "سطر عن المحل", "en": "A line about the shop"}),
+    "logo": Media(optional=True, label={"ar": "اللوجو", "en": "Logo"}),
+    # for `ink` and `brand` surfaces and dark themes
+    "logo_on_dark": Media(optional=True, label={"ar": "اللوجو على خلفية غامقة", "en": "Logo on a dark background"}),
+    # square: favicon and the installed app (PWA)
+    "icon": Media(optional=True, label={"ar": "الأيقونة المربعة (في المتصفح وعلى الموبايل)", "en": "Square icon (in the browser and on phones)"}),
+    "share_image": Media(optional=True, label={"ar": "الصورة اللي بتظهر لما اللينك يتبعت", "en": "The photo shown when a link is sent"}),
 })
 ANALYTICS = Fields({
     "ga4": Pattern(GA4, "G-AB12CD34EF", optional=True),
@@ -137,9 +139,22 @@ SHELL = Fields({
 })
 MENU = Fields({
     "name": Text(40, optional=True),
-    "items": List({**_menu_link(), "children": List(_menu_link(), max=24)}, max=12),
+    "items": List({**_menu_link(), "children": List(_menu_link(), max=24, label={"ar": "تحتها", "en": "Below it"})}, max=12,
+                  label={"ar": "اللينكات", "en": "Links"}),
 })
 DOCUMENT_KEYS = ("schema", "theme", "identity", "languages", "search_engines", "analytics", "shell", "menus")
+
+
+def describe() -> dict:
+    """What the editor's forms for the whole site offer: the themes and typefaces there are, and the fields of the identity
+    and of a menu."""
+    return {
+        "themes": [{"id": key, "name": {"ar": theme["name"], "en": theme["name_en"]},
+                    "says": {"ar": theme["description"], "en": theme["description_en"]},
+                    "colors": {seed: theme["colors"].get(seed) for seed in tokens.SEEDS}}
+                   for key, theme in themes.themes().items()],
+        "typefaces": [{"id": key, "name": face.family, "scripts": list(face.scripts)} for key, face in typefaces.TYPEFACES.items()],
+        "identity": IDENTITY.schema(), "menu": MENU.fields["items"].schema()}
 
 
 def default_site_document(name: str | None = None, languages: tuple[str, ...] = ("ar", "en")) -> dict:

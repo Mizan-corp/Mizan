@@ -39,7 +39,7 @@ it("offers to send the stopped cashier's, and leaves a colleague's who can sign 
   expect(queue.sendWaiting).toHaveBeenCalledWith("sayed");
   expect(api.get).toHaveBeenCalledWith("/shifts/stopped-cashiers?ids=mona&ids=sayed");
   expect(screen.getByText("فواتير موظف موقوف تنتظر أن ترسلها: 2")).toBeTruthy();
-  expect(screen.getByText("محفوظة على الجهاز وستُرسل: 1")).toBeTruthy();
+  expect(screen.getByText("محفوظة على الجهاز، هتتبعت لوحدها: 1")).toBeTruthy();
   expect(screen.getAllByText("تُرسل عندما يدخل منى بحسابه على هذا الجهاز")).toHaveLength(1);
 });
 
@@ -47,7 +47,7 @@ it("someone who doesn't approve at the counter isn't offered it", async () => {
   me.can = ["pos", "shifts"];
   show(<SavedSalesDialog open onClose={vi.fn()} />);
   expect(screen.getAllByText(/تُرسل عندما يدخل/)).toHaveLength(3);
-  expect(api.get).not.toHaveBeenCalled();
+  expect(api.get.mock.calls.filter(([path]) => path.includes("stopped-cashiers"))).toEqual([]);
 });
 
 it("sold after his shift was closed elsewhere: they go into a new one of his, and it says so", async () => {

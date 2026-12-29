@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { useI18nStore } from "@/i18n";
 import { useAuth } from "@/stores/auth";
+import { useModulesStore } from "@app/stores/modules";
 import type { Ask, AskedLine, Branch, Request } from "../api";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -26,6 +27,7 @@ const work = (...mine: boolean[]) => { places = [{ id: "a", name: "المخزن"
 const grant = (...held: string[]) => useAuth.setState({ user: { id: "me", full_name: "هدى" } as never, can: (p: string) => p.split("|").some((x) => held.includes(x)) });
 beforeEach(() => {
   useI18nStore.setState({ locale: "ar" }); document.documentElement.lang = "ar";
+  useModulesStore.setState({ activeModules: ["inventory", "operations"] });
   work(false, true); one = request(); asks = []; enough = []; grant("operations");
   get.mockImplementation(async (path: string, params?: Record<string, unknown>) => {
     if (path === "/inventory/transfers/branches" || path === "/stock/warehouses") return places;
@@ -44,6 +46,14 @@ function show(at: string) {
   </Routes></MemoryRouter></ToastProvider></QueryClientProvider>);
 }
 const sent = (path: string) => post.mock.calls.find(([p]) => p === path)?.[1];
+
+it("offers no asking, and reads no requests, in a shop that turned requests off", async () => {
+  useModulesStore.setState({ activeModules: ["inventory"] });
+  show("/inventory/transfers");
+  expect(await screen.findByRole("link", { name: "تحويل جديد" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "اطلب بضاعة" })).toBeNull();
+  expect(get.mock.calls.some(([path]) => path === "/operations/")).toBe(false);
+});
 
 describe("answering a request", () => {
   it("approves less of it, and never more than was asked", async () => {

@@ -10,6 +10,8 @@ from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog.plans import UNLIMITED_FROM
+from app.core.exceptions import Refusal
+from app.framework.settings import counted
 from app.platform.billing.plans import get_plan, get_plan_limits
 from app.platform.tenancy import clock
 from app.activities.general.modules.inventory.models.product import Product
@@ -84,10 +86,8 @@ async def check_user_creation_limit(db: AsyncSession, tenant_id: uuid.UUID) -> N
     active_users = (await db.execute(stmt)).scalar() or 0
 
     if active_users >= max_users:
-        raise HTTPException(
-            status_code=403,
-            detail=f"وصلت إلى الحد الأقصى للمستخدمين المسموح به في باقتك الحالية ({active_users}/{max_users}). يرجى ترقية باقتك لإضافة مستخدمين جدد.",
-        )
+        raise Refusal(403, f"باقتك فيها {counted(max_users, 'موظف واحد', 'موظفين', 'موظفين', 'موظف')}، وكلهم مستخدمين. عشان تضيف حد، كبّر الباقة أو وقّف دخول حد.",
+                      f"Your plan holds {max_users} {'person' if max_users == 1 else 'people'}, and all are used. To add someone, get a bigger plan or stop someone's access.")
 
 
 def counted_branch():
@@ -117,9 +117,9 @@ async def check_branch_creation_limit(db: AsyncSession, tenant_id: uuid.UUID) ->
 def counted_invoice():
     """The sales rows the monthly invoice limit counts (plans.json "invoice_limit"): confirmed
     sales invoices. A return is its own row (status 'returned', return_of set) and never counts;
-    quotations, drafts and cancelled invoices don't either, nor the sample data (is_demo). A sale
-    partly returned stays confirmed and counts."""
-    return and_(Sale.status == SaleStatus.confirmed, Sale.return_of.is_(None), Sale.is_demo.is_(False))
+    quotations, drafts and cancelled invoices don't either, nor the sample data (is_demo), nor work done
+    for nothing (Sale.nothing_paid). A sale partly returned stays confirmed and counts."""
+    return and_(Sale.status == SaleStatus.confirmed, Sale.return_of.is_(None), Sale.is_demo.is_(False), ~Sale.nothing_paid)
 
 
 def month_start() -> datetime:
