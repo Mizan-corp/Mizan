@@ -22,7 +22,7 @@ SECTION = SectionType(
             "icon": Icon(optional=True, label=label("أيقونة", "Icon")),
             "title": Text(60, label=label("العنوان", "Title")),
             "text": Text(160, optional=True, label=label("الكلام", "Text")),
-            "points": List(max=4, label=label("نقط ✓", "Check points"), item={"text": Text(40)}),
+            "points": List(max=4, label=label("نقط ✓", "Check points"), item={"text": Text(60)}),
             "photo": Media(optional=True, label=label("صورة جنب الكلام", "Photo beside the text")),
             "products": List(max=3, label=label("منتجات", "Products"), item={"photo": Media(), "link": Link(needs_label=False, optional=True)}),
             "note": Text(100, optional=True, label=label("سطر تحت المنتجات", "Line below the products")),
@@ -34,7 +34,8 @@ SECTION = SectionType(
         "surface": Surface(default="ink", label=label("الخلفية", "Background")),
         "height": Choice("auto", "screen", default="auto", label=label("الارتفاع", "Height")),
     },
-    data={"cards.*.products": DataSlot(sources=("inventory.products",), modes=("query", "pick"), limit=3)},
+    data={"cards.*.products": DataSlot(sources=("inventory.products",), modes=("query", "pick"), limit=3),
+          "cards.*.services": DataSlot(sources=("helpdesk.service_prices",), modes=("query", "pick"), limit=3, by_hand=False)},
     variants=[
         Variant("split-paths", name=label("طريقين جنب بعض", "Two paths side by side"),
                 renders=("eyebrow", "title", "accent", "lead", "pill", "pill_icon", "cards"),
