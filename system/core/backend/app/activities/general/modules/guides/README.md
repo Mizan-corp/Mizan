@@ -12,4 +12,6 @@ service or product of the shop's. The approved design is `guides/DESIGN.md` in t
 - **The address** is made from the title when the guide is first published, and stays.
 - **The service or product** is read each time through `framework/site_records.py`, so its name, photo and price are
   today's. This module names no other: a module that has records on the website describes them itself.
+- **On the website** (`site/public.py`, framework/public_pages.py): the page of all guides, one page each, their cards and
+  who may see a photo. The website draws them. The form's preview is that same drawing (`POST /guides/preview`).
 - **Off hides, never deletes.** There is no unfinished work to ask about: a draft can wait.
