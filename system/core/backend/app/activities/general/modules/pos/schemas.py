@@ -20,6 +20,8 @@ class ShiftOpen(BaseModel):
     supervisor_id: uuid.UUID | None = None
     # When the till opened it without a connection.
     opened_at: AwareDatetime | None = None
+    # While the till is off: the device has sales it saved before that and couldn't send, and they need a shift.
+    for_saved_sales: bool = False
     # The stopped cashier it is opened for (stopped_till.py). `cashier_opened`: they did open it, on a till with no
     # connection, and it is only sent now; otherwise the one asking opens it, in their name.
     cashier_id: uuid.UUID | None = None

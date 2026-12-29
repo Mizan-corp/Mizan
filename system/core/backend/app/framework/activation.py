@@ -92,7 +92,7 @@ async def get_active_modules(db: AsyncSession) -> list[str]:
             from app.framework.composition import system_modules
 
             return canonical_modules(["core", *system_modules(), *mods])
-    return list(DEFAULT_MODULES)
+    return with_dependencies(DEFAULT_MODULES)
 
 
 async def get_active_preset(db: AsyncSession) -> str:

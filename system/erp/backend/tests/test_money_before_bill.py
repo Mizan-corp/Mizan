@@ -18,6 +18,7 @@ from app.activities.general.modules.sales.services.record import Source
 from app.db.base import AsyncSessionLocal
 from app.platform.tenancy.clock import current_month, today
 from app.platform.tenancy.context import bind_tenant, current_tenant_id
+from app.platform.tenancy.models import Tenant
 from tests.test_accounting_ledger import _balances, _lines
 from tests.test_record_sale import _another_user
 from tests.test_sale_lock_order import _cross
@@ -156,6 +157,18 @@ async def test_it_needs_the_takers_own_open_shift_in_that_branch():
     await _refused(_take(env, 50), 400, "وردي")
     await _refused(_take(env, 50, method="wallet", wallet_id=env["wallet_id"]), 400, "وردي")
     assert (await _held(env)).total == 0
+
+
+async def test_with_the_till_off_it_asks_for_the_module_not_for_a_shift():
+    env = await _ws()
+    await _take(env, 100)
+    await _close(env)
+    async with AsyncSessionLocal() as s:
+        shop = await s.get(Tenant, env["tenant_id"])
+        shop.active_modules = [m for m in shop.active_modules if m not in ("pos", "sales")]
+        await s.commit()
+    for act in (_take(env, 50, press="p2"), _back(env)):
+        await _refused(act, 409, "درج الكاشير محتاجها")
 
 
 async def test_amounts_and_methods_it_refuses():

@@ -18,7 +18,8 @@ export type ModuleStatus = "active" | "planned";
 export interface ModuleRoute {
   path: string;
   perm: string;
-  /** The module that must be active in the workspace (omit when the guard only checks `perm`). */
+  /** The page's own module, which must be on in the workspace. Several ("sales|pos"): any of them, for a page more than
+   * one has. Left out: a page every workspace has. */
   module?: string;
   component: ComponentType;
   /** Shown instead while `module` is off: the page that switches it on (its screen has `"offer": true`
@@ -67,6 +68,9 @@ export interface ModuleDefinition {
   /** The page of one of its records, for a list that names records of any module (money paid before an
    * invoice). Without it the record is named and not linked. */
   recordPath?: (record: string) => string;
+  /** In the window that turns the module off: what this device still holds of its work, or nothing. What the server
+   * knows comes from the module's `open_work.py`. */
+  openWork?: ComponentType;
   /** The samples its seeder writes, for the sample-data bar and its dialog. */
   samples?: ModuleSamples;
 }

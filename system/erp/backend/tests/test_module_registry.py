@@ -397,6 +397,10 @@ async def test_new_workspaces_get_their_activitys_demo_data():
         await engine.dispose()
 
 
+# Screens another module declared before their own did: the id stays, since a role's saved menu names it.
+MOVED = {"inventory.operations": "operations", "inventory.purchases": "purchases", "finance.customers": "contacts"}
+
+
 def test_menus_point_at_declared_screens_and_permissions():
     """Role screens (ADR-006 phase 5): every menu entry, home and dashboard widget an activity
     arranges is something a module declares, guarded by a declared permission."""
@@ -419,7 +423,7 @@ def test_menus_point_at_declared_screens_and_permissions():
 
     paths = {}
     for sid, s in screens.items():
-        assert sid.startswith(s["module"] + "."), sid
+        assert sid.startswith(s["module"] + ".") or MOVED.get(sid) == s["module"], sid
         assert s["path"].startswith("/") and s.get("label") and s.get("icon"), sid
         assert paths.setdefault(s["path"], sid) == sid, f"{s['path']} declared twice"
         perms_ok(s.get("permission"), sid)

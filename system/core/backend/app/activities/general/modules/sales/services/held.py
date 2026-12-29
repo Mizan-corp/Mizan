@@ -29,7 +29,8 @@ from app.activities.general.modules.sales.services import checks
 from app.activities.general.modules.sales.services.record import Source, lock_record
 from app.activities.general.modules.sales.services.sales import _lock_money
 from app.core.exceptions import BusinessError, ConflictError, ForbiddenError, NotFoundError
-from app.framework.events import notify
+from app.framework.activation import get_active_modules
+from app.framework.events import ModuleOff, notify
 from app.platform.audit.service import log as audit_log
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -114,6 +115,13 @@ async def _own_shift(db: AsyncSession, user, warehouse_id) -> Shift | None:
         .order_by(Shift.started_at.desc()).limit(1).with_for_update(read=True))).scalar_one_or_none()
 
 
+async def _no_shift(db: AsyncSession) -> BusinessError | ModuleOff:
+    """Without the till no shift opens (pos/offline.py), so asking for one would lead nowhere."""
+    if "pos" in await get_active_modules(db):
+        return BusinessError(NO_SHIFT)
+    return ModuleOff("pos", "درج الكاشير محتاجها", "the cash drawer needs it")
+
+
 async def _check_way(db: AsyncSession, method: str, wallet_id) -> None:
     if method not in METHODS:
         raise BusinessError("طريقة الدفع كاش أو محفظة أو بنك")
@@ -147,7 +155,7 @@ async def _take(db: AsyncSession, user, payment: HeldPayment) -> HeldPayment:
     await checks.check_references(db, warehouse_id=payment.warehouse_id, customer_id=payment.customer_id)
     shift = await _own_shift(db, user, payment.warehouse_id)
     if shift is None:
-        raise BusinessError(NO_SHIFT)
+        raise await _no_shift(db)
     payment.shift_id, payment.created_by = shift.id, user.id
     await _lock_money(db, [payment.wallet_id])
     db.add(payment)
@@ -260,7 +268,7 @@ async def give_back(db: AsyncSession, source: Source, amount: Decimal | None, us
         if work_started or any(p.created_by != user.id or p.shift_id not in open_now for p, _ in shares):
             raise ForbiddenError(NOT_YOURS)
     if shift is None and any(p.method == "cash" for p, _ in shares):
-        raise BusinessError(NO_SHIFT)
+        raise await _no_shift(db)
     await _lock_money(db, [p.wallet_id for p, _ in shares])
     out = []
     for p, step in shares:

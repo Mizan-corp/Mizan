@@ -49,11 +49,14 @@ async def _sale_in_reach(db: AsyncSession, sale_id: uuid.UUID, user: User, reach
 
 async def _writable(db: AsyncSession, user: User, sale: SaleCreate | None = None) -> None:
     """Refuses a sale in a workspace that is suspended or whose trial or subscription ended, unless a till saved
-    it before the end. The plan's monthly invoices never refuse one: after it, _tell_invoice_limit."""
+    it before the end; and in one whose till is off, unless a till saved it before that. The plan's monthly invoices
+    never refuse one: after it, _tell_invoice_limit."""
     if user.tenant_id:
-        from app.activities.general.modules.pos.offline import saved_at
+        from app.activities.general.modules.pos.offline import saved_at, till_takes
         from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
-        await check_tenant_active_and_writable(db, user.tenant_id, made_at=saved_at(sale) if sale else None)
+        made_at = saved_at(sale) if sale else None
+        await check_tenant_active_and_writable(db, user.tenant_id, made_at=made_at)
+        await till_takes(db, made_at)
 
 
 async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
