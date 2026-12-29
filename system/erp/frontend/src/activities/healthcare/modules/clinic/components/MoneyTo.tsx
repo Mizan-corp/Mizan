@@ -36,7 +36,12 @@ export default function MoneyTo({ id, to }: { id: string; to: ReturnType<typeof 
   const { L } = useSay();
   const canOpen = useAuth((s) => s.can)("shifts|shifts:own");
   const chosen = to.asks && !to.closed;
-  useEffect(() => { if (chosen) document.getElementById(id)?.focus(); }, [chosen, id]); // the list may open below the screen
+  useEffect(() => {
+    const list = chosen && document.getElementById(id);
+    if (!list) return;
+    list.focus();
+    list.closest("form")?.querySelector("button[type=submit]")?.scrollIntoView?.({ block: "nearest" }); // the list pushes it off a short screen
+  }, [chosen, id]);
   const branch = to.drawer?.branch ? <bdi className="inline-block">{to.drawer.branch}</bdi> : L("الفرع ده", "this branch");
   if (!to.asks) {
     return <p aria-live="polite" className="text-sm text-muted">{to.drawer && <>{L("الكاش هيدخل درج ورديتك المفتوحة في ", "The cash goes into your open shift's drawer at ")}{branch}.</>}</p>;
