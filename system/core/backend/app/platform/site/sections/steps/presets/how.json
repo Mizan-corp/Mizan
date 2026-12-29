@@ -4,6 +4,7 @@
     "en": "How it works"
   },
   "variant": "numbered-cards",
+  "example": ["steps.*.title", "steps.*.text"],
   "content": {
     "title": {
       "ar": "بنشتغل إزاي",

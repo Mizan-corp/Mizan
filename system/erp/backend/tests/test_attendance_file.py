@@ -65,6 +65,28 @@ def test_a_devices_daily_report():
                               ("31", "2025-02-14", None, None, "present")], [], 0)
 
 
+ATTLOG = ("      104\t2025-02-03 08:54:12\t1\t0\t1\t0\r\n      104\t2025-02-03 17:38:45\t1\t1\t15\t0\r\n"
+          "      104\t2025-02-04 17:02:00\t1\t0\t1\t0\r\n      105\t2025-02-04 17:02:00\t1\t1\t1\t0\r\n\r\n   garbled 12\r\n")
+
+
+def test_the_file_a_zkteco_device_gives_by_usb():
+    """It has no titles. A finger alone is out when the device says so, or when it is nearer the shift's end: the device
+    says "in" for whoever pressed no key."""
+    from app.activities.general.modules.hr.services.attendance_file import read
+
+    shown, said, left = _read(ATTLOG, "1_attlog.dat")
+    assert shown == [("104", "2025-02-03", "02-03 08:54", "02-03 17:38", "present"), ("104", "2025-02-04", "02-04 17:02", None, "present"),
+                     ("105", "2025-02-04", None, "02-04 17:02", "present")]
+    assert (said, left) == (["السطر 6: «garbled 12» من غير كود ولا اسم."], 1)
+    lone = read(ATTLOG.encode(), "1_attlog.dat", 5)[0][1]
+    at = datetime(2025, 2, 4, 17, 2)
+    for shift, times in (((540, 1020), (None, at)), ((960, 0), (at, None)), ((1080, 1020), (None, at)), (None, (at, None))):
+        assert lone.times(shift) == times, shift
+    # Another number of columns: the state isn't guessed. A sheet whose first column is a number isn't a device's file.
+    assert _read("104\t2025-02-04 17:02:00\t1\t1\t0\n", "attlog.dat")[0] == [("104", "2025-02-04", "02-04 17:02", None, "present")]
+    assert "الملف ناقصه" in _refused("104,2025-02-04\n105,2025-02-04\n")[0]
+
+
 def test_what_cant_be_read_is_said_and_not_saved_as_a_missed_punch():
     days, said, left = _read("كود,التاريخ,الحضور,الانصراف\n7,2025-02-03,09:00,1700\n7,31/31/2025,09:00,17:00\n7,2025-02-04,09:00,17:00\n")
     assert [d[1] for d in days] == ["2025-02-04"] and left == 2
@@ -120,3 +142,29 @@ async def test_it_is_written_to_the_right_employee_and_answers_in_the_readers_la
             sample = await c.get("/hr/attendance/sample-file", headers=_headers(ws, "admin"))
             assert sample.status_code == 200 and sample.content[:2] == b"PK"
             assert (await c.get("/hr/attendance/sample-file", headers=_headers(ws, "cashier"))).status_code == 403
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
+async def test_a_devices_whole_history_twice_changes_nothing_the_second_time():
+    from sqlalchemy import text
+
+    ws = await _workspace()  # both work 09:00-17:00
+    db, _ = await _session(ws)
+    a, _ = ws["emps"]
+    async with db:
+        await db.execute(text("UPDATE hr_employees SET emp_code = '104' WHERE tenant_id = :t AND id = :a"), {"t": ws["tid"], "a": a})
+        await db.commit()
+
+        async def send(extra: str = "") -> dict:
+            async with _client() as c:
+                r = await c.post("/hr/attendance/import-csv", headers=_headers(ws, "admin"), files={"file": ("1_attlog.dat", (ATTLOG + extra).encode(), "application/octet-stream")})
+                assert r.status_code == 200, r.text
+                return r.json()
+
+        first = await send()
+        assert (first["added"], first["updated"], first["skipped"]) == (2, 0, 2) and "مفيش موظف هنا باسم أو كود «105»." in first["errors"]
+        days = (await db.execute(text("SELECT work_date, check_in, check_out FROM hr_attendance WHERE employee_id = :a ORDER BY 1"), {"a": a})).all()
+        assert [(d.day, i and i.hour, o and o.hour) for d, i, o in days] == [(3, 8, 17), (4, None, 17)]
+        await db.commit()
+        again = await send("104\t2025-02-04 09:01:00\t1\t0\t1\t0\r\n")
+        assert (again["added"], again["updated"], again["skipped"]) == (0, 1, 3)

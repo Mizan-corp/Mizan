@@ -47,6 +47,11 @@ back post gives its number back. A workspace without the row gets it on its firs
 highest number it already used (migration `v107_d_fixes` made it for every workspace with entries).
 It replaced an advisory lock and a `MAX(number)` scan of the workspace's entries on every post.
 
+Every sale of the workspace waits for that row while another transaction holds it. So a transaction that posts many
+entries makes them first, inside `with holding(Held())`, where `post()` and `reverse()` check everything as always but
+write nothing and take no number, and calls `write()` last: it takes all their numbers in one step and writes them.
+Whatever is refused on the way leaves the numbers untouched.
+
 **The shop's own money moving is never profit:** cash put in or taken out of a drawer or a safe by hand goes
 through the owner's current account (role `owner_current`, equity), unless whoever enters it says it is income.
 Entries written before this rule stay on other income and other expenses: nothing recorded says which were
@@ -207,7 +212,7 @@ their reversal). The year-end closing never touches the VAT accounts, and the re
 | `POST /accounting/opening` `{date}` | `accounting:settings` | Post the opening entry |
 | `POST /accounting/year-end?year=YYYY` | `accounting:close` | Post the year-end closing entry |
 | `POST /accounting/year-end/reverse?year=YYYY` | `accounting:close` | Reverse a year's closing entry (the only way to reopen its months) |
-| `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` / `can_reopen` (in order, D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
+| `GET /accounting/periods` | `accounting:view`, `:close` or `:settings` | Every month from the books' first one to the current month (newest first) with its status, who closed or reopened it and why, and `can_close` (with `closes_with`, the open months that close with it) / `can_reopen` (the latest closed one; D7); each fiscal year with its closing entry in force and its open months. Closing and reopening stay on `/periods` (finance) |
 | `GET /accounting/drafts?status=draft\|posted&page&page_size` | `accounting:journal` | Manual entries: drafts, or those posted from here |
 | `GET /accounting/drafts/{id}` | `accounting:journal` | A draft, its lines with account and party names, totals and `problems` (what stops it from being posted) |
 | `POST /accounting/drafts`, `PUT /accounting/drafts/{id}` | `accounting:journal` | Save a draft `{date, memo, warehouse_id, lines: [{account_id, debit, credit, party_type, party_id, warehouse_id}]}`; empty lines are dropped; a posted one is refused |
@@ -287,7 +292,7 @@ module too (App.tsx), so a workspace without accounting sees nothing of it.
 | `screens/JournalPage.tsx` | `/accounting/journal` | view or journal | Posted entries with filters (date, source, account) and the entry detail (lines, source document link, reverses / reversed by, reverse); drafts and the manual entry form (balance shown as typed, party picker on receivables / payables / employee accounts, save, post) |
 | `screens/AccountsPage.tsx` | `/accounting/accounts` | view (settings to edit) | The chart as a tree with today's balances; add a sub-account, rename, stop; the financial categories' accounts |
 | `screens/ReportsPage.tsx` | `/accounting/reports?tab=` | view | Trial balance, income statement, balance sheet, general ledger (paged, running balance), party statement, reconciliation, VAT (`tab=vat`: per month or range); date range and branch; CSV and print |
-| `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (close in order; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
+| `screens/PeriodsPage.tsx` | `/accounting/periods` | close or settings | Months (closing one closes those before it, and says which; reopen with a reason), fiscal years (close, reverse the closing), the fiscal year's first month, the opening entry |
 | `screens/OpeningPage.tsx` | `/accounting/opening` | settings | The opening wizard: start date, preview (lines, products skipped for having no cost), post. Every accounting screen shows a reminder while no opening entry is in force |
 
 Export is in the browser (`lib.ts`): CSV with a byte-order mark so Excel reads the Arabic, and a

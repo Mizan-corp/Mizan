@@ -72,6 +72,12 @@
     "component": "ArchivePage"
   },
   {
+    "path": "audit",
+    "perm": "audit",
+    "module": null,
+    "component": "ActivityPage"
+  },
+  {
     "path": "clinic",
     "perm": "",
     "module": "healthcare_clinic",
@@ -322,6 +328,12 @@
     "perm": "kitchen_display:orders",
     "module": "restaurant",
     "component": "KitchenDisplayPage"
+  },
+  {
+    "path": "restaurant/setup/:part?",
+    "perm": "restaurant:setup",
+    "module": "restaurant",
+    "component": "SetupPage"
   },
   {
     "path": "restaurant/tables",

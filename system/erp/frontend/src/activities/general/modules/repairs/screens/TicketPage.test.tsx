@@ -169,6 +169,20 @@ describe("a repair ticket's page", () => {
     await screen.findByRole("link", { name: "افتح واتساب" });
   });
 
+  it("prints the handover receipt once the device is handed over, and the intake one for a cancelled ticket", async () => {
+    const ended = { ...DETAIL, stages: [...DETAIL.stages, stage("delivered", "تم التسليم", "Delivered", "done")] };
+    state.get.mockResolvedValue({ ...ended, item: { ...ITEM, stage: "delivered", step_key: "delivered", moves: [] } });
+    open();
+    await screen.findByRole("link", { name: "افتح واتساب" }); // the card is drawn again when the message comes
+    fireEvent.click(screen.getByRole("button", { name: "اطبع إيصال التسليم" }));
+    expect(state.print).toHaveBeenCalledWith("/repairs/tickets/t1/receipt", expect.anything());
+    expect(screen.queryByRole("button", { name: "اطبع إيصال الاستلام" })).toBeNull();
+    cleanup();
+    state.get.mockResolvedValue({ ...ended, item: { ...ITEM, stage: "cancelled", step_key: "cancelled", cancelled: true, moves: [] } });
+    open();
+    await screen.findByRole("button", { name: "اطبع إيصال الاستلام" });
+  });
+
   const ASKED = {
     id: "p1", amount: "1850.00", currency: "EGP", note: "Screen", state: "asked", set_by: "Omar", set_at: "2026-12-21T09:00:00+00:00",
     answered_via: null, answered_by: null, answered_at: null,

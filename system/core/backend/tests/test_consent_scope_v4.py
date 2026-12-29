@@ -334,8 +334,13 @@ class RouteCategoryAvailabilityTests(unittest.IsolatedAsyncioTestCase):
         self.db.scalar = AsyncMock(side_effect=[
             policy(c.SCHEMA_V4, [P1], show_description=False),
             publication([CAT], [P1]),
+            False,  # it doesn't hold controlled medicines only
         ])
         self.assertTrue(await c.route_category_available(self.db, self.ctx, str(CAT)))
+
+    async def test_a_category_of_controlled_medicines_only_is_unavailable(self):
+        self.db.scalar = AsyncMock(side_effect=[policy(c.SCHEMA_V4, [P1], show_description=False), publication([CAT], [P1]), True])
+        self.assertFalse(await c.route_category_available(self.db, self.ctx, str(CAT)))
 
     async def test_unpublished_category_is_unavailable(self):
         self.db.scalar = AsyncMock(side_effect=[

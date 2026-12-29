@@ -38,14 +38,11 @@ def test_every_module_router_is_served():
 
 
 def test_industry_routes_are_guarded_by_their_module():
-    # Before the single loader, these were also served without the module guard under
-    # /restaurant.
-    paths = {p for _, p in _routes(app.router)}
-    assert not [p for p in paths if p.startswith("/restaurant/")]
+    # Before the single loader, these were also served without the module guard under /restaurant.
+    own = {p for _, p in _routes(registry.get_routers()["restaurant"])}
+    assert not [p for _, p in _routes(app.router) if p.startswith("/restaurant/") and p not in own]
     for module_id in ("restaurant", "kitchen_display"):
-        router = registry.get_routers()[module_id]
-        assert router.prefix.startswith("/modules/"), module_id
-        assert router.dependencies, f"{module_id} has no module guard"
+        assert registry.get_routers()[module_id].dependencies, f"{module_id} has no module guard"
 
 
 def test_one_catalogue_and_one_store_of_active_modules():

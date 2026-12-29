@@ -8,10 +8,6 @@ A page the new kind can't show whole stays as it is today, and the bar over ever
 the home page is not shown. An order or a message sent from a try-out is a real one."""
 from __future__ import annotations
 
-import hashlib
-import hmac
-import re
-import time
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -22,33 +18,11 @@ from .documents import new_document
 from .older_pages import Shop, Words, link_to
 
 THEME = "tech"
+# What a pass (passes.py) opens: the ERP's link, and the cookie it leaves in the browser.
+LINK, KEPT = "tryout-link", "tryout-cookie"
 LINK_SECONDS = 10 * 60
 COOKIE = "mizan_tryout"
 COOKIE_SECONDS = 12 * 60 * 60
-
-
-# ---- Who may see it --------------------------------------------------------------------------
-
-def _signature(purpose: str, tenant_id: str, until: str) -> str:
-    from app.core.config import settings
-
-    said = f"site-tryout|{purpose}|{tenant_id}|{until}".encode()
-    return hmac.new(settings.SECRET_KEY.encode(), said, hashlib.sha256).hexdigest()
-
-
-def pass_for(tenant_id: uuid.UUID, purpose: str, seconds: int) -> str:
-    """`purpose`: "link" for the address the ERP hands out, "cookie" for what it leaves in the browser."""
-    who, until = uuid.UUID(str(tenant_id)).hex, str(int(time.time()) + seconds)
-    return f"{who}.{until}.{_signature(purpose, who, until)}"
-
-
-def allows(value: str | None, tenant_id: uuid.UUID, purpose: str) -> bool:
-    match = re.fullmatch(r"([0-9a-f]{32})\.(\d{10})\.([0-9a-f]{64})", value or "")
-    if match is None:
-        return False
-    who, until, signature = match.groups()
-    return (hmac.compare_digest(signature, _signature(purpose, who, until))
-            and who == uuid.UUID(str(tenant_id)).hex and int(until) > time.time())
 
 
 # ---- The site it shows -----------------------------------------------------------------------

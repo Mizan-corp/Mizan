@@ -92,25 +92,10 @@ def offered_release() -> dict | None:
 
 def open_shifts(cfg: Config) -> int:
     """Till shifts still open (a LAN server shouldn't be updated mid-shift)."""
-    import asyncio
-
-    started = False
-    if not postgres.running(cfg):
-        postgres.start(cfg)
-        started = True
+    started = not postgres.running(cfg)
+    postgres.start(cfg)
     try:
-        async def count() -> int:
-            from sqlalchemy import text
-
-            from app.db.base import engine
-
-            async with engine.connect() as conn:
-                await conn.execute(text("SELECT set_config('app.bypass', 'on', false)"))
-                n = await conn.scalar(text("SELECT count(*) FROM shifts WHERE status = 'open'"))
-            await engine.dispose()
-            return int(n or 0)
-
-        return asyncio.run(count())
+        return postgres.open_shifts(cfg)
     finally:
         if started:
             postgres.stop(cfg)

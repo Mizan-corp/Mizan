@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cookies import secure_cookie
 from app.db.base import get_db
-from app.platform.site import tryout
+from app.platform.site import passes, tryout
 from app.platform.site.addresses import is_clean
 
 from .routers import public_pages as pp
@@ -20,6 +20,11 @@ router = APIRouter()
 _LANG = re.compile(rb'<html[^>]* lang="([a-z]{2})')
 _BODY = re.compile(rb"<body[^>]*>")
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+
+
+def _opens(value: str, purpose: str, tenant_id) -> bool:
+    found = passes.read(value, purpose)
+    return found is not None and found.tenant_id == tenant_id
 
 
 @router.get("/site/{slug}/_try/{value}", include_in_schema=False)
@@ -35,10 +40,10 @@ async def open_or_leave(slug: str, value: str, request: Request, db: AsyncSessio
         return back
     home = await pp._home_page_path(db, host, slug)
     row = await pp._activation(db, host, slug, home) if home else None
-    if row is None or row.tstatus != "active" or not tryout.allows(value, row.tid, "link"):
+    if row is None or row.tstatus != "active" or not _opens(value, tryout.LINK, row.tid):
         # A link that ran out leads to the site itself, as every visitor sees it.
         return back
-    back.set_cookie(tryout.COOKIE, tryout.pass_for(row.tid, "cookie", tryout.COOKIE_SECONDS), max_age=tryout.COOKIE_SECONDS,
+    back.set_cookie(tryout.COOKIE, passes.issue(tryout.KEPT, row.tid, tryout.COOKIE_SECONDS), max_age=tryout.COOKIE_SECONDS,
                     path="/", httponly=True, secure=secure_cookie(request), samesite="lax")
     return back
 
@@ -46,7 +51,7 @@ async def open_or_leave(slug: str, value: str, request: Request, db: AsyncSessio
 async def tried_site(db: AsyncSession, request: Request, row, host: str, slug: str) -> tryout.Tried | None:
     """The site this browser tries out, or None: a visitor, or a cookie of another shop. The workspace is bound."""
     cookies = getattr(request, "cookies", None) or {}
-    if tryout.COOKIE not in cookies or not tryout.allows(cookies[tryout.COOKIE], row.tid, "cookie"):
+    if tryout.COOKIE not in cookies or not _opens(cookies[tryout.COOKIE], tryout.KEPT, row.tid):
         return None
     from app.platform.site.render import _whatsapp_href
     from app.platform.site.shop_details import contacts
