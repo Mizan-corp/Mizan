@@ -78,7 +78,7 @@ async def test_what_was_written_before_keeps_who_and_which_record_and_loses_the_
         env = await _env()
         pid = await _patient(c, env, "منى حسن")
     tenant, branch = env["tenant_id"], str(uuid.uuid4())
-    await _sql("INSERT INTO warehouses (id, tenant_id, code, name, warehouse_type, is_active) VALUES (:i, :t, :i, 'المعادي', 'showroom', true)", i=branch, t=tenant)
+    await _sql("INSERT INTO warehouses (id, tenant_id, code, name, warehouse_type, is_active) VALUES (:i, :t, :c, 'المعادي', 'showroom', true)", i=branch, t=tenant, c=branch[:8])
     await _sql("INSERT INTO clinic_encounters (id, tenant_id, encounter_ref, patient_id, patient_name, doctor_name, department, encounter_date, "
                "chief_complaint, icd10_code, icd10_description, clinical_notes, warehouse_id) "
                "VALUES (:i, :t, 'ENC-1', :p, 'منى حسن', 'د. سارة', 'باطنة', '2026-11-14', '', '', '', '', :w)", i=str(uuid.uuid4()), t=tenant, p=pid, w=branch)
