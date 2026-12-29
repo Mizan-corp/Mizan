@@ -39,6 +39,15 @@ async def shown(db: AsyncSession) -> dict[str, bool]:
         "SELECT page_path, enabled FROM site_activation WHERE tenant_id = CAST(:t AS uuid) AND host = :h AND slug = :s"), site)).all()}
 
 
+async def first_shown(db: AsyncSession, rows: list[SitePage], changed: list[SitePage]) -> list[SitePage]:
+    """Of the site's documents, the pages visitors could open for the first time once `changed` are published."""
+    if await _site(db) is None:
+        return []
+    known = await shown(db)
+    return [p for p in rows if p.kind == "page" and p.slug not in known
+            and is_schema2(p.draft_tree if p in changed else p.published_tree if p.status == "published" else None)]
+
+
 def sources(documents) -> list[str]:
     """The records these documents read: `inventory.products`, …"""
     return sorted({str(binding["source"]) for doc in documents if is_schema2(doc) for section in doc.get("sections") or []

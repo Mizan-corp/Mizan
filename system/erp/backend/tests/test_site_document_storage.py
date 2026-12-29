@@ -249,7 +249,7 @@ async def test_the_press_route(workspace):
         res = await client.post("/site/publish")
         assert res.status_code == 200 and res.json()["result"] == "published", res.text
         assert (await client.post("/site/publish")).json()["result"] == "nothing_to_publish"
-        assert (await client.get("/site/publish")).json() == {"documents": [], "problems": [], "search_engines": False}
+        assert (await client.get("/site/publish")).json() == {"documents": [], "first_shown": [], "problems": [], "search_engines": False}
         perms.clear()
         assert (await client.get("/site/publish")).status_code == 403
         assert (await client.post("/site/publish")).status_code == 403

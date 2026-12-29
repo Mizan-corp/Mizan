@@ -60,6 +60,46 @@ async def test_publishing_shows_every_page_but_the_ones_the_owner_hid(shop):
 
 
 @pytestmark_db
+async def test_the_owner_is_told_which_pages_go_public_and_a_hidden_unfinished_one_stops_nothing(shop):
+    from fastapi import HTTPException
+
+    from app.platform.site import page_access, service
+
+    async def first():
+        return [d["slug"] for d in (await service.publish_check(db))["first_shown"]]
+
+    db = shop
+    await service.create_page(db, slug=None, titles={}, kind="site")
+    ids = {slug: (await service.create_page(db, slug=slug, titles=TITLES, tree=document(fixture("faq", f"s_{slug}00000")))).id
+           for slug in ("home", "offers")}
+    unfinished = fixture("faq", "s_drafty00000")
+    unfinished["content"]["items"] = [{**i, "q": {}} for i in unfinished["content"]["items"]]
+    draft = (await service.create_page(db, slug="drafty", titles=TITLES, tree=document(unfinished))).id
+    assert await first() == ["home", "offers", "drafty"]
+    with pytest.raises(HTTPException) as refused:
+        await service.publish_site(db, None, "Owner")
+    assert refused.value.status_code == 422
+
+    await page_access.set_hidden(db, draft, True)
+    asked = await service.publish_check(db)
+    assert [d["slug"] for d in asked["first_shown"]] == ["home", "offers"]
+    assert {p["level"] for p in asked["problems"] if p["document"]["slug"] == "drafty"} == {"can_wait"}
+    # A page the list didn't name: nothing goes out.
+    with pytest.raises(HTTPException) as refused:
+        await service.publish_site(db, None, "Owner", expected={ids["home"]})
+    assert refused.value.status_code == 409
+    assert (await service.get_page(db, ids["home"])).published_tree is None
+    assert (await service.publish_site(db, None, "Owner", expected=set(ids.values())))["result"] == "published"
+    assert (await service.get_page(db, draft)).published_tree is None
+    assert await page_access.shown(db) == {"home": True, "offers": True, "drafty": False}
+
+    await service.save_draft(db, ids["offers"], tree=document(fixture("faq", "s_offers00000"), fixture("faq", "s_offers00001")))
+    assert await first() == []  # people open it already
+    await page_access.set_hidden(db, draft, False)
+    assert await first() == ["drafty"]
+
+
+@pytestmark_db
 async def test_an_address_changes_only_before_the_page_is_published(shop):
     from fastapi import HTTPException
 

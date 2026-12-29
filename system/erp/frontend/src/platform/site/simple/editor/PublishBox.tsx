@@ -1,17 +1,20 @@
-// «انشر»: what is missing and what can wait first, then every change of the site in one press (POST /site/publish), or none of them.
+// «انشر»: what is missing, which pages go public for the first time and what can wait, then every change of the site in one press
+// (POST /site/publish), or none of them.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { t } from '../simpleStrings';
+import { t, tf } from '../simpleStrings';
 import { EditorError, type EditorClient, type PublishCheck } from './api';
 import type { Said, Problem } from './problems';
 
 type State = 'checking' | 'ask' | 'busy' | 'done' | 'nothing' | 'failed';
 
-export default function PublishBox({ client, settle, page, say, onOpen, onGoogle, onClose }: {
-  client: EditorClient; settle: () => Promise<boolean>; page: (id: string) => string; say: (problem: Problem) => Said;
+export default function PublishBox({ client, settle, page, homeId, say, onHide, onOpen, onGoogle, onClose }: {
+  client: EditorClient; settle: () => Promise<boolean>; page: (id: string) => string; homeId: string | null; say: (problem: Problem) => Said;
+  onHide: (id: string) => Promise<unknown>;
   onOpen: (problem: Problem) => void; onGoogle: () => void; onClose: () => void;
 }) {
   const [state, setState] = useState<State>('checking');
   const [found, setFound] = useState<PublishCheck | null>(null);
+  const [news, setNews] = useState(false); // another page would go public since the list was drawn
   const box = useRef<HTMLDialogElement | null>(null);
   const look = useCallback(async () => {
     setState('checking');
@@ -28,15 +31,23 @@ export default function PublishBox({ client, settle, page, say, onOpen, onGoogle
   useEffect(() => { box.current?.showModal?.(); void look(); }, [look]);
   async function publish() {
     setState('busy');
+    setNews(false);
     try {
-      setState((await client.publish()).result === 'published' ? 'done' : 'nothing');
+      setState((await client.publish(first.map((p) => p.id))).result === 'published' ? 'done' : 'nothing');
     } catch (error) {
+      if (error instanceof EditorError && error.status === 409) { setNews(true); return void look(); }
       if (!(error instanceof EditorError && error.problems.length)) return setState('failed');
       const { problems } = error;
-      setFound((was) => ({ documents: [], search_engines: true, ...was, problems }));
+      setFound((was) => ({ documents: [], first_shown: [], search_engines: true, ...was, problems }));
       setState('ask');
     }
   }
+  async function hide(id: string) {
+    setState('checking');
+    try { await onHide(id); } catch { return setState('failed'); }
+    void look();
+  }
+  const first = found?.first_shown ?? [];
   const over = state === 'done' || state === 'nothing', asking = state === 'ask' || state === 'busy';
   const must = (found?.problems ?? []).filter((p) => p.level !== 'can_wait'), later = (found?.problems ?? []).filter((p) => p.level === 'can_wait');
   const list = (problems: Problem[]) => (
@@ -58,7 +69,19 @@ export default function PublishBox({ client, settle, page, say, onOpen, onGoogle
       {state === 'done' && <p>{t('الناس شايفة آخر نسخة من موقعك دلوقتي.')}</p>}
       {state === 'nothing' && <p>{t('مفيش تعديلات جديدة: اللي على موقعك هو آخر نسخة.')}</p>}
       {state === 'failed' && <p role="alert">{t('ما اتنشرش، وموقعك زي ما هو. حاول تاني.')}</p>}
-      {asking && (must.length ? <>{list(must)}</> : <p>{t('كل اللي عدّلته في موقعك هينزل للناس مرة واحدة، وكل صفحة ما أخفيتهاش هتبقى ظاهرة لأي حد.')}</p>)}
+      {asking && (must.length ? <>{list(must)}</> : <p>{t('كل اللي عدّلته في موقعك هينزل للناس مرة واحدة.')}</p>)}
+      {asking && first.length > 0 && (
+        <>
+          <h3>{t('صفحات هتظهر للناس لأول مرة')}</h3>
+          {news && <p role="alert">{t('القايمة اتغيّرت. راجعها وانشر تاني.')}</p>}
+          <ul className="se-firsts">
+            {first.map(({ id, slug }) => (
+              <li key={id}><b><bdi>{page(id) || slug}</bdi></b><small dir="ltr">{id === homeId ? '/' : `/${slug}`}</small>
+                {id !== homeId && <button type="button" className="mz-btn ghost" disabled={state === 'busy'} aria-label={tf('سيب «{name}» مخفية', { name: page(id) || slug })} onClick={() => void hide(id)}>{t('سيبها مخفية')}</button>}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {asking && later.length > 0 && <><h3>{t('ممكن تستنى')}</h3>{list(later)}</>}
       {(asking || over) && found && !found.search_engines && (
         <p className="se-hint">{t('موقعك مش ظاهر في جوجل.')} <button type="button" className="se-text-button" onClick={onGoogle}>{t('غيّرها')}</button></p>

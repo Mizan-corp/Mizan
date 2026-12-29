@@ -141,6 +141,7 @@ class PublishProblem(BaseModel):
 
 class PublishCheck(BaseModel):
     documents: list[DocumentRef]
+    first_shown: list[DocumentRef]
     problems: list[PublishProblem]
     search_engines: bool
 
@@ -151,10 +152,17 @@ async def check_publish(db: AsyncSession = Depends(get_db), user: User = Depends
     return await service.publish_check(db)
 
 
+class PublishIn(BaseModel):
+    # The pages the checklist said visitors open for the first time (PublishCheck.first_shown).
+    first_shown: list[uuid.UUID] | None = Field(default=None, max_length=500)
+
+
 @site_router.post("/publish")
-async def publish_site(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.design"))):
+async def publish_site(data: PublishIn | None = None, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_perm("site.design"))):
     """«انشر»: every changed schema-2 document and the site document in one transaction (ADR-021 D7)."""
-    return await service.publish_site(db, user.id, getattr(user, "full_name", None))
+    told = data.first_shown if data else None
+    return await service.publish_site(db, user.id, getattr(user, "full_name", None), expected=None if told is None else set(told))
 
 
 @pages_router.put("/{page_id}/titles")

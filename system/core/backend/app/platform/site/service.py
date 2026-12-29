@@ -360,7 +360,10 @@ def _document_ref(page: SitePage) -> dict:
 
 async def _site_changes(db: AsyncSession, *, locked: bool = False) -> tuple[list[SitePage], list[SitePage], list[dict]]:
     """(every document of the site, those «انشر» would publish, what is missing in them), each problem with its document,
-    in the languages of the site document as it will be published."""
+    in the languages of the site document as it will be published. A page the owner hid and hasn't finished stays a draft:
+    it stops nothing, and what it misses can wait."""
+    from app.platform.site import page_access
+
     query = select(SitePage).where(SitePage.status != "archived").order_by(SitePage.created_at, SitePage.id)
     if locked:
         query = query.with_for_update().execution_options(populate_existing=True)
@@ -370,27 +373,35 @@ async def _site_changes(db: AsyncSession, *, locked: bool = False) -> tuple[list
     site = next((p for p in rows if p.kind == SITE_KIND), None)
     languages = languages_of(site.draft_tree) if site is not None else None
     types = await _section_types(db) if changed else {}
+    hidden = {path for path, on in (await page_access.shown(db)).items() if not on} if changed else set()
     found: list[dict] = []
-    for page in changed:
+    for page in list(changed):
         _, problems = await document_check(db, page.draft_tree, kind=page.kind, template=page.template,
                                            page_id=page.id, publish=True, types=types,
                                            languages=languages or tuple(page.titles or {}))
-        found += [{"document": _document_ref(page), "path": p.path, "message": p.message, "level": p.level}
+        waits = page.kind == "page" and page.slug in hidden and any(p.level != "can_wait" for p in problems)
+        if waits:
+            changed.remove(page)
+        found += [{"document": _document_ref(page), "path": p.path, "message": p.message, "level": "can_wait" if waits else p.level}
                   for p in problems]
     return rows, changed, found
 
 
 async def publish_check(db: AsyncSession) -> dict:
-    """What «انشر» would do now, with nothing written: the documents it would publish, what stops it and what can wait,
-    and whether search engines may show the site."""
+    """What «انشر» would do now, with nothing written: the documents it would publish, the pages visitors could open for
+    the first time, what stops it and what can wait, and whether search engines may show the site."""
+    from app.platform.site import page_access
+
     rows, changed, found = await _site_changes(db)
     site = next((p.draft_tree for p in rows if p.kind == SITE_KIND), None)
     return {"documents": [_document_ref(p) for p in changed],
+            "first_shown": [_document_ref(p) for p in await page_access.first_shown(db, rows, changed)] if changed else [],
             "problems": sorted(found, key=lambda p: p["level"] == "can_wait")[:100],
             "search_engines": bool(isinstance(site, dict) and site.get("search_engines"))}
 
 
-async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_name: str | None = None) -> dict:
+async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_name: str | None = None,
+                       expected: set[uuid.UUID] | None = None) -> dict:
     """«انشر» for a schema-2 site (ADR-021 D7): every changed page, template, group and the site
     document in one transaction, one revision each and one audit row.
 
@@ -398,11 +409,12 @@ async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_
     published; one refusal publishes nothing and lists every problem with its document. What can
     wait (missing alt text, a name not yet translated) is published and listed. Schema-1
     pages are not touched: they keep their own publish. Pages that are drafts only are published
-    too, and visitors may open every published page the owner didn't hide (page_access.py)."""
+    too, and visitors may open every published page the owner didn't hide (page_access.py).
+    `expected`: the pages the owner was told visitors open for the first time; any other one refuses the publish."""
     from app.platform.audit import service as audit
     from app.platform.site import page_access
 
-    _, changed, found = await _site_changes(db, locked=True)
+    rows, changed, found = await _site_changes(db, locked=True)
     if not changed:
         await db.rollback()
         return {"result": "nothing_to_publish", "documents": []}
@@ -410,6 +422,9 @@ async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_
     if blocking:
         await db.rollback()
         raise HTTPException(422, {"message": "في حاجات ناقصة، ومفيش حاجة اتنشرت", "problems": blocking[:100]})
+    if expected is not None and {p.id for p in await page_access.first_shown(db, rows, changed)} - expected:
+        await db.rollback()
+        raise HTTPException(409, "في صفحة هتظهر للناس لأول مرة وما كانتش في القايمة. راجع القايمة وانشر تاني.")
     done = []
     for page in changed:
         await _write_publish(db, page, user_id, commit=False)

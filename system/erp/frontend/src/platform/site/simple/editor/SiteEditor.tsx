@@ -294,7 +294,8 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
         </aside>
       </div>
       {publishing && <PublishBox client={client} settle={draft.settle} onClose={() => setPublishing(false)}
-        page={nameOf}
+        page={nameOf} homeId={pages.find((p) => p.is_home)?.id ?? null}
+        onHide={async (id) => { await client.hide(id, true); await loadPages(); }}
         say={(problem) => say(problem, !problem.document || problem.document.id === docId ? doc : null, types, ui)}
         onGoogle={() => { setPublishing(false); if (siteId) { openDocument(siteId); setSelected('search_engines'); } }}
         onOpen={(problem) => {

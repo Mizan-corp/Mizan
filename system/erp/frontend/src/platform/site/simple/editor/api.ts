@@ -9,7 +9,8 @@ export type PageDetail = EditorPage & { draft_tree: unknown; published_tree: unk
 /** A page's preview is at `<base>/<its id>?lang=ar`, for this many minutes. */
 export type Preview = { base: string; minutes: number };
 /** What «انشر» would do now: nothing is written. */
-export type PublishCheck = { documents: { id: string }[]; problems: Problem[]; search_engines: boolean };
+/** `first_shown`: the pages visitors could open for the first time after this publish. */
+export type PublishCheck = { documents: { id: string }[]; first_shown: { id: string; slug: string }[]; problems: Problem[]; search_engines: boolean };
 export type SiteRecord = { id: string; name: string; image: string | null };
 /** Records by name, or the named ones. `offered`: false while their module is off or keeps them off the site. */
 export type FindRecords = (source: string, what: { q?: string; ids?: string[] }) => Promise<{ offered: boolean; items: SiteRecord[] }>;
@@ -55,7 +56,7 @@ export function createEditorClient(baseUrl: string, fetchImpl: FetchLike = (inpu
     records: (lang: Lang): FindRecords => (source, { q = '', ids = [] }) =>
       call('GET', `/site/records?${new URLSearchParams({ source, lang, ...(q ? { q } : {}), ...(ids.length ? { ids: ids.join(',') } : {}) })}`),
     check: () => call<PublishCheck>('GET', '/site/publish'),
-    publish: () => call<Published>('POST', '/site/publish'),
+    publish: (firstShown: string[]) => call<Published>('POST', '/site/publish', { first_shown: firstShown }),
     preview: () => call<Preview>('POST', '/site/preview'),
   };
 }

@@ -89,7 +89,7 @@ beforeEach(() => {
       return { ...page(id), draft_tree: tree, published_tree: null, edit_token: `t${token}` };
     }),
     records: () => vi.fn(async (_source: string, { q = '', ids = [] as string[] }) => ({ offered: true, items: SHOP.filter((one) => (ids.length ? ids.includes(one.id) : one.name.includes(q))) })),
-    check: vi.fn(async () => ({ documents: [{ id: 'home' }], problems: [], search_engines: false })),
+    check: vi.fn(async () => ({ documents: [{ id: 'home' }], first_shown: [], problems: [], search_engines: false })),
     publish: vi.fn(async () => ({ result: 'published' as const, documents: [] })),
     preview: async () => ({ base: 'https://shop-c.example/_preview/pass', minutes: 60 }),
   } as unknown as EditorClient;
@@ -379,7 +379,7 @@ describe('the section editor', () => {
     fireEvent.change(box(form, 'العنوان عربي'), { target: { value: 'آخر كلمة' } });
     const missing = { document: { id: 'home', kind: 'page', slug: 'home' }, path: 'sections.0.content.title.en', message: 'is empty in this language', level: 'must' };
     const waits = { document: { id: 'site', kind: 'site', slug: null }, path: 'identity.name.en', message: 'is empty in this language', level: 'can_wait' } as const;
-    vi.mocked(client.check).mockResolvedValueOnce({ documents: [{ id: 'home' }], problems: [missing, waits as never], search_engines: true });
+    vi.mocked(client.check).mockResolvedValueOnce({ documents: [{ id: 'home' }], first_shown: [], problems: [missing, waits as never], search_engines: true });
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
     const dialog = document.querySelector('dialog')!;
     const [first] = await within(dialog).findAllByText('مش مكتوب باللغة دي', undefined, { timeout: 3000 });
@@ -395,6 +395,28 @@ describe('the section editor', () => {
     expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();
     fireEvent.click(within(document.querySelector('dialog')!).getByText('غيّرها'));
     expect(await screen.findByRole('checkbox', { name: 'يظهر في جوجل' })).toBeTruthy();
+  });
+
+  it('names the pages that go public for the first time, and keeps the one the owner hides there', async () => {
+    await open();
+    const all = { documents: [{ id: 'home' }], problems: [], search_engines: true };
+    vi.mocked(client.check).mockResolvedValueOnce({ ...all, first_shown: [{ id: 'home', slug: 'home' }, { id: 'about', slug: 'about' }] })
+      .mockResolvedValue({ ...all, first_shown: [{ id: 'home', slug: 'home' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
+    const dialog = document.querySelector('dialog')!;
+    expect(await within(dialog).findByText('صفحات هتظهر للناس لأول مرة')).toBeTruthy();
+    const hides = within(dialog).getAllByText('سيبها مخفية');
+    expect(hides).toHaveLength(1); // the home page can't be hidden
+    fireEvent.click(hides[0]!);
+    await waitFor(() => expect(client.hide).toHaveBeenCalledWith('about', true));
+    await waitFor(() => expect(within(dialog).queryByText('/about')).toBeNull());
+    // Another page appeared since the list was drawn: nothing is published, and the list is shown again.
+    vi.mocked(client.publish).mockRejectedValueOnce(new EditorError(409, '', []));
+    fireEvent.click(await within(dialog).findByText('انشر'));
+    expect(await within(dialog).findByText('القايمة اتغيّرت. راجعها وانشر تاني.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('انشر'));
+    await waitFor(() => expect(client.publish).toHaveBeenLastCalledWith(['home']));
+    expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();
   });
 
   it('resizes a pane from the keyboard and remembers it', async () => {
