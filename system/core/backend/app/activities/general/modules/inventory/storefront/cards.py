@@ -2,7 +2,7 @@
 import json
 from dataclasses import dataclass
 from uuid import UUID
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from app.framework import rich_text
 from app.framework.storefront_runtime import SourceUnavailable
 from app.framework.storefront_values import media_value, price_value, product_name_for_language
@@ -11,7 +11,7 @@ from app.platform.tenancy.context import current_tenant_id
 from app.framework.files import WorkspaceFile
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
-from app.activities.general.modules.inventory.storefront.medicines import on_site, prescription_only
+from app.activities.general.modules.inventory.storefront.medicines import on_site, only_controlled, prescription_only
 
 SETTING_KEY = 'inventory_website_cards_v0'
 SCHEMA = 'mizan.inventory-website-cards.experimental.v0'
@@ -481,7 +481,9 @@ async def route_category_available(db, context, category_id):
     publication_raw = await db.scalar(select(StoreSetting.value).where(
         StoreSetting.tenant_id == context.tenant_id,
         StoreSetting.key == _provider.SETTING_KEY))
-    return category_uuid in _provider.publication_ids(publication_raw)['categories']
+    if category_uuid not in _provider.publication_ids(publication_raw)['categories']:
+        return False
+    return not await db.scalar(select(or_(*(only_controlled(context.tenant_id, c, category_uuid) for c in (Product.category_id, Product.subcategory_id)))))
 
 
 async def read_route_item(db, context, item_key, fields):
@@ -929,7 +931,8 @@ async def probe_route_categories(db, context, limit=24):
 
 @dataclass(frozen=True)
 class CategoryAddresses:
-    """The published categories' addresses (/category/<segment>). `by_id`: category id -> segment,
+    """The published categories' addresses (/category/<segment>). `by_id`: category id -> segment, or None
+    for one that isn't on the site after all (medicines.only_controlled): the links to it are left out,
     `by_segment`: its reverse, `moved`: a segment a category answered on before -> the one it answers
     on now."""
     by_id: dict
@@ -963,9 +966,12 @@ async def category_addresses(db, context):
     if recorded not in LINKED or not published:
         return none
     rows = []
-    for rank, model in enumerate((Category, Subcategory)):
-        rows += [(rank, r) for r in (await db.execute(select(model.id, model.name, model.slug, model.previous_slugs).where(
+    for rank, (model, kept_in) in enumerate(((Category, Product.category_id), (Subcategory, Product.subcategory_id))):
+        rows += [(rank, r) for r in (await db.execute(select(
+            model.id, model.name, model.slug, model.previous_slugs, only_controlled(context.tenant_id, kept_in, model.id).label('off')).where(
             model.tenant_id == context.tenant_id, model.id.in_(published)))).all()]
+    off = {str(r.id): None for _, r in rows if r.off}
+    rows = [(rank, r) for rank, r in rows if not r.off]
     claims = {}
     for rank, r in rows:
         key = _public_slug_key(r.slug or r.name)
@@ -983,7 +989,7 @@ async def category_addresses(db, context):
             for old in {split_key(r.name), *(_public_slug_key(x) for x in (r.name, *(r.previous_slugs or [])) if isinstance(x, str))}:
                 if old and old not in by_segment:
                     left.setdefault(old, []).append(by_id[str(r.id)])
-    return CategoryAddresses(by_id, by_segment, {old: now[0] for old, now in left.items() if len(now) == 1})
+    return CategoryAddresses({**by_id, **off}, by_segment, {old: now[0] for old, now in left.items() if len(now) == 1})
 
 
 async def public_category_addresses(db, context):

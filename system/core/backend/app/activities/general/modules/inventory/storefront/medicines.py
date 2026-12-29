@@ -6,7 +6,7 @@ The fields count whatever the shop's activity, and anything but a clear "no" cou
 """
 from uuid import UUID
 
-from sqlalchemy import and_, func, not_, select
+from sqlalchemy import and_, exists, func, not_, select
 
 from app.activities.general.modules.inventory.models.product import Product
 
@@ -28,6 +28,15 @@ def by_prescription():
 def on_site():
     """The products a visitor can be shown, in every list, search, address and sitemap: active, and not controlled."""
     return and_(Product.is_active.is_(True), not_(controlled()))
+
+
+def only_controlled(tenant_id, kept_in, group_id):
+    """Whether a category (`kept_in`: the product's column that names it) holds controlled medicines and nothing a visitor
+    can be shown: it has no page and no link on the site. An empty one keeps both, as ever."""
+    def holds(which):
+        return exists().where(Product.tenant_id == tenant_id, kept_in == group_id, which)
+
+    return and_(holds(and_(Product.is_active.is_(True), controlled())), not_(holds(on_site())))
 
 
 async def prescription_only(db, tenant_id, ids) -> set[str]:

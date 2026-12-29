@@ -348,7 +348,8 @@ _FORM_ERROR: ContextVar[str | None] = ContextVar("mz_form_error", default=None)
 # record) whose empty state is the main heading. Set by render_document; a page rendered on its
 # own (the Studio's checks, tests) has none, and the blocks fall back to their own content.
 _PAGE_CTX: ContextVar[dict | None] = ContextVar("mz_page_ctx", default=None)
-# The published categories' readable addresses (category id -> segment), set by the visitor route.
+# The published categories' readable addresses (category id -> segment, or None for one that isn't on the site), set by
+# the visitor route.
 _CATEGORY_SEGMENTS: ContextVar[dict] = ContextVar("mz_category_segments", default={})
 _CATEGORY_BY_ID = re.compile(r"^/category/c/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=$|[?#])")
 
@@ -2506,6 +2507,11 @@ def _link_label(entry, lang: str) -> str:
     return _chrome_label(entry.get("labels"), lang, plain if isinstance(plain, str) else "")
 
 
+def _off_the_site(href: str) -> bool:
+    by_id = _CATEGORY_BY_ID.match(href)
+    return bool(by_id) and _CATEGORY_SEGMENTS.get().get(by_id[1], "") is None
+
+
 def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: str = "ar",
                  link_lang: str | None = None) -> list:
     links = []
@@ -2514,7 +2520,7 @@ def _theme_links(entries, limit: int = 8, link_base: str | None = None, lang: st
             continue
         href = _safe_href(entry.get("href"))
         label = _link_label(entry, lang)
-        if href is None or not label:
+        if href is None or not label or _off_the_site(href):
             continue
         links.append((_site_link(href, link_base, link_lang), label[:40]))
     return links

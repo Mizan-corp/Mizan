@@ -8,6 +8,7 @@ neither in a cart nor in an order.
 import json
 import unittest
 import uuid
+from urllib.parse import unquote
 
 from tests import test_public_checkout_refused_pg as shop
 
@@ -58,6 +59,35 @@ class MedicineTests(shop.Shop):
             self.assertIn('schema.org/InStoreOnly', page)
             self.assertIn('Sold at the pharmacy, with a prescription', (await c.get('/en/product/augmentin')).text)
             self.assertIn('augmentin', (await c.get('/sitemap.xml')).text)
+
+    async def test_a_category_of_controlled_medicines_only_has_no_link_and_no_page(self):
+        from app.activities.general.modules.inventory.storefront import provider
+
+        await self.medicines()
+        page = shop.tree('product_listing')
+        page['children'][0]['children'][0]['children'][0]['settings'] = {'desktop': {'scope': 'route'}}
+        await self.sql("INSERT INTO site_pages (id, tenant_id, slug, titles, status, published_tree, is_home)"
+                       " VALUES (gen_random_uuid(), :t, 'category', CAST(:ti AS jsonb), 'published', CAST(:tr AS jsonb), false)",
+                       ti=json.dumps({'ar': 'القسم', 'en': 'Category'}), tr=json.dumps(page))
+        names = {name: str(uuid.uuid4()) for name in ('جدول', 'مسكنات', 'فاضي')}  # controlled only, some of each, empty
+        for name, cid in names.items():
+            await self.sql("INSERT INTO categories (id, tenant_id, name) VALUES (:c, :t, :n)", c=uuid.UUID(cid), n=name)
+        for product, name in ((TRAMADOL, 'جدول'), (PANADOL, 'مسكنات')):
+            await self.sql("UPDATE products SET category_id = :c WHERE tenant_id = :t AND id = :i", c=uuid.UUID(names[name]), i=self.p[product])
+        await self.sql("UPDATE store_settings SET value = jsonb_set(value::jsonb, '{categories}', CAST(:c AS jsonb))::text WHERE tenant_id = :t AND key = :k",
+                       c=json.dumps(list(names.values())), k=provider.SETTING_KEY)
+        links = [{'label': name, 'href': f'/category/c/{cid}'} for name, cid in names.items()]
+        theme = {**shop.THEME, 'header': {**shop.THEME['header'], 'bar_links': links}, 'footer': {'links': links}, 'seo': {'index': True}}
+        await self.sql("INSERT INTO site_activation (tenant_id, host, slug, page_path, enabled, allow_connected_data, theme)"
+                       " VALUES (:t, :h, :s, 'category', true, true, '{}')", h=self.host, s=self.slug)
+        await self.sql("UPDATE site_activation SET theme = CAST(:th AS jsonb) WHERE tenant_id = :t", th=json.dumps(theme))
+        async with self.client() as c:
+            for path in ('/', '/cart', '/nothing-here', '/sitemap.xml'):
+                self.assertNotIn('جدول', unquote((await c.get(path)).text), path)
+            self.assertIn('فاضي', (await c.get('/')).text)
+            found = {name: [(await c.get(at, follow_redirects=True)).status_code for at in (f'/category/{name}', f'/category/c/{cid}')]
+                     for name, cid in names.items()}
+            self.assertEqual(found, {'جدول': [404, 404], 'مسكنات': [200, 200], 'فاضي': [200, 200]})
 
     async def test_the_server_puts_neither_in_a_cart(self):
         await self.medicines()
