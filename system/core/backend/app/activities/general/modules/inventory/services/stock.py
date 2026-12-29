@@ -383,6 +383,22 @@ class Locked:
     balance: Decimal
 
 
+async def lock_balances(db: AsyncSession, warehouse_id: uuid.UUID, product_ids) -> dict[uuid.UUID, Decimal]:
+    """Each product's balance in this branch, counted there or not, locked in id order until the caller commits; a
+    row that isn't there is made at 0, in its turn. A service has none.
+
+    What moves several products calls this (or lock_many) before it moves the first. The one order for all that sells, so that two of
+    them never wait for each other: the customer, the document, these balances, the invoice's number, the wallet or
+    the safe, then the ledger, which may post (and hold its entry number) as soon as stock moves."""
+    ids = {"t": bound_tenant_id(), "w": warehouse_id, "ids": list(product_ids)}
+    # `WHERE false`: a row that is there is locked and not written again.
+    await db.execute(text("INSERT INTO stock_balances AS b (product_id, warehouse_id, qty) SELECT p.id, :w, 0 FROM products p "
+                          "WHERE p.tenant_id = :t AND p.id = ANY(:ids) AND p.kind <> 'service' ORDER BY p.id "
+                          "ON CONFLICT (product_id, warehouse_id) DO UPDATE SET qty = b.qty WHERE false"), ids)
+    return dict((await db.execute(text("SELECT product_id, qty FROM stock_balances WHERE tenant_id = :t AND warehouse_id = :w "
+                                       "AND product_id = ANY(:ids)"), ids)).all())
+
+
 async def lock_many(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list[uuid.UUID]) -> dict:
     """Per product, what branch_state says of it in this branch and its `balance`, locked until the caller
     commits: every product, then every balance, each in id order, as receipts and sales take them. The
@@ -390,13 +406,10 @@ async def lock_many(db: AsyncSession, warehouse_id: uuid.UUID, product_ids: list
     ids = {"t": bound_tenant_id(), "w": warehouse_id, "ids": sorted(product_ids, key=str)}
     products = (await db.execute(text("SELECT id, name, kind FROM products WHERE tenant_id = :t AND id = ANY(:ids) "
                                       "ORDER BY id FOR NO KEY UPDATE"), ids)).all()
-    await db.execute(text("INSERT INTO stock_balances (product_id, warehouse_id, qty) SELECT p.id, :w, 0 FROM products p "
-                          "WHERE p.tenant_id = :t AND p.id = ANY(:ids) ORDER BY p.id ON CONFLICT (product_id, warehouse_id) DO NOTHING"), ids)
-    balances = dict((await db.execute(text("SELECT product_id, qty FROM stock_balances WHERE tenant_id = :t AND warehouse_id = :w "
-                                           "AND product_id = ANY(:ids) ORDER BY product_id FOR UPDATE"), ids)).all())
+    balances = await lock_balances(db, warehouse_id, product_ids)
     counted = set((await db.execute(text("SELECT product_id FROM warehouse_product_status WHERE tenant_id = :t AND warehouse_id = :w "
                                          "AND product_id = ANY(:ids) AND status = 'tracked'"), ids)).scalars())
-    return {p.id: Locked(p.name, p.kind, p.id in counted, balances[p.id]) for p in products}
+    return {p.id: Locked(p.name, p.kind, p.id in counted, balances.get(p.id, Decimal("0"))) for p in products}
 
 
 async def apply_differences(db: AsyncSession, warehouse_id: uuid.UUID, lines: list[Difference], *, created_by, ref_type: str,
