@@ -24,6 +24,7 @@ from app.activities.general.modules.inventory.models import MovementType, Produc
 from app.activities.general.modules.inventory.models.transfer import CANCELLED, LESS, OPEN, PARTLY, RECEIVED, SENT, SHORT
 from app.activities.general.modules.inventory.schemas.transfer import DecideIn, ReceiveIn, SendIn, TakeBackIn
 from app.activities.general.modules.inventory.services import stock
+from app.activities.general.modules.inventory.transfers import messages
 from app.core.exceptions import BusinessError, ConflictError, NotFoundError
 from app.platform.archive.models import ArchivedDocument, DocType
 from app.platform.archive.numbering import next_number
@@ -69,7 +70,7 @@ async def _to_change(db: AsyncSession, transfer_id: uuid.UUID, version: int, use
     return t, await lines_of(db, t.id)
 
 
-async def _place(db: AsyncSession, warehouse_id: uuid.UUID) -> Warehouse:
+async def place(db: AsyncSession, warehouse_id: uuid.UUID) -> Warehouse:
     w = await db.scalar(select(Warehouse).where(Warehouse.id == warehouse_id))
     if w is None:
         raise NotFoundError("المكان ده مش موجود")
@@ -158,7 +159,7 @@ async def _settle(db: AsyncSession, t: StockTransfer, lines: list[StockTransferL
 
 async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | None = None) -> StockTransfer:
     """The goods leave the source. With `arrived` they join the destination in the same step."""
-    source, destination = await _place(db, data.from_warehouse_id), await _place(db, data.to_warehouse_id)
+    source, destination = await place(db, data.from_warehouse_id), await place(db, data.to_warehouse_id)
     await must_work_in(db, user, source.id)
     if data.arrived:
         await must_work_in(db, user, destination.id)
@@ -196,6 +197,8 @@ async def send(db: AsyncSession, data: SendIn, user, *, request_number: str | No
         for line in lines:
             await _come_in(db, t, line, line.sent, destination.id, user, ref_type=REF, counted=False)
             line.arrived = line.sent
+    else:
+        await messages.coming(db, t, user, *RECEIVE)
     return await _settle(db, t, lines, MOVED if data.arrived else SENT_ALL, user, {x.id: x.sent for x in lines},
                          said=f"تحويل {t.number} من «{source.name}» إلى «{destination.name}»: {len(wanted)} صنف" + (" (وصلت)" if data.arrived else ""))
 
@@ -237,7 +240,10 @@ async def receive(db: AsyncSession, transfer_id: uuid.UUID, data: ReceiveIn, use
         short = short or qty < open_
     t.ended = not data.more_coming
     kind = ARRIVED_ALL if not short else ARRIVED_PART if data.more_coming else ARRIVED_SHORT
-    return await _settle(db, t, lines, kind, user, {k: x.qty for k, x in got.items()}, said=f"استلام التحويل {t.number}")
+    await _settle(db, t, lines, kind, user, {k: x.qty for k, x in got.items()}, said=f"استلام التحويل {t.number}")
+    if t.status == SHORT:
+        await messages.difference(db, t, user, DECIDE)
+    return t
 
 
 def _answers(lines: list[StockTransferLine], said: dict[uuid.UUID, bool | None]) -> dict[uuid.UUID, bool | None]:

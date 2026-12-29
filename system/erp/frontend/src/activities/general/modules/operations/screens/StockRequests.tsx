@@ -1,19 +1,17 @@
 // Stock requests (OPS-4): a branch asks another for goods; a manager approves (operations:approve) or
-// rejects; once approved, someone working in both branches fulfils it, which makes a dispatch
-// (DSP-…) for the requested quantities or less. The maker may cancel it before approval.
+// rejects; once approved, someone in the branch that has the goods prepares it as a transfer, for the
+// requested quantities or less. The maker may cancel it before approval.
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Check, ClipboardList, Send, X } from "lucide-react";
+import { buttonVariants } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { api } from "@/lib/api";
 import { dateTime, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
-import { AmountInput } from "@app/components/AmountInput";
-import { amountProblem } from "@app/lib/amount";
-import { useErpText } from "@app/lib/erpStrings";
-import { newLocalId } from "@app/lib/offline";
-import { readAmount } from "@activities/general/modules/inventory/lib";
+import { useTenantNav } from "@app/lib/tenant";
 
 interface RequestItem { product_id: string; name: string; qty: number }
 interface RequestDoc {
@@ -42,12 +40,12 @@ export function StockRequests() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { can, user } = useAuth();
+  const { tenantTo } = useTenantNav();
   const approver = can("operations:approve");
   const [status, setStatus] = useState("pending");
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<Action>(null);
   const [reason, setReason] = useState("");
-  const [fulfilling, setFulfilling] = useState<RequestDoc | null>(null);
   const list = useQuery({
     queryKey: ["operations", "requests", status, page],
     queryFn: () => api.get<{ items: RequestDoc[]; total: number; pages: number }>("/operations/", {
@@ -100,7 +98,7 @@ export function StockRequests() {
                       <Button size="sm" onClick={() => setAction({ kind: "approve", doc: d })}><Check className="size-4" /> اعتماد</Button>
                     )}
                     {s === "approved" && can("operations") && (
-                      <Button size="sm" onClick={() => setFulfilling(d)}><Send className="size-4" /> صرف</Button>
+                      <Link to={tenantTo(`/inventory/transfers/new?request=${d.id}`)} className={buttonVariants({ size: "sm" })}><Send className="size-4" /> صرف</Link>
                     )}
                     {((approver && (s === "pending" || s === "approved")) || (mine && s === "pending")) && (
                       <Button size="sm" variant="ghost" onClick={() => setAction({ kind: "cancel", doc: d })}>
@@ -159,55 +157,6 @@ export function StockRequests() {
           </Button>
         </div>
       </Modal>
-      <FulfilModal doc={fulfilling} onClose={() => setFulfilling(null)} />
     </div>
-  );
-}
-
-function FulfilModal({ doc, onClose }: { doc: RequestDoc | null; onClose: () => void }) {
-  const { tf } = useErpText();
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const [qty, setQty] = useState<Record<string, string>>({});
-  const [clientId] = useState(newLocalId);
-  const items = doc?.metadata.items ?? [];
-  const value = (i: RequestItem) => qty[i.product_id] ?? String(i.qty);
-  const upTo = (i: RequestItem) => ({ places: 3, min: 0, max: i.qty });
-  const wrong = (i: RequestItem) => amountProblem(value(i), upTo(i));
-  const bad = items.some(wrong);
-  const lines = items.map((i) => ({ product_id: i.product_id, qty: readAmount(value(i)) })).filter((l) => l.qty && l.qty.gt(0));
-  const send = useMutation({
-    mutationFn: () => api.post<{ dispatch: { doc_number: string } }>(`/operations/stock-requests/${doc!.id}/fulfil`, {
-      items: lines.map((l) => ({ product_id: l.product_id, qty: l.qty!.toString() })), client_id: clientId,
-    }),
-    onSuccess: (r) => {
-      toast("success", `صُرف الطلب بإذن الصرف ${r.dispatch.doc_number}`);
-      setQty({});
-      for (const k of ["operations", "stock", "movements-ledger"]) qc.invalidateQueries({ queryKey: [k] });
-      onClose();
-    },
-  });
-  return (
-    <Modal open={!!doc} onClose={() => { setQty({}); onClose(); }} title={`صرف الطلب ${doc?.doc_number ?? ""}`}>
-      <div className="flex flex-col gap-4">
-        <p className="text-xs text-muted">
-          يُنشأ إذن صرف من {doc?.metadata.from} إلى {doc?.metadata.to}. اصرف المطلوب أو أقل منه (0 لصنف لا يُصرف)؛ يلزم أن يكون الرصيد كافياً في المخزن المصدر.
-        </p>
-        <ul className="divide-y divide-line/60 rounded-xl border border-line">
-          {items.map((i) => (
-            <li key={i.product_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span className="min-w-0 flex-1 truncate">{i.name} <span className="text-xs text-muted">(المطلوب <span className="num">{fq(i.qty)}</span>)</span></span>
-              <AmountInput quiet {...upTo(i)} className="w-24" aria-label={`الكمية المصروفة من ${i.name}`} value={value(i)}
-                           onChange={(typed) => setQty((q) => ({ ...q, [i.product_id]: typed }))} />
-              {wrong(i) && <p role="alert" className="basis-full text-xs text-destructive-ink">{tf(wrong(i)!, { min: 0, max: fq(i.qty) })}</p>}
-            </li>
-          ))}
-        </ul>
-        {send.isError && <ErrorBox message={(send.error as Error).message} />}
-        <Button className="h-10 w-full font-bold" disabled={bad || !lines.length || send.isPending} onClick={() => send.mutate()}>
-          {send.isPending ? <Spinner /> : "إنشاء إذن الصرف"}
-        </Button>
-      </div>
-    </Modal>
   );
 }

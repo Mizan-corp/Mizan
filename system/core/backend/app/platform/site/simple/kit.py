@@ -431,7 +431,7 @@ def build_category(answers, copy, facts, roles):
         p.band("list", [p.node("list/listing", "product_listing", p.per_lang(
             lambda lang: {"empty_message": _pick(COPY["shop_empty"], lang)}),
             settings={"desktop": {"per_page": "12", "filters": True, "scope": "route"}})]),
-        p.band("more", [p.button("more/button", "all_products", "/shop", style="secondary")]),
+        p.band("more", [p.button("more/button", "all_products", "/shop", style="ghost")]),
     ])
 
 

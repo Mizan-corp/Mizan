@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Empty, ErrorBox } from "@/components/ui";
 import { qty as fq } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/stores/auth";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useLowStock, type LowStockRow } from "../api";
@@ -20,7 +21,7 @@ const SHOWN = 50;
 
 const Total = ({ qty }: { qty: string | number }) => (Number(qty) < 0 ? <Shortage qty={qty} /> : <span className="num">{fq(qty)}</span>);
 
-function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: string }) {
+function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: (r: LowStockRow) => string }) {
   const { t, tf, named, lang } = useErpText();
   const go = useNavigate();
   return (
@@ -48,7 +49,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
                   <TableCell className="num p-3 text-center text-muted-foreground">{Number(r.reorder_point) > 0 ? fq(r.reorder_point) : t("مفيش حد")}</TableCell>
                   <TableCell className="p-3 text-muted-foreground"><span lang={lang(r.unit)}>{r.unit}</span></TableCell>
                   <TableCell className="p-3 text-end">
-                    <Link to={to} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 text-xs text-primary")}>
+                    <Link to={to(r)} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 text-xs text-primary")}>
                       {action}
                       <ArrowUpRight aria-hidden="true" className="size-3" />
                     </Link>
@@ -67,7 +68,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
                        amount={r.current_qty == null ? <span className="text-[13px] font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span>
                          : Number(r.current_qty) < 0 ? <Shortage qty={r.current_qty} /> : <bdi>{fq(r.current_qty)} <span lang={lang(r.unit)}>{r.unit}</span></bdi>}
                        details={[r.is_demo && <SampleTag show />, <>{t("كل الفروع")} <Total qty={r.total_qty} /></>, Number(r.reorder_point) > 0 && <>{t("حد إعادة الطلب")} <span className="num">{fq(r.reorder_point)}</span></>]}
-                       aside={<RowAction aria-label={`${action}: ${name}`} onClick={() => go(to)}>{action}</RowAction>} />
+                       aside={<RowAction aria-label={`${action}: ${name}`} onClick={() => go(to(r))}>{action}</RowAction>} />
             );
           })}
         </ListRows>
@@ -80,6 +81,7 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
 export function LowStockList({ wid }: { wid: string }) {
   const { tenantTo } = useTenantNav();
   const { t, tf } = useErpText();
+  const sends = useAuth((s) => s.can)("operations");
   const q = useLowStock(wid);
 
   if (q.isLoading) {
@@ -109,7 +111,7 @@ export function LowStockList({ wid }: { wid: string }) {
               {t("اقتراحات الشراء")}
             </Link>
           </div>
-          <Rows rows={low} action={t("طلب توريد")} to={tenantTo("/purchases/suggestions")} />
+          <Rows rows={low} action={t("طلب توريد")} to={() => tenantTo("/purchases/suggestions")} />
         </section>
       )}
       {out.length > 0 && (
@@ -120,7 +122,7 @@ export function LowStockList({ wid }: { wid: string }) {
               {t("مفيش منها في الفرع ده وموجودة في فروع تانية: حوّل منها بدل ما تشتري.")}
             </p>
           </div>
-          <Rows rows={out} action={t("تحويل للفرع")} to={tenantTo("/inventory/adjustments")} />
+          <Rows rows={out} action={t("تحويل للفرع")} to={(r) => tenantTo(sends ? `/inventory/transfers/new?to=${wid}&product=${r.product_id}` : "/inventory/adjustments")} />
         </section>
       )}
     </div>

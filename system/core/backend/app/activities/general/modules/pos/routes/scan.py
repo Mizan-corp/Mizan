@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import get_db
 from app.dependencies import require_perm, verify_warehouse_access
-from app.activities.general.modules.inventory.schemas.product import ProductOut
+from app.activities.general.modules.inventory.schemas.product import ProductOutWithBalance
 from app.activities.general.modules.inventory.services.products import for_viewer
 from app.platform.auth.models.user import User
 from app.activities.general.modules.pos import offline, service
@@ -18,17 +18,21 @@ router = APIRouter(prefix="/pos", tags=["pos"])
 @router.get("/scan/{code}")
 async def scan(code: str, warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db),
                current_user: User = Depends(require_perm("pos"))):
-    """`available`: the branch's stock of the product, when a branch is given and has counted it (the till
-    warns when the cart goes over it); null for a service or a product not counted there."""
-    from app.activities.general.modules.inventory.services.stock import get_balance, is_counted
+    """`available`: what the branch can sell of the product, when a branch is given and has counted it (the till
+    warns when the cart goes over it); null for a service or a product not counted there. The product's
+    `expired_qty` and `held_qty`: what the branch has beside that and can't sell."""
+    from app.activities.general.modules.inventory.services.stock import get_balance, is_counted, not_for_sale
 
     found = await service.scan(db, code)
+    # Without costs unless the cashier may see them (INV-8).
+    product = for_viewer(ProductOutWithBalance.model_validate(found["product"]), current_user)
     available = None
     if warehouse_id:
-        if await is_counted(db, found["product"].id, warehouse_id):
-            available = str(await get_balance(db, found["product"].id, warehouse_id))
-    # Without costs unless the cashier may see them (INV-8).
-    return {"product": for_viewer(ProductOut.model_validate(found["product"]), current_user), "qty": str(found["qty"]), "scale": found["scale"],
+        if await is_counted(db, product.id, warehouse_id):
+            cut = (await not_for_sale(db, [product.id], warehouse_id) or {}).get((product.id, warehouse_id), {})
+            product.expired_qty, product.held_qty = cut.get("expired", 0), cut.get("held", 0)
+            available = str(await get_balance(db, product.id, warehouse_id) - sum(cut.values()))
+    return {"product": product, "qty": str(found["qty"]), "scale": found["scale"],
             "available": available}
 
 
