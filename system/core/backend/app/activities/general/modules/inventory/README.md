@@ -26,6 +26,10 @@ Documents copy it onto their lines when they are made; changing it never changes
   Exceptions: the workspace switched off `prevent_negative_stock`, or the calling document passes
   `allow_negative` (offline sale sync). Transfers and dispatches always need the stock, whatever the
   setting. What a branch hasn't counted sells freely (below).
+- **One lock order for what sells**, so that two documents never wait for each other in a circle (Postgres ends one of them and
+  the cashier reads a 500): the customer, the document, the balances of all its products (`stock.lock_balances`,
+  before the first one moves), the invoice's number, the wallet or the safe, then the ledger's entry number, which is
+  held from the first movement that posts. `test_sale_lock_order.py` crosses each pair.
 - **By hand** (`POST /stock/movements`, `POST /stock/adjustment/bulk`): only `adjustment_in`,
   `adjustment_out` and `damage` (posted to the ledger as `stock.adjusted`), and `opening_stock` with
   the `inventory:opening` permission. Purchases, sales, returns and transfers are refused (400): they

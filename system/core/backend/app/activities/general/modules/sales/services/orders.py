@@ -37,6 +37,14 @@ async def _live_invoice(db: AsyncSession, order_id) -> Sale | None:
                              .with_for_update())).scalar_one_or_none()
 
 
+async def on_site_order_completing(db: AsyncSession, **_) -> None:
+    """A new order going straight to a done stage: its balances are locked, its goods leave next and its invoice comes
+    after them. The invoice's number is held now, in its turn (stock.lock_balances)."""
+    from app.platform.archive.numbering import hold
+
+    await hold(db, "INV")
+
+
 async def _left_from(db: AsyncSession, order_id):
     """The warehouse the order's goods left."""
     return await db.scalar(text(
