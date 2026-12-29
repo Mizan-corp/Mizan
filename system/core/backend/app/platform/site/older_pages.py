@@ -229,7 +229,7 @@ class _Reader:
                                "href": self.words(node, f"f{i}_href")})
         actions = [x for x in (self.button(node, "primary_label", "primary_href"), self.button(node, "secondary_label", "secondary_href", "secondary")) if x]
         self.hero = {"title": self.words(node, "title"), "eyebrow": self.words(node, "eyebrow"),
-                     "lead": {k: f"<p>{v}</p>" for k, v in self.words(node, "lead").items()},
+                     "lead": {k: f"<p>{v}</p>" for k, v in self.words(node, "lead").items()}, "does": self.words(node, "lead"),
                      "actions": actions, "points": points}
         self.add("hero", "split-paths", {"title": self.hero["title"], "eyebrow": self.hero["eyebrow"], "lead": self.hero["lead"]}, surface="ink")
 

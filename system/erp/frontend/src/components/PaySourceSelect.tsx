@@ -16,8 +16,9 @@ addErpStrings({
 interface SafeRow { id: string; name: string; safe_type: string; balance?: string }
 interface WalletRow { id: string; name: string; balance?: string }
 
-/** The balance is sent only to holders of finance or reports. */
-const withBalance = (name: string, balance?: string) => (balance != null ? `${name} — ${moneyEGP(balance)}` : name);
+/** The balance is sent only to holders of finance or reports. The name is isolated: an Arabic one would pull the
+ * balance away from its currency on an English page. */
+const withBalance = (name: string, balance?: string) => (balance != null ? `\u2068${name}\u2069 — ${moneyEGP(balance)}` : name);
 
 export function sourceFields(value: string): { safe_id: string | null; wallet_id: string | null } {
   const [kind, id] = value.split(":");
@@ -35,7 +36,7 @@ export function PaySourceSelect({
   onChange: (value: string) => void;
   emptyLabel?: string;
 }) {
-  const { t } = useErpText();
+  const { t, lang } = useErpText();
   const safes = useQuery({ queryKey: ["safes"], queryFn: () => api.get<SafeRow[]>("/safes") });
   const wallets = useQuery({ queryKey: ["wallets"], queryFn: () => api.get<WalletRow[]>("/wallets") });
   const cash = (safes.data ?? []).filter((s) => s.safe_type !== "bank");
@@ -47,21 +48,21 @@ export function PaySourceSelect({
       {!!cash.length && (
         <optgroup label={t("الخزائن")}>
           {cash.map((s) => (
-            <option key={s.id} value={`safe:${s.id}`}>{withBalance(s.name, s.balance)}</option>
+            <option key={s.id} value={`safe:${s.id}`} lang={lang(s.name)}>{withBalance(s.name, s.balance)}</option>
           ))}
         </optgroup>
       )}
       {!!banks.length && (
         <optgroup label={t("الحسابات البنكية")}>
           {banks.map((s) => (
-            <option key={s.id} value={`safe:${s.id}`}>{withBalance(s.name, s.balance)}</option>
+            <option key={s.id} value={`safe:${s.id}`} lang={lang(s.name)}>{withBalance(s.name, s.balance)}</option>
           ))}
         </optgroup>
       )}
       {!!wallets.data?.length && (
         <optgroup label={t("المحافظ")}>
           {wallets.data.map((w) => (
-            <option key={w.id} value={`wallet:${w.id}`}>{withBalance(w.name, w.balance)}</option>
+            <option key={w.id} value={`wallet:${w.id}`} lang={lang(w.name)}>{withBalance(w.name, w.balance)}</option>
           ))}
         </optgroup>
       )}

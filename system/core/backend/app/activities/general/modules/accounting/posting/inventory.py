@@ -26,6 +26,8 @@ from app.core.exceptions import ConflictError
 KINDS = {"adjustment_in": "زيادة جرد", "adjustment_out": "نقص جرد", "damage": "بضاعة تالفة",
          "opening_stock": "رصيد افتتاحي للمخزون"}
 SITE_ORDER = ("site_order", "site_order_cancel")
+# Goods received after a count that already had them go out again (inventory/transfers): off what it was posted to.
+COUNTED = {"transfer_first_count": "opening_equity", "transfer_counted": "other_income"}
 CREDIT_ROLE = {"adjustment_in": "other_income", "opening_stock": "opening_equity"}
 
 
@@ -46,15 +48,16 @@ async def on_stock_adjusted(db: AsyncSession, *, movements, user_id=None, **_) -
     if not posted:
         return
     tid = tenant_of(posted[0][0])
-    if any(kind == "opening_stock" for _, kind, _ in posted) and not await _opening_in_force(db, tid):
-        posted = [p for p in posted if p[1] != "opening_stock"]
+    at_opening = [p for p in posted if p[1] == "opening_stock" or p[0].ref_type == "transfer_first_count"]
+    if at_opening and not await _opening_in_force(db, tid):
+        posted = [p for p in posted if p not in at_opening]
         if not posted:
             return
     for _, kind, value in posted:
         values[kind] = values.get(kind, Decimal("0")) + value
     inventory, lines = await role(db, tid, "inventory"), []
     for kind, value in values.items():
-        other = await role(db, tid, CREDIT_ROLE.get(kind, "inventory_loss"))
+        other = await role(db, tid, COUNTED.get(posted[0][0].ref_type) or CREDIT_ROLE.get(kind, "inventory_loss"))
         lines += [dr(inventory, value), cr(other, value)] if kind in CREDIT_ROLE else [dr(other, value), cr(inventory, value)]
     first, notes = posted[0][0], {mv.note for mv, _, _ in posted}
     memo = [" + ".join(KINDS[k] for k in values), *(n for n in notes if n and len(notes) == 1)]
@@ -101,7 +104,8 @@ async def on_cost_found(db: AsyncSession, *, costs, movements, on_hand, user_id=
         elif kept_since is None or m.created_at < kept_since:
             continue
         elif m.kind in ("adjustment_out", "damage"):
-            add("inventory_loss", m.warehouse_id, value)
+            if (name := COUNTED.get(m.ref_type, "inventory_loss")) != "opening_equity":
+                add(name, m.warehouse_id, value)
         elif m.kind == "adjustment_in":
             add("other_income", m.warehouse_id, -value)
     if opened is not None:
