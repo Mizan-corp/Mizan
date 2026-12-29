@@ -92,3 +92,31 @@ async def test_nobody_learns_another_branchs_stock(env):
         assert float(boss["lines"][0]["available"]) == 20 and boss["may"]["answer"] is True
         await _sql(env, "DELETE FROM user_warehouses WHERE user_id = :u", u=env["users"]["storekeeper"])
         await _do(c, env, doc, who="storekeeper", ok=404)
+
+
+async def test_who_may_approve_hears_of_a_request_once(env):
+    async with _client() as c:
+        body = {"from_warehouse_id": str(env["b"]), "to_warehouse_id": str(env["a"]), "client_id": str(uuid.uuid4()),
+                "items": [{"product_id": str(env["product"]), "qty": "2"}]}
+        for _ in range(2):  # sent again by a till that got no answer
+            r = await c.post("/operations/stock-request", headers=env["h"]["storekeeper"], json=body)
+            assert r.status_code == 200, r.text
+        [told] = await _told(c, env, "manager")
+        assert (told["type"], told["link"]) == ("request_new", f"/inventory/transfers/requests/{r.json()['id']}")
+        assert await _told(c, env, "cashier") == [] == await _told(c, env)  # can't approve it; made it
+        await _ask(c, env, {env["product"]: 1}, who="manager")
+        assert len(await _told(c, env, "manager")) == 1  # his own
+
+
+async def test_a_send_that_crosses_a_cancel_is_refused_and_says_so(env):
+    async with _client() as c:
+        early = await _ask(c, env, {env["product"]: 1})
+        await _do(c, env, early, "/cancel", who="storekeeper")
+        assert [n["type"] for n in await _told(c, env, "manager")] == ["request_new"]  # nobody was preparing it
+        doc = await _ask(c, env, {env["product"]: 4})
+        await _do(c, env, doc, "/approve")
+        await _do(c, env, doc, "/cancel", who="storekeeper", reason="لقيناها عندنا")
+        assert [n["type"] for n in await _told(c, env, "manager")].count("request_cancelled") == 1
+        said = (await _do(c, env, doc, "/fulfil", ok=400))["detail"]
+        assert "اتلغى" in said and "storekeeper" in said and "لقيناها عندنا" in said
+        assert await _known(env, env["product"], "b") == 20

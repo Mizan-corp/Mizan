@@ -102,6 +102,7 @@ async def request_stock(db: AsyncSession, data: StockRequestRequest, user) -> di
     await db.flush()
     await audit_log(db, "stock_request", "create", user.id, user.full_name, doc.ref_id,
                     {"from": from_wh.name, "to": to_wh.name, "items_count": len(data.items)}, f"طلب نواقص {doc_number}")
+    await messages.arrived(db, doc, user, from_wh.id, APPROVE)
     return {"id": str(doc.id), "doc_number": doc_number, "doc_type": "stock_request", "items_count": len(data.items)}
 
 
@@ -161,7 +162,7 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
 
 # ── Stock requests (OPS-4): pending → approved → fulfilled (a dispatch), or cancelled ──────────
 
-APPROVE = "operations:approve"
+APPROVE, SEND = "operations:approve", "operations"
 REQUEST_STATUS_LABEL = {"pending": "قيد الانتظار", "approved": "معتمد", "fulfilled": "تم الصرف", "cancelled": "ملغى"}
 
 
@@ -178,6 +179,9 @@ async def _request(db: AsyncSession, doc_id: uuid.UUID, user, *, change: bool = 
 def _refuse_status(meta: dict, allowed: tuple[str, ...], action: str) -> None:
     status = meta.get("status") or "pending"
     if status not in allowed:
+        if status == "cancelled" and (who := meta.get("cancelled_by")):
+            why = f" السبب: {meta['cancel_reason']}" if meta.get("cancel_reason") else ""
+            raise HTTPException(400, f"الطلب ده اتلغى قبل ما يتبعت. لغاه {who}.{why}")
         raise HTTPException(400, f"لا يمكن {action} طلب حالته «{REQUEST_STATUS_LABEL.get(status, status)}»")
 
 
@@ -238,6 +242,8 @@ async def cancel_request(db: AsyncSession, doc_id: uuid.UUID, user, reason: str 
         if not reason:
             raise HTTPException(400, "اكتب سبب الرفض: اللي طلب البضاعة هيقراه.")
         messages.refused(db, doc, user, reason)
+    if meta.get("status") == "approved":
+        await messages.ended(db, doc, user, _warehouse_ids(meta)[0], SEND)
     meta.update(status="cancelled", refused=not own, cancelled_by=user.full_name, cancelled_at=datetime.now(UTC).isoformat(),
                 cancel_reason=reason)
     doc.metadata_ = meta

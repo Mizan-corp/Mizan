@@ -30,7 +30,8 @@
   names the request. With `arrived: false` the goods are only sent, and the branch that asked receives them.
   `Idempotency-Key` or `client_id` make a retry return the first answer.
 - `POST /operations/stock-requests/{id}/cancel`: until it is sent, its maker takes it back, or a holder of
-  `operations:approve` refuses it with a `reason` (400 without one), which whoever asked is sent.
+  `operations:approve` refuses it with a `reason` (400 without one), which whoever asked is sent. Who prepares it hears of it too when it was
+  approved; sending it then is a 400 that says who ended it, and why.
 - `GET /operations/stock-requests/{id}`: asked and approved of each product, and `may`. What the source has is there only
   for who answers it.
 - `POST /operations/stock-requests/enough`: whether a branch has enough of each product, for who may read that branch,
