@@ -253,9 +253,10 @@ async def _steps(shop: Shop):
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])
         should = D(str((await pos.compute_summary(s, env["shift_id"]))["expected_balance"]))
+    in_the_shift = datetime.now(UTC)  # today, whatever the hour is
     await do(pos.close_shift, env["shift_id"], should + 130, None, None, who)
     yield "a drawer closed with too much"
-    await _sale(env, created_at=datetime.now(UTC) - timedelta(hours=1))
+    await _sale(env, created_at=in_the_shift)
     yield "a sale that reached it after that"
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, env["tenant_id"])

@@ -10,8 +10,9 @@ import os
 import re
 import sys
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://unused:unused@127.0.0.1/unused')
 os.environ.setdefault('SECRET_KEY', 'offline-test-not-used-for-signing')
@@ -23,6 +24,7 @@ from app.platform.site.gallery import CONTACTS, MENUS
 from app.platform.site.icons import SOCIAL_ICONS, icon
 from app.platform.site.outside_links import allowed_outside
 from app.platform.site.sections import registry
+from app.platform.tenancy import clock
 
 TYPES = registry().types
 ROWS = [{'key': 'a', 'name': 'لابتوبات', 'href': '/category/1'}, {'key': 'b', 'name': 'شاشات', 'href': '/category/2'}]
@@ -68,10 +70,15 @@ class FooterTests(unittest.TestCase):
         self.assertNotIn('mailto:', without)
 
     def test_the_last_line_knows_the_year_and_the_name(self):
-        year = datetime.now(UTC).year
+        year = clock.today().year
         for footer in (section('footer'), section('footer', bottom_text=None), section('footer', 'stacked')):
             self.assertIn(f'<p>© {year} متجر &lt;نور&gt;</p>', draw(footer=footer))
         self.assertIn(f'<p>© {year} Nour</p>', draw('en', footer=section('footer')))
+
+    def test_the_year_is_new_from_midnight_in_cairo(self):
+        for hour, minute, day, year in ((23, 59, datetime(2026, 12, 31), 2026), (0, 30, datetime(2027, 1, 1), 2027)):
+            with patch.object(clock, 'now', lambda at=day.replace(hour=hour, minute=minute, tzinfo=clock.TZ): at):
+                self.assertIn(f'<p>© {year} Nour</p>', draw('en', footer=section('footer')))
 
     def test_the_shops_pages(self):
         html = draw(footer=section('footer'))
