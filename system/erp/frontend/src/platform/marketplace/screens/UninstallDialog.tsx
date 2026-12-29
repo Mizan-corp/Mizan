@@ -38,7 +38,7 @@ export function UninstallDialog({ module, onClose, onDone }: {
     retry: false,
   });
   const remove = useMutation({
-    mutationFn: () => api.post<{ removed: string[]; purge_after: string | null }>(`/modules/${module!.id}/uninstall`, { confirm: typed, data: ends.length ? mode : "keep" }),
+    mutationFn: (sent: { confirm: string; data: "keep" | "delete" }) => api.post<{ removed: string[]; purge_after: string | null }>(`/modules/${module!.id}/uninstall`, sent),
     onSuccess: (r) => {
       setTyped(""); setMode("keep");
       onDone(r.purge_after
@@ -62,7 +62,7 @@ export function UninstallDialog({ module, onClose, onDone }: {
       ) : preview.isError ? (
         <ErrorBox message={(preview.error as Error).message} />
       ) : p ? (
-        <form className="flex flex-col gap-4 text-sm" onSubmit={(e) => { e.preventDefault(); if (ready) remove.mutate(); }}>
+        <form className="flex flex-col gap-4 text-sm" onSubmit={(e) => { e.preventDefault(); if (ready) remove.mutate({ confirm: typed, data: ends.length ? mode : "keep" }); }}>
           {blocked ? (
             <ErrorBox message={tf("مينفعش توقّفها، لأن نشاط المنشأة بيعتمد عليها ({names})", { names: p.blocked_by.join(t("، ")) })} />
           ) : (
