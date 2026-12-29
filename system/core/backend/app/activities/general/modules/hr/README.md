@@ -206,7 +206,8 @@ sets them, and a `null` sent for one removes it. With no late rule, lateness and
 the time is paid (`credited_hours` of a day) and the payslip says it wasn't deducted; with no missed-punch
 rule, a day with one punch counts as the shift. With one, a missed check-in and a missed check-out cost the same: the
 shift counts to its start or its end, and the rule's hours are deducted once. An entry not yet approved whose day took
-them twice (`افتراض خروج مبكر` in its note) asks to be calculated again (`missed_punch_counted_once` in `changed_rules`). With a late rule, the late time isn't paid and the
+them twice (`افتراض خروج مبكر` in its note) asks to be calculated again (`missed_punch_counted_once` in `changed_rules`). A leave or an errand counts
+by its date when it has no time on it; an entry not yet approved that took one for an absence asks the same (`days_away_counted`). With a late rule, the late time isn't paid and the
 multiplier's hours are deducted on top. `default_shift_start_hour` / `default_shift_end_hour` (for an
 employee without a shift) are empty too. An employee with no shift at all (or one that can't be read) has no
 hours, and none are made up: each day attended is one day's pay (`no_shift`), with no overtime, no lateness

@@ -162,6 +162,15 @@ def not_counted(days: list[dict] | None, settings: dict, ignore_lateness: bool =
     return parts if any(parts.values()) else None
 
 
+def away_all_day(day: dict) -> date | None:
+    """The date of a leave or an errand recorded with no time on it, as the form and the attendance file allow; None for
+    any other day."""
+    on = day.get('work_date')
+    if day.get('status') not in ('leave', 'mission') or day.get('check_in') or day.get('check_out') or not on:
+        return None
+    return on if isinstance(on, date) else date.fromisoformat(str(on)[:10])
+
+
 def shift_minutes(start: int, end: int) -> int:
     """How long a shift is; one that ends at or before its start ends the next day."""
     return end - start if end > start else 24 * 60 - start + end
@@ -278,6 +287,9 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
             day = attendance_day(ref_ts, day_start_hour)
             if day:
                 grouped[day].append(att)
+        elif away := away_all_day(att):  # nothing to punch: the day it was written on is the day
+            if not (att['status'] == 'leave' and weekend_paid and away.weekday() == weekend_day):  # off that day anyway
+                grouped[away].append(att)
 
     scheduled_hours = Decimal(days_in_month * shift_length) / 60 if shift_length else 0
     hourly_rate = (monthly_salary / scheduled_hours) if scheduled_hours else None
