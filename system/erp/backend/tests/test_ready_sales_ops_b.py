@@ -295,6 +295,14 @@ def _dispatch(env, qty="3", **kw) -> dict:
             "items": [{"product_id": str(env["product"]), "qty": qty}], **kw}
 
 
+async def _moved(c, env, qty="3", h=None, **kw) -> dict:
+    """Goods sent and received in one step, by the document the transfer is archived as."""
+    r = await c.post("/inventory/transfers", json=_dispatch(env, qty=qty, arrived=True, **kw), headers=h or env["h"]["manager"])
+    assert r.status_code == 201, r.text
+    doc = await _sql(env, "SELECT id FROM archived_documents WHERE ref_id = :r", r=uuid.UUID(r.json()["id"]))
+    return {"id": str(doc[0].id), "doc_number": r.json()["number"]}
+
+
 async def _qty(env, wh) -> Decimal:
     rows = await _sql(env, "SELECT qty FROM stock_balances WHERE product_id = :p AND warehouse_id = :w",
                       p=env["product"], w=env[wh])
@@ -306,16 +314,15 @@ async def test_a_retried_dispatch_moves_stock_once():
     h = env["h"]["manager"]
     cid = str(uuid.uuid4())
     async with _client() as c:
-        a, b = await asyncio.gather(c.post("/operations/dispatch", json=_dispatch(env, client_id=cid), headers=h),
-                                    c.post("/operations/dispatch", json=_dispatch(env, client_id=cid), headers=h))
-        assert {a.status_code, b.status_code} <= {200, 409}, (a.text, b.text)
-        again = await c.post("/operations/dispatch", json=_dispatch(env, client_id=cid), headers=h)
-        assert again.status_code == 200
-        first = a.json() if a.status_code == 200 else b.json()
-        assert again.json()["doc_number"] == first["doc_number"]
+        body = _dispatch(env, client_id=cid, arrived=True)
+        a, b = await asyncio.gather(c.post("/inventory/transfers", json=body, headers=h), c.post("/inventory/transfers", json=body, headers=h))
+        assert {a.status_code, b.status_code} <= {201, 409}, (a.text, b.text)
+        again = await c.post("/inventory/transfers", json=body, headers=h)
+        assert again.status_code == 201
+        first = a.json() if a.status_code == 201 else b.json()
+        assert again.json()["number"] == first["number"]
         # The same key for another document is a mistake, not a retry.
-        assert (await c.post("/operations/dispatch", json=_dispatch(env, qty="1", client_id=cid),
-                             headers=h)).status_code == 422
+        assert (await c.post("/inventory/transfers", json={**body, **_dispatch(env, qty="1")}, headers=h)).status_code == 422
         key = {"Idempotency-Key": f"req-{uuid.uuid4().hex}"}
         r1 = await c.post("/operations/stock-request", json=_dispatch(env), headers={**h, **key})
         r2 = await c.post("/operations/stock-request", json=_dispatch(env), headers={**h, **key})
@@ -330,7 +337,7 @@ async def test_cancelling_a_dispatch_moves_the_stock_back():
     env = await _env()
     store = await _user(env, "storekeeper", branches=("wh", "wh2"))
     async with _client() as c:
-        d = (await c.post("/operations/dispatch", json=_dispatch(env, qty="5"), headers=store["h"])).json()
+        d = await _moved(c, env, "5", store["h"])
         assert await _qty(env, "wh") == D("45")
         assert (await c.post(f"/operations/{d['id']}/cancel", headers=store["h"])).status_code == 403
         assert (await c.post(f"/operations/{uuid.uuid4()}/cancel", headers=env["h"]["manager"])).status_code == 404
@@ -341,7 +348,7 @@ async def test_cancelling_a_dispatch_moves_the_stock_back():
         req = (await c.post("/operations/stock-request", json=_dispatch(env), headers=store["h"])).json()
         assert (await c.post(f"/operations/{req['id']}/cancel", headers=env["h"]["manager"])).status_code == 404
         # What the destination no longer holds can't go back.
-        d2 = (await c.post("/operations/dispatch", json=_dispatch(env, qty="2"), headers=store["h"])).json()
+        d2 = await _moved(c, env, "2", store["h"])
         await _sql(env, "UPDATE stock_balances SET qty = 1 WHERE product_id = :p AND warehouse_id = :w",
                    p=env["product"], w=env["wh2"])
         r = await c.post(f"/operations/{d2['id']}/cancel", headers=env["h"]["manager"])
@@ -360,12 +367,10 @@ async def test_operations_number_per_workspace_and_list_with_a_total():
     a, b = await _env(), await _env()
     async with _client() as c:
         for env in (a, b):
-            r = await c.post("/operations/dispatch", json=_dispatch(env, qty="1"), headers=env["h"]["manager"])
-            assert r.status_code == 200 and r.json()["doc_number"] == "DSP-000001", r.text
+            assert (await _moved(c, env, "1"))["doc_number"] == "DSP-000001"
             r = await c.post("/operations/stock-request", json=_dispatch(env), headers=env["h"]["manager"])
             assert r.json()["doc_number"] == "REQ-000001"
-        r = await c.post("/operations/dispatch", json=_dispatch(a, qty="1"), headers=a["h"]["manager"])
-        assert r.json()["doc_number"] == "DSP-000002"
+        assert (await _moved(c, a, "1"))["doc_number"] == "DSP-000002"
         page = (await c.get("/operations/", params={"page_size": 2}, headers=a["h"]["manager"])).json()
         assert page["total"] == 3 and page["pages"] == 2 and len(page["items"]) == 2
         second = (await c.get("/operations/", params={"page_size": 2, "page": 2}, headers=a["h"]["manager"])).json()
@@ -385,12 +390,12 @@ async def test_operation_documents_are_bounded():
             _dispatch(env, qty="0"),
             _dispatch(env, qty="1.2345"),
             _dispatch(env, qty="1e12"),
-            _dispatch(env, notes="x" * 1001),
+            _dispatch(env, notes="x" * 1001, note="x" * 1001),
             {**_dispatch(env), "items": [{"product_id": pid, "qty": "999999999"}] * 11},  # total over the document's
         ]
         for body in bad:
-            for path in ("/operations/dispatch", "/operations/stock-request"):
+            for path in ("/inventory/transfers", "/operations/stock-request"):
                 r = await c.post(path, json=body, headers=h)
                 assert r.status_code == 422, (path, r.text[:200])
-        r = await c.post("/operations/dispatch", json=_dispatch(env), headers={**h, "Idempotency-Key": "bad key!"})
+        r = await c.post("/inventory/transfers", json=_dispatch(env), headers={**h, "Idempotency-Key": "bad key!"})
         assert r.status_code == 400

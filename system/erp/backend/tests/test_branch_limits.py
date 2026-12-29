@@ -47,8 +47,10 @@ async def _records(c, env, boss, wh: str) -> dict:
     moved = await _ok(c.post("/stock/movements", headers=boss, json={"product_id": product, "warehouse_id": branch, "movement_type": "damage", "qty": "1", "note": "كسر"}))
     asked = await _ok(c.post("/operations/stock-request", headers=boss, json={"from_warehouse_id": str(env["wh3"]), "to_warehouse_id": branch,
                                                                               "items": [{"product_id": product, "qty": "1"}]}))
-    sent = await _ok(c.post("/operations/dispatch", headers=boss, json={"from_warehouse_id": branch, "to_warehouse_id": str(env["wh3"]),
-                                                                        "items": [{"product_id": product, "qty": "1"}]}))
+    moved_out = await _ok(c.post("/inventory/transfers", headers=boss, json={"from_warehouse_id": branch, "to_warehouse_id": str(env["wh3"]), "arrived": True,
+                                                                             "items": [{"product_id": product, "qty": "1"}]}))
+    doc = (await _sql(env, "SELECT id FROM archived_documents WHERE tenant_id = :t AND ref_id = :r", t=tid, r=uuid.UUID(moved_out["id"])))[0][0]
+    sent = {"id": str(doc), "doc_number": moved_out["number"]}
     entry = await _ok(c.post("/accounting/drafts", headers=boss, json={"date": date.today().isoformat(), "memo": f"entry {wh}", "warehouse_id": branch, "lines": []}))
     lot, rx, log = (str(uuid.uuid4()) for _ in range(3))
     await _sql(env, "INSERT INTO batches_lots (id, tenant_id, product_id, warehouse_id, batch_number, expiry_date, qty, status) VALUES (:i, :t, :p, :w, :n, :e, 5, 'active')",

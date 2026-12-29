@@ -1,4 +1,4 @@
-"""operations module: dispatch, stock-request, list, PDF; goods receipt is gone (410, use purchases)."""
+"""operations module: what a transfer is archived as, stock-request, list, PDF; goods receipt is gone (410, use purchases)."""
 import uuid
 
 from helpers import uid
@@ -10,6 +10,12 @@ from conftest import (admin_api, owner_api, product, supplier, customer,
 def _qty(db, product_id, warehouse_id) -> float:
     row = db.one("SELECT qty FROM stock_balances WHERE product_id = %s AND warehouse_id = %s", (product_id, warehouse_id))
     return float(row[0]) if row else 0.0
+
+
+def _paper(api, transfer) -> dict:
+    """The document a transfer is archived as."""
+    listed = api.ok(api.get("/operations", params={"doc_type": "dispatch_order", "page_size": 200}))["items"]
+    return next(i for i in listed if i["doc_number"] == transfer["number"])
 
 
 def test_dispatch_receipt_request_flow(owner_api, reg, wh, product, db):
@@ -25,10 +31,10 @@ def test_dispatch_receipt_request_flow(owner_api, reg, wh, product, db):
     assert mv.get("qty") or mv.get("id")
     source = _qty(db, product["id"], wh["id"])
 
-    dispatch = owner_api.ok(owner_api.post("/operations/dispatch", json={
-        "from_warehouse_id": wh["id"], "to_warehouse_id": twh["id"],
-        "items": [{"product_id": product["id"], "qty": 2, "unit_cost": "70"}]}))
-    assert dispatch["doc_type"] == "dispatch_order" and dispatch.get("doc_number")
+    moved = owner_api.ok(owner_api.post("/inventory/transfers", json={
+        "from_warehouse_id": wh["id"], "to_warehouse_id": twh["id"], "arrived": True,
+        "items": [{"product_id": product["id"], "qty": 2}]}), 201)
+    assert _paper(owner_api, moved)["doc_type"] == "dispatch_order"
     # Stock really moves between branches (it used to record the movements only).
     assert _qty(db, product["id"], wh["id"]) == source - 2
     assert _qty(db, product["id"], twh["id"]) == 2
@@ -47,8 +53,6 @@ def test_dispatch_receipt_request_flow(owner_api, reg, wh, product, db):
 
     rows = owner_api.ok(owner_api.get("/operations", params={"page_size": 5}))
     assert rows["total"] >= 2 and len(rows["items"]) <= 5
-    assert any(i["doc_number"] == dispatch["doc_number"] for i in owner_api.ok(
-        owner_api.get("/operations", params={"doc_type": "dispatch_order", "page_size": 200}))["items"])
 
 
 def test_dispatch_retry_and_cancel(owner_api, reg, wh, product, db):
@@ -59,11 +63,12 @@ def test_dispatch_retry_and_cancel(owner_api, reg, wh, product, db):
         "product_id": product["id"], "warehouse_id": wh["id"],
         "movement_type": "opening_stock", "qty": "10", "unit_cost": "70"}))
     source = _qty(db, product["id"], wh["id"])
-    body = {"from_warehouse_id": wh["id"], "to_warehouse_id": twh["id"], "client_id": str(uuid.uuid4()),
+    body = {"from_warehouse_id": wh["id"], "to_warehouse_id": twh["id"], "client_id": str(uuid.uuid4()), "arrived": True,
             "items": [{"product_id": product["id"], "qty": 3}]}
-    first = owner_api.ok(owner_api.post("/operations/dispatch", json=body))
-    again = owner_api.ok(owner_api.post("/operations/dispatch", json=body))
-    assert again["doc_number"] == first["doc_number"]  # a retry is the same document (OPS-5)
+    first = owner_api.ok(owner_api.post("/inventory/transfers", json=body), 201)
+    again = owner_api.ok(owner_api.post("/inventory/transfers", json=body), 201)
+    assert again["number"] == first["number"]  # a retry is the same transfer (OPS-5)
+    first = _paper(owner_api, first)
     assert _qty(db, product["id"], wh["id"]) == source - 3
 
     cancelled = owner_api.ok(owner_api.post(f"/operations/{first['id']}/cancel", json={"reason": "e2e"}))
@@ -77,12 +82,12 @@ def test_operations_refuse_bad_input_and_number_uniquely(owner_api, reg, wh, pro
     reg.add("warehouse", twh["id"])
 
     # A negative quantity would pass the stock check and create stock in the source warehouse.
-    r = owner_api.post("/operations/dispatch", json={
+    r = owner_api.post("/inventory/transfers", json={
         "from_warehouse_id": wh["id"], "to_warehouse_id": twh["id"],
         "items": [{"product_id": product["id"], "qty": -5}]})
     assert r.status_code == 422, r.text[:200]
 
-    r = owner_api.post("/operations/dispatch", json={
+    r = owner_api.post("/inventory/transfers", json={
         "from_warehouse_id": "00000000-0000-0000-0000-000000000000", "to_warehouse_id": twh["id"],
         "items": [{"product_id": product["id"], "qty": 1}]})
     assert r.status_code == 404, r.text[:200]

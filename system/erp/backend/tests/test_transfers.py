@@ -487,20 +487,21 @@ async def test_every_step_is_in_the_audit_trail_named_and_with_its_branch(env):
         assert [tuple(r) for r in rows] == [("sent", env["a"]), ("received", env["b"])]
 
 
-async def test_a_dispatch_still_moves_at_once_and_is_a_transfer_too(env):
+async def test_one_step_can_be_cancelled_and_one_that_was_received_is_sent_back(env):
     async with _client() as c:
-        h, places = env["h"]["manager"], {"from_warehouse_id": str(env["a"]), "to_warehouse_id": str(env["b"])}
-        r = await c.post("/operations/dispatch", headers=h, json={**places, "items": [{"product_id": str(env["product"]), "qty": "3"}]})
-        assert r.status_code == 200 and await _have(env) == (7, 23), r.text
-        moved = (await _call(c, env, "GET"))["items"][0]
-        assert (moved["number"], moved["status"]) == (r.json()["doc_number"], "received")
-        r = await c.post(f"/operations/{r.json()['id']}/cancel", headers=h, json={"reason": "غلط"})
+        h = env["h"]["manager"]
+
+        async def paper(t):
+            return (await _sql(env, "SELECT id FROM archived_documents WHERE ref_id = :r", r=uuid.UUID(t["id"])))[0].id
+
+        moved = await _send(c, env, {env["product"]: 3}, who="manager", arrived=True)
+        assert moved["status"] == "received" and await _have(env) == (7, 23)
+        r = await c.post(f"/operations/{await paper(moved)}/cancel", headers=h, json={"reason": "غلط"})
         assert r.status_code == 200 and await _have(env) == (10, 20), r.text
         assert (await _call(c, env, "GET", f"/{moved['id']}"))["status"] == "cancelled"
         # One that someone received there is sent back as a new transfer, not cancelled.
         t = await _receive(c, env, await _send(c, env, {env["product"]: 1}))
-        doc = (await _sql(env, "SELECT id FROM archived_documents WHERE ref_id = :r", r=uuid.UUID(t["id"])))[0].id
-        assert (await c.post(f"/operations/{doc}/cancel", headers=h, json={})).status_code == 409
+        assert (await c.post(f"/operations/{await paper(t)}/cancel", headers=h, json={})).status_code == 409
 
 
 async def test_a_branchs_request_is_sent_and_then_received(env):

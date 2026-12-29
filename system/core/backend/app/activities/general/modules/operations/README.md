@@ -4,13 +4,11 @@
 `manifest.json`; the layout and rules are in docs/MODULE_STANDARD.md.
 
 ## What it does (`/operations`, permission `operations`)
-- `POST /operations/dispatch` (إذن صرف): goods move from one warehouse to another, both of which the
-  user works in (`verify_warehouse_access`); the source must hold the stock; the same batches arrive.
-  Archived as `dispatch_order` and audited. It is a transfer of one step (inventory's `transfers/`); one that is
-  received later is `POST /inventory/transfers`.
+- Goods move between branches with `POST /inventory/transfers` (inventory's `transfers/`), in one step or two. Each
+  transfer is archived here as a `dispatch_order` (إذن صرف).
 - `POST /operations/stock-request` (طلب نواقص): a request document into a warehouse the user works in;
   no stock moves.
-- `POST /operations/{id}/cancel` (`operations:cancel`: managers, admin): cancels a dispatch. What
+- `POST /operations/{id}/cancel` (`operations:cancel`: managers, admin): cancels a transfer made in one step. What
   arrived at the destination goes back to the source by the same path (transfer out and in,
   batches followed), as `dispatch_cancel` movements under the dispatch's reference; refused when the
   destination no longer holds it. Both warehouses must be the user's. The document stays, marked
@@ -41,7 +39,7 @@
   `/operations`.
 
 ## Retries (OPS-5)
-A dispatch or stock request sent again with the same `Idempotency-Key` header or `client_id` in the
+A stock request, or sending one, asked for again with the same `Idempotency-Key` header or `client_id` in the
 body returns the first answer (`app/framework/idempotency.py`); the same key with another body is
 a 422. The screen sends a new `client_id` per document.
 

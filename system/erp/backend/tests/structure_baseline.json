@@ -405,7 +405,6 @@
   "POST /notifications/send",
   "POST /notifications/unregister",
   "POST /notifications/{}/read",
-  "POST /operations/dispatch",
   "POST /operations/goods-receipt",
   "POST /operations/stock-request",
   "POST /operations/stock-requests/{}/approve",

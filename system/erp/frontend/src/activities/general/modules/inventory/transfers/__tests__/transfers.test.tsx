@@ -11,6 +11,7 @@ import type { Ask, Branch, Line, Row, Stock, Transfer } from "../api";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api")>()), api: { get, post, put: vi.fn() } }));
+import AdjustmentsPage from "../../screens/AdjustmentsPage";
 import ReceivePage from "../ReceivePage";
 import SendPage from "../SendPage";
 import TransferPage from "../TransferPage";
@@ -51,6 +52,7 @@ const grant = (...held: string[]) => useAuth.setState({ user: { id: "me", full_n
 
 function show(at: string) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter initialEntries={[at]}><Routes>
+    <Route path="/inventory/adjustments" element={<AdjustmentsPage />} />
     <Route path="/inventory/transfers" element={<TransfersPage />} /><Route path="/inventory/transfers/new" element={<SendPage />} />
     <Route path="/inventory/transfers/:id/receive" element={<ReceivePage />} /><Route path="/inventory/transfers/:id" element={<TransferPage />} />
   </Routes></MemoryRouter></ToastProvider></QueryClientProvider>);
@@ -95,6 +97,13 @@ describe("the list", () => {
     places = branches([{}, { mine: false }]);
     show("/inventory/transfers/new");
     expect(await screen.findByText("انت مضاف على مكان واحد بس. اطلب من المدير يضيفك على المكان التاني.")).toBeTruthy();
+  });
+  it("is one tap away from the page the old form was on, for who has only the stock permission", async () => {
+    grant("inventory");
+    show("/inventory/adjustments");
+    expect(await screen.findByText("جرد أو تسوية أو تالف")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("link", { name: "افتح التحويلات" }));
+    expect(await screen.findByText("تحويل جديد")).toBeTruthy();
   });
   it("offers no new transfer to who only receives", async () => {
     grant("operations:receive");
