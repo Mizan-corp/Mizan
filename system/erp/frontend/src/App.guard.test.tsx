@@ -45,6 +45,7 @@ describe("a module's screen", () => {
   });
 
   it("links to the modules only for whoever may turn one on", async () => {
+    act(() => useAuth.setState({ user: { id: "u1", permissions: ["settings"] } } as never));
     useModulesStore.setState({ isLoaded: true });
     expect((await screen.findByRole("button", { name: "الوحدات" })).getAttribute("href")).toContain("/modules");
     act(() => useAuth.setState({ user: { id: "u2", permissions: ["pos"] } } as never));
