@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { backLinks, backToTop, boot, events, haptics, load, navIntent, pageState, scrollDirection, wanted } from '../src/core';
+import { backLinks, backToTop, boot, events, haptics, load, pageState, scrollDirection, wanted } from '../src/core';
 import type { Runtime } from '../src/runtime';
 
 const BASE = 'https://shop.example/_m/0123456789abcdef/core.js';
@@ -170,6 +170,12 @@ describe('backLinks', () => {
     expect(press(`${location.origin}/shop`)).toEqual([true, 1]);
   });
 
+  it('goes back too when they moved here in place, whatever brought them to the site', () => {
+    const push = history.pushState.bind(history);
+    vi.spyOn(history, 'pushState').mockImplementation((_, ...where) => push({ mzAt: 2 }, ...where));
+    expect(press('https://www.google.com/')).toEqual([true, 1]);
+  });
+
   it('stays a link to the page above when they came from elsewhere, or straight', () => {
     expect(press('https://www.google.com/')).toEqual([false, 0]);
     expect(press('')).toEqual([false, 0]);
@@ -178,7 +184,7 @@ describe('backLinks', () => {
 });
 
 describe('backToTop', () => {
-  const press = (reduced: boolean) => {
+  const press = (reduced: boolean, runtime?: Pick<Runtime, 'glide'>) => {
     document.body.innerHTML = '<main id="mz-main" tabindex="-1"></main><a id="top" href="#mz-main" data-mz-top></a>';
     const listeners = new EventTarget();
     const frames: FrameRequestCallback[] = [];
@@ -188,13 +194,21 @@ describe('backToTop', () => {
       matchMedia: () => ({ matches: reduced }), getComputedStyle: () => ({ getPropertyValue: () => '1' }),
       requestAnimationFrame: (f: FrameRequestCallback) => frames.push(f), scrollTo: (_: number, y: number) => places.push(y),
       scrollY: 2000, performance: { now: () => 0 }, addEventListener: listeners.addEventListener.bind(listeners), removeEventListener: listeners.removeEventListener.bind(listeners),
-    } as never);
+    } as never, runtime);
     const event = new MouseEvent('click', { cancelable: true, button: 0 });
     Object.defineProperty(event, 'target', { value: document.getElementById('top') });
     listeners.dispatchEvent(event);
     const at = (ms: number) => { frames.shift()?.(ms); return places[places.length - 1]; };
     return { at, places, frames, listeners };
   };
+
+  it('goes through what moves the page, where something does', () => {
+    const glide = vi.fn();
+    const { frames, places } = press(false, { glide });
+    expect(glide.mock.calls).toEqual([[0, 1100]]);
+    expect([frames.length, places.length]).toEqual([0, 0]);
+    expect(press(true, { glide }).places).toEqual([0]); // reduced motion: at once
+  });
 
   it('arrives in 1.1 s, slowing down, with the content focused', () => {
     const { at, frames } = press(false);
@@ -216,39 +230,6 @@ describe('backToTop', () => {
   });
 });
 
-describe('navIntent', () => {
-  beforeEach(() => {
-    document.body.innerHTML = `
-      <a id="inside" href="/site/s/about">About</a>
-      <a id="tab" href="/site/s/shop" data-nav="tab">Shop</a>
-      <a id="outside" href="https://elsewhere.example/">Elsewhere</a>
-      <a id="blank" href="/site/s/x" target="_blank">New tab</a>`;
-    navIntent(window);
-    // A navigation would leave the test page.
-    document.addEventListener('click', (event) => event.preventDefault());
-  });
-  const nav = () => document.documentElement.getAttribute('data-nav');
-
-  it('says forward for a link within the site, and the link’s own word when it has one', () => {
-    click(document.getElementById('inside')!);
-    expect(nav()).toBe('forward');
-    click(document.getElementById('tab')!);
-    expect(nav()).toBe('tab');
-  });
-
-  it('leaves links that open elsewhere and modified clicks alone', () => {
-    click(document.getElementById('outside')!);
-    click(document.getElementById('blank')!);
-    click(document.getElementById('inside')!, { ctrlKey: true });
-    expect(nav()).toBeNull();
-  });
-
-  it('says back on the browser’s back button', () => {
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(nav()).toBe('back');
-  });
-});
-
 describe('boot', () => {
   it('runs once per page, loads what the page names and then says it is ready', async () => {
     metrics(0, 800, 1000);
@@ -261,6 +242,20 @@ describe('boot', () => {
     await ready;
     expect(imported).toEqual(['https://shop.example/_m/0123456789abcdef/share.js']);
     expect(boot(window, BASE, ['core', 'share'], async () => ({}))).toBeNull();
+  });
+
+  it('starts what only the next page names, once, and puts its state right', async () => {
+    metrics(0, 800, 1000);
+    document.documentElement.setAttribute('data-mz-runtime', 'core share');
+    const imported: string[] = [];
+    const rt = boot(window, BASE, ['core', 'forms', 'share'], async (url) => { imported.push(url.slice(-8)); return {}; })!;
+    document.documentElement.setAttribute('data-mz-runtime', 'core forms share');
+    document.documentElement.setAttribute('data-down', '');
+    metrics(0, 800, 9000);
+    rt.emit('page');
+    rt.emit('page');
+    expect(imported).toEqual(['share.js', 'forms.js']);
+    expect(['data-down', 'data-long'].map((name) => document.documentElement.hasAttribute(name))).toEqual([false, true]);
   });
 
   it('vibrates on a tap of a marked control', () => {

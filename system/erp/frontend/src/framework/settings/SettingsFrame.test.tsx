@@ -125,6 +125,51 @@ describe("the settings pages", () => {
     expect(await screen.findByText("متظبطة إزاي دلوقتي")).toBeTruthy();
   });
 
+  // The moment the box is on the screen, before anything the page still has to do (a slow phone, a fast hand).
+  const atOnce = (text: string, act: (box: HTMLInputElement) => void) => new Promise<void>((done) => {
+    const drawn = new MutationObserver(() => {
+      const box = document.querySelector<HTMLInputElement>('input[aria-label="دوّر في الإعدادات"]');
+      if (box?.value !== text) return;
+      drawn.disconnect();
+      act(box);
+      done();
+    });
+    drawn.observe(document.body, { childList: true, subtree: true });
+  });
+  const type = (box: HTMLInputElement, text: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, text);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  it("keep what is pressed the moment they are drawn: the first letter, Escape after Back, and the word's next letter", async () => {
+    const first = atOnce("", (box) => type(box, "s"));
+    mount("/settings");
+    await first;
+    await waitFor(() => expect(window.location.search).toBe("?q=s"));
+    expect((screen.getByRole("textbox", { name: "دوّر في الإعدادات" }) as HTMLInputElement).value).toBe("s");
+    cleanup();
+
+    mount("/settings");
+    fireEvent.change(await screen.findByRole("textbox", { name: "دوّر في الإعدادات" }), { target: { value: "size" } });
+    await waitFor(() => expect(window.location.search).toBe("?q=size"));
+    fireEvent.click(screen.getByRole("link", { name: /size.*صفحة light/ }));
+    await screen.findByRole("heading", { level: 1, name: "صفحة light" });
+    const escaped = atOnce("size", (box) => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    window.history.back();
+    await escaped;
+    expect(await screen.findByText("متظبطة إزاي دلوقتي")).toBeTruthy();
+    cleanup();
+
+    mount("/settings/light");
+    await screen.findByRole("heading", { level: 1, name: "صفحة light" });
+    const small = screen.getByRole("textbox", { name: "دوّر في الإعدادات" }) as HTMLInputElement;
+    const next = atOnce("s", (box) => { if (box !== small) type(box, "si"); });
+    type(small, "s");
+    await next;
+    await waitFor(() => expect(window.location.search).toBe("?q=si"));
+    expect((screen.getByRole("textbox", { name: "دوّر في الإعدادات" }) as HTMLInputElement).value).toBe("si");
+  });
+
   it("say so when nothing is found, with a way to all of them", async () => {
     mount("/settings?q=zzzz");
     expect(await screen.findByText("مفيش إعداد لـ «zzzz»")).toBeTruthy();
