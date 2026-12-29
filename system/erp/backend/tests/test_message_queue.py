@@ -208,6 +208,33 @@ async def test_a_website_order_goes_through_the_same_queue(shops):  # noqa: F811
     assert await _queued(t) == [("order.received", "sent", None)]
 
 
+async def test_a_website_that_is_off_still_tells_the_customers_of_the_orders_in_it(shops):  # noqa: F811
+    """The site was switched off with orders in it (QA, 29 December 2026), and the messages about them went with it."""
+    t, h = await shops(["core", "website"], orders=["site.orders"])
+    order = await _order(t)
+    await _rows("UPDATE tenants SET active_modules = '[\"core\"]' WHERE id = :t", t=t)
+    async with _client() as c:
+        async def in_the_menu() -> bool:
+            out = (await c.get("/settings/screens", headers=h["orders"])).json()
+            return "/customer-messages" in [i["path"] for g in out["menu"] for i in g["items"]]
+
+        async def left() -> int:
+            return (await c.get("/site/orders/unfinished", headers=h["orders"])).json()["n"]
+
+        async def move(status: str, **note):
+            r = await c.post(f"/site/orders/{order}/status", json={"status": status, **note}, headers=h["orders"])
+            assert r.status_code == 200, r.text
+
+        assert await in_the_menu() and await left() == 1
+        assert [m["message"] for m in await _waiting(c, h["orders"])] == ["order.received"]
+        await move("confirmed")
+        assert [m["message"] for m in await _waiting(c, h["orders"])] == ["order.confirmed"], "the next step is told too"
+        await move("cancelled")
+        assert [s for _, s, _ in await _queued(t)] == ["skipped", "skipped"]
+        assert not await in_the_menu() and await left() == 0, "nothing is left to tell"
+        assert (await c.get("/customer-messages/waiting", headers=h["orders"])).status_code == 403
+
+
 async def _waiting(c, headers) -> list[dict]:
     """The list, which the menu's count always agrees with."""
     r = await c.get("/customer-messages/waiting", headers=headers)

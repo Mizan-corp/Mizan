@@ -616,7 +616,7 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     try:
         rows = (await db.execute(text(
             "SELECT a.tenant_id AS tid, a.page_path, a.theme AS activation_theme, t.country AS country, t.active_modules AS modules,"
-            f" a.allow_connected_data AS allow_data, {_profile_sql()}"
+            f" t.name AS shop, a.allow_connected_data AS allow_data, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.enabled IS TRUE AND t.status = 'active'"
             + (" AND t.slug = :s" if by_tenant_slug else "")
@@ -627,7 +627,7 @@ async def _site_not_found(db: AsyncSession, host: str, slug: str, request: Reque
     tenants = {r.tid for r in rows}
     if len(tenants) != 1:
         raise _not_found()
-    refuse_if_closed(rows[0])
+    await refuse_if_closed(db, rows[0])
     tid = next(iter(tenants))
     themes = {r.page_path: r.activation_theme for r in rows}
     try:
@@ -791,14 +791,14 @@ async def _activation(db: AsyncSession, host: str, slug: str, page_path: str,
     try:
         row = (await db.execute(text(
             "SELECT a.tenant_id AS tid, t.status AS tstatus, a.allow_connected_data AS allow_data,"
-            f" a.theme AS activation_theme, t.country AS country, t.active_modules AS modules, {_profile_sql()}"
+            f" a.theme AS activation_theme, t.country AS country, t.active_modules AS modules, t.name AS shop, {_profile_sql()}"
             " FROM site_activation a JOIN tenants t ON t.id = a.tenant_id"
             " WHERE a.host = :h AND a.slug = :s AND a.page_path = :p AND a.enabled IS TRUE"
             + (" AND t.slug = :s" if by_tenant_slug else "")
         ), {"h": host, "s": slug, "p": page_path})).first()
     finally:
         await db.execute(text("SELECT set_config('app.bypass', 'off', true)"))
-    refuse_if_closed(row)
+    await refuse_if_closed(db, row)
     return row
 
 

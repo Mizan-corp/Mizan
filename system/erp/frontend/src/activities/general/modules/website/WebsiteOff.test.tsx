@@ -7,12 +7,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
 const post = vi.hoisted(() => vi.fn());
+const left = vi.hoisted(() => ({ n: 0 }));
 const siteOrders = vi.hoisted(() => vi.fn());
 vi.mock("./siteOrders", () => ({ createSiteOrdersClient: () => ({ listOrders: siteOrders, history: vi.fn() }) }));
-vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: vi.fn(async () => ({ screens: [] })), post } }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: vi.fn(async (path: string) => (path === "/site/orders/unfinished" ? left : { screens: [] })), post } }));
 vi.mock("@/lib/sound", async (original) => ({ ...(await original<typeof import("@/lib/sound")>()), sound: { click: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 import { useI18nStore } from "@/i18n";
+import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { useModulesStore } from "@app/stores/modules";
 import { Guard } from "@app/App";
@@ -36,7 +38,7 @@ function open(permissions: string[], off = WebsiteOff) {
     </QueryClientProvider>,
   );
 }
-beforeEach(() => { post.mockReset(); useI18nStore.setState({ locale: "ar" }); });
+beforeEach(() => { post.mockReset(); left.n = 0; useI18nStore.setState({ locale: "ar" }); });
 afterEach(cleanup);
 
 it("is what /website shows while the module is off, and the orders already in have their own screen", () => {
@@ -88,4 +90,36 @@ it("has no button for someone who can't switch it on, and reads in English", () 
   expect(screen.queryByRole("button")).toBeNull();
   expect(document.body.textContent).toContain("Ask the shop's owner");
   expect(document.body.textContent).not.toMatch(/[\u0600-\u06FF]/);
+});
+
+// The coordinator, 29 December 2026: the page of a site that was switched off said nothing of the orders in it.
+it("says how many orders aren't finished, with the way to them", async () => {
+  for (const [n, ar, link, en, open_] of [
+    [1, "عندك طلب لسه ما خلصش.", "افتحه", "You have 1 order that isn't finished.", "Open it"],
+    [2, "عندك طلبين لسه ما خلصوش.", "افتحهم", "You have 2 orders that aren't finished.", "Open them"],
+    [5, "عندك 5 طلبات لسه ما خلصتش.", "افتحها", "You have 5 orders that aren't finished.", "Open them"],
+    [12, "عندك 12 طلب لسه ما خلصش.", "افتحهم", "You have 12 orders that aren't finished.", "Open them"],
+  ] as const) {
+    left.n = n;
+    for (const [locale, words, name] of [["ar", ar, link], ["en", en, open_]] as const) {
+      useI18nStore.setState({ locale });
+      open(["site.design", "site.orders"]);
+      expect((await screen.findByRole("link", { name })).getAttribute("href")).toMatch(/\/website\/orders$/);
+      expect(document.body.textContent).toContain(words);
+      cleanup();
+    }
+  }
+});
+
+it("says nothing of orders when none is left, or to someone who doesn't handle them", async () => {
+  open(["settings", "site.design", "site.orders"]);
+  await waitFor(() => expect(vi.mocked(api.get)).toHaveBeenCalledWith("/site/orders/unfinished"));
+  expect(screen.queryByRole("link")).toBeNull();
+  cleanup();
+  vi.mocked(api.get).mockClear();
+  left.n = 5;
+  open(["settings", "site.design"]);
+  expect(screen.getByRole("button", { name: "شغّل الموقع" })).toBeTruthy();
+  expect(vi.mocked(api.get)).not.toHaveBeenCalledWith("/site/orders/unfinished");
+  expect(screen.queryByRole("link")).toBeNull();
 });

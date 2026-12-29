@@ -84,6 +84,43 @@ class SiteOffTests(shop.Shop):
         self.assertNotIn(PHONE, page)
         self.assertNotIn('tel:', page)
 
+    async def test_it_says_whose_site_it_is(self):
+        """By the name and logo the site shows, in the page's language; one that never had a name has the shop's own."""
+        async def said(lang='ar'):
+            async with self.client() as c:
+                res = await c.get('/en' if lang == 'en' else '/', headers=A_PAGE)
+            self.assert_closed(res, lang) if lang == 'ar' else self.assertEqual(res.status_code, 503)
+            title = res.text.split('<title>')[1].split('</title>')[0]
+            head = res.text.split('<main>')[1].split('<span>')[0]
+            return title, head
+
+        async def theme(header):
+            await self.sql("UPDATE site_activation SET theme = CAST(:h AS jsonb) WHERE tenant_id = :t", h=json.dumps({'header': header}))
+
+        logo, other = f'/uploads/t/{self.t}/logo/logo-1.png', f'/uploads/t/{self.t}/logo/logo-2.png'
+        await self.close()
+        await theme({'brand': 'صيدلية <الشفاء>', 'brand_labels': {'ar': 'صيدلية <الشفاء>', 'en': 'Shifa'}, 'logo': logo})
+        self.assertEqual(await said(), (f'صيدلية &lt;الشفاء&gt; · {CLOSED}',
+                                        f'<header><img src="{logo}" alt=""><div dir="auto">صيدلية &lt;الشفاء&gt;</div></header>'))
+        title, head = await said('en')
+        self.assertEqual(title, 'Shifa · The site is closed right now')
+        self.assertIn('>Shifa<', head)
+        # A logo from anywhere but the shop's own files is no logo.
+        for bad in ('https://elsewhere.example/a.png', '/uploads/../a.png', 'javascript:alert(1)'):
+            await theme({'brand': 'صيدلية', 'logo': bad})
+            self.assertEqual((await said())[1], '<header><div dir="auto">صيدلية</div></header>', bad)
+        # Neither name nor logo on the site: the name on the shop's papers, else the workspace's own.
+        await theme({})
+        name = (await self.sql("SELECT name FROM tenants WHERE id = :t"))[0][0]
+        self.assertEqual(await said(), (f'{name} · {CLOSED}', f'<header><div dir="auto">{name}</div></header>'))
+        await self.sql("INSERT INTO store_settings (tenant_id, key, value) VALUES (:t, 'company_name_en', 'Papers')")
+        self.assertIn('>Papers<', (await said('en'))[1])
+        # A site built from sections says it in its own document.
+        await self.sql("INSERT INTO site_pages (id, tenant_id, slug, kind, titles, status, published_tree) VALUES (:i, :t, 'site', 'site', '{}', 'published', CAST(:d AS jsonb))",
+                       i=uuid.uuid4(), d=json.dumps({'schema': 2, 'identity': {'name': {'ar': 'الشفاء', 'en': 'Al Shifa'}, 'logo': {'file': other}}}))
+        self.assertEqual((await said())[1], f'<header><img src="{other}" alt=""><div dir="auto">الشفاء</div></header>')
+        self.assertIn('>Al Shifa<', (await said('en'))[1])
+
     async def test_no_address_takes_anything(self):
         paths = {r.path for r in self.app.routes if '{slug}' in getattr(r, 'path', '') and 'POST' in getattr(r, 'methods', ())}
         self.assertEqual(paths, set(SENT), 'a public address that takes something: say what a visitor sends it')
