@@ -18,6 +18,7 @@ from app.activities.general.modules.purchases.models.purchase import POStatus, P
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.purchases.models.supplier_price import SupplierPrice
 from app.platform.audit.service import changed, log as audit_log, with_names
+from app.activities.general.modules.purchases.owed import PERSON
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import Branches, must_change, must_read
 from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
@@ -91,7 +92,8 @@ async def _check_refs(db: AsyncSession, *, warehouse_id=None, supplier_id=None, 
     if warehouse_id is not None and not await db.scalar(
             text("SELECT 1 FROM warehouses WHERE id = :id AND is_active"), {"id": warehouse_id}):
         raise NotFoundError("المخزن غير موجود أو موقوف")
-    if supplier_id is not None and not await db.scalar(text("SELECT 1 FROM suppliers WHERE id = :id"), {"id": supplier_id}):
+    if supplier_id is not None and not await db.scalar(text("SELECT 1 FROM suppliers WHERE id = :id AND type <> :person"),
+                                                             {"id": supplier_id, "person": PERSON}):
         raise NotFoundError(SUPPLIER_NOT_FOUND)
     ids = list({*product_ids})
     if ids:

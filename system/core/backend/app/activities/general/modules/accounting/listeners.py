@@ -29,6 +29,7 @@ LISTENERS = {
     "purchase.supplier_chosen": purchases.on_supplier_chosen,
     "supplier.payment": purchases.on_supplier_payment,
     "supplier.charge": purchases.on_supplier_charge,
+    "supplier.owed": purchases.on_supplier_owed,
     "stock.adjusted": inventory.on_stock_adjusted,
     "stock.resetting": inventory.on_stock_resetting,
     "product.cost_found": inventory.on_cost_found,

@@ -13,6 +13,7 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activities.general.modules.purchases.owed import PERSON
 from app.activities.general.modules.purchases.service import record_supplier_transaction
 from app.platform.imports.engine import Row
 from app.platform.imports.parties import PartyCtx, PartyImporter, balance_column, opening_note
@@ -35,6 +36,7 @@ class SupplierImporter(PartyImporter):
     label = "الموردين"
     label_en = "Suppliers"
     table = "suppliers"
+    only = f" AND type <> '{PERSON}'"  # someone a module owes (owed.py) isn't in a file of suppliers
     record = "supplier"
     noun = "المورد"
     noun_en = "Supplier"

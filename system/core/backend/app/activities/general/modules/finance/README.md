@@ -88,7 +88,7 @@ Permission: `finance` (declared here). Reports read with `finance` or `reports`.
 |---|---|
 | `routes/safes.py`, `routes/wallets.py`, `routes/expenses.py`, `routes/finance.py`, `routes/ledger.py`, `routes/periods.py` | The API above |
 | `services/safes.py`, `services/wallets.py`, `services/payments.py`, `services/expenses.py` | Money movements (callers commit) |
-| `services/categories.py` | The category of income nobody named one for |
+| `services/categories.py` | The category of income nobody named one for, and those a module declares by a fixed key (`of_module`) |
 | `services/ledger.py` | The daily ledger and `day_bounds` |
 | `services/periods.py` | The months and their close/reopen rules |
 | `services/access.py` | Permissions and branch scoping of the reads |

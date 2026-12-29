@@ -35,6 +35,7 @@ addErpStrings({
   "لينا عنده": "They owe us",
   "خالص": "Settled",
   "موقوف": "Stopped",
+  "شخص له مستحقات": "Someone you owe",
   "كشف حساب": "Statement",
   "كشف حساب: {name}": "Statement: {name}",
   "سداد": "Pay",
