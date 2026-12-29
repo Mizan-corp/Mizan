@@ -47,6 +47,11 @@ back post gives its number back. A workspace without the row gets it on its firs
 highest number it already used (migration `v107_d_fixes` made it for every workspace with entries).
 It replaced an advisory lock and a `MAX(number)` scan of the workspace's entries on every post.
 
+Every sale of the workspace waits for that row while another transaction holds it. So a transaction that posts many
+entries makes them first, inside `with holding(Held())`, where `post()` and `reverse()` check everything as always but
+write nothing and take no number, and calls `write()` last: it takes all their numbers in one step and writes them.
+Whatever is refused on the way leaves the numbers untouched.
+
 **The shop's own money moving is never profit:** cash put in or taken out of a drawer or a safe by hand goes
 through the owner's current account (role `owner_current`, equity), unless whoever enters it says it is income.
 Entries written before this rule stay on other income and other expenses: nothing recorded says which were
