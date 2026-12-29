@@ -64,16 +64,21 @@ class CheckoutBlockTests(unittest.TestCase):
 
     def test_what_cannot_be_ordered_is_named_with_the_ways_on(self):
         lines = [{"id": "a" * 36, "name": "Lens <x>", "qty": 1, "problem": "price"},
-                 {"id": "b" * 36, "name": "Strap", "qty": 4, "problem": "too_many"}]
+                 {"id": "b" * 36, "name": "Strap", "qty": 4, "problem": "too_many", "left": 3}]
 
-        def form(lines, can_go_on, error="checkout_items"):
-            return render_page(checkout_tree(), lang="en", cart={"error": error}, checkout={
-                "post_base": POST_BASE, "ordered": None, "blocked": lines, "can_go_on": can_go_on, "cart_href": "/cart"})
+        def form(lines, can_go_on, error="checkout_items", without=True, lang="en"):
+            return render_page(checkout_tree(), lang=lang, cart={"error": error}, checkout={
+                "post_base": POST_BASE, "ordered": None, "blocked": lines, "can_go_on": can_go_on,
+                "can_go_without": without, "cart_href": "/cart"})
 
         html = form(lines, True)
         self.assertEqual(html.count('role="alert"'), 1)
         self.assertIn("Lens &lt;x&gt;</b>Has no price right now", html)
-        self.assertIn("Strap</b>You asked for 4, more than we have", html)
+        self.assertIn("Strap</b>You asked for 4, and only 3 left", html)
+        # First with what there is of each, then without them.
+        self.assertIn(f'mz-button-primary" type="submit" form="mz-co-n_chk001" name="left" formnovalidate '
+                      f'value="{"a" * 36}:0,{"b" * 36}:3">Order with what is left</button>', html)
+        self.assertLess(html.index('name="left"'), html.index('name="without"'))
         self.assertIn(f'form="mz-co-n_chk001" name="without" formnovalidate value="{"a" * 36},{"b" * 36}">Order without them</button>', html)
         self.assertIn("Open your cart", html)
         self.assertLess(html.index('name="without"'), html.index('name="name"'))
@@ -81,9 +86,14 @@ class CheckoutBlockTests(unittest.TestCase):
         last = form(lines[:1], False)
         self.assertNotIn('name="without"', last)
         self.assertIn("There is nothing else in your cart to order.", last)
-        less = form(lines[1:], False)
-        self.assertNotIn("nothing else", less)   # he can order less of it, from the cart
-        for html in (last, less, form(lines[:1], False, error="name")):   # nothing to order: no form to fill
+        # One product, fewer than he asked for: the button says how many, and there is nothing to go on with without it.
+        less = form(lines[1:], True, without=False)
+        self.assertIn("Your order wasn&#x27;t sent. There is less than you asked for:", less.replace("wasn't", "wasn&#x27;t"))
+        self.assertIn(f'value="{"b" * 36}:3">Order with the 3 left</button>', less)
+        self.assertNotIn('name="without"', less)
+        self.assertIn("كمّل الطلب بالمتاح (3)</button>", form(lines[1:], True, lang="ar"))
+        self.assertIn("طلبت 4، والمتاح 3 بس", form(lines[1:], True, lang="ar"))
+        for html in (last, form(lines[:1], False, error="name")):   # nothing to order: no form to fill
             self.assertNotIn("<form", html)
             self.assertNotIn("Place order", html)
             self.assertIn("Back to the shop", html)

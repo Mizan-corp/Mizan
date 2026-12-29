@@ -3,6 +3,8 @@ from app.platform.audit.actions import Action
 
 AUDITED = {
     "shift.open": Action("فتح وردية", "Opened a shift"),
+    "shift.open_for": Action("فتح وردية باسم كاشير موقوف", "Opened a shift for a stopped cashier"),
+    "shift.open_sent": Action("بعت وردية كاشير موقوف فتحها من غير نت", "Sent the shift a stopped cashier opened offline"),
     "shift.close": Action("قفل وردية", "Closed a shift"),
     "shift.close_with_manager": Action("قفل وردية بحضور مدير", "Closed a shift with a manager"),
     "shift.count": Action("عدّ درج وردية اتقفلت من غير عدّ", "Counted a shift closed without a count"),

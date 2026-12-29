@@ -16,7 +16,7 @@ const TABS = [
   { path: "/inventory/categories", label: "التصنيفات", icon: FolderTree, perm: "inventory" },
   { path: "/inventory/adjustments", label: "التسويات والتحويلات", icon: ArrowLeftRight, perm: "inventory" },
   { path: "/inventory/collections", label: "المجموعات", icon: Layers, perm: "inventory" },
-  { path: "/inventory/warehouses", label: "المخازن والفروع", icon: Warehouse, perm: "settings" },
+  { path: "/settings/branches", label: "الفروع والمخازن", icon: Warehouse, perm: "settings" },
 ];
 
 /** `tabs="desk"`: a screen used standing up with a phone starts with its own work, not the tabs. */

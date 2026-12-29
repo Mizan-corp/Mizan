@@ -166,8 +166,6 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
                  "UPDATE products SET retail_price = 100 WHERE id = :p"),
                 ('خلص من عندنا', "UPDATE stock_balances SET qty = 0 WHERE product_id = :p",
                  "UPDATE stock_balances SET qty = 5 WHERE product_id = :p"),
-                ('طلبت 2، وده أكتر من المتاح', "UPDATE stock_balances SET qty = 1 WHERE product_id = :p",
-                 "UPDATE stock_balances SET qty = 5 WHERE product_id = :p"),
                 ('مبقاش معروض في المتجر', "UPDATE products SET is_active = false WHERE id = :p",
                  "UPDATE products SET is_active = true WHERE id = :p")):
             with self.subTest(why=why):
@@ -202,6 +200,44 @@ class CheckoutRefusedTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn([CABLE], [names for _, names in await self.orders()])
                     self.assertEqual(len(await self.orders()), before + 1)
                     await self.sql(back, p=mouse)
+
+    async def test_fewer_than_he_asked_for_are_counted_and_one_press_orders_them(self):
+        mouse = self.p[MOUSE]
+        async with self.client() as c:
+            await self.fill(c, mouse=4, cable=1)
+            await self.sql("UPDATE stock_balances SET qty = 3 WHERE product_id = :p", p=mouse)
+            where, html = await self.send(c)
+            self.assertIn('cart_error=checkout_items', where)
+            self.assertIn('الطلب ما اتبعتش. المتاح أقل من اللي طلبته:', html)
+            self.assertIn(f'<li><b dir="auto">{MOUSE}</b>طلبت 4، والمتاح 3 بس</li>', html)
+            self.assertIn(f'name="left" formnovalidate value="{mouse}:3">كمّل الطلب بالمتاح (3)</button>', html)
+            self.assertIn(f'name="without" formnovalidate value="{mouse}">كمّل الطلب من غيره</button>', html)
+            self.assertIn('طلبت 4، والمتاح 3 بس', (await c.get('/cart')).text)
+            # The summary counts what the first button orders.
+            summary = html.split('<aside class="mz-co-sum"')[1].split('</aside>')[0]
+            self.assertIn('<small>×&nbsp;3</small>', summary)
+            self.assertIn('400', summary)
+            # One was sold meanwhile: it is said again, and never more than there is is ordered.
+            await self.sql("UPDATE stock_balances SET qty = 2 WHERE product_id = :p", p=mouse)
+            where, html = await self.send(c, left=f'{mouse}:3')
+            self.assertIn('cart_error=checkout_items', where)
+            self.assertIn('طلبت 3، والمتاح 2 بس', html)
+            self.assertEqual(await self.orders(), [])
+            where, _ = await self.send(c, left=f'{mouse}:2')
+            self.assertIn('ordered=', where)
+            self.assertEqual(await self.sql("SELECT i.product_name, i.quantity::int FROM storefront_order_items i JOIN storefront_orders o"
+                                            " ON o.id = i.order_id WHERE o.tenant_id = :t ORDER BY i.quantity"),
+                             [(CABLE, 1), (MOUSE, 2)])
+
+    async def test_a_quantity_never_goes_up_by_the_button(self):
+        async with self.client() as c:
+            await self.fill(c, mouse=1)
+            where, _ = await self.send(c, left=f'{self.p[MOUSE]}:5')
+            self.assertIn('ordered=', where)
+            self.assertEqual([int(q) for q, in await self.sql(
+                "SELECT i.quantity FROM storefront_order_items i JOIN storefront_orders o ON o.id = i.order_id WHERE o.tenant_id = :t")], [1])
+            res = await c.post(f'/cart/{self.slug}/checkout/checkout?lang=ar', data={**TYPED, 'left': 'x:1'})
+            self.assertEqual(res.status_code, 400)
 
     async def test_a_cart_with_nothing_left_to_sell_lists_it_and_lets_it_go(self):
         async with self.client() as c:

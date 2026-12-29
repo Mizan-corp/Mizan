@@ -40,12 +40,21 @@ export function SettingsNav({ back, shop, find }: { back: string; shop: string; 
   const pagesIn = (group: string) => settings.data!.pages.filter((p) => p.group === group);
   const navigate = useNavigate();
   const [text, setText] = useState("");
-  // The first page shows what is found, and takes over the typing.
+  // The first page shows what is found, and takes over the typing. Until the settings are there it has no box:
+  // this one keeps what is typed.
+  const ready = !!settings.data;
+  const handOver = (typed: string) => {
+    // One step back for the whole word: only its first letter leaves the page.
+    if (typed.trim()) navigate(tenantTo(`/settings?q=${encodeURIComponent(typed)}`), { replace: window.location.pathname.endsWith("/settings") });
+  };
   const search = (next: string) => {
     setText(next);
-    // One step back for the whole word: only its first letter leaves the page.
-    if (next.trim()) navigate(tenantTo(`/settings?q=${encodeURIComponent(next)}`), { replace: window.location.pathname.endsWith("/settings") });
+    if (ready) handOver(next);
   };
+  useEffect(() => {
+    if (ready && find) handOver(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   useEffect(() => { if (!find) setText(""); }, [find]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const Back = en ? ArrowLeft : ArrowRight;

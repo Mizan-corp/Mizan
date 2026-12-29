@@ -19,9 +19,9 @@ from app.activities.general.modules.inventory.models import Product, Stocktake, 
 from app.activities.general.modules.inventory.models.stocktake import APPROVED
 from app.activities.general.modules.inventory.schemas.stock import CountIn
 from app.activities.general.modules.inventory.services import counting, stock
-from app.activities.general.modules.inventory.stocktake import service
+from app.activities.general.modules.inventory.stocktake import devices, late, service
 from app.activities.general.modules.inventory.stocktake.tally import (
-    KEEP, NONE_LEFT, SKIP, ZERO, Tally, line, looks_like_a_slip, middle_count,
+    GONE_FOR_SURE, KEEP, NONE_LEFT, SKIP, ZERO, Tally, line, looks_like_a_slip, middle_count,
 )
 from app.core.exceptions import BusinessError, ConflictError
 from app.platform.audit.service import log
@@ -30,6 +30,7 @@ from app.platform.tenancy.context import bound_tenant_id
 # What becomes of a line when the count is approved: the first four are posted.
 FIRST, DIFFERENCE, SAME, GONE, LOOK, SKIPPED = "first", "difference", "same", "none_left", "look", "skipped"
 POSTED = (FIRST, DIFFERENCE, SAME, GONE)
+NONE = (NONE_LEFT, GONE_FOR_SURE)
 SOON_AFTER = timedelta(minutes=15)
 PIECES = {"عدد", "قطعة", "قطعه", "حبة", "وحدة"}
 A_CALL = 5000  # counting.count's limit
@@ -87,17 +88,21 @@ async def _decisions(db: AsyncSession, stocktake_id: uuid.UUID) -> dict[uuid.UUI
         StocktakeLine.stocktake_id == stocktake_id, StocktakeLine.decision.is_not(None)))).tuples().all())
 
 
-async def version(db: AsyncSession, stocktake_id: uuid.UUID) -> str:
-    """Changes with every entry, recount and decision: what the owner approves is what he looked at."""
+async def version(db: AsyncSession, stocktake_id: uuid.UUID, phones: list[dict]) -> str:
+    """Changes with every entry, recount and decision, and with which phones haven't finished (`phones`): what
+    the owner approves is what he looked at."""
     entries = await db.scalar(text("SELECT count(*) FROM stocktake_entries WHERE tenant_id = :t AND stocktake_id = :s AND NOT late"),
                               {"t": bound_tenant_id(), "s": stocktake_id})
     lines = (await db.execute(select(StocktakeLine.product_id, StocktakeLine.round, StocktakeLine.decision).where(
         StocktakeLine.stocktake_id == stocktake_id).order_by(StocktakeLine.product_id))).all()
-    return md5(f"{entries}|{[tuple(map(str, x)) for x in lines]}".encode(), usedforsecurity=False).hexdigest()
+    out = sorted(f"{p['user_id']}{p['device_id']}" for p in phones)
+    return md5(f"{entries}|{[tuple(map(str, x)) for x in lines]}|{out}".encode(), usedforsecurity=False).hexdigest()
 
 
-async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally], decided: dict[uuid.UUID, str]) -> list[dict]:
-    gone = [p for p, d in decided.items() if d == NONE_LEFT and p not in tallies]
+async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally], decided: dict[uuid.UUID, str], *,
+                 phones_out: bool) -> list[dict]:
+    """`phones_out`: a phone hasn't finished, so «none left» may be what it counted: said again of that product, or left alone."""
+    gone = [p for p, d in decided.items() if d in NONE and p not in tallies]
     facts = await _facts(db, s, [*tallies, *gone])
     # Turned into a service since it was counted: it has no stock to set.
     facts = {k: f for k, f in facts.items() if f.kind != stock.SERVICE}
@@ -111,7 +116,9 @@ async def _lines(db: AsyncSession, s: Stocktake, tallies: dict[uuid.UUID, Tally]
                 "needs_cost": f.cost <= 0, "ask": None, "sold_soon_after": False, "by_person": {}, "last_at": None}
         if t is None:
             expected = f.balance if f.known else None
-            out.append({**base, "status": GONE, "counted": ZERO, "expected": expected, "on_hand": ZERO,
+            unsure = phones_out and choice != GONE_FOR_SURE
+            out.append({**base, "status": LOOK if unsure else GONE, "ask": "none_left_phones_out" if unsure else None,
+                        "counted": ZERO, "expected": expected, "on_hand": ZERO,
                         "difference": None if expected is None else -expected})
             continue
         near = around.get(product_id)
@@ -161,23 +168,24 @@ def _biggest_first(lines: list[dict]) -> list[dict]:
     return sorted(lines, key=lambda x: (-abs(x["value"]), x["name"], str(x["product_id"])))
 
 
-async def review(db: AsyncSession, stocktake_id: uuid.UUID) -> dict:
-    """An open stocktake as it would be approved now; an approved one as it was."""
+async def review(db: AsyncSession, stocktake_id: uuid.UUID, me: devices.Me | None = None) -> dict:
+    """An open stocktake as it would be approved now; an approved one as it was. `me`: the phone it is looked at from."""
     s = await service.find(db, stocktake_id)
     if s.status == APPROVED:
-        lines, left = await _record(db, s), []
+        lines, left, phones = await _record(db, s), [], await devices.left_out(db, s.id)
     else:
         tallies, decided = await service.counts(db, s.id), await _decisions(db, s.id)
-        lines = await _lines(db, s, tallies, decided)
-        left = [{**r, "none_left": decided.get(r["product_id"]) == NONE_LEFT} for r in await _left(db, s, list(tallies))]
+        phones = await devices.awaited(db, s.id, me)
+        lines = await _lines(db, s, tallies, decided, phones_out=bool(phones) or not s.phones_known)
+        left = [{**r, "none_left": decided.get(r["product_id"]) in NONE} for r in await _left(db, s, list(tallies))]
+    after = await late.lines(db, s.id)
     return {
-        "id": s.id, "number": s.number, "status": s.status, "version": await version(db, s.id),
+        "id": s.id, "number": s.number, "status": s.status, "version": await version(db, s.id, phones),
         # Nothing here was ever counted: the whole review is «ده اللي عندك», with no word of differences.
         "first_time": all(x["first"] for x in lines) and all(x["recorded"] is None for x in left),
         "lines": _biggest_first(lines), "left": left, "totals": _totals(lines), "people": await service.people(db, s.id),
         "not_counted": s.not_counted if s.status == APPROVED else sum(1 for x in left if not x["none_left"]),
-        "late": await db.scalar(text("SELECT count(DISTINCT product_id) FROM stocktake_entries WHERE tenant_id = :t AND stocktake_id = :s AND late"),
-                                {"t": bound_tenant_id(), "s": s.id}),
+        "phones_known": s.phones_known, "phones": phones, "late": len(after), "late_lines": after,
     }
 
 
@@ -223,19 +231,26 @@ async def decide(db: AsyncSession, stocktake_id: uuid.UUID, items, user) -> None
         [{"stocktake_id": s.id, "product_id": p, "decision": d} for p, d in sorted(wanted.items(), key=lambda x: str(x[0]))])
 
 
-async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user) -> Stocktake:
+async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user, *, device_id: uuid.UUID | None = None,
+                  without_phones: bool = False) -> Stocktake:
     """Posts the count: the stock of each product becomes what was counted plus what moved since. Once:
-    pressed twice, or by two people, the second gets the first's record."""
+    pressed twice, or by two people, the second gets the first's record. While phones haven't finished he
+    says so (`without_phones`), and the record keeps which."""
     s = await service.find(db, stocktake_id, lock="update")
     if s.status == APPROVED:
         return s
     service.must_be_open(s)
-    if await version(db, s.id) != seen:
-        raise ConflictError("وصل عد جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.")
+    phones = await devices.awaited(db, s.id, (user.id, device_id) if device_id else None)
+    if not s.phones_known and not without_phones:
+        raise ConflictError("الجرد ده بدأ قبل ما السيستم يعرف الأجهزة اللي بتعدّ. حدّث الصفحة وبصّ عليه، وبعدها اعتمد.")
+    if phones and not without_phones:
+        raise ConflictError("فيه جهاز لسه ما خلّصش عد. حدّث الصفحة وشوف مين، وبعدها اعتمد.")
+    if await version(db, s.id, phones) != seen:
+        raise ConflictError("وصل جديد بعد ما فتحت المراجعة. بصّ عليه واعتمد تاني.")
     tallies, decided = await service.counts(db, s.id), await _decisions(db, s.id)
     # From here nothing moves in these products until this commits.
-    await stock.lock_many(db, s.warehouse_id, [*tallies, *(p for p, d in decided.items() if d == NONE_LEFT)])
-    lines = await _lines(db, s, tallies, decided)
+    await stock.lock_many(db, s.warehouse_id, [*tallies, *(p for p, d in decided.items() if d in NONE)])
+    lines = await _lines(db, s, tallies, decided, phones_out=bool(phones) or not s.phones_known)
     posted = [x for x in lines if x["status"] in POSTED]
     if not posted:
         raise BusinessError("لسه مفيش عدّ يتعتمد.")
@@ -256,11 +271,16 @@ async def approve(db: AsyncSession, stocktake_id: uuid.UUID, seen: str, user) ->
     gone = {x["product_id"] for x in lines if x["status"] == GONE}
     s.not_counted = sum(1 for x in await _left(db, s, list(tallies)) if x["product_id"] not in gone)
     s.status, s.closed_by, s.closed_at = APPROVED, user.id, datetime.now(UTC)
+    await devices.leave_out(db, s.id, phones)
     totals = _totals(lines)
     await log(db, "stocktake", "approve", user.id, user.full_name, s.id, {
         "number": s.number, "warehouse_id": str(s.warehouse_id), "first": totals["first"]["products"], "same": totals["same"],
-        "short": str(totals["short"]["value"]), "over": str(totals["over"]["value"])}, f"اعتماد جرد رقم {s.number}",
-              branch_id=s.warehouse_id)
+        "short": str(totals["short"]["value"]), "over": str(totals["over"]["value"]),
+        **({} if s.phones_known else {"phones_known": False}),
+        **({"without_phones": [{"user_id": str(p["user_id"]), "device_id": str(p["device_id"]), "kind": p["kind"], "waiting": p["waiting"],
+                                "last_seen_at": p["last_seen_at"].isoformat()} for p in phones]} if phones else {})},
+        f"اعتماد جرد رقم {s.number}" + (f" من غير اللي على أجهزة: {'، '.join(p['full_name'] for p in phones)}" if phones else ""),
+        branch_id=s.warehouse_id)
     await db.flush()
     return s
 

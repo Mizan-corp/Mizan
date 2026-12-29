@@ -156,8 +156,8 @@ class HRSettingsValues(BaseModel):
     weekend_day: int | None = Field(None, ge=0, le=6)  # Monday 0 … Sunday 6; Friday 4
     day_start_hour: int | None = Field(None, ge=0, le=12)
     paid_leave_days: int | None = Field(None, ge=0, le=31)
-    default_shift_start_hour: int | None = Field(None, ge=0, le=23)
-    default_shift_end_hour: int | None = Field(None, ge=0, le=23)
+    default_shift_start_hour: ClockTime | None = None
+    default_shift_end_hour: ClockTime | None = None
 
 
 class HRSettingsUpdate(BaseModel):

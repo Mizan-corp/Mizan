@@ -12,7 +12,7 @@ addErpStrings({
   "التصنيفات": "Categories",
   "التسويات والتحويلات": "Adjustments and transfers",
   "المجموعات": "Bundles",
-  "المخازن والفروع": "Warehouses and branches",
+  "الفروع والمخازن": "Branches and stores",
 
   // Low stock: the home's cards, the inventory page's list and the marks in its table
   "الأصناف تحت حد الطلب": "Low stock",
@@ -377,4 +377,5 @@ addErpStrings({
   "جارٍ الحفظ…": "Saving…",
   "تطبيق حد إعادة الطلب للمحدد": "Set it for the selected",
   "اكتب العدد الموجود قدام صنف واحد على الأقل": "Write how many there are beside at least one product",
+  "ننبّهك لما اللي في كل الفروع يوصل للعدد ده. فاضية: ننبّهك لما يخلص بس.": "We tell you when all branches together are down to this many. Empty: only when it runs out.",
 });

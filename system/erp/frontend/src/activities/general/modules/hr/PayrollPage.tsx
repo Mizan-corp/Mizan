@@ -37,6 +37,8 @@ interface Period {
   changed_rules: string[];
   /** Until it's approved: advances, deductions and bonuses from earlier months, and what the month does with each. */
   earlier_records: EarlierRecord[];
+  /** Its books are closed: approving it is an expense of today, under this title. */
+  month_closed: boolean; expense_title: string;
 }
 type Kind = "advance" | "deduction" | "bonus";
 interface EarlierRecord { id: string; name: string; kind: Kind; amount: string; date: string; note: string; state: "collect" | "left_out" | "settled"; reason: string | null }
@@ -246,7 +248,13 @@ export default function PayrollPage() {
                 <Button onClick={() => submit.mutate()}><Send size={16} /> {L("تقديم للمراجعة", "Send for review")}</Button>
               </div>
             ) : status === "review" ? (
-              canApprove ? <Button onClick={() => approve.mutate()}><CheckCircle2 size={16} /> {L("اعتماد", "Approve")}</Button>
+              canApprove ? <>
+                {period.data!.month_closed && (
+                  <p role="status" className="mb-3 text-sm">{L(`شهر ${month} مغلق، فالمرتبات هتتسجل مصروف بتاريخ النهارده، باسم «${period.data!.expense_title}».`,
+                    `${month} is closed, so the salaries are recorded as an expense of today, named “\u2068${period.data!.expense_title}\u2069”.`)}</p>
+                )}
+                <Button onClick={() => approve.mutate()}><CheckCircle2 size={16} /> {L("اعتماد", "Approve")}</Button>
+              </>
                 : <Badge tone="warning">{L("بانتظار الاعتماد من صاحب صلاحية اعتماد الرواتب", "Waiting for someone who can approve payroll")}</Badge>
             ) : canPay ? (
               <Button variant="danger" onClick={() => setPaying(true)}><Coins size={16} /> {L("صرف الرواتب", "Pay salaries")}</Button>
@@ -451,12 +459,17 @@ function ChangeLines({ people, cur }: { people: Changed[]; cur: string }) {
 }
 
 /** What changed after the month was calculated, and for whom, in place of the month's next step. */
+/** Not a setting the shop changed: the release did (recalculation.py). */
+const COUNTED_ONCE = "missed_punch_counted_once";
+
 function ChangedSince({ people, rules, cur }: { people: Changed[]; rules: string[]; cur: string }) {
   const { L } = useText();
+  const theirs = rules.filter((k) => k !== COUNTED_ONCE);
   return (
     <div role="status" className="mt-4 rounded-xl border border-line p-3 text-sm">
       <p className="font-semibold">{L("في حاجة اتغيرت بعد الحساب", "Something changed after the calculation")}</p>
-      {rules.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(rules.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
+      {rules.includes(COUNTED_ONCE) && <p className="py-1">{L("خصم نسيان البصمة بقى بيتحسب مرة واحدة. كان بيتحسب مرتين لما بصمة الخروج تنقص.", "The deduction for a missed punch is now taken once. A missed check-out used to take it twice.")}</p>}
+      {theirs.length > 0 && <p className="py-1">{L("إعدادات الرواتب:", "Payroll settings:")} {[...new Set(theirs.map((k) => ruleName(k, L)))].join(L("، ", ", "))}</p>}
       <ChangeLines people={people} cur={cur} />
     </div>
   );

@@ -12,10 +12,10 @@ import { Skeleton } from "@/components/kit/skeleton";
 import { ErrorBox } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
-import { toValue, useDeclared, useSettings, useSettingsKey, useShown, viewNamed } from "./data";
+import { refreshShop, toValue, useDeclared, useSettings, useSettingsKey, useShown, viewNamed } from "./data";
 import { useLeaving } from "./leaving";
 import { Preview, useBeside } from "./Preview";
-import { GoRow, SettingRow } from "./SettingRow";
+import { COLUMN, GoRow, SettingRow } from "./SettingRow";
 import { SettingsHome } from "./SettingsHome";
 import type { Setting, SettingsAnswer, SettingsPageInfo, SettingsSection, SettingValue } from "./types";
 
@@ -107,6 +107,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
       setProblems({});
       // Any screen may read what was changed, and this one can't know which; the first page's lines too.
       void qc.invalidateQueries();
+      void refreshShop();
     },
     onError: (e) => {
       leaving.stay();
@@ -155,6 +156,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
   }, [at]);
 
   const values = { ...answer.values, ...draft };
+  const toWrite = new Set(answer.checks.flatMap((c) => (c.done ? [] : c.missing ?? [])));
   const view = (name: string) => {
     const View = viewNamed(name);
     return View && (
@@ -196,7 +198,9 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
           <div className="space-y-5" onFocus={workIn}>
             {sections.map((section) => (
               <Section key={section.id} section={section} answer={answer} view={section.view && view(section.view)} open={at === `${page.id}/${section.id}` || section.settings.some((s) => s.name === at || problems[s.name])}
-                row={(s) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name} />} />
+                row={(s, partner) => <SettingRow key={s.name} setting={s} value={values[s.name]} onChange={(v) => set(s.name, v)} problem={problems[s.name]} lit={lit === s.name}
+                  idle={!!s.needs && values[s.needs] !== true} asked={!!answer.values[s.name] || toWrite.has(s.name)}
+                  beside={section.beside && { column: section.beside, setting: partner, ...(partner && { value: values[partner.name], problem: problems[partner.name], lit: lit === partner.name }), onChange: (v) => partner && set(partner.name, v) }} />} />
             ))}
           </div>
           {preview && beside && <aside aria-label={tx(page.preview!, "title")} className="sticky top-22 max-h-[calc(100dvh-7rem)]">{preview}</aside>}
@@ -242,7 +246,7 @@ function Page({ page, answer, path }: { page: SettingsPageInfo; answer: Settings
 
 function goTo(row: HTMLElement | null | undefined) {
   row?.scrollIntoView({ block: "center" });
-  row?.querySelector<HTMLElement>("input, textarea, [role=switch]")?.focus({ preventScroll: true });
+  row?.querySelector<HTMLElement>("input:not([type=file]), textarea, [role=switch], [data-control]")?.focus({ preventScroll: true });
 }
 
 function field(root: HTMLElement | null, name: string) {
@@ -250,7 +254,7 @@ function field(root: HTMLElement | null, name: string) {
 }
 
 function Section({ section, answer, view, row, open }: {
-  section: SettingsSection; answer: SettingsAnswer; view: React.ReactNode; row: (setting: Setting) => React.ReactNode; open: boolean;
+  section: SettingsSection; answer: SettingsAnswer; view: React.ReactNode; row: (setting: Setting, partner?: Setting) => React.ReactNode; open: boolean;
 }) {
   const { tf, en } = useErpText();
   const tx = useDeclared();
@@ -258,6 +262,11 @@ function Section({ section, answer, view, row, open }: {
   const [unfolded, setUnfolded] = useState(open);
   useEffect(() => { if (open) setUnfolded(true); }, [open]);
   const id = `section-${section.id}`, note = tx(section, "note");
+
+  // A switch about a field stands beside it; one whose field isn't here has a line of its own.
+  const partnerOf = (name: string) => section.settings.find((s) => s.beside === name);
+  const lines = section.settings.filter((s) => !s.beside || !section.settings.some((x) => x.name === s.beside));
+  const column = section.beside && lines.some((s) => partnerOf(s.name)) && <span className={cn(COLUMN, "shrink-0 text-[13px] text-muted-foreground max-md:hidden")}>{tx(section.beside, "title")}</span>;
 
   // Settings of other pages that matter here too: each is shown as it is, and changed in its own place.
   const here = `${section.page}/${section.id}`;
@@ -275,7 +284,7 @@ function Section({ section, answer, view, row, open }: {
           {note.split("\n").map((line, i) => <p key={line} className={i ? "text-[13px] text-muted-foreground" : "text-sm"}>{line}</p>)}
         </div>
       )}
-      {section.settings.map(row)}
+      {lines.map((s) => row(s, partnerOf(s.name)))}
       {elsewhere.map(({ setting, page }) => (
         <GoRow key={setting.name} to={`/settings/${page.id}?at=${setting.name}`} label={tx(setting, "label")} help={tf("من صفحة «{page}»", { page: tx(page, "title") })} now={shown(setting, answer.values[setting.name])} />
       ))}
@@ -293,17 +302,17 @@ function Section({ section, answer, view, row, open }: {
           className="flex min-h-14 w-full items-center justify-between gap-4 px-4 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5">
           <span id={id} className="shrink-0 text-base font-semibold">{name}</span>
           <span className="flex min-w-0 items-center gap-2.5 text-muted-foreground">
-            {!unfolded && <span className="truncate text-[13px]">{section.settings.map((s) => tx(s, "label")).join(en ? ", " : "، ")}</span>}
+            {!unfolded && <span className="truncate text-[13px]">{lines.map((s) => tx(s, "label")).join(en ? ", " : "، ")}</span>}
             <ChevronDown className={cn("size-4 shrink-0 transition-transform", unfolded && "rotate-180")} aria-hidden />
           </span>
         </button>
-        {unfolded && <div className="border-t border-border">{rows}{view}</div>}
+        {unfolded && <div className="border-t border-border">{column && <div className="flex justify-end px-5 pt-3 pb-2 max-md:hidden">{column}</div>}{rows}{view}</div>}
       </section>
     );
   }
   return (
-    <section data-section={here} aria-labelledby={title ? id : undefined} className="space-y-3">
-      {rows ? <div className={cn(PANEL, LINE)}>{title && <div className="border-b border-border px-4 pt-3.5 pb-2.5 sm:px-5">{title}</div>}<div>{rows}</div></div> : title}
+    <section data-section={here} aria-labelledby={title ? id : undefined} className="space-y-3 empty:hidden">
+      {rows ? <div className={cn(PANEL, LINE)}>{title && <div className="flex items-baseline justify-between gap-6 border-b border-border px-4 pt-3.5 pb-2.5 sm:px-5">{title}{column}</div>}<div>{rows}</div></div> : title}
       {view}
     </section>
   );

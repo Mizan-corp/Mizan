@@ -117,13 +117,23 @@ async def baseline_missing(conn: AsyncConnection) -> list[str]:
     return list(rows.scalars())
 
 
-async def _execute_script(conn: AsyncConnection, sql: str) -> None:
-    """Run a whole SQL script inside `conn`'s open transaction, with RLS bypassed for it."""
+async def _execute_script(conn: AsyncConnection, sql: str, say: Callable[[str], None] = print) -> None:
+    """Run a whole SQL script inside `conn`'s open transaction, with RLS bypassed for it. `say` is told what the
+    script itself says with RAISE NOTICE."""
     await conn.execute(text(_BYPASS))  # also opens the driver's transaction: asyncpg begins lazily
     raw = (await conn.get_raw_connection()).driver_connection
     if not raw.is_in_transaction():
         raise RuntimeError("refusing to run SQL outside a transaction")
-    await raw.execute(sql)
+
+    def heard(_, message) -> None:  # PostgreSQL's own notices ("already exists, skipping") have other codes
+        if message.sqlstate == "00000":
+            say(f"    {message.message}")
+
+    raw.add_log_listener(heard)
+    try:
+        await raw.execute(sql)
+    finally:
+        raw.remove_log_listener(heard)
 
 
 async def _run_python(conn: AsyncConnection, target: str) -> None:
@@ -215,7 +225,7 @@ async def apply_migrations(engine: AsyncEngine, *, migrations=None, say: Callabl
                 if sql.startswith("python:"):
                     await _run_python(conn, sql.removeprefix("python:"))
                 else:
-                    await _execute_script(conn, sql)
+                    await _execute_script(conn, sql, say)
                 await conn.execute(text("INSERT INTO schema_migrations (id) VALUES (:id)"), {"id": mid})
         except Exception as e:
             raise MigrationError(mid, e) from e

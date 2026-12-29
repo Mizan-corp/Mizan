@@ -16,20 +16,17 @@ CATALOG: list[tuple[str, list]] = [
     ('مشروبات وعصائر', [('عصير برتقال طبيعي 1 لتر', 55), ('مياه معدنية 1.5 لتر', 9), ('مشروب غازي كانز 330 مل', 15)]),
     ('منظفات وعناية', [('مسحوق غسيل أوتوماتيك 3 كجم', 245), ('سائل غسيل أطباق 1 لتر', 48), ('صابون يد معقم 120 جم', 22),
                        ('مناديل مطبخ رول', 28)]),
-    (WEIGHED, [('طماطم (بالكيلو)', 18), ('خيار (بالكيلو)', 22), ('بطاطس (بالكيلو)', 20), ('موز (بالكيلو)', 40),
-               ('جبنة رومي (بالكيلو)', 320), ('لحم بقري مفروم (بالكيلو)', 420)]),
+    (WEIGHED, [('طماطم (بالكيلو)', 18, 'كجم'), ('خيار (بالكيلو)', 22, 'كجم'), ('بطاطس (بالكيلو)', 20, 'كجم'), ('موز (بالكيلو)', 40, 'كجم'),
+               ('جبنة رومي (بالكيلو)', 320, 'كجم'), ('لحم بقري مفروم (بالكيلو)', 420, 'كجم')]),
 ]
 
 
 async def seed(db, ctx) -> None:
-    """Units, and scale codes for the weighed items."""
+    """Scale codes for the weighed items."""
     plu = 101
     for product in ctx.products:
         if "(بالكيلو)" in product.name:
-            product.unit = "كجم"
             product.barcode = None  # weighed at the counter: the scale prints the label
             product.extra = {**(product.extra or {}), "scale_code": f"{plu:05d}"}
             plu += 1
-        else:
-            product.unit = "عدد"
     await db.flush()

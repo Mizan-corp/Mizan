@@ -48,11 +48,11 @@ addErpStrings({
     "You can do it yourself: open “Users and permissions”, press “Branches” on your row and pick your branch.",
   "فتح المستخدمين": "Open users",
   "لا يوجد فرع في المنشأة بعد": "The workspace has no branch yet",
-  "البيع يكون من فرع له مخزون. أضف أول فرع من «المخازن والفروع»، وسيعمل فيه كل المستخدمين تلقائيًا.":
-    "Sales come out of a branch’s stock. Add the first branch in “Warehouses and branches”; every user works there at once.",
-  "البيع يكون من فرع له مخزون. اطلب من المدير إضافة أول فرع من «المخازن والفروع»، وسيعمل فيه كل المستخدمين تلقائيًا.":
-    "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Warehouses and branches”; every user works there at once.",
-  "المخازن والفروع": "Warehouses and branches",
+  "البيع يكون من فرع له مخزون. أضف أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.":
+    "Sales come out of a branch’s stock. Add the first branch in “Branches and stores”; every user works there at once.",
+  "البيع يكون من فرع له مخزون. اطلب من المدير إضافة أول فرع من «الفروع والمخازن»، وسيعمل فيه كل المستخدمين تلقائيًا.":
+    "Sales come out of a branch’s stock. Ask your manager to add the first branch in “Branches and stores”; every user works there at once.",
+  "الفروع والمخازن": "Branches and stores",
   "إعادة المحاولة": "Try again",
   // Paying
   "المقدّم (نقدًا، إن وُجد)": "Paid now in cash (if any)",
@@ -77,6 +77,14 @@ addErpStrings({
   "لم يقبلها الخادم": "The server refused it",
   "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها": "Waiting for an open shift: open one and it is sent into it",
   "محفوظة على الجهاز، وتُرسل عند عودة الاتصال": "Saved on this device, sent when the connection is back",
+  "محفوظة على الجهاز، ولم تُرسل بعد": "Saved on this device, not sent yet",
+  "لا توجد له وردية مفتوحة تُسجَّل فيها": "They have no open shift for it to go into",
+  "فواتير موظف موقوف تنتظر أن ترسلها: {n}": "A stopped colleague’s, for you to send: {n}",
+  "دخول {name} متوقف. أرسل فواتيره أنت، وتُسجَّل باسمه.": "{name}’s access is stopped. Send their invoices yourself; they are recorded under their name.",
+  "إرسال فواتير {name} ({n})": "Send {name}’s invoices ({n})",
+  "ورديته أُغلقت قبل هذه الفواتير، فتُفتح باسمه وردية جديدة تُسجَّل فيها. بعد الإرسال عُدّ نقديتها وأغلقها من الورديات.":
+    "Their shift was closed before these invoices, so a new shift is opened under their name to record them. After sending, count its cash and close it from Shifts.",
+  "فتح وردية له وإرسال فواتيره ({n})": "Open a shift and send them ({n})",
   "السبب: {why}": "Reason: {why}",
   "إعادة الإرسال": "Send again",
   "حذفها من الجهاز": "Delete from this device",
@@ -156,11 +164,14 @@ addErpStrings({
   "الخصم على الفاتورة أكبر من أقصى خصم لدورك ({max}%)": "The discount on this sale is over your role’s maximum ({max}%)",
   // Quantities
   "كمية {name}": "Quantity of {name}",
+  "«{name}» لسه ما اتضافش. كتبت {typed}.": "“{name}” isn’t in the cart yet. You typed {typed}.",
   "«{name}» يُباع بالعدد الصحيح (وحدته «{unit}»)": "“{name}” is sold in whole numbers (its unit is “{unit}”)",
   "اكتب كمية أكبر من صفر، بثلاث خانات عشرية على الأكثر": "Type a quantity above zero, with up to three decimals",
   // Closing a shift with sales still on the device
-  "على هذا الجهاز فواتير لم تُرسل بعد ({n}). أرسلها أولًا، وإلا ظهرت نقديتها زيادة في الدرج.":
-    "Invoices on this device aren’t sent yet ({n}). Send them first, or their cash shows as a surplus in the drawer.",
+  "على هذا الجهاز فواتير لم تُرسل بعد ({n})، نقديتها {cash}. أرسلها أولًا، وإلا ظهرت زيادة في الدرج.":
+    "Invoices on this device aren’t sent yet ({n}), {cash} in cash. Send them first, or it shows as a surplus in the drawer.",
+  "على هذا الجهاز فواتير لم تُرسل بعد ({n})، ونقديتها {cash} غير محسوبة في المتوقع.":
+    "Invoices on this device aren’t sent yet ({n}), and their cash, {cash}, isn’t in the expected amount.",
   "على هذا الجهاز فواتير لم يقبلها الخادم ({n})، ونقديتها {cash} غير محسوبة في المتوقع. راجعها من نقطة البيع قبل الإغلاق.":
     "Invoices on this device were refused ({n}), and their cash, {cash}, isn’t in the expected amount. Look at them in the point of sale before closing.",
 });

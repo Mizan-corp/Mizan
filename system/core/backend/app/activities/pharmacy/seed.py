@@ -38,7 +38,7 @@ DRUGS: dict[str, tuple[str, str, str, bool, bool]] = {
     "أوميجا 3 كبسولات": ("Omega-3 fatty acids", "كبسولات", "1000 mg", False, False),
 }
 
-CATALOG: list[tuple[str, list[str]]] = [
+_SHELVES: list[tuple[str, list[str]]] = [
     ("مسكنات وخافض حرارة", ["بنادول 500 مجم", "بروفين 400 مجم", "كتافلام 50 مجم", "كونجستال"]),
     ("مضادات حيوية", ["أوجمنتين 1 جم", "زيثروماكس 500 مجم", "سيبروفلوكساسين 500 مجم", "فلاجيل 500 مجم"]),
     ("أمراض مزمنة", ["جلوكوفاج 850 مجم", "كونكور 5 مجم", "نورفاسك 5 مجم", "ليبيتور 20 مجم"]),
@@ -47,6 +47,7 @@ CATALOG: list[tuple[str, list[str]]] = [
     ("جلدية وعيون", ["فيوسيدين كريم", "بيتادين محلول", "قطرة توبراديكس"]),
     ("فيتامينات ومكملات", ["فيتامين سي فوار 1000 مجم", "فيتامين د3 5000 وحدة", "أوميجا 3 كبسولات"]),
 ]
+CATALOG: list[tuple[str, list]] = [(shelf, [(name, None, "علبة") for name in names]) for shelf, names in _SHELVES]  # by the box
 
 
 def drug_extra(name: str) -> dict:

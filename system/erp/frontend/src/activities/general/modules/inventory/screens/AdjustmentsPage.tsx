@@ -14,7 +14,9 @@ import { type MovementRow, type Paged, type ProductRow, STOCK_KEYS, saveCount, u
 import { InventoryHeader } from "../components/InventoryHeader";
 import { ProductPicker } from "../components/ProductPicker";
 import { HAND_MOVEMENTS, NO_QUANTITY, type HandMovement, handMovementIssues, movementLabel, readAmount } from "../lib";
+import { TwoReadings } from "@app/components/TwoReadings";
 import { useErpText } from "@app/lib/erpStrings";
+import { readsTwoWays } from "@app/lib/quantity";
 import "../inventoryStrings";
 
 const PAGE = 20;
@@ -88,7 +90,7 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
   // More or less than what? The server refuses it too.
   const uncounted = available === null && (f.type === "adjustment_in" || f.type === "adjustment_out");
   const types = HAND_MOVEMENTS.filter((m) => m.type !== "opening_stock" || canOpening);
-  const issues = handMovementIssues({ type: f.type, product_id: product?.id ?? "", warehouse_id: warehouseId, qty: f.qty, unit_cost: f.unit_cost, note: f.note });
+  const issues = handMovementIssues({ type: f.type, product_id: product?.id ?? "", warehouse_id: warehouseId, qty: f.qty, unit: product?.unit, unit_cost: f.unit_cost, note: f.note });
 
   const send = useMutation({
     mutationFn: async () => {
@@ -149,7 +151,11 @@ function AdjustmentForm({ canOpening }: { canOpening: boolean }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="adj-qty" className="mb-1 block text-xs font-semibold text-muted">{f.type === "count" ? t("الموجود") : "الكمية"} *</label>
-          <Input id="adj-qty" className="num" inputMode="decimal" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+          <Input id="adj-qty" className="num" inputMode="decimal" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })}
+                 aria-invalid={readsTwoWays(f.qty, product?.unit) || undefined} />
+          {product && readsTwoWays(f.qty, product.unit) && (
+            <TwoReadings typed={f.qty} unit={product.unit} className="mt-1.5" onPick={(qty) => setF({ ...f, qty })} />
+          )}
         </div>
         {(inbound || f.type === "count") && (
           <div>
@@ -221,7 +227,7 @@ function TransferForm() {
     <Card className="flex flex-col gap-4 p-4">
       <p className="flex items-center gap-2 font-bold"><ArrowLeftRight className="size-5" /> تحويل بين الفروع</p>
       {list.length < 2 ? (
-        <Empty text="يلزم فرعان على الأقل" hint="أضف مخزناً أو فرعاً آخر من «المخازن والفروع» لتنقل البضاعة بينهما." />
+        <Empty text="يلزم فرعان على الأقل" hint="أضف مخزناً أو فرعاً آخر من «الفروع والمخازن» لتنقل البضاعة بينهما." />
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2">

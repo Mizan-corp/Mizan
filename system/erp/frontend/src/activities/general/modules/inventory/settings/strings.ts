@@ -1,0 +1,25 @@
+import { addErpStrings } from "@app/lib/erpStrings";
+
+addErpStrings({
+  "الفروع ماتحمّلتش.": "The branches didn't load.",
+  "لسه مفيش فروع. ضيف أول فرع عشان تقدر تبيع منه.": "No branches yet. Add the first one so you can sell from it.",
+  "فرع جديد": "Add a branch",
+  "باقتك فيها {limit}، مستخدم منهم {used}.": "Your plan has {limit}; {used} used.",
+  "باقتك فيها {limit}، وكلهم مستخدمين. عشان تضيف فرع، كبّر الباقة أو وقّف فرع.": "Your plan has {limit}, all used. To add one, move to a bigger plan or stop a branch.",
+  "متوقف": "Stopped",
+  "اسم الفرع": "Branch name",
+  "اكتب اسم الفرع.": "Write the branch's name.",
+  "بيبيع ولا تخزين بس؟": "Does it sell, or only store?",
+  "عنوان الفرع على الإيصال": "The branch's address on receipts",
+  "فاضي: بنطبع عنوان المحل": "Empty: the shop's address is printed",
+  "تليفون الفرع": "The branch's phone",
+  "فاضي: بنطبع تليفون المحل": "Empty: the shop's phone is printed",
+  "وقّف الفرع": "Stop the branch",
+  "شغّله تاني": "Turn it back on",
+  "«{name}» اتوقف.": "“{name}” is stopped.",
+  "«{name}» رجع يشتغل.": "“{name}” is on again.",
+  "فيه وردية مفتوحة. اقفلها قبل ما توقفه.": "It has an open shift. Close it before you stop the branch.",
+  "لسه فيه بضاعة. حوّلها لفرع تاني قبل ما توقفه.": "It still holds stock. Move it to another branch before you stop this one.",
+  "ده الفرع الوحيد الشغّال، ومن غيره مش هتقدر تبيع.": "This is the only working branch, and you can't sell without one.",
+  "إلغاء": "Cancel",
+});

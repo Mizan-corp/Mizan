@@ -11,6 +11,7 @@ import { api, apiUrl } from "@/lib/api";
 import { D, date as fmtDate, dateTime, money, moneyEGP, qty as fq } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, useToast } from "@/components/ui";
+import { QtyUnit } from "@app/components/QtyUnit";
 import { printDocument, receiptParams } from "@app/lib/documents";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
@@ -149,7 +150,7 @@ export default function PurchaseOrderPage() {
               {po.items.map((i) => (
                 <tr key={i.id} className="border-b border-line/60 last:border-0">
                   <td className="p-3 font-semibold">{i.product_name}</td>
-                  <td className="num p-3 text-end">{fq(i.qty_ordered)} <span className="text-xs text-muted">{i.unit}</span></td>
+                  <td className="num p-3 text-end"><QtyUnit qty={fq(i.qty_ordered)} unit={i.unit} unitClass="text-xs text-muted" /></td>
                   <td className="num p-3 text-end">{fq(i.qty_received)}</td>
                   <td className={`num p-3 text-end ${D(i.qty_remaining).gt(0) ? "font-bold text-warning" : "text-muted"}`}>{fq(i.qty_remaining)}</td>
                   <td className="num p-3 text-end">{money(i.unit_cost)}</td>

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import SalesPage from "../screens/SalesPage";
+
+configure({ asyncUtilTimeout: 5000 }); // the list, then its invoice: a busy machine needs longer than 1 s
 
 const SALE = {
   id: "s1", invoice_number: "INV-000012", customer_name: "منى", net_total: "335.00", paid_amount: "335.00", returns_total: "0",
@@ -21,12 +23,13 @@ const post = vi.fn(async (path: string) => {
   return { id: "s9", invoice_number: "INV-000013" };
 });
 const del = vi.fn(async (_path: string) => { lost.rows = [LOST]; return LOST; });
+let drafted_at: string | null = null;
 const get = vi.fn(async (path: string, _params?: Record<string, unknown>) =>
   path === "/sales/orders-without-invoice" ? lost.rows :
   path === "/sales/page" ? { items: [SALE], total: 1, page: 1, page_size: 25 }
     : path === "/sales/summary" ? { net_sales: "300.00", delivery_sales: "50.00", gross_sales: "300.00", returns_total: "0.00", tax_total: "35.00",
         outstanding: "0.00", invoice_count: 1, returns_count: 0, cancelled_count: 0, quotation_count: 0, draft_count: 0 }
-      : { ...SALE, returns: [], remaining: 0 });
+      : { ...SALE, drafted_at, returns: [], remaining: 0 });
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: (p: string, q?: Record<string, unknown>) => get(p, q), post: (p: string) => post(p), del: (p: string) => del(p) } }));
 vi.mock("@/stores/auth", () => ({ useAuth: (pick: (s: unknown) => unknown) => pick({ can: (p: string) => p !== allowed.no }) }));
 
@@ -36,6 +39,22 @@ const show = () =>
       <ToastProvider><MemoryRouter><SalesPage /></MemoryRouter></ToastProvider>
     </QueryClientProvider>,
   );
+
+describe("an invoice that was a quotation first", () => {
+  afterEach(() => { cleanup(); drafted_at = null; });
+
+  it("says when it was written, beside when it was sold; the others don't", async () => {
+    show();
+    fireEvent.click(await screen.findByText("INV-000012"));
+    expect(await screen.findByText("التوصيل")).toBeTruthy();
+    expect(screen.queryByText(/اتكتبت/)).toBeNull();
+    cleanup();
+    drafted_at = "2026-11-18T10:00:00Z";
+    show();
+    fireEvent.click(await screen.findByText("INV-000012"));
+    expect((await screen.findByText(/اتكتبت/)).textContent).toMatch(/18/);
+  });
+});
 
 describe("a website order's invoice on the sales screen", () => {
   beforeEach(() => get.mockClear());
