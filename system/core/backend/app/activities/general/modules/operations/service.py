@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.activities.general.modules.inventory.models.product import Product
 from app.activities.general.modules.inventory.models.stock import MovementType, StockMovement
 from app.activities.general.modules.inventory.models.warehouse import Warehouse
-from app.activities.general.modules.inventory.services.stock import SERVICE, apply_movement, check_transfer, get_balance, no_stock
+from app.activities.general.modules.inventory.schemas.transfer import SendIn, SendLine
+from app.activities.general.modules.inventory.services.stock import SERVICE, apply_movement, get_balance, no_stock
+from app.activities.general.modules.inventory.transfers import service as transfers
 from app.activities.general.modules.operations.schemas import DispatchRequest, OperationItem, StockRequestRequest
 from app.dependencies import verify_warehouse_access
 from app.framework.archived import branches_of, branches_sql
@@ -69,33 +71,17 @@ async def dispatch(db: AsyncSession, data: DispatchRequest, user) -> dict:
     from_wh, to_wh = await _warehouse(db, data.from_warehouse_id), await _warehouse(db, data.to_warehouse_id)
     await verify_warehouse_access(db, user, from_wh.id)
     await verify_warehouse_access(db, user, to_wh.id)
-    products = await _products(db, data.items)
-    doc_number, ref_id = await _doc_number(db, "DSP"), uuid.uuid4()
-    total_qty, items_detail = Decimal("0"), []
-    for item in data.items:
-        prod = products[item.product_id]
-        await check_transfer(db, item.product_id, data.from_warehouse_id, item.qty, from_wh.name)
-        # Stock really moves now (it used to record the movements but not the balances).
-        _, taken = await apply_movement(db, product_id=item.product_id, warehouse_id=data.from_warehouse_id,
-                                        movement_type=MovementType.transfer_out, qty=item.qty, ref_id=ref_id,
-                                        ref_type="dispatch", note=item.note or data.notes, created_by=user.id)
-        # The same batches arrive at the other branch.
-        for lot in taken or [None]:
-            await apply_movement(db, product_id=item.product_id, warehouse_id=data.to_warehouse_id,
-                                 movement_type=MovementType.transfer_in, qty=lot["qty"] if lot else item.qty,
-                                 ref_id=ref_id, ref_type="dispatch", note=item.note or data.notes,
-                                 created_by=user.id, lot=lot)
-        total_qty += item.qty
-        items_detail.append({"product_id": str(item.product_id), "name": prod.name, "qty": float(item.qty)})
-    doc = _archive(db, DocType.dispatch_order, doc_number, total_qty,
-                   {"from": from_wh.name, "to": to_wh.name, "from_id": str(from_wh.id), "to_id": str(to_wh.id),
-                    "items": items_detail, "notes": data.notes, "employee": user.full_name, "status": "done"},
-                   user.id, ref_id)
-    await db.flush()
-    await audit_log(db, "dispatch", "create", user.id, user.full_name, ref_id,
-                    {"from": from_wh.name, "to": to_wh.name, "items_count": len(data.items)}, f"إذن صرف {doc_number}",
-                    branch_id=from_wh.id)
-    return {"id": str(doc.id), "doc_number": doc_number, "doc_type": "dispatch_order", "items_count": len(data.items)}
+    return await _send(db, data, data.items, user)
+
+
+async def _send(db: AsyncSession, data: DispatchRequest, lines, user, *, arrived: bool = True, carrier: str | None = None,
+                request_number: str | None = None) -> dict:
+    """A transfer (inventory/transfers), by the document it is archived as."""
+    t = await transfers.send(db, SendIn(from_warehouse_id=data.from_warehouse_id, to_warehouse_id=data.to_warehouse_id, note=data.notes,
+                                        items=[SendLine(product_id=i.product_id, qty=i.qty, note=i.note) for i in lines],
+                                        arrived=arrived, carrier=carrier), user, request_number=request_number)
+    doc_id = await db.scalar(select(ArchivedDocument.id).where(ArchivedDocument.ref_id == t.id, ArchivedDocument.doc_type == DocType.dispatch_order))
+    return {"id": str(doc_id), "doc_number": t.number, "doc_type": "dispatch_order", "items_count": len(lines)}
 
 
 async def request_stock(db: AsyncSession, data: StockRequestRequest, user) -> dict:
@@ -143,6 +129,8 @@ async def cancel_dispatch(db: AsyncSession, doc_id: uuid.UUID, user, reason: str
     source, destination = outs[0].warehouse_id, ins[0].warehouse_id
     await verify_warehouse_access(db, user, source)
     await verify_warehouse_access(db, user, destination)
+    if meta.get("transfer_id"):
+        await transfers.undo(db, doc.ref_id, user, reason)
     to_wh = await _warehouse(db, destination)
     names = dict((await db.execute(select(Product.id, Product.name)
                                    .where(Product.id.in_({r.product_id for r in ins})))).all())
@@ -229,6 +217,8 @@ async def cancel_request(db: AsyncSession, doc_id: uuid.UUID, user, reason: str 
     if approver and not own:
         source, _ = _warehouse_ids(meta)
         await verify_warehouse_access(db, user, source)
+    if meta.get("transfer_id"):
+        await transfers.undo(db, doc.ref_id, user, reason)
     meta.update(status="cancelled", cancelled_by=user.full_name, cancelled_at=datetime.now(UTC).isoformat(),
                 cancel_reason=reason or "")
     doc.metadata_ = meta
@@ -239,11 +229,12 @@ async def cancel_request(db: AsyncSession, doc_id: uuid.UUID, user, reason: str 
 
 
 async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list | None = None,
-                         notes: str | None = None) -> dict:
+                         notes: str | None = None, *, arrived: bool = True, carrier: str | None = None) -> dict:
     """Fulfil an approved request: a dispatch (DSP-…) from the source to the requesting warehouse for
     the requested quantities, or less (`items`, each at most what was asked for; a product left out
     isn't sent). The source must hold the stock, and the user must work in both warehouses (as for any
-    dispatch). The request is marked fulfilled with its dispatch; both are audited."""
+    dispatch). Without `arrived` the goods are only sent (inventory/transfers): the user works in the source,
+    and the requesting branch receives them. The request is marked fulfilled with its dispatch; both are audited."""
     doc = await _request(db, doc_id, user)
     meta = dict(doc.metadata_ or {})
     _refuse_status(meta, ("approved",), "صرف")
@@ -264,8 +255,8 @@ async def fulfil_request(db: AsyncSession, doc_id: uuid.UUID, user, items: list 
             lines.append(OperationItem(product_id=i.product_id, qty=i.qty, note=i.note))
     if not lines:
         raise HTTPException(400, "لا توجد كميات للصرف")
-    sent = await dispatch(db, DispatchRequest(from_warehouse_id=source, to_warehouse_id=destination, items=lines,
-                                              notes=notes or f"صرف طلب المخزون {doc.doc_number}"), user)
+    body = DispatchRequest(from_warehouse_id=source, to_warehouse_id=destination, items=lines, notes=notes or f"صرف طلب المخزون {doc.doc_number}")
+    sent = await _send(db, body, lines, user, arrived=arrived, carrier=carrier, request_number=doc.doc_number)
     dispatch_doc = (await db.execute(select(ArchivedDocument).where(ArchivedDocument.id == uuid.UUID(sent["id"])))).scalar_one()
     dispatch_doc.metadata_ = {**(dispatch_doc.metadata_ or {}), "request_id": str(doc.id), "request_number": doc.doc_number}
     meta.update(status="fulfilled", fulfilled_by=user.full_name, fulfilled_at=datetime.now(UTC).isoformat(),

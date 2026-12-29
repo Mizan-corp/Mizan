@@ -1,10 +1,10 @@
 """HR money records of an employee: advances (سلفة, cash paid now from a safe or wallet and
 deducted from the month's salary), deductions (خصم) and bonuses (مكافأة), which only change the
 salary. A record is never deleted: it is cancelled, and a cancelled advance's cash goes back to
-where it came from and its ledger entry is reversed (ADR-014). Deductions and bonuses of a month
-whose payroll is approved or paid can't be added or cancelled. An advance is collected by the first
-month approved after it, so one can be given in a month already approved or paid, and it can't be
-cancelled once a month has collected it or it is marked as settled (earlier_advances.py)."""
+where it came from and its ledger entry is reversed (ADR-014). A record counts once, in the first
+month approved after it (payroll.load_records), so one can be given in a month already approved or
+paid, and it can't be cancelled once a month has counted it or it is marked as settled
+(earlier_records.py)."""
 import uuid
 
 from fastapi import HTTPException
@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.framework.events import notify
 from app.platform.tenancy import clock
 from app.activities.general.modules.hr.services.audit import audit
-from app.activities.general.modules.hr.services.payroll import ensure_month_open, month_of, record_kind
+from app.activities.general.modules.hr.services.payroll import record_kind
 
 
 async def _audit(db: AsyncSession, action: str, employee_id, user_id, reason: str, details: dict) -> None:
@@ -35,9 +35,7 @@ async def add_record(db: AsyncSession, data, user) -> uuid.UUID:
     if not emp["is_active"]:
         raise HTTPException(400, "الموظف موقوف")
     is_advance = record_kind(record_type) == "advance"
-    if not is_advance:
-        await ensure_month_open(db, month_of(day), "السلف والخصومات والمكافآت")
-    else:
+    if is_advance:
         payments.check_source(data.safe_id, data.wallet_id, "حدد الخزنة أو المحفظة التي تُصرف منها السلفة")
     safe_id, wallet_id = (data.safe_id, data.wallet_id) if is_advance else (None, None)
     advance_id = (await db.execute(text("""
@@ -72,14 +70,11 @@ async def cancel_record(db: AsyncSession, advance_id, reason: str | None, user) 
         raise HTTPException(409, "سلفة مرحّلة من رواتب شهر سابق: لا تُلغى إلا بإعادة فتح ذلك الشهر")
     if row["collected_in_period_id"]:
         month = await db.scalar(text("SELECT month FROM hr_payroll_periods WHERE id = :p"), {"p": row["collected_in_period_id"]})
-        raise HTTPException(409, f"السلفة دي اتخصمت في رواتب شهر {month}")
+        raise HTTPException(409, f"السجل ده اتحسب في رواتب شهر {month}")
     if row["settled_in_period_id"]:
-        raise HTTPException(409, f"السلفة دي متسجّل إنها اتسوّت: {row['settled_reason']}")
-    is_advance = record_kind(row["record_type"]) == "advance"
-    if not is_advance:
-        await ensure_month_open(db, month_of(row["date"]), "السلف والخصومات والمكافآت")
+        raise HTTPException(409, f"السجل ده متعلّم إنه اتسوّى قبل كده: {row['settled_reason']}")
 
-    if is_advance and (row["safe_id"] or row["wallet_id"]):
+    if record_kind(row["record_type"]) == "advance" and (row["safe_id"] or row["wallet_id"]):
         name = (await db.execute(text("SELECT name FROM hr_employees WHERE id=:id"), {"id": row["employee_id"]})).scalar() or ""
         await payments.money_in(db, row["amount"], safe_id=row["safe_id"], wallet_id=row["wallet_id"],
                                 ref_type="hr_advance_cancel", ref_id=row["id"], note=f"إلغاء سلفة {name}".strip(),

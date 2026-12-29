@@ -55,7 +55,10 @@ class FulfilLine(BaseModel):
 
 class FulfilRequest(BaseModel):
     """What is sent for an approved stock request: the lines (each at most what was asked for), or
-    everything asked for when omitted."""
+    everything asked for when omitted. `arrived` false: the goods are on their way, with `carrier`, and the
+    branch that asked receives them (inventory/transfers)."""
+    arrived: bool = True
+    carrier: str | None = Field(None, max_length=120)
     items: list[FulfilLine] | None = Field(None, min_length=1, max_length=500)
     notes: str | None = Field(None, max_length=1000)
     client_id: uuid.UUID | None = None

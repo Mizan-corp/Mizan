@@ -1,4 +1,5 @@
 """Single-device and LAN workspaces: licences, check-ins and the on-premise licence gate (ADR-005)."""
+import json
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -202,7 +203,7 @@ def test_published_installers(monkeypatch):
 # ─── Updates for installed servers (#89) ───────────────────────────────────
 
 RELEASES = ('{"windows": {"url": "https://x/MizanSetup-1.2.0-windows.exe", "version": "1.2.0",'
-            ' "payload_url": "https://x/payload-1.2.0-windows.zip", "payload_sha256": "AB" ,"notes": "Faster reports"},'
+            ' "payload_url": "https://x/payload-1.2.0-windows.zip", "payload_sha256": "AB", "payload_from": "1.0.1", "notes": "Faster reports"},'
             ' "linux": {"url": "https://x/MizanSetup-1.2.0-linux", "version": "1.2.0"}}')
 
 
@@ -224,6 +225,18 @@ def test_release_offers_are_signed_and_never_pass_as_licences(monkeypatch):
     assert update_offer("Windows 10", "1.2.0") is None
     assert update_offer("Linux 6.8", "1.0.0") is None
     assert update_offer(None, "1.0.0") is None
+
+
+@pytest.mark.parametrize(("lowest", "installed", "offered"), [
+    ("1.0.3", "1.0.3", True), ("1.0.3", "1.0.10", True), ("1.0.3", "1.0.2", False), ("1.0.3", None, False),
+    (None, "1.0.3", False), ("", "1.0.3", False), ("soon", "1.0.3", False), (1.0, "1.0.3", True),
+])
+def test_a_release_is_offered_only_from_the_versions_it_can_update(monkeypatch, lowest, installed, offered):
+    from app.platform.updates.releases import update_offer
+
+    entry = {**json.loads(RELEASES)["windows"], "payload_from": lowest}
+    monkeypatch.setenv("MIZAN_INSTALLERS", json.dumps({"windows": entry}))
+    assert (update_offer("Windows 11", installed) is not None) is offered
 
 
 async def test_check_in_offers_newer_releases(monkeypatch):

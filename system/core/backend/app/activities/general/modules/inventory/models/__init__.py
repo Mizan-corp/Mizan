@@ -7,6 +7,7 @@ from app.activities.general.modules.inventory.models.warehouse_product_status im
 from app.activities.general.modules.inventory.models.stocktake import (
     Stocktake, StocktakeEntry, StocktakeLine, StocktakePerson, StocktakeProduct,
 )
+from app.activities.general.modules.inventory.models.transfer import StockTransfer, StockTransferEvent, StockTransferLine
 
 __all__ = [
     "Product",
@@ -20,4 +21,7 @@ __all__ = [
     "StocktakeLine",
     "StocktakePerson",
     "StocktakeProduct",
+    "StockTransfer",
+    "StockTransferEvent",
+    "StockTransferLine",
 ]

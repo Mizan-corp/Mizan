@@ -475,6 +475,7 @@ async def test_trial_balance_balances_and_entries_are_isolated_per_workspace():
     assert tb["balanced"] and tb["total_debit"] == tb["total_credit"] == 480.0
     assert page["total"] == 2 and len(page["items"]) == 1
     assert sum(ln["debit"] for ln in detail["lines"]) == sum(ln["credit"] for ln in detail["lines"])
+    assert all(ln["account_name_en"] for ln in detail["lines"])  # what an English screen shows
 
     other = await _env()  # binds the other workspace
     assert other["tenant_id"] != env["tenant_id"]

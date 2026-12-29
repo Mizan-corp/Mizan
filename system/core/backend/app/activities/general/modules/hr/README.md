@@ -85,26 +85,27 @@ UTC marker (the engine drops the zone). CSV: UTF-8, up to 5 MB; an unreadable fi
 
 ## A month is approved on what is there, and paid as approved
 
-Each entry keeps what it was calculated from (`hr_payroll_entries.calculated_from`: the salary, the records and
-a digest of the attendance). Submitting and approving compare it with what is there now and answer 409
+Each entry keeps what it was calculated from (`hr_payroll_entries.calculated_from`: the salary, the records, a digest
+of the attendance, the shift, the start date and the shop's rules). Submitting and approving compare it with what is there now and answer 409
 with who and what if anything changed (`services/recalculation.py`); `GET /hr/payroll/period` gives the same in
-`changed`, and the page offers one button: calculate again. That keeps what was typed on a salary (bonus,
+`changed` and `changed_rules`, and the page offers one button: calculate again. That keeps what was typed on a salary (bonus,
 deductions, drawer difference, notes). An approved month's figures are frozen and paying never compares: a month of
 closed books can't be reopened, so its salaries would be stuck. The page says what changed since, for the next month.
 
-An advance is collected once: by the first month approved that ends after its date, whatever month that is
+A record counts once: in the first month approved that ends after its date, whatever month that is
 (`hr_advances.collected_in_period_id`, emptied when the month is reopened). So one can be given in a month already
-approved or paid, and it can't be cancelled once collected. Those from earlier months are listed before the approval
-(`earlier_advances` of the period), and each can be left out of this month or marked as settled outside the payroll,
-with a reason (`services/earlier_advances.py`). Settling moves no cash and posts nothing: in the ledger the employee
-still owes it until an accountant's entry. Deductions and bonuses belong to the month of their date. The slip lists
-the records its pay was calculated from, each with its date.
+approved or paid, and it can't be cancelled once counted. A deduction or a bonus of a month nobody ran stays that
+month's: only one recorded after its month was approved (a till shortage at the end of a shift, say) goes to the
+next. Those from earlier months are listed before the approval
+(`earlier_records` of the period), and each can be left out of this month or marked as settled outside the payroll,
+with a reason (`services/earlier_records.py`). Settling moves no cash and posts nothing: in the ledger the employee
+still owes a settled advance until an accountant's entry. The slip lists the records its pay was calculated from, each with its date.
 
 ## Advances, deductions, bonuses (`hr_advances`)
 
 `record_type` is `سلفة` (cash paid now from a safe or wallet, posted `hr_advance.paid`, deducted from
 the month's salary), `خصم` or `مكافأة` (change the salary only). The employee is checked in the
-workspace before any money moves. `POST /hr/advances/{id}/cancel` cancels a record of an open month:
+workspace before any money moves. `POST /hr/advances/{id}/cancel` cancels a record no month has counted:
 an advance's cash goes back to its safe or wallet (`hr_advance_cancel`) and its entry is reversed
 (`hr_advance.cancelled`); payroll ignores cancelled records.
 

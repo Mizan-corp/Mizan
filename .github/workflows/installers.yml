@@ -135,7 +135,7 @@ jobs:
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "::warning::RELEASES_TOKEN isn't set: publish by hand"; exit 0; fi
           # payload-<version>-<platform>.zip: what installed servers update from (#89). Its SHA-256
-          # goes into MIZAN_INSTALLERS (payload_url, payload_sha256) on the owner API.
+          # goes into MIZAN_INSTALLERS (payload_url, payload_sha256, payload_from) on the owner API.
           cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
           gh release create "$TAG" * --repo mizan-corp/mizan-releases --title "Mizan $TAG" \
             --notes "Mizan Setup $TAG for Windows and Linux. Download it from your owner panel together with your licence file."
