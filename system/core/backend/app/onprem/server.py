@@ -44,6 +44,8 @@ async def status():
     return {
         "mode": settings.MIZAN_MODE,
         "workspace": (payload.get("workspace") or {}).get("name"),
+        # Its sign-in page is plain /login here: this says whose look, name and logo it wears.
+        "slug": (payload.get("workspace") or {}).get("slug"),
         "licence": {"status": lic["status"], "valid_until": lic.get("valid_until"), "days_left": lic.get("days_left")},
         "installation_id": str(state.installation_id()),
         "last_check_in_at": st.get("last_check_in_at"),

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
 from app.platform.auth.models.user import User
+from app.platform.settings.branding import SIGN_IN_LOOKS
 from app.platform.settings.designer import router as designer_router
 from app.platform.settings.fields_router import router as fields_router
 from app.platform.settings.pages_router import router as pages_router
@@ -161,6 +162,8 @@ async def update_settings(data: dict[str, Any], db: AsyncSession = Depends(get_d
         raise HTTPException(422, "The business profile is saved from its own screen, which checks it.")
     if {"core_website_profile_v0", "inventory_website_publication_v0", "inventory_website_cards_v0"}.intersection(items):
         raise HTTPException(422, "Website publication settings require the dedicated reviewed controls.")
+    if "login_look" in items and items["login_look"] not in SIGN_IN_LOOKS:
+        raise HTTPException(422, "شكل شاشة الدخول ده مش موجود. اختار واحد من التلاتة.")
     items = await _check_vat_settings(db, dict(items))
     for key, value in items.items():
         if key == "settings" and isinstance(value, dict):
