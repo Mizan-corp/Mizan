@@ -228,7 +228,7 @@ async def test_the_shift_page_adds_up():
 
     box = {r[0]: _egp(r[1]) for r in rows if len(r) == 2}
     assert box["دواخل"] == Decimal("40") and box["سحب"] == Decimal("-25") and "توريد إلى خزنة" not in box
-    assert box["💵 صافي النقدي"] == sum(box[k] for k in ("الرصيد الافتتاحي", "مبيعات نقدي", "دواخل", "مرتجعات", "مصروفات", "سحب"))
+    assert box["صافي النقدي"] == sum(box[k] for k in ("الرصيد الافتتاحي", "مبيعات نقدي", "دواخل", "مرتجعات", "مصروفات", "سحب"))
 
 
 async def test_the_pdf_footer_and_file_name_carry_no_markup():

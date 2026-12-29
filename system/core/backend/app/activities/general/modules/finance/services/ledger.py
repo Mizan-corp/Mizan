@@ -47,7 +47,7 @@ SALE_LINES = """
 """
 
 DRAWER_ROWS = """
-    SELECT dt.id, dt.type, dt.amount, dt.note, dt.created_at, pw.name AS wallet_name, dt.payment_method
+    SELECT dt.id, dt.type, dt.amount, dt.note, dt.created_at, pw.name AS wallet_name, dt.payment_method, dt.held_payment_id
     FROM drawer_transactions dt
     JOIN shifts sh ON sh.id = dt.shift_id
     LEFT JOIN payment_wallets pw ON pw.id = dt.wallet_id
@@ -65,7 +65,7 @@ INVOICE_TOTALS = """
                (COALESCE(s.is_credit, false) OR COALESCE(s.payment_method, 'cash') = 'credit') AS on_credit,
                COALESCE(it.lines, 0) - COALESCE(s.discount_amount, 0) + s.delivery_fee AS net,
                COALESCE(it.n, 0) AS n_lines,
-               pay.n AS n_payments, pay.cash, pay.wallet, pay.credit, pay.cod
+               pay.n AS n_payments, pay.cash, pay.wallet, pay.credit, pay.cod, pay.held
         FROM sales s
         LEFT JOIN (
             SELECT si.sale_id, SUM(si.qty * si.unit_price - si.discount) AS lines, COUNT(*) AS n
@@ -78,7 +78,8 @@ INVOICE_TOTALS = """
                    SUM(sp.amount) FILTER (WHERE sp.method = 'cash') AS cash,
                    SUM(sp.amount) FILTER (WHERE sp.wallet_id IS NOT NULL) AS wallet,
                    SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS credit,
-                   SUM(sp.amount) FILTER (WHERE sp.method = 'cod') AS cod
+                   SUM(sp.amount) FILTER (WHERE sp.method = 'cod') AS cod,
+                   SUM(sp.amount) FILTER (WHERE sp.method = 'held') AS held
             FROM sale_payments sp JOIN sales s3 ON s3.id = sp.sale_id
             WHERE s3.tenant_id = :tid AND s3.status = 'confirmed' AND s3.created_at >= :start AND s3.created_at < :end
             GROUP BY sp.sale_id
@@ -98,15 +99,18 @@ INVOICE_TOTALS = """
         COALESCE(SUM(CASE WHEN n_payments > 0 THEN COALESCE(credit, 0)
                           WHEN wallet_id IS NULL AND on_credit THEN net ELSE 0 END)
                  FILTER (WHERE status = 'confirmed'), 0) AS credit_sales,
-        COALESCE(SUM(cod) FILTER (WHERE status = 'confirmed'), 0) AS cod_sales
+        COALESCE(SUM(cod) FILTER (WHERE status = 'confirmed'), 0) AS cod_sales,
+        COALESCE(SUM(held) FILTER (WHERE status = 'confirmed'), 0) AS held_sales
     FROM inv
 """
 
 DRAWER_TOTALS = """
     SELECT
         COUNT(*) FILTER (WHERE dt.type IN ('expense','deposit','withdrawal')) AS n_movements,
-        COALESCE(SUM(dt.amount) FILTER (WHERE dt.type IN ('expense','withdrawal')), 0) AS total_expenses,
-        COALESCE(SUM(dt.amount) FILTER (WHERE dt.type = 'deposit'), 0) AS total_deposits,
+        COALESCE(SUM(dt.amount) FILTER (WHERE dt.type IN ('expense','withdrawal') AND dt.held_payment_id IS NULL), 0) AS total_expenses,
+        COALESCE(SUM(dt.amount) FILTER (WHERE dt.type = 'deposit' AND dt.held_payment_id IS NULL), 0) AS total_deposits,
+        COALESCE(SUM(dt.amount) FILTER (WHERE dt.type = 'deposit' AND dt.held_payment_id IS NOT NULL), 0) AS held_taken,
+        COALESCE(SUM(dt.amount) FILTER (WHERE dt.type = 'withdrawal' AND dt.held_payment_id IS NOT NULL), 0) AS held_back,
         COALESCE(SUM(dt.amount) FILTER (WHERE dt.type IN ('expense','withdrawal') AND {cash}), 0) AS cash_expenses,
         COALESCE(SUM(dt.amount) FILTER (WHERE dt.type = 'deposit' AND {cash}), 0) AS cash_deposits,
         COALESCE(SUM(dt.amount) FILTER (WHERE dt.type = 'sale' AND {cash}), 0) AS drawer_sales,
@@ -117,6 +121,8 @@ DRAWER_TOTALS = """
 """.replace("{cash}", "(dt.wallet_id IS NULL AND COALESCE(NULLIF(dt.payment_method, ''), 'cash') = 'cash')")
 
 TX_AR = {"expense": "خوارج", "deposit": "دواخل", "withdrawal": "سحب"}
+# The drawer rows of money taken before there is a bill (sales/services/held.py): neither income nor an expense.
+HELD_AR = {"deposit": "مدفوع قبل الفاتورة", "withdrawal": "رد مدفوع قبل الفاتورة"}
 
 
 def _pages(total: int, size: int) -> int:
@@ -157,7 +163,7 @@ async def get_ledger(db: AsyncSession, from_date: date, to_date: date, branches:
     expenses = []
     for d in tx_rows:
         pm = d["wallet_name"] or ("نقدي" if (d["payment_method"] or "cash") == "cash" else d["payment_method"])
-        expenses.append({"tx_id": str(d["id"]), "type_ar": TX_AR.get(d["type"], d["type"]), "note": d["note"] or "",
+        expenses.append({"tx_id": str(d["id"]), "type_ar": (HELD_AR if d["held_payment_id"] else TX_AR).get(d["type"], d["type"]), "note": d["note"] or "",
                          "amount": _f(d["amount"]), "payment_method": pm, "date": d["created_at"].isoformat(),
                          "entry_type": d["type"]})
 
@@ -197,6 +203,9 @@ async def get_ledger(db: AsyncSession, from_date: date, to_date: date, branches:
             "wallet_sales": _f(inv["wallet_sales"]),
             "credit_sales": _f(inv["credit_sales"]),
             "cod_sales": _f(inv["cod_sales"]),
+            "held_sales": _f(inv["held_sales"]),
+            "held_taken": _f(drw["held_taken"]),
+            "held_back": _f(drw["held_back"]),
             "total_returns": _f(total_returns),
             "total_expenses": _f(total_expenses),
             "total_deposits": _f(total_deposits),

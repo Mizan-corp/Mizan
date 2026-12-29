@@ -30,12 +30,12 @@ WORDS = {
         "confirm": "عشان تأكد الطلب", "call": "كلمنا على {phone} وقول رقم العرض.",
         "money_back": "استلمت المبلغ", "sign": "توقيع العميل", "yes": "نعم", "exempt": "معفى من الضريبة", "rate": "ضريبة {rate}",
         "paid": {"cash": "مدفوع كاش", "wallet": "مدفوع على محفظة", "into": "مدفوع على {wallet}", "bank": "مدفوع بتحويل بنكي", "cheque": "مدفوع بشيك",
-                 "credit": "مدفوع من رصيده", "cod": "الدفع عند الاستلام"},
-        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "cheque": "شيك", "credit": "من رصيده", "cod": "عند الاستلام"},
+                 "credit": "مدفوع من رصيده", "cod": "الدفع عند الاستلام", "held": "مدفوع قبل كده"},
+        "how": {"cash": "كاش", "wallet": "محفظة", "into": "{wallet}", "bank": "تحويل بنكي", "cheque": "شيك", "credit": "من رصيده", "cod": "عند الاستلام", "held": "مدفوع قبل كده"},
         "owed_by": "باقي على {customer}", "customer": "العميل", "receipt": "فاتورة", "sample": "نموذج، مش إيصال",
         "temporary": "إيصال مؤقت", "temporary_void": "مش فاتورة. رقم الفاتورة هيطلع لما النت يرجع", "gross": "قبل الخصم", "less": "الخصم",
         "refunded": {"cash": "اترد كاش", "wallet": "اترد على المحفظة", "into": "اترد على {wallet}", "credit": "اتخصم من حساب العميل", "bank": "اترد بتحويل بنكي",
-                     "cheque": "اترد بشيك", "cod": "اتخصم من المطلوب عند الاستلام"},
+                     "cheque": "اترد بشيك", "cod": "اتخصم من المطلوب عند الاستلام", "held": "محفوظ لك عندنا"},
     },
     "en": {
         "invoice": "Invoice", "tax_invoice": "Tax invoice", "quotation": "Quotation", "return": "Return",
@@ -47,12 +47,12 @@ WORDS = {
         "confirm": "To confirm", "call": "Call {phone} with the quotation number.",
         "money_back": "Refund received", "sign": "Customer’s signature", "yes": "Yes", "exempt": "VAT exempt", "rate": "VAT {rate}",
         "paid": {"cash": "Paid in cash", "wallet": "Paid to a wallet", "into": "Paid to {wallet}", "bank": "Paid by bank transfer", "cheque": "Paid by cheque",
-                 "credit": "Paid from account credit", "cod": "Payment on delivery"},
-        "how": {"cash": "Cash", "wallet": "Wallet", "into": "{wallet}", "bank": "Bank transfer", "cheque": "Cheque", "credit": "From account credit", "cod": "On delivery"},
+                 "credit": "Paid from account credit", "cod": "Payment on delivery", "held": "Paid before"},
+        "how": {"cash": "Cash", "wallet": "Wallet", "into": "{wallet}", "bank": "Bank transfer", "cheque": "Cheque", "credit": "From account credit", "cod": "On delivery", "held": "Paid before"},
         "owed_by": "Owed by {customer}", "customer": "Customer", "receipt": "Receipt", "sample": "SAMPLE, not a receipt",
         "temporary": "Temporary receipt", "temporary_void": "Not an invoice. Its number is given once the connection is back", "gross": "Before discount", "less": "Discount",
         "refunded": {"cash": "Refunded in cash", "wallet": "Refunded to the wallet", "into": "Refunded to {wallet}", "credit": "Taken off the account",
-                     "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery"},
+                     "bank": "Refunded by bank transfer", "cheque": "Refunded by cheque", "cod": "Taken off what is due on delivery", "held": "Kept for you with us"},
     },
 }
 NONE = Decimal("0")
@@ -134,7 +134,7 @@ async def _read(db: AsyncSession, sale_id: uuid.UUID) -> tuple[dict, list[dict],
         SELECT p.sale_id = :id AS own, p.method, SUM(p.amount) AS amount, w.name AS wallet
         FROM sales s JOIN sale_payments p ON p.sale_id = s.id LEFT JOIN payment_wallets w ON w.id = p.wallet_id
         WHERE s.tenant_id = :tid AND (s.id = :id OR s.return_of = :id AND s.status = 'returned') AND p.amount > 0
-        GROUP BY 1, p.method, w.name ORDER BY p.method"""), ids)).all()
+        GROUP BY 1, p.method, w.name ORDER BY p.method <> 'held', p.method"""), ids)).all()
     return (dict(sale), [dict(i) for i in items], [(p.method, dec(p.amount), p.wallet) for p in moved if p.own],
             [(p.method, dec(p.amount), p.wallet) for p in moved if not p.own and p.method != "credit"])
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const allowed = vi.hoisted(() => ({ now: new Set<string>() }));
 const erp = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("@/stores/auth", () => ({ useAuth: (sel: (s: unknown) => unknown) => sel({ can: (p: string) => allowed.now.has(p) }) }));
+vi.mock("@/stores/auth", () => ({ useAuth: (sel: (s: unknown) => unknown) => sel({ can: (p: string) => p.split("|").some((one) => allowed.now.has(one)) }) }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), api: { get: erp.get } }));
 vi.mock("@app/components/AppShell", () => ({ useBranch: () => ({ branchId: "b1", warehouses: [{ id: "b1", name: "الفرع الرئيسي" }, { id: "b2", name: "فرع المعادي" }] }) }));
 const shift = vi.hoisted(() => ({ here: vi.fn() }));
@@ -146,6 +146,13 @@ describe("a ticket's parts and invoice", () => {
     fireEvent.click(dialog.getByRole("button", { name: "اعمل الفاتورة" }));
     expect((await dialog.findByRole("alert")).textContent).toBe(NO_SHIFT);
     expect(dialog.getByRole("button", { name: "افتح وردية" })).toBeTruthy();
+  });
+
+  it("offers a shift to a receptionist too, who may only open and close their own", async () => {
+    shift.here.mockResolvedValue(null);
+    open({}, { can: ["repairs:manage", "repairs:bill", "shifts:own"] });
+    fireEvent.click(button("اعمل الفاتورة"));
+    expect((await screen.findByRole("button", { name: "افتح وردية" })).getAttribute("href")).toBe("/shifts");
   });
 
   it("a free repair says why, and takes no money", async () => {

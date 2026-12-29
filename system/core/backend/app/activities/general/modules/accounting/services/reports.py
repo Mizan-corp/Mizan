@@ -502,6 +502,13 @@ HELD = """(SELECT product_id, warehouse_id, qty FROM stock_balances WHERE tenant
             WHERE l.tenant_id = :t AND x.tenant_id = :t AND l.sent > l.arrived + l.back + l.lost)"""
 
 
+async def held_total(db: AsyncSession, tenant_id) -> Decimal:
+    """Money taken before there is a bill and still owed to whoever paid it (sales/services/held.py)."""
+    return Decimal((await db.execute(text(
+        "SELECT COALESCE((SELECT SUM(amount) FROM held_payments WHERE tenant_id = :t AND cancelled_at IS NULL), 0) "
+        "- COALESCE((SELECT SUM(amount) FROM held_uses WHERE tenant_id = :t), 0)"), {"t": tenant_id})).scalar_one())
+
+
 async def stock_value(db: AsyncSession, tenant_id) -> Decimal:
     """Σ quantity on hand, or on the way between branches × the product's average cost (its listed cost while it
     has no average yet)."""
@@ -538,6 +545,8 @@ async def reconciliation(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
                await _role_balance(db, tenant_id, "receivables", 1), customers),
         _check("payables", "الموردون (الدائنون) مقابل أرصدة الموردين", "Payables vs suppliers' balances",
                await _role_balance(db, tenant_id, "payables", -1), suppliers),
+        _check("customer_deposits", "دفعات مقدمة من العملاء مقابل الفلوس المدفوعة قبل الفاتورة", "Customer deposits vs money held before a bill",
+               await _role_balance(db, tenant_id, "customer_deposits", -1), await held_total(db, tenant_id)),
         *await _money_checks(db, tenant_id, "safe", "safes", "خزنة/بنك", "Safe / bank"),
         *await _money_checks(db, tenant_id, "wallet", "payment_wallets", "محفظة", "Wallet"),
         _check("inventory", "المخزون مقابل قيمة المخزون بمتوسط التكلفة", "Inventory vs stock value at average cost",

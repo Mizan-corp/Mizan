@@ -295,7 +295,7 @@ async def _record_payments(db, sale: Sale, user_id, payments=None, paid_amount=N
         elif method == "credit":
             sale.over_credit_limit = await _check_credit_limit(db, sale.customer_id, amount, work_done=work_done)
             await _change_customer_balance(db, sale.customer_id, amount)
-        else:  # bank, cheque
+        else:  # bank, cheque, and held: paid before the bill (services/held.py)
             paid += amount
     sale.paid_amount = paid
 
@@ -838,6 +838,10 @@ async def _give_back(db, sale: Sale, method: str, amount: Decimal, user_id, *, w
         from app.platform.auth.models.user import User
 
         await safe_service.withdraw(db, safe_id, amount, note, await db.get(User, user_id))
+    elif method == "held":
+        from app.activities.general.modules.sales.services import held
+
+        await held.put_back(db, sale, amount, ref_id, user_id)
 
 
 async def _make_return(db, orig: Sale, wanted: dict[str, Decimal] | None, user_id, shift_id=None, *,
