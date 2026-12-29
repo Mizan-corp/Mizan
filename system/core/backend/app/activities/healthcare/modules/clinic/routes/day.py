@@ -89,7 +89,7 @@ async def clinic_day(on: str | None = Query(None, alias="date"), warehouse_id: u
     on, rows = await features.of_workspace(db), []
     for a, phone, percent in found:
         booking, start = here.get(bookings.id_of(a.id)), bookings.moment(a.appointment_date, a.time_slot)
-        rows.append(DayRow(id=a.id, warehouse_id=a.warehouse_id, patient_id=a.patient_id, name=a.patient_name, phone=phone, doctor_user_id=a.doctor_user_id, doctor_name=a.doctor_name,
+        rows.append(DayRow(id=a.id, warehouse_id=_branched(a, bills.get(a.id)).warehouse_id, patient_id=a.patient_id, name=a.patient_name, phone=phone, doctor_user_id=a.doctor_user_id, doctor_name=a.doctor_name,
                            department=a.department, status=a.status, waits=on.has("clinic.waiting_list", a.warehouse_id), at=f"{start:%H:%M}" if start else a.time_slot,
                            since=_local(scheduling.since(booking)) if booking else None, **(_owed(a, bills.get(a.id), percent) if money else {"fee": None})))
     doctors = {(r.doctor_user_id or r.doctor_name): DayDoctor(user_id=r.doctor_user_id, name=r.doctor_name) for r in rows}
@@ -118,6 +118,11 @@ def _owed(appt: ClinicAppointment, bill: ClinicInvoice | None, percent: float) -
         return {"fee": None, "insured": Decimal(str(percent or 0))}
     insurer, own = map(_money, billing.split(float(fee), percent or 0.0))
     return {"fee": fee, "insurer": insurer, "total": own, "paid": Decimal("0.00"), "left": own}
+
+
+def _branched(appt: ClinicAppointment, bill: ClinicInvoice | None) -> ClinicAppointment | ClinicInvoice:
+    """The one that says the branch the money belongs to: the bill once it has one, else the visit."""
+    return bill if bill and bill.warehouse_id else appt
 
 
 def _local(moment: datetime | None) -> datetime | None:
@@ -180,7 +185,7 @@ async def drawer(warehouse_id: uuid.UUID | None = None, db: AsyncSession = Depen
     """Where cash taken now would go, so the window says it first. Asked of the clinic: a desk takes money without the shifts' own permission."""
     branch = await branches.said(db, user, warehouse_id)
     try:
-        await billing.own_drawer(db, user, branch)
+        await billing.own_drawer(db, user.id, branch)
     except HTTPException:
         found = False
     else:
@@ -193,10 +198,14 @@ async def collect(appt_id: str, payload: Collect, db: AsyncSession = Depends(get
     """Take what is left for a visit and book the next one. All of it or none: a time that was just taken takes no money either. Cash goes into
     the user's own open drawer in the visit's branch; with none open there, the safe or the wallet it went into is named."""
     appt = (await db.execute(select(ClinicAppointment).where(
-        ClinicAppointment.id == appt_id, ClinicAppointment.tenant_id == user.tenant_id).with_for_update())).scalar_one_or_none()
+        ClinicAppointment.id == appt_id, ClinicAppointment.tenant_id == user.tenant_id))).scalar_one_or_none()
     if appt is None:
         raise HTTPException(status_code=404, detail="الموعد الطبي غير موجود")
     await branches.must_change_visit(db, user, appt)
+    bill = await billing.existing(db, appt)
+    if payload.amount > 0 and not (payload.safe_id or payload.wallet_id):
+        await billing.drawer(db, user, _branched(appt, bill), payload.warehouse_id)
+    await db.refresh(appt, with_for_update=True)
     if appt.consultation_fee is None:
         if payload.fee is None:
             raise HTTPException(status_code=400, detail="اكتب سعر الكشف الأول.")

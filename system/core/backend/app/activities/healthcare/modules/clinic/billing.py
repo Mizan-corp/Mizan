@@ -10,10 +10,10 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.contacts.service import _own_drawer as own_drawer
 from app.activities.general.modules.finance.services import payments
 from app.activities.general.modules.inventory.models.product import Category, Product
-from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType
+from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift
+from app.activities.general.modules.pos.service import own_drawer
 from app.activities.general.modules.sales.models.sale import Sale, SaleItem, SaleMode, SaleStatus
 from app.activities.general.modules.sales.services.sales import _add_payment as add_sale_payment
 from app.activities.healthcare.modules.clinic import branches
@@ -57,6 +57,12 @@ async def of_visit(db: AsyncSession, user: User, appt: ClinicAppointment) -> Cli
     return inv
 
 
+async def drawer(db: AsyncSession, user: User, record, named: uuid.UUID | None = None) -> Shift:
+    """The user's own open drawer in the branch of a visit or a bill, held until the money is written; refused with none open there.
+    Asked before anything is locked: closing a shift locks the shift first, and two orders would wait for each other."""
+    return await own_drawer(db, user.id, record.warehouse_id or await branches.said(db, user, named))
+
+
 async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, method: str, branch: uuid.UUID | None = None, *,
               safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> None:
     """Money for a bill, up to what is left on it. The bill is locked, so two presses can't both take the same rest.
@@ -64,6 +70,7 @@ async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, m
     `branch`: the one named, for a bill from before branches were kept."""
     if safe_id or wallet_id:
         method = payments.method_of(safe_id, wallet_id)
+    shift = await drawer(db, user, inv, branch) if method == "cash" and not safe_id else None
     await db.refresh(inv, with_for_update=True)
     await branches.of(db, user, inv, branch)
     remaining = round(inv.patient_amount - inv.paid_amount, 2)
@@ -79,7 +86,7 @@ async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, m
         inv.paid_at = datetime.now(UTC)
     else:
         inv.status = "partial"
-    await _record(db, str(inv.tenant_id), inv, Decimal(str(round(amount, 2))), method, user, safe_id, wallet_id)
+    await _record(db, str(inv.tenant_id), inv, Decimal(str(round(amount, 2))), method, user, shift, safe_id, wallet_id)
     await audit_log(db, "clinic_invoice", "pay_invoice", user.id, user.full_name, None,
                     {"invoice_ref": inv.invoice_ref, "amount": amount, "status": inv.status,
                      "safe_id": str(safe_id) if safe_id else None, "wallet_id": str(wallet_id) if wallet_id else None},
@@ -144,6 +151,7 @@ async def _record(
     amount: Decimal,
     method: str,
     current_user: User,
+    shift: Shift | None = None,
     safe_id: uuid.UUID | None = None,
     wallet_id: uuid.UUID | None = None,
 ) -> Sale | None:
@@ -161,11 +169,10 @@ async def _record(
     sale.paid_amount = (sale.paid_amount or Decimal("0")) + amount
     sale.last_paid_at = datetime.now(UTC)
     payment_id = await add_sale_payment(db, sale.id, method, amount, wallet_id=wallet_id, safe_id=safe_id)
-    shift, note = None, f"سداد فاتورة {inv.invoice_ref}"
+    note = f"سداد فاتورة {inv.invoice_ref}"
     if safe_id or wallet_id:
         await payments.money_in(db, amount, safe_id=safe_id, wallet_id=wallet_id, ref_type="sale", ref_id=sale.id, note=note, user_id=current_user.id)
-    elif method == "cash":
-        shift = await own_drawer(db, current_user, inv.warehouse_id)
+    elif shift:
         db.add(DrawerTransaction(shift_id=shift.id, type=DrawerTxType.sale, amount=amount, ref_id=sale.id, created_by=current_user.id, note=note))
         if not sale.shift_id:
             sale.shift_id = shift.id

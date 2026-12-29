@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
+from app.activities.general.modules.pos import service as pos
 from app.db.base import AsyncSessionLocal
 from tests.test_clinic_patient_access import (  # noqa: F401
     _book_as, _client, _encounter, _env, _lab, _medicine, _next_slot, _patient, _rx, _sql, cleanup_db_connections, pytestmark,
 )
 from tests.test_route_security_sweep import _all_modules_on, _user
+from tests.test_sale_lock_order import _cross
 
 DESK = ["clinic:view", "clinic:manage", "clinic:billing", "clinic:dispense", "shifts"]
 MIGRATION = Path(__file__).parents[3] / "core/backend/app/activities/healthcare/modules/clinic/migrations/20261229_01_visits_keep_their_branch.sql"
@@ -112,6 +114,24 @@ async def test_reception_takes_money_into_the_visits_branch_or_where_it_says():
         assert [(m, float(a), s and str(s), w and str(w)) for m, a, s, w in lines] == [("cash", 100, safe, None), ("cash", 100, None, None), ("wallet", 50, None, wallet)]
         logged = await _sql("SELECT DISTINCT branch_id FROM audit_log WHERE tenant_id = :t AND action_type = 'pay_invoice'", t=tid)
         assert [str(b) for b, in logged] == [env["new"]]
+
+
+async def test_a_shift_being_closed_is_given_no_money_from_a_visit(monkeypatch):
+    async with _client() as c:
+        env = await _two_branches(c)
+        desk, said = env["h"]["desk_new"], {}
+        shift = await _ok(c.post("/shifts/open", headers=desk, json={"warehouse_id": env["new"], "initial_amount": "0"}))
+        visit = await _booked(c, env, "desk_new")
+
+        async def ask(name: str, request) -> None:
+            said[name] = await request
+
+        await _cross(monkeypatch, pos, "compute_summary",  # the drawer is counted, and its shift not closed yet
+                     ask("close", c.post(f"/shifts/{shift['id']}/close", headers=desk, json={"closing_balance": "0"})),
+                     ask("pay", c.post(f"/clinic/day/{visit['id']}/collect", headers=desk, json={"amount": 100})))
+        assert said["close"].status_code == 200, said["close"].text
+        assert said["pay"].status_code == 400 and "مفيش وردية مفتوحة" in said["pay"].json()["detail"], said["pay"].text
+        assert (await _sql("SELECT count(*) FROM sales WHERE tenant_id = :t", t=env["tenant_id"]))[0][0] == 0
 
 
 async def test_a_finished_visits_own_bill_is_in_its_branch_too():
