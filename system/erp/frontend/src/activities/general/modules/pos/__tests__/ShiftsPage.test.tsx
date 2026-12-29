@@ -135,6 +135,6 @@ describe("the shifts screen", () => {
     fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "secret" } });
     fireEvent.click(close());
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/shifts/s2/close-with-manager",
-      { closing_balance: "200", next_day_drawer: null, notes: null, manager_id: "u1", manager_password: "secret" }));
+      { closing_balance: "200", next_day_drawer: null, notes: null, manager_id: "u1", manager_password: "secret", sales_waiting: false }));
   });
 });

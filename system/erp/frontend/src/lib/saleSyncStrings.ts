@@ -10,4 +10,5 @@ addErpStrings({
   "نقطة البيع": "Point of sale",
   "إعادة المحاولة": "Try again",
   "لم تُفتح الوردية التي بدأتها دون اتصال: {why}": "The shift you opened offline wasn’t opened: {why}",
+  "لم تُفتح الوردية التي بدأها زميلك دون اتصال: {why}": "The shift your colleague opened offline wasn’t opened: {why}",
 });
