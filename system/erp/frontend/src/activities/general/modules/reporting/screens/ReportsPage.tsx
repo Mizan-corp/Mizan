@@ -142,7 +142,7 @@ export default function ReportsPage() {
         description="المبيعات والدفاتر والأرباح والتدفق النقدي والديون"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={making} onClick={() => void download("/export/sales", { from_date: from, to_date: to, warehouse_id: wid || undefined }, "sales.xlsx")}>
+            <Button variant="outline" className={making ? "disabled:opacity-100" : undefined} disabled={making} onClick={() => void download("/export/sales", { from_date: from, to_date: to, warehouse_id: wid || undefined }, "sales.xlsx")}>
               {making ? <Spinner data-icon="inline-start" aria-hidden /> : <Download data-icon="inline-start" />}
               {making ? "بنجهّز الملف…" : "تصدير المبيعات (Excel)"}
             </Button>
