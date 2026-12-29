@@ -15,7 +15,7 @@ import type { BalanceSheet, BalanceSheetRow, GeneralLedger, IncomeStatement, Lin
   StatementEntryLine, TrialBalance, VatCodeRow, VatReport } from "../api";
 import { type Cell, fiscalYearOf, fiscalYearRange, monthLabel, monthRange, PARTY_LABEL, sourceLabel, todayCairo } from "../lib";
 import { EntryDetailModal } from "../components/EntryDetail";
-import { AccountingHeader, AccountSelect, ExportButtons, Money, PartySelect, type Range, RangeFilters, SkeletonRows,
+import { AccountingHeader, AccountSelect, ExportButtons, Money, PartySelect, type Range, RangeFilters, type Sheet, SkeletonRows,
   useAccountingState, useBranches, useChart } from "../components/shared";
 
 const TABS = [
@@ -387,12 +387,20 @@ function LinesTable({ data, onOpen, showAccount, showParty, page, setPage }: {
   );
 }
 
-function lineExport(data: LinesPage | undefined, withParty: boolean, { t, en, locale, named }: ReturnType<typeof useErpText>): { columns: string[]; rows: Cell[][] } {
-  const columns = [t("التاريخ"), t("القيد"), en ? "Source" : "المصدر", t("البيان"), t("الحساب"), ...(withParty ? [t("الطرف")] : []), t("مدين"), t("دائن"), en ? "Balance" : "الرصيد"];
-  const rows: Cell[][] = (data?.lines ?? []).map((l) => [l.date, l.number, sourceLabel(l.source_type, l.event, locale), l.memo ?? "",
-    `${l.account_code} ${named(l.account_name, l.account_name_en)}`, ...(withParty ? [l.party_name ?? ""] : []), l.debit, l.credit, l.balance]);
-  if (data) rows.unshift(["", "", t("رصيد أول المدة"), "", "", ...(withParty ? [""] : []), null, null, data.opening_balance]);
-  return { columns, rows };
+/** A range's lines as a file: from its opening balance to the totals and the closing balance the screen shows. */
+function linesSheet(data: LinesPage, withParty: boolean, { t, tf, en, locale, named }: ReturnType<typeof useErpText>): Sheet {
+  const party = (name: string) => (withParty ? [name] : []);
+  const total = data.left_out ? (en ? "Total of these lines — closing balance" : "إجمالي السطور دي — رصيد آخر المدة") : tf(PERIOD_TOTAL[countForm(data.count)], { n: data.count });
+  return {
+    above: data.left_out?.[en ? "en" : "ar"],
+    columns: [t("التاريخ"), t("القيد"), en ? "Source" : "المصدر", t("البيان"), t("الحساب"), ...party(t("الطرف")), t("مدين"), t("دائن"), en ? "Balance" : "الرصيد"],
+    rows: [
+      ["", "", t("رصيد أول المدة"), "", "", ...party(""), null, null, data.opening_balance],
+      ...data.lines.map((l): Cell[] => [l.date, l.number, sourceLabel(l.source_type, l.event, locale), l.memo ?? "",
+        `${l.account_code} ${named(l.account_name, l.account_name_en)}`, ...party(l.party_name ?? ""), l.debit, l.credit, l.balance]),
+      ["", "", total, "", "", ...party(""), data.total_debit, data.total_credit, data.closing_balance],
+    ],
+  };
 }
 
 function LedgerReport({ range, onOpen }: { range: Range; onOpen: (id: string) => void }) {
@@ -408,7 +416,9 @@ function LedgerReport({ range, onOpen }: { range: Range; onOpen: (id: string) =>
     enabled: !!accountId,
     placeholderData: keepPreviousData,
   });
-  const ex = lineExport(query.data, true, text);
+  /** Every line of the range, whatever page is on show. */
+  const whole = async (cut: boolean) => linesSheet(await api.get<GeneralLedger>(`/accounting/general-ledger/${accountId}`,
+    { ...q(range), whole: "true", ...(cut && { cut: "true" }) }), true, text);
   const acc = chart.byId.get(accountId);
   return (
     <section className="flex flex-col gap-3">
@@ -417,7 +427,7 @@ function LedgerReport({ range, onOpen }: { range: Range; onOpen: (id: string) =>
           <label htmlFor="gl-acc" className="mb-1 block text-xs font-medium text-muted">{t("الحساب (الحساب التجميعي يشمل ما تحته)")}</label>
           <AccountSelect id="gl-acc" value={accountId} onChange={(id) => { setAccountId(id); setPage(1); }} rows={chart.rows} />
         </div>
-        <ExportButtons filename="general-ledger" title={`${t("دفتر الأستاذ")} — ${acc ? `${acc.code} ${named(acc.name, acc.name_en)}` : ""}`} subtitle={subtitle} {...ex}
+        <ExportButtons filename="general-ledger" title={`${t("دفتر الأستاذ")} — ${acc ? `${acc.code} ${named(acc.name, acc.name_en)}` : ""}`} subtitle={subtitle} whole={whole}
                        disabled={!query.data} />
       </div>
       {!accountId ? (
@@ -426,7 +436,7 @@ function LedgerReport({ range, onOpen }: { range: Range; onOpen: (id: string) =>
         <Loading query={query}>
           {(d) => (
             <>
-              <p className="text-xs text-muted">{tf("الرصيد بطبيعة الحساب ({side}). التصدير يشمل الصفحة المعروضة.", { side: t(d.normal_side === "debit" ? "مدين" : "دائن") })}</p>
+              <p className="text-xs text-muted">{tf("الرصيد بطبيعة الحساب ({side}).", { side: t(d.normal_side === "debit" ? "مدين" : "دائن") })}</p>
               <LinesTable data={d} onOpen={onOpen} showAccount={d.account.is_group} showParty page={page} setPage={setPage} />
             </>
           )}
@@ -449,7 +459,9 @@ function PartyReport({ range, onOpen }: { range: Range; onOpen: (id: string) => 
     enabled: !!partyId,
     placeholderData: keepPreviousData,
   });
-  const ex = lineExport(query.data, false, text);
+  /** Every line of the range, whatever page is on show. */
+  const whole = async (cut: boolean) => linesSheet(await api.get<PartyStatement>(`/accounting/party-statement/${type}/${partyId}`,
+    { ...q(range), whole: "true", ...(cut && { cut: "true" }) }), false, text);
   const d = query.data;
   return (
     <section className="flex flex-col gap-3">
@@ -466,7 +478,7 @@ function PartyReport({ range, onOpen }: { range: Range; onOpen: (id: string) => 
             <PartySelect id="ps-party" type={type} value={partyId} onChange={(id) => { setPartyId(id); setPage(1); }} className="w-64" />
           </div>
         </div>
-        <ExportButtons filename="party-statement" title={`${t(STATEMENT[type])} — ${d?.party.name ?? ""}`} subtitle={subtitle} {...ex}
+        <ExportButtons filename="party-statement" title={`${t(STATEMENT[type])} — ${d?.party.name ?? ""}`} subtitle={subtitle} whole={whole}
                        disabled={!d} />
       </div>
       {!partyId ? (

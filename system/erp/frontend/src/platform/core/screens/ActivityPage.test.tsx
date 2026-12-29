@@ -10,9 +10,8 @@ import { daysFrom, today } from "@/lib/format";
 import type { Activity, ActivityFilters } from "../api";
 
 const api = vi.hoisted(() => ({ get: vi.fn() }));
-const downloadFile = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), api }));
-vi.mock("@app/lib/documents", async (real) => ({ ...(await real<object>()), downloadFile }));
+const downloadExport = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/api", async (real) => ({ ...(await real<object>()), api, downloadExport }));
 
 import ActivityPage from "./ActivityPage";
 import { useI18nStore } from "@/i18n";
@@ -37,7 +36,7 @@ function Address() { const l = useLocation(); at = l.pathname + l.search; return
 
 async function mount(path = "/audit", locale: "ar" | "en" = "en") {
   useI18nStore.getState().setLocale(locale);
-  api.get.mockImplementation(async (p: string) => (p === "/audit/activity/filters" ? filters : { items, total: total || items.length, in_file: Math.min(total || items.length, 50_000), page: 1, page_size: 50 }));
+  api.get.mockImplementation(async (p: string) => (p === "/audit/activity/filters" ? filters : { items, total: total || items.length, page: 1, page_size: 50 }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><ActivityPage /><Address /></MemoryRouter></QueryClientProvider>);
   await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
@@ -95,35 +94,7 @@ describe("«مين عمل إيه»", () => {
   it("downloads what it shows", async () => {
     await mount("/audit?kind=money&when=30");
     fireEvent.click(screen.getByRole("button", { name: "Download Excel" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith("/audit/activity/export", expect.objectContaining({ kind: "money", from_date: today(29), to_date: today() }), expect.any(String)));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("says before the download that the file can’t hold every line", async () => {
-    total = 100_037;
-    await mount("/audit?when=x", "ar");
-    const press = () => fireEvent.click(screen.getByRole("button", { name: "تنزيل Excel" }));
-    press();
-    const asks = await screen.findByRole("dialog");
-    expect(asks.textContent).toContain("أحدث 50,000 سطر من 100,037. قلّل المدة عشان تاخد الباقي.");
-    fireEvent.click(within(asks).getByRole("button", { name: "إلغاء" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(downloadFile).not.toHaveBeenCalled();
-    press();
-    fireEvent.click(await screen.findByRole("button", { name: "نزّل أحدث 50,000" }));
-    expect(downloadFile).toHaveBeenCalledTimes(1);
-  });
-
-  it("counts the lines of a filter just chosen, not of the list still on show", async () => {
-    await mount();
-    let answer = (_: unknown) => {};
-    api.get.mockImplementation((p: string) => (p === "/audit/activity/filters" ? Promise.resolve(filters) : new Promise((done) => { answer = done; })));
-    choose("Kind", "all");
-    await waitFor(() => expect(asked().kind).toBeUndefined());
-    fireEvent.click(screen.getByRole("button", { name: "Download Excel" }));
-    answer({ items, total: 60_000, in_file: 50_000, page: 1, page_size: 50 });
-    expect((await screen.findByRole("dialog")).textContent).toContain("The newest 50,000 of 60,000 lines. Choose a shorter period to get the rest.");
-    expect(downloadFile).not.toHaveBeenCalled();
+    expect(downloadExport).toHaveBeenCalledWith("/audit/activity/export", expect.objectContaining({ kind: "money", from_date: today(29), to_date: today() }), expect.any(String));
   });
 
   it("opens a line: every value, a private one without what it is, the reason, and the record", async () => {

@@ -3,7 +3,8 @@ from fastapi import HTTPException, status
 
 class Refusal(HTTPException):
     """Says why in both languages: the app shows its own (`detail_en`, app/factory.py). `field`: what was sent
-    that it is about, so that a form says it there."""
+    that it is about, so that a form says it there. `more`: what else the app needs with it (a `code`)."""
+    more: dict = {}
 
     def __init__(self, status_code: int, ar: str, en: str, field: str | None = None):
         super().__init__(status_code=status_code, detail=ar)

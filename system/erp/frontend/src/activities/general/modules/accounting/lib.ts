@@ -297,8 +297,7 @@ th,td{border:1px solid #ccc;padding:4px 6px;text-align:start}th{background:#f3f3
     .join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></body></html>`;
 }
 
-export function openPrint(title: string, subtitle: string, columns: string[], rows: Cell[][]): void {
-  const w = window.open("", "_blank");
+export function openPrint(title: string, subtitle: string, columns: string[], rows: Cell[][], w = window.open("", "_blank")): void {
   if (!w) return;
   w.document.write(printHtml(title, subtitle, columns, rows, useI18nStore.getState().locale));
   w.document.close();

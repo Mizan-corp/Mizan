@@ -214,6 +214,44 @@ async def test_the_sales_file_says_a_document_s_state_as_the_page_does():
             assert _values(await c.get("/sales/export", params={"search": "INV-X"}, headers=h), "الحالة") == [word], (word, status, method)
 
 
+async def test_no_file_leaves_rows_out_in_silence(monkeypatch):
+    env = await _scenario()
+    t, wh = env["tenant_id"], env["warehouse_id"]
+    await _parties(env)
+    await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price) VALUES (:id, :t, 'كابل', 'قطعة', 10, 9, 5)", id=uuid.uuid4(), t=t)
+    supplier = (await _sql(env, "SELECT id FROM suppliers WHERE tenant_id = :t LIMIT 1", t=t))[0][0]
+    for n in range(3):
+        await _sql(env, "INSERT INTO purchase_orders (id, tenant_id, po_number, supplier_id, warehouse_id, status, created_by) "
+                        "VALUES (:id, :t, :n, :s, :w, 'draft', :u)", id=uuid.uuid4(), t=t, n=f"PO-{n}", s=supplier, w=wh, u=env["users"]["manager"])
+        await _sql(env, "INSERT INTO expenses (id, tenant_id, amount, description, date, status, payment_method) "
+                        "VALUES (:id, :t, 9, 'كهرباء', CURRENT_DATE - CAST(:n AS int), 'draft', 'cash')", id=uuid.uuid4(), t=t, n=n)
+    h = _auth(env["users"]["manager"], t)
+    period, state, party = "قلّل المدة", "ابحث أو صفّي بالحالة", "ابحث بالاسم أو رقم الهاتف"
+    async with _client() as c:
+        for path, params, first, narrow in (
+            ("/sales/export", {}, "أحدث", period), ("/export/sales", {}, "أحدث", period), ("/finance/expenses/export", {}, "أحدث", period),
+            ("/purchases/export", {}, "أحدث", state), ("/purchases/suppliers/export", {}, "أول", party), ("/contacts/customers/export", {}, "أول", party),
+            ("/inventory/products/export", {}, "أول", "ابحث أو صفّي بالتصنيف"), ("/inventory/stock/export", {"warehouse_id": str(wh)}, "أول", state),
+            ("/export/stock", {}, "أول", "اختار فرع واحد"),
+        ):
+            monkeypatch.setattr(sheets, "EXPORT_LIMIT", 50_000)
+            rows = len(_sheet(await c.get(path, params=params, headers=h)))
+            assert rows > 1, path
+            monkeypatch.setattr(sheets, "EXPORT_LIMIT", rows)  # they all fit, to the last
+            assert len(_sheet(await c.get(path, params=params, headers=h))) == rows, path
+            monkeypatch.setattr(sheets, "EXPORT_LIMIT", rows - 1)
+            asks = await c.get(path, params=params, headers=h)
+            said = asks.json()
+            assert (asks.status_code, said["code"], said["rows"]) == (409, "file_too_long", rows - 1), path
+            assert said["detail"] == f"{first} {rows - 1} سطر من {rows}. {narrow} عشان تاخد الباقي.", path
+            assert said["detail_en"].startswith(f"The {'newest' if first == 'أحدث' else 'first'} {rows - 1} of {rows} lines. "), path
+            ws = openpyxl.load_workbook(io.BytesIO((await c.get(path, params={**params, "cut": "true"}, headers=h)).content)).active
+            above = ws["A1"].value
+            assert above.startswith(f"{first} {rows - 1} سطر من {rows}") and above.endswith(f". {narrow} عشان تاخد الباقي."), path
+            assert ("، من " in above and " لحد " in above) == (first == "أحدث"), path  # the days it covers, where its rows have one
+            assert ws.max_row == rows + 1 and ws["A2"].font.bold and ws.freeze_panes == "A3", path
+
+
 async def test_a_file_is_written_beside_the_other_requests(monkeypatch):
     """A big one takes seconds, and the server's other users don't wait for them."""
     write, threads = sheets._written, []

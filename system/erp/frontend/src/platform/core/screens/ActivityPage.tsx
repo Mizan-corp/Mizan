@@ -96,11 +96,6 @@ export default function ActivityPage() {
     placeholderData: keepPreviousData,
   });
   const rows = list.data?.items ?? [], days = byDay(rows);
-  /** Of the filters as they are now: the list on show may still be the last ones'. */
-  const inFile = async () => {
-    const now = list.isPlaceholderData || !list.data ? (await list.refetch()).data : list.data;
-    return now && { rows: now.in_file, total: now.total };
-  };
   const on = [who, kind !== MAIN, branch, when !== USUAL].filter(Boolean).length;
   const title = say("مين عمل إيه", "Who did what");
   const person = (r: Activity) => r.who ?? say("مش معروف مين", "Not known who");
@@ -128,7 +123,7 @@ export default function ActivityPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={title} description={say("كل تغيير مهم في المحل: مين عمله، إمتى، وكان إيه قبلها.", "Every change that matters: who made it, when, and what it was before.")}
-                  beside actions={<ExcelActions list="activity" params={asked} inFile={inFile} />} />
+                  beside actions={<ExcelActions list="activity" params={asked} />} />
       <ListFilters active={on - (who ? 1 : 0)}
                    search={choice("who", say("مين", "Who"), who, named(say("كل الناس", "Everyone"), filters.data?.people), (v) => set({ who: v }), "md:w-44")}>
         {choice("kind", say("النوع", "Kind"), kind,
