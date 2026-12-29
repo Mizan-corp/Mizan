@@ -116,7 +116,7 @@ describe('«اعمل جولة»',()=>{
   expect([name({}),name({shop:{name:{en:'Reem'},logo:null,show_name:false}}),name({shop:{name:{},logo:null,show_name:false}})]).toEqual(['اكتبه بالإنجليزي','اكتبه بالعربي','اكتب الاسم']);
  });
  it('asks for no name and no logo before it knows they are missing',async()=>{
-  render(h(Tour,{menu:{...createMenuClient({baseUrl:'/api'}),get:()=>new Promise(()=>{})},switches:null,hasInventory:true,publish:null,live:false,name:'ريم',onStep:()=>{}}));
+  render(h(Tour,{menu:{...createMenuClient({baseUrl:'/api'}),get:()=>new Promise<never>(()=>{})},switches:null,hasInventory:true,publish:null,live:false,name:'ريم',onStep:()=>{}}));
   const tour=screen.getByRole('region',{name:'اعمل جولة'});
   expect(within(tour).queryByRole('button',{name:'اكتب الاسم'})).toBeNull();
   expect(within(tour).queryByRole('button',{name:'حط الشعار'})).toBeNull();
