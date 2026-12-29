@@ -60,10 +60,14 @@ async def workspaces():
 
 
 async def _seen(tid, statement, *, by_the_app: bool) -> set:
-    """The workspaces whose rows come back. `by_the_app`: as the app asks, else past its filter, on the connection."""
+    """The workspaces whose rows come back. `by_the_app`: as the app asks, else past its filter, on the connection, and
+    compiled anew: a query the app's filter was put on isn't used again."""
     async with AsyncSessionLocal() as s:
         await bind_tenant(s, tid)
-        rows = await (s if by_the_app else await s.connection()).execute(statement)
+        if by_the_app:
+            rows = await s.execute(statement)
+        else:
+            rows = await (await s.connection()).execute(statement, execution_options={"compiled_cache": None})
         return set(rows.scalars())
 
 
