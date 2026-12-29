@@ -49,10 +49,14 @@ async def _shift(db: AsyncSession, shift_id: uuid.UUID, user: User, reach=must_c
 @router.post("/open", response_model=ShiftOut)
 @decides_after_end
 async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts"))):
+    from app.activities.general.modules.pos.offline import till_takes
     from app.platform.billing.services.plan_gating import check_tenant_active_and_writable
 
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
-    await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=datetime.min.replace(tzinfo=UTC))
+    before = datetime.min.replace(tzinfo=UTC)
+    await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=before)
+    # While the till is off: one a till opened before that, or one for the sales it saved. Each sale proves its own time.
+    await till_takes(db, before if data.for_saved_sales else data.opened_at)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
     cashier, by = current_user, None
     if data.cashier_id and data.cashier_id != current_user.id:

@@ -163,6 +163,18 @@ describe("turning a module off", () => {
     await waitFor(() => expect(menuReadAgain()).toBe(true));
   });
 
+  it("says first what isn't finished in them, by name, and lets the owner go on or back", async () => {
+    preview = { module: "sales", removed: [named("sales")], roles: [], data_kept_always: ["sales"], keep_days: 30, blocked_by: [],
+      open_work: [{ module: "pos", text: "وردية كريم لسه مفتوحة (الفرع، من {at})", text_en: "x", at: "2026-12-29T09:05:00Z" }] };
+    const dialog = await open("sales");
+    const said = within(dialog).getByRole("alert").textContent;
+    expect(said).toContain("وردية كريم لسه مفتوحة");
+    expect(said).not.toContain("{at}");
+    expect(within(dialog).getByRole<HTMLButtonElement>("button", { name: "وقّف الوحدة" }).disabled).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "إلغاء" }));
+    expect(h.post).not.toHaveBeenCalled();
+  });
+
   it("asks only about the data that can be deleted, and for the word in the user's language", async () => {
     preview = { module: "inventory", removed: [named("inventory"), CLINIC], roles: [], data_kept_always: ["inventory"], keep_days: 30, blocked_by: [] };
     const dialog = await open("inventory");

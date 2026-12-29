@@ -8,7 +8,7 @@
 {% set below = {"h1": "h2", "h2": "h3", "h3": "h4"} %}
 {% set row_tag = below[h.title] if c.title is shown else h.title %}
 <div class="mz-wrap"{{ cart_words() }}>
-{{ section_heading(c, h.title, ids.title, "h3") }}
+{{ section_heading(c, h.title, ids.title) }}
 {%- for path in products | map(attribute="category_path") | unique %}
 {% set row = products | selectattr("category_path", "equalto", path) | list %}
 {% set from = row | map(attribute="price") | select | first | default(none) %}

@@ -63,6 +63,21 @@ def saved_at(sale) -> datetime | None:
     return max(datetime.now(UTC) - timedelta(seconds=ago), *synced)
 
 
+async def till_takes(db: AsyncSession, made_at: datetime | None = None) -> None:
+    """Refuses while the till is off, except what was made before it was turned off (`made_at`, which the caller has to
+    prove): that is taken for LATE_DAYS after, as at a plan's end (plan_gating.py)."""
+    from app.framework.activation import get_active_modules
+    from app.framework.composition import off_since
+    from app.framework.events import ModuleOff
+    from app.platform.billing.services.plan_gating import LATE_DAYS
+
+    if "pos" in await get_active_modules(db):
+        return
+    off = await off_since(db, "pos")
+    if made_at is None or off is None or made_at > off or datetime.now(UTC) > off + timedelta(days=LATE_DAYS):
+        raise ModuleOff("pos", "البيع محتاجها", "selling needs it")
+
+
 def given_price(item, wholesale_mode: bool) -> Decimal | None:
     """The price this workspace's server gave the till for the line's product, however long ago, or None: no
     offer, or one it never gave."""

@@ -52,6 +52,20 @@ describe("in English", () => {
     expect(errorWords(404, { detail: "Not Found" }, true)).toMatch(/^This isn't here any more/);
   });
 
+  it("keeps the server's own words when the screen asks about them and nobody has translated them", () => {
+    expect(errorWords(409, { detail: "التذكرة من غير فاتورة. تسلّمها كده؟" }, true)).toBe("التذكرة من غير فاتورة. تسلّمها كده؟");
+    expect(errorWords(409, { detail: "التذكرة من غير فاتورة.", code: "not_billed" }, true)).toBe("التذكرة من غير فاتورة.");
+    expect(errorWords(400, { detail: "الشهر ده مقفول.", can_date_today: true }, true)).toBe("الشهر ده مقفول.");
+    expect(errorWords(409, { detail: "الشهر ده مقفول.", can_date_today: false }, true)).toMatch(/^This can't be done now/);
+    expect(errorWords(409, { detail: "من غير فاتورة", detail_en: "No invoice", code: "not_billed" }, true)).toBe("No invoice");
+  });
+
+  it("says a warning about a patient, and an expense's other way out", () => {
+    const allergy = "تحذير دوائي: المريض لديه حساسية مسجلة تتطابق مع الدواء (Penicillin). يرجى تفعيل التجاوز الطبي بعد مراجعة الطبيب المعالج.";
+    expect(errorWords(400, { detail: allergy }, true)).toBe(allergy);
+    expect(errorWords(400, { detail: "المصروف «إيجار» من شهر 2026-10، وهو مغلق، فمش هيتعتمد بتاريخه. سجّله بتاريخ النهارده، وتاريخه الأصلي هيفضل مكتوب في الملاحظات.", can_date_today: true }, true)).toContain("Record it as of today");
+  });
+
   it("asks the app's own table too", () => {
     expect(refusalInEnglish("كلمة من الشاشة")).toBeUndefined();
     translateRefusalsWith((ar) => (ar === "كلمة من الشاشة" ? "A word of the screen's" : undefined));

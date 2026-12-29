@@ -13,7 +13,7 @@ from tests.test_hr_ready import MONTH, _attend, _client, _headers, _session, _wo
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
 D = Decimal
-RULE = {"days_in_month": "24", "late_penalty_multiplier": "1", "grace_period_minutes": "0"}
+RULE = {"days_in_month": "24", "paid_leave_days": "4", "late_penalty_multiplier": "1", "grace_period_minutes": "0"}
 WORK_DAYS = [d for d in range(1, 29) if datetime(2025, 2, d).weekday() != 4]  # February 2025 without its Fridays
 
 

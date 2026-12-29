@@ -60,6 +60,7 @@ addErpStrings({
   "بياناتها اتمسحت": "Its data is deleted",
   "تنزيل النسخة": "Download the copy",
   "إزالة الوحدات": "Remove the modules",
+  "فيه حاجة لسه ما خلصتش:": "Something isn’t finished yet:",
   "مينفعش توقّفها، لأن نشاط المنشأة بيعتمد عليها ({names})": "It can’t be turned off: your business’s activity depends on it ({names})",
   "اتشالت الوحدة، وبياناتها محفوظة لحد {date}.": "The module is removed, and its data is kept until {date}.",
   "اتشالت الوحدة واتمسحت بياناتها، ومعاك نسخة تقدر تنزّلها.": "The module is removed and its data deleted. There is a copy you can download.",

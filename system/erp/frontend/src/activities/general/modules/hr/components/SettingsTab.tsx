@@ -51,9 +51,12 @@ export function SettingsTab() {
   if (q.isError) return <ErrorBox message={(q.error as Error).message} onRetry={() => q.refetch()} />;
   const f = form!;
   const rule = (s: (typeof NUMBER_SETTINGS)[number]) => ({ places: s.step ? 2 : 0, min: s.min, max: s.max });
-  const wrong = NUMBER_SETTINGS.filter((s) => { const v = String(f[s.key] ?? ""); return v.trim() ? !s.clock && amountProblem(v, rule(s)) : !s.rule; });
+  // An answer given is changed, never emptied; one not given yet is the payroll's to ask for.
+  const needed = (s: (typeof NUMBER_SETTINGS)[number]) => !s.rule && !(s.answer && q.data?.[s.key] == null);
+  const wrong = f.records_attendance === "no" ? [] : NUMBER_SETTINGS.filter((s) => { const v = String(f[s.key] ?? ""); return v.trim() ? !s.clock && amountProblem(v, rule(s)) : needed(s); });
+  const ready = payload && !wrong.length;
   return (
-    <form className="flex max-w-3xl flex-col gap-5 max-md:[&_button]:h-11 max-md:[&_input:not([type=checkbox])]:h-11 max-md:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (payload && !save.isPending) save.mutate(); }}>
+    <form className="flex max-w-3xl flex-col gap-5 max-md:[&_button]:h-11 max-md:[&_input:not([type=checkbox])]:h-11 max-md:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (ready && !save.isPending) save.mutate(); }}>
       <p className="text-xs text-muted">{L("تُطبق من الحساب التالي للرواتب؛ الشهر المعتمد يبقى كما اعتُمد.", "They apply from the next payroll calculation. An approved month stays as it was approved.")}</p>
       <div className="sm:max-w-[calc(50%-0.5rem)]">
         <label htmlFor="set-attendance" className="mb-1 block text-xs font-semibold text-muted">{L("المحل بيسجّل حضور الموظفين؟", "Do you record attendance?")}</label>
@@ -93,12 +96,12 @@ export function SettingsTab() {
           </div>
         </>
       )}
-      {!payload && <ErrorBox message={wrong.length
+      {!ready && <ErrorBox message={wrong.length
         ? `${L("راجع:", "Check:")} ${wrong.map((s) => L(s.label, s.en[0])).join(L("، ", ", "))}`
         : L("الوردية الافتراضية محتاجة بدايتها ونهايتها.", "A default shift needs both its start and its end.")} />}
       {save.isError && <ErrorBox message={(save.error as Error).message} />}
       <div>
-        <Button type="submit" disabled={!payload || save.isPending}>{save.isPending ? <Spinner /> : <><Save className="size-4" /> {L("حفظ الإعدادات", "Save settings")}</>}</Button>
+        <Button type="submit" disabled={!ready || save.isPending}>{save.isPending ? <Spinner /> : <><Save className="size-4" /> {L("حفظ الإعدادات", "Save settings")}</>}</Button>
       </div>
     </form>
   );
