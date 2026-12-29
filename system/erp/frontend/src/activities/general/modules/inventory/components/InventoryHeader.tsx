@@ -11,9 +11,9 @@ import { useWarehouses } from "../api";
 import "../inventoryStrings";
 
 const TABS = [
-  { path: "/inventory", label: "الأرصدة والتقييم", icon: Boxes, perm: "inventory" },
+  { path: "/inventory", label: "المخزون", icon: Boxes, perm: "inventory" },
   { path: "/products", label: "الأصناف", icon: Package, perm: "inventory" },
-  { path: "/inventory/stocktakes", label: "الجرد", icon: ClipboardCheck, perm: "inventory:count|inventory:approve_count" },
+  { path: "/inventory/stocktakes", label: "الجرد", icon: ClipboardCheck, perm: "inventory:count|inventory:approve_count|reports:finance" },
   { path: "/inventory/categories", label: "التصنيفات", icon: FolderTree, perm: "inventory" },
   { path: "/inventory/transfers", label: "التحويلات", icon: ArrowLeftRight, perm: "operations:receive|operations|inventory|operations:approve", places: true },
   { path: "/inventory/adjustments", label: "التسويات", icon: SlidersHorizontal, perm: "inventory" },

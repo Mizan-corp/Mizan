@@ -19,6 +19,7 @@ from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 THIS_EXPENSE = "المصروف ده"
+OWED = "المصروف ده حق {name} من تصحيح دفعة، فمبلغه وبياناته ما بتتغيّرش. تقدر تكتب ملاحظات بس"
 SOURCE_REQUIRED = "حدد الخزنة أو المحفظة التي يُصرف منها المصروف قبل اعتماده"
 PAYROLL_MANAGED = "مصروف الرواتب يُدار من شاشة الرواتب"
 FINAL_STATUSES = ("approved", "cancelled")
@@ -71,6 +72,18 @@ async def record(db: AsyncSession, user, action: str, expense, changes: dict | N
     await audit_log(db, "expense", action, user.id, user.full_name, expense["id"],
                     {"amount": str(expense["amount"]), "description": expense["description"], **(changes or {})},
                     reason, branch_id=expense["warehouse_id"])
+
+
+async def owe(db: AsyncSession, user, *, correction_id: uuid.UUID, owed_to: str, amount: Decimal, description: str,
+              warehouse_id: uuid.UUID | None) -> uuid.UUID:
+    """The draft of what a correction owes someone who left: nothing leaves a safe until it is approved, when he is handed it."""
+    row = (await db.execute(text("""
+        INSERT INTO expenses (warehouse_id, amount, tax_amount, description, date, created_by, status, is_recurring, correction_id, owed_to)
+        VALUES (:wh, :amount, 0, :description, :on, :by, 'draft', false, :correction, :to) RETURNING *
+    """), {"wh": warehouse_id, "amount": amount, "description": description, "on": clock.today(), "by": user.id,
+           "correction": correction_id, "to": owed_to})).mappings().one()
+    await record(db, user, "create", row)
+    return row["id"]
 
 
 async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes: str | None, user, *,
@@ -146,7 +159,8 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
 
 async def cancel(db: AsyncSession, expense_id: uuid.UUID, reason: str | None, user) -> dict:
     """Cancel an approved expense: the money it took goes back to the same safe or wallet, and the
-    expense stays on record as cancelled, with who cancelled it and when. Not one of a closed month."""
+    expense stays on record as cancelled, with who cancelled it and when. Not one of a closed month.
+    What a correction owes someone is still his: a new draft of it waits."""
     row = (await db.execute(text("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": expense_id})).mappings().first()
     if row is None:
         raise NotFoundError()
@@ -186,4 +200,6 @@ async def cancel(db: AsyncSession, expense_id: uuid.UUID, reason: str | None, us
     """), {"by": user.id, "reason": reason, "id": expense_id})).mappings().first()
     await notify("expense.cancelled", db, expense=dict(updated), user_id=user.id)
     await record(db, user, "cancel", updated, reason=reason)
+    if updated["correction_id"]:
+        await owe(db, user, **{k: updated[k] for k in ("correction_id", "owed_to", "amount", "description", "warehouse_id")})
     return dict(updated)

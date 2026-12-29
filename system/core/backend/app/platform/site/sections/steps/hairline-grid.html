@@ -2,7 +2,7 @@
 {% from "partials/heading.html" import section_heading with context %}
 {% from "partials/step.html" import step with context %}
 <div class="mz-wrap">
-{{ section_heading(c, h.title, ids.title, "h2") }}
+{{ section_heading(c, h.title, ids.title) }}
 <ol class="mz-st-lines mz-st-cards--{{ s.settings.columns }}" data-mz-items>
 {%- for it in c.steps or [] %}
 <li><span class="mz-st-count" aria-hidden="true">{{ "%02d" % loop.index }}</span>{{ step(it) }}</li>

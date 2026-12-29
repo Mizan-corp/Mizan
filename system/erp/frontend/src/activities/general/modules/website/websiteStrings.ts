@@ -23,6 +23,12 @@ addStrings({
   "لسه ما حددتش مناطق التوصيل وأسعارها، فموقعك بيقول للعميل إنكم هتتفقوا عليه.":
     "You haven’t set delivery areas and prices, so your site tells customers you’ll agree it with them.",
   "حدّد التوصيل": "Set up delivery",
+  "شوف موقعك بالشكل الجديد": "See your site in the new look",
+  "بيفتح ليك إنت بس على عنوان موقعك، بمنتجاتك وكلامك. زوارك مش هيتغيّر عندهم حاجة.":
+    "It opens for you alone at your site’s address, with your products and your words. Nothing changes for your visitors.",
+  "جرّب الشكل الجديد": "Try the new look",
+  "التجربة ما فتحتش. حاول تاني.": "The try-out didn’t open. Try again.",
+  "المتصفح منع الصفحة الجديدة. اسمح بيها وحاول تاني.": "The browser stopped the new tab. Allow it and try again.",
   "متقدّم": "Advanced",
   "صفحات الموقع وبياناته": "the site’s pages and data",
   "اسم الموقع، والأقسام والخدمات اللي بتظهر عليه، بتتظبط من الاستوديو.": "The site’s name, and the categories and services it shows, are set in the Studio.",
