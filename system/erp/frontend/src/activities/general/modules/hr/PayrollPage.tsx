@@ -846,7 +846,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
                       <td className="num p-2 text-end">{day.late_minutes || "—"}</td>
                       <td className="num p-2 text-end">{day.early_minutes || "—"}</td>
                       <td className="num p-2 text-end">{day.overtime_hours || "—"}</td>
-                      <td className="p-2 text-muted">{dayNote(day.note, en)}</td>
+                      <td className="p-2 text-muted">{dayNote(day.note, en, day.no_shift)}</td>
                     </tr>
                   );
                 })}
@@ -860,7 +860,7 @@ function BreakdownModal({ entry, onClose, currency, onAdjust, onPrint }: {
                          amount={day.status === "present" ? <span className="num">{day.no_shift && !day.work_hours ? "—" : <>{day.work_hours} {L("س", "h")}</>}</span>
                            : <span className={day.status === "absent" ? "text-destructive-ink" : "font-normal text-muted-foreground"}>{statusOf(day)}</span>}
                          details={[day.check_in && <span className="num" dir="ltr">{clockOf(day.check_in)}{day.check_out && ` – ${clockOf(day.check_out)}`}</span>,
-                                   day.note !== ATTENDANCE_STATUS[day.status]?.label && dayNote(day.note, en)]}
+                                   day.note !== ATTENDANCE_STATUS[day.status]?.label && dayNote(day.note, en, day.no_shift)]}
                          aside={dayExtras(day, L)} />
               ))}
             </ListRows>

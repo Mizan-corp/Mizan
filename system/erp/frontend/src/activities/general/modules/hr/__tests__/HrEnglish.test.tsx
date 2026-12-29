@@ -69,7 +69,7 @@ it("on a phone the shifts and the log are lists, whole in their rows", async () 
   cleanup();
   show("audit");
   const log = await screen.findByRole("list", { name: "Audit log" });
-  expect(plain(within(log).getAllByRole("listitem")[0]!)).toContain("ChangedEmployeeMonaSalary changed — Salary: 2,600 → 3,000 · Active: yes → no");
+  expect(plain(within(log).getAllByRole("listitem")[0]!)).toContain("ChangedEmployeeMonaSalary changed — Salary: 2,600.00 EGP → 3,000.00 EGP · Active: yes → no");
   expect(unread()).toEqual([]);
   width.mockRestore();
 });
@@ -77,20 +77,20 @@ it("on a phone the shifts and the log are lists, whole in their rows", async () 
 it("the log says each change in words, in both languages", async () => {
   show("audit");
   const rows = (await screen.findAllByRole("row")).slice(1).map(plain);
-  expect(rows[0]).toContain("Changed EmployeeMonaSalary changed — Salary: 2,600 → 3,000 · Active: yes → noAhmed");
-  expect(rows[1]).toContain("Sent for review Payroll monthMonaSalaries sent for review — Month: 2026-11 · From: Draft · To: In review · Total: 30,816.67Ahmed");
-  expect(rows[2]).toContain("Added Advance / deduction / bonusMonaKind: Advance · Amount: 500 · Day: 10 Nov 2026Ahmed");
+  expect(rows[0]).toContain("Changed EmployeeMonaSalary changed — Salary: 2,600.00 EGP → 3,000.00 EGP · Active: yes → noAhmed");
+  expect(rows[1]).toContain("Sent for review Payroll monthMonaSalaries sent for review — Month: 2026-11 · From: Draft · To: In review · Total: 30,816.67 EGPAhmed");
+  expect(rows[2]).toContain("Added Advance / deduction / bonusMonaKind: Advance · Amount: 500.00 EGP · Day: 10 Nov 2026Ahmed");
   document.documentElement.lang = "ar";
   const ar = (arabic: string) => arabic;
-  expect(inWords({ monthly_salary: { from: "2600", to: "3000" }, shift_id: { from: "x", to: "y" }, id: "x", is_active: true }, ar)).toBe("الراتب: 2,600 ← 3,000 · الوردية اتغيّرت · نشط: أيوه");
+  expect(inWords({ monthly_salary: { from: "2600", to: "3000" }, shift_id: { from: "x", to: "y" }, id: "x", is_active: true }, ar, "ج.م")).toBe("الراتب: 2,600.00 ج.م ← 3,000.00 ج.م · الوردية اتغيّرت · نشط: أيوه");
   // a new employee's shift didn't change, and what was left empty isn't said
-  expect(inWords({ name: "منى", emp_code: null, position: "", shift_id: null, monthly_salary: "4500" }, ar)).toBe("الاسم: منى · الراتب: 4,500");
+  expect(inWords({ name: "منى", emp_code: null, position: "", shift_id: null, monthly_salary: "4500" }, ar, "ج.م")).toBe("الاسم: منى · الراتب: 4,500.00 ج.م");
   // the payroll settings: which, from what to what, by the names of their own screen
   const settings = { grace_period_minutes: { from: 10, to: 15 }, late_penalty_multiplier: { from: null, to: 1.5 }, weekend_day: { from: 4, to: 5 }, default_shift_start_hour: { from: "09:00", to: "10:00" },
     records_attendance: { from: null, to: false }, missing_checkout_penalty_hours: { from: 2, to: null }, apply_missing_checkout_penalty: { from: true, to: false } };
-  expect(inWords(settings, ar)).toBe("سماح التأخير (دقائق): 10 ← 15 · مضاعف خصم التأخير: مش متحدد ← 1.5 · يوم العطلة الأسبوعية: الجمعة ← السبت · بداية الوردية الافتراضية: 09:00 ← 10:00"
+  expect(inWords(settings, ar, "ج.م")).toBe("سماح التأخير (دقائق): 10 ← 15 · مضاعف خصم التأخير: مش متحدد ← 1.5 · يوم العطلة الأسبوعية: الجمعة ← السبت · بداية الوردية الافتراضية: 09:00 ← 10:00"
     + " · تسجيل الحضور: مش متحدد ← لأ · خصم نسيان البصمة (ساعات): 2 ← مش متحدد");
-  expect(inWords(settings, (_, en) => en)).toBe("Lateness allowed (minutes): 10 → 15 · Lateness multiplier: not set → 1.5 · Weekly day off: Friday → Saturday · Default shift starts at: 09:00 → 10:00"
+  expect(inWords(settings, (_, en) => en, "EGP")).toBe("Lateness allowed (minutes): 10 → 15 · Lateness multiplier: not set → 1.5 · Weekly day off: Friday → Saturday · Default shift starts at: 09:00 → 10:00"
     + " · Recording attendance: not set → no · Deduction for a missed punch (hours): 2 → not set");
   expect(reasonOf("كسر شاشة", (_, en) => en)).toBe("كسر شاشة");
   expect(reasonOf("سلفة مرحّلة من رواتب شهر 2026-11 (لم يغطها صافي الراتب)", (_, en) => en)).toBe("Advance carried over from the salaries of 2026-11 (the net pay didn't cover it)");

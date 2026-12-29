@@ -201,7 +201,9 @@ the three on A4; `services/day_notes.py` says in English what the engine writes 
   any column (an old month, a pay that couldn't cover its deductions) has one of its own.
 - **An employee's salary in detail** has the payslip's lines, each with how it was worked out («207 ساعة و20 دقيقة × 28.8462»). That is
   printed only when it comes to the stored amount. Then what the month was priced by, and its days on a page of their own.
-- **The month's attendance** has each employee's days together, with what they came to. The weekly day off is marked.
+- **The month's attendance** has each employee's days together, with what they came to. The weekly day off is marked. A day's hours and its note
+  are the salary's own (`payslips._counted`): a missing punch says what it was counted for, and the total is the hours of the detailed report.
+  Salaries paid whole count nothing, so it shows only what was punched.
 
 The payslip (`report_type=ticket`, `services/slip.py`) is one of the shop's papers: built from `printing/sheet.py` on A4 and
 `receipt.py` on the roll, by the shop's paper setting (or `paper=A4|80mm`), in `lang`. A line for each earning and deduction with its

@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.hr.services import papers, slip
+from app.activities.general.modules.hr.services import full_salary, papers, slip
 from app.activities.general.modules.hr.services import payroll as payroll_service
 from app.activities.general.modules.hr.services.payroll_engine import default_shift_of, effective_settings, employee_shift, parse_shift, shift_minutes
 from app.platform.printing.roll import roll_width
@@ -75,6 +75,23 @@ async def _live(db: AsyncSession, employees: list[dict], settings: dict, shifts_
     return await payroll_service.calculate_month(db, month, employees, settings, shifts_map, employee_id, basis=basis)
 
 
+async def _counted(db: AsyncSession, month: str, employees: set) -> dict:
+    """What the salaries make of these employees' attendance: as it was approved, or as calculating the month now would.
+    None where a salary isn't counted from attendance, or can't be yet."""
+    if await payroll_service.get_period_status(db, month) in payroll_service.LOCKED_STATUSES:
+        pays = {s["emp"]["id"]: s["entry"] for s in await _stored_entries(db, month)}
+    else:
+        settings = await payroll_service.load_hr_settings(db)
+        basis = await payroll_service.pay_basis(db, settings)
+        if not employees or basis != "attendance" or payroll_service.unanswered(basis, settings):
+            return {}
+        people = [dict(r) for r in (await db.execute(text(
+            f"SELECT {', '.join(payroll_service.EMPLOYEE_COLUMNS)} FROM hr_employees WHERE tenant_id = :tid AND id = ANY(:ids)"),
+            {"tid": bound_tenant_id(), "ids": list(employees)})).mappings()]
+        pays = {e["id"]: pay for e, pay in zip(people, await _live(db, people, settings, await payroll_service.load_shifts_map(db), month), strict=True)}
+    return {who: pay for who, pay in pays.items() if who in employees and pay.get("daily_breakdown") and not full_salary.worked(pay["daily_breakdown"])}
+
+
 async def _locked_at(db: AsyncSession, month: str, status: str) -> dict:
     """When the month was approved and paid; nothing for one that isn't."""
     if status not in payroll_service.LOCKED_STATUSES:
@@ -138,4 +155,6 @@ async def attendance_report(db: AsyncSession, month: str, lang: str = "ar") -> s
         WHERE a.tenant_id = :tid AND a.work_date >= :start AND a.work_date < :end
         ORDER BY e.name, a.employee_id, a.work_date
     """), {"tid": bound_tenant_id(), "start": start, "end": end})).mappings().all()
-    return papers.attendance(await shop_on_paper(db, lang), month, [dict(r) for r in rows], (await payroll_service.hr_settings(db))["weekend_day"])
+    rows = [dict(r) for r in rows]
+    return papers.attendance(await shop_on_paper(db, lang), month, rows, (await payroll_service.hr_settings(db))["weekend_day"],
+                             await _counted(db, month, {r["employee_id"] for r in rows}))

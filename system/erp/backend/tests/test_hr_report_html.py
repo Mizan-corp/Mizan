@@ -13,7 +13,7 @@ from app.activities.general.modules.hr.services.payroll_engine import calculate_
 from app.platform.printing.sheet import Shop
 
 MONTH = "2026-11"
-RULES = {"records_attendance": "true", "late_penalty_multiplier": "2", "days_in_month": "26", "weekend_day": "4"}
+RULES = {"records_attendance": "true", "late_penalty_multiplier": "2", "days_in_month": "26", "paid_leave_days": "4", "weekend_day": "4"}
 MONA = {"id": "1", "name": "Mona", "position": "Cashier", "emp_code": "107", "monthly_salary": D(6000), "shift_schedule": "09:00-17:00", "shift_id": None,
         "hire_date": None, "left_on": None, "ignore_lateness": False}
 KARIM = {**MONA, "id": "2", "name": "Karim", "emp_code": "", "shift_schedule": None}
@@ -160,8 +160,42 @@ def test_an_english_report_says_nothing_of_mizans_in_arabic():
 
 
 def test_what_a_manager_wrote_on_a_day_stays_as_typed():
-    assert day_note("[البصمة عطلانة] / غياب", "en") == "البصمة عطلانة\u00a0· absent" and day_note("[تعديل يدوي] / مأمورية عمل", "ar") == "مأمورية عمل"
-    assert day_note("راح البنك / غياب", "en") == "راح البنك\u00a0· absent" and day_note("[تعديل يدوي]", "en") == ""
+    assert day_note("[البصمة عطلانة] / غياب", "en") == "البصمة عطلانة\u00a0· Absent" and day_note("[تعديل يدوي] / مأمورية عمل", "ar") == "مأمورية عمل"
+    assert day_note("راح البنك / غياب", "en") == "راح البنك\u00a0· Absent" and day_note("[تعديل يدوي]", "en") == ""
+
+
+def _of_each_day(page: str) -> dict[str, tuple]:
+    """Day → its hours and its note."""
+    return {_said(day): (_said(hours), _said(note)) for day, hours, note in re.findall(r'<td class="d">(.*?)</td>.*?<td class="n">(.*?)</td>.*?<td class="nt">(.*?)</td>', page)}
+
+
+TAKEN = {"apply_missing_checkout_penalty": "true", "missing_checkout_penalty_hours": "2"}
+
+
+@pytest.mark.parametrize("lang, employee, rules, missed", [
+    ("ar", MONA, {}, ("7.98", "ماسجّلش انصراف، اتحسب لآخر الوردية")),
+    ("en", MONA, {}, ("7.98", "No check-out, counted to the shift's end")),
+    ("ar", MONA, TAKEN, ("7.98", "ماسجّلش انصراف، اتحسب لآخر الوردية واتخصم ساعتين")),
+    ("en", MONA, TAKEN, ("7.98", "No check-out, counted to the shift's end, 2 hours deducted")),
+    ("ar", KARIM, {}, ("0", "ماسجّلش انصراف، اتحسب يوم كامل")),
+    ("en", KARIM, {}, ("0", "No check-out, counted as a whole day")),
+])
+def test_a_day_is_the_same_on_the_attendance_and_the_detailed_report(lang, employee, rules, missed):
+    """The day with no check-out had no hours on one and 7.98 on the other, each in other words, and the leave none and 8."""
+    odd = {18: _day(18, _at(18, 9, 1)), 10: _day(10, status="leave"), 11: _day(11, None, _at(11, 17)), 9: _day(9, _at(9, 9, 1), edited=True), 6: _day(6, _at(6, 9), _at(6, 12))}
+    days = [odd.get(n) or _day(n, _at(n, 9), _at(n, 17)) for n in range(1, 31) if n in odd or date(2026, 11, n).weekday() != 4]
+    pay = {**calculate_payroll(employee, days, {**RULES, **rules}, {}, month=MONTH), "calculated_from": None}
+    rows = [{**d, "employee_id": 1, "name": "Mona", "emp_code": "", "position": ""} for d in days]
+    page, detailed = papers.attendance(_shop(lang), MONTH, rows, 4, {1: pay}), _detailed(employee, pay, lang)
+    here, there = _of_each_day(page), _of_each_day(detailed)
+    said = {"ar": ("الأربعاء، 18 نوفمبر", "الجمعة، 6 نوفمبر", "الاثنين، 9 نوفمبر", "عطلة أسبوعية", "يدوي"), "en": ("Wed, 18 November", "Fri, 6 November", "Mon, 9 November", "Weekly day off", "By hand")}[lang]
+    assert here[said[0]] == there[said[0]] == missed
+    assert here.pop(said[1]) == ("3", said[3]) and there.pop(said[1]) == ("3", "")
+    by_hand, changed = here.pop(said[2]), there.pop(said[2])
+    assert by_hand == (changed[0], f"{changed[1]} · {said[4]}")
+    assert len(here) == 25 and here == {day: there[day] for day in here}
+    total = f"{pay['total_hours']:g}"
+    assert _said(page).count(total) == 2 and (employee is KARIM or total in _said(detailed))
 
 
 def test_the_attendance_report_counts_each_ones_days():
@@ -169,4 +203,4 @@ def test_the_attendance_report_counts_each_ones_days():
             for d in (_day(3, _at(3, 9), _at(3, 17, 30)), _day(4, _at(4, 9)), _day(5, status="leave"), _day(6, _at(6, 10), _at(6, 10) + timedelta(hours=2)))]
     said = _said(papers.attendance(_shop("ar"), MONTH, days, 4))
     assert said.count("3 أيام حضور") == 2 and "6 أيام حضور" in said and said.count("10.5 ساعة") == 2 and "إجمالي الساعات 21" in said
-    assert "بصمة ناقصة في يومين" in said and said.count("ماسجّلش انصراف") == 2 and said.count("يوم الإجازة") == 2 and "الجمعة، 6 نوفمبر" in said
+    assert "بصمة ناقصة في يومين" in said and said.count("ماسجّلش انصراف") == 2 and said.count("عطلة أسبوعية") == 2 and "الجمعة، 6 نوفمبر" in said

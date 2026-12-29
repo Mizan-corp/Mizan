@@ -10,6 +10,7 @@ import { ResponsiveList } from "@/components/app/list";
 import { Badge, Empty, ErrorBox, Select } from "@/components/ui";
 import { pageCount } from "../../finance/lib";
 import type { Paged } from "../lib";
+import { useCurrency } from "@app/lib/currency";
 import { AUDIT_ACTION, AUDIT_ENTITY, describe, reasonOf } from "../log";
 import { useText } from "../strings";
 import { Pager, Rows } from "./common";
@@ -22,6 +23,7 @@ interface AuditRow {
 const PAGE_SIZE = 50;
 export function AuditTab() {
   const { L } = useText();
+  const cur = useCurrency();
   const [entity, setEntity] = useState("");
   const [page, setPage] = useState(1);
   const q = useQuery({
@@ -32,7 +34,7 @@ export function AuditTab() {
   const rows = q.data?.items ?? [];
   const did = (r: AuditRow) => (AUDIT_ACTION[r.action_type] ? L(...AUDIT_ACTION[r.action_type]!) : r.action_type);
   const on = (r: AuditRow) => (AUDIT_ENTITY[r.entity_type] ? L(...AUDIT_ENTITY[r.entity_type]!) : r.entity_type);
-  const said = (r: AuditRow) => [reasonOf(r.reason, L), describe(r.details, L)].filter(Boolean).join(" — ");
+  const said = (r: AuditRow) => [reasonOf(r.reason, L), describe(r.details, L, cur)].filter(Boolean).join(" — ");
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-end gap-3">
