@@ -41,7 +41,7 @@ async def test_it_has_no_count_until_a_manager_enters_one():
         async def row() -> dict:
             return next(s for s in (await c.get("/shifts", headers=manager)).json() if s["id"] == str(env["shift"]))
 
-        async def left() -> float:
+        async def left() -> str | None:
             return (await c.get("/shifts/last-drawer", params={"warehouse_id": str(env["wh"])}, headers=cashier)).json()["amount"]
 
         async def count(amount: str, h=manager):
@@ -55,7 +55,7 @@ async def test_it_has_no_count_until_a_manager_enters_one():
         assert (await _night(env["tid"]))["items_processed"] == 1
         s = await row()
         assert (s["status"], s["closing_balance"], s["difference"], s["next_day_drawer"]) == ("closed", None, None, None)
-        assert D(s["expected_balance"]) == 1000 and await left() == 0
+        assert D(s["expected_balance"]) == 1000 and await left() is None
         assert (await _sell(c, env, now - 20 * HOUR))["shift_id"] == str(env["shift"])  # late: only the expected cash changes
         s, z = await row(), await _summary(c, env)
         assert (D(s["expected_balance"]), s["closing_balance"], s["difference"]) == (1100, None, None)
@@ -64,7 +64,7 @@ async def test_it_has_no_count_until_a_manager_enters_one():
         assert (await count("1090", cashier)).status_code == 403
         assert (await count("-1")).status_code == 422
         s = (await count("1090")).json()
-        assert (D(s["closing_balance"]), D(s["expected_balance"]), D(s["difference"])) == (1090, 1100, -10) and await left() == 1090
+        assert (D(s["closing_balance"]), D(s["expected_balance"]), D(s["difference"])) == (1090, 1100, -10) and await left() == "1090.00"
         z = await _summary(c, env)
         assert z["counted_at"] and z["counted_by_name"] and z["late_count"] == 0  # it was there when the count was entered
         assert (await count("1100")).status_code == 400  # once

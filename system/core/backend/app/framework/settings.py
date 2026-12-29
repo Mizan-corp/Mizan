@@ -7,7 +7,9 @@ the owner's own folder. This file collects what is declared and names none of it
                             async values(db) -> {key: value}, the keys it keeps; a "link" may have
                             one too, shown beside it
                             async save(db, changes, user), those of them that changed, already the
-                            right type; it doesn't commit, and raises Refused for one it won't take
+                            right type; it doesn't commit, and raises Refused for one it won't take.
+                            An "image" comes as a new picture (picture() opens it) or "", and is kept
+                            as its address
   and for the first page (home), either of
                             async now(db) -> {page id: (Arabic, English)}, how a page is set when its
                             settings aren't declared here; what is declared says so itself ("now")
@@ -23,9 +25,12 @@ find or open. Sections of several owners meet on one page by its id, and none im
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import importlib
 import math
-from dataclasses import asdict, dataclass
+import re
+from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from types import ModuleType
@@ -48,6 +53,8 @@ from app.framework.screens import allowed, installed
 ORDER = 100  # where something that states no order goes: after what does
 NOT_SENT = ("read_by", "permission", "feature", "only", "optional", "now", "now_en")  # the declaration's own, of no use to the app
 SHOWN_TYPES = (*STORED_TYPES, "fact")  # they have a value; a "link" opens another screen
+IMAGE_MAX = 5 * 1024 * 1024
+_PICTURE = re.compile(r"data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})")
 
 
 class Refused(ValueError):
@@ -71,6 +78,7 @@ class Check:
     help_en: str = ""
     none: str = ""  # what a shop taps that has none and never will ("The shop has no address")
     none_en: str = ""
+    missing: tuple[str, ...] = ()  # the owner's settings on that page that are still to write, by key
 
 
 @dataclass(frozen=True)
@@ -79,6 +87,16 @@ class Preview:
     html: str
     width: int
     height: int | None = None
+
+
+def picture(value: str) -> tuple[bytes, str] | None:
+    """What an "image" setting was given: the picture and its type; None for anything else."""
+    if not (m := _PICTURE.fullmatch(value)):
+        return None
+    try:
+        return base64.b64decode(m[2], validate=True), m[1]
+    except binascii.Error:
+        return None
 
 
 def counted(n: int, one: str, two: str, few: str, many: str) -> str:
@@ -140,6 +158,8 @@ def layout(active: list[str], granted: frozenset) -> dict:
             panel = panels.setdefault((section["page"], section["id"]), {"settings": []})
             rows = sorted(panel["settings"] + rows, key=lambda s: s["order"])
             panel.update({**(_sent(section) if "order" in section or "order" not in panel else {}), "settings": rows})
+            if "beside" in section:
+                panel["beside"] = section["beside"]
     with_sections = {page for page, _ in panels}
     shown = [_sent(p) for p in pages.values()
              if p["id"] in with_sections or ((p.get("view") or p.get("to")) and allowed(p["permission"], granted))]
@@ -220,7 +240,7 @@ async def home(db: AsyncSession, seen: dict) -> dict:
             for page, line in (await code.now(db)).items():
                 lines.setdefault(page, []).append(line)
         if hasattr(code, "checks"):
-            checks += await code.checks(db)
+            checks += [replace(c, missing=tuple(f"{owner.id}.{key}" for key in c.missing)) for c in await code.checks(db)]
     for panel in seen["sections"]:
         for s in panel["settings"]:
             if s["name"] in said:
@@ -252,6 +272,10 @@ def problem(setting: dict, value: Any) -> tuple[str, str] | None:
         if isinstance(value, str) and len(value) > longest:
             return f"طويل: لحد {longest} حرف.", f"Too long: {longest} characters at most."
         right = isinstance(value, str)
+    elif kind == "image":
+        if value != "" and not (isinstance(value, str) and (new := picture(value)) and len(new[0]) <= IMAGE_MAX):
+            return "الصورة لازم تكون PNG أو JPG أو WebP، لحد 5 ميجا.", "The picture must be a PNG, JPG or WebP, up to 5 MB."
+        return None
     elif kind == "boolean":
         right = isinstance(value, bool)
     else:
@@ -275,6 +299,7 @@ async def preview(db: AsyncSession, user, section: str, typed: dict[str, Any], l
     if not any(s["page"] == page and s["id"] == sid and s.get("preview") for s in seen["sections"]):
         raise KeyError(section)
     declared = {s["name"]: s for panel in seen["sections"] if panel["page"] == page for s in panel["settings"] if s["type"] in STORED_TYPES}
+    typed = {n: v for n, v in typed.items() if n not in declared or v != seen["values"].get(n)}
     _refuse_wrong(typed, declared)
     values = {**seen["values"], **{n: declared[n]["default"] if v is None else v for n, v in typed.items()}}
     owner = next(o for o in owners() for s in o.declared.get("sections", []) if (s["page"], s["id"]) == (page, sid) and s.get("preview"))
@@ -308,7 +333,8 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
         raise KeyError
     _refuse_wrong(changes, open_to_them)
     named = _by_owner(changes)
-    for owner in owners():
+    # The platform's own first: a module's setting may be about one of them (a "beside").
+    for owner in sorted(owners(), key=lambda o: o.module):
         if not (keys := named.get(owner.id)):
             continue
         mine = {key: changes[name] for key, name in keys.items()}
@@ -323,6 +349,7 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
             await registry.write_settings(db, owner.id, rest)
     await db.flush()
     now = (await pages(db, user))["values"]
-    if what := changed(before["values"], {name: now[name] for name in changes}):
+    pictures = {name for name in changes if open_to_them[name]["type"] == "image"}
+    if what := changed(before["values"], {name: now[name] for name in changes}, private=pictures):
         await log(db, "settings", "change", user.id, user.full_name, changes=what)
     return now

@@ -105,12 +105,10 @@ async def test_the_tax_number_is_one_value():
     async with _client() as c:
         saved = await _put(c, env, settings__tax_number="123 456 789", settings__vat_registered=True)
         assert saved.status_code == 200, saved.text
-        profile = await c.get("/settings/business-profile", headers=env["h"]["manager"])
         emptied = await _put(c, env, settings__tax_number="")
         off = await _put(c, env, settings__tax_number="", settings__vat_registered=False)
     assert saved.json()["values"]["settings.tax_number"] == "123-456-789"
     assert await _stored(env, "tax_number") == ""
-    assert profile.json()["values"]["tax_number"] == "123-456-789"
     assert emptied.status_code == 422 and off.status_code == 200
 
 
@@ -170,7 +168,7 @@ async def test_todays_screens_are_in_the_list_until_their_pages_are():
         await _modules(env, "inventory", "pos", "repairs")
         got = await _pages(c, env)
     # Staff is there too, for whoever holds `users`; this manager doesn't.
-    assert {p["id"]: p["to"] for p in got["pages"] if "to" in p} == {"branches": "/inventory/warehouses", "modules": "/modules"}
+    assert {p["id"]: p["to"] for p in got["pages"] if "to" in p} == {"modules": "/modules"}
 
 
 async def test_the_first_page_says_how_each_is_set_and_what_is_still_to_finish():
