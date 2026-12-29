@@ -42,6 +42,7 @@ afterEach(() => {
   get.mockReset();
   post.mockReset();
   useAuth.setState({ user: null });
+  useI18nStore.setState({ locale: "ar" });
 });
 
 const close = () => undefined;
@@ -103,7 +104,6 @@ describe("the clinic's forms", () => {
     expect(medicine.getAttribute("aria-describedby")).toBe("rx-refused");
     fireEvent.change(medicine, { target: { value: "باراسيتامول" } });
     expect(screen.queryByRole("alert")).toBeNull();
-    useI18nStore.setState({ locale: "ar" });
   });
 
   it("send a lab test's price as typed, in the shop's currency, and 0 for a free one", async () => {
