@@ -41,3 +41,15 @@ it("is all in English for an English reader, the refusal too", async () => {
   await screen.findByText("No attendance recorded this month");
   expect(document.body.textContent).not.toMatch(/[ء-ي]/);
 });
+
+it("says of a day only what isn't usual, and opens it to change", async () => {
+  const day = { employee_id: "e1", emp_name: "منى علي", work_date: "2026-12-07", check_in: "2026-12-07T09:11:00Z", check_out: null, edited: false, edit_reason: null, notes: null, shift_override: null };
+  get.mockImplementation(async (url: string) => (url === "/hr/shifts" ? [] : url === "/hr/employees" ? { items: [{ id: "e1", name: "منى علي" }], total: 1 }
+    : { items: [{ ...day, id: "1", status: "present" }, { ...day, id: "2", status: "leave", check_in: null, edited: true, edit_reason: "تعديل يدوي" }], total: 2, page: 1, page_size: 50 }));
+  renderWithQuery(<AttendanceTab />);
+  const table = within(await screen.findByRole("table"));
+  expect(table.queryByText("حاضر")).toBeNull();
+  expect(table.getByText("إجازة · يدوي")).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("list")).getAllByRole("button")[0]);
+  expect((within(screen.getByRole("dialog")).getByLabelText("الحضور") as HTMLInputElement).value).toBe("09:11");
+});

@@ -74,7 +74,7 @@ export function Pager({ page, pages, total, unit, busy, onPage }: {
   const { L } = useText();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-      <span className="num">{total} {unit}</span>
+      <span>{total} {unit}</span>
       {pages > 1 && (
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" disabled={page <= 1 || busy} onClick={() => onPage(page - 1)}>{L("السابق", "Previous")}</Button>

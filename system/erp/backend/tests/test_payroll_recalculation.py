@@ -198,10 +198,10 @@ async def test_a_month_that_took_a_missed_check_out_twice_is_calculated_again_un
         await db.commit()
         await _run(db, user, MONTH, "calculate")
         once = (await _entry(db, a))["net_salary"]
-        assert await as_it_was() == {"changed": [], "changed_rules": ["missing_checkout_penalty_hours"]}
+        assert await as_it_was() == {"changed": [], "changed_rules": ["missed_punch_counted_once"]}
         with pytest.raises(ConflictError) as e:
             await payroll.submit_payroll_period(db, MONTH, str(user.id))
-        assert "إعداد «خصم نسيان البصمة»" in e.value.detail
+        assert "بعد الحساب: خصم نسيان البصمة بقى بيتحسب مرة واحدة. احسب تاني." in e.value.detail
         await db.rollback()
         await _run(db, user, MONTH, "calculate", "submit", "approve")
         assert (await _entry(db, a))["net_salary"] == once
