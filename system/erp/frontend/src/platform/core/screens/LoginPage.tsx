@@ -45,7 +45,7 @@ function whyNot(err: unknown, person: boolean): Why {
   if (!(err instanceof ApiError)) return { say: "حصلت مشكلة عندنا. جرّب تاني بعد شوية." };
   if (err.status === 0) return { say: IS_ON_PREMISE ? "الجهاز ده مش واصل لجهاز ميزان الرئيسي. اتأكد إنه شغّال وجرّب تاني." : "مفيش اتصال. شيّك على النت وجرّب تاني." };
   if (err.status === 429) {
-    const n = /\d+/.exec(err.raw)?.[0];
+    const n = /بعد (\d+) ثانية/.exec(err.raw)?.[1];
     return n ? { say: "محاولات كتير. استنى {n} ثانية وجرّب تاني.", n } : { say: "محاولات كتير. استنى دقيقة وجرّب تاني." };
   }
   if (err.status >= 500) return { say: "حصلت مشكلة عندنا. جرّب تاني بعد شوية." };
