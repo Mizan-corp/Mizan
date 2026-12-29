@@ -1,6 +1,6 @@
 {#- The common heading (CATALOGUE §1): eyebrow, title, lead and a link beside the title. Fields the
-    variant does not draw arrive as None, so this draws only what the variant renders. `size`: the title's
-    (`h3`, `h2`, `display`), whatever its tag; without it the tag decides. -#}
+    variant does not draw arrive as None, so this draws only what the variant renders. Every section's title
+    has one size, whatever its tag; `size` "display" is for the few that open a page in big words. -#}
 {% from "partials/link.html" import link_to with context %}
 {% macro section_heading(c, tag, title_id, size="") -%}
 {% if c.eyebrow is shown or c.title is shown or c.lead is shown or c.link %}

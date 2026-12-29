@@ -209,6 +209,45 @@ async def test_a_month_that_took_a_missed_check_out_twice_is_calculated_again_un
         assert (await _entry(db, a))["net_salary"] == 80
 
 
+async def test_a_leave_or_an_errand_with_no_time_on_it_is_paid():
+    """Old code: only a punch put a day in the month, so a leave typed with no time was an absence, and wasn't paid."""
+    from app.activities.general.modules.hr.services import payroll, recalculation
+
+    ws = await _workspace()
+    a, b = ws["emps"]
+    db, user = await _session(ws)
+    async with _client() as c:
+        for day, status in ((3, "leave"), (4, "mission"), (5, "absent"), (7, "leave"), (14, "mission")):  # the 7th and the 14th are Fridays
+            sent = {"employee_id": str(a), "work_date": f"{MONTH}-{day:02}", "check_in": None, "check_out": None, "status": status}
+            assert (await c.post("/hr/attendance", headers=_headers(ws, "admin"), json=sent)).status_code == 200
+    async with db:
+        for day in (3, 4, 14):
+            await _attend(db, b, day)
+        await db.commit()
+        await _run(db, user, MONTH, "calculate")
+        away, there = await _entry(db, a), await _entry(db, b)
+        assert away["base_pay"] == there["base_pay"] > 0, "three days away are paid as three days worked"
+        assert (away["vacation_days"], away["actual_working_days"]) == (1, 2)
+        days = {int(d["date"][8:]): d["status"] for d in away["daily_breakdown"]}
+        assert [days[d] for d in (3, 4, 5, 7, 14)] == ["leave", "mission", "absent", "weekend", "mission"], "a leave on the day off takes no paid day"
+
+        async def as_it_was() -> dict:
+            """The entry as the release before left it: the 3rd and the 4th absent, the 14th the day off."""
+            await db.execute(text("UPDATE hr_payroll_entries SET net_salary = 0, daily_breakdown = replace(replace(daily_breakdown::text, '\"leave\"', "
+                                  "'\"absent\"'), '\"mission\"', '\"absent\"')::jsonb WHERE tenant_id = :t AND employee_id = :a"), {"t": ws["tid"], "a": a})
+            await db.commit()
+            return await recalculation.changed(db, await payroll.get_period(db, MONTH), MONTH)
+
+        assert await as_it_was() == {"changed": [], "changed_rules": ["days_away_counted"]}
+        with pytest.raises(ConflictError) as e:
+            await payroll.submit_payroll_period(db, MONTH, str(user.id))
+        assert "الإجازة والمأمورية من غير وقت بقوا بيتحسبوا. احسب تاني." in e.value.detail
+        await db.rollback()
+        await _run(db, user, MONTH, "calculate", "submit", "approve")
+        assert (await _entry(db, a))["net_salary"] == away["net_salary"]
+        assert await as_it_was() == {"changed": [], "changed_rules": []}  # an approved month stays as it was approved
+
+
 async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
     from app.activities.general.modules.hr.services import payroll, recalculation
 
@@ -221,7 +260,8 @@ async def test_whole_salaries_go_by_no_rule_but_by_the_start_date():
     async with db:
         await _whole_salaries(db)
         await _run(db, user, MONTH, "calculate")
-        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('late_penalty_multiplier', '2'), ('days_in_month', '30')"))
+        await db.execute(text("INSERT INTO hr_settings (key, value) VALUES ('late_penalty_multiplier', '2')"))
+        await db.execute(text("UPDATE hr_settings SET value = '30' WHERE tenant_id = :t AND key = 'days_in_month'"), {"t": ws["tid"]})
         await db.commit()
         assert await now() == {"changed": [], "changed_rules": []}
         await db.execute(text("UPDATE hr_employees SET hire_date = '2025-02-15' WHERE tenant_id = :t AND id = :e"),

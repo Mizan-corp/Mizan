@@ -38,7 +38,16 @@
       "area": "stock"
     }
   ],
-  "screens": [],
+  "screens": [
+    {
+      "id": "inventory.operations",
+      "path": "/operations",
+      "label_en": "Stock requests and log",
+      "label": "طلبات المخزون والسجل",
+      "icon": "ClipboardList",
+      "permission": "operations"
+    }
+  ],
   "widgets": [],
   "variants": [
     "standard"

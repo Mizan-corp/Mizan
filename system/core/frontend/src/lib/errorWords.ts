@@ -51,6 +51,11 @@ export function refusalInEnglish(ar: string): string | undefined {
   return undefined;
 }
 
+/** A refusal the screen turns into a question or a choice: it asks, or carries a code or a flag of its own. Its words
+ * are what the buttons answer, so with no English it stays as the server wrote it. So does a warning («تحذير»: a patient's allergy). */
+const asks = (text: string, body: unknown): boolean =>
+  text.includes("؟") || text.startsWith("تحذير") || Object.entries(body ?? {}).some(([k, v]) => v === true || (k === "code" && typeof v === "string"));
+
 /** What the server itself says, when it is a sentence for the person in this language. */
 function said(status: number, body: unknown, en: boolean): string | undefined {
   const { detail, detail_en } = (body ?? {}) as { detail?: unknown; detail_en?: unknown };
@@ -61,7 +66,7 @@ function said(status: number, body: unknown, en: boolean): string | undefined {
     if (en && own?.msg_en) return own.msg_en;
     text = own?.msg?.replace(/^Value error, /, "") ?? "";
   }
-  if (ARABIC.test(text)) return en ? refusalInEnglish(text) : text;
+  if (ARABIC.test(text)) return en ? refusalInEnglish(text) ?? (asks(text, body) ? text : undefined) : text;
   return en && forStaff && text ? text : undefined;
 }
 

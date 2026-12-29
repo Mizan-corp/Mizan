@@ -277,7 +277,7 @@ def test_the_list_is_in_the_menu_where_an_installed_module_has_messages_the_role
     assert messages.senders()
     for module_id, permission in messages.senders():
         for activity in ("retail", "electronics", "maintenance"):
-            assert beside({permission, "customers"}, ["core", "finance", module_id], activity) == "/customers"
+            assert beside({permission, "customers"}, ["core", "contacts", "finance", module_id], activity) == "/customers"
         assert beside({permission}, ["core", "finance", module_id]) in ("/website", "/repairs"), "no customers for this role: by the module's own screen"
         assert beside({"sales", "customers"}, ["core", "finance", module_id]) is None, "nobody sends without the module's permission"
         assert beside({permission, "customers"}, ["core", "finance", "pos"]) is None, "nor without a module that has messages"
