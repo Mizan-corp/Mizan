@@ -111,10 +111,10 @@ async def show_services(data: service.ShowServicesIn, db: AsyncSession = Depends
     return await service.show_services(db, data, user)
 
 
-@router.post("/services/off")
+@router.post("/services/off", response_model=service.ServicesShown)
 async def hide_services(data: service.HideServicesIn, db: AsyncSession = Depends(get_db),
-                        user: User = Depends(require_enabled)) -> dict:
-    """«مش عايز أعرضها»: the site goes out without the services. Answers the checklist."""
+                        user: User = Depends(require_enabled)):
+    """«مش عايز أعرضها»: the site goes out without the services. The screen then asks for its checklist again."""
     return await service.hide_services(db, data, user)
 
 

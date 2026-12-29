@@ -243,7 +243,8 @@ async def test_a_clinic_without_treatments_is_told_to_add_one_and_then_publishes
             off = lambda token: c.post("/site/simple/services/off", json={"state_token": token}, headers=h)  # noqa: E731
             assert (line["may_hide"], "services" in view["blocking"]) == (True, True)
             assert (await off("0" * 64)).status_code == 409  # a stale screen
-            view = (await off(view["state_token"])).json()
+            assert (await off(view["state_token"])).json() == {"shown": False}
+            view = (await c.get("/site/simple/publish", headers=h)).json()
             line = next(i for i in view["checklist"] if i["id"] == "services")
             assert (line["ok"], line["off"], line["page_left"], view["blocking"]) == (True, True, True, [])
             shown = await c.post("/site/simple/services", headers=h, json={

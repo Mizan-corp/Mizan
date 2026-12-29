@@ -642,6 +642,10 @@ class HideServicesIn(BaseModel):
     state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class ServicesShown(BaseModel):
+    shown: bool
+
+
 class ShowServicesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state_token: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -695,12 +699,11 @@ async def show_services(db: AsyncSession, body: ShowServicesIn, user) -> dict:
     return await publish.publish_view(db, user)
 
 
-async def hide_services(db: AsyncSession, body: HideServicesIn, user) -> dict:
+async def hide_services(db: AsyncSession, body: HideServicesIn, user) -> ServicesShown:
     """«مش عايز أعرضها»: the owner publishes without his services. A page's services sections are then not drawn
     for visitors at all, until «اعرضها في الموقع». It says nothing of a site that already shows some."""
     from app.platform.audit import service as audit
 
-    from . import publish
     snap = await load_snapshot(db, lock=True)
     if body.state_token != state_token(snap):
         await db.rollback()
@@ -709,7 +712,7 @@ async def hide_services(db: AsyncSession, body: HideServicesIn, user) -> dict:
         await upsert_setting(db, SERVICES_OFF_KEY, "true")
         await audit.log(db, "site_simple_services", "hide", user.id, getattr(user, "full_name", None), changes={"shown": False})
     await db.commit()
-    return await publish.publish_view(db, user)
+    return ServicesShown(shown=False)
 
 
 async def preview(db: AsyncSession, body, user) -> dict:

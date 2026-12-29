@@ -132,11 +132,14 @@ describe('one-button publish',()=>{
   const asked:CheckItem={id:'services',level:'must',ok:false,count:0,module:true,catalog:true,existing:2,agree:true,may_hide:true,fix:{kind:'action',action:'services'}};
   const off:CheckItem={...asked,level:'can_wait',ok:true,may_hide:false,off:true};
   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,asked],blocking:['services']}});
-  routes['POST /site/simple/services/off']=()=>({json:{...before,checklist:[...checklist,off]}});
+  routes['POST /site/simple/services/off']=()=>{
+   routes['GET /site/simple/publish']=()=>({json:{...before,checklist:[...checklist,off]}});
+   return {json:{shown:false}};
+  };
   await openChecklist('فيه حاجة لازم تتصلّح قبل النشر');
   expect((screen.getByRole('button',{name:'انشر الموقع'}) as HTMLButtonElement).disabled).toBe(true);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'مش عايز أعرضها'}))});
-  expect(calls.at(-1)).toMatchObject({method:'POST',path:'/site/simple/services/off',body:{state_token:'c'.repeat(64)}});
+  expect(calls.at(-2)).toMatchObject({method:'POST',path:'/site/simple/services/off',body:{state_token:'c'.repeat(64)}});
   expect(screen.getByText('خدماتك مش هتظهر في الموقع')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'مش عايز أعرضها'})).toBeNull();
   expect(screen.getByRole('button',{name:'اعرضها في الموقع'})).toBeTruthy();
