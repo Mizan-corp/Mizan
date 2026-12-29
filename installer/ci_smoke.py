@@ -32,6 +32,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
@@ -311,6 +312,30 @@ def running(install_dir: Path, env: dict, base: str, home: Path, log: str) -> It
         subprocess.run([str(install_dir / "pgsql" / "bin" / f"pg_ctl{EXE}"), "stop", "-D", str(home / "pg"), "-m", "fast"], capture_output=True)
 
 
+@contextlib.contextmanager
+def file_in_use(install_dir: Path, home: Path, seconds: float = 8) -> Iterator[None]:
+    """Windows: a program file another program has open when the update comes to move the folder, and for a while after."""
+    if not WINDOWS:
+        yield
+        return
+    log, over = home / "logs" / "update.log", threading.Event()
+
+    def hold() -> None:
+        with open(install_dir / "VERSION", encoding="utf-8"):
+            while not over.wait(0.5):
+                if log.exists() and "trying again" in log.read_text(encoding="utf-8", errors="replace"):
+                    over.wait(seconds)
+                    return
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        yield
+    finally:
+        over.set()
+        holder.join()
+
+
 def check_published_update(tmp: Path) -> None:
     """A shop that installed the published version, tried it on the sample data, made some of it its own and sold."""
     install_dir, home, base = published(tmp), tmp / "from-published", "http://127.0.0.1:47902"
@@ -327,9 +352,12 @@ def check_published_update(tmp: Path) -> None:
         mine = before(shop)
         sells(shop, mine)
         close_shift(shop)
-    newer, last, said = update_to_newer(env, home, install_dir, tmp)
+    with file_in_use(install_dir, home):
+        newer, last, said = update_to_newer(env, home, install_dir, tmp)
     if not last.get("ok"):
         raise SystemExit(f"{was} → this build: {last.get('error')}\n{said}")
+    if WINDOWS and "trying again" not in (home / "logs" / "update.log").read_text(encoding="utf-8", errors="replace"):
+        raise SystemExit(f"{was} → this build: a file was in use, and the update didn't wait for it\n{said}")
     with running(install_dir, env, base, home, "run-from-published.log"):
         walk(f"{was} updated to this build", Shop(base, PASSWORD, UNVERIFIED), mine)
     print(f"✔ {was} → {newer}: updated, and walked", flush=True)
