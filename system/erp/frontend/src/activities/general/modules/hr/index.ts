@@ -12,8 +12,8 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   routes: [
-    { path: "hr", perm: "payroll", component: lazy(() => import("./HrPage")) },
-    { path: "hr/payroll", perm: "payroll", component: lazy(() => import("./PayrollPage")) },
+    { path: "hr", perm: "payroll", module: "hr", component: lazy(() => import("./HrPage")) },
+    { path: "hr/payroll", perm: "payroll", module: "hr", component: lazy(() => import("./PayrollPage")) },
   ],
 };
 

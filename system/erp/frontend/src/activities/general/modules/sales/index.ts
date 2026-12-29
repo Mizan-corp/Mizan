@@ -13,7 +13,7 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   routes: [
-    { path: "sales", perm: "sales", component: lazy(() => import("./screens/SalesPage")) },
+    { path: "sales", perm: "sales", module: "sales|pos", component: lazy(() => import("./screens/SalesPage")) },
   ],
   samples,
 };

@@ -25,9 +25,11 @@ ZERO = Decimal("0")
 # leave and a missing punch are then shown and paid, never deducted. Nor has the default shift.
 SETTINGS: dict[str, dict] = {
     # Whether the shop records attendance at all. False: every salary is paid whole (services/full_salary.py).
-    # None: the shop hasn't said, and payroll.pay_basis decides whether to ask.
+    # None: the shop hasn't said. It is asked before the first month these decide (payroll.unanswered).
     "records_attendance": {"default": None, "type": bool},
-    "days_in_month": {"default": 26, "type": int, "min": 1, "max": 31},
+    "days_in_month": {"default": None, "type": int, "min": 1, "max": 31},
+    # Leave days a month paid as a full shift; more are unpaid.
+    "paid_leave_days": {"default": None, "type": int, "min": 0, "max": 31},
     "grace_period_minutes": {"default": None, "type": int, "min": 0, "max": 240},
     "late_penalty_multiplier": {"default": None, "type": Decimal, "min": 0, "max": 10},
     "missing_checkout_penalty_hours": {"default": None, "type": Decimal, "min": 0, "max": 24},
@@ -38,15 +40,14 @@ SETTINGS: dict[str, dict] = {
     "weekend_day": {"default": 4, "type": int, "min": 0, "max": 6},
     # A punch before this hour belongs to the day before (a night shift's check-out).
     "day_start_hour": {"default": 5, "type": int, "min": 0, "max": 12},
-    # Leave days a month paid as a full shift; more are unpaid.
-    "paid_leave_days": {"default": 4, "type": int, "min": 0, "max": 31},
     # The shift of an employee without one, "HH:MM" (a whole hour, "9", in rows saved before minutes counted).
     "default_shift_start_hour": {"default": None, "type": "clock"},
     "default_shift_end_hour": {"default": None, "type": "clock"},
 }
-# The deduction rules and the default shift: the shop may empty them again. Whether it records attendance is
-# an answer, changed but never taken back.
-MAY_BE_EMPTY = {k for k, rule in SETTINGS.items() if rule["default"] is None} - {"records_attendance"}
+# What only the shop can say: an answer, changed but never taken back.
+ANSWERS = ("records_attendance", "days_in_month", "paid_leave_days")
+# The deduction rules and the default shift: the shop may empty them again.
+MAY_BE_EMPTY = {k for k, rule in SETTINGS.items() if rule["default"] is None} - set(ANSWERS)
 
 
 def _money(value) -> Decimal:
@@ -218,7 +219,8 @@ def calculate_payroll(employee: dict, attendances: list[dict], settings: dict,
     Full payroll calculation.
     employee: dict with name, monthly_salary, shift_id / shift_schedule, ignore_lateness, max_lateness_before_overtime_cancellation
     attendances: list of dicts with check_in, check_out, status, excuse_*, shift_override, edited
-    settings: dict from hr_settings table (key → stored text), read through effective_settings
+    settings: dict from hr_settings table (key → stored text), read through effective_settings; the shop has
+        answered `days_in_month` and `paid_leave_days` (payroll.month_basis refuses before)
     shifts_map: {id: {name, start_time, end_time}}
     month: 'YYYY-MM' string
     Money (salary, rate, deductions, pay, net) comes back as Decimal.

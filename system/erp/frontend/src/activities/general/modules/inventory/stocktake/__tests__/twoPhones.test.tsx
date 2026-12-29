@@ -18,10 +18,10 @@ const NOW = new Date().toISOString();
 const phone = (more: Partial<Phone> = {}): Phone => ({ user_id: "mona", full_name: "منى", device_id: "d2", kind: "android", opened_at: NOW, last_seen_at: NOW, last_entry_at: null, waiting: 0, ...more });
 const line = (more: Partial<Line> = {}): Line => ({
   product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, status: "first", ask: null, first: true, counted: "10", expected: null, difference: null, on_hand: "10",
-  unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { ahmed: "10" }, last_at: NOW, ...more,
+  unit_cost: "50", value: "500", needs_price: false, needs_cost: false, sold_soon_after: false, by_person: { ahmed: "10" }, parts: [], last_at: NOW, ...more,
 });
 const review = (more: Partial<Review> = {}): Review => ({
-  id: "s1", number: 1, status: "open", version: "v", first_time: true, people: [], not_counted: 0, late: 0, left: [], lines: [line()], phones_known: true, phones: [], late_lines: [],
+  id: "s1", number: 1, status: "open", version: "v", first_time: true, people: [], not_counted: 0, late: 0, left: [], lines: [line()], phones_known: true, phones: [], late_lines: [], closed_by_name: null, closed_at: null,
   totals: { first: { products: 1, value: "500" }, short: { products: 0, value: "0" }, over: { products: 0, value: "0" }, same: 0, left_out: 0 }, ...more,
 });
 const stocktake = { id: "s1", number: 1, warehouse_id: "w", warehouse_name: "الفرع", scope: "all", shelf: null, category_id: null, category_name: null, category_name_en: null, show_recorded: false, status: "open", started_at: NOW, closed_at: null, closed_by_name: null, counted_by: [], products: 0, net: null, late: 0, people: [] };
@@ -97,7 +97,8 @@ describe("while a phone hasn't finished", () => {
 
 it("the record names what came after the approval, and the phones it was approved without", async () => {
   show(<ReviewPage />, { r: review({ status: "approved", people: [{ user_id: "mona", full_name: "منى", last_entry_at: NOW, done_at: null }], phones: [phone()], late: 1,
-    late_lines: [{ product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, approved: "10", counted: "15", by_person: { mona: "5" }, last_at: NOW }] }) });
+    late_lines: [{ product_id: "p1", name: "ماوس", name_en: null, unit: "عدد", shelf_number: null, approved: "10", counted: "15", by_person: { mona: "5" }, last_at: NOW,
+      entries: 1, balance: "10", would_be: "15", blocked: null, decision: null, decided_by: null, decided_at: null, difference: null }] }) });
   expect(await screen.findByText("وصل بعد ما الجرد اتقفل")).toBeTruthy();
   expect(document.body.textContent).toMatch(/كان معدود 10 · .*منى.* عدّ 5/);
   expect(screen.getByText("اتعتمد من غير اللي على")).toBeTruthy();

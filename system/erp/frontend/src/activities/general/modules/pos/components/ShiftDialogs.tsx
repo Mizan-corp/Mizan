@@ -5,7 +5,7 @@ import type Decimal from "decimal.js";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { D, dateTime, money, moneyEGP, signedMoney } from "@/lib/format";
+import { D, date, dateTime, money, moneyEGP, signedMoney } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { useErpText } from "@app/lib/erpStrings";
 import { closeDifference, nextDayIssue } from "../lib";
@@ -61,6 +61,7 @@ export interface ShiftSummary {
   pay_to_settle?: string;
   /** The manager who opened it in the cashier's name. */
   opened_by_name?: string | null;
+  corrections?: { amount: string; on: string; customer: string | null }[];
   expected_balance: string;
   wallet_total: string | null;
   closing_balance: string | null;
@@ -110,6 +111,20 @@ export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean })
         </strong>
       )}
     </p>
+  );
+}
+
+/** Payments found never taken since: the shortage keeps its figure, and this says what of it was explained. */
+export function Corrections({ s }: { s: ShiftSummary }) {
+  const { tf } = useErpText();
+  const rows = (s.corrections ?? []).filter((c) => !D(c.amount).isZero());
+  if (!rows.length) return null;
+  return (
+    <ul className="rounded-lg border border-line bg-muted/40 p-2.5 text-xs leading-5 text-muted-foreground">
+      {rows.map((c, i) => (
+        <li key={i}>{tf("اتصحّح {amount} من العجز ده يوم {on}: دفعة {customer} ما اتاخدتش.", { amount: moneyEGP(c.amount), on: date(c.on), customer: c.customer ?? "—" })}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -485,6 +500,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
               )}
               {shift.status === "closed" && <ShiftCount key={shift.id} shift={shift} s={summary.data} onCounted={onClose} />}
               <LateSales s={summary.data} counted={summary.data.closing_balance != null} />
+              <Corrections s={summary.data} />
               {onCloseShift && <Button variant="outline" className="h-11 self-start" onClick={onCloseShift}>{t("عدّ الدرج وإغلاق الوردية")}</Button>}
             </>
           )}

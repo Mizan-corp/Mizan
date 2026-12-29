@@ -12,14 +12,14 @@ const CALL = String.raw`(?:money|moneyIn|moneyEGP|moneyText|formatMoney|formatCu
 const TYPED = [
   String.raw`[−+-]\s*\$?\{\s*${CALL}`, // −${money(x)}, − {money(x)}
   String.raw`["'\x60][−+-]\s?["'\x60]\s*(?:\+\s*|(?::\s*["'\x60]{2}\s*)?\}\s*\$?\{\s*)${CALL}`, // "−" + money(x), {out ? "−" : ""}{money(x)}
-  String.raw`\{[\w.]*sign\}\s*\$?\{\s*${CALL}`, // {sign}{money(x)}
+  String.raw`\b\w*sign\}\s*\$?\{\s*${CALL}`, // {sign}{money(x)}, {minus ? "−" : sign}{money(x)}
   String.raw`(?:[−+-]|["'][−+-]["']\s*\})\s*<Money\b`, // − <Money …>
 ].map((rule) => new RegExp(rule, "i"));
 const typed = (text: string) => TYPED.some((rule) => rule.test(text));
 
 describe("the sign of an amount", () => {
   it("is refused when typed in front of it", () => {
-    for (const bad of ["`−${moneyIn(row.paid, cur)}`", '<b>− {money(x)}</b>', '"-" + money(x)', '{out ? "+" : "−"}{money(x)}', '{out ? "−" : ""}{money(x)}', "{l.sign}{money(x)}", "<>+ <Money value={x} /></>"]) expect(typed(bad), bad).toBe(true);
+    for (const bad of ["`−${moneyIn(row.paid, cur)}`", '<b>− {money(x)}</b>', '"-" + money(x)', '{out ? "+" : "−"}{money(x)}', '{out ? "−" : ""}{money(x)}', "{l.sign}{money(x)}", '{l.sign === "-" ? "−" : l.sign}{moneyIn(x, cur)}', "<>+ <Money value={x} /></>"]) expect(typed(bad), bad).toBe(true);
     for (const good of ['signedMoney("−", x)', '<Money sign="−" value={x} />', "`${a} — ${money(x)}`", "money(D(x).neg())", "a + money(x)"]) expect(typed(good), good).toBe(false);
   });
 

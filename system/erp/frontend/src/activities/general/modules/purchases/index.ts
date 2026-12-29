@@ -12,10 +12,10 @@ const definition: ModuleDefinition = {
   screens: {},
   widgets: {},
   routes: [
-    { path: "purchases", perm: "purchases|finance", component: lazy(() => import("./PurchasesPage")) },
-    { path: "purchases/suggestions", perm: "purchases|finance", component: lazy(() => import("./screens/SuggestionsPage")) },
-    { path: "purchases/price-history", perm: "purchases|finance", component: lazy(() => import("./screens/PriceHistoryPage")) },
-    { path: "purchases/:id", perm: "purchases|finance", component: lazy(() => import("./screens/PurchaseOrderPage")) },
+    { path: "purchases", perm: "purchases|finance", module: "purchases", component: lazy(() => import("./PurchasesPage")) },
+    { path: "purchases/suggestions", perm: "purchases|finance", module: "purchases", component: lazy(() => import("./screens/SuggestionsPage")) },
+    { path: "purchases/price-history", perm: "purchases|finance", module: "purchases", component: lazy(() => import("./screens/PriceHistoryPage")) },
+    { path: "purchases/:id", perm: "purchases|finance", module: "purchases", component: lazy(() => import("./screens/PurchaseOrderPage")) },
   ],
 };
 

@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, func, text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, String, Text, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +26,7 @@ class ExpenseVendor(TenantScoped, Base):
 
 class Expense(TenantScoped, Base):
     __tablename__ = "expenses"
+    __table_args__ = (Index("uq_expenses_correction", "tenant_id", "correction_id", unique=True, postgresql_where=text("status IN ('draft', 'approved')")),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     vendor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("expense_vendors.id"))
@@ -50,6 +51,10 @@ class Expense(TenantScoped, Base):
     recurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recurred_from: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("expenses.id", ondelete="SET NULL"))
     notes: Mapped[str | None] = mapped_column(Text)
+    # Mizan wrote it itself: what the correction of a customer's payment (its reversal) owes someone who left, and his name
+    # (pos/never_taken.py). It is paid out of the account the shortage was in, whatever its category.
+    correction_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("customer_payments.id", ondelete="SET NULL"))
+    owed_to: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -51,8 +51,10 @@ export const money = (v: string | number | Decimal | null | undefined): string =
 
 /** An amount that comes in or goes out: "+1,850.00", "−350.00", the sign kept on the number's left. A negative amount turns
  * the sign round. Use this rather than typing the sign in front of money(): beside «ج.م» it would jump to the other side. */
-export const signedMoney = (sign: "+" | "−", v: string | number | Decimal | null | undefined): string =>
-  `\u2066${D(v).lt(0) ? (sign === "+" ? "−" : "+") : sign}${money(D(v).abs())}\u2069`;
+export const signedMoney = (sign: "+" | "−", v: string | number | Decimal | null | undefined): string => {
+  const turned = sign === "+" ? "−" : "+", front = D(v).lt(0) ? turned : sign;
+  return `\u2066${front}${money(D(v).abs())}\u2069`;
+};
 
 /** The pound beside an amount, in the page's language. */
 export const pound = (): string => (english() ? "EGP" : "ج.م");
