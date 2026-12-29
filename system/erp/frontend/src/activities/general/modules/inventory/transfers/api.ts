@@ -6,6 +6,7 @@ import { STOCK_KEYS } from "../api";
 export const HOME = "/inventory/transfers";
 /** `MOVE`: who has the stock permission without SEND moves goods too, between the branches they work in. */
 export const SEND = "operations", MOVE = `${SEND}|inventory`, DECIDE = "operations:approve";
+export const SEE = `operations:receive|${MOVE}|${DECIDE}`;
 
 export interface Place { id: string; name: string }
 export interface Branch extends Place { mine: boolean; others_receive: boolean }
@@ -46,8 +47,8 @@ export const KEYS = { all: ["transfers"] as const, one: (id: string) => ["transf
 export const TOUCHED = [...KEYS.all, "operations", ...STOCK_KEYS];
 
 export const useBranches = () => useQuery({ queryKey: [...KEYS.all, "branches"], queryFn: () => api.get<Branch[]>(`${HOME}/branches`) });
-export const useOpen = () => useQuery({
-  queryKey: [...KEYS.all, "open"], queryFn: () => api.get<Page>(HOME, { state: "open", page_size: 200 }), refetchInterval: 60_000,
+export const useOpen = (enabled = true) => useQuery({
+  queryKey: [...KEYS.all, "open"], enabled, queryFn: () => api.get<Page>(HOME, { state: "open", page_size: 200 }), refetchInterval: 60_000,
 });
 export const usePast = () => useInfiniteQuery({
   queryKey: [...KEYS.all, "past"], initialPageParam: 1, queryFn: ({ pageParam }) => api.get<Page>(HOME, { state: "past", page: pageParam, page_size: 20 }),

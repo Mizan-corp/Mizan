@@ -12,6 +12,7 @@ import type { Ask, Branch, Line, Row, Stock, Transfer } from "../api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", async (real) => ({ ...(await real<typeof import("@/lib/api")>()), api: { get, post, put: vi.fn() } }));
 import AdjustmentsPage from "../../screens/AdjustmentsPage";
+import { OnTheirWay } from "../OnTheirWay";
 import ReceivePage from "../ReceivePage";
 import SendPage from "../SendPage";
 import TransferPage from "../TransferPage";
@@ -208,6 +209,25 @@ describe("sending", () => {
     asks = [ask]; places = branches([{ mine: false }]);
     show("/inventory/transfers/new?request=r1");
     expect(await screen.findByText(/الطلب ده بيجهّزه اللي شغال في/)).toBeTruthy();
+  });
+});
+
+describe("before a count", () => {
+  const notice = (branch: string) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><OnTheirWay branch={branch} /></MemoryRouter></QueryClientProvider>);
+  it("says what is on its way to the branch being counted, and to no other", async () => {
+    open = [row(), row({ id: "t2", status: "short" })];
+    notice("b");
+    expect(await screen.findByText("فيه بضاعة جاية للفرع ده")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "استلمها" }).map((a) => a.getAttribute("href"))).toEqual([expect.stringContaining("/inventory/transfers/t1/receive")]);
+    cleanup();
+    notice("a");
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("فيه بضاعة جاية للفرع ده")).toBeNull();
+  });
+  it("asks nothing of the server for who may not see transfers", async () => {
+    grant("inventory:approve_count");
+    notice("b");
+    expect(get).not.toHaveBeenCalled();
   });
 });
 

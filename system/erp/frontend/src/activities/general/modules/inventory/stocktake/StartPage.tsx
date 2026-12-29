@@ -11,6 +11,7 @@ import { type Scope, useOverview } from "./api";
 import { Failed, FOOT, Head, PAD, PAGE, Panel, TAP, Waiting } from "./parts";
 import { countUrl, HOME, smallest, useStart } from "./StocktakesPage";
 import { useWords } from "./words";
+import { OnTheirWay } from "../transfers/OnTheirWay";
 
 interface Part { key: string; label: string; shelf: string; left: number; body: { scope: Scope; category_id?: string; shelf?: string } }
 
@@ -60,6 +61,7 @@ export default function StartPage() {
           ))}</div>
         </Panel>
       )}
+      <OnTheirWay branch={branchId} />
       <Panel title={t("هتعدّ إيه؟")}>
         {parts.length > 0 && option("part", t("تصنيف أو رف"), t("أسهل بداية: حتة صغيرة تخلص في مرة"), "")}
         {scope === "part" && parts.length > 0 && (
