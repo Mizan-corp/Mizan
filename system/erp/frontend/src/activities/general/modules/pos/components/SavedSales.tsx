@@ -2,16 +2,19 @@
 // ribbon, and the list with what each one waits for or why it was refused.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CloudOff, CloudUpload, TriangleAlert } from "lucide-react";
+import { CloudOff, CloudUpload, Printer, TriangleAlert } from "lucide-react";
+import { Money } from "@/components/app/shared";
 import { Button, ConfirmDialog, Modal, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
-import { D, dateTime, formatTime, money, moneyEGP, qty } from "@/lib/format";
+import { D, dateTime, formatTime, moneyEGP, qty } from "@/lib/format";
 import { sound } from "@/lib/sound";
 import { useConnection } from "@app/lib/connection";
 import { useErpText } from "@app/lib/erpStrings";
 import type { QueuedSale } from "@app/lib/offline";
 import { discardSale, retrySale, sendInNewShift, sendWaiting, useDeviceKeeps, useSaleQueue } from "@app/lib/saleSync";
+import { useTemporaryReceipt } from "../hooks/useTemporaryReceipt";
+import { type Sold, temporaryNumber } from "../temporaryReceipt";
 import "../posStrings";
 
 export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
@@ -34,9 +37,9 @@ export function ConnectionNotice({ syncedAt }: { syncedAt?: string }) {
     <div role="status" className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-warning-ink">
       <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden />
       <p className="leading-5">
-        <strong>{t("لا يوجد اتصال، والبيع مستمر.")}</strong>{" "}
-        {t("الفواتير تُحفظ على هذا الجهاز وتُرسل وحدها عند عودة الاتصال.")}
-        {syncedAt && <> {tf("الأسعار والمخزون كما كانت الساعة {time}.", { time: formatTime(syncedAt) })}</>}
+        <strong>{t("مفيش نت، وكمّل بيع عادي.")}</strong>{" "}
+        {t("الفواتير بتتحفظ على الجهاز ده، وهتتبعت لوحدها لما النت يرجع.")}
+        {syncedAt && <> {tf("الأسعار والمخزون زي ما كانوا الساعة {time}.", { time: formatTime(syncedAt) })}</>}
       </p>
     </div>
   );
@@ -54,7 +57,7 @@ export function SavedSalesChips({ onOpen }: { onOpen: () => void }) {
     <>
       {later > 0 && (
         <button type="button" onClick={open} className={`${chip} bg-primary/10 text-primary hover:bg-primary/20`}>
-          <CloudUpload size={12} aria-hidden /> {tf("محفوظة على الجهاز وستُرسل: {n}", { n: later })}
+          <CloudUpload size={12} aria-hidden /> {tf("محفوظة على الجهاز، هتتبعت لوحدها: {n}", { n: later })}
         </button>
       )}
       {toSend > 0 && (
@@ -90,21 +93,22 @@ export function useStoppedSellers(): { id: string; full_name: string }[] {
 /** `mine`: the reader's to send, theirs or a stopped colleague's. */
 function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean; onDiscard: () => void }) {
   const { t, tf, named } = useErpText();
+  const print = useTemporaryReceipt();
   const s = sale.summary;
   const me = useAuth((a) => a.user?.id);
   const theirs = !!sale.user_id && sale.user_id !== me;
   const state = !mine ? tf("تُرسل عندما يدخل {name} بحسابه على هذا الجهاز", { name: sale.user_name ?? "—" })
     : sale.status === "failed" ? t("لم يقبلها الخادم")
       : sale.needs_renewal ? t("محفوظة على الجهاز، وتُرسل بعد تجديد الاشتراك")
-      : sale.needs_shift ? t(theirs ? "لا توجد له وردية مفتوحة تُسجَّل فيها" : "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها") : t(theirs ? "محفوظة على الجهاز، ولم تُرسل بعد" : "محفوظة على الجهاز، وتُرسل عند عودة الاتصال");
+      : sale.needs_shift ? t(theirs ? "لا توجد له وردية مفتوحة تُسجَّل فيها" : "تنتظر وردية مفتوحة: افتح وردية لتُرسل فيها") : t(theirs ? "محفوظة على الجهاز، ولم تُرسل بعد" : "محفوظة على الجهاز ده، وهتتبعت لما النت يرجع");
   return (
     <li className="precision-surface flex flex-col gap-2 rounded-xl p-3 text-xs">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-bold">{state}</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">{dateTime(sale.savedAt)}{s?.customer ? ` · ${s.customer}` : ""}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground"><bdi className="num">{temporaryNumber(sale.id)}</bdi> · {dateTime(sale.savedAt)}{s?.customer ? ` · ${s.customer}` : ""}</p>
         </div>
-        {s && <span className="num shrink-0 font-mono text-sm font-bold">{money(s.total)}</span>}
+        {s && <Money value={Number(s.total)} className="shrink-0 text-sm font-bold" />}
       </div>
       {s && <p className="line-clamp-2 text-muted-foreground">{s.lines.map((l) => `${l.name} × ${qty(l.qty)}`).join(t("، "))}</p>}
       {sale.error && <p className="font-medium text-destructive-ink">{tf("السبب: {why}", { why: named(sale.error, sale.error_en) })}</p>}
@@ -113,6 +117,11 @@ function SavedSale({ sale, mine, onDiscard }: { sale: QueuedSale; mine: boolean;
           <Button variant="outline" className="h-9 pointer-coarse:h-11 text-xs" onClick={async () => { sound.click(); await retrySale(sale); void sendWaiting(theirs ? sale.user_id : undefined); }}>{t("إعادة الإرسال")}</Button>
           <Button variant="ghost" className="h-9 pointer-coarse:h-11 text-xs text-destructive-ink" onClick={onDiscard}>{t("حذفها من الجهاز")}</Button>
         </div>
+      )}
+      {sale.status === "waiting" && !!sale.receipt && print && (
+        <Button variant="outline" className="h-9 pointer-coarse:h-11 self-start text-xs" onClick={() => { sound.click(); print(sale.id, sale.receipt as Sold); }}>
+          <Printer size={14} aria-hidden /> {t("طباعة إيصال مؤقت")}
+        </Button>
       )}
     </li>
   );
@@ -128,7 +137,7 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
   const colleagues = others.filter((s) => !stopped.some((u) => u.id === s.user_id)); // who send their own
   return (
     <>
-      <Modal open={open && !discarding} onClose={onClose} title={t("فواتير محفوظة على هذا الجهاز")}>
+      <Modal open={open && !discarding} onClose={onClose} title={t("فواتير محفوظة على الجهاز ده")}>
         <div className="flex flex-col gap-3">
           {!mine.length && !others.length && (
             <p className="p-6 text-center text-xs text-muted-foreground">{t("كل الفواتير أُرسلت، ولا شيء محفوظ على الجهاز.")}</p>
@@ -144,7 +153,7 @@ export function SavedSalesDialog({ open, onClose }: { open: boolean; onClose: ()
           )}
           {waiting.length > 0 && (
             <Button className="tactile-btn w-full pointer-coarse:h-12" disabled={sending || !reachable} onClick={() => void sendWaiting()}>
-              {sending ? <Spinner /> : reachable ? t("إرسال الآن") : t("تُرسل عند عودة الاتصال")}
+              {sending ? <Spinner /> : reachable ? t("إرسال الآن") : t("هتتبعت لما النت يرجع")}
             </Button>
           )}
           {stopped.map((u) => {

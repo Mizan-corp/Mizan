@@ -47,6 +47,8 @@ export interface QueuedSale {
   /** When its request went out from the till, while no answer has come. */
   sending_since?: number;
   recorded?: RecordedSale;
+  /** What its temporary receipt says (pos/temporaryReceipt.ts). */
+  receipt?: unknown;
   /** The till's cart, to put back if the server refuses a sale whose page is gone. */
   bill?: unknown;
   /** What the list shows; the payload alone has no names. */
@@ -72,7 +74,7 @@ export function withLocalId<T>(payload: T): T & { local_id: string } {
   return { ...p, local_id: p.local_id || newLocalId() };
 }
 
-export type NewSale = Pick<QueuedSale, "payload" | "in_shift" | "user_id" | "user_name" | "summary" | "bill">;
+export type NewSale = Pick<QueuedSale, "payload" | "in_shift" | "user_id" | "user_name" | "summary" | "receipt" | "bill">;
 
 /** Its local_id is its key here too: the same sale is never on the device twice. */
 const entry = (sale: NewSale): QueuedSale => {

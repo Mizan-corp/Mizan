@@ -27,6 +27,7 @@ PERMS = ("sales", "pos", "accounting:view")
 Lang = Literal["ar", "en"]
 RollWidth = Literal["80mm", "58mm"]
 COUNTER = require_perm("pos", "settings")  # who changes the paper in the printer
+TILL = require_perm("pos")
 
 
 async def printed_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)) -> uuid.UUID:
@@ -74,6 +75,22 @@ async def receipt_paper(width: RollWidth | None = None, lang: Lang = "ar", db: A
     width = width or await roll_width(db)
     return {"width": width, "html": await receipts.sample(db, width=width, lang=lang, notes=await receipt_words(db),
                                                           cashier=user.full_name or user.username or "")}
+
+
+class BlankReceipt(BaseModel):
+    """The shop's receipt with no sale on it: `page` with a mark where the sale goes, and the words to write it with."""
+    lang: str
+    width_mm: int
+    currency: str
+    units: dict[str, str]
+    words: dict[str, str | dict[str, str]]
+    page: str
+
+
+@router.get("/sales/receipt/blank", response_model=BlankReceipt)
+async def blank_receipt(lang: Lang = "ar", db: AsyncSession = Depends(get_db), _: User = Depends(TILL)):
+    """What the till keeps to print a temporary receipt without a connection."""
+    return await receipts.blank(db, lang)
 
 
 @router.put("/sales/receipt/paper", response_model=PaperIn)
