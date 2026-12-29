@@ -93,6 +93,11 @@ async def readable(db: AsyncSession, user, warehouse_id: uuid.UUID | None = None
     return Branches(tuple(r.warehouse_id for r in rows), bool(rows) and rows[0].alone)
 
 
+async def several(db: AsyncSession) -> bool:
+    """The workspace works in more than one place."""
+    return (await db.scalar(text("SELECT count(*) FROM warehouses WHERE tenant_id = :t AND is_active"), {"t": bound_tenant_id()}) or 0) > 1
+
+
 async def must_read(db: AsyncSession, user, *branches, missing: str, what: str = "", also: tuple[str, ...] = ()) -> None:
     """A record of these branches, for a user who reads one of them. `missing` is what the address says
     of a record that doesn't exist (`what` is must_change's: a helper may be given either)."""

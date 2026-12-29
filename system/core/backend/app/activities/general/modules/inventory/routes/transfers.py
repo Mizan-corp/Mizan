@@ -3,18 +3,26 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.activities.general.modules.inventory.schemas.transfer import BranchOut, DecideIn, ReceiveIn, SendIn, TakeBackIn, TransferOut, TransferPage
-from app.activities.general.modules.inventory.transfers import overview, service
+from app.activities.general.modules.inventory.models import StockTransfer
+from app.activities.general.modules.inventory.schemas.transfer import (
+    BranchOut, DecideIn, ReceiveIn, SendIn, StockIn, StockOut, TakeBackIn, TransferOut, TransferPage, WhereOut,
+)
+from app.activities.general.modules.inventory.transfers import overview, printing, service
 from app.activities.general.modules.inventory.transfers.service import DECIDE, RECEIVE, SEND
 from app.db.base import get_db
-from app.dependencies import require_open_period, require_perm
+from app.dependencies import get_print_user, require_open_period, require_perm
 from app.framework import idempotency
 from app.platform.auth.models.user import User
-from app.platform.permissions.branches import must_read
+from app.platform.permissions.branches import must_read, must_work_in
+from app.platform.printing.roll import roll_width
+from app.platform.printing.routes import PrintRoute, allow, get_paper_size, guard, not_found
+from app.platform.printing.sheet import shop_on_paper
 
 router = APIRouter(prefix="/inventory/transfers", tags=["transfers"])
+documents = APIRouter(prefix="/inventory/transfers/print", tags=["transfers"], route_class=PrintRoute)
 sees, sends = require_perm(*RECEIVE, DECIDE), require_perm(SEND)
 Key = Header(None, alias="Idempotency-Key")
 
@@ -41,6 +49,19 @@ async def list_transfers(state: Literal["open", "past"] | None = None, warehouse
 @router.get("/branches", response_model=list[BranchOut])
 async def list_branches(db: AsyncSession = Depends(get_db), user: User = Depends(sees)):
     return await overview.branches(db, user)
+
+
+@router.post("/stock", response_model=list[StockOut])
+async def get_stock(data: StockIn, db: AsyncSession = Depends(get_db), user: User = Depends(sends)):
+    """What the branch can send of these products."""
+    await service.place(db, data.warehouse_id)
+    await must_work_in(db, user, data.warehouse_id)
+    return await overview.sendable(db, data.warehouse_id, data.product_ids)
+
+
+@router.get("/where/{product_id}", response_model=WhereOut)
+async def where_is(product_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(sees)):
+    return await overview.where_is(db, product_id, user)
 
 
 @router.get("/{transfer_id}", response_model=TransferOut)
@@ -73,3 +94,17 @@ async def take_back(transfer_id: uuid.UUID, data: TakeBackIn, db: AsyncSession =
 async def decide(transfer_id: uuid.UUID, data: DecideIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm(DECIDE)),
                  _=Depends(require_open_period), key: str | None = Key):
     return await _once(db, f"transfers.decide:{transfer_id}", key, data, user, lambda: service.decide(db, transfer_id, data, user))
+
+
+@documents.get("/{transfer_id}", response_class=HTMLResponse)
+async def print_note(transfer_id: uuid.UUID, lang: Literal["ar", "en"] = "ar", paper: Literal["A4", "80mm"] | None = None,
+                     db: AsyncSession = Depends(get_db), user: User = Depends(get_print_user)):
+    """The note that goes with the goods, on the paper the shop's documents have (Settings), or `paper`."""
+    allow(user, (*RECEIVE, DECIDE))
+    found = await db.get(StockTransfer, transfer_id)
+    if found is None:
+        raise not_found("التحويل")
+    await guard(db, user, [found.from_warehouse_id, found.to_warehouse_id], "التحويل")
+    width = None if (paper or await get_paper_size(db)).upper() == "A4" else await roll_width(db)
+    page = printing.note(await shop_on_paper(db, lang, black=width is not None), await overview.one(db, found, user), width)
+    return HTMLResponse(page, headers={"Cache-Control": "private, no-store"})
