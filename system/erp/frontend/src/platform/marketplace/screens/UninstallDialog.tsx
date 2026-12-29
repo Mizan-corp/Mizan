@@ -90,7 +90,7 @@ export function UninstallDialog({ module, onClose, onDone }: {
                     <label className="flex items-start gap-2 rounded-lg border border-line p-2.5">
                       <input type="radio" name="data" checked={mode === "keep"} onChange={() => setMode("keep")} className="mt-1" />
                       <span><strong>{tf("نحتفظ بيها {days} يوم", { days: p.keep_days })}</strong><br />
-                        {t("مخفية. لو ثبّت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.")}</span>
+                        {t("مخفية. لو شغّلت الوحدة تاني قبل كده ترجع زي ما كانت، وبعدها تتمسح.")}</span>
                     </label>
                     <label className="flex items-start gap-2 rounded-lg border border-line p-2.5">
                       <input type="radio" name="data" checked={mode === "delete"} onChange={() => setMode("delete")} className="mt-1" />

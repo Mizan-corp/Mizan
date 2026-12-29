@@ -382,9 +382,9 @@ export default function ModulesPage() {
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <span className="font-bold">{mod ? named(mod.name, mod.name_en) : r.module_id}</span>
                   {r.mode === "kept" && !r.purge_after ? (
-                    <span className="text-muted-foreground">{t("بياناتها محفوظة. ثبّتها وهتلاقيها زي ما هي.")}</span>
+                    <span className="text-muted-foreground">{t("بياناتها محفوظة. شغّلها وهتلاقيها زي ما هي.")}</span>
                   ) : r.mode === "kept" ? (
-                    <span className="text-muted-foreground">{tf("بياناتها محفوظة لحد {date}. ثبّتها قبلها وهتلاقيها زي ما هي.", { date: r.purge_after?.slice(0, 10) ?? "" })}</span>
+                    <span className="text-muted-foreground">{tf("بياناتها محفوظة لحد {date}. شغّلها قبلها وهتلاقيها زي ما هي.", { date: r.purge_after?.slice(0, 10) ?? "" })}</span>
                   ) : (
                     <span className="flex items-center gap-2 text-muted-foreground">
                       {t("بياناتها اتمسحت")}

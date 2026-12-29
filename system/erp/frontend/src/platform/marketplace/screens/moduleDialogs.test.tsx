@@ -169,6 +169,8 @@ describe("turning a module off", () => {
     expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
     expect(dialog.textContent).toContain("نعمل إيه في بيانات العيادة؟");
     expect(dialog.textContent).toContain("بيانات المخزون بتفضل محفوظة");
+    expect(dialog.textContent).toContain("لو شغّلت الوحدة تاني قبل كده");
+    expect(dialog.textContent).not.toMatch(/ثبّت/); // the button on the page says «شغّل»
     expect(dialog.textContent).not.toContain("مفيش بيانات هتتمسح");
     const go = within(dialog).getByRole<HTMLButtonElement>("button", { name: "إزالة الوحدات" });
     expect(dialog.textContent).toContain("للتأكيد اكتب مسح");
