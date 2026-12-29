@@ -4,7 +4,7 @@
 {% set rows = s.data.get("categories") or [] %}
 {%- if rows %}
 <div class="mz-wrap">
-{{ section_heading(c, h.title, ids.title, "h3") }}
+{{ section_heading(c, h.title, ids.title) }}
 {%- if c.strip_title is shown %}{% set tag = below[h.title] if c.title is shown else h.title %}<{{ tag }} class="mz-cn-title">{{ c.strip_title | tx }}</{{ tag }}>{% endif %}
 <ul class="mz-cn-strip mz-strip-track" style="--mz-n:{{ [[rows | length, 5] | max, 8] | min }}">
 {%- for x in rows %}

@@ -122,7 +122,8 @@ describe("sending the saved sales", () => {
     queue.set("1", { ...queue.get("1")!, status: "waiting" });
     io.post.mockRejectedValueOnce(new ApiError(400, "المخزون غير كافي", { detail: "المخزون غير كافي" }));
     await sendSales([queue.get("1")!], io);
-    expect(queue.get("1")).toMatchObject({ status: "failed", error: "المخزون غير كافي", error_en: undefined });
+    expect(queue.get("1")).toMatchObject({ status: "failed", error: "المخزون غير كافي" });
+    expect(queue.get("1")!.error_en).toMatch(/^This can't be done as it is/); // nobody has translated it
   });
 
   it("a server error isn't a refusal: it is tried again", async () => {

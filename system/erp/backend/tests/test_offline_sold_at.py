@@ -55,8 +55,9 @@ async def test_an_outage_across_midnight_leaves_yesterdays_money_in_yesterday():
         cash = {"method": "cash", "amount": "60"}
         sale = await _sell(c, env, night, local_id=key, payments=[cash, {"method": "wallet", "amount": "40", "wallet_id": str(env["wallet"])}])
         assert _time(sale["created_at"]) == night and _time(sale["received_at"]) > midnight
-        # Every row made with it says the same: the stock too, for a count made in between.
-        for table, ref in (("sale_payments", "sale_id"), ("drawer_transactions", "ref_id"), ("wallet_transactions", "ref_id"), ("stock_movements", "ref_id")):
+        # Every row made with it says the same: the stock too, for a count made in between, and the
+        # documents archive, which is searched by day.
+        for table, ref in (("sale_payments", "sale_id"), ("drawer_transactions", "ref_id"), ("wallet_transactions", "ref_id"), ("stock_movements", "ref_id"), ("archived_documents", "ref_id")):
             times = {r.created_at for r in await _sql(env, f"SELECT created_at FROM {table} WHERE {ref} = :i", i=uuid.UUID(sale["id"]))}
             assert times == {night}, table
         online = await _sell(c, env, None)
