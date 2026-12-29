@@ -22,7 +22,7 @@ const SUGGESTIONS = [{ id: "p1", name: "Lamp", sku: "A1", cost_price: "40000", r
 const state = vi.hoisted(() => ({ can: true }));
 vi.mock("@/lib/api", async (original) => ({ ...(await original<object>()), api: { get: async (path: string) => {
   if (path === "/suppliers") return SUPPLIERS;
-  if (path === "/suppliers/summary") return { total: 3, due_count: 1, settled_count: 2, total_payables: "48250.75", inactive_with_balance: 0, inactive_balance: "0" };
+  if (path === "/suppliers/summary") return { total: 3, due_count: 1, settled_count: 1, owes_us_count: 1, owes_us: "350", total_payables: "48250.75", inactive_with_balance: 0, inactive_balance: "0" };
   if (/\/suppliers\/.*\/(ledger|statement|transactions)/.test(path)) return LEDGER;
   if (path === "/purchases/suggestions") return SUGGESTIONS;
   if (path === "/purchases") return ORDERS;
@@ -54,7 +54,9 @@ describe("on a phone, in English", () => {
     expect(within(settled).getAllByRole("button")).toHaveLength(1);
     const ours = await row("Sinai Tools");
     expect(ours.textContent).toContain("350.00");
-    expect(ours.textContent).toContain("In our favour");
+    expect(ours.textContent).toContain("They owe us");
+    expect(ours.textContent).not.toContain("Settled");
+    expect(document.body.textContent).toContain("Suppliers owe us");
     expect(arabicShown()).toEqual([]);
   });
 

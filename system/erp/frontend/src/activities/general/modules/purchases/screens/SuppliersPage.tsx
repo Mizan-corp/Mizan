@@ -86,16 +86,18 @@ interface Summary {
   due_count: number;
   total_payables: string;
   settled_count: number;
+  owes_us_count: number;
+  owes_us: string;
   inactive_with_balance: number;
   inactive_balance: string;
 }
 
 const LEDGER_PAGE = 50;
 
-/** Where our account with a supplier stands, in one word: below zero we paid more than we owed. */
-function accountState(s: Supplier): { word: string; tone: "due" | "info" | "success" } {
+/** Who owes whom, in one word: below zero we paid more than we owed. */
+function accountState(s: { balance: string }): { word: string; tone: "due" | "info" | "success" } {
   const balance = D(s.balance || "0");
-  return balance.gt(0) ? { word: "ليه مستحق", tone: "due" } : balance.lt(0) ? { word: "لينا رصيد عنده", tone: "info" } : { word: "خالص", tone: "success" };
+  return balance.gt(0) ? { word: "علينا ليه", tone: "due" } : balance.lt(0) ? { word: "لينا عنده", tone: "info" } : { word: "خالص", tone: "success" };
 }
 
 export default function SuppliersPage() {
@@ -152,8 +154,8 @@ export default function SuppliersPage() {
 
   const { toast } = useToast();
 
-  const owed = (s: Supplier) => D(s.balance || "0").gt(0);
-  const balance = (s: Supplier) => <Money value={D(s.balance || "0").abs().toNumber()} className={owed(s) ? "text-destructive-ink" : "text-muted-foreground"} />;
+  const owed = (s: { balance: string }) => D(s.balance || "0").gt(0);
+  const balance = (s: { balance: string }) => <Money value={D(s.balance || "0").abs().toNumber()} className={owed(s) ? "text-destructive-ink" : "text-muted-foreground"} />;
   const openLedger = (s: Supplier) => { sound.click(); setLedgerFor(s); setLedgerPage(1); };
   const openTx = (s: Supplier) => {
     sound.click();
@@ -273,7 +275,8 @@ export default function SuppliersPage() {
                       noun={["الموردين", "Suppliers"]} onImported={() => qc.invalidateQueries({ queryKey: ["suppliers"] })} />
 
       <ListSummary figures={[{ label: t("المستحق للموردين"), value: sum ? <Money value={Number(totalPayables)} /> : "—" }]}
-                   notes={sum && [<><Num value={dueCount} /> {t("ليهم فلوس من")} <Num value={totalSuppliers + (showInactive ? 0 : sum.inactive_with_balance)} /> {t("مورد")}</>]} />
+                   notes={sum && [<><Num value={dueCount} /> {t("ليهم فلوس من")} <Num value={totalSuppliers + (showInactive ? 0 : sum.inactive_with_balance)} /> {t("مورد")}</>,
+                     sum.owes_us_count > 0 && <>{t("لينا عند موردين")} <Money value={Number(sum.owes_us)} /></>]} />
       <div className="grid grid-cols-2 gap-3 max-md:hidden sm:grid-cols-4">
         <Card className="p-4">
           <p className="text-[11px] font-medium text-muted-foreground">{t("المستحق للموردين")}</p>
@@ -303,8 +306,9 @@ export default function SuppliersPage() {
           </p>
           <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-600/80 dark:text-emerald-400/80 font-medium">
             <CheckCircle2 className="size-3 text-emerald-500" />
-            {t("مفيش عليك فلوس ليهم")}
+            {t("محدش عليه حاجة للتاني")}
           </p>
+          {!!sum?.owes_us_count && <p className="mt-1 text-[10px] text-muted-foreground">{t("لينا عند موردين")} <Money value={Number(sum.owes_us)} /></p>}
         </Card>
 
         <Card className="p-4">
@@ -356,7 +360,7 @@ export default function SuppliersPage() {
                 <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
                   <TableHead className="p-3 text-start"><span className="block min-w-36">{t("المورد")}</span></TableHead>
                   <TableHead className="p-3 text-start">{t("الهاتف")}</TableHead>
-                  <TableHead className="p-3 text-start">{t("المستحق له")}</TableHead>
+                  <TableHead className="p-3 text-start">{t("الرصيد")}</TableHead>
                   <TableHead className="p-3 text-center">{t("الحساب")}</TableHead>
                   <TableHead className="p-3 text-end">{t("الإجراءات")}</TableHead>
                 </TableRow>
@@ -599,7 +603,7 @@ export default function SuppliersPage() {
                       <TableCell className="num p-3 font-bold text-emerald-600 dark:text-emerald-400">
                         {l.type === "credit" ? moneyEGP(l.amount) : "—"}
                       </TableCell>
-                      <TableCell className="num p-3 font-bold">{moneyEGP(l.balance)}</TableCell>
+                      <TableCell className="p-3 font-bold">{balance(l)}{D(l.balance).lt(0) && <span className="ms-1 text-[11px] font-normal text-muted-foreground">{t(accountState(l).word)}</span>}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -611,7 +615,7 @@ export default function SuppliersPage() {
                 <ListRow key={l.id} title={<>{l.other_branch ? t("حركة من فرع تاني") : l.notes ?? t(l.type === "credit" ? "دفعة" : "مستحق")}{l.reference_doc && <> <span className="num font-normal text-muted-foreground">{l.reference_doc}</span></>}</>} wholeName
                          amount={l.type === "credit" ? <span className="text-success-ink">− <Money value={Number(l.amount)} /></span> : <>+ <Money value={Number(l.amount)} /></>}
                          details={[<Num value={date(l.date)} />, l.safe_name ?? l.wallet_name]}
-                         aside={<>{t("الرصيد بعدها")} <Money value={Number(l.balance)} /></>} />
+                         aside={<>{t("الرصيد بعدها")} {balance(l)}{D(l.balance).lt(0) && <> {t(accountState(l).word)}</>}</>} />
               ))}
             </ListRows>
           </ResponsiveList>
