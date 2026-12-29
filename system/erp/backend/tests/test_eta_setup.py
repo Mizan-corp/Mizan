@@ -24,6 +24,7 @@ from tests.test_c_stock_pur import _client, _env, _exec, _rows, cleanup_db_conne
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 
 ADDRESS = {"code": "0", "governate": "السويس", "region_city": "الأربعين", "street": "شارع الجيش", "building_number": "17"}
+TABLES = ("tenant_secrets", "eta_profile", "eta_branches", "eta_tills", "eta_item_codes", "eta_units")
 CONNECTION = {"client_id": "8f0c-client-77aa", "client_secret": "s3cret-value", "expires_on": "2099-01-31"}
 
 
@@ -54,7 +55,7 @@ async def test_the_checklist_fills_as_the_shop_answers():
     a, b = str(env["a"]), str(env["b"])
     async with _client() as c:
         now = await _setup(c, env)
-        assert _steps(now) == {"tax_number": False, "profile": False, "branches": False, "tills": False, "connection": False}
+        assert _steps(now) == {"tax_number": False, "profile": False, "branches": False, "codes": False, "tills": False, "connection": False}
         assert (now["ready"], now["environment"], now["sending"]) == (False, "preprod", False)
 
         await _exec(env, "INSERT INTO store_settings (id, tenant_id, key, value) VALUES (:i, :t, 'tax_number', '987654321')", i=uuid.uuid4())
@@ -79,6 +80,10 @@ async def test_the_checklist_fills_as_the_shop_answers():
         assert _steps(now)["tills"] and now["tills"][0]["active"] and not now["ready"]
 
         now = await _ok(c.put("/eta/connection", json=CONNECTION, headers=h))
+        assert _steps(now) == {**dict.fromkeys(_steps(now), True), "codes": False} and not now["ready"]  # test_eta_codes.py
+        await _exec(env, "INSERT INTO eta_item_codes (tenant_id, product_id, code_type, code, approved)"
+                         " SELECT tenant_id, id, 'GS1', '10001101', true FROM products WHERE tenant_id = :t")
+        now = await _setup(c, env)
     assert all(_steps(now).values()) and now["ready"] is True
     assert now["sending"] is False, "nothing is sent in this version, however complete the set-up is"
 
@@ -258,5 +263,5 @@ async def test_the_new_tables_keep_each_workspace_to_its_own_rows():
         rows = (await s.execute(text("SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity AS on, count(p.*) AS policies"
                                      " FROM pg_class c LEFT JOIN pg_policies p ON p.tablename = c.relname"
                                      " WHERE c.relname = ANY(:n) GROUP BY 1, 2"),
-                                {"n": ["tenant_secrets", "eta_profile", "eta_branches", "eta_tills"]})).all()
-    assert {r.relname: (r.on, r.policies) for r in rows} == dict.fromkeys(("tenant_secrets", "eta_profile", "eta_branches", "eta_tills"), (True, 1))
+                                {"n": list(TABLES)})).all()
+    assert {r.relname: (r.on, r.policies) for r in rows} == dict.fromkeys(TABLES, (True, 1))
