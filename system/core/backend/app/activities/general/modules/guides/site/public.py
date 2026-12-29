@@ -23,13 +23,18 @@ def _languages(guide) -> tuple[str, ...]:
     return tuple(lang for lang in ("ar", "en") if all(part and rich_text.to_text(part) for part in _in(guide, lang)))
 
 
-async def _published(db) -> list[Guide]:
+async def on_site(db) -> list[Guide]:
     return list((await db.execute(select(Guide).where(Guide.published_at.is_not(None)).order_by(Guide.published_at.desc(), Guide.id))).scalars())
 
 
 def _cards(guides: list[Guide], language: str) -> list[Card]:
     return [Card(rest=g.slug, title=_in(g, language)[0], line=opening(_in(g, language)[1], CARD_LINE), photo=g.photo_url)
             for g in guides if language in _languages(g)]
+
+
+def offered_after(guides: list[Guide], guide_id, language: str) -> list[Card]:
+    """The ones offered after this guide. `guide_id` is None for one that isn't saved yet."""
+    return _cards([g for g in guides if g.id != guide_id], language)[:OTHERS]
 
 
 def page_of(guide, language: str, others: list[Card] = ()) -> PublicPage:
@@ -42,7 +47,7 @@ def page_of(guide, language: str, others: list[Card] = ()) -> PublicPage:
 
 
 async def read(db, ctx, rest: str) -> PublicPage | None:
-    guides = await _published(db)
+    guides = await on_site(db)
     if not rest:
         written = tuple(lang for lang in ("ar", "en") if any(lang in _languages(g) for g in guides))
         if not written:
@@ -54,18 +59,18 @@ async def read(db, ctx, rest: str) -> PublicPage | None:
     if not written:
         return None
     language = ctx.language if ctx.language in written else written[0]
-    return page_of(guide, language, _cards([g for g in guides if g is not guide], language)[:OTHERS])
+    return page_of(guide, language, offered_after(guides, guide.id, language))
 
 
 async def entries(db, ctx) -> list[Entry]:
-    out = [Entry(rest=g.slug, languages=langs, changed=g.changed_at) for g in await _published(db) if (langs := _languages(g))]
+    out = [Entry(rest=g.slug, languages=langs, changed=g.changed_at) for g in await on_site(db) if (langs := _languages(g))]
     if not out:
         return []
     return [Entry(rest="", languages=tuple(lang for lang in ("ar", "en") if any(lang in e.languages for e in out)), changed=max(e.changed for e in out)), *out]
 
 
 async def newest(db, ctx, count: int) -> list[Card]:
-    return _cards(await _published(db), ctx.language)[:count]
+    return _cards(await on_site(db), ctx.language)[:count]
 
 
 async def photo_shown(db, ctx, url: str) -> bool:

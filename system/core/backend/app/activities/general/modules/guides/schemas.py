@@ -41,6 +41,7 @@ class PreviewIn(BaseModel):
     photo_url: str | None = Field(default=None, max_length=2048)
     record: RecordRef | None = None
     published_at: datetime | None = None  # when it went on the website; not there yet: the page says today
+    id: uuid.UUID | None = None  # the saved guide's, so it isn't offered under itself
 
 
 class PreviewOut(BaseModel):

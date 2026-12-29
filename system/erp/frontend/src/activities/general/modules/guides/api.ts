@@ -21,7 +21,7 @@ export type GuideIn = {
   published: boolean; version?: number;
 };
 /** The form as it stands, in the language to see it in. */
-export type PreviewIn = Omit<GuideIn, "published" | "version"> & { language: "ar" | "en"; published_at: string | null };
+export type PreviewIn = Omit<GuideIn, "published" | "version"> & { id: string | null; language: "ar" | "en"; published_at: string | null };
 
 const KEY = "guides";
 

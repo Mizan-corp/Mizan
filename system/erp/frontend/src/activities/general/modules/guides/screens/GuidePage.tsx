@@ -161,7 +161,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
   const bar = done || refused || !published || dirty;
   const beside = useBeside();
   const seen: PreviewIn = {
-    language: side, title: form.title, title_en: form.title_en, body: form.body, body_en: form.body_en, photo_url: form.photo_url,
+    id: saved?.id ?? null, language: side, title: form.title, title_en: form.title_en, body: form.body, body_en: form.body_en, photo_url: form.photo_url,
     record: form.record && { source: form.record.source, id: form.record.id }, published_at: saved?.published_at ?? null,
   };
 

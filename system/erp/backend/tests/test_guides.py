@@ -362,6 +362,12 @@ async def test_the_form_sees_its_page_as_the_website_draws_it(shops):
         assert (await c.post("/guides/preview", json={"language": "ar", "body": f"<ul>{'<li>كلمة</li>' * 2000}</ul>"}, headers=h)).status_code == 422
         # Seeing it saves nothing, and needs the same permission as writing it.
         assert (await c.get("/guides", headers=h)).json()["counts"]["all"] == 0
+        # The ones offered after it are there as on its page: not itself, nor a draft.
+        made = [await c.post("/guides", json=_guide(title=t, record=record, published=on), headers=h) for t, on in (("الأول", True), ("التاني", True), ("مسودة", False))]
+        assert [r.status_code for r in made] == [201] * 3, made[0].text
+        for form, there in (({"id": made[0].json()["id"]}, False), ({}, True)):
+            after = (await see(title="بيتكتب", body=TEXT, **form)).partition("أدلة تانية")[2]
+            assert ("التاني" in after, "الأول" in after, "مسودة" in after) == (True, there, False)
         assert (await c.post("/guides/preview", json={"language": "ar"}, headers=shop["headers"]["seller"])).status_code == 403
         assert (await c.post("/guides/preview", json={"language": "ar"})).status_code in (401, 403)
 

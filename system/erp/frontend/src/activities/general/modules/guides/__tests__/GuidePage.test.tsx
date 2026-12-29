@@ -66,7 +66,7 @@ describe("how it looks on the website", () => {
   it("is drawn beside the form from what is typed, in the language being written", async () => {
     mount("g1");
     await waitFor(() => expect(seen()).toEqual({
-      language: "ar", title: GUIDE.title, title_en: "", body: GUIDE.body, body_en: "", photo_url: null, record: { source: "helpdesk.services", id: "s1" }, published_at: GUIDE.published_at,
+      id: "g1", language: "ar", title: GUIDE.title, title_en: "", body: GUIDE.body, body_en: "", photo_url: null, record: { source: "helpdesk.services", id: "s1" }, published_at: GUIDE.published_at,
     }));
     expect((await screen.findByTitle("شكله على الموقع")).getAttribute("srcdoc")).toBe(`<h1>${GUIDE.title}</h1>`);
     await type("عنوان تاني");
