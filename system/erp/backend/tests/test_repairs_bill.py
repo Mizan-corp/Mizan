@@ -158,6 +158,21 @@ async def test_a_ticket_takes_its_parts_from_one_branch_of_the_persons():
     await desk.no(409, "فرع تاني", "POST", f"{desk.ticket}/parts", **desk.part(warehouse_id=str(other)))
 
 
+async def test_a_branchs_part_is_changed_only_by_who_works_there():
+    env = await _shop()
+    env["away"] = await _another_user(env, "repairs:view", "repairs:manage", "sales:discount")
+    desk = await Desk(env).book("200")
+    part = (await desk.add())["parts"][0]
+    away, path = desk.by("away"), f"{desk.ticket}/parts/{part['id']}"
+    before = await _on_shelf(env)
+    await away.no(403, "القطعة دي على", "POST", f"{path}/remove")
+    await away.no(403, "القطعة دي على", "POST", f"{path}/price", price="100")
+    seen = await away.ok("GET", f"{desk.ticket}/bill")  # the ticket itself is the whole shop's
+    assert ([p["price"] for p in seen["parts"]], await _on_shelf(env)) == (["114.00"], before)
+    assert (await desk.ok("POST", f"{path}/remove"))["parts"] == []
+    assert await _on_shelf(env) == before + 1
+
+
 async def test_a_parts_price_goes_down_by_who_may_discount_and_never_up():
     env = await _shop()
     desk = await Desk(env).book("200")

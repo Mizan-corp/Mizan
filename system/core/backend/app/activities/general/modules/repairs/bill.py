@@ -35,6 +35,7 @@ from app.dependencies import verify_warehouse_access
 from app.framework.features import FeatureOff
 from app.framework.stages import CLOSED, by_id
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import must_work_in
 from app.platform.printing.routes import not_found
 from app.platform.settings.branding import upsert_setting
 from app.platform.settings.countries import money
@@ -156,6 +157,7 @@ async def lower_price(db: AsyncSession, ticket_id: uuid.UUID, part_id: uuid.UUID
     part = next((p for p in await _changeable(db, ticket) if p.id == part_id), None)
     if part is None:
         raise HTTPException(status_code=404, detail=NO_PART)
+    await must_work_in(db, user, part.warehouse_id, what="القطعة دي")
     if price > part.list_price:
         raise HTTPException(status_code=422, detail=ABOVE_LIST)
     if price < part.price:
@@ -172,6 +174,7 @@ async def remove_part(db: AsyncSession, ticket_id: uuid.UUID, part_id: uuid.UUID
     if part is None:
         raise HTTPException(status_code=404, detail=NO_PART)
     if part.removed_at is None:
+        await must_work_in(db, user, part.warehouse_id, what="القطعة دي")
         await _changeable(db, ticket)
         if part.movement_id and part.movement_id not in await P.taken(db, [part]):
             await ahead.come_back(db, part.movement_id, user.id)
