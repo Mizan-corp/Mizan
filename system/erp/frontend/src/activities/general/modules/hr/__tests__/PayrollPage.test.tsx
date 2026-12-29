@@ -520,3 +520,39 @@ describe("a month whose books are closed", () => {
     expect(screen.queryByText(/مغلق/)).toBeNull();
   });
 });
+
+describe("the note beside a changed salary", () => {
+  beforeEach(reset);
+  afterEach(cleanup);
+  const printed = "بتتطبع في قسيمة المرتب جنب المبلغ اللي غيّرته.", old = "الملاحظة دي قديمة ومابتتطبعش في القسيمة. لو عدّلتها هتتطبع.";
+  const change = async () => {
+    fireEvent.click((await screen.findAllByRole("button", { name: /^تعديل راتب محمد/ }))[0]);
+    return (await screen.findByLabelText("ملاحظات")) as HTMLInputElement;
+  };
+  const save = () => fireEvent.submit(document.querySelector("[role=dialog] form")!);
+  const sent = (body: object) => waitFor(() => expect(send).toHaveBeenCalledWith("/hr/payroll/1", expect.objectContaining(body)));
+
+  it("says it is printed on the payslip, and tells the server it was written knowing that", async () => {
+    show();
+    const note = await change();
+    expect(document.getElementById(note.getAttribute("aria-describedby")!)?.textContent).toBe(printed);
+    fireEvent.change(note, { target: { value: "بدل انتقال" } });
+    save();
+    await sent({ notes: "بدل انتقال", notes_on_slip: true });
+  });
+
+  it("keeps an older note off the payslip until someone changes it", async () => {
+    rows = [entry("1", "محمد عبد الرحمن إبراهيم", "5550.00", { notes: "غلطة منه", notes_on_slip: false })];
+    show();
+    const note = await change();
+    const hint = () => document.getElementById("adj-notes-hint")?.textContent;
+    expect(hint()).toBe(old);
+    fireEvent.change(note, { target: { value: "بدل انتقال" } });
+    expect(hint()).toBe(printed);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "إغلاق" }));
+    await change();
+    expect(hint()).toBe(old); // closed without saving
+    save();
+    await sent({ notes: "غلطة منه", notes_on_slip: false });
+  });
+});

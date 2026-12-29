@@ -731,9 +731,11 @@ async def update_payroll_entry(
     drawer_variance,
     notes: str | None,
     current_user_id=None,
+    notes_on_slip: bool = False,
 ) -> float:
     """Set an entry's manual adjustments while its month is a draft or in review (the period
-    locked). The net is composed again from the engine's prorated base, as calculate does."""
+    locked). The net is composed again from the engine's prorated base, as calculate does.
+    `notes_on_slip`: the note was written knowing it is printed; one left as it was keeps what it had."""
     period_id = (await db.execute(text("SELECT period_id FROM hr_payroll_entries WHERE id=:id"),
                                   {"id": payroll_id})).scalar_one_or_none()
     if period_id is None:
@@ -760,11 +762,12 @@ async def update_payroll_entry(
         text("""
             UPDATE hr_payroll_entries
             SET bonus=:bonus, bonuses=:bonus, deductions=:ded, drawer_variance=:var, net_salary=:net,
-                advances_carried=:carried, notes=:notes
+                advances_carried=:carried, notes=:notes, notes_on_slip=:on_slip
             WHERE id=:id
         """),
         {"id": payroll_id, "bonus": bonus, "ded": deductions, "var": drawer_variance, "net": net_salary,
-         "carried": carried, "notes": notes or ""},
+         "carried": carried, "notes": notes or "",
+         "on_slip": bool(notes) and (notes_on_slip or (row["notes_on_slip"] and notes == row["notes"]))},
     )
     await audit(db, "update", "payroll_entry", payroll_id, current_user_id, "تعديل راتب", {
         "month": period["month"], "employee_id": str(row["employee_id"]),

@@ -402,6 +402,7 @@ async def update_payroll(
         deductions=data.deductions,
         drawer_variance=data.drawer_variance,
         notes=data.notes,
+        notes_on_slip=data.notes_on_slip,
         current_user_id=current_user.id,
     )
     return {"detail": "updated", "net_salary": net_salary}

@@ -64,6 +64,8 @@ interface Entry {
   base_pay: string | null; bonus: string | null; deductions: string | null; advances: string | null; advances_carried: string | null;
   lateness_deduction: string | null; overtime_pay: string | null; bonus_payment: string | null; drawer_variance: string | null;
   working_days: number | null; notes: string | null; without_attendance: Paid | null;
+  /** The note was written where it says it is printed; an older one stays off the payslip. */
+  notes_on_slip?: boolean;
   /** Attended with no shift: what the shop's rules can't count for them. */
   not_counted?: NotCounted | null;
 }
@@ -97,7 +99,7 @@ export default function PayrollPage() {
   const [paying, setPaying] = useState(false);
   const [paySource, setPaySource] = useState("");
   const [reopening, setReopening] = useState(false);
-  const [adjusting, setAdjusting] = useState<{ entry: Entry; bonus: string; deductions: string; drawer_variance: string; notes: string } | null>(null);
+  const [adjusting, setAdjusting] = useState<{ entry: Entry; bonus: string; deductions: string; drawer_variance: string; notes: string; wrote: boolean } | null>(null);
   const [detail, setDetail] = useState<Entry | null>(null);
   const can = useAuth((s) => s.can);
   const canApprove = can("payroll:approve");
@@ -156,7 +158,7 @@ export default function PayrollPage() {
     mutationFn: (a: NonNullable<typeof adjusting>) =>
       api.put(`/hr/payroll/${a.entry.id}`, {
         bonus: readAmount(a.bonus, 2)?.toFixed(2) ?? "0", deductions: readAmount(a.deductions, 2)?.toFixed(2) ?? "0",
-        drawer_variance: readSignedAmount(a.drawer_variance, 2)?.toFixed(2) ?? "0", notes: a.notes || null,
+        drawer_variance: readSignedAmount(a.drawer_variance, 2)?.toFixed(2) ?? "0", notes: a.notes || null, notes_on_slip: a.wrote,
       }),
     onSuccess: () => { setAdjusting(null); invalidate(L("حُفظ تعديل الراتب", "Pay change saved")); },
   });
@@ -166,7 +168,7 @@ export default function PayrollPage() {
   const openAdjust = (e: Entry) => {
     setDetail(null);
     setAdjusting({ entry: e, bonus: D(e.bonus ?? 0).toFixed(2), deductions: D(e.deductions ?? 0).toFixed(2),
-      drawer_variance: D(e.drawer_variance ?? 0).toFixed(2), notes: e.notes ?? "" });
+      drawer_variance: D(e.drawer_variance ?? 0).toFixed(2), notes: e.notes ?? "", wrote: false });
   };
   const printSlip = (e: Entry) => printDocument(`/hr/payroll/report/employee/${e.employee_id}`, { month, report_type: "ticket", ...receiptParams() });
   const stepIndex = status ? { draft: 0, review: 1, approved: 2, paid: 3 }[status] : -1;
@@ -331,8 +333,10 @@ export default function PayrollPage() {
             </div>
             <div>
               <label htmlFor="adj-notes" className="mb-1 block text-xs font-semibold text-muted">{L("ملاحظات", "Notes")}</label>
-              <Input id="adj-notes" maxLength={1000} aria-describedby="adj-notes-hint" value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value })} />
-              <p id="adj-notes-hint" className="mt-1 text-xs text-muted">{L("بتتطبع في قسيمة المرتب جنب المبلغ اللي غيّرته.", "Printed on the payslip, beside the amount you changed.")}</p>
+              <Input id="adj-notes" maxLength={1000} aria-describedby="adj-notes-hint" value={adjusting.notes} onChange={(e) => setAdjusting({ ...adjusting, notes: e.target.value, wrote: true })} />
+              <p id="adj-notes-hint" className="mt-1 text-xs text-muted">{adjusting.notes && !adjusting.wrote && !adjusting.entry.notes_on_slip
+                ? L("الملاحظة دي قديمة ومابتتطبعش في القسيمة. لو عدّلتها هتتطبع.", "This is an older note and isn't printed on the payslip. If you change it, it will be.")
+                : L("بتتطبع في قسيمة المرتب جنب المبلغ اللي غيّرته.", "Printed on the payslip, beside the amount you changed.")}</p>
             </div>
             {adjust.isError && <ErrorBox message={(adjust.error as Error).message} />}
             <StillNeeded items={adjustNeeds} />

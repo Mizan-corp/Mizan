@@ -174,13 +174,14 @@ async def employee_report(db: AsyncSession, emp_id, month: str, report_type: str
     kept = stored[0]["entry"]["calculated_from"] if stored else None
     records = kept["records"] if kept else (await payroll_service.load_records(db, month, emp["id"])).get(emp["id"], [])
     if stored and not kept and status in payroll_service.LOCKED_STATUSES:  # approved before entries kept them
-        records = [r for r in records if r["kind"] != "advance" or r["collected"]]
+        records = [r for r in records if r["collected"]]
     if report_type == "ticket":
         when = (await db.execute(text("SELECT approved_at, paid_at FROM hr_payroll_periods WHERE tenant_id = :tid AND month = :m"),
                                  {"tid": bound_tenant_id(), "m": month})).mappings().first() if status in payroll_service.LOCKED_STATUSES else None
         width = None if (paper or await get_paper_size(db)).upper() == "A4" else await roll_width(db)
-        return slip.slip(await shop_on_paper(db, lang, black=width is not None), emp, month, payroll, records,
-                         notes=stored[0]["entry"]["notes"] if stored else "", width=width,
+        entry = stored[0]["entry"] if stored else payroll  # what was stored, as it is
+        return slip.slip(await shop_on_paper(db, lang, black=width is not None), emp, month, entry, records,
+                         kept=bool(kept) or not stored, note=entry["notes"] if entry.get("notes_on_slip") else "", width=width,
                          approved=when and when["approved_at"], paid=when and when["paid_at"])
     finances = [{"type": KIND_LABEL[r["kind"]], "amount": float(r["amount"]), "date": str(r["date"]), "note": r["note"]}
                 for r in records]
