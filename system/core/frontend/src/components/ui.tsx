@@ -302,6 +302,15 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 type ToastKind = "success" | "error" | "warning" | "info";
 interface Toast { id: number; kind: ToastKind; message: string }
 
+/** Solid: a message may lie over a window's dark layer, which would show through a tint alone and hide the words. */
+const TINTED = "bg-[color-mix(in_srgb,var(--tint)_15%,var(--card))] dark:bg-[color-mix(in_srgb,var(--tint)_20%,var(--card))] dark:text-[color-mix(in_srgb,var(--tint)_60%,white)]";
+const TOAST_LOOK: Record<ToastKind, string> = {
+  success: `border-success/30 text-success-ink [--tint:var(--success)] ${TINTED}`,
+  error: `border-destructive/30 text-destructive-ink [--tint:var(--destructive)] ${TINTED}`,
+  warning: `border-warning/40 text-warning-ink [--tint:var(--warning)] ${TINTED}`,
+  info: "border-border/80 bg-popover text-popover-foreground",
+};
+
 const ToastCtx = createContext<{ toast: (kind: ToastKind, message: string) => void }>({ toast: () => {} });
 export const useToast = () => useContext(ToastCtx);
 
@@ -341,15 +350,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 setToasts((all) => all.filter((x) => x.id !== t.id));
               }}
               role="status"
-              className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-md cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] ${
-                t.kind === "success"
-                  ? "border-success/30 bg-success/15 text-success-ink dark:bg-success/20"
-                  : t.kind === "error"
-                    ? "border-destructive/30 bg-destructive/15 text-destructive-ink dark:bg-destructive/20"
-                    : t.kind === "warning"
-                      ? "border-warning/40 bg-warning/15 text-warning-ink dark:bg-warning/20"
-                      : "border-border/80 bg-popover/95 text-popover-foreground"
-              }`}
+              className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] ${TOAST_LOOK[t.kind]}`}
             >
               {t.kind === "success" ? <CheckCircle2 size={16} className="shrink-0" /> : t.kind === "error" ? <XCircle size={16} className="shrink-0" /> : t.kind === "warning" ? <AlertTriangle size={16} className="shrink-0" /> : <Info size={16} className="shrink-0" />}
               <span className="flex-1 leading-snug">{t.message}</span>
