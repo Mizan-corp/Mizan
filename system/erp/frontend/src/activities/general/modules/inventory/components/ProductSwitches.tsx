@@ -81,7 +81,7 @@ export function OpeningQtyField({ id, qty, warehouseId, warehouses, onChange }: 
 /** How few of it, in all branches together, needs a new order. Empty: no point, so it is only told of once it runs out. */
 export function ReorderPointField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const { t } = useErpText();
-  const wrong = !!value.trim() && parseNumber(value) === null;
+  const wrong = !!value.trim() && readAmount(value) === null;
   return (
     <div className="flex flex-col gap-1">
       <Input id={id} className="num" inputMode="decimal" value={value} aria-invalid={wrong || undefined} onChange={(e) => onChange(e.target.value)} />

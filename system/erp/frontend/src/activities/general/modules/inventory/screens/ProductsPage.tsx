@@ -116,7 +116,7 @@ export default function ProductsPage() {
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
   // The quantity in all branches that needs an order; empty is no point (0), and a product nobody counts has none.
   const counted = form.kind === "stocked" && !form.never_count;
-  const reorderPoint = parseNumber(form.reorder_point);
+  const reorderPoint = readAmount(form.reorder_point);
   const pointProblem = counted && !!form.reorder_point.trim() && !reorderPoint;
   // What is typed in the prices: Arabic or English digits. A price that can't be read stops the save.
   const price = (raw: string) => readAmount(raw, 2);
