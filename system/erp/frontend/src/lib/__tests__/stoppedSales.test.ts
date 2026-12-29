@@ -49,7 +49,7 @@ it("opens first the shift he opened without a connection, as his", async () => {
   device.kv.set("shift|boss|w", { warehouse_id: "w", initial_amount: "9", at: "2026-12-28T08:00:00Z" });
   api.get.mockResolvedValueOnce([]).mockResolvedValue([{ id: "opened" }]);
   await sendWaiting("sayed");
-  expect(api.post.mock.calls[0].slice(0, 2)).toEqual(["/shifts/open", { warehouse_id: "w", initial_amount: "150", opened_at: "2026-12-28T08:00:00Z", cashier_id: "sayed" }]);
+  expect(api.post.mock.calls[0].slice(0, 2)).toEqual(["/shifts/open", { warehouse_id: "w", initial_amount: "150", opened_at: "2026-12-28T08:00:00Z", cashier_id: "sayed", cashier_opened: true }]);
   expect([...device.kv.keys()]).toEqual(["shift|boss|w"]);
 });
 
@@ -59,7 +59,7 @@ it("made after his shift was closed elsewhere: a new shift of his, from the firs
   api.get.mockResolvedValueOnce([]).mockResolvedValue([{ id: "opened" }]);
   expect(await sendInNewShift("sayed")).toMatchObject({ sent: 2, failed: 0 });
   expect(api.post.mock.calls[0].slice(0, 2)).toEqual(["/shifts/open",
-    { warehouse_id: "w", initial_amount: "0", opened_at: "2026-12-28T14:30:00Z", cashier_id: "sayed" }]);
+    { warehouse_id: "w", initial_amount: "0", opened_at: "2026-12-28T14:30:00Z", cashier_id: "sayed", cashier_opened: false }]);
   expect([...device.sales.keys()]).toEqual(["2026-12-28T09:00:00Z"]);
   expect(device.kv.size).toBe(0);
 });

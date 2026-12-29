@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, Text, func, text
+from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, Text, func, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -57,11 +57,12 @@ class Shift(TenantScoped, Base):
     deposit_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     # When the till that sells on it last synced (offline.py).
     till_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # What a sale that arrived after the closing took from the cashier's pay of a month already approved or paid
-    # (below zero: the cashier has it to settle). Pay itself isn't touched (recount.py).
+    # Below zero: what a sale that arrived after the closing took from the cashier's pay of a month already approved
+    # or paid, for them to settle. Above: a surplus counted while their till held, or could hold, sales not sent yet,
+    # which may be those sales' cash. Pay itself isn't touched (recount.py).
     pay_to_settle: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default="0")
-    # Closed before the till's last sales arrived: the difference is settled by hand, never put on the pay.
-    pay_held: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # The manager who opened it in the stopped cashier's name (stopped_till.py); null: the cashier did.
+    opened_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Closed by the nightly job, with no count (closing_balance is null), and counted later (uncounted.py).
     counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     counted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

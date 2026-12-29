@@ -77,7 +77,8 @@ export async function told(id: string): Promise<void> {
 
 // ── A shift opened without a connection ───────────────────────────────────────────────────────
 
-export interface PendingShift { warehouse_id: string; initial_amount: string; at: string }
+/** `for_them`: a manager opens it in a stopped cashier's name; otherwise its cashier opened it, on this device. */
+export interface PendingShift { warehouse_id: string; initial_amount: string; at: string; for_them?: boolean }
 const shiftKey = (warehouseId: string, userId = useAuth.getState().user?.id) => `${SHIFT_KEY}${userId ?? "-"}|${warehouseId}`;
 export const savePendingShift = (s: PendingShift) => kvSet(shiftKey(s.warehouse_id), s);
 
@@ -109,7 +110,7 @@ async function sendShifts(soldBy?: string): Promise<void> {
   for (const s of await pendingShifts(soldBy)) {
     try {
       if (!(await currentShift(s.warehouse_id, soldBy))) {
-        await api.post("/shifts/open", { warehouse_id: s.warehouse_id, initial_amount: s.initial_amount, opened_at: s.at, cashier_id: soldBy }, { timeoutMs: 20_000 });
+        await api.post("/shifts/open", { warehouse_id: s.warehouse_id, initial_amount: s.initial_amount, opened_at: s.at, ...(soldBy && { cashier_id: soldBy, cashier_opened: !s.for_them }) }, { timeoutMs: 20_000 });
       }
     } catch (e) {
       const refused = e instanceof ApiError && !isUnreachable(e) && e.status !== 401 && e.status !== 429 && e.status < 500;
@@ -179,7 +180,7 @@ export async function sendInNewShift(soldBy: string): Promise<SendResult | null>
   const left = (await listQueue()).filter((s) => s.user_id === soldBy && s.status === "waiting" && s.needs_shift);
   for (const warehouse_id of new Set(left.map((s) => s.payload.warehouse_id))) {
     const at = left.filter((s) => s.payload.warehouse_id === warehouse_id).map((s) => s.savedAt).sort()[0];
-    await kvSet(shiftKey(warehouse_id, soldBy), { warehouse_id, initial_amount: "0", at } satisfies PendingShift);
+    await kvSet(shiftKey(warehouse_id, soldBy), { warehouse_id, initial_amount: "0", at, for_them: true } satisfies PendingShift);
   }
   return sendWaiting(soldBy);
 }

@@ -110,14 +110,15 @@ addErpStrings({
     "This shift’s till last connected {when} and may hold sales not sent yet. Connect it first if you can: otherwise their cash shows as a surplus until they arrive.",
   "آخر اتصال لنقطة بيع هذه الوردية: {when}، وقد تكون عليها فواتير لم تُرسل بعد. ادخل بحسابك على الجهاز نفسه وأرسلها أولًا إن أمكن، وإلا ظهرت نقديتها زيادة إلى أن تصل.":
     "This shift’s till last connected {when} and may hold sales not sent yet. Sign in on that same device and send them first if you can: otherwise their cash shows as a surplus until they arrive.",
-  "أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم يُسجَّل الفرق على مرتب الكاشير: {difference} للتسوية.":
-    "The shift was closed when some of its sales may not have arrived, so the difference isn’t on the cashier’s pay: {difference} to settle.",
-  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ولا يُسجَّل الفرق على مرتب الموظف، فقد يكون من فواتير لم تصل بعد.":
-    "What they take goes into the business’s safe if it has one active cash safe. The difference isn’t put on the employee’s pay: it may be from sales that haven’t arrived.",
-  "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ولا يُسجَّل الفرق على مرتب صاحب الوردية، فقد يكون من فواتير لم تصل بعد.":
-    "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. The difference isn’t put on the cashier’s pay: it may be from sales that haven’t arrived.",
+  "أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم تُسجَّل الزيادة على مرتب الكاشير: {amount}.":
+    "The shift was closed when some of its sales may not have arrived, so what was over isn’t on the cashier’s pay: {amount}.",
+  "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ويُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد.":
+    "What they take goes into the business’s safe if it has one active cash safe. A shortage is deducted from the employee’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
+  "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ويُسجَّل العجز على صاحب الوردية. أما الزيادة فلا تُسجَّل له، فقد تكون نقدية فواتير لم تصل بعد.":
+    "Your shift closes with the amount handed over, and your colleague’s opens with it in this branch. A handover document is recorded. A shortage is deducted from the cashier’s pay. A surplus isn’t added to it: it may be cash from sales that haven’t arrived.",
   "راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.":
     "That month’s pay was already approved or paid and didn’t change: the cashier has {amount} to settle.",
+  "فتحها {name} باسم الكاشير": "Opened by {name} in the cashier’s name",
   "عجز {amount}": "{amount} short",
   "زيادة {amount}": "{amount} over",
   "المبيعات حسب طريقة الدفع": "Sales by payment method",

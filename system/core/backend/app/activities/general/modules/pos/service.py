@@ -59,17 +59,19 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
 
 
 async def _put_on_pay(db: AsyncSession, shift: Shift, by: uuid.UUID, sales_waiting: bool) -> None:
-    """The closing's difference, on the cashier's pay as a deduction or a bonus. While sales of theirs are on the way
-    it is their cash as much as a mistake, so it stays on the shift for the manager to settle (recount.py)."""
-    if not sales_waiting:
+    """The closing's difference, on the cashier's pay as a deduction or a bonus. While sales of theirs are on the way a
+    surplus may be their cash, so it stays on the shift, for them to be taken off it (recount.py). They never explain a
+    shortage, which goes on the pay as ever."""
+    if not (sales_waiting and shift.difference > 0):
         await _record_payroll_variance(db, shift.id, shift.difference, by, by)
     elif await _find_employee_by_user_id(db, shift.cashier_id):
-        shift.pay_held, shift.pay_to_settle = True, shift.difference
+        shift.pay_to_settle = shift.difference
 
 
 async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None,
-                     opened_at: datetime | None = None) -> Shift:
-    """Open a new shift. One open shift per (cashier, warehouse): concurrent opens wait on an
+                     opened_at: datetime | None = None, by=None, cashier_opened: bool = False) -> Shift:
+    """Open a new shift; `by`: a manager does it for a stopped cashier (stopped_till.py), or only sends the one they
+    had opened (`cashier_opened`). One open shift per (cashier, warehouse): concurrent opens wait on an
     advisory lock keyed in SQL (hashtext: the same in every process, unlike Python's hash()), and
     a partial unique index refuses a second open shift whatever happens (POS-3)."""
     from sqlalchemy.exc import IntegrityError
@@ -111,8 +113,18 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
         last = await db.scalar(select(func.max(Shift.closed_at)).where(Shift.warehouse_id == warehouse_id, Shift.cashier_id == cashier_id))
         if at := within(opened_at, last, datetime.now(UTC)):
             shift.started_at = at
+    if by and not cashier_opened:
+        shift.opened_by = by.id
     db.add(shift)
     try:
+        if by:
+            from app.platform.audit.service import log as audit_log
+
+            await db.flush()
+            cashier = await db.scalar(sqlt("SELECT full_name FROM users WHERE id = :u"), {"u": cashier_id})
+            await audit_log(db, "shift", "open_sent" if cashier_opened else "open_for", by.id, by.full_name, shift.id,
+                            {"cashier": cashier, "initial_amount": str(initial_amount)},
+                            f"إرسال وردية فتحها {cashier} دون اتصال" if cashier_opened else f"فتح وردية باسم {cashier}، وكان دخوله موقوفًا")
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -301,7 +313,7 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     await audit_log(db, "shift", "close_with_manager", current_user_id, actor.full_name, shift.id,
                     {"closing_balance": str(closing), "expected_balance": str(expected), "next_day_drawer": str(keep),
                      "deposit_amount": str(deposit_amount), "approved_by": mgr.full_name,
-                     **({"pay_held": str(difference)} if shift.pay_held else {})},
+                     **({"not_on_pay": str(difference)} if shift.pay_to_settle else {})},
                     f"إغلاق وردية باعتماد {mgr.full_name}")
     await notify("shift.closed", db, shift=shift, user_id=current_user_id)
     await db.commit()
@@ -439,7 +451,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "late_count": late.n if late else 0,
         "late_cash": late.cash if late else Decimal("0"),
         "pay_to_settle": shift.pay_to_settle,
-        "pay_held": shift.pay_held,
+        "opened_by_name": await db.scalar(sqlt("SELECT full_name FROM users WHERE id = :u"), {"u": shift.opened_by}) if shift.opened_by else None,
         "till_away_since": away_since(shift, stopped),
         "cashier_stopped": stopped,
         "initial_amount": shift.initial_amount,

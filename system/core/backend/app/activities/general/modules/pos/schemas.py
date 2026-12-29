@@ -11,7 +11,7 @@ MAX_MONEY = Decimal("9999999999")
 
 
 # Only the device that closes the shift knows this: it holds the sales, or isn't the cashier's till.
-WAITING = "The cashier's till holds, or may hold, sales not sent yet: the difference isn't put on their pay"
+WAITING = "The cashier's till holds, or may hold, sales not sent yet: a surplus isn't put on their pay as a bonus"
 
 
 class ShiftOpen(BaseModel):
@@ -20,8 +20,10 @@ class ShiftOpen(BaseModel):
     supervisor_id: uuid.UUID | None = None
     # When the till opened it without a connection.
     opened_at: AwareDatetime | None = None
-    # The stopped cashier who opened it on a till with no connection (stopped_till.py).
+    # The stopped cashier it is opened for (stopped_till.py). `cashier_opened`: they did open it, on a till with no
+    # connection, and it is only sent now; otherwise the one asking opens it, in their name.
     cashier_id: uuid.UUID | None = None
+    cashier_opened: bool = False
 
 
 class StoppedCashier(BaseModel):
@@ -116,8 +118,9 @@ class ShiftSummary(BaseModel):
     late_cash: Decimal = Decimal("0")
     till_away_since: datetime | None = None  # its till was last heard from then, and may hold sales not sent yet
     cashier_stopped: bool = False  # an open shift's cashier can't sign in to send them
-    pay_to_settle: Decimal = Decimal("0")  # below zero: the cashier owes it; from a month whose pay is closed, or `pay_held`
-    pay_held: bool = False
+    # Below zero: the cashier's to settle, from a month whose pay is closed. Above: a surplus not put on their pay.
+    pay_to_settle: Decimal = Decimal("0")
+    opened_by_name: str | None = None  # a manager, in the cashier's name
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None

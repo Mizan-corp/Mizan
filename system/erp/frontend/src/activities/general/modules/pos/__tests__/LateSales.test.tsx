@@ -31,11 +31,11 @@ it("tells what is left to settle when that month's pay is closed", () => {
   expect(text()).toContain("وعلى الكاشير 200.00 ج.م للتسوية");
 });
 
-it("tells of a closing whose sales hadn't arrived: the difference isn't on the pay, and once it is gone there is nothing to settle", () => {
-  render(<LateSales s={s({ late_count: 0, late_cash: "0", variance: "20", pay_to_settle: "20", pay_held: true })} counted />);
-  expect(text()).toContain("فلم يُسجَّل الفرق على مرتب الكاشير: زيادة 20.00 ج.م للتسوية");
+it("tells of a closing whose sales hadn't arrived: the surplus isn't on the pay, and once it is gone nothing is said", () => {
+  render(<LateSales s={s({ late_count: 0, late_cash: "0", variance: "20", pay_to_settle: "20" })} counted />);
+  expect(text()).toContain("فلم تُسجَّل الزيادة على مرتب الكاشير: 20.00 ج.م");
   cleanup();
-  render(<LateSales s={s({ late_count: 1, late_cash: "20", pay_to_settle: "0", pay_held: true })} counted />);
+  render(<LateSales s={s({ late_count: 1, late_cash: "20", pay_to_settle: "0" })} counted />);
   expect(text()).toContain("كان الفرق زيادة 20.00 ج.م، وأصبح مطابق");
-  expect(text()).not.toContain("للتسوية");
+  expect(text()).not.toContain("مرتب");
 });

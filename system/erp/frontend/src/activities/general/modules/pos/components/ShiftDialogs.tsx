@@ -56,10 +56,11 @@ export interface ShiftSummary {
   till_away_since?: string | null;
   /** The cashier can't sign in any more: a manager sends what their till holds, from it. */
   cashier_stopped?: boolean;
-  /** Below zero: what the cashier has to settle, as the pay of that month was already approved or paid. */
+  /** Below zero: what the cashier has to settle, as the pay of that month was already approved or paid. Above: a surplus
+   * not put on their pay, as sales of theirs may not have arrived. */
   pay_to_settle?: string;
-  /** Closed while sales were on the way: the difference isn't on the cashier's pay, and is settled by hand. */
-  pay_held?: boolean;
+  /** The manager who opened it in the cashier's name. */
+  opened_by_name?: string | null;
   expected_balance: string;
   wallet_total: string | null;
   closing_balance: string | null;
@@ -93,7 +94,7 @@ function refreshShift(qc: ReturnType<typeof useQueryClient>) {
 export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean }) {
   const { t, tf } = useErpText();
   const settle = D(s.pay_to_settle);
-  const held = !!s.pay_held && !settle.isZero();
+  const held = settle.gt(0);
   if (!s.late_count && !held) return null;
   const was = D(s.variance).plus(D(s.late_cash));
   const words = (v: Decimal) => v.isZero() ? t("مطابق") : tf(v.lt(0) ? "عجز {amount}" : "زيادة {amount}", { amount: moneyEGP(v.abs()) });
@@ -104,7 +105,7 @@ export function LateSales({ s, counted }: { s: ShiftSummary; counted: boolean })
       {!settle.isZero() && (
         <strong className="mt-1 block text-warning-ink">
           {held
-            ? tf("أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم يُسجَّل الفرق على مرتب الكاشير: {difference} للتسوية.", { difference: words(settle) })
+            ? tf("أُغلقت الوردية وقد تكون لها فواتير لم تصل، فلم تُسجَّل الزيادة على مرتب الكاشير: {amount}.", { amount: moneyEGP(settle) })
             : tf("راتب ذلك الشهر اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {amount} للتسوية.", { amount: moneyEGP(settle.abs()) })}
         </strong>
       )}
@@ -279,7 +280,7 @@ export function CloseShiftModal({ shift, summary, managerId: closer, onClose }: 
             <ManagerFields people={people} managerId={managerId} setManagerId={setManagerId} password={password} setPassword={setPassword} idPrefix="close" said={form.said} />
             <p className="text-[11px] text-muted-foreground">
               {t(waiting
-                ? "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ولا يُسجَّل الفرق على مرتب الموظف، فقد يكون من فواتير لم تصل بعد."
+                ? "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة. ويُسجَّل العجز على الموظف خصمًا. أما الزيادة فلا تُسجَّل مكافأة، فقد تكون نقدية فواتير لم تصل بعد."
                 : "يُودَع المستلَم في خزنة المنشأة إن كانت لها خزنة نقدية واحدة نشطة، ويُسجَّل الفرق على الموظف (خصم أو مكافأة).")}
             </p>
           </>
@@ -410,7 +411,7 @@ export function HandoverModal({ shift, expected, awaySince, stopped, onClose }: 
         <TillAway since={away} stopped={stopped} />
         <p className="text-xs text-muted-foreground">
           {t(waiting
-            ? "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ولا يُسجَّل الفرق على مرتب صاحب الوردية، فقد يكون من فواتير لم تصل بعد."
+            ? "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم. ويُسجَّل العجز على صاحب الوردية. أما الزيادة فلا تُسجَّل له، فقد تكون نقدية فواتير لم تصل بعد."
             : "تُغلق ورديتك بالمبلغ المسلَّم وتُفتح للزميل وردية بنفس المبلغ في هذا الفرع، ويُسجَّل مستند تسليم والفرق على صاحب الوردية.")}
         </p>
         <div>
@@ -462,6 +463,7 @@ export function ShiftSummaryModal({ shift, onCloseShift, onClose }: { shift: Shi
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <ShiftBadge shift={shift} />
             {shift.closed_at && <span>{tf("أُغلقت {when}", { when: dateTime(shift.closed_at) })}</span>}
+            {summary.data?.opened_by_name && <span>· {tf("فتحها {name} باسم الكاشير", { name: `\u2068${summary.data.opened_by_name}\u2069` })}</span>}
             {shift.notes && <span>· {shift.notes}</span>}
           </div>
           {summary.isLoading ? (

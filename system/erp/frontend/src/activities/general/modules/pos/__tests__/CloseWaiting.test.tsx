@@ -21,7 +21,7 @@ vi.mock("../offlineTill", () => ({ syncedHere }));
 
 import { CloseShiftModal, HandoverModal, type Shift, type ShiftSummary } from "../components/ShiftDialogs";
 
-const SINCE = "2026-12-28T16:05:00Z", BONUS = /خصم أو مكافأة/, NOT_ON_PAY = /ولا يُسجَّل الفرق على مرتب/;
+const SINCE = "2026-12-28T16:05:00Z", BONUS = /خصم أو مكافأة/, NOT_ON_PAY = /أما الزيادة فلا تُسجَّل/;
 const shift = { id: "s1", cashier_id: "mona", cashier_name: "منى", warehouse_id: "w", status: "open", initial_amount: "0", started_at: SINCE } as unknown as Shift;
 const summary = (since: string | null) => ({ ...Object.fromEntries(["sales", "returns", "expenses", "deposits", "withdrawals", "revenue_delivery", "discounts"].map((k) => [`${k}_total`, "0"])),
   shift_id: "s1", initial_amount: "0", expected_balance: "0", payment_breakdown: [], till_away_since: since }) as unknown as ShiftSummary;
@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); queue.others = []; });
 
-it("from another device: says when the till was last connected, and offers no bonus or deduction", async () => {
+it("from another device: says when the till was last connected, and offers no bonus", async () => {
   await close(SINCE);
   expect((await screen.findByRole("alert")).textContent).toContain("آخر اتصال لنقطة بيع هذه الوردية");
   expect(screen.getByText(NOT_ON_PAY)).toBeTruthy();
