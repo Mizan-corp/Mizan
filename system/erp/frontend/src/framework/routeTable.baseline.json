@@ -102,6 +102,12 @@
     "component": "EtaSetupPage"
   },
   {
+    "path": "eta/codes",
+    "perm": "settings",
+    "module": null,
+    "component": "EtaCodesPage"
+  },
+  {
     "path": "finance",
     "perm": "finance",
     "module": null,
@@ -184,6 +190,30 @@
     "perm": "inventory:approve_count",
     "module": null,
     "component": "ReviewPage"
+  },
+  {
+    "path": "inventory/transfers",
+    "perm": "operations:receive|operations|operations:approve",
+    "module": null,
+    "component": "TransfersPage"
+  },
+  {
+    "path": "inventory/transfers/new",
+    "perm": "operations",
+    "module": null,
+    "component": "SendPage"
+  },
+  {
+    "path": "inventory/transfers/:id/receive",
+    "perm": "operations:receive|operations",
+    "module": null,
+    "component": "ReceivePage"
+  },
+  {
+    "path": "inventory/transfers/:id",
+    "perm": "operations:receive|operations|operations:approve",
+    "module": null,
+    "component": "TransferPage"
   },
   {
     "path": "inventory/warehouses",

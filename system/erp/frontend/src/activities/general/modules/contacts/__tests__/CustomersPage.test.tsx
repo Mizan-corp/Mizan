@@ -58,6 +58,7 @@ describe("the customers screen", () => {
     expect(settled.textContent).toContain("خالص");
     expect(settled.textContent).not.toContain("0.00");
     expect(within(settled).queryByRole("button", { name: /تحصيل/ })).toBeNull();
-    expect(credit.textContent).toContain("له رصيد");
+    expect(credit.textContent).toContain("ليه عندك");
+    expect(credit.textContent).not.toContain("-");
   });
 });
