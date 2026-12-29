@@ -15,7 +15,8 @@ installed modules that the role's permissions allow. A screen's permission is it
 arranges and renames screens, it never changes who may see them. A variant can relabel a screen
 ("screens" with a dict value in variant.json). A platform screen for what modules bring to a
 contribution point names the point, not the modules ("serves": "messages", SERVED): it is there while
-an installed module brings something the role may use.
+an installed module brings something the role may use. A screen that means nothing in a small shop says
+what it waits for ("needs": "branches": more than one), and joins the menu by itself then.
 
 Every label has its English beside it where it is declared ("label_en", E1-06b): a screen's, a
 group's and a menu entry's. An entry that renames a screen says its own English; without one it
@@ -153,9 +154,10 @@ def offers(activity_id: str | None, granted: frozenset | set, active_modules: li
 
 def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             granted: frozenset, active_modules: list[str], extra: dict[str, dict] | None = None,
-            activity_override: dict | None = None) -> dict:
+            activity_override: dict | None = None, without: frozenset = frozenset()) -> dict:
     """The home, menu, dashboard and every available screen for a role. `extra`: community modules'
-    screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012)."""
+    screens this user may open, by the id an activity's menu uses ("acme.orders/order", ADR-012).
+    `without`: what this workspace doesn't have yet of what a screen can need."""
     base = defaults(activity_id, role_code)
     # A published layout-studio override replaces the activity's defaults for this role, key by
     # key; the workspace's own layout still wins over both (step 7).
@@ -172,6 +174,8 @@ def resolve(layout: dict | None, activity_id: str | None, role_code: str | None,
             return extra[screen_id]
         s = screen(screen_id, activity_id)
         if not s or not installed(s["module"], active, s.get("feature")) or not allowed(s.get("permission"), granted):
+            return None
+        if s.get("needs") in without:
             return None
         if s.get("serves") and not any(installed(m, active) and allowed(p, granted) for m, p in SERVED[s["serves"]]()):
             return None

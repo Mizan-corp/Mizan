@@ -23,6 +23,8 @@ each person who holds the permission their own, and the workspace's owner:
 | Storage | `storage_alert` | `settings` |
 | A customer's answer to a repair price | `repair_price` | `repairs:view`, `repairs:manage` |
 | A closed shift's difference changed | `shift_alert` | `supervise`, and whoever closed it |
+| Goods on their way to a branch | `transfer_coming` | `operations:receive`, `operations`, who work there; with nobody there, who reach every branch |
+| A transfer that didn't arrive as sent | `transfer_difference` | `operations:approve`, who reach both branches |
 | Books and balances differ | `accounting_reconciliation` | `accounting:view` |
 | An invoice emailed | `invoice_sent` | whoever sent it |
 | Clinic referral, emergency access | `clinic_referral`, `clinic_break_glass` | the doctor, `clinic:privacy` |

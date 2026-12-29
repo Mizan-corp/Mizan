@@ -175,7 +175,9 @@
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -349,11 +351,13 @@
         "screen": "inventory.inventory"
        },
        {
+        "screen": "inventory.transfers"
+       },
+       {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -413,7 +417,9 @@
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -605,11 +611,13 @@
         "screen": "inventory.inventory"
        },
        {
+        "screen": "inventory.transfers"
+       },
+       {
         "label": "المنتجات والباركود",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -669,7 +677,9 @@
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -853,11 +863,13 @@
         "screen": "inventory.inventory"
        },
        {
+        "screen": "inventory.transfers"
+       },
+       {
         "label": "القطع والباركود",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -934,6 +946,9 @@
      },
      {
       "screen": "inventory.inventory"
+     },
+     {
+      "screen": "inventory.transfers"
      },
      {
       "screen": "inventory.operations"
@@ -1168,7 +1183,9 @@
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -1342,11 +1359,13 @@
         "screen": "inventory.inventory"
        },
        {
+        "screen": "inventory.transfers"
+       },
+       {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -1513,7 +1532,9 @@
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -1687,11 +1708,13 @@
         "screen": "inventory.inventory"
        },
        {
+        "screen": "inventory.transfers"
+       },
+       {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -1849,7 +1872,9 @@
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -2023,11 +2048,13 @@
         "screen": "inventory.inventory"
        },
        {
+        "screen": "inventory.transfers"
+       },
+       {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {
@@ -2087,7 +2114,9 @@
       "screen": "inventory.inventory"
      },
      {
-      "label": "التحويلات والتسويات والهالك",
+      "screen": "inventory.transfers"
+     },
+     {
       "screen": "inventory.operations"
      },
      {
@@ -2261,11 +2290,13 @@
         "screen": "inventory.inventory"
        },
        {
+        "screen": "inventory.transfers"
+       },
+       {
         "label": "الأصناف والباركود والموازين",
         "screen": "inventory.products"
        },
        {
-        "label": "التحويلات والتسويات والهالك",
         "screen": "inventory.operations"
        },
        {

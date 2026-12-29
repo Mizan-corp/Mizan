@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ShoppingBag,
   MessageSquare,
+  Truck,
   Wrench,
   AlertTriangle,
   CreditCard,
@@ -42,7 +43,7 @@ import { toast } from "sonner";
 
 export interface InAppNotification {
   id: string;
-  type: "storefront_order" | "low_stock" | "invoice_overdue" | "shift_alert" | "billing_alert" | "site_message" | "site_request" | "system";
+  type: "storefront_order" | "low_stock" | "invoice_overdue" | "shift_alert" | "billing_alert" | "site_message" | "site_request" | "transfer_coming" | "transfer_difference" | "system";
   severity: "info" | "warning" | "error" | "success";
   title: string;
   body: string;
@@ -182,6 +183,9 @@ export function NotificationCenter() {
     }
     if (type === "low_stock") {
       return <AlertTriangle aria-hidden="true" className="size-4 text-amber-500" />;
+    }
+    if (type === "transfer_coming" || type === "transfer_difference") {
+      return <Truck aria-hidden="true" className={type === "transfer_difference" ? "size-4 text-amber-500" : "size-4 text-primary"} />;
     }
     if (type === "billing_alert") {
       return <CreditCard aria-hidden="true" className="size-4 text-primary" />;
