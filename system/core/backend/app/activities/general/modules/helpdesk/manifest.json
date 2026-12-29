@@ -7,7 +7,8 @@
   "status": "active",
   "version": "0.1.0",
   "icon": "Headset",
-  "description": "Internal service offerings with independent optional catalog. Request/work compatibility in progress.",
+  "description": "قايمة الخدمات اللي بتقدّمها، وطلبات الخدمة اللي بتيجي من عملائك.",
+  "description_en": "The list of services you offer, and the service requests your customers send.",
   "dependencies": [
     "core"
   ],

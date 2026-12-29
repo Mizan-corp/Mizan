@@ -97,6 +97,28 @@ describe('entrances', () => {
     expect($('section').querySelectorAll('[data-mz-armed]').length).toBe(0);
     expect(document.querySelectorAll('[data-mz-armed][data-mz-enter=rise]').length).toBe(4);
   });
+  it('wait on the next page for its own first scroll, and don’t play again on one come back to', () => {
+    const page = (id: string) => { document.body.innerHTML = `<main id="${id}">${list('entrance:rise stagger:items')}</main>`; return $('main'); };
+    let frame = () => {};
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => { frame = run; return 1; });
+    const first = page('first');
+    const next = entrances(win);
+    scroll();
+    expect(first.querySelectorAll('[data-mz-armed]').length).toBe(4);
+    page('second');
+    next();
+    scroll(); // the page put at its top, not the visitor
+    expect(document.querySelectorAll('[data-mz-armed]').length).toBe(0);
+    frame();
+    scroll();
+    expect(document.querySelectorAll('[data-mz-armed]').length).toBe(4);
+    const before = watchers.length;
+    $('main').replaceWith(first);
+    next();
+    frame();
+    scroll();
+    expect(watchers.length).toBe(before);
+  });
   it('play once, a row one after another, and leave the page as it came', () => {
     document.body.innerHTML = list('entrance:rise stagger:items');
     const before = document.body.innerHTML;
@@ -183,10 +205,13 @@ describe('photos tied to the scroll', () => {
   it('elsewhere get the same numbers from here', () => {
     vi.stubGlobal('CSS', { supports: () => false });
     document.body.innerHTML = photo('photo-settle') + photo('parallax-soft');
-    scrollPhotos(win);
+    const next = scrollPhotos(win);
     const images = [...document.querySelectorAll('img')];
     watchers[0]!.into(...images);
     expect(images.map((i) => i.style.getPropertyValue('--mz-p'))).toEqual(['0.9877', '0.4444']);
+    document.body.innerHTML = photo('photo-settle'); // the next page's
+    next();
+    expect([watchers.length, watchers[0]!.targets.has($('img'))]).toEqual([1, true]);
   });
 });
 

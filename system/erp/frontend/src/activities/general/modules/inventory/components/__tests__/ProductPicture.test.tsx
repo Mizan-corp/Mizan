@@ -3,7 +3,7 @@
 // upload route (it records the workspace's product_image file the card checks), so the form has to
 // offer that upload, show what is stored, and refuse a file the server would refuse.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const postForm = vi.fn();
 vi.mock("@/lib/api", () => ({
@@ -60,6 +60,21 @@ describe("the product picture field", () => {
     choose(png(5 * 1024 * 1024 + 1));
     expect(onFile).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("5 ميجابايت");
+  });
+
+  it("takes back a file the browser can't open as a picture, whatever its name says", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn((f: File) => (f.name === "note.jpg" ? Promise.reject(new Error("not an image")) : Promise.resolve({ close: () => {} }))));
+    const onFile = vi.fn();
+    render(<ProductPictureField id="f" current={null} file={null} onFile={onFile} name="ماوس" />);
+    choose(png(10, "image/jpeg", "note.jpg"));
+    expect((await screen.findByRole("alert")).textContent).toContain("الملف ده مش صورة");
+    expect(onFile).toHaveBeenLastCalledWith(null);
+    const file = png();
+    choose(file);
+    await waitFor(() => expect(createImageBitmap).toHaveBeenCalledTimes(2));
+    expect(onFile).toHaveBeenLastCalledWith(file);
+    expect(screen.queryByRole("alert")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
 

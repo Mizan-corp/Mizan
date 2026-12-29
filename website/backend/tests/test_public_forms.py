@@ -235,14 +235,64 @@ class PublicFormTests(unittest.IsolatedAsyncioTestCase):
                 db.commit.assert_awaited()
 
     async def test_a_phone_form_with_neither_goes_back_with_the_error(self):
-        for email, phone, lang in (("", "", "ar"), ("  ", "   ", "en"), ("", "no number", "ar")):
+        for email, phone, lang in (("", "", "ar"), ("  ", "   ", "en")):
             with self.subTest(email=email, phone=phone):
                 res, db = await self._post_phone_form(email, phone, lang=lang)
                 self.assertEqual(res.status_code, 303)
                 self.assertEqual(res.headers["location"],
-                                 f"/site/site/contact?form_error=n_form01&lang={lang}")
+                                 f"/site/site/contact?form_error=n_form01&lang={lang}#mz-f-n_form01-email")
                 db.add.assert_not_called()
                 db.commit.assert_not_awaited()
+
+    async def test_a_phone_nobody_can_call_goes_back_to_its_field(self):
+        for email, phone in (("", "123"), ("", "no number"), ("", "010 1234 567"), ("mona@example.com", "123"), ("", "1" * 30)):
+            with self.subTest(email=email, phone=phone):
+                res, db = await self._post_phone_form(email, phone)
+                self.assertEqual(res.status_code, 303)
+                self.assertEqual(res.headers["location"], "/site/site/contact?form_error=n_form01&form_field=phone&lang=ar"
+                                                          "#mz-f-n_form01-phone")
+                db.add.assert_not_called()
+
+    async def test_a_landline_or_a_number_from_abroad_can_be_called(self):
+        for phone in ("02 2345 6789", "+966 50 123 4567", "0020 100 123 4567", "+44 20 7946 0018"):
+            with self.subTest(phone=phone):
+                res, db = await self._post_phone_form("", phone)
+                self.assertIn("form_sent=n_form01", res.headers["location"])
+                self.assertEqual(db.add.call_args.args[0].payload["phone"], phone)
+
+    async def test_what_was_typed_comes_back_to_the_form_it_came_from(self):
+        from app.platform.site.render import render_document
+        from website_api import checkout_cookie
+
+        res, _ = await self._post_phone_form("", "123")
+        cookie = res.headers["set-cookie"]
+        self.assertTrue(cookie.startswith(checkout_cookie.FORM + "="))
+        self.assertIn("Path=/site/site/contact;", cookie)
+        self.assertIn("HttpOnly", cookie)
+        sent = types.SimpleNamespace(cookies={checkout_cookie.FORM: cookie.split("=", 1)[1].split(";")[0]})
+        typed = checkout_cookie.read(sent, pf.TYPED_LIMITS, checkout_cookie.FORM)
+        self.assertEqual(typed, {"node": "n_form01", "name": "منى", "phone": "123", "message": "عايزة أسأل"})
+
+        form = {**FORM_TREE["children"][0]["children"][0]["children"][0],
+                "settings": {"desktop": {"visible": True, "field_name": True, "field_phone": True}}}
+        tree = {**FORM_TREE, "children": [{**FORM_TREE["children"][0], "children": [{**FORM_TREE["children"][0]["children"][0], "children": [form]}]}]}
+        meta = {"titles": {"ar": "تواصل", "en": "Contact"}, "languages": ["ar", "en"], "default_language": "ar"}
+
+        def draw(lang="ar", **said):
+            return render_document(tree, meta, lang=lang, form_action_base="/forms/site/contact", **said)
+        page = draw(form_error="n_form01", form_field="phone", form_typed=typed)
+        self.assertIn('value="123"', page)
+        self.assertIn(">عايزة أسأل</textarea>", page)
+        self.assertRegex(page, r'aria-invalid="true" aria-describedby="mz-f-n_form01-phone-err"><p class="mz-form-error" '
+                               r'id="mz-f-n_form01-phone-err" role="alert">اكتب رقم التليفون كامل')
+        self.assertIn('class="mz-form-note"', page)  # the other rule was kept: it stays a hint
+        self.assertIn("Enter the whole phone number", draw("en", form_error="n_form01", form_field="phone"))
+        other = draw(form_error="n_form01", form_typed={**typed, "node": "n_other1"})
+        self.assertNotIn('value="123"', other)
+        self.assertNotIn("عايزة أسأل</textarea>", draw(form_typed=typed))
+
+        res, _ = await self._post_phone_form("", "01001234567")
+        self.assertIn(checkout_cookie.FORM + '="";', res.headers["set-cookie"])
 
     async def test_a_typed_email_still_has_to_be_an_email(self):
         with self.assertRaises(pf.HTTPException) as cm:

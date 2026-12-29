@@ -1,7 +1,7 @@
 {
   "id": "whatsapp_gateway",
-  "name": "ربط WhatsApp Business وإرسال الإيصالات",
-  "name_en": "WhatsApp Business & Digital Receipt Dispatch",
+  "name": "واتساب للأعمال",
+  "name_en": "WhatsApp Business",
   "activity": "general",
   "kind": "integration",
   "target_business_types": [
@@ -9,7 +9,8 @@
   ],
   "version": "1.0.0",
   "icon": "MessageCircle",
-  "description": "إرسال إيصالات رقمية وفواتير تلقائياً إلى WhatsApp العملاء عند إتمام البيع أو طلب المتجر، مع قوالب رسائل قابلة للتخصيص.",
+  "description": "ربط رقم المحل على واتساب للأعمال عشان الإيصالات والرسايل تتبعت منه.",
+  "description_en": "Connect the shop's WhatsApp Business number, so receipts and messages are sent from it.",
   "dependencies": [
     "core",
     "sales"

@@ -240,6 +240,29 @@ async def uninstall(db: AsyncSession, tenant, module_id: str, mode: str, user_id
     return {"removed": going, "mode": mode, "purge_after": until.isoformat() if ends and mode != "delete" else None}
 
 
+async def stopped(db: AsyncSession) -> dict[str, set[str]]:
+    """The modules that are off with their data kept, each with those that stopped at the same time. One turning-off is
+    one transaction, and `removed_at` is when it began, so what stopped together has the same one."""
+    from app.platform.tenancy.context import bound_tenant_id
+
+    rows = (await db.execute(text("SELECT module_id, mode, removed_at FROM module_retention WHERE tenant_id = :t"),
+                             {"t": bound_tenant_id()})).all()
+    return {r.module_id: {o.module_id for o in rows if o.removed_at == r.removed_at} for r in rows if r.mode == "kept"}
+
+
+def coming_back(adding: list[str], active: list[str], off: dict[str, set[str]], activity_id: str | None) -> list[str]:
+    """What comes back with the modules being turned on: those that stopped only because one they need did, once all they
+    need is on. One the shop stopped itself stays off, and so does one whose data it deleted. `off`: from `stopped`."""
+    from app.framework.activation import with_dependencies
+
+    needs = {mid: set(with_dependencies([mid])) - {mid} for mid in off if installable(mid, activity_id)[0]}
+    back = [mid for mid, needed in needs.items()
+            if mid not in active and mid not in adding and needed & off[mid] and needed & set(adding)]
+    while short := [mid for mid in back if needs[mid] - {*active, *adding, *back}]:
+        back = [mid for mid in back if mid not in short]
+    return back
+
+
 async def restore_on_install(db: AsyncSession, module_id: str) -> bool:
     """Reinstalling within 30 days brings the kept data back (it was only hidden)."""
     from app.platform.tenancy.context import bound_tenant_id
