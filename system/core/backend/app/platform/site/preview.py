@@ -71,7 +71,8 @@ async def sample(db: AsyncSession, page: SimpleNamespace, rows: list[SimpleNames
     types = registry().available(await get_active_modules(db))
     one = None
     if section:
-        found = next((s for s in page.published_tree["sections"] if s.get("id") == section), None)
+        found = next((s for r in (page, *(r for r in rows if r.kind == "group")) for s in r.published_tree.get("sections") or ()
+                      if s.get("id") == section), None)
         t = types.get(found["type"]) if found else None
         if t and any(v.id == variant for v in t.live_variants):
             one = {**switch_variant(t, found, variant), "variant_phone": None, "show_on": ["phone", "computer"]}

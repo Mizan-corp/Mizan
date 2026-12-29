@@ -2,14 +2,14 @@
 // visitors will get it, and the chosen section's words and look on the other.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { createMediaClient, registerMediaClient } from '../../studio/mediaLibrary';
-import type { PageSummary } from '../../studio/sitePages';
 import { setUILang, syncUILang, uiDir, useUILang } from '../../studio/uiStrings';
 import { LangSwitch } from '../Shell';
 import { rememberSimpleLang, simpleDefaultLang, t, tf } from '../simpleStrings';
-import { createEditorClient, type EditorClient } from './api';
+import { createEditorClient, type EditorClient, type EditorPage } from './api';
 import { add, change, duplicate, firstWords, move, pick, remove, type Lang, type Registry, type Section } from './document';
 import { FormContext, type Link } from './fields';
 import AddSection from './AddSection';
+import PagesPanel from './PagesPanel';
 import { PictureContext } from './Picture';
 import Preview, { type Shown } from './Preview';
 import { say, type Problem } from './problems';
@@ -26,6 +26,9 @@ const WHERE: Record<string, string> = {
   search: 'البحث', wishlist: 'المحفوظات', compare: 'المقارنة', 'article-list': 'المقالات',
   whatsapp: 'واتساب المحل', phone: 'رقم المحل', email: 'إيميل المحل', map: 'مكان المحل على الخريطة', anchor: 'قسم في الصفحة', record: 'منتج أو خدمة',
 };
+
+/** What sits on every page: each is one document of the site, edited like a page and seen on the page that is open. */
+const PARTS: [string, string][] = [['header', 'أعلى الموقع'], ['phone', 'شريط الموبايل'], ['footer', 'آخر الموقع'], ['overlays', 'فوق كل الصفحات']];
 
 function storedWidth(side: Side): number {
   const kept = Number(localStorage.getItem(`mizan.editor.${side}`));
@@ -65,31 +68,41 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const ui = useUILang();
   const client = useMemo(() => given ?? createEditorClient(apiBase), [given, apiBase]);
   const [registry, setRegistry] = useState<Registry | null>(null);
-  const [pages, setPages] = useState<PageSummary[]>([]);
+  const [all, setAll] = useState<EditorPage[]>([]);
+  const [parts, setParts] = useState<EditorPage[]>([]);
   const [languages, setLanguages] = useState<Lang[]>(['ar', 'en']);
   const [failed, setFailed] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [awaited, setAwaited] = useState<Problem | null>(null); // a missing field on another page, opened once that page is
-  const [pageId, setPageId] = useState<string | null>(null);
+  const [pageId, setPageId] = useState<string | null>(null); // the page on screen
+  const [partId, setPartId] = useState<string | null>(null); // the part of every page being edited, when it isn't the page itself
+  const [goTo, setGoTo] = useState<{ document: string; section: string } | null>(null);
+  const docId = partId ?? pageId;
+  const pages = useMemo(() => all.filter((p) => p.status !== 'archived').sort((a, b) => Number(!!b.is_home) - Number(!!a.is_home)), [all]);
   const [selected, setSelected] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>('ar');
   const [shown, setShown] = useState<Shown>('both');
   const [widths, setWidths] = useState(() => ({ start: storedWidth('start'), end: storedWidth('end') }));
   const form = useRef<HTMLElement | null>(null);
-  const draft = useDraft(client, pageId);
+  const draft = useDraft(client, docId);
   const address = usePreviewAddress(client);
   const pictures = useMemo(() => ({ at: address.base && pageId ? `${address.base}/${pageId}/section` : '', lang, version: draft.version }), [address.base, pageId, lang, draft.version]);
 
+  const loadPages = async () => {
+    const [every, shared] = await Promise.all([client.pages(), client.pages('group')]);
+    setAll(every);
+    setParts(shared.filter((p) => p.status !== 'archived'));
+    return every.filter((p) => p.status !== 'archived');
+  };
   const load = () => {
     setFailed(false);
-    Promise.all([client.registry(), client.pages(), client.site()]).then(([types, all, site]) => {
-      const open = all.filter((p) => p.status !== 'archived').sort((a, b) => Number(!!b.is_home) - Number(!!a.is_home));
+    Promise.all([client.registry(), loadPages(), client.site()]).then(([types, open, site]) => {
       const list = ((site?.draft_tree ?? site?.published_tree) as { languages?: { list?: Lang[] } } | null)?.languages?.list;
       setRegistry(types);
-      setPages(open);
       if (list?.length) { setLanguages(list); setLang(list[0]!); }
-      setPageId((was) => was ?? open.find((p) => p.id === initialPageId)?.id ?? open[0]?.id ?? null);
+      setPageId((was) => was ?? (open.find((p) => p.id === initialPageId) ?? open.find((p) => p.is_home) ?? open[0])?.id ?? null);
     }, () => setFailed(true));
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,17 +126,50 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   const section = doc?.sections.find((s) => s.id === selected);
   const type = section && types.get(section.type);
   useEffect(() => {
-    if (!awaited || !doc || (awaited.document && awaited.document.id !== pageId)) return;
+    if (!awaited || !doc || (awaited.document && awaited.document.id !== docId)) return;
     setSelected(say(awaited, doc, types, ui).section);
     setAwaited(null);
-  }, [awaited, doc, pageId, types, ui]);
+  }, [awaited, doc, docId, types, ui]);
+  useEffect(() => {
+    if (!goTo || !doc || goTo.document !== docId) return;
+    setSelected(goTo.section);
+    setGoTo(null);
+  }, [goTo, doc, docId]);
   const typeName = (s: Section) => pick(types.get(s.type)?.name, ui) || s.type;
   const says = (s: Section) => firstWords(s, types.get(s.type), ui);
-  const pageTitle = (p: PageSummary) => pick(p.titles, ui) || p.slug;
+  const pageTitle = (p: EditorPage) => pick(p.titles, ui) || p.slug;
+  const partTitle = (template: string | null | undefined) => t(PARTS.find(([id]) => id === template)?.[1] ?? '');
+  const nameOf = (id: string) => pages.filter((p) => p.id === id).map(pageTitle)[0] ?? parts.filter((p) => p.id === id).map((p) => partTitle(p.template))[0] ?? '';
+
+  /** Opens a page, or a part of every page over the page that is on screen. */
+  function openDocument(id: string) {
+    setSelected(null);
+    if (parts.some((p) => p.id === id)) return setPartId(id);
+    setPartId(null);
+    setPageId(id);
+  }
+  async function openPart(template: string) {
+    const kept = parts.find((p) => p.template === template);
+    if (kept) return openDocument(kept.id);
+    const name = PARTS.find(([id]) => id === template)![1];
+    const made = await client.create({ kind: 'group', template, titles: { ar: name, en: template }, tree: { schema: 2, kind: 'group', template, sections: [] } }).catch(() => null);
+    if (!made) return;
+    setParts((was) => [...was, made]);
+    setSelected(null);
+    setPartId(made.id);
+  }
 
   function choose(id: string | null) {
-    setSelected(id && doc?.sections.some((s) => s.id === id) ? id : null);
     if (form.current) form.current.scrollTop = 0;
+    if (!id || doc?.sections.some((s) => s.id === id)) return setSelected(id);
+    // Pressed in the preview, and it belongs to another document that is on the same page.
+    const others = [pageId, ...parts.map((p) => p.id)].filter((other): other is string => !!other && other !== docId);
+    void Promise.all(others.map((other) => client.page(other).catch(() => null))).then((found) => {
+      const holder = found.find((d) => ((d?.draft_tree ?? d?.published_tree) as { sections?: Section[] } | null)?.sections?.some((s) => s.id === id));
+      if (!holder) return;
+      openDocument(holder.id);
+      setGoTo({ document: holder.id, section: id });
+    });
   }
   function resize(side: Side, width: number) {
     setWidths((was) => ({ ...was, [side]: width }));
@@ -141,11 +187,12 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [ui, languages, registry, pages, doc, selected]);
 
-  if (failed || (registry && !pages.length)) {
+  if (failed || (registry && !pages.length && !managing)) {
     return (
       <Screen ui={ui}><div className="se-empty" role={failed ? 'alert' : undefined}>
         <h1>{failed ? t('المحرر ما فتحش') : t('موقعك لسه مفيهوش صفحات')}</h1>
-        <div className="se-row">{failed && <button type="button" className="mz-btn primary" onClick={load}>{t('حاول تاني')}</button>}
+        <div className="se-row">{failed ? <button type="button" className="mz-btn primary" onClick={load}>{t('حاول تاني')}</button>
+          : <button type="button" className="mz-btn primary" onClick={() => setManaging(true)}>{t('اعمل صفحة')}</button>}
           <a className="mz-btn ghost" href={home}>{t('رجوع')}</a></div>
       </div></Screen>
     );
@@ -175,10 +222,13 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
       <div className="se-panes" style={{ gridTemplateColumns: `${widths.start}px 8px minmax(0,1fr) 8px ${widths.end}px` }}>
         <nav className="se-pane" aria-label={t('الصفحة وأقسامها')}>
           <label className="se-field"><span className="se-label">{t('الصفحة')}</span>
-            <select className="se-input" value={pageId ?? ''} onChange={(e) => { setPageId(e.target.value); setSelected(null); }}>
-              {pages.map((p) => <option key={p.id} value={p.id}>{pageTitle(p)}</option>)}
+            <select className="se-input" value={partId ? `part:${parts.find((p) => p.id === partId)?.template}` : pageId ?? ''}
+              onChange={(e) => (e.target.value.startsWith('part:') ? void openPart(e.target.value.slice(5)) : openDocument(e.target.value))}>
+              <optgroup label={t('صفحات الموقع')}>{pages.map((p) => <option key={p.id} value={p.id}>{pageTitle(p)}</option>)}</optgroup>
+              <optgroup label={t('في كل الصفحات')}>{PARTS.map(([id, says]) => <option key={id} value={`part:${id}`}>{t(says)}</option>)}</optgroup>
             </select></label>
-          <h2>{t('أقسام الصفحة')}</h2>
+          <button type="button" className="se-layout" onClick={() => setManaging(true)}><span>{t('الصفحات: جديدة، اسم، إخفاء')}</span></button>
+          <h2>{partId ? partTitle(parts.find((p) => p.id === partId)?.template) : t('أقسام الصفحة')}</h2>
           {draft.loading === 'loading' && <p className="se-hint" role="status">{t('بنفتح الصفحة…')}</p>}
           {draft.loading === 'failed' && <p className="se-hint" role="alert">{t('الصفحة ما فتحتش.')} <button type="button" className="se-text-button" onClick={draft.reload}>{t('حاول تاني')}</button></p>}
           {draft.loading === 'older' && <p className="se-hint">{t('الصفحة دي لسه بالشكل القديم، ومش بتتعدّل من هنا.')}</p>}
@@ -210,7 +260,7 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
         </nav>
         <Divider side="start" width={widths.start} label={t('عرض قايمة الأقسام')} onWidth={(w) => resize('start', w)} />
         <main className="se-middle" aria-label={t('المعاينة')}>
-          {pageId && draft.loading === 'ready' && <Preview address={address} pageId={pageId} lang={lang} shown={shown} selected={selected} version={draft.version} onPick={choose} />}
+          {pageId && (partId || draft.loading !== 'older') && <Preview address={address} pageId={pageId} lang={lang} shown={shown} selected={selected} version={draft.version} onPick={choose} />}
         </main>
         <Divider side="end" width={widths.end} label={t('عرض خانات القسم')} onWidth={(w) => resize('end', w)} />
         <aside className="se-pane" ref={form} aria-label={t('القسم اللي اخترته')}>
@@ -223,12 +273,12 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
         </aside>
       </div>
       {publishing && <PublishBox client={client} settle={draft.settle} onClose={() => setPublishing(false)}
-        page={(id) => pages.filter((p) => p.id === id).map(pageTitle)[0] ?? ''}
-        say={(problem) => say(problem, !problem.document || problem.document.id === pageId ? doc : null, types, ui)}
+        page={nameOf}
+        say={(problem) => say(problem, !problem.document || problem.document.id === docId ? doc : null, types, ui)}
         onOpen={(problem) => {
           setPublishing(false);
           setAwaited(problem);
-          if (problem.document && pages.some((p) => p.id === problem.document?.id)) setPageId(problem.document.id);
+          if (problem.document && nameOf(problem.document.id)) openDocument(problem.document.id);
         }} />}
       {adding && doc && <AddSection doc={doc} types={registry?.types ?? []} ui={ui} after={section ? says(section) || typeName(section) : ''} onClose={() => setAdding(false)}
         onAdd={(what, preset) => {
@@ -237,6 +287,9 @@ export default function SiteEditor({ apiBase, name, initialPageId, home, client:
           setSelected(id);
           setAdding(false);
         }} />}
+      {managing && <PagesPanel client={client} pages={all} current={pageId} ui={ui} languages={languages} onClose={() => setManaging(false)}
+        onChanged={async () => { const open = await loadPages(); setPageId((was) => (open.some((p) => p.id === was) ? was : (open.find((p) => p.is_home) ?? open[0])?.id ?? null)); }}
+        onOpen={(id) => { setManaging(false); setSelected(null); setPartId(null); setPageId(id); }} />}
     </Screen></PictureContext.Provider>
   );
 }

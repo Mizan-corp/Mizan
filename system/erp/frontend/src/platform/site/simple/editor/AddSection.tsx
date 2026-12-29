@@ -8,11 +8,14 @@ const GROUPS: [string, string][] = [
   ['intro', 'أول الصفحة'], ['content', 'كلام وصور'], ['shop', 'منتجات وخدمات'], ['header', 'فوق الصفحة'], ['footer', 'آخر الصفحة'], ['phone', 'الموبايل'], ['overlays', 'فوق المحتوى'],
 ];
 
+// A module's section may name a group of its own: it is offered with the words and photos.
+const groupOf = (type: SectionType) => (GROUPS.some(([id]) => id === type.group) ? type.group : 'content');
+
 export default function AddSection({ doc, types, ui, after, onAdd, onClose }: {
   doc: SiteDocument; types: SectionType[]; ui: Lang; after: string; onAdd: (type: SectionType, preset: Preset) => void; onClose: () => void;
 }) {
   const offered = useMemo(() => types.filter((type) => fits(type, doc) && type.presets.length > 0), [types, doc]);
-  const groups = GROUPS.filter(([id]) => offered.some((type) => type.group === id));
+  const groups = GROUPS.filter(([id]) => offered.some((type) => groupOf(type) === id));
   const [group, setGroup] = useState(groups[0]?.[0] ?? '');
   const box = useRef<HTMLDialogElement | null>(null);
   useEffect(() => { box.current?.showModal?.(); }, []);
@@ -29,7 +32,7 @@ export default function AddSection({ doc, types, ui, after, onAdd, onClose }: {
         </div>
       )}
       <ul className="se-gallery">
-        {offered.filter((type) => type.group === group).flatMap((type) => type.presets.map((preset) => (
+        {offered.filter((type) => groupOf(type) === group).flatMap((type) => type.presets.map((preset) => (
           <li key={`${type.id}/${preset.id}`}>
             <button type="button" className="se-card" onClick={() => onAdd(type, preset)}>
               <Picture type={type.id} preset={preset.id} />

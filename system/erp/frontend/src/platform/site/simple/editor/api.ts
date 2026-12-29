@@ -1,9 +1,11 @@
 // The editor's calls: the section types, the site's pages, a page's draft and the address of its preview.
 import { SiteApiError, siteRequestHeaders, type PageSummary } from '../../studio/sitePages';
-import type { Registry } from './document';
+import type { Registry, SiteDocument, Words } from './document';
 import type { Problem } from './problems';
 
-export type PageDetail = PageSummary & { draft_tree: unknown; published_tree: unknown; edit_token: string };
+/** `place`: `page`, or the platform's own page this address makes it (`shop`, `cart`, …). `hidden`: visitors can't open it. */
+export type EditorPage = PageSummary & { kind?: string; template?: string | null; place?: string; hidden?: boolean };
+export type PageDetail = EditorPage & { draft_tree: unknown; published_tree: unknown; edit_token: string };
 /** A page's preview is at `<base>/<its id>?lang=ar`, for this many minutes. */
 export type Preview = { base: string; minutes: number };
 export type Published = { result: 'published' | 'nothing_to_publish'; documents: { id: string }[]; can_wait?: Problem[] };
@@ -31,7 +33,14 @@ export function createEditorClient(baseUrl: string, fetchImpl: FetchLike = (inpu
   }
   return {
     registry: () => call<Registry>('GET', '/site/sections'),
-    pages: () => call<{ items: PageSummary[] }>('GET', '/site/pages').then((r) => r.items),
+    pages: (kind: 'page' | 'group' = 'page') => call<{ items: EditorPage[] }>('GET', `/site/pages?kind=${kind}`).then((r) => r.items),
+    create: (page: { slug?: string; titles: Words; tree: SiteDocument; kind?: 'group'; template?: string }) => call<PageDetail>('POST', '/site/pages', page),
+    rename: (id: string, titles: Words) => call<PageDetail>('PUT', `/site/pages/${id}/titles`, { titles }),
+    address: (id: string, slug: string) => call<{ slug: string }>('PUT', `/site/pages/${id}/address`, { slug }),
+    hide: (id: string, hidden: boolean) => call<{ hidden: boolean }>('PUT', `/site/pages/${id}/hidden`, { hidden }),
+    makeHome: (id: string) => call<PageDetail>('POST', `/site/pages/${id}/home`),
+    remove: (id: string) => call<EditorPage>('POST', `/site/pages/${id}/archive`),
+    bringBack: (id: string) => call<EditorPage>('POST', `/site/pages/${id}/reopen`),
     site: async () => {
       const [first] = (await call<{ items: PageSummary[] }>('GET', '/site/pages?kind=site')).items;
       return first ? call<PageDetail>('GET', `/site/pages/${first.id}`) : null;

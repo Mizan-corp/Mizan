@@ -106,6 +106,13 @@ export function duplicate(doc: SiteDocument, id: string): [SiteDocument, string]
   return below(doc, id, copy);
 }
 
+/** The whole document again with ids of its own: what names a section or an item of it (a link, its records) follows. */
+export function copyOf(doc: SiteDocument): SiteDocument {
+  const text = JSON.stringify(withSections(doc, doc.sections.map((s) => { const { origin: _kit, ...own } = s as Section & { origin?: unknown }; return own; })));
+  const ids = new Map([...text.matchAll(/"id":"(([si])_[a-z0-9]+)"/g)].map(([, id, letter]) => [id!, newId(letter as 's' | 'i')]));
+  return JSON.parse(text.replace(/[si]_[a-z0-9]+/g, (id) => ids.get(id) ?? id)) as SiteDocument;
+}
+
 /** A ready-made section below the one with this id, or at the end of the page. */
 export function add(doc: SiteDocument, type: SectionType, preset: Preset, after: string | null, languages: string[]): [SiteDocument, string] {
   return below(doc, after, {

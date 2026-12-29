@@ -60,12 +60,16 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
   stored = PAGE(); saves = []; token = 1;
-  const page = (id: string) => ({ id, slug: id, titles: { ar: id === 'home' ? 'الرئيسية' : 'من إحنا' }, status: 'published', is_home: id === 'home', has_draft: false, published: true, created_at: null, updated_at: null }) as const;
+  const page = (id: string) => ({ id, slug: id, titles: { ar: id === 'home' ? 'الرئيسية' : 'من إحنا' }, status: 'published', is_home: id === 'home', has_draft: false, published: id !== 'fresh', place: id === 'shop' ? 'shop' : 'page', hidden: false, created_at: null, updated_at: null }) as const;
+  const HEADER = { ...page('header'), slug: null, kind: 'group', template: 'header' };
   client = {
     registry: async () => REGISTRY,
-    pages: async () => [page('about'), page('home')],
+    pages: vi.fn(async (kind?: string) => (kind === 'group' ? [HEADER] : [page('about'), page('home'), page('shop')])),
+    create: vi.fn(async (made: { slug?: string }) => ({ ...page('fresh'), ...made, id: 'fresh', edit_token: 't1' })),
+    rename: vi.fn(async (id: string) => page(id)), address: vi.fn(async (_id: string, slug: string) => ({ slug })), hide: vi.fn(async (_id: string, hidden: boolean) => ({ hidden })),
+    makeHome: vi.fn(async (id: string) => page(id)), remove: vi.fn(async (id: string) => page(id)), bringBack: vi.fn(async (id: string) => page(id)),
     site: async () => ({ ...page('site'), draft_tree: { languages: { list: ['ar', 'en'] } }, published_tree: null, edit_token: 't' }),
-    page: async (id: string) => ({ ...page(id), draft_tree: id === 'home' ? stored : { ...stored, sections: [] }, published_tree: null, edit_token: `t${token}` }),
+    page: async (id: string) => ({ ...page(id), draft_tree: id === 'home' ? stored : id === 'header' ? { ...stored, kind: 'group', template: 'header', sections: [{ ...PAGE().sections[0]!, id: 's_header', content: { title: { ar: 'شريط العروض' } } }] } : { ...stored, sections: [] }, published_tree: null, edit_token: `t${token}` }),
     save: vi.fn(async (id: string, tree: unknown, was: string) => {
       if (was !== `t${token}`) throw new EditorError(409, '', []);
       token += 1; saves.push(tree as SiteDocument); stored = tree as SiteDocument;
@@ -189,6 +193,66 @@ describe('the section editor', () => {
     expect(saves).toHaveLength(before);
     fireEvent.change(box(form, /اللينك/), { target: { value: 'https://www.facebook.com/shop' } });
     await kept({ kind: 'outside', url: 'https://www.facebook.com/shop' });
+  });
+
+  it('edits what sits on every page over the page that is open, from the list or from the preview', async () => {
+    await open();
+    fireEvent.change(screen.getByRole('combobox', { name: 'الصفحة' }), { target: { value: 'part:header' } });
+    await screen.findByRole('button', { name: /شريط العروض/ });
+    const phone = screen.getByTitle('المعاينة على الموبايل') as HTMLIFrameElement;
+    expect(phone.src).toBe('https://shop-c.example/_preview/pass/home?lang=ar');
+    act(() => { window.dispatchEvent(new MessageEvent('message', { data: { mz: 'preview', at: 'pick', section: 's_first' }, origin: 'https://shop-c.example', source: phone.contentWindow })); });
+    await screen.findByRole('heading', { name: 'الأسئلة' });
+    expect((screen.getByRole('combobox', { name: 'الصفحة' }) as HTMLSelectElement).value).toBe('home');
+    expect(screen.getByRole('button', { name: /أسئلة الناس/ }).getAttribute('aria-current')).toBe('true');
+    fireEvent.change(screen.getByRole('combobox', { name: 'الصفحة' }), { target: { value: 'part:footer' } });
+    await waitFor(() => expect(client.create).toHaveBeenCalledWith({ kind: 'group', template: 'footer', titles: { ar: 'آخر الموقع', en: 'footer' }, tree: { schema: 2, kind: 'group', template: 'footer', sections: [] } }));
+  });
+
+  it('makes a page as another one is, with an address of its own', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'الصفحات: جديدة، اسم، إخفاء' }));
+    const dialog = document.querySelector('dialog')!;
+    fireEvent.click(within(dialog).getByText('+ صفحة جديدة'));
+    const make = within(dialog).getByText('اعمل الصفحة') as HTMLButtonElement;
+    const [ar, en, address] = [...dialog.querySelectorAll('input')] as HTMLInputElement[];
+    expect([make.disabled, address!.value]).toEqual([true, 'page']);
+    fireEvent.change(ar!, { target: { value: 'عن الشركة' } });
+    fireEvent.change(en!, { target: { value: 'About' } });
+    expect(address!.value).toBe('about-2');
+    fireEvent.change(address!, { target: { value: 'home' } });
+    expect(within(dialog).getByText('العنوان ده مستخدم.')).toBeTruthy();
+    expect(make.disabled).toBe(true);
+    fireEvent.change(address!, { target: { value: 'company' } });
+    fireEvent.change(dialog.querySelector('select')!, { target: { value: 'home' } });
+    fireEvent.click(make);
+    await waitFor(() => expect(client.create).toHaveBeenCalled());
+    const made = vi.mocked(client.create).mock.calls[0]![0];
+    expect(made).toMatchObject({ slug: 'company', titles: { ar: 'عن الشركة', en: 'About' } });
+    expect(made.tree.sections.map((s) => s.content)).toMatchObject(PAGE().sections.map((s) => (s.type === 'faq' ? { title: s.content.title } : {})));
+    expect(made.tree.sections.some((s) => PAGE().sections.some((was) => was.id === s.id))).toBe(false);
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+  });
+
+  it('hides, renames and deletes a page, and keeps the home page and the site’s own pages', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'الصفحات: جديدة، اسم، إخفاء' }));
+    const dialog = document.querySelector('dialog')!;
+    const row = (address: string) => within(dialog).getByText(address).closest('li')!;
+    expect(within(row('/')).queryByText('احذفها')).toBeNull();
+    expect(within(row('/')).queryByText('اخفيها عن الزوار')).toBeNull();
+    fireEvent.click(within(dialog).getByText('/shop'));
+    expect(within(row('/shop')).queryByText('احذفها')).toBeNull();
+    fireEvent.click(within(row('/shop')).getByText('اخفيها عن الزوار'));
+    await waitFor(() => expect(client.hide).toHaveBeenCalledWith('shop', true));
+    fireEvent.click(within(dialog).getByText('/about'));
+    fireEvent.change(row('/about').querySelector('input')!, { target: { value: 'حكايتنا' } });
+    fireEvent.click(within(row('/about')).getByText('احفظ الاسم'));
+    await waitFor(() => expect(client.rename).toHaveBeenCalledWith('about', { ar: 'حكايتنا' }));
+    await waitFor(() => expect((within(row('/about')).getByText('احذفها') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(row('/about')).getByText('احذفها'));
+    fireEvent.click(await within(dialog).findByText('رجّع الصفحة'));
+    await waitFor(() => expect(client.bringBack).toHaveBeenCalledWith('about'));
   });
 
   it('undoes a run of typing in one step, and puts it back', async () => {

@@ -366,8 +366,9 @@ async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_
     published; one refusal publishes nothing and lists every problem with its document. What can
     wait (missing alt text, a name not yet translated) is published and listed. Schema-1
     pages are not touched: they keep their own publish. Pages that are drafts only are published
-    too; making them public is a separate step."""
+    too, and visitors may open every published page the owner didn't hide (page_access.py)."""
     from app.platform.audit import service as audit
+    from app.platform.site import page_access
 
     rows = (await db.execute(
         select(SitePage).where(SitePage.status != "archived").order_by(SitePage.created_at, SitePage.id)
@@ -396,6 +397,7 @@ async def publish_site(db: AsyncSession, user_id: uuid.UUID | None = None, user_
         await _write_publish(db, page, user_id, commit=False)
         number = await db.scalar(select(func.max(SitePageRevision.number)).where(SitePageRevision.page_id == page.id))
         done.append({**_document_ref(page), "revision": number})
+    await page_access.make_public(db, user_id)
     await audit.log(db, "site_publish", "publish", user_id, user_name, changes={"documents": done})
     await db.commit()
     return {"result": "published", "documents": done, "can_wait": found[:100]}

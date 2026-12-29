@@ -17,7 +17,8 @@ export type Draft = {
 };
 
 export function useDraft(client: EditorClient, pageId: string | null): Draft {
-  const [doc, setDoc] = useState<SiteDocument | null>(null);
+  const [held, setDoc] = useState<SiteDocument | null>(null);
+  const [of, setOf] = useState<string | null>(null); // the page `held` is
   const [loading, setLoading] = useState<Draft['loading']>('loading');
   const [save, setSave] = useState<SaveState>('saved');
   const [refused, setRefused] = useState<Problem[]>([]);
@@ -78,6 +79,7 @@ export function useDraft(client: EditorClient, pageId: string | null): Draft {
       w.token = page.edit_token;
       w.doc = tree;
       setDoc(tree);
+      setOf(pageId);
       setLoading('ready');
     } catch {
       if (w.page === pageId) setLoading('failed');
@@ -123,8 +125,9 @@ export function useDraft(client: EditorClient, pageId: string | null): Draft {
     setSteps(from === 'back' ? { back: rest, ahead: [...steps.ahead, was] } : { back: [...steps.back, was], ahead: rest });
     put(to);
   };
+  const doc = of === pageId ? held : null;
   return {
-    doc, loading, save, refused, version, edit, settle, retry: () => void run(), reload: () => void load(),
+    doc, loading: loading === 'ready' && !doc ? 'loading' : loading, save, refused, version, edit, settle, retry: () => void run(), reload: () => void load(),
     undo: steps.back.length ? () => step('back') : undefined, redo: steps.ahead.length ? () => step('ahead') : undefined,
   };
 }

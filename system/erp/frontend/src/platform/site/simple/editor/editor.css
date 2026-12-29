@@ -68,6 +68,17 @@
 .se-card small{color:var(--ink-2)}
 .se-picture{display:block;width:100%;overflow:hidden;border-radius:8px;background:var(--sand);margin-block-end:6px}
 .se-picture iframe{display:block;border:0;transform-origin:0 0;pointer-events:none}
+.se-pages{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.se-pages li{border:1px solid var(--hairline);border-radius:12px;overflow:hidden}
+.se-pages li.is-on{border-color:var(--teal)}
+.se-page{width:100%;min-height:52px;padding:8px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;text-align:start;background:none;border:0;color:var(--ink)}
+.se-page:hover{background:var(--sand)}
+.se-page b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-page small{color:var(--ink-2)}
+.se-page em{font-style:normal;font-size:13px;color:var(--teal-dark)}
+.se-page-form{display:grid;gap:14px;padding:14px;border-block-start:1px solid var(--hairline)}
+.se-page-form small{color:var(--ink-2)}
+.se-page-form .is-remove{color:var(--danger)}
 .se-field{display:grid;gap:6px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .se-label{font-weight:600}
 .se-label i{color:var(--danger);font-style:normal}
