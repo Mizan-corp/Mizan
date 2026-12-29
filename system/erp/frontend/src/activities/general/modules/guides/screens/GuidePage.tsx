@@ -279,7 +279,7 @@ function Editor({ guide, site, reopen }: { guide: Guide | null; site: Site; reop
             <AlertDialogTitle>{t("حد حفظ الدليل ده بعد ما فتحته")}</AlertDialogTitle>
             <AlertDialogDescription>
               {theirs && tf(theirs.changed_by ? "فيه نسخة تانية اتحفظت {when} باسم {name}." : "فيه نسخة تانية اتحفظت {when}.",
-                { when: `${when(theirs.changed_at)} ${formatTime(theirs.changed_at)}`, name: theirs.changed_by ?? "" })}
+                { when: `${when(theirs.changed_at)} ${formatTime(theirs.changed_at).replace(" ", "\u00a0")}`, name: theirs.changed_by ?? "" })}
               {theirs?.typed && ` ${t("اللي كتبته لسه هنا ومتحفظش، ولو فتحت النسخة الجديدة هيروح.")}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
