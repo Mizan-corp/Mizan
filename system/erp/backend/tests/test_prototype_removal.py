@@ -58,7 +58,7 @@ def test_a_removed_module_or_activity_is_not_a_current_one():
 
 
 def test_a_list_that_names_a_removed_module_is_read_without_it():
-    assert canonical_modules(["core", "travel", "pos", "cst", "hot_pms", "clinic"]) == ["core", "pos", "healthcare_clinic"]
+    assert canonical_modules(["core", "travel", "pos", "cst", "hot_pms", "healthcare_clinic"]) == ["core", "pos", "clinic"]
 
 
 def test_the_migration_and_the_catalogue_name_the_same_ids():

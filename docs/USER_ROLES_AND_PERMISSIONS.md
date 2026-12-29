@@ -25,7 +25,7 @@ One permission system (ADR-006 phase 3, `system/core/backend/app/platform/permis
 Clinical roles (`doctor`, `nurse`, `lab_tech`, `pharmacist`) are marked `is_clinical`. Access to a
 patient's clinical record (encounters, diagnoses, vitals, notes, prescriptions, lab orders,
 allergies, chronic conditions, blood group) is decided **per patient** (#113,
-`healthcare_clinic/service.py`):
+`clinic/service.py`):
 
 | Who | Reads / writes clinical data of |
 |---|---|
@@ -50,7 +50,7 @@ allergies, chronic conditions, blood group) is decided **per patient** (#113,
 
 ### Clinic actions by role (#131)
 
-Each clinic action checks one permission (`require_clinic_*` in `healthcare_clinic/router.py`,
+Each clinic action checks one permission (`require_clinic_*` in `clinic/router.py`,
 `useClinicPerms()` on the screen). The umbrella `clinic` passes every action check; only `admin`
 and `manager` hold it. The clinical roles hold their own permissions only.
 

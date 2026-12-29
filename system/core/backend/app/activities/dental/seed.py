@@ -44,8 +44,8 @@ APPOINTMENTS = [
 async def seed(db, ctx) -> None:
     """Units for the demo products, then the clinic's department, patients, appointments and treatments."""
     from app.activities.general.modules.helpdesk.models import HelpdeskOffering
-    from app.activities.healthcare.modules.healthcare_clinic import scheduling
-    from app.activities.healthcare.modules.healthcare_clinic.models import ClinicAppointment, ClinicDepartment, ClinicPatient
+    from app.activities.healthcare.modules.clinic import scheduling
+    from app.activities.healthcare.modules.clinic.models import ClinicAppointment, ClinicDepartment, ClinicPatient
     from app.framework import samples
 
     for product in ctx.products:

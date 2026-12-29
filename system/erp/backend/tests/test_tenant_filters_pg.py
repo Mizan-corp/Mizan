@@ -31,7 +31,7 @@ from tests.test_route_security_sweep import _user
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 
-CLINIC = "healthcare_clinic"
+CLINIC = "clinic"
 
 
 @pytest.fixture(autouse=True)
@@ -209,7 +209,7 @@ async def test_the_guard_refuses_an_unfiltered_bulk_write_while_bound():
 
 
 async def test_orm_saves_and_bulk_updates_pass_while_bound():
-    from app.activities.healthcare.modules.healthcare_clinic.models import ClinicPatient
+    from app.activities.healthcare.modules.clinic.models import ClinicPatient
 
     a, _ = await _two_workspaces()
     async with AsyncSessionLocal() as s:

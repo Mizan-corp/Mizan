@@ -18,8 +18,8 @@ vi.mock("@app/lib/data", async (importOriginal) => ({
   useDeveloperActivities: () => ({ data: { items: [] } }),
   useWorkspaces: () => ({ data: { offered: ["restaurant"] } }),
   useActivityPreview: (_: string, to: string) => ({ isPending: false, isError: false, data: to ? {
-    leaving: [{ id: "healthcare_clinic", name: "العيادة", name_en: "Clinic" }], joining: [], variants_changed: [], own_joining: [], own_leaving: [],
-    data: [{ id: "healthcare_clinic", name: "العيادة", name_en: "Clinic", rows: 12, kept_always: false }], theme: null, package: null,
+    leaving: [{ id: "clinic", name: "العيادة", name_en: "Clinic" }], joining: [], variants_changed: [], own_joining: [], own_leaving: [],
+    data: [{ id: "clinic", name: "العيادة", name_en: "Clinic", rows: 12, kept_always: false }], theme: null, package: null,
   } : undefined }),
   useStorage: () => ({ data: { used_bytes: 1024 ** 2, limit_bytes: 1024 ** 3, percent: 0, state: "ok", measured_at: "2026-12-20T09:00:00Z", by_module: [{ module: "sales", name: "المبيعات", bytes: 1024 ** 2, rows: 3, kept: false }] } }),
   usePlans: () => ({

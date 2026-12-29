@@ -33,7 +33,7 @@ from app.platform.tenancy.models import Tenant
 
 pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs the database")
 
-CLINIC = "healthcare_clinic"
+CLINIC = "clinic"
 
 
 @pytest.fixture(autouse=True)

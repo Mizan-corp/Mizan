@@ -32,6 +32,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.catalog import canonical_modules, stored_ids
 from app.db.base import Base
 
 DATA_MODES = ("keep", "delete")
@@ -105,7 +106,7 @@ def plan(tenant, to: str) -> dict:
 
     manifests = manifest_index()
     old = tenant.sector
-    active = list(tenant.active_modules or [])
+    active = canonical_modules(tenant.active_modules or [])
     leaving = [m for m in active if m not in always_on() and not installable(m, to)[0]]
     for m in list(leaving):
         for d in dependents(m, active):
@@ -250,8 +251,8 @@ async def apply(db: AsyncSession, change: ActivityChange, tenant, admin_user_id)
             export = await _export(db, tenant.id, leaving)
             await _delete_data(db, tenant.id, leaving)
         for mid in leaving:
-            await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = :m AND mode = 'kept'"),
-                             {"t": tenant.id, "m": mid})
+            await db.execute(text("DELETE FROM module_retention WHERE tenant_id = :t AND module_id = ANY(:m) AND mode = 'kept'"),
+                             {"t": tenant.id, "m": stored_ids(mid)})
             db.add(ModuleRetention(
                 module_id=mid, mode="deleted" if change.data_mode == "delete" else "kept", removed_by=None,
                 export=export if mid == leaving[0] else None,
@@ -322,7 +323,7 @@ async def follow_update(db: AsyncSession, activity_id: str) -> list[str]:
     for t in tenants:
         await bind_tenant(db, t.id)
         await _apply_own(db, t, activity_id, {"own_leaving": []})
-        active = list(t.active_modules or [])
+        active = canonical_modules(t.active_modules or [])
         new = [m for m in base_modules(activity_id) if m not in active and installable(m, activity_id)[0]]
         if new:
             await set_active_modules(db, active + new)  # commits

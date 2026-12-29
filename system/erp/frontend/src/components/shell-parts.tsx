@@ -111,7 +111,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const staticItems = useMemo<PaletteAction[]>(() => {
     // The clinic's actions where the clinic is installed; the shop's where it isn't, or where the
     // till is installed beside it.
-    const clinic = hasModule("healthcare_clinic");
+    const clinic = hasModule("clinic");
     const clinicActions: PaletteAction[] = [
       {
         id: "act-new-clinic-appt",

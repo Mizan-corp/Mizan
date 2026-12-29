@@ -80,7 +80,7 @@
   {
     "path": "clinic",
     "perm": "",
-    "module": "healthcare_clinic",
+    "module": "clinic",
     "component": "ClinicHealthcarePage"
   },
   {
