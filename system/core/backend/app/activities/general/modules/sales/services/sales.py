@@ -665,10 +665,12 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
     """A confirmed sale (POS). The server decides everything the client used to (SAL-1): prices,
     discounts and stock follow the workspace's settings and the user's permissions; the money
     goes into the user's own open shift in the sale's branch (SAL-3). A sale sent again with the
-    same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2)."""
+    same `local_id` (the POS's offline queue, a retry) is the sale recorded the first time (SAL-2).
+    `actor` is someone else only when a manager sends a stopped cashier's sale (pos/stopped_till.py): the sale
+    and its shift are the cashier's, and it is allowed what the manager is."""
     from app.platform.tenancy.context import current_tenant_id
 
-    actor = await checks.load_actor(db, cashier_id, actor)
+    actor = await checks.load_actor(db, actor.id if actor is not None else cashier_id, actor)
     tid = current_tenant_id.get()
     if not tid and actor.tenant_id:
         tid = actor.tenant_id
@@ -715,6 +717,7 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
         notes=data.notes or None,
         status=SaleStatus.confirmed,
         created_by=cashier_id,
+        sent_by=actor.id if actor.id != cashier_id else None,
     )
     # Made offline and sent later: its stock leaves at the time it was made, and a count made in between keeps its number.
     allow_neg = await _check_stock(db, sorted_items, data.warehouse_id, actor, sale.sold_offline_at)
@@ -768,11 +771,15 @@ async def create_sale(db: AsyncSession, data, cashier_id: uuid.UUID, actor=None)
                             amount=sale.net_total, ref_id=sale.id, created_by=cashier_id,
                             metadata_={"items_count": len(data.items), "mode": str(data.sale_mode)}))
 
+    sold_by = {}
+    if sale.sent_by:
+        sold_by = {"sold_by": await db.scalar(text("SELECT full_name FROM users WHERE id = :u AND tenant_id = :t"), {"u": cashier_id, "t": tid})}
     await _audit(db, actor, "sale", "create", sale.id,
-                 {"invoice_number": sale.invoice_number, "total": float(sale.total), "net_total": float(sale.net_total),
+                 {"invoice_number": sale.invoice_number, "total": float(sale.total), "net_total": float(sale.net_total), **sold_by,
                   **({"till_time": data.created_at.isoformat()} if data.created_at else {}),
                   **_price_changes(other_prices, total_discount + Decimal(str(data.discount_amount)))},
-                 f"فاتورة {sale.invoice_number}", sale.warehouse_id)
+                 f"فاتورة {sale.invoice_number}" + (f" للبائع {sold_by['sold_by']}، أُرسلت بحساب {actor.full_name}" if sold_by else ""),
+                 sale.warehouse_id)
     _hooks = await _sale_event(db, "sale.confirmed", sale, sale_items)
     await db.commit()
     _send(_hooks)

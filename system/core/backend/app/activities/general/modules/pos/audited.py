@@ -9,6 +9,7 @@ DETAILS = {
     "expected_balance": Detail("المفروض في الدرج", "Should be in the drawer", money=True),
     "closing_balance": Detail("اللي اتعد", "Counted", money=True),
     "difference": Detail("الفرق", "Difference", gap=True),
+    "not_on_pay": Detail("مش على مرتبه لسه", "Not on his pay yet", gap=True),
     "was": Detail("الفرق قبلها", "Difference before", gap=True),
     "next_day_drawer": Detail("اتساب في الدرج", "Left in the drawer", money=True),
     "deposit_amount": Detail("اتسلّم من الدرج", "Taken from the drawer", money=True),
@@ -19,6 +20,8 @@ DETAILS = {
 }
 AUDITED = {
     "shift.open": Action("فتح وردية", "Opened a shift", shows="initial_amount"),
+    "shift.open_for": Action("فتح وردية باسم [{cashier}|كاشير]، ودخوله موقوف", "Opened a shift for [{cashier}|a cashier], whose access is stopped", shows="initial_amount"),
+    "shift.open_sent": Action("إرسال وردية [{cashier}|كاشير موقوف] اللي اتفتحت من غير نت", "Sent the shift [{cashier}|a stopped cashier] opened offline", shows="initial_amount"),
     "shift.close": Action("قفل الوردية", "Closed the shift", shows="difference", reason="note", look=SHORT, when=_SHORT),
     "shift.close_with_manager": Action("قفل الوردية بحضور[ {approved_by}| مدير]", "Closed the shift with [{approved_by}|a manager]", shows="difference", look=SHORT, when=_SHORT),
     "shift.count": Action("عدّ درج وردية اتقفلت من غير عدّ", "Counted a shift closed without a count", shows="difference", look=SHORT, when=_SHORT),

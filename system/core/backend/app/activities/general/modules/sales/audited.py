@@ -15,6 +15,7 @@ DETAILS = {
     "other_prices": Detail("السعر", "Price", money=True, lines=""),
     "amount": Detail("المبلغ", "Amount", money=True),
     "return": Detail("المرتجع", "Return"),
+    "sold_by": Detail("البائع", "Sold by"),
     "order": Detail("طلب الموقع", "Website order"),
     "customer_id": Detail("العميل", "Customer", private=True),
     "notes": Detail("الملاحظات", "Notes", private=True),

@@ -21,9 +21,10 @@ from app.activities.general.modules.pos.schemas import (
     ShiftOpen,
     ShiftOut,
     ShiftSummary,
+    StoppedCashier,
     TransferDrawerRequest,
 )
-from app.activities.general.modules.pos import service as shift_service, uncounted
+from app.activities.general.modules.pos import service as shift_service, stopped_till, uncounted
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -51,10 +52,23 @@ async def open_shift(data: ShiftOpen, db: AsyncSession = Depends(get_db), curren
     # After the plan's end: only while sales saved before it are still taken, which need a shift to go into.
     await check_tenant_active_and_writable(db, current_user.tenant_id, made_at=datetime.min.replace(tzinfo=UTC))
     await verify_warehouse_access(db, current_user, data.warehouse_id)
-    shift = await shift_service.open_shift(db, current_user.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at)
+    cashier, by = current_user, None
+    if data.cashier_id and data.cashier_id != current_user.id:
+        cashier, by = await stopped_till.stand_in(db, current_user, data.cashier_id), current_user
+    name = cashier.full_name
+    shift = await shift_service.open_shift(db, cashier.id, data.warehouse_id, data.initial_amount, data.supervisor_id, data.opened_at,
+                                           by=by, cashier_opened=data.cashier_opened)
     out = ShiftOut.model_validate(shift)
-    out.cashier_name = current_user.full_name
+    out.cashier_name = name
     return out
+
+
+@router.get("/stopped-cashiers", response_model=list[StoppedCashier])
+async def stopped_cashiers(ids: list[uuid.UUID] = Query(max_length=50), db: AsyncSession = Depends(get_db),
+                           current_user: User = Depends(require_perm("shifts", "supervise"))):
+    """Of the colleagues whose sales this device holds, those who can't sign in to send them, for whoever may
+    send them instead (stopped_till.py)."""
+    return await stopped_till.stopped_among(db, current_user, ids)
 
 
 # ── Last drawer amount ─────────────────────────────────────────────────────────
@@ -132,7 +146,8 @@ async def transfer_drawer(shift_id: uuid.UUID, data: TransferDrawerRequest, db: 
     is_privileged = current_user.is_manager or can(current_user, "supervise")
     # Pass None as from_user_id so service skips ownership check for privileged users
     ownership_id = None if is_privileged else current_user.id
-    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id)
+    new_shift = await shift_service.transfer_drawer(db, shift_id, data.to_user_id, data.amount, ownership_id, data.notes, closed_by=current_user.id,
+                                                    sales_waiting=data.sales_waiting)
     out = ShiftOut.model_validate(new_shift)
     name = (await db.execute(text("SELECT full_name FROM users WHERE id=:id"), {"id": new_shift.cashier_id})).scalar()
     out.cashier_name = name
