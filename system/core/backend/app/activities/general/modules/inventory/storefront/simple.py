@@ -41,7 +41,7 @@ from app.platform.settings.models import StoreSetting
 from app.platform.tenancy.context import current_tenant_id
 from app.platform.tenancy.models import Tenant
 
-from . import cards, provider
+from . import cards, medicines, provider
 
 # The plain-language wording the switches show (ADR-017 D3.1). A client names it on every
 # write, and it goes into the audit log next to the v4 consent version it is recorded under.
@@ -118,7 +118,7 @@ async def active_filing(db: AsyncSession, tid: uuid.UUID, ids) -> dict[uuid.UUID
     if not wanted:
         return {}
     rows = (await db.execute(select(Product.id, Product.category_id, Product.subcategory_id).where(
-        Product.tenant_id == tid, Product.is_active.is_(True), Product.id.in_(wanted)))).all()
+        Product.tenant_id == tid, medicines.on_site(), Product.id.in_(wanted)))).all()
     return {row[0]: (row[1], row[2]) for row in rows}
 
 
@@ -319,7 +319,7 @@ async def view(db: AsyncSession, tid: uuid.UUID, records: Records) -> dict:
     on_site = [x for x in publication["products"] if x in active]
     in_c = {x for x in policy["products"] if x in active}
     needs_align = sorted(_ids(set(on_site) ^ in_c))
-    base = (Product.tenant_id == tid, Product.is_active.is_(True))
+    base = (Product.tenant_id == tid, medicines.on_site())
     total = int(await db.scalar(select(func.count()).select_from(Product).where(*base)) or 0)
     no_photo = int(await db.scalar(select(func.count()).select_from(Product).where(
         *base, ~_has_image_record())) or 0)
@@ -419,9 +419,9 @@ async def list_products(filter: str = Query("all", pattern="^(all|on|off|no_phot
     has_image = _has_image_record()
     where = [Product.tenant_id == tid, Product.is_active.is_(True)]
     if filter == "on":
-        where.append(Product.id.in_(on_ids))
+        where += [Product.id.in_(on_ids), medicines.on_site()]
     elif filter == "off" and on_ids:
-        where.append(Product.id.not_in(on_ids))
+        where.append(or_(Product.id.not_in(on_ids), medicines.controlled()))
     elif filter == "no_photo":
         where.append(~has_image)
     text = q.strip()
@@ -433,15 +433,18 @@ async def list_products(filter: str = Query("all", pattern="^(all|on|off|no_phot
     number, pages = cards.listing_page_bounds(total, per_page, page)
     rows = (await db.execute(
         select(Product.id, Product.name, Product.name_en, Product.retail_price, Product.image_url,
-               has_image.label("has_image_record"), Product.category_id, Product.subcategory_id)
+               has_image.label("has_image_record"), Product.category_id, Product.subcategory_id,
+               medicines.controlled().label("controlled"), medicines.by_prescription().label("by_prescription"))
         .where(*where).order_by(Product.name, Product.id)
         .limit(per_page).offset((number - 1) * per_page))).all()
     on_set = set(on_ids)
     items = [{
         "id": str(r[0]), "name": r[1], "name_en": r[2] or None,
         "price": format(r[3], "f") if r[3] is not None else None,
-        "image_url": r[4] or None, "has_image_record": bool(r[5]), "on_site": r[0] in on_set,
+        "image_url": r[4] or None, "has_image_record": bool(r[5]), "on_site": r[0] in on_set and not r.controlled,
         "category_id": str(r[6]) if r[6] else None, "subcategory_id": str(r[7]) if r[7] else None,
+        # A medicine the site never shows, or shows without a way to order it (medicines.py).
+        "medicine": "controlled" if r.controlled else "prescription" if r.by_prescription else None,
     } for r in rows]
     return {"items": items, "total": total, "page": number, "pages": pages}
 

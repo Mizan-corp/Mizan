@@ -23,6 +23,7 @@ from app.activities.general.modules.sales.services import sales as sales_service
 from app.core.exceptions import BusinessError, ConflictError
 from app.framework import stages
 from app.framework.events import needed
+from app.framework.hooks import emit
 from app.platform.tenancy.context import bound_tenant_id
 
 COD = "cod"  # a payment still to collect: from the courier, or at pickup
@@ -83,6 +84,10 @@ async def on_site_order_completed(db: AsyncSession, *, order, user_id=None, ware
         lines.append(SaleItem(sale_id=sale.id, product_id=i.product_id, qty=i.quantity, unit_price=i.unit_price,
                               unit_cost=i.unit_cost or 0, discount=(full - amounts[-1]).quantize(_CENT)))
     db.add_all(lines)
+    await db.flush()
+    # The till's own rules (a pharmacy's prescription) hold for an order's invoice as for any other.
+    await emit("pos.before_confirm", db, sale=sale, lines=lines, order=order)
+    await emit("pos.after_confirm", db, sale=sale, lines=lines)
     sale.total = sum((Decimal(str(i.qty)) * Decimal(str(i.unit_price)) for i in lines), Decimal("0")).quantize(_CENT)
     sale.net_total = Decimal("0")
     # A website order's prices are what the visitor pays: its VAT is inside them, whatever the shop's own setting.
