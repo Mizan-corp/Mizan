@@ -141,10 +141,10 @@ export default function WebsiteDelivery({ apiBase }: { apiBase: string }) {
             <Input value={editing.draft.name} maxLength={128} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })} /></label>
           <label className="flex flex-col gap-1 text-sm">{t("الاسم بالإنجليزي (اختياري)")}
             <Input dir="ltr" value={editing.draft.name_en} maxLength={128} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name_en: e.target.value } })} /></label>
-          <label className="flex flex-col gap-1 text-sm">{t("مصاريف التوصيل (ج.م)")}
-            <AmountInput dir="ltr" value={editing.draft.fee} onChange={(fee) => setEditing({ ...editing, draft: { ...editing.draft, fee } })} /></label>
-          <label className="flex flex-col gap-1 text-sm">{t("مجاني من (اختياري)")}
-            <AmountInput dir="ltr" positive value={editing.draft.free_above} onChange={(free_above) => setEditing({ ...editing, draft: { ...editing.draft, free_above } })} /></label>
+          <div className="flex flex-col gap-1 text-sm"><label htmlFor="zone-fee">{t("مصاريف التوصيل (ج.م)")}</label>
+            <AmountInput id="zone-fee" dir="ltr" value={editing.draft.fee} onChange={(fee) => setEditing({ ...editing, draft: { ...editing.draft, fee } })} /></div>
+          <div className="flex flex-col gap-1 text-sm"><label htmlFor="zone-free">{t("مجاني من (اختياري)")}</label>
+            <AmountInput id="zone-free" dir="ltr" positive value={editing.draft.free_above} onChange={(free_above) => setEditing({ ...editing, draft: { ...editing.draft, free_above } })} /></div>
           <label className="flex flex-col gap-1 text-sm">{t("بيوصل في (أقل عدد أيام، اختياري)")}
             <Input dir="ltr" inputMode="numeric" value={editing.draft.days_min ?? ""} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, days_min: e.target.value } })} /></label>
           <label className="flex flex-col gap-1 text-sm">{t("لحد (أكتر عدد أيام، اختياري)")}

@@ -129,6 +129,7 @@ const en:Record<string,string>={
   "أدوار ألوان الموقع":"Site color roles",
   "أصل مستقل":"Standalone asset",
   "أقصى عدد عناصر":"Maximum items",
+  "اكتب رقم صحيح من غير كسور":"Write a whole number",
   "استخدم عنوان /مسار أو https:// سليم للوجو، من غير مسافات زيادة.":"Use a safe /path or https:// address for the logo, without outer spaces.",
   "كل مجموعة لينكات فوتر تحتاج عنوان قصير وحتى ٦ لينكات سليمة.":"Every footer link group needs a short title and up to 6 valid links.",
   "أقصى عدد كروت منتجات":"Maximum product cards",

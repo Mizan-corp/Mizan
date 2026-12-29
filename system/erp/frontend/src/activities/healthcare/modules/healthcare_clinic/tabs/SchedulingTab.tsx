@@ -2,6 +2,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, CalendarClock, DoorOpen, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { readAmount } from "@/lib/format";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { useWorkspaceProfile } from "@app/lib/workspace";
 import { defaultSlot } from "../clinicSettings";
 import { Badge } from "@/components/kit/badge";
@@ -14,6 +17,8 @@ import { labelClass, selectClass } from "../components/formStyles";
 import { useClinicMutation } from "../useClinicActions";
 import { CLINIC_KEYS } from "../useClinicData";
 import type { Clinician, Department, DoctorSchedule, Room } from "../types";
+
+const SLOT = { places: 0, min: 5, max: 240 };  // minutes, as the server takes them
 
 /** Weekdays in the order an Egyptian week is read (Saturday first); values are Python's weekday(). */
 const WEEKDAYS: { value: number; label: string }[] = [
@@ -183,8 +188,9 @@ function Rosters({ departments }: { departments: Department[] }) {
   const slot = slotTyped ? form.slot_minutes : slotDefault;
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (amountProblem(slot, SLOT)) return;
     const ok = await run(() => api.post("/clinic/schedules", {
-      ...form, room_id: form.room_id || null, weekday: Number(form.weekday), slot_minutes: Number(slot),
+      ...form, room_id: form.room_id || null, weekday: Number(form.weekday), slot_minutes: readAmount(slot, 0)?.toNumber(),
     }), "تمت إضافة الجدول", "تعذر إضافة الجدول", ["schedules"]);
     if (ok) {
       setForm({ ...empty, doctor_user_id: form.doctor_user_id, department_id: form.department_id });
@@ -239,7 +245,7 @@ function Rosters({ departments }: { departments: Department[] }) {
         </div>
         <div>
           <label htmlFor="ros-slot" className={labelClass}>مدة الكشف (د)</label>
-          <Input id="ros-slot" type="number" min={5} max={240} required value={slot} onChange={(e) => { setSlotTyped(true); setForm({ ...form, slot_minutes: e.target.value }); }} className="h-9 text-xs font-mono" />
+          <AmountInput id="ros-slot" required {...SLOT} value={slot} onChange={(slot_minutes) => { setSlotTyped(true); setForm({ ...form, slot_minutes }); }} className="h-9 text-xs" />
         </div>
         <div className="col-span-2 lg:col-span-8 flex justify-end">
           <Button type="submit" size="sm" className="h-8 text-xs gap-1.5"><Plus className="size-3.5" />إضافة إلى الجدول</Button>

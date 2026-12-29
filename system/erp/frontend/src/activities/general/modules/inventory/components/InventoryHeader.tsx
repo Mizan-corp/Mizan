@@ -1,12 +1,13 @@
 // The inventory screens' header: the title and the module's own tabs (shown by permission).
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowLeftRight, Boxes, ClipboardCheck, FolderTree, Layers, Package, Warehouse } from "lucide-react";
+import { Boxes, ClipboardCheck, FolderTree, Layers, Package, SlidersHorizontal, Truck, Warehouse } from "lucide-react";
 import { useScrollRow } from "@/lib/useScrollRow";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { useTenantNav } from "@app/lib/tenant";
 import { useErpText } from "@app/lib/erpStrings";
+import { useWarehouses } from "../api";
 import "../inventoryStrings";
 
 const TABS = [
@@ -14,7 +15,8 @@ const TABS = [
   { path: "/products", label: "الأصناف", icon: Package, perm: "inventory" },
   { path: "/inventory/stocktakes", label: "الجرد", icon: ClipboardCheck, perm: "inventory:count|inventory:approve_count" },
   { path: "/inventory/categories", label: "التصنيفات", icon: FolderTree, perm: "inventory" },
-  { path: "/inventory/adjustments", label: "التسويات والتحويلات", icon: ArrowLeftRight, perm: "inventory" },
+  { path: "/inventory/transfers", label: "التحويلات", icon: Truck, perm: "operations:receive|operations|operations:approve", places: true },
+  { path: "/inventory/adjustments", label: "التسويات", icon: SlidersHorizontal, perm: "inventory" },
   { path: "/inventory/collections", label: "المجموعات", icon: Layers, perm: "inventory" },
   { path: "/settings/branches", label: "الفروع والمخازن", icon: Warehouse, perm: "settings" },
 ];
@@ -26,6 +28,7 @@ export function InventoryHeader({ title, subtitle, actions, tabs }: { title: str
   const { tenantTo } = useTenantNav();
   const location = useLocation();
   const tabRow = useScrollRow<HTMLElement>(location.pathname);
+  const several = (useWarehouses().data?.length ?? 0) > 1;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -36,7 +39,7 @@ export function InventoryHeader({ title, subtitle, actions, tabs }: { title: str
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       <nav ref={tabRow} className={cn("no-print flex flex-wrap gap-2 max-md:-mx-4 max-md:flex-nowrap max-md:gap-5 max-md:overflow-x-auto max-md:border-b max-md:border-border max-md:px-4 max-md:[scrollbar-width:none]", tabs === "desk" && "max-md:hidden")} aria-label={t("أقسام المخزون")}>
-        {TABS.filter((tab) => can(tab.perm)).map((tab) => {
+        {TABS.filter((tab) => can(tab.perm) && (several || !tab.places)).map((tab) => {
           const Icon = tab.icon;
           const active = location.pathname.endsWith(tab.path);
           return (
