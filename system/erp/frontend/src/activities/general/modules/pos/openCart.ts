@@ -5,7 +5,7 @@ import { getSale } from "@app/lib/offline";
 const KEY = "mizan.open_cart|";
 
 /** `localId`: the sale it was being paid as. Once that sale is on the device, the cart is its own; until
- * then the cart comes back with it, so that paying again can't make a second sale. */
+ * then the cart comes back with it, and keeps it when it is changed, so that paying again can't make a second sale. */
 export interface OpenCart<B> { bill: B; localId?: string }
 
 // One tab keeps the cart, and holds a lock while it is open: another tab on the same till never shows
@@ -35,8 +35,9 @@ export async function openCart<B>(userId: string): Promise<OpenCart<B> | null> {
   return (await getSale(open.localId).catch(() => undefined)) ? null : open;
 }
 
-/** Keeps `bill` while `filled`, and gives back what was open. Returns what marks it as being paid. */
-export function useOpenCart<B>(userId: string | undefined, bill: B, filled: boolean, restore: (open: OpenCart<B>) => void): (localId: string) => void {
+/** Keeps `bill` while `filled`, and gives back what was open. `sentAs`: the sale it went out as, with no answer yet.
+ * Returns what marks it as being paid. */
+export function useOpenCart<B>(userId: string | undefined, bill: B, filled: boolean, restore: (open: OpenCart<B>) => void, sentAs: () => string | null = () => null): (localId: string) => void {
   const [mine, setMine] = useState(false);
   const giveBack = useRef(restore);
   giveBack.current = restore;
@@ -60,7 +61,7 @@ export function useOpenCart<B>(userId: string | undefined, bill: B, filled: bool
   useEffect(() => {
     if (!mine || !userId) return;
     if (!filled) writeCart(userId, null);
-    else if (JSON.stringify(readCart(userId)?.bill) !== kept) writeCart(userId, { bill: JSON.parse(kept) as B });
+    else if (JSON.stringify(readCart(userId)?.bill) !== kept) writeCart(userId, { bill: JSON.parse(kept) as B, localId: sentAs() ?? undefined });
   }, [mine, userId, filled, kept]);
 
   return (localId) => { if (mine && userId) writeCart(userId, { bill, localId }); };

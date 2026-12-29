@@ -207,6 +207,20 @@ class SaleOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PaidBy(BaseModel):
+    """One of the ways a sale was paid: cash, wallet, bank, cheque, or credit (the customer's account)."""
+    method: str
+    amount: Decimal
+    wallet_id: uuid.UUID | None = None
+
+
+class SaleMade(SaleOut):
+    """The answer to a till's sale. `already_recorded`: this same sale (`local_id`) was recorded before, and this is what
+    was recorded then, whatever was sent now. `payments`: how it was paid."""
+    already_recorded: bool = False
+    payments: list[PaidBy] = []
+
+
 class SalesPage(BaseModel):
     items: list[SaleOut]
     total: int

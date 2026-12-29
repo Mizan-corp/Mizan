@@ -132,6 +132,16 @@ addErpStrings({
   "انقطع الاتصال قبل أن يظهر رقم الفاتورة. لا تغلق الصفحة واضغط التأكيد مرة أخرى: لن تُسجَّل مرتين.":
     "The connection dropped before the invoice number showed. Keep the page open and confirm again: it won’t be recorded twice.",
   "طباعة الإيصال": "Print receipt",
+  "طباعة عرض السعر": "Print quotation",
+  // Confirmed again after its answer was lost, and not as the first time
+  "البيعة دي اتسجّلت قبل كده": "This sale was already recorded",
+  "رقمها ما ظهرش أول مرة. اللي أكّدته دلوقتي ما اتسجّلش.": "Its number didn’t show the first time. What you confirmed now wasn’t recorded.",
+  "مش فيها: {names}. سجّل ده في فاتورة جديدة.": "Not in it: {names}. Record that in a new invoice.",
+  "لو الدفع أو الأصناف غير كده، اعملها مرتجع وسجّلها من جديد.": "If the payment or the products were different, return it and record it again.",
+  "لو الدفع كان غير كده، اعملها مرتجع وسجّلها من جديد.": "If the payment was different, return it and record it again.",
+  "على حساب {name}": "On {name}’s account",
+  "على الحساب": "On account",
+  "كاش": "Cash",
   "فهمت": "Got it",
   "السلة المفتوحة في نافذة أُغلقت وُضعت في الفواتير المعلقة": "The cart that was open in a closed window is with the held bills",
   "السلة فيها أصناف، فوُضعت البيعة المرفوضة في الفواتير المعلقة": "The cart has items, so the refused sale is with the held bills",
