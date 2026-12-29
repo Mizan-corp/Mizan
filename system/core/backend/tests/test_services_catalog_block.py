@@ -68,6 +68,15 @@ class ServicesCatalogBlockTests(unittest.TestCase):
                                            "starting_price": "350 EGP"}))
         self.assertIn("يبدأ من: 350 EGP", html)
 
+    def test_a_fixed_price_does_not_say_starting_from(self):
+        html = render_page(catalog_tree({}, lang="ar"), lang="ar", services=items(
+            {"name": "تثبيت ويندوز", "description": None, "starting_price": "100 ج.م", "price_kind": "fixed"},
+            {"name": "تنظيف", "description": None, "starting_price": "80 ج.م", "price_kind": "starting_at"},
+            {"name": "دعم للشركات", "description": None, "starting_price": None, "price_kind": "quote"}))
+        self.assertIn('<p class="mz-service-price">100 ج.م</p>', html)
+        self.assertIn('<p class="mz-service-price">يبدأ من: 80 ج.م</p>', html)
+        self.assertEqual(html.count("mz-service-price"), 2)
+
     def test_no_published_services_says_so(self):
         html = render_page(catalog_tree({"title": "Services",
                                          "empty_message": "No services are listed yet."}),

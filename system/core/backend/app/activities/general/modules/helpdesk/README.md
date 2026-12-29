@@ -1,6 +1,6 @@
 # Help Desk
 
-The services a business offers, with a starting price (`service_catalog` setting), and the requests
+The services a business offers, with their prices (`service_catalog` setting), and the requests
 visitors send for them from its site. Permissions: `helpdesk:view` and `helpdesk:manage`. What it does
 today, and what left with the activity prototypes: `docs/helpdesk-current-status.md`.
 

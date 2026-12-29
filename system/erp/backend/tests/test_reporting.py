@@ -267,6 +267,8 @@ async def test_profit_matches_the_income_statement_when_accounting_is_on():
     assert n(r1.json()["net_profit"]) == n(branch["net_profit"])
     # Same documents, so the same sales figures as the operational path.
     assert p["net_revenue"] == "480.00" and p["total_cogs"] == "300.00"
+    # Each expense account with its English name, for a page read in English.
+    assert p["expenses_detail"] and all(e["note_en"] for e in p["expenses_detail"])
 
 
 async def test_revenue_is_net_of_vat_when_documents_carry_it():

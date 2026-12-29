@@ -286,9 +286,9 @@ describe("the products list on a phone", () => {
     fireEvent.click(coffee());
     expect(coffee().getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByText("تم تحديد 1 صنف")).toBeTruthy();
+    expect(screen.getByText("تم تحديد صنف واحد")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "اختيار الكل" }));
-    expect(screen.getByText("تم تحديد 2 صنف")).toBeTruthy();
+    expect(screen.getByText("تم تحديد صنفين")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "إلغاء التحديد" }));
     expect(coffee().getAttribute("aria-pressed")).toBeNull();
     fireEvent.click(coffee());
