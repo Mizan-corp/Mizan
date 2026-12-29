@@ -217,6 +217,6 @@ async def collect(appt_id: str, payload: Collect, db: AsyncSession = Depends(get
     if payload.amount > 0:
         if bill is None:
             raise HTTPException(status_code=400, detail="الكشف ده مجاني، مفيش فلوس تتحصّل.")
-        await billing.pay(db, user, bill, float(payload.amount), "cash", payload.warehouse_id, safe_id=payload.safe_id, wallet_id=payload.wallet_id)
+        await billing.pay(db, user, bill, float(payload.amount), payload.warehouse_id, safe_id=payload.safe_id, wallet_id=payload.wallet_id)
     await db.commit()
     return Collected(left=_money(bill.patient_amount - bill.paid_amount) if bill else Decimal("0.00"), next_id=after.id if after else None)

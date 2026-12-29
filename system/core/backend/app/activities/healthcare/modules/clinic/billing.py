@@ -77,13 +77,12 @@ async def _way(db: AsyncSession, safe_id: uuid.UUID | None, wallet_id: uuid.UUID
     return "bank" if bank else payments.method_of(safe_id, wallet_id)
 
 
-async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, method: str, branch: uuid.UUID | None = None, *,
+async def pay(db: AsyncSession, user: User, inv: ClinicInvoice, amount: float, branch: uuid.UUID | None = None, *,
               safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> None:
     """Money for a bill, up to what is left on it. The bill is locked, so two presses can't both take the same rest.
     Into the safe or the wallet named, else cash into the user's own open drawer in the bill's branch: with none open there it is refused.
     `branch`: the one named, for a bill from before branches were kept."""
-    if safe_id or wallet_id:
-        method = await _way(db, safe_id, wallet_id)
+    method = await _way(db, safe_id, wallet_id)
     # Cash goes into the drawer; what went into a bank account or a wallet is only on the shift's report, if one is open.
     in_drawer = method == "cash" and not safe_id
     shift = None if method == "cash" and safe_id else await drawer(db, user, inv, branch, needed=in_drawer)
