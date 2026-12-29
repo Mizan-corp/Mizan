@@ -40,7 +40,8 @@ async def _find_employee_by_user_id(db: AsyncSession, user_id: uuid.UUID):
     return result.scalar_one_or_none()
 
 
-async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None, on: date | None = None, why: str = ""):
+async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None, on: date | None = None, why: str = "",
+                                   employee_id: uuid.UUID | None = None):
     """Record shift variance as payroll advance/deduction, today or `on`."""
     if difference == 0:
         return
@@ -51,12 +52,12 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
     branch = (await db.execute(sqlt("SELECT name FROM warehouses WHERE id = :id"), {"id": shift.warehouse_id})).scalar()
     opened = shift.started_at.strftime("%Y-%m-%d") if shift.started_at else ""
     note = f"فرق عجز/زيادة الدرج — وردية {branch or 'الفرع'} {opened}{why}".strip()
-    emp_id = await _find_employee_by_user_id(db, shift.cashier_id)
+    emp_id = employee_id or await _find_employee_by_user_id(db, shift.cashier_id)
     if emp_id:
         await db.execute(sqlt("""
-            INSERT INTO hr_advances (id, employee_id, amount, note, record_type, date, created_by)
-            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, :on, :uid)
-        """), {"on": on or today(), "eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
+            INSERT INTO hr_advances (id, employee_id, amount, note, record_type, date, created_by, shift_id)
+            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, :on, :uid, :sid)
+        """), {"on": on or today(), "sid": shift_id, "eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
 
 
 async def _put_on_pay(db: AsyncSession, shift: Shift, by: uuid.UUID, sales_waiting: bool) -> None:
@@ -469,9 +470,11 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
 
     stopped = shift.closed_at is None and await db.scalar(
         sqlt("SELECT NOT is_active FROM users WHERE id = :u"), {"u": shift.cashier_id}) is True
+    from app.activities.general.modules.pos.never_taken import corrections
 
     return {
         "shift_id": shift_id,
+        "corrections": await corrections(db, shift),
         "late_count": late.n if late else 0,
         "late_cash": late.cash if late else Decimal("0"),
         "pay_to_settle": shift.pay_to_settle,

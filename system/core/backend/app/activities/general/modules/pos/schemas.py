@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -123,6 +123,13 @@ class HeldLine(BaseModel):
     at: datetime
 
 
+class ShortageCorrected(BaseModel):
+    """A payment of a closed shift found never taken (never_taken.py), and how much of the shortage it explained."""
+    amount: Decimal
+    on: date
+    customer: str | None
+
+
 class ShiftSummary(BaseModel):
     shift_id: uuid.UUID
     initial_amount: Decimal
@@ -143,6 +150,7 @@ class ShiftSummary(BaseModel):
     # Below zero: the cashier's to settle, from a month whose pay is closed. Above: a surplus not put on their pay.
     pay_to_settle: Decimal = Decimal("0")
     opened_by_name: str | None = None  # a manager, in the cashier's name
+    corrections: list[ShortageCorrected] = []  # the shortage itself stays as it was closed
     expected_balance: Decimal
     cash_in_drawer: Decimal | None = None
     wallet_total: Decimal | None = None

@@ -16,7 +16,7 @@ describe("print and export errors reach the user (REP-18)", () => {
 
   it("shows the server's Arabic message, or a general one", () => {
     expect(documentErrorMessage(new DocumentError(403, "ليس لديك صلاحية طباعة الفواتير"))).toBe("ليس لديك صلاحية طباعة الفواتير");
-    expect(documentErrorMessage(new Error("boom"))).toBe("تعذر فتح المستند. حاول مرة أخرى.");
+    expect(documentErrorMessage(new Error("boom"))).toBe("المستند ما فتحش. جرّب تاني.");
     showDocumentError(new ApiError(404, "الفرع غير موجود"));
     expect(shown).toEqual(["الفرع غير موجود"]);
   });

@@ -87,6 +87,8 @@ export interface ReturnRow {
 export interface PurchaseDetail extends PurchaseRow {
   ordered_total: string;
   prices_include_vat: boolean | null;
+  /** What its receipts left unpaid when it has no supplier. */
+  owed_to_nobody: string;
   invoice_image_url?: string | null;
   items: PurchaseLine[];
   receipts: Receipt[];

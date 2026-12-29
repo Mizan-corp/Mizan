@@ -146,6 +146,19 @@ describe("what it says", () => {
     expect(screen.getByRole("alert").textContent).toBe(en);
   });
 
+  it("takes a stopped person's name off on an English page too, where the message is in English", async () => {
+    useI18nStore.setState({ locale: "en" });
+    rememberPerson("t1", staff("sara", "Sara"));
+    open("people");
+    press(/Sara/);
+    fireEvent.change(box("Password"), { target: { value: "p" } });
+    const stopped = "دخولك متوقّف. كلّم صاحب المحل.";
+    state.post.mockRejectedValueOnce(new ApiError(403, "Your access was stopped. Talk to the shop's owner.", { detail: stopped }, stopped));
+    enter();
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Your access was stopped. Talk to the shop's owner."));
+    expect(peopleHere("t1")).toEqual([]);
+  });
+
   it.each(["people", "big_name", "card"])("%s is in English on an English page", (look) => {
     useI18nStore.setState({ locale: "en" });
     rememberPerson("t1", staff("sara", "Sara"));

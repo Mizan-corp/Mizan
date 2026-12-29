@@ -122,6 +122,7 @@ addErpStrings({
   "مشتريات مدفوعة": "Paid purchases",
   "مرتجعات مشتريات مستردة": "Purchase returns refunded",
   "مدفوعات الموردين": "Supplier payments",
+  "مشتريات نقدي من غير مورد": "Cash purchases with no supplier",
   "الرواتب": "Salaries",
   "سلف الموظفين": "Employee advances",
   "حركات الأدراج اليدوية": "Drawer movements by hand",

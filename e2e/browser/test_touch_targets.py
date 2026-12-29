@@ -1,4 +1,6 @@
 """A button from the shared kits is at least 44 px each way under a finger, and as small as it was under a mouse."""
+import re
+
 import pytest
 from conftest import erp_sign_in, workspace_url
 from playwright.sync_api import Browser, expect
@@ -50,6 +52,7 @@ def test_the_amounts_in_the_payment_window_fit_a_finger(browser: Browser, shop, 
         box.press("Enter")
         page.get_by_role("button", name="إتمام الدفع").click()  # by hand: a phone doesn't show the cart scan_and_pay looks for
         till.received.fill("100")
+        expect(till.pay).to_have_css("transform", re.compile(r"^(none|matrix\(1, 0, 0, 1, 0, 0\))$"))  # the window has finished growing
         boxes = {name: till.pay.get_by_role("button", name=name, exact=True).bounding_box() for name in QUICK}
         window, confirm = till.pay.bounding_box(), till.confirm.bounding_box()
         small = {name: (b["width"], b["height"]) for name, b in boxes.items() if min(b["width"], b["height"]) < 44}
