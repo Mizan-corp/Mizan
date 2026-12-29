@@ -8,6 +8,7 @@ HR-12 the rules that were fixed (weekend day, day rollover, paid leave days, the
 HR-15 the lists the screens page (attendance, advances, audit log) are paged; shifts can be edited and
       stopped; stopped employees can be listed; a shift that isn't the workspace's is a 404.
 """
+import re
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -276,5 +277,6 @@ async def test_payslips_name_the_workspaces_currency():
         await payroll.calculate_payroll_month(db, MONTH, str(user.id))
         ticket = (await routes.employee_report(emp_id=ws["emps"][0], month=MONTH, report_type="ticket", db=db, _=user)).body.decode()
         detailed = (await routes.employee_report(emp_id=ws["emps"][0], month=MONTH, report_type="detailed", db=db, _=user)).body.decode()
-    assert "ر.س" in ticket and "EGP" not in ticket
-    assert "ر.س" in detailed and "EGP" not in detailed
+    for page in (ticket, detailed):
+        words = re.sub(r"<style.*?</style>", "", page, flags=re.S)  # its fonts are in there, and any three letters may be in a font
+        assert "ر.س" in words and "EGP" not in words
