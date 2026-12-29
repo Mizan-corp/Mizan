@@ -315,6 +315,27 @@ async def test_services_and_what_is_never_counted_stay_out():
         assert len(said["refused"]) == 2 and len(said["saved"]) == 1  # scanned from outside the plan, it joins in
 
 
+@pytest.mark.parametrize("scope", ["category", "shelf", "uncounted"])
+async def test_a_count_of_a_part_opens_beside_products_with_no_category_or_shelf(scope):
+    """Neither is asked for when a product is added, and NULL is not «not in this part»: the page failed on it."""
+    env = await _shop()
+    async with _client() as c:
+        inside, bare, counted = await _add(env, c, "ماوس"), await _add(env, c, "كيبورد"), await _add(env, c, "شاشة")
+        t = env["tenant_id"]
+        category = (await _sql(env, "INSERT INTO categories (id, tenant_id, name) VALUES (gen_random_uuid(), :t, 'إكسسوارات') RETURNING id", t=t))[0].id
+        await _sql(env, "UPDATE products SET category_id = NULL, shelf_number = NULL WHERE tenant_id = :t", t=t)
+        await _sql(env, "UPDATE products SET category_id = :c, shelf_number = 'A1' WHERE tenant_id = :t AND id = :p", c=category, t=t, p=inside)
+        await _count(env, c, {counted: 3})
+        st = await _open(c, env, scope=scope, **{"category": {"category_id": str(category)}, "shelf": {"shelf": "A1"}}.get(scope, {}))
+        r = await c.get(f"{URL}/{st}/products", headers=env["h"]["storekeeper"])
+        assert r.status_code == 200, r.text
+        planned = {p["id"]: p["planned"] for p in r.json()["products"]}
+        assert (planned[inside], planned[bare], planned[counted]) == (True, scope == "uncounted", False)
+        assert (bare in {x["product_id"] for x in (await _review(c, env, st))["left"]}) is (scope == "uncounted")
+        under_way = (await c.get(f"{URL}/overview", params={"warehouse_id": str(env["a"])}, headers=env["h"]["manager"])).json()["open"]
+        assert under_way["planned"] == sum(planned.values())
+
+
 async def test_the_page_says_how_much_is_counted():
     env = await _shop()
     async with _client() as c:
