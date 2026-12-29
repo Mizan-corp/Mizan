@@ -77,6 +77,7 @@ describe("the reports page in English", () => {
   it("opens the movements behind what the stock lost, and says what has no cost", async () => {
     show("profit");
     expect(await screen.findByText("Products with no cost: 2")).toBeTruthy();
+    for (const words of ["Expenses and losses", "Plus stock found: 4.00 EGP", "Plus other income: 6.00 EGP"]) expect(screen.getByText(words)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Goods lost in transfer" }));
     expect((await screen.findByRole("link", { name: "Transfer TR-7" })).getAttribute("href")).toContain("/inventory/transfers/t1");
     expect([screen.getByText("No cost"), screen.getByText("dropped"), screen.getByText("Damaged")]).toHaveLength(3);

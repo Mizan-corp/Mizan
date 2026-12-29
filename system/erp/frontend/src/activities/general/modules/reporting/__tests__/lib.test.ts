@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgingSide, CashFlowReport, ProfitReport } from "../api";
-import { agingRows, bucketShare, cashFlowRows, flowLabel, monthToDate, profitRows } from "../lib";
+import { agingRows, bucketShare, cashFlowRows, costCard, flowLabel, monthToDate, profitRows } from "../lib";
 
 const profit: ProfitReport = {
   from_date: "2026-05-01", to_date: "2026-05-31", source: "operations", ledger_start: null, total_revenue: "580.00", total_returns: "100.00",
@@ -32,6 +32,17 @@ describe("profitRows with what the stock lost", () => {
       { label: "عجز وتلف المخزون", amount: "-50.00", kind: "line", opens: "loss", without_cost: 2 }, { label: "شاي", amount: "-40.00", kind: "line" },
       { label: "بضاعة زادت عن المسجل", amount: "20.00", kind: "line", opens: "surplus", without_cost: 0 }, { label: "إيرادات أخرى", amount: "15.00", kind: "line" },
     ]);
+  });
+});
+
+describe("costCard", () => {
+  it("names the losses and what came in besides the sales, so gross less the card is the net", () => {
+    const loss = (amount: string) => [{ note: "عجز الورديات", amount, opens: "shift_shortage" as const, without_cost: 0 }];
+    expect(costCard(profit)).toEqual({ losses: false, besides: [] });
+    expect(costCard({ ...profit, expenses_detail: loss("0.00") }).losses).toBe(false);
+    expect(costCard({ ...profit, other_income: "35.00", stock_surplus: { amount: "20.00", without_cost: 0 }, expenses_detail: loss("50.00") })).toEqual({
+      losses: true, besides: [{ text: "وزيادة في المخزون: {amount}", amount: "20.00" }, { text: "وإيرادات أخرى: {amount}", amount: "15.00" }],
+    });
   });
 });
 

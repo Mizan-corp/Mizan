@@ -216,4 +216,7 @@ addErpStrings({
   "وردية {who}": "{who}’s shift",
   "وردية": "Shift",
   "الوردية اتقفلت {when}": "The shift closed {when}",
+  "المصروفات والخساير": "Expenses and losses",
+  "وزيادة في المخزون: {amount}": "Plus stock found: {amount}",
+  "وإيرادات أخرى: {amount}": "Plus other income: {amount}",
 });

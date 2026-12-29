@@ -12,7 +12,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { ExportButtons, type Range, RangeFilters, SkeletonRows, useBranches } from "@activities/general/modules/accounting/components/shared";
 import type { Cell } from "@activities/general/modules/accounting/lib";
 import type { AgingReport, AgingSide, CashFlowReport, Overview, ProfitReport } from "../api";
-import { agingRows, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows, type ProfitRow } from "../lib";
+import { agingRows, BUCKET_LABEL, BUCKETS, bucketShare, cashFlowRows, costCard, flowLabel, METHOD_LABEL, MONEY_KIND, n, profitRows, type ProfitRow } from "../lib";
 import { ShiftsBehind, StockBehind } from "./Behind";
 import "../reportsStrings";
 
@@ -36,7 +36,7 @@ export function Loading<T>({ query, empty, emptyText, children }: {
   return <>{children(query.data)}</>;
 }
 
-function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "neg" | "pos" }) {
+function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "neg" | "pos" }) {
   return (
     <div className="rounded-xl border border-line bg-card p-4">
       <p className="text-xs text-muted">{label}</p>
@@ -69,7 +69,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
     <section className="flex flex-col gap-4">
       <RangeFilters value={range} onChange={onRange} />
       <Loading query={q}>
-        {(p) => (
+        {(p) => { const card = costCard(p); return (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-muted">
@@ -84,7 +84,8 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
             <div className="grid gap-3 sm:grid-cols-4">
               <Stat label={t("صافي المبيعات")} value={moneyIn(p.net_revenue, cur)} />
               <Stat label={t("مجمل الربح")} value={moneyIn(p.gross_profit, cur)} hint={tf("هامش {percent}%", { percent: p.gross_margin })} />
-              <Stat label={t("المصروفات")} value={moneyIn(p.total_expenses, cur)} />
+              <Stat label={t(card.losses ? "المصروفات والخساير" : "المصروفات")} value={moneyIn(p.total_expenses, cur)}
+                    hint={card.besides.length > 0 && card.besides.map((x) => <span key={x.text} className="block">{tf(x.text, { amount: moneyIn(x.amount, cur) })}</span>)} />
               <Stat label={D(p.net_profit).gte(0) ? t("صافي الربح") : t("صافي الخسارة")} value={moneyIn(p.net_profit, cur)}
                     hint={tf("هامش {percent}%", { percent: p.net_margin })} tone={D(p.net_profit).lt(0) ? "neg" : undefined} />
             </div>
@@ -109,7 +110,7 @@ export function ProfitView({ range, onRange }: { range: Range; onRange: (r: Rang
             {opened?.opens && (opened.opens === "shift_shortage" ? <ShiftsBehind title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />
               : <StockBehind line={opened.opens} title={opened.label} amount={opened.amount} source={p.source} range={range} onClose={() => setOpened(null)} />)}
           </>
-        )}
+        ); }}
       </Loading>
     </section>
   );

@@ -73,6 +73,17 @@ export function profitRows(p: ProfitReport, t: Say = arabic, en = false): Profit
   ];
 }
 
+/** What the card of the costs says beside its total, so gross less it is the net: whether losses are in it, and what came in
+ * besides the sales, each with its words. */
+export function costCard(p: ProfitReport): { losses: boolean; besides: { text: string; amount: string }[] } {
+  const surplus = D(p.stock_surplus?.amount ?? "0");
+  return {
+    losses: p.expenses_detail.some((e) => e.opens && !D(e.amount).isZero()),
+    besides: [{ text: "وزيادة في المخزون: {amount}", amount: surplus }, { text: "وإيرادات أخرى: {amount}", amount: D(p.other_income).minus(surplus) }]
+      .filter((x) => !x.amount.isZero()).map((x) => ({ ...x, amount: x.amount.toFixed(2) })),
+  };
+}
+
 export function cashFlowRows(cf: CashFlowReport, t: Say = arabic): Cell[][] {
   const rows: Cell[][] = cf.lines.map((l) => [t(flowLabel(l.key)), n(l.in), n(l.out), n(l.net)]);
   rows.push([t("الإجمالي"), n(cf.total_in), n(cf.total_out), n(cf.net_cash_flow)]);
