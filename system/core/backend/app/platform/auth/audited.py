@@ -17,13 +17,13 @@ DETAILS = {
 }
 AUDITED = {
     "user.sign_in": Action("تسجيل دخول", "Signed in", routine=True),
-    "user.sign_in_failed": Action("[كلمة مرور غلط على حساب {record}|محاولة دخول باسم مش موجود]",
+    "user.sign_in_failed": Action("[كلمة السر غلط على حساب {record}|محاولة دخول باسم مش موجود]",
                                   "[Wrong password for {record}|Tried to sign in with a name nobody has]", shows="times", unknown=True),
     "user.create": Action("إضافة مستخدم[: {record}]", "Added a user[: {record}]", shows="role"),
     "user.update": Action("تعديل بيانات مستخدم[: {record}]", "Changed a user[: {record}]", changes=True),
     "user.stop": Action("إيقاف دخول[ {record}| مستخدم]", "Stopped [{record}’s|a user’s] access"),
     "user.let_back_in": Action("رجوع دخول[ {record}| مستخدم]", "Gave [{record}|a user] access again"),
-    "user.reset_password": Action("كلمة مرور جديدة[ لـ {record}| لمستخدم]", "New password for [{record}|a user]"),
-    "user.change_password": Action("تغيير كلمة المرور بتاعته", "Changed their own password"),
+    "user.reset_password": Action("كلمة سر جديدة[ لـ {record}| لمستخدم]", "New password for [{record}|a user]"),
+    "user.change_password": Action("تغيير كلمة السر بتاعته", "Changed their own password"),
     "user.set_branches": Action("تحديد فروع[ {record}| مستخدم]", "Set [{record}’s|a user’s] branches", shows="warehouse_ids", changes=True),
 }

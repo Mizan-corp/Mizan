@@ -98,11 +98,17 @@ def _bases(names: Iterable[str]) -> set[str]:
     return {n.partition(":")[0] for n in names}
 
 
-def _of_branches(scope: Branches, params: dict) -> str:
-    if scope.alone and not scope.everything:  # the shop's one branch: what names no branch is theirs too
-        params["scope_wh"] = list(scope.warehouses or ())
+async def _of_branches(db: AsyncSession, scope: Branches, asked: Asked, above: list[uuid.UUID], params: dict) -> str:
+    """The rows of the branches read, and of those that name none (a price, a setting: the whole shop's) the ones
+    done by who works in these branches and isn't above the reader. A shop's one branch has them all."""
+    if scope.everything or asked.branch:
+        return scope.sql("al.branch_id", params)
+    params["scope_wh"] = list(scope.warehouses or ())
+    if scope.alone:
         return " AND (al.branch_id IS NULL OR al.branch_id = ANY(:scope_wh))"
-    return scope.sql("al.branch_id", params)
+    here = (await db.execute(text("SELECT DISTINCT user_id FROM user_warehouses WHERE warehouse_id = ANY(:w)"), {"w": params["scope_wh"]})).scalars()
+    params["here"] = list(set(here) - set(above))
+    return " AND (al.branch_id = ANY(:scope_wh) OR (al.branch_id IS NULL AND al.user_id = ANY(:here)))"
 
 
 def _shown_to(user, what: Declared) -> bool:
@@ -118,7 +124,7 @@ async def _where(db: AsyncSession, user, asked: Asked) -> tuple[str, dict]:
     if above := await rights.out_of_reach(db, user):
         params["above"] = above
         where += " AND NOT (al.entity_type = 'user' AND al.entity_id IS NOT NULL AND al.entity_id = ANY(:above))"
-    where += _of_branches(await readable(db, user, asked.branch), params)
+    where += await _of_branches(db, await readable(db, user, asked.branch), asked, above, params)
     if asked.who:
         params["who"] = asked.who
         where += " AND al.user_id = :who"

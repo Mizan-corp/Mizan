@@ -94,7 +94,7 @@ async def test_a_row_says_who_what_and_what_it_was(shop):  # noqa: F811
     for _ in range(3):
         await shop.do("POST", "/auth/login", {"username": body["username"], "password": "wrong-One-1", "tenant_slug": await _slug(shop)}, 401, {})
     row = (await _page(shop))["items"][0]
-    assert (row["who"], row["role"], _plain(row), row["change"]["now"]["text"]) == (None, None, "كلمة مرور غلط على حساب سيد", "3 مرات")
+    assert (row["who"], row["role"], _plain(row), row["change"]["now"]["text"]) == (None, None, "كلمة السر غلط على حساب سيد", "3 مرات")
 
 
 async def test_worth_a_look(shop):  # noqa: F811
@@ -136,7 +136,7 @@ async def test_the_main_ones_leave_out_a_days_routine(shop):  # noqa: F811
     said = [_plain(r) for r in main["items"]]
     assert {f"خصم على فاتورة {off}", f"خصم على فاتورة {confirmed['invoice_number']}", f"بيع «كراسة» بسعر تاني في فاتورة {below}",
             f"بيع «كراسة» بسعر تاني في فاتورة {above}", "قفل الوردية", "جرد «كراسة»", "إضافة صنف «كراسة»"} < set(said)
-    assert any(s.startswith("كلمة مرور غلط") for s in said) and main["total"] == len(said) and shown < {r["id"] for r in everything["items"]}
+    assert any(s.startswith("كلمة السر غلط") for s in said) and main["total"] == len(said) and shown < {r["id"] for r in everything["items"]}
     assert {r["id"] for r in (await _page(shop, kind="look", page_size=100))["items"]} < shown  # what is worth a look is always there
     assert len(await _sheet(shop, kind="main")) == len(said) + 1
 
@@ -173,7 +173,7 @@ async def test_who_reads_what(shop):  # noqa: F811
     _, cashier = await _signed_in(shop, ["pos"], [second])
     await _page(shop, cashier, 403)
     _, one = await _signed_in(shop, ["audit"], [second])
-    rows = (await _page(shop, one, page_size=100))["items"]
+    rows = [r for r in (await _page(shop, one, page_size=100))["items"] if r["what"] != "تسجيل دخول"]  # their own
     assert {r["branch"] for r in rows} == {"فرع المعادي"} and len(rows) == 3  # opened, closed, and the branch itself
     await _page(shop, one, 403, branch=shop.wh)
     offered = (await shop.c.get("/audit/activity/filters", headers=one)).json()
@@ -191,8 +191,34 @@ async def test_who_reads_what(shop):  # noqa: F811
     held = (await shop.do("GET", f"/permissions/{seller['id']}"))[0]["permissions"]
     _, manager = await _signed_in(shop, ["audit", "supervise", *held])
     seen = await _said(shop, manager, kind="people", page_size=100)
-    assert "كلمة مرور جديدة لـ سيد" in seen and not [r for r in seen if "صاحب المحل" in r]
-    assert "كلمة مرور جديدة لـ صاحب المحل" in await _said(shop, kind="people", page_size=100)
+    assert "كلمة سر جديدة لـ سيد" in seen and not [r for r in seen if "صاحب المحل" in r]
+    assert "كلمة سر جديدة لـ صاحب المحل" in await _said(shop, kind="people", page_size=100)
+
+
+async def _prices_changed(shop):  # noqa: F811
+    """What a manager of one of two branches reads of the price changes of five people."""
+    second = (await shop.do("POST", "/stock/warehouses", {"name": "فرع المعادي", "code": "WH9"}))[0]["id"]
+    _, manager = await _signed_in(shop, ["audit", "inventory"], [second])
+    _, his = await _signed_in(shop, ["inventory"], [second])
+    _, away = await _signed_in(shop, ["inventory"], [shop.wh])
+    _, above = await _signed_in(shop, ["inventory", "finance"], [second])
+    for name, h in (("بتاعه", manager), ("موظف عنده", his), ("فرع تاني", away), ("أعلى منه", above), ("المالك", shop.h)):
+        product = (await shop.do("POST", "/products", {"name": name, "retail_price": "15", "cost_price": "10"}))[0]
+        await shop.do("PUT", f"/products/{product['id']}", {"retail_price": "12"}, 200, h)
+    return second, manager, [s for s in await _said(shop, manager, kind="main", page_size=100) if s.startswith("تغيير سعر")]
+
+
+async def test_a_branch_manager_reads_what_his_people_did_for_the_whole_shop(shop):  # noqa: F811
+    second, manager, seen = await _prices_changed(shop)
+    assert {"تغيير سعر «بتاعه»", "تغيير سعر «موظف عنده»"} <= set(seen)
+    # Asked for by its name, the branch lists what happened in it.
+    assert not [s for s in await _said(shop, manager, branch=second, page_size=100) if s.startswith("تغيير سعر")]
+
+
+async def test_a_branch_manager_reads_nothing_the_head_office_did_for_the_whole_shop(shop):  # noqa: F811
+    _, _, seen = await _prices_changed(shop)
+    assert not {"تغيير سعر «فرع تاني»", "تغيير سعر «أعلى منه»", "تغيير سعر «المالك»"} & set(seen)
+    assert len([s for s in await _said(shop, page_size=100) if s.startswith("تغيير سعر")]) == 5  # the owner reads them all
 
 
 async def _sheet(shop, **asked):  # noqa: F811

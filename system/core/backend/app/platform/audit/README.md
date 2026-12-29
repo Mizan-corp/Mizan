@@ -11,7 +11,8 @@ The audit trail: who did what, when, in which branch, with the old and the new v
 - `activity.py`: the page «مين عمل إيه» (`/audit`, permission `audit`): the rows in words, a page at a time, its
   filters, and its Excel file. It writes nothing and has no table of its own.
   - A detail nobody declared is never shown, and an old row says its old value isn't there.
-  - Each user reads their own branches, the actions they hold the permission for (a clinic's need `clinic:view`,
+  - Each user reads their own branches; what names no branch (a price, a setting) when who did it works in one of
+    them and has no more rights than theirs; the actions they hold the permission for (a clinic's need `clinic:view`,
     the opening of a patient's file `clinic:privacy`), and no line about an account they may not change: the
     owner's, or one with more rights.
 - **Never in a row:** a password, a token, or a customer's phone, address or notes (`private`: only that it changed).
