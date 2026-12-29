@@ -30,7 +30,7 @@ from app.platform.permissions.roles import ROLE_LABELS, role_name_en
 from app.platform.tenancy.clock import day_bounds
 from app.platform.tenancy.context import bound_tenant_id
 
-LOOK = "look"  # «محتاج مراجعة», beside the kinds
+LOOK, MAIN = "look", "main"  # «محتاج مراجعة» and «المهم», beside the kinds
 _NAME = "al.entity_type || '.' || al.action_type"
 _KINDS = (actions.SALES, actions.MONEY, actions.STOCK, actions.PEOPLE, actions.SETTINGS)
 _REASONS = (actions.DISCOUNT, actions.BELOW_PRICE, actions.CANCELLED, actions.SHORT)
@@ -69,19 +69,32 @@ class _Names:
             parts.append(f"(al.entity_type = {self._list([entity])} AND NOT {_NAME} = {self._list(named)})")
         return f"({' OR '.join(parts)})" if parts else "false"
 
+    # CASE keeps each condition to its own action's rows: another's details may hold something else under the same name.
+    def _rows(self, name: str, only: str = "") -> str:
+        base, _, detail = name.partition(":")
+        return " AND ".join(filter(None, [self.among([base]), detail and f"jsonb_exists(d, '{detail}')", only and f"({only})"]))
+
+    def _looks(self) -> dict[str, str]:
+        return {n: f"WHEN {self._rows(n, w.action.when)} THEN true" for n, w in actions.declared().items() if w.action.look}
+
     def worth_a_look(self) -> str:
-        """The rows «محتاج مراجعة» lists. CASE keeps each condition to its own action's rows: another's details
-        may hold something else under the same name."""
-        parts = []
-        for name, what in actions.declared().items():
-            if what.action.look is None:
-                continue
-            base, _, detail = name.partition(":")
-            when = [f"jsonb_exists(d, '{detail}')"] if detail else []
-            when += [what.action.when] if what.action.when else []
-            parts.append(f"WHEN {self.among([base])} AND ({' AND '.join(when) or 'true'}) THEN true")
-        looked = {n.partition(":")[0] for n, w in actions.declared().items() if w.action.look}
-        return f"CASE WHEN NOT {self.among(looked)} THEN false {' '.join(parts)} ELSE false END"
+        """The rows «محتاج مراجعة» lists."""
+        looks = self._looks()
+        return f"CASE WHEN NOT {self.among(_bases(looks))} THEN false {' '.join(looks.values())} ELSE false END"
+
+    def that_matter(self) -> str:
+        """The rows «المهم» lists: all but a day's routine, which is never one worth a look."""
+        routine = {n: w.action.routine for n, w in actions.declared().items() if w.action.routine}
+        usual = _bases(routine)
+        named = [n for n in actions.declared() if ":" in n and n not in routine and _bases([n]) <= usual]
+        parts = [look for n, look in self._looks().items() if _bases([n]) <= usual]
+        parts += [f"WHEN {self._rows(n)} THEN true" for n in named]
+        parts += [f"WHEN {self._rows(n, '' if only is True else only)} THEN false" for n, only in routine.items()]
+        return f"CASE WHEN NOT {self.among(usual)} THEN true {' '.join(parts)} ELSE true END"
+
+
+def _bases(names: Iterable[str]) -> set[str]:
+    return {n.partition(":")[0] for n in names}
 
 
 def _of_branches(scope: Branches, params: dict) -> str:
@@ -117,6 +130,8 @@ async def _where(db: AsyncSession, user, asked: Asked) -> tuple[str, dict]:
         where += " AND al.created_at < :end"
     if asked.kind == LOOK:
         where += f" AND {names.worth_a_look()}"
+    elif asked.kind == MAIN:
+        where += f" AND {names.that_matter()}"
     elif asked.kind:
         of_kind = {n for n, w in actions.declared().items() if ":" not in n and w.kind.id == asked.kind}
         if not of_kind:

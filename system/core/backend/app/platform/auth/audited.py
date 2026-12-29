@@ -16,7 +16,7 @@ DETAILS = {
     "email": Detail("الإيميل", "Email"),
 }
 AUDITED = {
-    "user.sign_in": Action("تسجيل دخول", "Signed in"),
+    "user.sign_in": Action("تسجيل دخول", "Signed in", routine=True),
     "user.sign_in_failed": Action("[كلمة مرور غلط على حساب {record}|محاولة دخول باسم مش موجود]",
                                   "[Wrong password for {record}|Tried to sign in with a name nobody has]", shows="times", unknown=True),
     "user.create": Action("إضافة مستخدم[: {record}]", "Added a user[: {record}]", shows="role"),

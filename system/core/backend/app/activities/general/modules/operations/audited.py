@@ -11,8 +11,8 @@ DETAILS = {
 AUDITED = {
     "dispatch.create": Action("صرف بضاعة[ من «{from}»][ لـ «{to}»]", "Sent goods[ from “{from}”][ to “{to}”]"),
     "dispatch.cancel": Action("إلغاء إذن الصرف[ {doc_number}]", "Cancelled the dispatch[ {doc_number}]", reason="reason"),
-    "stock_request.create": Action("طلب بضاعة[ من «{from}»][ لـ «{to}»]", "Asked for goods[ from “{from}”][ for “{to}”]"),
-    "stock_request.approve": Action("الموافقة على طلب البضاعة[ {doc_number}]", "Approved the request for goods[ {doc_number}]", reason="note"),
-    "stock_request.fulfil": Action("صرف طلب البضاعة[ {doc_number}]", "Sent the goods requested[ {doc_number}]"),
+    "stock_request.create": Action("طلب بضاعة[ من «{from}»][ لـ «{to}»]", "Asked for goods[ from “{from}”][ for “{to}”]", routine=True),
+    "stock_request.approve": Action("الموافقة على طلب البضاعة[ {doc_number}]", "Approved the request for goods[ {doc_number}]", reason="note", routine=True),
+    "stock_request.fulfil": Action("صرف طلب البضاعة[ {doc_number}]", "Sent the goods requested[ {doc_number}]", routine=True),
     "stock_request.cancel": Action("إلغاء طلب البضاعة[ {doc_number}]", "Cancelled the request for goods[ {doc_number}]", reason="reason"),
 }

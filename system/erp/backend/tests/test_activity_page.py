@@ -113,6 +113,34 @@ async def test_worth_a_look(shop):  # noqa: F811
     assert _change(below) == (("12", True), ("9", True))
 
 
+async def test_the_main_ones_leave_out_a_days_routine(shop):  # noqa: F811
+    product, shift, sales = await _sales(shop)
+    line = {"product_id": product["id"], "qty": "1", "unit_price": "12"}
+    for more in ({}, {"discount": "3"}):
+        draft = (await shop.do("POST", "/sales/draft", {"warehouse_id": shop.wh, "items": [{**line, **more}]}))[0]
+        confirmed = (await shop.do("PUT", f"/sales/{draft['id']}/confirm"))[0]
+    await shop.do("POST", f"/shifts/{shift['id']}/close", {"closing_balance": "500", "next_day_drawer": "0"})  # more than expected
+    exact = (await shop.do("POST", "/shifts/open", {"warehouse_id": shop.wh, "initial_amount": "0"}))[0]
+    await shop.do("POST", f"/shifts/{exact['id']}/close", {"closing_balance": "0", "next_day_drawer": "0"})
+    for counted in ("44", "42"):  # as recorded, then two missing
+        await shop.do("POST", "/inventory/stock/counts", {"warehouse_id": shop.wh, "items": [{"product_id": product["id"], "qty": counted}]})
+    user, _ = await _signed_in(shop, [])
+    await shop.do("POST", "/auth/login", {"username": user["username"], "password": "wrong-One-1", "tenant_slug": await _slug(shop)}, 401, {})
+
+    main, everything = [await _page(shop, kind=kind, page_size=100) for kind in ("main", None)]
+    shown = {r["id"] for r in main["items"]}
+    left_out = [_plain(r) for r in everything["items"] if r["id"] not in shown]
+    plain, off, below, above = (s["invoice_number"] for s in sales)
+    assert {f"فاتورة بيع {plain}", "فتح وردية", "قفل الوردية", "جرد «كراسة»", "تسجيل دخول"} < set(left_out)
+    assert left_out.count("قفل الوردية") == left_out.count("جرد «كراسة»") == 1  # the exact ones
+    said = [_plain(r) for r in main["items"]]
+    assert {f"خصم على فاتورة {off}", f"خصم على فاتورة {confirmed['invoice_number']}", f"بيع «كراسة» بسعر تاني في فاتورة {below}",
+            f"بيع «كراسة» بسعر تاني في فاتورة {above}", "قفل الوردية", "جرد «كراسة»", "إضافة صنف «كراسة»"} < set(said)
+    assert any(s.startswith("كلمة مرور غلط") for s in said) and main["total"] == len(said) and shown < {r["id"] for r in everything["items"]}
+    assert {r["id"] for r in (await _page(shop, kind="look", page_size=100))["items"]} < shown  # what is worth a look is always there
+    assert len(await _sheet(shop, kind="main")) == len(said) + 1
+
+
 async def test_an_old_row_says_its_old_value_is_missing(shop):  # noqa: F811
     await _insert(shop, "product", "update", {"name": "مسطرة", "retail_price": "7.00", "is_active": True}, "تعديل المنتج")
     row = (await _page(shop))["items"][0]

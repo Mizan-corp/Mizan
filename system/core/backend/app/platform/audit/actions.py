@@ -15,6 +15,8 @@ Each owner declares the actions it records, in an `audited.py` beside its code:
 - Only what DETAILS declares is ever shown, so a detail nobody declared (a customer's phone, a diagnosis)
   stays out of the page and its Excel file.
 - `look` puts an action under «محتاج مراجعة», with the reason the page gives.
+- `routine` leaves an ordinary day's work (a sale, signing in) out of «المهم», where the page opens. A row that is
+  «محتاج مراجعة» is always in it, and so is one a name of its own describes ("sale.create:discount").
 
 They are found here the way framework/tracking.py finds trackers, so nothing central names a module."""
 from __future__ import annotations
@@ -98,6 +100,7 @@ class Action:
     reason: str = ""  # the detail with the reason its doer gave, or "note" for the row's own note
     look: Look | None = None
     when: str = ""  # …only then: SQL over the row's details, `d` (jsonb)
+    routine: bool | str = False  # a day's usual work; or only then: SQL as in `when`
     unknown: bool = False  # nobody is known to have done it: the row's name is the account it happened to
     needs: tuple[str, ...] = ()  # shown only to who holds one of these
     kind: Kind | None = None  # when it isn't its owner's

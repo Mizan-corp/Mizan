@@ -3,6 +3,7 @@ from app.platform.audit.actions import CANCELLED, MONEY, SHORT, Action, Detail, 
 
 KIND = MONEY
 _SHORT = "CAST(d ->> 'difference' AS numeric) < 0"
+_EXACT = "CAST(d ->> 'difference' AS numeric) = 0"
 RECORDS = {"shift": Record("shifts", "id", page="/shifts", open_ar="افتح الورديات", open_en="Open shifts", needs=("shifts",))}
 DETAILS = {
     "initial_amount": Detail("في الدرج أول الوردية", "In the drawer at the start", money=True),
@@ -19,14 +20,14 @@ DETAILS = {
     "invoice": Detail("الفاتورة", "Invoice"),
 }
 AUDITED = {
-    "shift.open": Action("فتح وردية", "Opened a shift", shows="initial_amount"),
+    "shift.open": Action("فتح وردية", "Opened a shift", shows="initial_amount", routine=True),
     "shift.open_for": Action("فتح وردية باسم [{cashier}|كاشير]، ودخوله موقوف", "Opened a shift for [{cashier}|a cashier], whose access is stopped", shows="initial_amount"),
     "shift.open_sent": Action("إرسال وردية [{cashier}|كاشير موقوف] اللي اتفتحت من غير نت", "Sent the shift [{cashier}|a stopped cashier] opened offline", shows="initial_amount"),
-    "shift.close": Action("قفل الوردية", "Closed the shift", shows="difference", reason="note", look=SHORT, when=_SHORT),
-    "shift.close_with_manager": Action("قفل الوردية بحضور[ {approved_by}| مدير]", "Closed the shift with [{approved_by}|a manager]", shows="difference", look=SHORT, when=_SHORT),
+    "shift.close": Action("قفل الوردية", "Closed the shift", shows="difference", reason="note", look=SHORT, when=_SHORT, routine=_EXACT),
+    "shift.close_with_manager": Action("قفل الوردية بحضور[ {approved_by}| مدير]", "Closed the shift with [{approved_by}|a manager]", shows="difference", look=SHORT, when=_SHORT, routine=_EXACT),
     "shift.count": Action("عدّ درج وردية اتقفلت من غير عدّ", "Counted a shift closed without a count", shows="difference", look=SHORT, when=_SHORT),
     "shift.recount": Action("[الفاتورة {invoice}|فاتورة] وصلت بعد قفل ورديتها", "[Invoice {invoice}|A sale] arrived after its shift closed", shows=("was", "difference"), look=SHORT, when=_SHORT),
-    "shift.transfer": Action("تسليم الدرج[ لـ {to}| لزميل]", "Handed the drawer to [{to}|a colleague]", shows="amount", look=SHORT, when=_SHORT),
+    "shift.transfer": Action("تسليم الدرج[ لـ {to}| لزميل]", "Handed the drawer to [{to}|a colleague]", shows="amount", look=SHORT, when=_SHORT, routine=_EXACT),
     "shift.revenue_delivery": Action("تسليم إيراد للخزنة[ «{safe}»]", "Moved drawer cash to the safe[ “{safe}”]", shows="amount"),
     "shift.drawer_deposit": Action("إيداع في الدرج", "Put money in the drawer", shows="amount", reason="note"),
     "shift.drawer_expense": Action("مصروف من الدرج", "An expense from the drawer", shows="amount", reason="note"),

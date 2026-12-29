@@ -29,7 +29,7 @@ TITLES = {
     "invoice_number": "رقم الفاتورة", "date": "التاريخ", "customer": "العميل", "total": "الإجمالي",
     "discount_amount": "خصم الفاتورة", "net_total": "الصافي", "paid_amount": "المدفوع", "is_credit": "آجل",
     "payment_method": "طريقة الدفع", "cashier": "الكاشير", "status": "الحالة", "warehouse": "الفرع", "qty": "الكمية",
-    "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
+    "on_the_way": "في الطريق لفرع تاني", "stock_value": "قيمة المخزون بالتكلفة", "phone": "الهاتف", "balance": "الرصيد", "credit_limit": "حد الائتمان",
     "description": "البيان", "amount": "المبلغ", "vendor": "المورد", "is_recurring": "متكرر", "po_number": "رقم أمر الشراء",
     "supplier": "المورد", "total_cost": "إجمالي التكلفة", "tax_amount": "ضريبة القيمة المضافة",
     "who": "مين", "what": "عمل إيه", "was": "كان", "now": "بقى", "all_details": "التفاصيل", "reason": "السبب",
@@ -51,7 +51,7 @@ def _cell(ws, row: int, col: int, val, key: str) -> None:
         ws.cell(row=row, column=col, value="نعم" if val else "لا")
     elif isinstance(val, (Decimal, float, int)):
         c = ws.cell(row=row, column=col, value=float(val) if isinstance(val, Decimal) else val)
-        if key == "qty":
+        if key in ("qty", "on_the_way"):
             c.number_format = QTY_FORMAT
         elif not isinstance(val, int):
             c.number_format = MONEY_FORMAT

@@ -22,7 +22,7 @@ AUDITED = {
     "user.permissions": Action("صلاحيات[ {record}| مستخدم]", "[{record}’s|A user’s] permissions", shows="added|removed"),
     "user.assign_roles": Action("أدوار[ {record}| مستخدم]", "[{record}’s|A user’s] roles", shows="roles", changes=True),
     "user.position": Action("المسمى الوظيفي[ لـ {record}| لمستخدم]", "[{record}’s|A user’s] job title", shows="position", changes=True),
-    "user.switch_role": Action("تبديل الدور اللي شغال بيه", "Switched the role they work in"),
+    "user.switch_role": Action("تبديل الدور اللي شغال بيه", "Switched the role they work in", routine=True),
     "role.create": Action("إضافة دور[ «{record}»]", "Added a role[ “{record}”]", shows="added|removed"),
     "role.update": Action("تعديل دور[ «{record}»]", "Changed a role[ “{record}”]", shows="added|removed"),
     "role.delete": Action("حذف دور[ «{record}»]", "Deleted a role[ “{record}”]"),

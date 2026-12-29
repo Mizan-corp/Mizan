@@ -79,6 +79,19 @@ describe("«مين عمل إيه»", () => {
     expect(screen.getByLabelText("From")).toBeTruthy();
   });
 
+  it("opens on what is important, and shows everything when asked", async () => {
+    await mount();
+    expect(asked().kind).toBe("main");
+    expect((screen.getByLabelText("Kind") as HTMLSelectElement).selectedOptions[0].text).toBe("Important");
+    expect(screen.getByText("Without ordinary sales and sign-ins")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    await waitFor(() => expect(asked().kind).toBeUndefined());
+    expect(at).toBe("/audit?kind=all");
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    choose("Kind", "main");
+    await waitFor(() => expect(at).toBe("/audit"));
+  });
+
   it("downloads what it shows", async () => {
     await mount("/audit?kind=money&when=30");
     fireEvent.click(screen.getByRole("button", { name: "Download Excel" }));

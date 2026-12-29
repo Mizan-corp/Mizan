@@ -31,21 +31,30 @@ def detail_of(key: str) -> Detail | None:
     return Detail(f"أقصى خصم % ({ROLE_LABELS[key]})", f"Highest discount % ({ROLE_LABELS_EN[key]})")
 
 
+def _other_price(ar: str, en: str) -> Action:
+    return Action(f"سعر تاني[ لـ «{{product}}»] في {ar}[ {{record}}]", f"[“{{product}}”|Goods] at another price in {en}[ {{record}}]",
+                  shows="other_prices", look=BELOW_PRICE, when=_BELOW)
+
+
 AUDITED = {
+    **{f"sale.{step}:other_prices": _other_price("مسودة الفاتورة", "the draft sale") for step in ("create_draft", "update_draft")},
+    **{f"quotation.{step}:other_prices": _other_price("عرض السعر", "the quotation") for step in ("create", "update")},
     "sale.create:other_prices": Action("بيع[ «{product}»] بسعر تاني في فاتورة[ {record}]", "[“{product}”|Goods] at another price in invoice[ {record}]",
                                        shows="other_prices", look=BELOW_PRICE, when=_BELOW),
     "sale.create:discount": Action("خصم على فاتورة[ {record}]", "Discount on invoice[ {record}]", shows="discount", look=DISCOUNT),
-    "sale.create": Action("فاتورة بيع[ {record}]", "Made invoice[ {record}]", shows="net_total"),
-    "sale.create_draft": Action("مسودة فاتورة جديدة[ {record}]", "New draft sale[ {record}]", shows="net_total"),
-    "sale.update_draft": Action("تعديل مسودة[ {record}]", "Changed the draft sale[ {record}]", shows="net_total", changes=True),
-    "sale.confirm_draft": Action("تأكيد مسودة الفاتورة[ {record}]", "Confirmed the draft sale[ {record}]", shows="net_total"),
+    "sale.create": Action("فاتورة بيع[ {record}]", "Made invoice[ {record}]", shows="net_total", routine=True),
+    "sale.create_draft": Action("مسودة فاتورة جديدة[ {record}]", "New draft sale[ {record}]", shows="net_total", routine=True),
+    "sale.update_draft": Action("تعديل مسودة[ {record}]", "Changed the draft sale[ {record}]", shows="net_total", changes=True, routine=True),
+    "sale.confirm_draft:discount": Action("خصم على فاتورة[ {record}]", "Discount on invoice[ {record}]", shows="discount", look=DISCOUNT),
+    "sale.confirm_draft": Action("تأكيد مسودة الفاتورة[ {record}]", "Confirmed the draft sale[ {record}]", shows="net_total", routine=True),
     "sale.delete": Action("حذف مسودة الفاتورة[ {record}]", "Deleted the draft sale[ {record}]", shows="net_total"),
     "sale.return": Action("مرتجع كامل لفاتورة[ {record}]", "Returned all of invoice[ {record}]", shows="amount"),
     "sale.partial_return": Action("مرتجع جزء من فاتورة[ {record}]", "Returned part of invoice[ {record}]", shows="amount"),
     "sale.cancel": Action("إلغاء فاتورة[ {record}]", "Cancelled invoice[ {record}]", shows="net_total", reason="note", look=CANCELLED),
-    "quotation.create": Action("عرض سعر جديد[ {record}]", "New quotation[ {record}]", shows="net_total"),
-    "quotation.update": Action("تعديل عرض السعر[ {record}]", "Changed the quotation[ {record}]", shows="net_total", changes=True),
-    "quotation.confirm": Action("تحويل عرض السعر[ {record}] لفاتورة", "Turned the quotation[ {record}] into a sale", shows="net_total"),
+    "quotation.create": Action("عرض سعر جديد[ {record}]", "New quotation[ {record}]", shows="net_total", routine=True),
+    "quotation.update": Action("تعديل عرض السعر[ {record}]", "Changed the quotation[ {record}]", shows="net_total", changes=True, routine=True),
+    "quotation.confirm:discount": Action("خصم على فاتورة[ {record}]", "Discount on invoice[ {record}]", shows="discount", look=DISCOUNT),
+    "quotation.confirm": Action("تحويل عرض السعر[ {record}] لفاتورة", "Turned the quotation[ {record}] into a sale", shows="net_total", routine=True),
     "quotation.delete": Action("حذف عرض السعر[ {record}]", "Deleted the quotation[ {record}]", shows="net_total"),
     "product.inventory_discrepancy": Action("بيع أكتر من الرصيد[ من «{product_name}»]", "Sold more than the stock[ of “{product_name}”]", shows="sold_qty", kind=STOCK),
     "role.discount_limits": Action("تغيير أقصى خصم للأدوار", "Changed the roles’ highest discount", changes=True, kind=PEOPLE),

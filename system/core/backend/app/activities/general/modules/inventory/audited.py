@@ -1,9 +1,11 @@
 """What products and stock record in the audit trail (app/platform/audit/actions.py)."""
 from app.framework.sheets import COSTS
-from app.platform.audit.actions import CANCELLED, SETTINGS, SHORT, STOCK, Action, Detail, Record
+from app.platform.audit.actions import CANCELLED, SETTINGS, SHORT, STOCK, Action, Detail, Look, Record
 
 KIND = STOCK
 _FEWER = "NOT COALESCE(CAST(d ->> 'first' AS boolean), false) AND CAST(d ->> 'counted' AS numeric) < CAST(d ->> 'recorded' AS numeric)"
+_AS_RECORDED = "CAST(d ->> 'counted' AS numeric) = CAST(d ->> 'recorded' AS numeric)"
+_MISSING = Look("النقص في التحويلات بين الفروع", "goods missing from a transfer")
 _PRODUCT = {"page": "/products?open={id}", "open_ar": "افتح الصنف", "open_en": "Open the product", "needs": ("inventory",)}
 RECORDS = {
     "product": Record("products", saved=("product", "name"), **_PRODUCT),
@@ -14,6 +16,7 @@ RECORDS = {
     "product_spec": Record("attribute_defs", saved=("name",)),
     "warehouse": Record("warehouses", saved=("name",)),
     "stocktake": Record("stocktakes", "number", saved=("number",)),
+    "transfer": Record("stock_transfers", "number", saved=("number",)),
 }
 DETAILS = {
     "name": Detail("الاسم", "Name"),
@@ -42,6 +45,7 @@ DETAILS = {
     "movements_deleted": Detail("حركات اتمسحت", "Movements deleted", number=True),
     "short": Detail("قيمة العجز", "Value short", money=True, needs=(COSTS,)),
     "over": Detail("قيمة الزيادة", "Value over", money=True, needs=(COSTS,)),
+    "responsible": Detail("المسؤول", "Responsible"),
 }
 AUDITED = {
     "product.create": Action("إضافة صنف[ «{record}»]", "Added a product[ “{record}”]", shows="retail_price"),
@@ -52,7 +56,7 @@ AUDITED = {
     "product.barcode_add": Action("إضافة باركود لصنف[ «{record}»]", "Added a barcode[ to “{record}”]", shows="barcode"),
     "product.barcode_update": Action("تغيير باركود صنف[ «{record}»]", "Changed the barcode of[ “{record}”| a product]", shows=("from", "to")),
     "product.barcode_delete": Action("حذف باركود من صنف[ «{record}»]", "Deleted a barcode[ of “{record}”]", shows="barcode"),
-    "product.image_add": Action("إضافة صورة لصنف[ «{record}»]", "Added a photo[ to “{record}”]"),
+    "product.image_add": Action("إضافة صورة لصنف[ «{record}»]", "Added a photo[ to “{record}”]", routine=True),
     "product.image_remove": Action("شيل صورة من صنف[ «{record}»]", "Removed a photo[ of “{record}”]"),
     "product.specs": Action("تعديل مواصفات صنف[ «{record}»]", "Changed the details of [“{record}”|a product]"),
     "product.reorder_level": Action("تغيير حد إعادة الطلب لأصناف", "Changed products’ reorder level", shows="reorder_level"),
@@ -72,7 +76,8 @@ AUDITED = {
     "stock.adjustment:balance": Action("تعديل رصيد[ «{record}»| صنف]", "Changed the stock of [“{record}”|a product]", shows="balance", reason="note"),
     "stock.adjustment": Action("تعديل رصيد[ «{record}»| صنف]", "Changed the stock of [“{record}”|a product]", shows="qty", changes=True),
     "stock.count:first": Action("أول جرد[ «{record}»| لصنف]", "First count of [“{record}”|a product]", shows="counted"),
-    "stock.count": Action("جرد[ «{record}»| صنف]", "Counted [“{record}”|a product]", shows=("recorded", "counted"), look=SHORT, when=_FEWER),
+    "stock.count": Action("جرد[ «{record}»| صنف]", "Counted [“{record}”|a product]", shows=("recorded", "counted"), look=SHORT, when=_FEWER,
+                          routine=_AS_RECORDED),
     "stock.count_refused": Action("جرد[ «{record}»| صنف] محتاج اعتماد، ما اتسجلش", "A count of [“{record}”|a product] that needs approval, not saved",
                                   shows=("recorded", "counted"), look=SHORT, when=_FEWER),
     "stock.transfer": Action("نقل[ «{record}»| بضاعة] لفرع تاني", "Moved [“{record}”|stock] to another branch", shows="qty"),
@@ -81,6 +86,17 @@ AUDITED = {
     "stocktake.recount": Action("طلب عدّ صنف تاني في الجرد[ رقم {record}]", "Asked for a product to be counted again in the stocktake[ no. {record}]"),
     "stocktake.approve": Action("اعتماد الجرد[ رقم {record}]", "Approved the stocktake[ no. {record}]"),
     "stocktake.cancel": Action("إلغاء الجرد[ رقم {record}]", "Cancelled the stocktake[ no. {record}]", look=CANCELLED),
+    "transfer.sent": Action("إرسال بضاعة لفرع تاني[ {record}]", "Sent goods to another branch[ {record}]"),
+    "transfer.moved": Action("نقل بضاعة لفرع تاني ووصلت[ {record}]", "Moved goods to another branch at once[ {record}]"),
+    "transfer.received": Action("استلام بضاعة من فرع تاني[ {record}]", "Received goods from another branch[ {record}]", routine=True),
+    "transfer.part": Action("استلام جزء من بضاعة جاية[ {record}]", "Received part of the goods sent[ {record}]"),
+    "transfer.short": Action("استلام بضاعة ناقصة[ {record}]", "Received fewer goods than were sent[ {record}]", look=_MISSING),
+    "transfer.took_back": Action("رجوع بضاعة تحويل[ {record}]", "Took back the goods of transfer[ {record}]"),
+    "transfer.found": Action("الناقص في التحويل[ {record}] وصل", "The missing goods of transfer[ {record}] arrived"),
+    "transfer.stayed": Action("الناقص في التحويل[ {record}] لسه في مكانه", "The missing goods of transfer[ {record}] never left"),
+    "transfer.lost": Action("تسجيل ناقص التحويل[ {record}] خسارة", "Recorded the missing goods of transfer[ {record}] as lost", shows="responsible", look=_MISSING),
+    "transfer.sent_more": Action("الزيادة في التحويل[ {record}] اتبعتت فعلًا", "The extra goods of transfer[ {record}] were sent"),
+    "transfer.miscounted": Action("الزيادة في التحويل[ {record}] غلطة عدّ", "The extra goods of transfer[ {record}] were a miscount"),
     "warehouse.create": Action("إضافة فرع[ «{record}»]", "Added a branch[ “{record}”]", kind=SETTINGS),
     "warehouse.update": Action("تعديل فرع[ «{record}»]", "Changed a branch[ “{record}”]", changes=True, kind=SETTINGS),
     "warehouse.deactivate": Action("إيقاف فرع[ «{record}»]", "Stopped a branch[ “{record}”]", kind=SETTINGS),

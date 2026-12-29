@@ -72,14 +72,14 @@ export async function siteJsonRequest<T>(baseUrl: string, method: string, path: 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    let detail = "";
+    let detail = "", detailEn: string | undefined;
     try {
       const data: unknown = await response.json();
       if (data && typeof data === "object" && typeof (data as { detail?: unknown }).detail === "string") {
-        detail = (data as { detail: string }).detail;
+        ({ detail, detail_en: detailEn } = data as { detail: string; detail_en?: string });
       }
     } catch { /* non-JSON error body: keep the generic message */ }
-    throw new SiteApiError(response.status, detail);
+    throw new SiteApiError(response.status, detail, detailEn);
   }
   return (await response.json()) as T;
 }

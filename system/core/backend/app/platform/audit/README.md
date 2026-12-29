@@ -6,7 +6,8 @@ The audit trail: who did what, when, in which branch, with the old and the new v
   action's own transaction, before its commit. `changed(before, after, private=…)` gives the changes as
   `{field: {"from", "to"}}`.
 - `actions.py`: each owner declares its actions in its `audited.py`: their names in Arabic and English, which
-  details may be shown, and which are «محتاج مراجعة». A new module needs nothing else to be in the page.
+  details may be shown, which are «محتاج مراجعة», and which are a day's routine that «المهم» leaves out. A new
+  module needs nothing else to be in the page.
 - `activity.py`: the page «مين عمل إيه» (`/audit`, permission `audit`): the rows in words, a page at a time, its
   filters, and its Excel file. It writes nothing and has no table of its own.
   - A detail nobody declared is never shown, and an old row says its old value isn't there.

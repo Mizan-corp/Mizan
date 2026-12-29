@@ -160,4 +160,16 @@ addErpStrings({
   "خصم «{name}» غير صحيح": "The discount on “{name}” is not right",
   "خصم الفاتورة غير صحيح": "The invoice's discount can't be read",
   "خصم «{name}» أكبر من قيمة البند": "The discount on “{name}” is more than the line",
+  "طلبات مكتملة من غير فاتورة": "Completed orders with no invoice",
+  "الطلبات دي اكتملت والمبيعات واقفة، فمش محسوبة في المبيعات ولا التقارير. فاتورة الطلب بتتسجل بتاريخ النهاردة. لو كنت سجّلت بيعه بنفسك، قول كده بدل ما تعملها.":
+    "These orders were completed while Sales was off, so neither your sales nor your reports have them. An order's invoice is dated today. If you recorded its sale yourself, say so instead of making it.",
+  "اعمل الفاتورة": "Make the invoice",
+  "اعمل فاتورة الطلب {number}": "Make the invoice of order {number}",
+  "اتعملت الفاتورة {number}": "Invoice {number} is made",
+  "سجّلتها بنفسي": "I recorded it myself",
+  "سجّلت بيع الطلب {number} بنفسي": "I recorded the sale of order {number} myself",
+  "طلبات سجّلتوا بيعها بنفسكم: {n}": "Orders whose sale you recorded yourselves: {n}",
+  "قال كده {name}، {when}": "Said by {name}, {when}",
+  "رجّعه للقايمة": "Put it back",
+  "رجّع الطلب {number} للقايمة": "Put order {number} back on the list",
 });

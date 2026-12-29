@@ -26,13 +26,13 @@ DETAILS = {
     "notes": Detail("الملاحظات", "Notes", private=True),
 }
 AUDITED = {
-    "purchase.create": Action("أمر شراء جديد[ {record}]", "New purchase order[ {record}]", shows="total"),
+    "purchase.create": Action("أمر شراء جديد[ {record}]", "New purchase order[ {record}]", shows="total", routine=True),
     "purchase.update": Action("تعديل أمر الشراء[ {record}]", "Changed the purchase order[ {record}]", shows="total", changes=True),
     "purchase.receive": Action("استلام مشتريات[ {record}]", "Received purchase[ {record}]", shows="total"),
     "purchase.close": Action("قفل أمر الشراء[ {record}] من غير الباقي", "Closed the purchase order[ {record}] without the rest", reason="reason"),
     "purchase.cancel": Action("إلغاء أمر الشراء[ {record}]", "Cancelled the purchase order[ {record}]", reason="reason", look=CANCELLED),
     "purchase.delete": Action("حذف مسودة أمر الشراء[ {record}]", "Deleted the draft purchase order[ {record}]"),
-    "supplier.create": Action("إضافة مورد[: {record}]", "Added a supplier[: {record}]"),
+    "supplier.create": Action("إضافة مورد[: {record}]", "Added a supplier[: {record}]", routine=True),
     "supplier.update": Action("تعديل بيانات مورد[: {record}]", "Changed a supplier[: {record}]", changes=True),
     "supplier.stop": Action("إيقاف مورد[: {record}]", "Stopped a supplier[: {record}]"),
     "supplier.activate": Action("تشغيل مورد[: {record}]", "Turned a supplier back on[: {record}]"),

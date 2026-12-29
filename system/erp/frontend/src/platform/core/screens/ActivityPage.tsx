@@ -26,6 +26,8 @@ import { TenantLink } from "@app/lib/tenant";
 import type { Activity, ActivityFilters, ActivityPage as Paged, ActivityValue } from "../api";
 
 const LOOK = "look"; // «محتاج مراجعة»
+// «المهم», where the page opens: all but a day's routine, as each module declares it. EVERYTHING is the page's own word.
+const MAIN = "main", EVERYTHING = "all";
 const DAYS = "x"; // the period's two days are picked
 const PERIODS: Record<string, [string, string]> = {
   "0": ["النهارده", "Today"], "1": ["امبارح", "Yesterday"], "7": ["آخر 7 أيام", "Last 7 days"], "30": ["آخر 30 يوم", "Last 30 days"],
@@ -81,11 +83,11 @@ export default function ActivityPage() {
     for (const [k, v] of Object.entries({ page: "", ...next })) if (v) p.set(k, v); else p.delete(k);
     return p;
   }, { replace: true });
-  const who = get("who"), kind = get("kind"), branch = get("branch"), when = get("when") in PERIODS ? get("when") : USUAL;
+  const who = get("who"), kind = get("kind") || MAIN, branch = get("branch"), when = get("when") in PERIODS ? get("when") : USUAL;
   const from = get("from"), to = get("to"), page = Math.max(1, Number(get("page")) || 1), size = Number(get("size")) || 50;
   const [open, setOpen] = useState<Activity | null>(null);
 
-  const asked = { who: who || undefined, kind: kind || undefined, branch: branch || undefined, ...daysOf(when, from, to) };
+  const asked = { who: who || undefined, kind: kind === EVERYTHING ? undefined : kind, branch: branch || undefined, ...daysOf(when, from, to) };
   const language = en ? "en" : "ar";
   const filters = useQuery({ queryKey: ["audit", "filters", language], queryFn: () => api.get<ActivityFilters>("/audit/activity/filters", { lang: language }) });
   const list = useQuery({
@@ -94,7 +96,7 @@ export default function ActivityPage() {
     placeholderData: keepPreviousData,
   });
   const rows = list.data?.items ?? [], days = byDay(rows);
-  const on = [who, kind, branch, when !== USUAL].filter(Boolean).length;
+  const on = [who, kind !== MAIN, branch, when !== USUAL].filter(Boolean).length;
   const title = say("مين عمل إيه", "Who did what");
   const person = (r: Activity) => r.who ?? say("مش معروف مين", "Not known who");
   const reasons = filters.data?.look ?? [];
@@ -126,19 +128,26 @@ export default function ActivityPage() {
                    search={choice("who", say("مين", "Who"), who, named(say("كل الناس", "Everyone"), filters.data?.people), (v) => set({ who: v }), "md:w-44")}>
         {choice("kind", say("النوع", "Kind"), kind,
           <>
-            <option value="">{say("كل الأنواع", "Everything")}</option>
+            <option value={MAIN}>{say("المهم", "Important")}</option>
+            <option value={EVERYTHING}>{say("كل الأنواع", "Everything")}</option>
             <option value={LOOK}>{say("محتاج مراجعة", "Worth a look")}</option>
             {filters.data?.kinds.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-          </>, (v) => set({ kind: v }), "md:w-44")}
+          </>, (v) => set({ kind: v === MAIN ? "" : v }), "md:w-44")}
         {(filters.data?.branches.length ?? 0) > 1 && choice("branch", say("الفرع", "Branch"), branch, named(say("كل الفروع", "All branches"), filters.data?.branches), (v) => set({ branch: v }), "md:w-40")}
         {choice("when", say("الفترة", "When"), when, Object.entries(PERIODS).sort(([a], [b]) => Number(a === DAYS) - Number(b === DAYS)).map(([v, name]) => <option key={v} value={v}>{say(...name)}</option>),
           (v) => set({ when: v === USUAL ? "" : v, from: v === DAYS ? daysFrom(today(), -6) : "", to: v === DAYS ? today() : "" }), "md:w-40")}
         {when === DAYS && <>{day("from", say("من", "From"), from, { max: to || today() })}{day("to", say("إلى", "To"), to, { min: from || undefined, max: today() })}</>}
       </ListFilters>
       {kind === LOOK && look && <p className="-mb-2 text-sm text-muted-foreground">{look}.</p>}
+      {kind === MAIN && (
+        <p className="-my-2 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          {say("من غير البيع العادي وتسجيل الدخول", "Without ordinary sales and sign-ins")}
+          <Button variant="link" className="px-0 max-md:h-11" onClick={() => set({ kind: EVERYTHING })}>{say("ورّي الكل", "Show all")}</Button>
+        </p>
+      )}
 
       <ListState status={list.isLoading ? "loading" : list.isError ? "error" : "ready"} isEmpty={rows.length === 0} onRetry={() => list.refetch()} emptyIcon={History}
-                 emptyTitle={on ? say("مفيش حاجة بالاختيارات دي", "Nothing matches these choices") : say("مفيش حاجة في آخر 7 أيام", "Nothing in the last 7 days")}
+                 emptyTitle={on ? say("مفيش حاجة بالاختيارات دي", "Nothing matches these choices") : say("مفيش حاجة مهمة في آخر 7 أيام", "Nothing important in the last 7 days")}
                  emptyDescription={on ? say("غيّر الاختيارات أو امسحها.", "Change the choices or clear them.") : say("أي تغيير في الأسعار أو الفلوس أو المخزون أو الصلاحيات هيظهر هنا.", "Any change to prices, money, stock or permissions shows here.")}
                  emptyAction={on ? <Button variant="outline" onClick={() => setQ({}, { replace: true })}>{say("امسح الاختيارات", "Clear the choices")}</Button>
                    : <Button variant="outline" onClick={() => set({ when: "30" })}>{say("آخر 30 يوم", "Last 30 days")}</Button>}>

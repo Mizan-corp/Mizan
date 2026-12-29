@@ -22,12 +22,12 @@ DETAILS = {
     "notes": Detail("الملاحظات", "Notes", private=True),
 }
 AUDITED = {
-    "customer.create": Action("إضافة عميل[: {record}]", "Added a customer[: {record}]"),
+    "customer.create": Action("إضافة عميل[: {record}]", "Added a customer[: {record}]", routine=True),
     "customer.update": Action("تعديل بيانات عميل[: {record}]", "Changed a customer[: {record}]", changes=True),
     "customer.stop": Action("إيقاف عميل[: {record}]", "Stopped a customer[: {record}]"),
     "customer.activate": Action("تشغيل عميل[: {record}]", "Turned a customer back on[: {record}]"),
     "customer.delete": Action("حذف عميل[: {record}]", "Deleted a customer[: {record}]"),
-    "customer_payment.create": Action("تحصيل من[ {record}| عميل]", "Took a payment from [{record}|a customer]", shows="amount", kind=MONEY),
+    "customer_payment.create": Action("تحصيل من[ {record}| عميل]", "Took a payment from [{record}|a customer]", shows="amount", kind=MONEY, routine=True),
     "customer_payment.reverse": Action("إلغاء تحصيل من[ {record}| عميل]", "Reversed a payment from [{record}|a customer]", shows="amount",
                                        reason="reason", look=CANCELLED, kind=MONEY),
     "customer_adjustment.create": Action("تعديل رصيد[ {record}| عميل]", "Changed [{record}’s|a customer’s] balance",

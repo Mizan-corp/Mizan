@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { FilePenLine, Plus, Send, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { date as fmtDate, dateTime } from "@/lib/format";
+import { useErpText } from "@app/lib/erpStrings";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Select, useToast } from "@/components/ui";
 import type { Draft, DraftRow, EntryRow, Paged, PostResult } from "../api";
@@ -16,6 +17,7 @@ import { AccountingHeader, AccountSelect, Money, PERM, SkeletonRows, useChart } 
 const PAGE = 50;
 
 export default function JournalPage() {
+  const { t } = useErpText();
   const can = useAuth((s) => s.can);
   const canView = can(PERM.view);
   const canWrite = can(PERM.journal);
@@ -26,17 +28,17 @@ export default function JournalPage() {
   return (
     <div className="flex flex-col gap-6">
       <AccountingHeader
-        title="دفتر اليومية"
-        subtitle="كل القيود المرحّلة في الدفاتر، تلقائية من المستندات أو يدوية، ومسودات القيود اليدوية"
+        title={t("دفتر اليومية")}
+        subtitle={t("كل القيود المرحّلة في الدفاتر، تلقائية من المستندات أو يدوية، ومسودات القيود اليدوية")}
         actions={canWrite && (
           <Button onClick={() => { setEditing(null); setFormOpen(true); }}>
-            <Plus size={16} /> قيد يومية جديد
+            <Plus size={16} /> {t("قيد يومية جديد")}
           </Button>
         )}
       />
       {canView && canWrite && (
         <div className="flex gap-2" role="tablist">
-          {([["entries", "القيود المرحّلة"], ["drafts", "المسودات"]] as const).map(([key, label]) => (
+          {([["entries", t("القيود المرحّلة")], ["drafts", t("المسودات")]] as const).map(([key, label]) => (
             <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
                     className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === key ? "bg-elevated text-ink" : "text-muted hover:text-ink"}`}>
               {label}
@@ -52,6 +54,7 @@ export default function JournalPage() {
 }
 
 function Entries() {
+  const { locale, en, t, tf, lang } = useErpText();
   const chart = useChart();
   const [filters, setFilters] = useState({ from: "", to: "", source_type: "", account_id: "" });
   const [page, setPage] = useState(1);
@@ -68,24 +71,24 @@ function Entries() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
         <div>
-          <label htmlFor="je-f-from" className="mb-1 block text-xs font-medium text-muted">من تاريخ</label>
+          <label htmlFor="je-f-from" className="mb-1 block text-xs font-medium text-muted">{t("من تاريخ")}</label>
           <Input id="je-f-from" type="date" className="w-40" value={filters.from} onChange={(e) => set({ from: e.target.value })} />
         </div>
         <div>
-          <label htmlFor="je-f-to" className="mb-1 block text-xs font-medium text-muted">إلى تاريخ</label>
+          <label htmlFor="je-f-to" className="mb-1 block text-xs font-medium text-muted">{t("إلى تاريخ")}</label>
           <Input id="je-f-to" type="date" className="w-40" value={filters.to} onChange={(e) => set({ to: e.target.value })} />
         </div>
         <div>
-          <label htmlFor="je-f-src" className="mb-1 block text-xs font-medium text-muted">المصدر</label>
+          <label htmlFor="je-f-src" className="mb-1 block text-xs font-medium text-muted">{en ? "Source" : "المصدر"}</label>
           <Select id="je-f-src" className="w-44" value={filters.source_type} onChange={(e) => set({ source_type: e.target.value })}>
-            <option value="">كل المصادر</option>
-            {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <option value="">{t("كل المصادر")}</option>
+            {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
           </Select>
         </div>
         <div className="min-w-60 flex-1">
-          <label htmlFor="je-f-acc" className="mb-1 block text-xs font-medium text-muted">الحساب</label>
+          <label htmlFor="je-f-acc" className="mb-1 block text-xs font-medium text-muted">{t("الحساب")}</label>
           <AccountSelect id="je-f-acc" value={filters.account_id} onChange={(id) => set({ account_id: id })} rows={chart.rows}
-                         placeholder="كل الحسابات" />
+                         placeholder={t("كل الحسابات")} />
         </div>
       </div>
 
@@ -94,17 +97,17 @@ function Entries() {
       ) : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data?.items.length ? (
-        <Empty text="لا توجد قيود" hint={Object.values(filters).some(Boolean) ? "غيّر عوامل التصفية" : "تُسجَّل القيود تلقائياً مع كل بيع وشراء ومصروف وحركة خزنة"} />
+        <Empty text={t("لا توجد قيود")} hint={Object.values(filters).some(Boolean) ? t("غيّر عوامل التصفية") : t("تُسجَّل القيود تلقائياً مع كل بيع وشراء ومصروف وحركة خزنة")} />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
-                <th className="p-3 text-start">رقم القيد</th>
-                <th className="p-3 text-start">التاريخ</th>
-                <th className="p-3 text-start">المصدر</th>
-                <th className="p-3 text-start">البيان</th>
-                <th className="p-3 text-end">المبلغ</th>
+                <th className="p-3 text-start">{t("رقم القيد")}</th>
+                <th className="p-3 text-start">{t("التاريخ")}</th>
+                <th className="p-3 text-start">{en ? "Source" : "المصدر"}</th>
+                <th className="p-3 text-start">{t("البيان")}</th>
+                <th className="p-3 text-end">{t("المبلغ")}</th>
                 <th className="p-3 text-start" />
               </tr>
             </thead>
@@ -113,12 +116,12 @@ function Entries() {
                 <tr key={e.id} className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-elevated" onClick={() => setOpenId(e.id)}>
                   <td className="num p-3 font-bold" dir="ltr">{e.number}</td>
                   <td className="p-3 text-xs">{fmtDate(e.date)}</td>
-                  <td className="p-3">{sourceLabel(e.source_type, e.event)}</td>
-                  <td className="max-w-80 truncate p-3 text-xs text-muted">{e.memo ?? "—"}</td>
+                  <td className="p-3">{sourceLabel(e.source_type, e.event, locale)}</td>
+                  <td className="max-w-80 truncate p-3 text-xs text-muted" lang={lang(e.memo)}>{e.memo ?? "—"}</td>
                   <td className="p-3 text-end font-bold"><Money value={e.amount} /></td>
                   <td className="p-3">
-                    {e.reversed && <Badge tone="warning">معكوس</Badge>}
-                    {e.reverses_id && <Badge>قيد عكسي</Badge>}
+                    {e.reversed && <Badge tone="warning">{t("معكوس")}</Badge>}
+                    {e.reverses_id && <Badge>{t("قيد عكسي")}</Badge>}
                   </td>
                 </tr>
               ))}
@@ -128,9 +131,9 @@ function Entries() {
       )}
       {pages > 1 && (
         <div className="flex items-center justify-center gap-3 text-sm">
-          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>السابق</Button>
-          <span className="num text-muted">صفحة {page} من {pages}</span>
-          <Button variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>التالي</Button>
+          <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{t("السابق")}</Button>
+          <bdi className="text-muted">{tf("صفحة {page} من {pages}", { page, pages })}</bdi>
+          <Button variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>{t("التالي")}</Button>
         </div>
       )}
       <EntryDetailModal entryId={openId} onClose={() => setOpenId(null)} onOpen={setOpenId} />
@@ -139,6 +142,7 @@ function Entries() {
 }
 
 function Drafts({ onEdit }: { onEdit: (d: Draft) => void }) {
+  const { t, tf, lang } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
   const [status, setStatus] = useState<"draft" | "posted">("draft");
@@ -155,7 +159,7 @@ function Drafts({ onEdit }: { onEdit: (d: Draft) => void }) {
   const post = useMutation({
     mutationFn: (id: string) => api.post<PostResult>(`/accounting/drafts/${id}/post`),
     onSuccess: (r) => {
-      toast("success", `رُحِّل القيد ${r.entry.number}`);
+      toast("success", tf("رُحِّل القيد {number}", { number: r.entry.number }));
       qc.invalidateQueries({ queryKey: ["accounting"] });
       for (const key of ["customers", "suppliers", "safes", "wallets"]) qc.invalidateQueries({ queryKey: [key] });
     },
@@ -163,34 +167,34 @@ function Drafts({ onEdit }: { onEdit: (d: Draft) => void }) {
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/accounting/drafts/${id}`),
-    onSuccess: () => { setDeleting(null); toast("success", "حُذفت المسودة"); qc.invalidateQueries({ queryKey: ["accounting", "drafts"] }); },
+    onSuccess: () => { setDeleting(null); toast("success", t("حُذفت المسودة")); qc.invalidateQueries({ queryKey: ["accounting", "drafts"] }); },
     onError: (e) => toast("error", (e as Error).message),
   });
 
   return (
     <div className="flex flex-col gap-4">
-      <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value as "draft" | "posted")} aria-label="الحالة">
-        <option value="draft">مسودات لم تُرحَّل</option>
-        <option value="posted">قيود يدوية مرحّلة</option>
+      <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value as "draft" | "posted")} aria-label={t("الحالة")}>
+        <option value="draft">{t("مسودات لم تُرحَّل")}</option>
+        <option value="posted">{t("قيود يدوية مرحّلة")}</option>
       </Select>
       {list.isLoading ? (
         <SkeletonRows n={4} />
       ) : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !list.data?.items.length ? (
-        <Empty text={status === "draft" ? "لا توجد مسودات" : "لا توجد قيود يدوية مرحّلة"} hint="قيد اليومية اليدوي للتسويات والإهلاك ورأس المال وما لا يسجله مستند" />
+        <Empty text={status === "draft" ? t("لا توجد مسودات") : t("لا توجد قيود يدوية مرحّلة")} hint={t("قيد اليومية اليدوي للتسويات والإهلاك ورأس المال وما لا يسجله مستند")} />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-xs text-muted">
-                <th className="p-3 text-start">التاريخ</th>
-                <th className="p-3 text-start">البيان</th>
-                <th className="p-3 text-start">السطور</th>
-                <th className="p-3 text-end">مدين</th>
-                <th className="p-3 text-end">دائن</th>
-                <th className="p-3 text-start">الحالة</th>
-                <th className="p-3 text-start">آخر تعديل</th>
+                <th className="p-3 text-start">{t("التاريخ")}</th>
+                <th className="p-3 text-start">{t("البيان")}</th>
+                <th className="p-3 text-start">{t("السطور")}</th>
+                <th className="p-3 text-end">{t("مدين")}</th>
+                <th className="p-3 text-end">{t("دائن")}</th>
+                <th className="p-3 text-start">{t("الحالة")}</th>
+                <th className="p-3 text-start">{t("آخر تعديل")}</th>
                 <th className="p-3 text-start" />
               </tr>
             </thead>
@@ -198,25 +202,25 @@ function Drafts({ onEdit }: { onEdit: (d: Draft) => void }) {
               {list.data.items.map((d) => (
                 <tr key={d.id} className="border-b border-line/60 last:border-0">
                   <td className="p-3 text-xs">{fmtDate(d.date)}</td>
-                  <td className="max-w-72 truncate p-3">{d.memo ?? "—"}</td>
+                  <td className="max-w-72 truncate p-3" lang={lang(d.memo)}>{d.memo ?? "—"}</td>
                   <td className="num p-3">{d.line_count}</td>
                   <td className="p-3 text-end"><Money value={d.debit} /></td>
                   <td className="p-3 text-end"><Money value={d.credit} /></td>
                   <td className="p-3">
                     {d.status === "posted" ? <Badge tone="success">{d.entry_number}</Badge>
-                      : d.balanced ? <Badge tone="brand">متوازن</Badge> : <Badge tone="warning">غير متوازن</Badge>}
+                      : d.balanced ? <Badge tone="brand">{t("متوازن")}</Badge> : <Badge tone="warning">{t("غير متوازن")}</Badge>}
                   </td>
                   <td className="p-3 text-xs text-muted">{dateTime(d.updated_at)}{d.created_by_name ? ` — ${d.created_by_name}` : ""}</td>
                   <td className="p-3">
                     {d.status === "draft" && (
                       <div className="flex gap-1">
-                        <Button variant="outline" size="sm" disabled={edit.isPending} onClick={() => edit.mutate(d.id)} aria-label="تعديل">
+                        <Button variant="outline" size="sm" disabled={edit.isPending} onClick={() => edit.mutate(d.id)} aria-label={t("تعديل")}>
                           <FilePenLine className="size-4" />
                         </Button>
                         <Button size="sm" disabled={post.isPending || !d.balanced} onClick={() => post.mutate(d.id)}>
-                          <Send className="size-4" /> ترحيل
+                          <Send className="size-4" /> {t("ترحيل")}
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setDeleting(d)} aria-label="حذف">
+                        <Button variant="ghost" size="sm" onClick={() => setDeleting(d)} aria-label={t("حذف")}>
                           <Trash2 className="size-4 text-destructive" />
                         </Button>
                       </div>
@@ -229,7 +233,7 @@ function Drafts({ onEdit }: { onEdit: (d: Draft) => void }) {
         </div>
       )}
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} onConfirm={() => deleting && remove.mutate(deleting.id)}
-                     title="حذف المسودة" message="تُحذف المسودة نهائياً. لم تُرحَّل، فلا أثر لها على الدفاتر." confirmLabel="حذف" />
+                     title={t("حذف المسودة")} message={t("تُحذف المسودة نهائياً. لم تُرحَّل، فلا أثر لها على الدفاتر.")} confirmLabel={t("حذف")} />
     </div>
   );
 }
