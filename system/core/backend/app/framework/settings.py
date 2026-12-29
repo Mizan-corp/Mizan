@@ -297,7 +297,7 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
     """Save `changes` ({full name: value}), each by its owner, and return the values as they are now.
     All or none: a wrong value is Refused with its full name, and the caller rolls back; else it
     commits. A setting the person can't see is a KeyError, and so is anything from one who sees none."""
-    from app.platform.audit.service import log
+    from app.platform.audit.service import changed, log
 
     before = await pages(db, user)
     open_to_them = {s["name"]: s for panel in before["sections"] for s in panel["settings"] if s["type"] in STORED_TYPES}
@@ -320,6 +320,6 @@ async def save(db: AsyncSession, user, changes: dict[str, Any]) -> dict[str, Any
             await registry.write_settings(db, owner.id, rest)
     await db.flush()
     now = (await pages(db, user))["values"]
-    if changed := {n: {"from": before["values"][n], "to": now[n]} for n in changes if before["values"][n] != now[n]}:
-        await log(db, "settings", "change", user.id, user.full_name, changes=changed)
+    if what := changed(before["values"], {name: now[name] for name in changes}):
+        await log(db, "settings", "change", user.id, user.full_name, changes=what)
     return now

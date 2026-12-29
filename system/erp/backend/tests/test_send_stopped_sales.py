@@ -205,6 +205,8 @@ async def test_handing_his_drawer_over_leaves_a_surplus_off_his_pay_too(till):
     await till.ok("boss", "POST", f"/shifts/{till.shift['id']}/transfer", {"to_user_id": till.ids["ali"], "amount": "220", "sales_waiting": True})
     assert await _pay(till) == []
     assert (await _shift_now(till))["pay_to_settle"] == 20
+    row = (await _rows(till.tid, "SELECT details::json->>'difference', branch_id::text FROM audit_log WHERE tenant_id = :t AND action_type = 'transfer'"))[0]
+    assert (float(row[0]), row[1]) == (20, till.wh)
 
 
 async def test_a_stopped_cashiers_till_is_away_at_once_and_says_since_when(till):

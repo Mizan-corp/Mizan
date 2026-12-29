@@ -96,10 +96,10 @@ async def roles(db: AsyncSession) -> list[dict]:
 
 async def save(db: AsyncSession, wanted: dict[str, Decimal], user) -> None:
     """Set roles' maximums; the others keep theirs. Nobody gives more than their own role may."""
-    from app.platform.audit.service import log as audit_log
+    from app.platform.audit.service import changed, log as audit_log
 
-    known = {r["code"] for r in await roles(db)}
-    if set(wanted) - known:
+    before = {r["code"]: Decimal(r["percent"]) for r in await roles(db)}
+    if set(wanted) - set(before):
         raise NotFoundError("الدور غير موجود")
     mine = await limit_of(db, user)
     if any(p > mine for p in wanted.values()):
@@ -111,5 +111,5 @@ async def save(db: AsyncSession, wanted: dict[str, Decimal], user) -> None:
         "ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value"
     ), {"t": bound_tenant_id(), "k": SETTING, "v": json.dumps({k: f"{v.normalize():f}" for k, v in values.items()})})
     await audit_log(db, "role", "discount_limits", user.id, user.full_name, None,
-                    {k: f"{v.normalize():f}" for k, v in wanted.items()}, "تحديد أقصى خصم للأدوار")
+                    changed(before, wanted), "تحديد أقصى خصم للأدوار")
     await db.commit()

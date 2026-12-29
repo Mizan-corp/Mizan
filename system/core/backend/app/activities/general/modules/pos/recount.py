@@ -44,7 +44,7 @@ async def recount(db: AsyncSession, sale) -> None:
     await audit_log(db, "shift", "recount", sale.created_by, "", shift.id,
                     {"invoice": sale.invoice_number, "expected_balance": str(expected), "difference": str(shift.difference),
                      "was": str(was), "pay_to_settle": str(shift.pay_to_settle)},
-                    f"وصلت الفاتورة {sale.invoice_number} بعد إغلاق ورديتها، وعُدّل الفرق")
+                    f"وصلت الفاتورة {sale.invoice_number} بعد إغلاق ورديتها، وعُدّل الفرق", branch_id=shift.warehouse_id)
     await notify("shift.recounted", db, shift=shift, sale=sale, was=was)
     await _tell(db, shift, was, sale.invoice_number)
 

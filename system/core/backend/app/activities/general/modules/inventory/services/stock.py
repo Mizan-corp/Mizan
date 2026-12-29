@@ -473,6 +473,18 @@ async def record_movement(db: AsyncSession, data, created_by: uuid.UUID, ref_id=
     return mv
 
 
+async def record_adjustment(db: AsyncSession, user, mv: StockMovement, note: str) -> None:
+    """The audit row of a movement entered by hand, with the branch's balance before and after it."""
+    from app.platform.audit.service import changed, log as audit_log
+
+    after = await get_balance(db, mv.product_id, mv.warehouse_id)
+    before = after - (mv.qty if is_inbound(mv.movement_type) else -mv.qty)
+    await audit_log(db, "stock", "adjustment", user.id, user.full_name, mv.id,
+                    {"product_id": str(mv.product_id), "product": await db.scalar(select(Product.name).where(Product.id == mv.product_id)),
+                     "warehouse_id": str(mv.warehouse_id), "qty": str(mv.qty), "type": str(mv.movement_type),
+                     **changed({"balance": before}, {"balance": after})}, note, branch_id=mv.warehouse_id)
+
+
 async def transfer_stock(db: AsyncSession, data, user) -> dict:
     """Move stock from one warehouse to another: a transfer_out and its transfer_in (the same batches
     arrive, for workspaces that track them), with one reference and an audit entry. The source must
@@ -504,9 +516,10 @@ async def transfer_stock(db: AsyncSession, data, user) -> dict:
                              movement_type=MovementType.transfer_in, qty=lot["qty"] if lot else data.qty,
                              note=data.note, created_by=user.id, ref_id=ref_id, ref_type="transfer", lot=lot)
     await audit_log(db, "stock", "transfer", user.id, user.full_name, ref_id,
-                    {"product_id": str(data.product_id), "qty": str(data.qty),
+                    {"product_id": str(data.product_id), "product": product, "qty": str(data.qty),
                      "from": str(data.from_warehouse_id), "to": str(data.to_warehouse_id)},
-                    f"تحويل {_qty_text(data.qty)} من «{product}» من {names[data.from_warehouse_id]} إلى {names[data.to_warehouse_id]}")
+                    f"تحويل {_qty_text(data.qty)} من «{product}» من {names[data.from_warehouse_id]} إلى {names[data.to_warehouse_id]}",
+                    branch_id=data.from_warehouse_id)
     return {"ref_id": ref_id, "product": product, "qty": data.qty}
 
 
