@@ -37,6 +37,7 @@ import { InactiveBalancesNotice } from "@app/components/InactiveBalancesNotice";
 import { SampleTag } from "@app/components/SampleTag";
 import { useErpText } from "@app/lib/erpStrings";
 import { unbroken } from "@app/lib/unbroken";
+import { ReversePaymentDialog } from "../components/ReversePaymentDialog";
 import "../contactsStrings";
 
 interface Customer {
@@ -75,7 +76,8 @@ interface LedgerLine {
   debit: number;
   credit: number;
   balance: number;
-  can_reverse: boolean;
+  /** Whether this user may reverse it (ReversePaymentDialog). */
+  can_reverse: boolean; in_drawer: boolean; shift_closed: boolean; method: string | null;
   /** On an invoice: what is still owed on it. */
   remaining: number | null;
   /** On a payment: what it settled, oldest first, and what is left of it as the customer's credit. */
@@ -98,7 +100,7 @@ const LEDGER_LABEL: Record<LedgerLine["type"], string> = {
   invoice: "فاتورة آجلة",
   return: "مرتجع",
   payment: "دفعة",
-  payment_reversal: "عكس دفعة",
+  payment_reversal: "إلغاء دفعة",
   opening: "رصيد قديم قبل ميزان",
   adjustment: "تسوية رصيد",
 };
@@ -137,7 +139,6 @@ export default function CustomersPage() {
   const can = useAuth((s) => s.can);
   const isManager = useAuth((s) => !!s.user?.is_manager);
   const manageMoney = can("finance") || isManager;   // write-offs, stopping and removing customers
-  const canReverse = can("finance");
 
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim());
@@ -162,7 +163,6 @@ export default function CustomersPage() {
   const [balanceNote, setBalanceNote] = useState("");
   const [removing, setRemoving] = useState<Customer | null>(null);
   const [reversing, setReversing] = useState<LedgerLine | null>(null);
-  const [reverseReason, setReverseReason] = useState("");
   const [importing, setImporting] = useState(false);
 
   const include_inactive = showInactive ? "true" : undefined;
@@ -296,20 +296,6 @@ export default function CustomersPage() {
     },
   });
 
-  const reverse = useMutation({
-    mutationFn: () => api.post(`/customers/payments/${reversing!.id}/reverse`, { reason: reverseReason.trim() }),
-    onSuccess: () => {
-      sound.success();
-      toast("success", t("عُكست الدفعة وعاد المبلغ إلى رصيد العميل"));
-      setReversing(null);
-      qc.invalidateQueries({ queryKey: ["customer-ledger"] });
-      qc.invalidateQueries({ queryKey: ["safes"] });
-      qc.invalidateQueries({ queryKey: ["wallets"] });
-      refreshCustomers();
-    },
-    onError: () => sound.error(),
-  });
-
   const limitOk = !form.credit_limit.trim() || !!readAmount(form.credit_limit, 2);
   const balanceOk = !!readSignedAmount(newBalance, 2);
   // What the payment being typed will do, said before it is recorded.
@@ -386,10 +372,11 @@ export default function CustomersPage() {
     </RowMenu>
   );
 
+  const reversible = !!ledger.data?.items.some((l) => l.can_reverse);
   const reverseButton = (l: LedgerLine) => (
     <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-destructive-ink max-md:h-11 max-md:text-xs"
-            onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>
-      <Undo2 className="size-3.5" /> {t("عكس")}
+            onClick={() => setReversing(l)}>
+      <Undo2 className="size-3.5" /> {t("إلغاء")}
     </Button>
   );
 
@@ -681,7 +668,7 @@ export default function CustomersPage() {
                       <TableHead className="p-3 text-start">{t("مدين (+)")}</TableHead>
                       <TableHead className="p-3 text-start">{t("دائن (−)")}</TableHead>
                       <TableHead className="p-3 text-start">{t("الرصيد بعدها")}</TableHead>
-                      {canReverse && <TableHead className="p-3" />}
+                      {reversible && <TableHead className="p-3" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -696,7 +683,7 @@ export default function CustomersPage() {
                         <TableCell className="p-3 font-bold text-destructive-ink">{l.debit ? <Money value={l.debit} currency={false} /> : "—"}</TableCell>
                         <TableCell className="p-3 font-bold text-success-ink">{l.credit ? <Money value={l.credit} currency={false} /> : "—"}</TableCell>
                         <TableCell className="p-3 font-bold">{balanceAfter(l)}</TableCell>
-                        {canReverse && <TableCell className="p-3 text-end">{l.can_reverse && reverseButton(l)}</TableCell>}
+                        {reversible && <TableCell className="p-3 text-end">{l.can_reverse && reverseButton(l)}</TableCell>}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -719,9 +706,9 @@ export default function CustomersPage() {
                       <Num value={dateTime(l.date)} />
                       <span>{t("الرصيد بعدها")} <span className="font-semibold">{balanceAfter(l)}</span></span>
                     </div>
-                    {canReverse && l.can_reverse && (
+                    {l.can_reverse && (
                       <div className="text-[13px]">
-                        <RowAction onClick={() => { setReversing(l); setReverseReason(""); reverse.reset(); }}>{t("عكس")}</RowAction>
+                        <RowAction onClick={() => setReversing(l)}>{t("إلغاء")}</RowAction>
                       </div>
                     )}
                   </li>
@@ -745,24 +732,10 @@ export default function CustomersPage() {
         )}
       </Modal>
 
-      {/* Reverse a receipt into a safe or wallet */}
-      <Modal open={!!reversing} onClose={() => setReversing(null)} title={words.en ? "Reverse a payment" : "عكس دفعة"}>
-        <form className="flex flex-col gap-4"
-              onSubmit={(e) => { e.preventDefault(); if (!reverse.isPending && reverseReason.trim().length >= 3) reverse.mutate(); }}>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            {tf("يخرج مبلغ {amount} من الخزنة أو المحفظة التي استلمته، ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.",
-                { amount: moneyEGP(reversing?.credit ?? 0) })}
-          </p>
-          <div>
-            <label htmlFor="reverse-reason" className="mb-1.5 block text-xs font-semibold">{t("السبب *")}</label>
-            <Input id="reverse-reason" autoFocus maxLength={500} value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} />
-          </div>
-          {reverse.isError && <ErrorBox message={(reverse.error as Error).message} />}
-          <Button type="submit" variant="danger" className="w-full h-10 font-bold" disabled={reverse.isPending || reverseReason.trim().length < 3}>
-            {reverse.isPending ? <Spinner /> : t("تأكيد العكس")}
-          </Button>
-        </form>
-      </Modal>
+      {reversing && (
+        <ReversePaymentDialog key={reversing.id} line={reversing} onClose={() => setReversing(null)}
+                              onDone={() => { setReversing(null); refreshCustomers(); }} />
+      )}
 
       <ConfirmDialog
         open={!!removing}

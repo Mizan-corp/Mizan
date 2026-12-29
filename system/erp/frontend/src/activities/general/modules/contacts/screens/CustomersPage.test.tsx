@@ -124,6 +124,44 @@ describe("collecting a payment", () => {
     phone.mockRestore();
   });
 
+  it("reverses a payment that went into the open shift's drawer, saying where the money leaves from", async () => {
+    const said = { drawer: /من درج الوردية المفتوحة/, safe: /من الخزنة أو المحفظة التي استلمته/ };
+    calls.get.mockImplementation(async (path: string) => path !== "/customers/a/ledger" ? ANSWERS[path] ?? [] : { total: 3, page: 1, pages: 1, items: [
+      line("d", "payment", { credit: 170, can_reverse: true, in_drawer: true, method: "cash" }),
+      line("w", "payment", { credit: 80, can_reverse: true, in_drawer: true, method: "wallet" }),
+      line("c", "payment", { credit: 60, in_drawer: true, method: "cash" })] });
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
+    const offered = () => screen.findAllByRole("button", { name: "إلغاء" });
+    expect(await offered()).toHaveLength(2);
+    fireEvent.click((await offered())[1]);
+    await screen.findByText(said.safe);
+    fireEvent.click(within(screen.getAllByRole("dialog").at(-1)!).getByRole("button", { name: "إغلاق النافذة" }));
+    await waitFor(() => expect(screen.queryByText(said.safe)).toBeNull());
+    fireEvent.click((await offered())[0]);
+    await screen.findByText(said.drawer);
+    fireEvent.change(screen.getByLabelText("السبب *"), { target: { value: "العميل الغلط" } });
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء الدفعة" }));
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/customers/payments/d/reverse", { reason: "العميل الغلط" }));
+  });
+
+  it("leaves only the reason and the way back when a payment isn't reversed", async () => {
+    const refused = "الدفعة دي اتلغت قبل كده";
+    calls.get.mockImplementation(async (path: string) => path !== "/customers/a/ledger" ? ANSWERS[path] ?? []
+      : { total: 1, page: 1, pages: 1, items: [line("d", "payment", { credit: 170, can_reverse: true, in_drawer: true, method: "cash" })] });
+    calls.post.mockRejectedValue(new Error(refused));
+    mount();
+    fireEvent.click((await row("أحمد")).getByRole("button", { name: /كشف حساب/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "إلغاء" }));
+    fireEvent.change(await screen.findByLabelText("السبب *"), { target: { value: "العميل الغلط" } });
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء الدفعة" }));
+    await screen.findByText(refused);
+    expect(screen.queryByRole("button", { name: "إلغاء الدفعة" })).toBeNull();
+    expect(screen.queryByLabelText("السبب *")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "رجوع" }));
+    await waitFor(() => expect(screen.queryByText(refused)).toBeNull());
+  });
+
   it("never carries the invoice chosen for one customer to the next one's payment", async () => {
     mount();
     fireEvent.click((await row("أحمد")).getByRole("button", { name: /تحصيل دفعة/ }));

@@ -242,10 +242,4 @@ async def delete_drawer_transaction(tx_id: uuid.UUID, db: AsyncSession = Depends
                                     current_user: User = Depends(require_perm("shifts", "supervise")), _=Depends(require_open_period)):
     """Cancel a drawer row entered by hand: those who approve at the counter (`supervise`, or a
     manager with `shifts`: can_approve), in a branch they reach. Refused in a closed month."""
-    if not shift_service.can_approve(current_user):
-        raise HTTPException(status_code=403, detail="إلغاء حركات الدرج للمشرف أو المدير فقط")
-    tx = await db.get(DrawerTransaction, tx_id)
-    if tx is None:
-        raise HTTPException(status_code=404, detail="العملية غير موجودة")
-    await must_change(db, current_user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة", what="الحركة دي")
-    await shift_service.delete_drawer_transaction(db, tx_id, current_user.id)
+    await shift_service.cancel_movement(db, tx_id, current_user)
