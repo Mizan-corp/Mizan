@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The shifts screen of a new shop: opening the drawer leads to the till, in the reader's language.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,6 +129,32 @@ describe("the shifts screen", () => {
     expect(screen.getByText(/A withdrawal doesn't lower the profit/)).toBeTruthy();
     expect(screen.queryByLabelText("This money is")).toBeNull();
     expect(await add("40")).not.toHaveProperty("income");
+  });
+
+  it("keeps the dialog open to say why a movement isn't cancelled and what to enter instead", async () => {
+    const refused = "الحركة دي من شهر 2026-11، وهو مغلق، فمش هتتلغي. سجّل عكسها النهارده في الدرج: «إيداع» بمبلغ 20.00 ج.م، إيراد من غير البيع.";
+    const row = (id: string, amount: string) => ({ id, type: "expense", amount, ref_id: null, note: null, category_id: null, payment_method: "cash",
+      cancelled_at: null, created_at: "2026-11-30T09:00:00Z" });
+    shift = SHIFT;
+    auth.perms = ["shifts", "supervise"];
+    const get = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) => path === "/shifts/s1/transactions" ? [row("t1", "20"), row("t2", "35")] : get(path));
+    api.del.mockRejectedValue(new Error(refused));
+    await mount("ar");
+    const [first, second] = await screen.findAllByRole("button", { name: /^إلغاء الحركة/ }, { timeout: 10000 });
+    fireEvent.click(first);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("button", { name: "إلغاء" })).toBeNull(); // beside «إلغاء الحركة» it would read as the same act
+    expect(within(dialog).getByRole("button", { name: "رجوع" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "إلغاء الحركة" }));
+    await within(dialog).findByText(refused);
+    expect(within(dialog).queryByRole("button", { name: "إلغاء الحركة" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "رجوع" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(second);
+    const other = await screen.findByRole("dialog");
+    expect(within(other).queryByText(refused)).toBeNull();
+    expect(within(other).getByRole("button", { name: "إلغاء الحركة" })).toBeTruthy();
   });
 
   it("leaves choosing the branch to the top bar", async () => {

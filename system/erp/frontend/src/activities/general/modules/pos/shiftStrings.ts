@@ -11,6 +11,7 @@ addErpStrings({
   "المدير يكتب كلمة مروره": "The manager types their password",
   "اختار اللي هيستلم": "Choose who takes it over",
   "إلغاء الحركة": "Cancel the movement",
+  "رجوع": "Back",
   "فُتحت الوردية": "Shift opened",
   "سُجِّلت الحركة": "Movement recorded",
   "أُلغيت الحركة": "Movement cancelled",
