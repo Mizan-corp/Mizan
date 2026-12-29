@@ -558,18 +558,10 @@ function DoneStep({ summary }: { summary: Summary }) {
       <div className="mb-5 grid size-14 place-items-center rounded-2xl bg-ok/12">
         <Check className="size-7 text-ok" strokeWidth={2.4} />
       </div>
-      {summary.updated_from ? (
-        <Title sub="ادخل بالحساب نفسه وكلمة المرور نفسها. بياناتك وإعداداتك كما كانت.">
-          {summary.updated_from === summary.version ? `أُعيد تركيب ميزان ${summary.version}` : `ميزان الآن بالإصدار ${summary.version}`}
-        </Title>
-      ) : (
-        <Title sub={`ادخل باسم المستخدم ${summary.admin} وكلمة المرور التي اخترتها.`}>
-          {lan ? `خادم ميزان جاهز لـ ${summary.workspace}` : `ميزان جاهز على هذا الجهاز`}
-        </Title>
-      )}
-      {summary.updated_from ? (
-        lan && <p className="max-w-lg text-[15px] leading-8 text-ink-2">أجهزة الكاشير والمكاتب تفتح ميزان بالعنوان نفسه، بلا أي خطوة عليها.</p>
-      ) : lan ? (
+      <Title sub={`ادخل باسم المستخدم ${summary.admin} وكلمة المرور التي اخترتها.`}>
+        {lan ? `خادم ميزان جاهز لـ ${summary.workspace}` : `ميزان جاهز على هذا الجهاز`}
+      </Title>
+      {lan ? (
         <div className="flex gap-6">
           <div className="min-w-0 flex-1">
             <h2 className="mb-2 text-sm font-bold text-ink">على أجهزة الكاشير والمكاتب</h2>
@@ -593,6 +585,26 @@ function DoneStep({ summary }: { summary: Summary }) {
         <p className="max-w-lg text-[15px] leading-8 text-ink-2">
           أضفنا اختصار «ميزان» على سطح المكتب. البرنامج يعمل في الخلفية ويبدأ مع تشغيل الجهاز، ويأخذ نسخة احتياطية كل يوم.
         </p>
+      )}
+      <p className="mt-6 text-[13px] text-mute">
+        البيانات والنسخ الاحتياطية في: <span className="code">{summary.data_dir}</span>
+      </p>
+    </div>
+  );
+}
+
+/** The same, on a computer that already had Mizan. */
+function UpdatedStep({ summary }: { summary: Summary }) {
+  return (
+    <div className="slide-in">
+      <div className="mb-5 grid size-14 place-items-center rounded-2xl bg-ok/12">
+        <Check className="size-7 text-ok" strokeWidth={2.4} />
+      </div>
+      <Title sub="ادخل بالحساب نفسه وكلمة السر نفسها. بياناتك وإعداداتك كما كانت.">
+        {summary.updated_from === summary.version ? `أُعيد تركيب ميزان ${summary.version}` : `ميزان الآن بالإصدار ${summary.version}`}
+      </Title>
+      {summary.mode === "lan" && (
+        <p className="max-w-lg text-[15px] leading-8 text-ink-2">أجهزة الكاشير والمكاتب تفتح ميزان بالعنوان نفسه، بلا أي خطوة عليها.</p>
       )}
       <p className="mt-6 text-[13px] text-mute">
         البيانات والنسخ الاحتياطية في: <span className="code">{summary.data_dir}</span>
@@ -758,7 +770,7 @@ export default function App() {
               log={log}
             />
           )}
-          {step === "done" && summary && <DoneStep summary={summary} />}
+          {step === "done" && summary && (summary.updated_from ? <UpdatedStep summary={summary} /> : <DoneStep summary={summary} />)}
         </div>
 
         <footer className="flex items-center justify-between gap-3 border-t border-line bg-paper/80 px-11 py-4">
