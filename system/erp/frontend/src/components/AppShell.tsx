@@ -74,6 +74,11 @@ interface Warehouse {
   mine?: boolean;
 }
 
+/** The menu's one item for the page that is open: of /inventory and /inventory/transfers, the nearer. */
+function openItem(paths: string[], isPathActive: (path: string) => boolean): string | undefined {
+  return paths.filter((p) => isPathActive(p)).sort((a, b) => b.length - a.length)[0];
+}
+
 /** The branch this device works in, among those the user works in. `noBranch`: they have none yet
  * (#171), and `total` tells whether the workspace has any. */
 export function useBranch() {
@@ -148,6 +153,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const waiting = useWaiting(groups);
   const featured = homeOutsideMenu(screens.data);
   const FeaturedIcon = iconFor(featured?.icon);
+  const open = openItem(groups.flatMap((g) => g.items.map((i) => i.path)), isPathActive);
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground border-e border-sidebar-border">
@@ -213,7 +219,7 @@ function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
               {group.items.length > 1 && <p className="px-3 pb-1 text-[11px] font-medium text-sidebar-foreground/50">{menuLabel(group, locale)}</p>}
               <div className="flex flex-col gap-2 lg:gap-4">
               {group.items.map((item) => {
-                const active = isPathActive(item.path);
+                const active = item.path === open;
                 const Icon = iconFor(item.icon);
                 return (
                   <Link
@@ -266,6 +272,7 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const waiting = useWaiting(groups);
   const home = homeOutsideMenu(data);
   const visible = [...(home ? [home] : []), ...groups.flatMap((g) => g.items)];
+  const open = openItem(visible.map((i) => i.path), isPathActive);
 
   return (
     <div className="flex h-full w-16 flex-col items-center bg-sidebar text-sidebar-foreground border-e border-sidebar-border py-3">
@@ -281,7 +288,7 @@ function AppRail({ onNavigate }: { onNavigate?: () => void }) {
       {/* Nav Icons */}
       <nav className="flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2">
         {visible.map((item) => {
-          const active = isPathActive(item.path);
+          const active = item.path === open;
           const Icon = iconFor(item.icon);
           return (
             <Link
@@ -326,6 +333,7 @@ function AppTopNav() {
   const groups = data?.menu ?? [];
   const waiting = useWaiting(groups);
   const home = homeOutsideMenu(data);
+  const open = openItem(groups.flatMap((g) => g.items.map((x) => x.path)), isPathActive);
 
   return (
     <div className="no-print hidden lg:flex items-center gap-1 border-b border-border/80 bg-card px-6 py-1.5 text-xs">
@@ -351,7 +359,7 @@ function AppTopNav() {
       )}
 
       {groups.map((group) => {
-        const hasActiveItem = group.items.some((item) => isPathActive(item.path));
+        const hasActiveItem = group.items.some((item) => item.path === open);
         return (
           <DropdownMenu key={group.id}>
             <DropdownMenuTrigger
@@ -372,7 +380,7 @@ function AppTopNav() {
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{menuLabel(group, locale)}</DropdownMenuLabel>
                 {group.items.map((item) => {
-                  const active = isPathActive(item.path);
+                  const active = item.path === open;
                   const Icon = iconFor(item.icon);
                   return (
                     <DropdownMenuItem key={item.id} render={<Link to={tenantTo(item.path)} />}>

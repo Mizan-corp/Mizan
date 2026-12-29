@@ -21,6 +21,11 @@
       "area": "stock"
     },
     {
+      "id": "operations:receive",
+      "name": "استلام البضاعة المحوّلة للفرع",
+      "name_en": "Receive goods sent to the branch"
+    },
+    {
       "id": "operations:cancel",
       "name": "يلغي إذن صرف ويرجّع بضاعته",
       "name_en": "Cancel a dispatch and return its goods",

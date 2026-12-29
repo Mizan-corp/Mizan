@@ -163,6 +163,7 @@ CHECKED_INSIDE = {
     ("GET", "/hr/payroll/report/employee/{emp_id}"): _PRINT.format("payroll (hr _report_auth)"),
     ("GET", "/hr/payroll/report/monthly"): _PRINT.format("payroll (hr _report_auth)"),
     ("GET", "/inventory/stocktakes/print/{stocktake_id}"): _PRINT.format("inventory:approve_count, in the count's branch (printing guard)"),
+    ("GET", "/inventory/transfers/print/{transfer_id}"): _PRINT.format("who may send, receive or decide, in one of its branches (printing guard)"),
     ("GET", "/modules/store"): _STORE,
     ("GET", "/modules/store/{item_id}"): _STORE,
     ("GET", "/modules/store/{item_id}/media/{path:path}"): _STORE,

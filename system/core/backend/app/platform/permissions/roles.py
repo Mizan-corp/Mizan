@@ -75,7 +75,7 @@ ROLE_DEFAULT_PERMISSIONS = {
     "cashier": [
         # Returns at the counter, refunded from the cashier's own open shift; cancelling a sale,
         # other prices and selling below stock are the manager's (SAL-1, SAL-7).
-        "pos", "sales", "quotations", "customers", "shifts", "sales:return",
+        "pos", "sales", "quotations", "customers", "shifts", "sales:return", "operations:receive",
     ],
     "storekeeper": [
         "inventory", "inventory:count", "operations", "purchases", "archive",
