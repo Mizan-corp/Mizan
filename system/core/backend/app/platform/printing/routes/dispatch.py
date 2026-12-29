@@ -14,7 +14,7 @@ from app.dependencies import get_print_user
 from app.platform.permissions.access import can
 from app.platform.tenancy.context import bound_tenant_id
 
-from . import (_make_pdf, PaperSize, ar_egp, ar_num, ar_qty, fmt_date, fmt_dt, get_settings, guard, h, not_found, router, store_of,
+from . import (_make_pdf, PaperSize, ar_egp, ar_num, ar_qty, fmt_date, fmt_dt, get_settings, allow, guard, h, not_found, router, store_of,
                top_band, wrap)
 
 # Dispatch orders: operations (or inventory), in a branch the goods left or reached.
@@ -53,6 +53,7 @@ def _signatures(*labels: tuple[str, str]) -> str:
 @router.get("/dispatch/{doc_number}", response_class=HTMLResponse)
 async def print_dispatch(doc_number: DocNumber,
                          db: AsyncSession = Depends(get_db), user=Depends(get_print_user)):
+    allow(user, PERMS, DENIED)
     store = store_of(await get_settings(db))
     doc = await _archived(db, "dispatch_order", doc_number)
     if doc is None:
@@ -68,7 +69,7 @@ async def print_dispatch(doc_number: DocNumber,
     """), {"tid": bound_tenant_id(), "ref": doc["ref_id"]})).mappings().all() if doc.get("ref_id") else []
     out = [m for m in moves if m["kind"] == "transfer_out"]
     into = next((m for m in moves if m["kind"] == "transfer_in"), None)
-    await guard(db, user, PERMS, [m["warehouse_id"] for m in moves], DENIED)
+    await guard(db, user, [m["warehouse_id"] for m in moves], "أمر الصرف")
 
     meta = doc["meta"]
     from_name = out[0]["warehouse"] if out else meta.get("from")
@@ -110,6 +111,7 @@ async def print_handover(doc_number: DocNumber,
                          db: AsyncSession = Depends(get_db), user=Depends(get_print_user)):
     """A drawer hand-over between two cashiers (pos transfer_drawer): one of the two, or a manager or a
     holder of `supervise`, in the shift's branch."""
+    allow(user, ("shifts", "pos", "supervise"))
     store = store_of(await get_settings(db))
     doc = await _archived(db, "shift_handover", doc_number)
     if doc is None:
@@ -119,10 +121,10 @@ async def print_handover(doc_number: DocNumber,
         SELECT sh.warehouse_id, w.name AS warehouse FROM shifts sh LEFT JOIN warehouses w ON w.id = sh.warehouse_id
         WHERE sh.id = :id
     """), {"id": doc["ref_id"]})).mappings().first() if doc.get("ref_id") else None
+    await guard(db, user, [shift["warehouse_id"]] if shift else [], "مستند التسليم")
     party = str(user.id) in (str(meta.get("from_user") or ""), str(meta.get("to_user") or ""))
     if not (party or user.is_manager or can(user, "supervise")):
         raise HTTPException(status_code=403, detail="لا يمكنك طباعة تسليم عهدة لست طرفًا فيه")
-    await guard(db, user, ("shifts", "pos", "supervise"), [shift["warehouse_id"]] if shift else [])
 
     from_name, to_name = meta.get("from_user_name") or "—", meta.get("to_user_name") or "—"
     body = f"""

@@ -21,6 +21,8 @@ export interface SaleRow {
   status: string;
   is_credit: boolean;
   created_at: string;
+  /** When it reached the server: later than created_at for a sale made without a connection. */
+  received_at?: string | null;
   customer_id: string | null;
   customer_name: string | null;
   created_by_name?: string | null;

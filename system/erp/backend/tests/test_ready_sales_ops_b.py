@@ -143,8 +143,8 @@ async def test_an_invoice_goes_on_whatsapp_never_by_mizans_mail_and_its_pdf_need
         assert (await c.get(f"/invoices/{sale['id']}/pdf", headers=store["h"])).status_code == 403
         await c.post("/shifts/open", json={"warehouse_id": str(env["wh3"]), "initial_amount": "0"}, headers=env["h"]["manager"])
         far = (await c.post("/sales", json={**_body(env), "warehouse_id": str(env["wh3"])}, headers=env["h"]["manager"])).json()
-        assert (await c.get(f"/invoices/{far['id']}/pdf", headers=env["h"]["cashier"])).status_code == 403
-        assert (await c.get(f"/invoices/{far['id']}/messages", headers=env["h"]["cashier"])).status_code == 403
+        assert (await c.get(f"/invoices/{far['id']}/pdf", headers=env["h"]["cashier"])).status_code == 404
+        assert (await c.get(f"/invoices/{far['id']}/messages", headers=env["h"]["cashier"])).status_code == 404
         assert (await c.get(f"/invoices/{uuid.uuid4()}/pdf", headers=env["h"]["cashier"])).status_code == 404
         assert (await c.get(f"/invoices/{sale['id']}/pdf", headers=env["h"]["cashier"])).status_code == 200
 
@@ -267,7 +267,7 @@ async def test_reading_a_drawer_needs_the_pos_or_shifts_permission():
             assert r.status_code == 403, (path, r.text)
         assert (await c.get("/shifts/current", params={"warehouse_id": str(env["wh"])},
                             headers=env["h"]["cashier"])).status_code == 200
-        # Someone else's drawer: managers and supervisors only; another branch: refused.
+        # Someone else's drawer: managers and supervisors only; in another branch it doesn't exist.
         assert (await c.get(f"/shifts/{env['shift']}/summary", headers=env["h"]["cashier2"])).status_code == 403
         assert (await c.get(f"/shifts/{env['shift']}/transactions", headers=env["h"]["cashier2"])).status_code == 403
         assert (await c.get(f"/shifts/{env['shift']}/summary", headers=env["h"]["manager"])).status_code == 200
@@ -279,7 +279,7 @@ async def test_reading_a_drawer_needs_the_pos_or_shifts_permission():
                         initial_amount=D("0"), started_at=datetime.now(UTC)))
             await s.commit()
         current_tenant_id.set(None)
-        assert (await c.get(f"/shifts/{sid}/summary", headers=far["h"])).status_code == 403
+        assert (await c.get(f"/shifts/{sid}/summary", headers=far["h"])).status_code == 404
         assert (await c.get(f"/shifts/{uuid.uuid4()}/summary", headers=env["h"]["manager"])).status_code == 404
     current_tenant_id.set(env["tid"])
     async with AsyncSessionLocal() as s:

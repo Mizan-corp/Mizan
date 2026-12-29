@@ -1,0 +1,274 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+MAX_QTY = Decimal("999999999")
+
+
+class StocktakeStart(BaseModel):
+    warehouse_id: uuid.UUID
+    scope: Literal["all", "category", "shelf", "uncounted"]
+    category_id: uuid.UUID | None = None
+    shelf: str | None = Field(None, max_length=32)
+    show_recorded: bool = False
+
+    @model_validator(mode="after")
+    def _names_its_part(self):
+        if self.scope == "category" and self.category_id is None:
+            raise ValueError("اختار التصنيف اللي هيتعدّ")
+        if self.scope == "shelf" and not (self.shelf or "").strip():
+            raise ValueError("اختار الرف اللي هيتعدّ")
+        self.category_id = self.category_id if self.scope == "category" else None
+        self.shelf = self.shelf.strip() if self.scope == "shelf" else None
+        return self
+
+
+class EntryIn(BaseModel):
+    """A scan (`add`; -1 takes one back) or a typed number (`set`). `round` is the one the device knew."""
+    id: uuid.UUID
+    product_id: uuid.UUID
+    op: Literal["add", "set"]
+    qty: Decimal = Field(..., ge=-MAX_QTY, le=MAX_QTY, max_digits=12, decimal_places=3)
+    round: int = Field(0, ge=0, le=1000)
+    counted_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _a_typed_number_is_a_count(self):
+        if self.op == "set" and self.qty < 0:
+            raise ValueError("العدد ما ينفعش يبقى أقل من صفر")
+        return self
+
+
+class NewProductIn(BaseModel):
+    """A product named while counting, under an id the device made; its entries use that id. `same_as`:
+    it is this product the shop has, and the barcode is another of its barcodes."""
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: uuid.UUID
+    name: str = Field(..., min_length=1, max_length=256)
+    barcode: str | None = Field(None, max_length=64)
+    same_as: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _a_name_is_not_a_barcode(self):
+        self.barcode = self.barcode or None
+        if self.name.isdigit() and len(self.name) >= 8:
+            raise ValueError("ده باركود مش اسم. اكتب اسم الصنف.")
+        return self
+
+
+class EntriesIn(BaseModel):
+    sent_at: AwareDatetime  # the device's clock now: what its entries' times are corrected by
+    products: list[NewProductIn] = Field(default_factory=list, max_length=500)
+    entries: list[EntryIn] = Field(..., min_length=1, max_length=500)
+
+
+class StocktakeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    number: int
+    warehouse_id: uuid.UUID
+    scope: str
+    category_id: uuid.UUID | None
+    shelf: str | None
+    show_recorded: bool
+    status: str
+    started_by: uuid.UUID | None
+    started_at: datetime
+    closed_by: uuid.UUID | None
+    closed_at: datetime | None
+
+
+class PersonOut(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+    last_entry_at: datetime | None
+    done_at: datetime | None
+
+
+class PastStocktake(StocktakeOut):
+    category_name: str | None
+    category_name_en: str | None
+    warehouse_name: str
+    closed_by_name: str | None
+    counted_by: list[str]
+    products: int  # posted, once approved; until then, counted
+    net: Decimal | None  # what the approved differences are worth; None: only first counts, or not shown to this person
+
+
+class StocktakeDetail(PastStocktake):
+    people: list[PersonOut]
+
+
+class OpenStocktake(PastStocktake):
+    planned: int  # what it set out to count, and what joined in
+
+
+class CountedProduct(BaseModel):
+    """A product on the counting screen. Never a cost or a value."""
+    id: uuid.UUID
+    name: str
+    name_en: str | None
+    code: str | None
+    barcode: str | None
+    barcodes: list[str]
+    unit: str | None
+    shelf_number: str | None
+    category_id: uuid.UUID | None
+    round: int
+    planned: bool  # false: not in what this stocktake set out to count; it joins in once counted
+    counted: dict[uuid.UUID, Decimal]  # by the person who counted
+    last_at: datetime | None  # the last count of it
+    recorded: Decimal | None  # None: hidden (`shows_recorded` is false), or never counted in this branch
+
+
+class CountedProducts(BaseModel):
+    shows_recorded: bool
+    products: list[CountedProduct]
+
+
+class RefusedEntry(BaseModel):
+    id: uuid.UUID
+    reason: str
+
+
+class MadeProduct(BaseModel):
+    id: uuid.UUID  # the device's
+    product_id: uuid.UUID
+
+
+class EntriesOut(BaseModel):
+    products: list[MadeProduct]
+    saved: list[uuid.UUID]
+    refused: list[RefusedEntry]
+    late: bool
+
+
+class RecountOut(BaseModel):
+    round: int
+
+
+class CountedShelf(BaseModel):
+    shelf_number: str | None
+    products: int
+    counted: int
+    last_counted_at: datetime | None
+
+
+class CountedGroup(CountedShelf):
+    category_id: uuid.UUID | None  # None: products in no category
+    name: str | None
+    name_en: str | None
+
+
+class OverviewOut(BaseModel):
+    products: int
+    counted: int
+    unfinished: int
+    groups: list[CountedGroup]
+    shelves: list[CountedShelf]
+    open: OpenStocktake | None
+
+
+class UnfinishedProduct(BaseModel):
+    product_id: uuid.UUID
+    name: str
+    name_en: str | None
+    unit: str
+    qty: Decimal | None  # None until its count is approved
+    retail_price: Decimal
+    cost: Decimal
+
+
+class UnfinishedOut(BaseModel):
+    products: list[UnfinishedProduct]
+
+
+class ReviewLine(BaseModel):
+    """`expected` and `difference` are None on a first count: there was nothing to compare with."""
+    product_id: uuid.UUID
+    name: str
+    name_en: str | None
+    code: str | None
+    unit: str
+    shelf_number: str | None
+    status: Literal["first", "difference", "same", "none_left", "look", "skipped"]
+    ask: Literal["slip", "two_people", "sold_while_counting", "sold_more_than_counted"] | None
+    first: bool
+    counted: Decimal
+    expected: Decimal | None
+    difference: Decimal | None
+    on_hand: Decimal
+    unit_cost: Decimal
+    value: Decimal
+    needs_price: bool
+    needs_cost: bool
+    sold_soon_after: bool
+    by_person: dict[uuid.UUID, Decimal]
+    last_at: datetime | None
+
+
+class LeftProduct(BaseModel):
+    product_id: uuid.UUID
+    name: str
+    name_en: str | None
+    unit: str
+    shelf_number: str | None
+    recorded: Decimal | None  # None: never counted in this branch
+    none_left: bool
+
+
+class ReviewGroup(BaseModel):
+    products: int
+    value: Decimal
+
+
+class ReviewTotals(BaseModel):
+    first: ReviewGroup
+    short: ReviewGroup
+    over: ReviewGroup
+    same: int
+    left_out: int
+
+
+class ReviewOut(BaseModel):
+    id: uuid.UUID
+    number: int
+    status: str
+    version: str
+    first_time: bool
+    lines: list[ReviewLine]
+    left: list[LeftProduct]
+    totals: ReviewTotals
+    people: list[PersonOut]
+    not_counted: int
+    late: int
+
+
+class Decision(BaseModel):
+    product_id: uuid.UUID
+    decision: Literal["keep", "skip", "none"] | None
+
+
+class DecisionsIn(BaseModel):
+    items: list[Decision] = Field(..., min_length=1, max_length=5000)
+
+
+class ApproveIn(BaseModel):
+    version: str = Field(..., max_length=64)  # of the review he looked at
+
+
+class HistoryEvent(BaseModel):
+    at: datetime
+    what: str  # typed, scanned, or the movement's type
+    qty: Decimal
+    who: str | None
+    ref: str | None
+
+
+class HistoryOut(BaseModel):
+    events: list[HistoryEvent]

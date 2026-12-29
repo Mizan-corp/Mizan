@@ -16,6 +16,7 @@ addErpStrings({
   "عميل نقدي": "Cash customer",
   "إجراءات {number}": "Actions for {number}",
   "من الموقع": "From the website",
+  "وصلت {when}": "Arrived {when}",
   "المبيعات": "Sales",
   "المزيد": "More",
   "مرتجعة بالكامل": "Fully returned",

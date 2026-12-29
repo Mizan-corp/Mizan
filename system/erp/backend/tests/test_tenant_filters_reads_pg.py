@@ -354,8 +354,9 @@ async def r_suppliers(s, w):
 @read
 async def r_purchases(s, w):
     from app.activities.general.modules.purchases import service
+    from app.platform.permissions.branches import Branches
 
-    return [await service.list_purchases(s), await service.get_purchase_suggestions(s)]
+    return [await service.list_purchases(s, branches=Branches(None)), await service.get_purchase_suggestions(s)]
 
 
 @read
@@ -387,16 +388,17 @@ async def r_pharmacy_batches(s, w):
     from app.activities.pharmacy.modules.batches import router as batches
     from app.activities.pharmacy.modules.batches.service import expiring
     from app.activities.pharmacy.modules.pharmacy import router
+    from app.platform.permissions.branches import Branches
 
-    return [await router.list_batches(db=s, _=w.person), await batches.list_lots(db=s, _=w.person), await expiring(s, 90)]
+    return [await router.list_batches(db=s, user=w.person), await batches.list_lots(db=s, user=w.person), await expiring(s, 90, Branches(None))]
 
 
 @read
 async def r_pharmacy_registers(s, w):
     from app.activities.pharmacy.modules.pharmacy import router
 
-    return [await router.list_prescriptions(limit=200, db=s, _=w.person),
-            await router.controlled_register(limit=300, db=s, _=w.person)]
+    return [await router.list_prescriptions(limit=200, db=s, user=w.person),
+            await router.controlled_register(limit=300, db=s, user=w.person)]
 
 
 @read
@@ -410,7 +412,7 @@ async def r_pharmacy_new_drug_category(s, w):
 async def r_archive(s, w):
     from app.platform.archive.router import list_documents
 
-    return await list_documents(limit=200, db=s, _=w.person)
+    return await list_documents(limit=200, db=s, user=w.person)
 
 
 @read

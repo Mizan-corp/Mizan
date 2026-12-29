@@ -8,6 +8,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.activities.general.modules.sales.routes.documents import Lang, pdf_response
 from app.activities.general.modules.sales.routes.sales import _sale_in_reach
+from app.platform.permissions.branches import must_read
 from app.activities.general.modules.sales.services import invoices as invoices_service
 from app.activities.general.modules.sales.services.messages import sale_messages
 from app.platform.auth.models.user import User
@@ -26,7 +27,7 @@ async def get_invoice_pdf(
 ):
     """The document that prints (services/invoices.py) as a PDF, or as a printable page where the server
     can't render PDFs, for a sale in a branch the user reaches."""
-    await _sale_in_reach(db, invoice_id, current_user)
+    await _sale_in_reach(db, invoice_id, current_user, must_read)
     return pdf_response(*await invoices_service.render_file(db, invoice_id, lang))
 
 
@@ -37,7 +38,7 @@ async def invoice_messages(
     current_user: User = Depends(require_perm("sales")),
 ):
     """The ready WhatsApp message about a sale or a quotation, in a branch the user reaches."""
-    await _sale_in_reach(db, invoice_id, current_user)
+    await _sale_in_reach(db, invoice_id, current_user, must_read)
     return await sale_messages(db, invoice_id)
 
 

@@ -11,6 +11,7 @@ from app.framework.fields import masker
 from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import readable
 from app.activities.general.modules.inventory.schemas.product import (
     BulkReorderLevelIn,
     CategoryCreate,
@@ -156,9 +157,10 @@ async def delete_product(product_id: uuid.UUID, db: AsyncSession = Depends(get_d
 @router.get("/products/{product_id}/movements")
 async def product_movements(product_id: uuid.UUID, from_date: date | None = None, to_date: date | None = None,
                             page: int = Query(1, ge=1), page_size: int = Query(100, ge=1, le=1000),
-                            db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    """The product's movement log (with costs): `inventory` only."""
-    return await product_service.product_movements(db, product_id, from_date, to_date, page, page_size)
+                            db: AsyncSession = Depends(get_db), user=Depends(require_perm("inventory"))):
+    """The product's movement log (with costs) in the branches the user reads: `inventory` only."""
+    return await product_service.product_movements(db, product_id, from_date, to_date, page, page_size,
+                                                   branches=await readable(db, user))
 
 
 @router.delete("/subcategories/{sub_id}", status_code=204)

@@ -328,7 +328,7 @@ async def test_reads_need_a_permission_and_stay_in_the_users_branches():
         listed = {s["id"] for s in (await c.get("/sales", headers=env["h"]["cashier"])).json()}
         assert near["id"] in listed and far["id"] not in listed
         assert far["id"] in {s["id"] for s in (await c.get("/sales", headers=env["h"]["manager"])).json()}
-        assert (await c.get(f"/sales/{far['id']}", headers=env["h"]["cashier"])).status_code == 403
+        assert (await c.get(f"/sales/{far['id']}", headers=env["h"]["cashier"])).status_code == 404
         assert (await c.get(f"/sales/{uuid.uuid4()}", headers=env["h"]["cashier"])).status_code == 404
         # Typed filters: bad input is a 422, not a 500; the last day is included.
         assert (await c.get("/sales", params={"from_date": "yesterday"}, headers=env["h"]["manager"])).status_code == 422

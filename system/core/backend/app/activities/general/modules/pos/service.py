@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -13,7 +13,11 @@ from app.core.ratelimit import RateLimiter
 from app.framework.events import notify
 from app.platform.audit.service import log as audit_log
 from app.activities.general.modules.pos.models import DrawerTransaction, DrawerTxType, Shift, ShiftStatus
+from app.activities.general.modules.pos.offline import away_since, within
+from app.platform.tenancy.clock import today
 from app.platform.tenancy.context import bound_tenant_id
+
+SHIFT_NOT_FOUND = "الوردية غير موجودة"
 
 if TYPE_CHECKING:
     from app.platform.auth.models.user import User
@@ -36,8 +40,8 @@ async def _find_employee_by_user_id(db: AsyncSession, user_id: uuid.UUID):
     return result.scalar_one_or_none()
 
 
-async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None):
-    """Record shift variance as payroll advance/deduction."""
+async def _record_payroll_variance(db: AsyncSession, shift_id, difference, current_user_id, actor=None, on: date | None = None, why: str = ""):
+    """Record shift variance as payroll advance/deduction, today or `on`."""
     if difference == 0:
         return
     record_type = "خصم" if difference < 0 else "مكافأة"
@@ -46,16 +50,17 @@ async def _record_payroll_variance(db: AsyncSession, shift_id, difference, curre
         return
     branch = (await db.execute(sqlt("SELECT name FROM warehouses WHERE id = :id"), {"id": shift.warehouse_id})).scalar()
     opened = shift.started_at.strftime("%Y-%m-%d") if shift.started_at else ""
-    note = f"فرق عجز/زيادة الدرج — وردية {branch or 'الفرع'} {opened}".strip()
+    note = f"فرق عجز/زيادة الدرج — وردية {branch or 'الفرع'} {opened}{why}".strip()
     emp_id = await _find_employee_by_user_id(db, shift.cashier_id)
     if emp_id:
         await db.execute(sqlt("""
             INSERT INTO hr_advances (id, employee_id, amount, note, record_type, date, created_by)
-            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, NOW(), :uid)
-        """), {"eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
+            VALUES (gen_random_uuid(), :eid, :amt, :note, :rtype, :on, :uid)
+        """), {"on": on or today(), "eid": emp_id, "amt": abs(float(difference)), "note": note, "rtype": record_type, "uid": str(actor or current_user_id)})
 
 
-async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None) -> Shift:
+async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid.UUID, initial_amount: Decimal, supervisor_id: uuid.UUID | None = None,
+                     opened_at: datetime | None = None) -> Shift:
     """Open a new shift. One open shift per (cashier, warehouse): concurrent opens wait on an
     advisory lock keyed in SQL (hashtext: the same in every process, unlike Python's hash()), and
     a partial unique index refuses a second open shift whatever happens (POS-3)."""
@@ -93,6 +98,11 @@ async def open_shift(db: AsyncSession, cashier_id: uuid.UUID, warehouse_id: uuid
         supervisor_id=supervisor_id,
         initial_amount=initial_amount,
     )
+    if opened_at is not None:
+        # Opened on the till without a connection: not before the cashier's last one there closed.
+        last = await db.scalar(select(func.max(Shift.closed_at)).where(Shift.warehouse_id == warehouse_id, Shift.cashier_id == cashier_id))
+        if at := within(opened_at, last, datetime.now(UTC)):
+            shift.started_at = at
     db.add(shift)
     try:
         await db.flush()
@@ -110,7 +120,7 @@ async def close_shift(db: AsyncSession, shift_id: uuid.UUID, closing_balance: De
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية مغلقة بالفعل")
     if shift.cashier_id and shift.cashier_id != closed_by:
@@ -258,7 +268,7 @@ async def close_shift_with_manager(db: AsyncSession, shift_id: uuid.UUID, data, 
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية مغلقة بالفعل")
 
@@ -307,7 +317,7 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     """
     shift = await db.get(Shift, shift_id)
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
 
     live = (DrawerTransaction.shift_id == shift_id, DrawerTransaction.cancelled_at.is_(None))
     tx_count = await db.execute(select(func.count()).where(*live))
@@ -409,8 +419,19 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
     cash_in_drawer = expected
     variance = (shift.closing_balance - expected) if shift.closing_balance is not None else None
 
+    late = (await db.execute(sqlt("""
+        SELECT COUNT(DISTINCT s.id) AS n, COALESCE(SUM(dt.amount), 0) AS cash
+          FROM sales s LEFT JOIN drawer_transactions dt ON dt.ref_id = s.id AND dt.shift_id = s.shift_id AND dt.type = 'sale'
+               AND COALESCE(dt.payment_method, 'cash') <> 'wallet' AND dt.cancelled_at IS NULL
+         WHERE s.tenant_id = :t AND s.shift_id = :s AND s.received_at > :closed"""),
+        {"t": bound_tenant_id(), "s": shift_id, "closed": shift.counted_at or shift.closed_at})).one() if shift.closed_at else None
+
     return {
         "shift_id": shift_id,
+        "late_count": late.n if late else 0,
+        "late_cash": late.cash if late else Decimal("0"),
+        "pay_to_settle": shift.pay_to_settle,
+        "till_away_since": away_since(shift),
         "initial_amount": shift.initial_amount,
         "sales_total": sales,
         "returns_total": returns,
@@ -424,6 +445,8 @@ async def compute_summary(db: AsyncSession, shift_id: uuid.UUID) -> dict:
         "cash_in_drawer": cash_in_drawer,
         "wallet_total": wallet_sales,
         "closing_balance": shift.closing_balance,
+        "counted_at": shift.counted_at,
+        "counted_by_name": await db.scalar(sqlt("SELECT full_name FROM users WHERE id = :u"), {"u": shift.counted_by}) if shift.counted_by else None,
         "variance": variance,
         "transaction_count": tx_count.scalar_one(),
         "payment_breakdown": payment_breakdown,
@@ -465,7 +488,7 @@ async def transfer_drawer(db: AsyncSession, shift_id: uuid.UUID, to_user_id: uui
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية غير مفتوحة")
     # None = admin/privileged bypass; otherwise enforce ownership
@@ -587,7 +610,7 @@ async def add_transaction(db: AsyncSession, shift_id: uuid.UUID, tx_type: Drawer
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
     if shift.status != ShiftStatus.open:
         raise BusinessError("لا توجد وردية مفتوحة")
     if shift.cashier_id and shift.cashier_id != created_by:
@@ -675,8 +698,8 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     more than the cash the drawer should hold, from the user's own shift (or, for a supervisor, a
     shift of a branch they reach) into an active safe (POS-2)."""
     from app.activities.general.modules.finance.services import safes
-    from app.dependencies import verify_warehouse_access
     from app.platform.permissions.access import can
+    from app.platform.permissions.branches import must_change
 
     current_user = await _actor(db, current_user)
     mgr = await verify_approver(db, data.manager_id, data.manager_password, current_user)
@@ -684,13 +707,13 @@ async def revenue_delivery(db: AsyncSession, shift_id: uuid.UUID, data, current_
     result = await db.execute(select(Shift).where(Shift.id == shift_id).with_for_update())
     shift = result.scalar_one_or_none()
     if not shift:
-        raise NotFoundError("الوردية غير موجودة")
+        raise NotFoundError(SHIFT_NOT_FOUND)
+    await must_change(db, current_user, shift.warehouse_id, missing=SHIFT_NOT_FOUND, what="الوردية دي")
     if shift.status != ShiftStatus.open:
         raise BusinessError("الوردية مغلقة بالفعل")
     privileged = bool(current_user.is_manager or can(current_user, "supervise"))
     if shift.cashier_id and shift.cashier_id != current_user.id and not privileged:
         raise ForbiddenError("الدرج مسجل باسم موظف آخر")
-    await verify_warehouse_access(db, current_user, shift.warehouse_id)
 
     safe = (await db.execute(sqlt("SELECT name, is_active FROM safes WHERE id = :id FOR UPDATE"),
                              {"id": data.safe_id})).first()

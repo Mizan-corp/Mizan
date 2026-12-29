@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundError
 from app.core.pagination import Page
 from app.db.base import get_db
-from app.dependencies import require_perm, verify_warehouse_access
+from app.dependencies import require_perm
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import readable
 from app.activities.general.modules.inventory.schemas.collection import CollectionCreate, CollectionUpdate
 from app.activities.general.modules.inventory.services.products import READ_PERMISSIONS, sees_costs
 from app.platform.tenancy.context import bound_tenant_id
@@ -131,7 +132,7 @@ async def delete_collection(cid: uuid.UUID, db: AsyncSession = Depends(get_db), 
 async def collection_availability(cid: uuid.UUID, warehouse_id: uuid.UUID, db: AsyncSession = Depends(get_db),
                                   current_user: User = Depends(require_perm(*READ_PERMISSIONS))):
     """How many of this collection can be assembled from current stock in warehouse."""
-    await verify_warehouse_access(db, current_user, warehouse_id)
+    await readable(db, current_user, warehouse_id)
     if not await db.scalar(text("SELECT 1 FROM product_collections WHERE id = :id AND is_active"), {"id": cid}):
         raise NotFoundError(COLLECTION_NOT_FOUND)
     items = await db.execute(text("""

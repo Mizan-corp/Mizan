@@ -9,13 +9,15 @@ from app.platform.auth.models.user import User
 
 async def authenticate(db: AsyncSession, username: str, password: str, tenant_slug: str | None = None) -> User:
     from sqlalchemy import text
+    from app.platform.tenancy.addresses import moved_workspace
     from app.platform.tenancy.models import Tenant
 
     await db.execute(text("SELECT set_config('app.bypass', 'on', true)"))
 
     if tenant_slug:
         tenant_res = await db.execute(select(Tenant).where(Tenant.slug == tenant_slug))
-        tenant = tenant_res.scalar_one_or_none()
+        # At an address the workspace had before: a till there may still have sales to send.
+        tenant = tenant_res.scalar_one_or_none() or await moved_workspace(db, tenant_slug)
         if not tenant:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

@@ -434,6 +434,7 @@ export default function SalesPage() {
             </SheetTitle>
             <SheetDescription>
               {d ? `${t(d.sale_mode === "wholesale" ? "جملة" : "تجزئة")} · ${dateTime(d.created_at)}` : ""}
+              {d?.received_at && Date.parse(d.received_at) > Date.parse(d.created_at) && <span className="block">{tf("وصلت {when}", { when: dateTime(d.received_at) })}</span>}
             </SheetDescription>
           </SheetHeader>
           {detail.isLoading ? (

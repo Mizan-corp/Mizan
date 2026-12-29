@@ -20,11 +20,12 @@ import unittest
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from app.core.config import settings
 from app.framework.storefront_runtime import ProjectionInvalid, SourceUnavailable
 from app.platform.tenancy.context import current_tenant_id
+from website_api.plain import NothingHere, nothing_here_page
 from website_api.routers import public_pages as pp
 
 TID = uuid.UUID("a1b975ac-32ac-4813-9b35-e43069616c5f")
@@ -114,16 +115,30 @@ def ok_script(tree=None, **row_kw):
     return [None, row, None, None, page_with(tree or plain_tree())]
 
 
-def test_a_site_without_a_home_page_says_so_in_html_not_json():
-    """The root is what a visitor and the brand link reach, so a site with no home page
-    marked answers with a plain page that explains it, never a JSON body."""
-    from website_api.routers.public_pages import _no_home_page_html
+def _nothing_here(path='/', accept='text/html,*/*;q=0.8', **headers):
+    path, _, query = path.partition('?')
+    sent = [(b'accept', accept.encode())] + [(k.replace('_', '-').encode(), v.encode()) for k, v in headers.items()]
+    request = Request({'type': 'http', 'method': 'GET', 'path': path, 'query_string': query.encode(), 'headers': sent})
+    return asyncio.run(nothing_here_page(request, NothingHere()))
 
-    html = _no_home_page_html()
-    assert html.startswith('<!doctype html>')
-    assert 'dir="rtl"' in html and 'noindex' in html
-    assert 'الصفحة الرئيسية' in html
-    assert '"detail"' not in html  # a JSON body, not this page
+
+def test_an_address_with_nothing_on_it_is_a_page_for_a_visitor():
+    """An old address, a site not published yet and a site with no home page: a visitor reads a page meant
+    for them, in their language, with nothing in it for the owner; a script still gets JSON."""
+    from main import app
+
+    ar = _nothing_here()
+    html = ar.body.decode()
+    assert ar.status_code == 404 and ar.headers['cache-control'] == 'private, no-store'
+    assert html.startswith('<!doctype html><html lang="ar" dir="rtl">') and 'noindex' in html
+    assert 'مفيش صفحة على العنوان ده' in html
+    for owner_only in ('صاحب الموقع', 'استوديو', 'ميزان', 'Mizan'):
+        assert owner_only not in html
+    for en in (_nothing_here('/en/about'), _nothing_here('/about?lang=en'), _nothing_here(accept_language='en-GB,en')):
+        assert 'lang="en" dir="ltr"' in en.body.decode() and "no page at this address" in en.body.decode()
+    assert 'lang="ar"' in _nothing_here('/ar/about', accept_language='en').body.decode()
+    assert _nothing_here(accept='application/json').body == b'{"detail":"Not found"}'
+    assert app.exception_handlers[NothingHere] is nothing_here_page
 
 
 class Tests(unittest.IsolatedAsyncioTestCase):
@@ -313,15 +328,11 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         # The home page's own render keeps the brand link, pointing at the root.
         self.assertEqual(captured["site_root"], "/site/site")
 
-    async def test_the_root_without_a_home_page_says_so_in_html(self):
+    async def test_the_root_without_a_home_page_is_the_page_of_an_address_with_nothing_on_it(self):
         pp._rate_hits.clear()
         with patch.object(pp, "_home_page_path", AsyncMock(return_value=None)):
-            resp = await pp.public_home("site", make_request(), db_scripted([]))
-        self.assertEqual(resp.status_code, 404)
-        self.assertIn("text/html", resp.headers.get("content-type", ""))
-        body = resp.body.decode()
-        self.assertIn("الصفحة الرئيسية", body)
-        self.assertNotIn('"detail"', body)
+            with self.assertRaises(NothingHere):
+                await pp.public_home("site", make_request(), db_scripted([]))
 
     async def test_synthetic_refuses_offhost_destinations(self):
         # tel:/mailto: links are allowed since 23 Dec 2026 (outside_links.py); an off-host

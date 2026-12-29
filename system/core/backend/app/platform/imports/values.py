@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
+from typing import Literal
 
 # Arabic-Indic and Eastern Arabic-Indic (Persian) digits, and the Arabic decimal and thousands marks.
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬", "01234567890123456789.,")
+# In a number "٫" stays: it is always the decimal mark, while people type "٬" for both, like the comma.
+_NUMBER = _DIGITS | {ord("٫"): "٫"}
 # Direction marks, zero-width characters and the byte order mark that Excel and browsers leave.
 _INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]")
 _SPACES = re.compile(r"\s+")
@@ -46,25 +51,33 @@ def clean_text(value) -> str | None:
     return text or None
 
 
-def parse_number(value) -> Decimal:
-    """A number from a cell; ValueError when it isn't one.
+Mark = Literal["dot", "comma"]
 
-    Accepts Arabic digits, thousands separators ("1,250.50", "1.250,50", "1 250"), the Arabic
-    decimal mark, a currency next to it, a minus before or after (typed right to left) and
-    accounting brackets "(150)"."""
-    if isinstance(value, bool):
-        raise ValueError("boolean")
-    if isinstance(value, (int, Decimal)):
-        return Decimal(value)
-    if isinstance(value, float):
-        if value != value or value in (float("inf"), float("-inf")):
-            raise ValueError("not finite")
-        return Decimal(repr(value))
+
+class UnclearNumber(ValueError):
+    """The number can be read two ways ("1,500": 1500 or 1.5) and nothing says which."""
+
+
+@dataclass(frozen=True)
+class Marks:
+    """How a column writes its numbers. `decimal`: which mark opens the decimals, None when the column doesn't say.
+    `dots_group`: it has numbers like "1.250,50", so a dot may group thousands."""
+    decimal: Mark | None = None
+    dots_group: bool = False
+
+
+# What a number typed as text comes apart into: groups of thousands never start with 0, so "0,500" is half.
+_GROUPS = r"[1-9]\d{0,2}(?:%s\d{3})+"
+_COMMA_GROUPS, _DOT_GROUPS = (re.compile(_GROUPS % mark) for mark in (",", r"\."))
+_ONE_GROUP = re.compile(r"[1-9]\d{0,2}[,.]\d{3}")
+
+
+def _signed(value) -> tuple[bool, str]:
+    """(negative?, digits and marks) of a number typed as text: no currency, spaces or sign."""
     text = clean_text(value)
     if text is None:
         raise ValueError("empty")
-    text = to_ascii_digits(text)
-    text = _CURRENCY.sub("", text).replace(" ", "").replace("'", "").replace("’", "")
+    text = _CURRENCY.sub("", text.translate(_NUMBER)).replace(" ", "").replace("'", "").replace("’", "")
     negative = False
     if text.startswith("(") and text.endswith(")"):
         negative, text = True, text[1:-1]
@@ -74,22 +87,77 @@ def parse_number(value) -> Decimal:
         negative, text = not negative, text[1:]
     elif text.startswith("+"):
         text = text[1:]
+    return negative, text
+
+
+def _whole(text: str) -> str:
+    """The digits before the decimals, their thousands ungrouped."""
+    if _COMMA_GROUPS.fullmatch(text) or _DOT_GROUPS.fullmatch(text):
+        return re.sub(r"[,.]", "", text)
+    return text
+
+
+def _plain(text: str, marks: Marks) -> str:
+    """The number as "1250.5", or what isn't one as it was."""
+    if "٫" in text:
+        whole, _, decimals = text.partition("٫")
+        return f"{_whole(whole)}.{decimals}"
     if "," in text and "." in text:
         # The last mark is the decimal one: "1,250.50" or "1.250,50".
-        if text.rfind(",") > text.rfind("."):
-            text = text.replace(".", "").replace(",", ".")
-        else:
-            text = text.replace(",", "")
-    elif "," in text:
-        # "1,250" and "1,250,000" are thousands; "12,5" is a decimal comma.
-        text = text.replace(",", "") if re.fullmatch(r"\d{1,3}(,\d{3})+", text) else text.replace(",", ".")
+        whole, decimals = re.fullmatch(r"(.*)[,.](.*)", text).groups()
+        return f"{_whole(whole)}.{decimals}"
+    if _ONE_GROUP.fullmatch(text) and ("," in text or marks.dots_group):
+        if marks.decimal is None:
+            raise UnclearNumber("two readings")
+        grouped = ("," in text) == (marks.decimal == "dot")
+        return re.sub(r"[,.]", "" if grouped else ".", text)
+    if _COMMA_GROUPS.fullmatch(text):
+        return text.replace(",", "")
+    if re.fullmatch(r"\d+,\d{4,}", text) and marks.decimal != "comma":
+        raise ValueError("not a number")  # "1,8500": 1.85, or a slip in 1,850?
+    return text.replace(",", ".")
+
+
+def parse_number(value, marks: Marks = Marks()) -> Decimal:
+    """A number from a cell: a number as it is, text as a person writes it, with Arabic digits, a currency or thousands.
+    Raises UnclearNumber for text the column's `marks` leave with two readings, ValueError for what isn't a number."""
+    if isinstance(value, bool):
+        raise ValueError("not a number")
+    if isinstance(value, (int, Decimal)):
+        return Decimal(value)
+    if isinstance(value, float):
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ValueError("not finite")
+        return Decimal(repr(value))
+    negative, text = _signed(value)
+    text = _plain(text, marks)
     if not re.fullmatch(r"\d+(\.\d+)?|\.\d+", text):
         raise ValueError("not a number")
-    try:
-        number = Decimal(text)
-    except InvalidOperation:
-        raise ValueError("not a number") from None
+    number = Decimal(text)
     return -number if negative else number
+
+
+def column_marks(values: Iterable) -> Marks:
+    """What a column's own numbers say about its marks. A comma that surely groups thousands ("1,250.50") settles
+    "1,500" beside it, unless another is surely the decimal mark ("12,5", "0,500")."""
+    groups = decimals = dots_group = False
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        try:
+            text = _signed(value)[1]
+            parse_number(value, Marks("dot"))
+        except ValueError:
+            continue
+        if "," not in text or _ONE_GROUP.fullmatch(text):
+            continue
+        point = max(text.rfind("."), text.rfind("٫"))
+        if _COMMA_GROUPS.fullmatch(text[:point] if point > text.rfind(",") else text):
+            groups = True
+        else:
+            decimals = True
+            dots_group = dots_group or "." in text
+    return Marks("dot" if groups and not decimals else None, dots_group)
 
 
 def clean_phone(value) -> str | None:

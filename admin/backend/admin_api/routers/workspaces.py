@@ -340,11 +340,8 @@ async def update_workspace(
         changes["name"] = [t.name, data.name.strip()]
         t.name = data.name.strip()
     if data.slug and data.slug != t.slug:
-        from app.platform.tenancy.service import change_slug, check_new_slug
+        from app.platform.tenancy.service import change_slug
 
-        await check_new_slug(db, data.slug, exclude=t.id)
-        if await db.scalar(select(Tenant.id).where(Tenant.slug == data.slug, Tenant.id != t.id)):
-            raise HTTPException(status_code=409, detail="Another workspace already uses this URL name")
         changes["slug"] = [t.slug, data.slug]
         await change_slug(db, t, data.slug)
     await db.commit()
@@ -539,8 +536,10 @@ async def delete_workspace(
     t = await get_tenant(db, tenant_id)
     if confirm != (t.slug or str(t.id)):
         raise HTTPException(status_code=400, detail="Type the workspace's URL name exactly to confirm deletion")
+    from app.platform.tenancy.addresses import delete_workspace as delete_row
+
     name, slug = t.name, t.slug
-    await db.delete(t)
+    await delete_row(db, t)
     await db.commit()
     from app.framework.files import purge_workspace
 

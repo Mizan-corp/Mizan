@@ -4,14 +4,16 @@ Importing records from an Excel (.xlsx) or CSV file (ADR-019). An engine without
 has no routes of its own; each module mounts `routes.import_router(...)` for its records.
 
 - `values.py`: reading a cell as a person meant it (Arabic digits, numbers as text, phones Excel
-  stored as numbers, trailing and invisible spaces).
+  stored as numbers, trailing and invisible spaces). "1,500" typed as text is 1500 or 1.5:
+  `column_marks` sees whether its column says which, else `UnclearNumber`.
 - `reader.py`: the file to a header row and data rows (5 MB, 5,000 rows, empty rows skipped).
 - `spec.py`: an importer's columns and options, matching the file's headers to them (Arabic or
   English titles), and one cell to a value or a plain message.
 - `workbook.py`: the template (Arabic and English headers, an example row, a sheet explaining the
   columns) and the file of rows that were not imported.
 - `engine.py`: preview (what would happen, row by row) and run (one transaction: all or nothing,
-  or the valid rows only, each in its own savepoint).
+  or the valid rows only, each in its own savepoint). A column with unclear numbers is asked about
+  once (`numbers`), and nothing is imported before the answer.
 - `routes.py`: `GET <prefix>/template`, `POST <prefix>/preview`, `POST <prefix>/run`, and the
   history: `GET <prefix>/history`, `GET <prefix>/history/{id}`, `POST <prefix>/history/{id}/undo`.
 - `models.py`: `import_batches`, each finished import and what undoing it needs.

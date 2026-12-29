@@ -164,7 +164,7 @@ def test_cancel_needs_the_cancel_permission(admin_api, cashier_api, reg, product
     # Cancelling is a manager's (sales:cancel); a cashier returns (sales:return), in their branches.
     _no_branches(admin_api, cashier_api)
     assert cashier_api.put(f"/sales/{s['id']}/cancel").status_code == 403
-    assert cashier_api.post(f"/sales/{s['id']}/return").status_code == 403  # not assigned to this branch
+    assert cashier_api.post(f"/sales/{s['id']}/return").status_code == 404  # a branch that isn't theirs
     assert admin_api.ok(admin_api.get(f"/sales/{s['id']}"))["status"] == "confirmed"
 
 

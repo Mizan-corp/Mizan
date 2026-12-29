@@ -11,6 +11,7 @@ from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm, verify_warehouse_access
 from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
+from app.platform.permissions.branches import must_work_in
 from app.platform.tenancy import clock
 from app.activities.general.modules.finance.schemas.expense import ExpenseStatus, ExpenseApprove, ExpenseCancel, ExpenseCreate, ExpenseUpdate, ExpenseVendorCreate, ExpenseVendorUpdate
 from app.activities.general.modules.finance.services import expenses as expenses_service
@@ -216,6 +217,7 @@ async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession =
     current = (await db.execute(sqlt("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).first()
     if current is None:
         raise NotFoundError(EXPENSE_NOT_FOUND)
+    await must_work_in(db, user, current.warehouse_id, what=expenses_service.THIS_EXPENSE)
     existing = current.status
     # Exclude 'status' — it must be changed via the approve/reject/cancel endpoints only
     allowed = set(ExpenseUpdate.model_fields.keys()) - {"status"}
@@ -275,6 +277,7 @@ async def delete_expense(eid: uuid.UUID, db: AsyncSession = Depends(get_db),
     row = (await db.execute(sqlt("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).mappings().first()
     if row is None:
         raise NotFoundError(EXPENSE_NOT_FOUND)
+    await must_work_in(db, user, row["warehouse_id"], what=expenses_service.THIS_EXPENSE)
     if row["status"] in expenses_service.FINAL_STATUSES:
         raise HTTPException(409, "لا يمكن حذف مصروف معتمد أو ملغى. استخدم الإلغاء لإرجاع المبلغ")
     await db.execute(sqlt("DELETE FROM expenses WHERE id = :id"), {"id": eid})

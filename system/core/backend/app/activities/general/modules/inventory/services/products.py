@@ -38,6 +38,7 @@ from app.activities.general.modules.inventory.services import stock
 from app.activities.general.modules.inventory.services.address_key import address_key, split_key, without_marks
 from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.permissions.access import can
+from app.platform.permissions.branches import Branches, readable
 from app.platform.tenancy.context import bound_tenant_id
 
 # Who reads the catalogue (INV-8): whoever sells, buys, moves stock or reports on it, so a cashier
@@ -321,9 +322,8 @@ async def list_products(
     user may see them."""
     from app.activities.general.modules.inventory.models.stock_balance import StockBalance
     from app.activities.general.modules.inventory.models.warehouse_product_status import WarehouseProductStatus
-    from app.dependencies import verify_warehouse_access
-    if current_user:
-        await verify_warehouse_access(db, current_user, warehouse_id)
+    if current_user and warehouse_id:
+        await readable(db, current_user, warehouse_id)
     where = product_filters(search, subcategory_id, category_id, status, ids)
     base_q = select(Product).where(*where)
     count_q = select(func.count(Product.id)).where(*where)
@@ -746,8 +746,10 @@ async def product_movements(
     to_date: date | None = None,
     page: int = 1,
     page_size: int = 100,
+    *,
+    branches: Branches,
 ) -> dict[str, Any]:
-    """Per-product movement log — used in product analytics. `to_date` is included whole."""
+    """Per-product movement log in these branches — used in product analytics. `to_date` is included whole."""
     from math import ceil
 
     if not await db.scalar(select(Product.id).where(Product.id == product_id)):
@@ -762,7 +764,7 @@ async def product_movements(
     if to_date:
         params["to_date"] = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
         conditions.append("sm.created_at < :to_date")
-    where_sql = " AND ".join(conditions)
+    where_sql = " AND ".join(conditions) + branches.sql("sm.warehouse_id", params)
     total = (await db.execute(text(f"SELECT COUNT(*) FROM stock_movements sm WHERE sm.tenant_id = :tid AND {where_sql}"), params)).scalar() or 0
     pages = max(1, ceil(total / page_size))
     params["limit"] = page_size

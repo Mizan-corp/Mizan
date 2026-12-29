@@ -6,6 +6,7 @@ import { CheckCircle2, Plus, Scale, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
 import { Button, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
+import { AwayNote } from "@app/components/BranchNote";
 import type { Draft, PostResult } from "../api";
 import { allowedParties, emptyLine, type LineForm, lineIssues, PARTY_LABEL, postable, requiredParty, todayCairo, toPayload, totals } from "../lib";
 import { AccountSelect, PartySelect, useBranches, useChart } from "./shared";
@@ -91,6 +92,7 @@ export function DraftForm({ open, draft, onClose }: { open: boolean; draft: Draf
         className="flex flex-col gap-4"
         onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(false); }}
       >
+        {draft && <AwayNote what="القيد ده" branches={[draft.warehouse_id, ...draft.lines.map((l) => l.warehouse_id)]} />}
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label htmlFor="je-date" className="mb-1 block text-sm font-medium">تاريخ القيد *</label>
@@ -102,6 +104,7 @@ export function DraftForm({ open, draft, onClose }: { open: boolean; draft: Draf
               <option value="">— بدون فرع —</option>
               {branches.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
+            {warehouseId !== (draft?.warehouse_id ?? "") && <div className="mt-1"><AwayNote branches={[warehouseId]} /></div>}
           </div>
           <div>
             <label htmlFor="je-memo" className="mb-1 block text-sm font-medium">البيان</label>

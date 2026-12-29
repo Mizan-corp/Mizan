@@ -161,11 +161,12 @@ async def get_ledger(db: AsyncSession, from_date: date, to_date: date, branches:
                          "amount": _f(d["amount"]), "payment_method": pm, "date": d["created_at"].isoformat(),
                          "entry_type": d["type"]})
 
-    # Opening balance of one branch: what the last shift closed before the period left in the drawer.
+    # Opening balance of one branch: what the last shift closed before the period left in the drawer,
+    # or should have, when nobody counted it.
     opening = ZERO
     if warehouse_id:
         left = await db.scalar(text("""
-            SELECT COALESCE(next_day_drawer, closing_balance, 0) FROM shifts
+            SELECT COALESCE(next_day_drawer, closing_balance, expected_balance, 0) FROM shifts
             WHERE tenant_id = :tid AND warehouse_id = :wh AND status = 'closed' AND closed_at < :start
             ORDER BY closed_at DESC LIMIT 1
         """), {"tid": bound_tenant_id(), "wh": warehouse_id, "start": start})

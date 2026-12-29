@@ -4,7 +4,7 @@
 // to import (all or nothing blocks a file with errors; the valid rows only is an explicit choice) →
 // the result, with the file of rows that were not imported.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const state = vi.hoisted(() => ({ postForm: vi.fn(), download: vi.fn(), locale: "ar" as "ar" | "en" }));
@@ -141,6 +141,36 @@ describe("ImportDialog", () => {
     await upload();
     expect(screen.getByRole("alert").textContent).toContain("عمود «الاسم» مطلوب");
     expect((screen.getByRole("button", { name: /استورد/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("asks once how a column's numbers are read, and shows nothing else until then", async () => {
+    const asked = { key: "retail_price", label: "سعر التجزئة", label_en: "Retail price", count: 17, answer: null,
+      examples: [{ line: 3, text: "1,500", dot: "1500", comma: "1.5" }, { line: 4, text: "٢٬٢٥٠", dot: "2250", comma: "2.25" }] };
+    const unclear = { ...PREVIEW, numbers: [asked] };
+    state.postForm.mockResolvedValueOnce(unclear);
+    setup();
+    fireEvent.change(document.getElementById("import-file-products")!, { target: { files: [new File(["data"], "items.csv")] } });
+    const question = await screen.findByRole("group", { name: "أرقام «سعر التجزئة» بتتقري إزاي؟" });
+    const [thousands, decimals] = within(question).getAllByRole<HTMLInputElement>("radio");
+    expect([thousands.checked, decimals.checked]).toEqual([false, false]);
+    expect(thousands.closest("label")!.textContent).toContain("السطر 3: 1,500 يعني 1500");
+    expect(decimals.closest("label")!.textContent).toContain("السطر 4: ٢٬٢٥٠ يعني 2.25");
+    expect(screen.queryByText("مراجعة السطور")).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "استورد" }).disabled).toBe(true);
+    expect(screen.getByText("اختار الأرقام بتتقري إزاي الأول")).toBeTruthy();
+
+    state.postForm.mockResolvedValue({ ...unclear, numbers: [{ ...asked, answer: "comma" }] });
+    fireEvent.click(decimals);
+    await screen.findByText("مراجعة السطور");
+    expect(settingsOf(1).settings.numbers).toEqual({ retail_price: "comma" });
+    // Another option keeps the answer, and the import sends it.
+    fireEvent.click(screen.getByRole("checkbox", { name: /أنشئ التصنيفات الناقصة/ }));
+    await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(3));
+    expect(settingsOf(2).settings.numbers).toEqual({ retail_price: "comma" });
+    // Another column of the sheet is another question.
+    fireEvent.change(screen.getByRole("combobox", { name: "سعر التجزئة" }), { target: { value: "2" } });
+    await waitFor(() => expect(state.postForm).toHaveBeenCalledTimes(4));
+    expect(settingsOf(3).settings.numbers).toEqual({});
   });
 
   it("speaks English", async () => {

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { D } from "@/lib/format";
 import { creditParts, type Discount, gapDiscount, openingAmount, overLimit, paidParts, type PaidPart, settle } from "../lib";
+import { readAs, readMoney } from "../money";
 
 export interface SplitPart extends PaidPart { wallet_id: string }
 
@@ -30,14 +31,18 @@ export function usePayment({ total, sums, discount, setDiscount, maxDiscount, ca
   // A gap made a discount while paying, and the discount before it, to undo.
   const [gapTaken, setGapTaken] = useState<{ was: Discount | null } | null>(null);
 
-  const received = split.reduce((s, p) => s.plus(D(p.amount || "0")), D(cashInput || "0"));
+  // As they are typed, and as they are read: the boxes keep the first, the sums take the second.
+  const typed = readAs(cashInput);
+  const splits = split.map((p) => ({ ...p, amount: readAs(p.amount) }));
+  const unread = readMoney(cashInput).unread || split.some((p) => readMoney(p.amount).unread);
+  const received = splits.reduce((s, p) => s.plus(D(p.amount || "0")), D(typed || "0"));
   const onCredit = creditParts(received.toFixed(2), total);
-  const settled = settle(cashInput, split, total);
+  const settled = settle(typed, splits, total);
   // The wallet that pays for all of it: it can be picked only while no amount is typed.
   const wholeWallet = cashInput || split.length ? "" : walletId;
   const parts = !split.length ? [] : isCredit
-    ? [...paidParts(cashInput, split, D(0)), { method: "credit", amount: onCredit.owed.toFixed(2) }]
-    : paidParts(cashInput, split, settled.change);
+    ? [...paidParts(typed, splits, D(0)), { method: "credit", amount: onCredit.owed.toFixed(2) }]
+    : paidParts(typed, splits, settled.change);
   /** What goes in the drawer. */
   const cash = split.length
     ? parts.reduce((s, p) => (p.method === "cash" ? s.plus(p.amount) : s), D(0))
@@ -45,17 +50,19 @@ export function usePayment({ total, sums, discount, setDiscount, maxDiscount, ca
   const needsShift = !cashAllowed && cash.gt(0);
 
   // The whole gap as a discount, if the cashier's role may give one.
-  const gap = settled.short.gt(0) && D(maxDiscount).gt(0) ? gapDiscount(settled.short, sums.whole, sums.goods.minus(sums.whole), total) : null;
+  const gap = !unread && settled.short.gt(0) && D(maxDiscount).gt(0) ? gapDiscount(settled.short, sums.whole, sums.goods.minus(sums.whole), total) : null;
   const gapOver = !!gap && !!overLimit(sums.lines, D(gap.value), maxDiscount);
 
   return {
     isCredit, setIsCredit, cashInput, setCashInput, split, setSplit, walletId, setWalletId,
     onCredit, settled, wholeWallet, cash, needsShift, gap, gapOver, gapTaken,
+    /** An amount that can't be read: the box says so, and nothing is worked out without it. */
+    unread,
     remaining: total.minus(received),
     due: isCredit ? total : settled.due,
     change: isCredit ? D(0) : settled.change,
     /** Why it can't be confirmed is on the screen: no customer, less or more than the total, cash without a shift. */
-    blocked: needsShift || (isCredit ? !customerId || onCredit.paidInFull : settled.short.gt(0) || settled.extra.gt(0)),
+    blocked: unread || needsShift || (isCredit ? !customerId || onCredit.paidInFull : settled.short.gt(0) || settled.extra.gt(0)),
     /** Cash or credit: neither keeps what was typed or split for the other. */
     payBy(credit: boolean) {
       setIsCredit(credit);
@@ -82,7 +89,7 @@ export function usePayment({ total, sums, discount, setDiscount, maxDiscount, ca
       is_credit: isCredit,
       payment_method: isCredit ? "credit" : parts.length ? "cash" : wholeWallet ? "wallet" : "cash",
       wallet_id: !isCredit && wholeWallet ? wholeWallet : null,
-      paid_amount: (isCredit ? onCredit.down : cashInput || split.length ? received : total).toFixed(2),
+      paid_amount: (isCredit ? onCredit.down : typed || split.length ? received : total).toFixed(2),
       payments: parts.length
         ? parts.map((p) => ({ method: p.method, amount: p.amount, wallet_id: p.method === "wallet" && p.wallet_id ? p.wallet_id : undefined }))
         : undefined,
