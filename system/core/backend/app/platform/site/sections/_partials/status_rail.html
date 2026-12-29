@@ -5,7 +5,7 @@
 {%- for step in steps %}
 {%- set state = "done" if loop.index0 < current else ("current" if loop.index0 == current else "todo") %}
 <li class="mz-rail-step mz-rail-step--{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}>
-<span class="mz-rail-dot" aria-hidden="true"></span><span class="mz-rail-label">{{ step.label | tx }}</span>
+<span class="mz-rail-dot" aria-hidden="true">{% if state == "done" %}{{ icon("check") }}{% endif %}</span><span class="mz-rail-label">{{ step.label | tx }}</span>
 {%- if step.get("at") %}<span class="mz-rail-at">{{ step.at }}</span>{% endif %}</li>
 {%- endfor %}
 </ol>

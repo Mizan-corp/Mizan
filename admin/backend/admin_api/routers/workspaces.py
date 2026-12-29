@@ -515,6 +515,7 @@ async def open_as_owner(
     if not owner:
         raise HTTPException(status_code=404, detail="This workspace has no active user to sign in as")
     token = auth_service.issue_token(owner)["access_token"]
+    await auth_service.note_sign_in(db, owner, via="mizan_team", by="Mizan")
     await record(db, admin, "tenant_impersonated", tenant_id=t.id, request=request, as_user=owner.username)
     # No cookie: the token is handed to the system app explicitly and never
     # replaces the admin's own session in this browser.

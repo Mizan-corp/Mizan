@@ -117,7 +117,7 @@ async function request<T>(
       if (ct.includes("application/json")) {
         const d = await res.json();
         body = d;
-        if (typeof d?.detail === "string") msg = d.detail;
+        if (typeof d?.detail === "string" && d.detail.trim()) msg = d.detail;
         else if (Array.isArray(d?.detail)) {
           msg = refusedValue(d.detail);
         }
@@ -247,7 +247,7 @@ export async function downloadExport(path: string, params?: Record<string, strin
     try {
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const d = await res.json();
-        if (typeof d?.detail === "string") msg = d.detail;
+        if (typeof d?.detail === "string" && d.detail.trim()) msg = d.detail;
       }
     } catch {
       /* keep the default message */

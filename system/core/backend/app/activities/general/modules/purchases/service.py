@@ -16,13 +16,14 @@ from app.activities.general.modules.inventory.models.product import Product, Sub
 from app.activities.general.modules.purchases.models.purchase import POStatus, PurchaseOrder, PurchaseOrderItem
 from app.activities.general.modules.inventory.models.stock import MovementType
 from app.activities.general.modules.purchases.models.supplier_price import SupplierPrice
+from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import Branches, must_change, must_read
 from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
 from app.activities.general.modules.purchases.schemas.supplier_price import (
     SupplierPriceOut,
 )
-from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, no_stock, record_movement
+from app.activities.general.modules.inventory.services.stock import IN_ALL_BRANCHES, LOW_STOCK, SERVICE, lock_many, no_stock, record_movement
 from app.platform.tenancy.context import bound_tenant_id
 
 # ── Purchase Suggestions ────────────────────────────────────────────────────
@@ -211,8 +212,6 @@ async def create_purchase(
     current_user: User,
 ) -> dict[str, Any]:
     from sqlalchemy import text as _text
-    from app.platform.audit.service import log as audit_log
-
     _one_line_per_product(data.items)
     await _check_refs(db, warehouse_id=data.warehouse_id, supplier_id=data.supplier_id,
                       product_ids=[i.product_id for i in data.items])
@@ -247,7 +246,8 @@ async def create_purchase(
             notes=item.notes,
         ))
     await audit_log(db, "purchase", "create", current_user.id, current_user.full_name, po.id,
-                    {"po_number": po_number, "items": len(data.items)}, f"أمر شراء {po_number}")
+                    {"po_number": po_number, "items": len(data.items), "total": str(sum(i.qty * i.unit_cost for i in data.items))},
+                    f"أمر شراء {po_number}", branch_id=po.warehouse_id)
     await db.commit()
     await db.refresh(po)
     return {"id": str(po.id), "po_number": po.po_number, "status": po.status}
@@ -273,14 +273,16 @@ async def update_purchase(
 ) -> dict[str, bool]:
     """Change a draft: supplier, branch (one the user works in), notes and lines. Audited."""
     from app.dependencies import verify_warehouse_access
-    from app.platform.audit.service import log as audit_log
-
     po = await _draft_for_change(db, po_id, current_user, "يُعدَّل")
     if data.items is not None:
         _one_line_per_product(data.items)
     await _check_refs(db, supplier_id=data.supplier_id, warehouse_id=data.warehouse_id,
                       product_ids=[i.product_id for i in data.items or []])
 
+    lines = text("SELECT COUNT(*) AS items, COALESCE(SUM(qty_ordered * unit_cost), 0) AS total FROM purchase_order_items"
+                 " WHERE tenant_id = :tid AND po_id = :id")
+    before = {"supplier_id": po.supplier_id, "warehouse_id": po.warehouse_id, "notes": po.notes,
+              **(await db.execute(lines, {"tid": bound_tenant_id(), "id": po_id})).mappings().one()}
     if data.supplier_id is not None:
         po.supplier_id = data.supplier_id
     elif data.clear_supplier:
@@ -303,47 +305,45 @@ async def update_purchase(
                 unit_cost=item.unit_cost,
                 notes=item.notes,
             ))
-    await audit_log(db, "purchase", "update", current_user.id, current_user.full_name, po.id,
-                    data.model_dump(mode="json", exclude_none=True), f"تعديل أمر الشراء {po.po_number}")
+    await db.flush()
+    after = {"supplier_id": po.supplier_id, "warehouse_id": po.warehouse_id, "notes": po.notes,
+             **(await db.execute(lines, {"tid": bound_tenant_id(), "id": po_id})).mappings().one()}
+    changes = await with_names(db, changed(before, after), {"supplier_id": "suppliers", "warehouse_id": "warehouses"})
+    await audit_log(db, "purchase", "update", current_user.id, current_user.full_name, po.id, {"po_number": po.po_number, **changes},
+                    f"تعديل أمر الشراء {po.po_number}", branch_id=po.warehouse_id)
     await db.commit()
     return {"ok": True}
 
 
 async def cancel_purchase(db: AsyncSession, po_id: uuid.UUID, user: User, reason: str | None = None) -> dict:
     """Cancel a draft: it stays, marked cancelled, and can't be received. Audited."""
-    from app.platform.audit.service import log as audit_log
-
     po = await _draft_for_change(db, po_id, user, "يُلغى")
     po.status = POStatus.cancelled
     po.notes = (po.notes + " — " if po.notes else "") + "أُلغي" + (f": {reason}" if reason else "")
     await audit_log(db, "purchase", "cancel", user.id, user.full_name, po.id, {"reason": reason or ""},
-                    f"إلغاء أمر الشراء {po.po_number}")
+                    f"إلغاء أمر الشراء {po.po_number}", branch_id=po.warehouse_id)
     await db.commit()
     return {"id": str(po.id), "po_number": po.po_number, "status": "cancelled"}
 
 
 async def delete_purchase(db: AsyncSession, po_id: uuid.UUID, user: User) -> None:
     """Delete a draft (nothing was received or paid with it). Audited."""
-    from app.platform.audit.service import log as audit_log
-
     po = await _draft_for_change(db, po_id, user, "يُحذف")
     from app.framework import files
 
-    number = po.po_number
+    number, branch = po.po_number, po.warehouse_id
     await db.execute(text("DELETE FROM purchase_order_items WHERE tenant_id = :tid AND po_id = :id"),
                      {"tid": po.tenant_id, "id": po.id})
     await db.execute(text("DELETE FROM purchase_orders WHERE id = :id"), {"id": po.id})
     await files.remove(db, kind="po_invoice", owner_id=str(po_id))
     await audit_log(db, "purchase", "delete", user.id, user.full_name, po_id, {"po_number": number},
-                    f"حذف مسودة أمر الشراء {number}")
+                    f"حذف مسودة أمر الشراء {number}", branch_id=branch)
     await db.commit()
 
 
 async def close_purchase(db: AsyncSession, po_id: uuid.UUID, user: User, reason: str | None = None) -> dict:
     """A partly received order whose rest won't come: it becomes received with what arrived (nothing
     is posted; each receipt already posted its own part). Audited."""
-    from app.platform.audit.service import log as audit_log
-
     po = (await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())).scalar_one_or_none()
     if not po:
         raise NotFoundError(ORDER_NOT_FOUND)
@@ -353,7 +353,7 @@ async def close_purchase(db: AsyncSession, po_id: uuid.UUID, user: User, reason:
     po.status = POStatus.received
     po.notes = (po.notes + " — " if po.notes else "") + "أُغلق دون استلام الباقي" + (f": {reason}" if reason else "")
     await audit_log(db, "purchase", "close", user.id, user.full_name, po.id, {"reason": reason or ""},
-                    f"إغلاق أمر الشراء {po.po_number} دون استلام الباقي")
+                    f"إغلاق أمر الشراء {po.po_number} دون استلام الباقي", branch_id=po.warehouse_id)
     await db.commit()
     return {"id": str(po.id), "po_number": po.po_number, "status": "received"}
 
@@ -376,8 +376,6 @@ async def receive_purchase(
     once every line has arrived in full."""
     from app.activities.general.modules.purchases.models.purchase_receipt import PurchaseReceipt, PurchaseReceiptItem
     from app.platform.archive.numbering import next_number
-    from app.platform.audit.service import log as audit_log
-
     result = await db.execute(select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update())
     po = result.scalar_one_or_none()
     if not po:
@@ -435,6 +433,10 @@ async def receive_purchase(
     db.add(receipt)
     await db.flush()
 
+    await lock_many(db, po.warehouse_id, [item.product_id for item, *_ in plan])
+    costs = text("SELECT id, name, avg_cost, cost_price FROM products WHERE id = ANY(:ids) ORDER BY name")
+    received = {"ids": [item.product_id for item, *_ in plan]}
+    costs_before = {r["id"]: r for r in (await db.execute(costs, received)).mappings()}
     line_taxes = []
     for item, qty, cost, override in plan:
         tax = vat.line_tax(qty * cost, codes.get(item.product_id), vat_cfg.registered, inclusive)
@@ -551,9 +553,13 @@ async def receive_purchase(
             "remaining": float(total_cost - amount_paid),
         }
     ))
+    await db.flush()
+    new_costs = [{"product": r["name"], **what} for r in (await db.execute(costs, received)).mappings()
+                 if (what := changed(costs_before[r["id"]], r))]
     await audit_log(db, "purchase", "receive", current_user.id, current_user.full_name, po.id,
-                    {"receipt": receipt.receipt_number, "lines": len(plan), "total": str(total_cost),
-                     "status": _status(po)}, f"استلام {receipt.receipt_number} لأمر الشراء {po.po_number}")
+                    {"receipt": receipt.receipt_number, "lines": len(plan), "total": str(total_cost), "amount_paid": str(amount_paid),
+                     "status": _status(po), **({"costs": new_costs} if new_costs else {})},
+                    f"استلام {receipt.receipt_number} لأمر الشراء {po.po_number}", branch_id=po.warehouse_id)
 
     # The ledger posts the receipt (and what was paid with it) in this transaction (ADR-014 D3): one
     # entry per receipt, the order's first under event `receive`, the next ones `receive-2`, `receive-3`…
@@ -614,7 +620,11 @@ async def record_supplier_transaction(db: AsyncSession, supplier_id: uuid.UUID, 
                                  ref_id=row["id"], note=f"دفعة للمورد {supplier.name}" + (f" — {notes}" if notes else ""),
                                  user_id=user.id)
     delta = amount if tx_type == "debit" else -amount
-    await db.execute(text("UPDATE suppliers SET balance = balance + :delta WHERE id = :id"), {"delta": delta, "id": supplier_id})
+    balance = await db.scalar(text("UPDATE suppliers SET balance = balance + :delta WHERE id = :id RETURNING balance"),
+                              {"delta": delta, "id": supplier_id})
+    await audit_log(db, "supplier", "payment" if tx_type == "credit" else "opening" if opening else "charge", user.id, user.full_name,
+                    supplier_id, {"supplier": supplier.name, "amount": str(amount), "method": method,
+                                  **changed({"balance": balance - delta}, {"balance": balance})}, notes)
     # A payment or a manual charge on the supplier's account (ADR-014 D3): the ledger posts it here.
     await notify("supplier.payment" if tx_type == "credit" else "supplier.charge", db,
                  transaction={**dict(row), "opening": opening and tx_type == "debit"}, user_id=user.id)

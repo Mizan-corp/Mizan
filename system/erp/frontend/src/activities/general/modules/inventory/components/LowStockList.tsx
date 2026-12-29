@@ -1,7 +1,8 @@
 // The inventory page's low-stock tab: what is low by the one rule (all branches together against the
 // owner's reorder point), to buy; and apart, what is only out in this branch, to transfer.
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { ListRow, ListRows, ResponsiveList, RowAction } from "@/components/app/list";
 import { buttonVariants } from "@/components/kit/button";
 import { Skeleton } from "@/components/kit/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
@@ -11,16 +12,20 @@ import { cn } from "@/lib/utils";
 import { useErpText } from "@app/lib/erpStrings";
 import { useTenantNav } from "@app/lib/tenant";
 import { useLowStock, type LowStockRow } from "../api";
+import { Shortage } from "./Shortage";
 import "../inventoryStrings";
 import { SampleTag } from "@app/components/SampleTag";
 
 const SHOWN = 50;
 
+const Total = ({ qty }: { qty: string | number }) => (Number(qty) < 0 ? <Shortage qty={qty} /> : <span className="num">{fq(qty)}</span>);
+
 function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: string }) {
   const { t, tf, named, lang } = useErpText();
+  const go = useNavigate();
   return (
-    <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-xs">
-      <div className="overflow-x-auto">
+    <div className="overflow-hidden rounded-xl md:border md:border-border/80 md:bg-card md:shadow-xs">
+      <ResponsiveList tableFrom={700} table={<div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-border/80 bg-muted/40 text-[11px] font-semibold text-muted-foreground">
@@ -38,8 +43,8 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
               return (
                 <TableRow key={r.product_id} className="border-b border-border/40 text-xs last:border-0 hover:bg-muted/30">
                   <TableCell className="p-3 font-semibold text-foreground"><span lang={lang(name)}>{name}</span> <SampleTag show={r.is_demo} /></TableCell>
-                  <TableCell className="num p-3 text-center font-bold text-destructive-ink">{r.current_qty == null ? <span className="font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span> : fq(r.current_qty)}</TableCell>
-                  <TableCell className="num p-3 text-center font-bold text-foreground">{fq(r.total_qty)}</TableCell>
+                  <TableCell className="num p-3 text-center font-bold text-destructive-ink">{r.current_qty == null ? <span className="font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span> : Number(r.current_qty) < 0 ? <Shortage qty={r.current_qty} /> : fq(r.current_qty)}</TableCell>
+                  <TableCell className="num p-3 text-center font-bold text-foreground"><Total qty={r.total_qty} /></TableCell>
                   <TableCell className="num p-3 text-center text-muted-foreground">{Number(r.reorder_point) > 0 ? fq(r.reorder_point) : t("مفيش حد")}</TableCell>
                   <TableCell className="p-3 text-muted-foreground"><span lang={lang(r.unit)}>{r.unit}</span></TableCell>
                   <TableCell className="p-3 text-end">
@@ -53,7 +58,20 @@ function Rows({ rows, action, to }: { rows: LowStockRow[]; action: string; to: s
             })}
           </TableBody>
         </Table>
-      </div>
+      </div>}>
+        <ListRows label={action}>
+          {rows.slice(0, SHOWN).map((r) => {
+            const name = named(r.product_name, r.name_en);
+            return (
+              <ListRow key={r.product_id} title={<span lang={lang(name)}>{name}</span>} wholeName
+                       amount={r.current_qty == null ? <span className="text-[13px] font-normal text-muted-foreground">{t("لسه ما اتجردش")}</span>
+                         : Number(r.current_qty) < 0 ? <Shortage qty={r.current_qty} /> : <bdi>{fq(r.current_qty)} <span lang={lang(r.unit)}>{r.unit}</span></bdi>}
+                       details={[r.is_demo && <SampleTag show />, <>{t("كل الفروع")} <Total qty={r.total_qty} /></>, Number(r.reorder_point) > 0 && <>{t("حد إعادة الطلب")} <span className="num">{fq(r.reorder_point)}</span></>]}
+                       aside={<RowAction aria-label={`${action}: ${name}`} onClick={() => go(to)}>{action}</RowAction>} />
+            );
+          })}
+        </ListRows>
+      </ResponsiveList>
       {rows.length > SHOWN && <p className="m-0 border-t border-border/40 p-3 text-xs text-muted-foreground">{tf("و{n} أصناف تانية", { n: rows.length - SHOWN })}</p>}
     </div>
   );
@@ -87,7 +105,7 @@ export function LowStockList({ wid }: { wid: string }) {
               <AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
               {tf("أصناف وصلت لحد إعادة الطلب أو نفدت في كل الفروع وتحتاج أمر شراء: {n}", { n: low.length })}
             </span>
-            <Link to={tenantTo("/purchases/suggestions")} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 border-amber-500/30 bg-card text-xs")}>
+            <Link to={tenantTo("/purchases/suggestions")} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 border-amber-500/30 bg-card text-xs max-md:h-11 max-md:text-sm")}>
               {t("اقتراحات الشراء")}
             </Link>
           </div>

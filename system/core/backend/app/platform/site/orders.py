@@ -198,6 +198,15 @@ async def list_orders(
             "stages": [S.stage_out(st) for st in stages]}
 
 
+async def locked_order(db: AsyncSession, tid: uuid.UUID, order_id: uuid.UUID) -> StorefrontOrder:
+    """The order, locked: two people changing one take its stock, and make its invoice, once."""
+    order = (await db.execute(select(StorefrontOrder).where(
+        StorefrontOrder.id == order_id, StorefrontOrder.tenant_id == tid).with_for_update())).scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    return order
+
+
 @orders_router.post("/{order_id}/status")
 async def update_order_status(
     order_id: uuid.UUID,
@@ -210,14 +219,7 @@ async def update_order_status(
     storefront module's domain service; every move writes a stage event with its notes. This
     controller owns only routing, permission and tenant scoping."""
     stages = await _stages(db)
-    # Locked, so two people moving one order take its stock, and make its invoice, once.
-    stmt = select(StorefrontOrder).where(
-        StorefrontOrder.id == order_id,
-        StorefrontOrder.tenant_id == _tenant_id(user),
-    ).with_for_update()
-    order = (await db.execute(stmt)).scalar_one_or_none()
-    if not order:
-        raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    order = await locked_order(db, _tenant_id(user), order_id)
     S.check_move(stages, order.status, payload.status, note=(payload.note or "") + (payload.internal_note or ""))
     # D5: stock moves when the merchant takes the order on, not on anonymous placement -
     # and comes back when it is cancelled after that. The effect runs before the status

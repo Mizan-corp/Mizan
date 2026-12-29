@@ -67,8 +67,12 @@ async def _tell_invoice_limit(db: AsyncSession, user: User) -> None:
 async def create_sale(data: SaleCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     await _writable(db, current_user, data)
     await verify_warehouse_access(db, current_user, data.warehouse_id)
+    cashier_id = current_user.id
+    if data.sold_by and data.sold_by != current_user.id:
+        from app.activities.general.modules.pos.stopped_till import stand_in
+        cashier_id = (await stand_in(db, current_user, data.sold_by)).id
     try:
-        sale = await sale_service.create_sale(db, data, current_user.id, actor=current_user)
+        sale = await sale_service.create_sale(db, data, cashier_id, actor=current_user)
     except PriceChanged as e:
         return JSONResponse(status_code=e.status_code, content={"detail": e.detail, "detail_en": e.en})
     await _tell_invoice_limit(db, current_user)
@@ -108,7 +112,7 @@ async def list_drafts(limit: int = Query(100, ge=1, le=200), offset: int = Query
 
 
 @router.put("/{sale_id}/confirm", response_model=SaleOut)
-async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos"))):
+async def confirm_draft(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("sales", "pos")), _=Depends(require_open_period)):
     """Confirm a draft sale — deduct stock, assign invoice number."""
     await _sale_in_reach(db, sale_id, current_user)
     await _writable(db, current_user)
@@ -342,7 +346,7 @@ async def create_quotation(data: SaleCreate, db: AsyncSession = Depends(get_db),
 
 
 @router.post("/{sale_id}/confirm-quotation", response_model=SaleOut)
-async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | None = None, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("quotations", "sales"))):
+async def confirm_quotation(sale_id: uuid.UUID, data: ConfirmQuotationRequest | None = None, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("quotations", "sales")), _=Depends(require_open_period)):
     """A quotation becomes a confirmed sale; its money goes into the user's own open shift's
     drawer, a safe, a wallet, or the customer's account."""
     await _sale_in_reach(db, sale_id, current_user)
@@ -484,6 +488,10 @@ async def get_sale(sale_id: uuid.UUID, db: AsyncSession = Depends(get_db), curre
         taken = min(float(item["qty"]), left.get(pid, 0.0))
         left[pid] = left.get(pid, 0.0) - taken
         item["returned_qty"] = taken
+    if result["sent_by"]:
+        names = dict((await db.execute(sqlt("SELECT id, full_name FROM users WHERE tenant_id = :tid AND id = ANY(:ids)"),
+                                       {"tid": bound_tenant_id(), "ids": [result["cashier_id"], result["sent_by"]]})).fetchall())
+        result["sold_by_name"], result["sent_by_name"] = names.get(result["cashier_id"]), names.get(result["sent_by"])
     result["return_of_number"] = (await db.execute(sqlt("SELECT invoice_number FROM sales WHERE id = :id"),
                                                    {"id": result["return_of"]})).scalar() if result.get("return_of") else None
     # returns_total is kept on the sale by every return.

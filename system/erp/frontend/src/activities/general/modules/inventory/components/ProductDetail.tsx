@@ -20,7 +20,7 @@ import { Shortage } from "./Shortage";
 type Tab = "stock" | "barcodes" | "image" | "movements" | "prices";
 
 export function ProductDetailModal({ productId, onClose, onEdit, site }: {
-  productId: string | null; onClose: () => void; onEdit: (p: Product) => void;
+  productId: string | null; onClose: () => void; /** Without it the card is only read. */ onEdit?: (p: Product) => void;
   /** Its «يظهر في الموقع» switch, which a phone's list has no room for. */
   site?: ReactNode;
 }) {
@@ -75,7 +75,7 @@ export function ProductDetailModal({ productId, onClose, onEdit, site }: {
               {p.is_active && (
                 <Button variant="outline" size="sm" onClick={() => setLabels(true)}><Barcode className="size-4" /> {t("ملصقات الباركود")}</Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => onEdit(p)}><Pencil className="size-4" /> {t("تعديل")}</Button>
+              {onEdit && <Button variant="outline" size="sm" onClick={() => onEdit(p)}><Pencil className="size-4" /> {t("تعديل")}</Button>}
               <Button variant={p.is_active ? "ghost" : "outline"} size="sm" disabled={setActive.isPending}
                       onClick={() => (p.is_active ? setConfirmStop(true) : setActive.mutate(true))}>
                 <Power className="size-4" /> {p.is_active ? t("إيقاف") : t("إعادة التفعيل")}

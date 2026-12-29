@@ -20,10 +20,15 @@ class HelpdeskOffering(TenantScoped, Base):
     description_en: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default=text("''"))
     starting_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    # What `starting_amount` means: the least it costs, the price itself, or nothing yet (priced after a look).
+    price_kind: Mapped[str] = mapped_column(String(16), nullable=False, default="starting_at", server_default=text("'starting_at'"))
+    # One of the site's icons (manifest.PAGE_ICONS); empty draws the general one.
+    icon: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default=text("''"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     __table_args__ = (CheckConstraint("starting_amount >= 0", name="helpdesk_amount_nonnegative"),
+                      CheckConstraint("price_kind IN ('starting_at','fixed','quote')", name="helpdesk_offerings_price_kind_check"),
                       CheckConstraint("currency IN ('EGP','USD','EUR','GBP','SAR','AED','QAR')", name="helpdesk_offerings_currency_check"))
 
 class HelpdeskEnquiry(TenantScoped, Base):
