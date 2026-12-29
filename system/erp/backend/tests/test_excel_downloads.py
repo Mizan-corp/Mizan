@@ -94,6 +94,36 @@ async def test_products_and_stock_are_the_ones_listed():
         assert _values(await c.get("/inventory/stock/export", params={**stock, "search": "لمبة"}, headers=h), "الاسم") == ["لمبة"]
 
 
+async def test_a_branch_s_stock_is_filtered_by_state_on_all_its_products():
+    """Each state holds what the screen marks with it, whatever page it would be on, and the download holds the same."""
+    env = await _scenario()
+    t, here, other = env["tenant_id"], env["warehouse_id"], env["warehouse2_id"]
+    await _sql(env, "DELETE FROM warehouse_product_status WHERE tenant_id = :t AND product_id = :p", t=t, p=env["product_id"])
+    # (name, reorder point, counted here at, counted in the other branch at, more)
+    for name, point, mine, theirs, more in (
+        ("a متوفر", 0, 50, None, {}), ("b وصل للحد", 10, 4, 5, {}), ("c خلص", 0, 0, None, {}), ("d خلص هنا", 0, 0, 40, {}),
+        ("e ما اتجردش", 0, None, 9, {}), ("f خلص هناك", 3, None, 0, {}), ("g خدمة", 0, None, None, {"kind": "service"}),
+        ("h ما بيتعدش", 0, None, None, {"never": True})):
+        pid = uuid.uuid4()
+        await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price, is_active, reorder_point, "
+                        "stock_status, kind, never_count) VALUES (:id, :t, :n, 'قطعة', 10, 9, 5, true, :r, :s, :k, :nv)", id=pid, t=t, n=name, r=point,
+                   s="untracked" if mine is None and theirs is None else "tracked", k=more.get("kind", "stocked"), nv=more.get("never", False))
+        for branch, qty in ((here, mine), (other, theirs)):
+            if qty is not None:
+                await _sql(env, "INSERT INTO warehouse_product_status (tenant_id, warehouse_id, product_id, status) VALUES (:t, :w, :p, 'tracked')", t=t, w=branch, p=pid)
+                await _sql(env, "INSERT INTO stock_balances (tenant_id, warehouse_id, product_id, qty) VALUES (:t, :w, :p, :q)", t=t, w=branch, p=pid, q=qty)
+    h = _auth(env["users"]["manager"], t)
+    async with _client() as c:
+        for state, names in (("in_stock", ["a متوفر"]), ("low_stock", ["b وصل للحد"]), ("out_of_stock", ["c خلص"]), ("out_here", ["d خلص هنا"]),
+                             ("uncounted", ["e ما اتجردش", "f خلص هناك", "صنف"])):
+            r = (await c.get("/products", params={"warehouse_id": str(here), "stock_state": state, "page_size": 1}, headers=h)).json()
+            assert r["total"] == r["pages"] == len(names), (state, r)
+            listed = (await c.get("/products", params={"warehouse_id": str(here), "stock_state": state}, headers=h)).json()
+            assert sorted(p["name"] for p in listed["items"]) == names, state
+            assert _values(await c.get("/inventory/stock/export", params={"warehouse_id": str(here), "state": state}, headers=h), "الاسم") == names, state
+        assert (await c.get("/products", params={"stock_state": "in_stock"}, headers=h)).status_code == 422
+
+
 async def test_sales_expenses_and_purchases_are_the_ones_listed():
     env = await _scenario()
     t, wh1, wh2 = env["tenant_id"], env["warehouse_id"], env["warehouse2_id"]
