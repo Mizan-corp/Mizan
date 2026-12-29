@@ -89,7 +89,13 @@ describe("the codes of what the shop sells", () => {
 
   it("says which code is used while a product's own waits", async () => {
     mount(CODES, list([{ ...LAPTOP, code: "EG-987654321-LAP1", approved: false, uses: "10001101" }]));
-    expect(await screen.findByText("Uses its category's code: 10001101")).toBeTruthy();
+    expect(await screen.findByText("Uses its category's code until the tax authority approves its own: 10001101")).toBeTruthy();
+    cleanup();
+    mount(CODES, list([{ ...LAPTOP, code: "EG-987654321-LAP1", approved: false, uses: "10001101" }]), "ar");
+    expect(await screen.findByText("بيستخدم كود التصنيف لحد ما المصلحة توافق: 10001101")).toBeTruthy();
+    cleanup();
+    mount(CODES, list([{ ...LAPTOP, uses: "10001101" }]), "ar"); // it has none of its own
+    expect(await screen.findByText("بيستخدم كود التصنيف: 10001101")).toBeTruthy();
   });
 
   it("offers the factory barcodes and takes them only when told to", async () => {
@@ -159,8 +165,10 @@ describe("the codes of what the shop sells", () => {
     expect(screen.getByRole("button", { name: "استخدم باركود المصنع لصنفين" })).toBeTruthy();
     expect(await screen.findByText("مفيش أصناف هنا.")).toBeTruthy();
     cleanup();
-    mount(CODES, list([]), "ar");
+    mount({ ...CODES, categories: [{ ...CODES.categories[1], products: 0 }] }, list([]), "ar");
     expect(await screen.findByRole("button", { name: "استخدم باركود المصنع لـ 12 صنف" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^كل التصنيفات/ }));
+    expect(part("التصنيفات").getByText("مفيش أصناف")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/EG-(?!\u200e)/); // the dash stays on its side in Arabic
   });
 });

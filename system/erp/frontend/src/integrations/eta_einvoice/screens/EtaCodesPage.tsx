@@ -29,7 +29,7 @@ interface Product { id: string; name: string; name_en: string | null; barcode: s
 interface Page { total: number; page: number; size: number; items: Product[] }
 
 const GPC = "https://gpc-browser.gs1.org/";
-const items = (n: number) => n === 1 ? "صنف واحد" : n === 2 ? "صنفين" : n >= 3 && n <= 10 ? `${n} أصناف` : `${n} صنف`;
+const items = (n: number) => n === 0 ? "مفيش أصناف" : n === 1 ? "صنف واحد" : n === 2 ? "صنفين" : n >= 3 && n <= 10 ? `${n} أصناف` : `${n} صنف`;
 
 const S = {
   ar: {
@@ -42,7 +42,7 @@ const S = {
     categories: "التصنيفات", categoriesHint: "كود التصنيف بيتستخدم لأصنافه اللي مالهاش كود خاص بيها. لو أصناف التصنيف من أنواع مختلفة، اكتب كود كل صنف لوحده.", noCategories: "مفيش تصنيفات عندك.", noneLacks: "مفيش تصنيف فيه أصناف من غير كود.", allCategories: (n: number) => `كل التصنيفات (${n})`,
     products: "الأصناف", count: items, codeOf: (x: string) => `كود ${x}`, saveOf: (x: string) => `حفظ كود ${x}`, save: "حفظ", saving: "بيتحفظ…",
     show: { without: "من غير كود", waiting: "مستنية موافقة", own: "ليها كود خاص", all: "الكل" } as Record<Show, string>,
-    search: "ابحث في الأصناف", none: "مفيش أصناف هنا.", approved: "المصلحة وافقت عليه", uses: (c: string) => `بيستخدم كود التصنيف: ${c}`, barcode: "الباركود",
+    search: "ابحث في الأصناف", none: "مفيش أصناف هنا.", approved: "المصلحة وافقت عليه", uses: (c: string, waits: boolean) => `بيستخدم كود التصنيف${waits ? " لحد ما المصلحة توافق" : ""}: ${c}`, barcode: "الباركود",
     prev: "الصفحة السابقة", next: "الصفحة التالية", page: (p: number, all: number) => `صفحة ${p} من ${all}`,
     barcodes: (n: number) => `استخدم باركود المصنع ${n > 2 ? "لـ " : "ل"}${items(n)}`, barcodesHint: "أصناف من غير كود وعليها باركود مصنع مكتوب صح. لو المصلحة مش عارفة باركود منهم هترفض الإيصال اللي هو فيه، فراجعهم بعدها.",
     excel: "الأكواد في Excel", excelHint: "القالب فيه أصنافك بأكوادها، واللي من غير كود الأول (لحد 5,000 صنف).",
@@ -57,9 +57,9 @@ const S = {
     find: "Find a group's code on the GS1 site", findHint: "The code you need is called a Brick.",
     without: (n: number, all: number) => all === 0 ? "You have no products yet" : n === 0 ? "Every product has a code" : `${n} of ${all} products have no code yet`,
     categories: "Categories", categoriesHint: "A category's code is used for its products with no code of their own. If the category holds different kinds of products, write each product's code instead.", noCategories: "You have no categories.", noneLacks: "No category has products without a code.", allCategories: (n: number) => `All categories (${n})`,
-    products: "Products", count: (n: number) => `${n} ${n === 1 ? "product" : "products"}`, codeOf: (x: string) => `Code of ${x}`, saveOf: (x: string) => `Save the code of ${x}`, save: "Save", saving: "Saving…",
+    products: "Products", count: (n: number) => n === 0 ? "No products" : `${n} ${n === 1 ? "product" : "products"}`, codeOf: (x: string) => `Code of ${x}`, saveOf: (x: string) => `Save the code of ${x}`, save: "Save", saving: "Saving…",
     show: { without: "No code", waiting: "Waiting for approval", own: "Own code", all: "All" } as Record<Show, string>,
-    search: "Search the products", none: "No products here.", approved: "The tax authority approved it", uses: (c: string) => `Uses its category's code: ${c}`, barcode: "Barcode",
+    search: "Search the products", none: "No products here.", approved: "The tax authority approved it", uses: (c: string, waits: boolean) => `Uses its category's code${waits ? " until the tax authority approves its own" : ""}: ${c}`, barcode: "Barcode",
     prev: "Previous page", next: "Next page", page: (p: number, all: number) => `Page ${p} of ${all}`,
     barcodes: (n: number) => `Use the factory barcode of ${n} ${n === 1 ? "product" : "products"}`, barcodesHint: "Products with no code whose factory barcode is written correctly. If the tax authority doesn't know one of them, it refuses the receipt it is on, so check them afterwards.",
     excel: "Codes in Excel", excelHint: "The template holds your products with their codes, those with no code first (up to 5,000 products).",
@@ -160,7 +160,7 @@ function Products({ data, s, lang }: { data: Codes; s: Words; lang: Lang }) {
           <ul className={LIST}>
             {q.data.items.map((p) => (
               <CodeRow key={p.id} name={erpNamed(lang, p.name, p.name_en)} path={`codes/products/${p.id}`} code={p.code} approved={p.approved} s={s} lang={lang}
-                about={p.uses && p.uses !== p.code ? s.uses(p.uses) : p.barcode ? <>{s.barcode} <bdi>{p.barcode}</bdi></> : undefined} />
+                about={p.uses && p.uses !== p.code ? s.uses(p.uses, !!p.code) : p.barcode ? <>{s.barcode} <bdi>{p.barcode}</bdi></> : undefined} />
             ))}
           </ul>
         )}
