@@ -75,7 +75,7 @@ describe("the customers screen in English", () => {
     else await within(dialog).findByText("Balance from before Mizan");
     expect(arabicShown()).toEqual([]);
     if (label) return;
-    click("Reverse", dialog);
+    click("Cancel", dialog);
     await screen.findByLabelText("Reason *");
     expect(arabicShown()).toEqual([]);
   });

@@ -8,7 +8,7 @@ AUDITED = {
     "customer.activate": Action("شغّل عميل", "Turned a customer back on"),
     "customer.delete": Action("حذف عميل", "Deleted a customer"),
     "customer_payment.create": Action("حصّل من عميل", "Took a payment from a customer"),
-    "customer_payment.reverse": Action("عكس دفعة عميل", "Reversed a customer's payment"),
+    "customer_payment.reverse": Action("لغى دفعة عميل", "Cancelled a customer's payment"),
     "customer_adjustment.create": Action("عدّل رصيد عميل", "Changed a customer's balance"),
     "customer_adjustments.undo_opening": Action("لغى رصيد أول المدة لعميل", "Undid a customer's opening balance"),
 }
