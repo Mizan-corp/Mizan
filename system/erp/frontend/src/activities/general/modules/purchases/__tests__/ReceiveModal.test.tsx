@@ -53,6 +53,20 @@ describe("receiving goods on a phone", () => {
     fireEvent.change(screen.getByLabelText("دُفع من *"), { target: { value: "safe:s2" } });
     expect(confirm().disabled).toBe(false);
   });
+  it("says before pressing that the safe holds less, as the server would refuse it", async () => {
+    show([{ ...SAFE, balance: "300.00" }]);
+    fireEvent.change(await screen.findByLabelText("المدفوع الآن (ج.م)"), { target: { value: "500" } });
+    const why = await screen.findByRole("alert");
+    expect(why.textContent).toContain("300.00");
+    expect(confirm().disabled).toBe(true);
+    expect(confirm().getAttribute("aria-describedby")).toBe(why.id);
+    // The name is kept apart from the balance beside it.
+    expect(screen.getByRole("option", { name: /الخزنة الرئيسية/ }).textContent).toMatch(/^\u2068الخزنة الرئيسية\u2069 — /);
+    fireEvent.change(screen.getByLabelText("المدفوع الآن (ج.م)"), { target: { value: "300" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(confirm().disabled).toBe(false);
+  });
+
   it.each([342, 900])("is all in English on an English screen, %i px wide", async (width) => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
     useI18nStore.getState().setLocale("en");

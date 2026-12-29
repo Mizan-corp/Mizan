@@ -16,8 +16,9 @@ addErpStrings({
 interface SafeRow { id: string; name: string; safe_type: string; balance?: string }
 interface WalletRow { id: string; name: string; balance?: string }
 
-/** The balance is sent only to holders of finance or reports. */
-const withBalance = (name: string, balance?: string) => (balance != null ? `${name} — ${moneyEGP(balance)}` : name);
+/** The balance is sent only to holders of finance or reports. The name is isolated: an Arabic one on an English
+ * screen took the balance to its other side. */
+const withBalance = (name: string, balance?: string) => (balance != null ? `\u2068${name}\u2069 — ${moneyEGP(balance)}` : name);
 
 export function sourceFields(value: string): { safe_id: string | null; wallet_id: string | null } {
   const [kind, id] = value.split(":");
@@ -32,6 +33,13 @@ export function useOnlySource(): string {
   const safes = useSafes().data, wallets = useWallets().data;
   if (!safes || !wallets || safes.length + wallets.length !== 1) return "";
   return safes[0] ? `safe:${safes[0].id}` : `wallet:${wallets[0].id}`;
+}
+
+/** What the chosen safe or wallet holds; undefined when none is chosen or the user may not see it. */
+export function useSourceBalance(value: string): string | undefined {
+  const safes = useSafes().data, wallets = useWallets().data;
+  const [kind, id] = value.split(":");
+  return (kind === "wallet" ? wallets : safes)?.find((s) => s.id === id)?.balance;
 }
 
 export function PaySourceSelect({

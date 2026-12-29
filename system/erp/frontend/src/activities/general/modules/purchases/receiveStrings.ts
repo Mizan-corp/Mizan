@@ -27,6 +27,7 @@ addErpStrings({
   "تأكيد الاستلام": "Confirm the delivery",
   "المبلغ المدفوع غير صحيح": "The amount paid isn’t a valid number",
   "اختار الفلوس خارجة من أنهي خزنة أو محفظة": "Choose the safe or wallet the money comes from",
+  "فيها {held} بس. قلّل المدفوع أو اختار مكان تاني، والباقي يفضل على حساب المورد.": "It holds only {held}. Pay less or choose another; the rest stays on the supplier’s account.",
   "كمية «{name}» غير صحيحة": "The quantity of “{name}” isn’t a valid number",
   "كمية «{name}» أكبر من المتبقي ({left})": "The quantity of “{name}” is more than what is left ({left})",
   "تكلفة «{name}» غير صحيحة": "The cost of “{name}” isn’t a valid number",

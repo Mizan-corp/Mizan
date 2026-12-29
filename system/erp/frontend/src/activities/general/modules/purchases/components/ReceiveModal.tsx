@@ -5,11 +5,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { moneyEGP } from "@/lib/format";
+import { D, moneyEGP } from "@/lib/format";
 import { useAuth } from "@/stores/auth";
 import { ResponsiveList } from "@/components/app/list";
 import { Button, ErrorBox, Input, Modal, Spinner, useToast } from "@/components/ui";
-import { PaySourceSelect, sourceFields, useOnlySource } from "@app/components/PaySourceSelect";
+import { PaySourceSelect, sourceFields, useOnlySource, useSourceBalance } from "@app/components/PaySourceSelect";
 import { useErpText } from "@app/lib/erpStrings";
 import { useVat } from "@app/lib/vat";
 import { parseNumber } from "@activities/general/modules/inventory/lib";
@@ -27,6 +27,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const [paid, setPaid] = useState("");
   const [chosen, setSource] = useState("");
   const source = useOnlySource() || chosen;
+  const held = useSourceBalance(source);
   const [notes, setNotes] = useState("");
   const [inclusive, setInclusive] = useState<boolean | null>(null);
 
@@ -44,6 +45,8 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
   const issues = receiveIssues(rows, tf);
   if (paid.trim() && parseNumber(paid, 2) === null) issues.push(t("المبلغ المدفوع غير صحيح"));
   if (paying && !source) issues.push(t("اختار الفلوس خارجة من أنهي خزنة أو محفظة"));
+  // The server never pays a supplier more than the safe or wallet holds.
+  const short = paying && held != null && parseNumber(paid, 2)!.gt(D(held));
   const set = (i: number, patch: Partial<ReceiveRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const qty = (r: ReceiveRow, i: number, width: string) => (
     <Input className={`num ${width}`} inputMode="decimal" aria-label={tf("الكمية المستلمة من {name}", { name: r.product_name })} value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />);
@@ -71,7 +74,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
 
   return (
     <Modal open={!!order} onClose={onClose} title={tf("استلام بضاعة — {number}", { number: order?.po_number ?? "" })} wide>
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!issues.length && !receive.isPending) receive.mutate(); }}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!issues.length && !short && !receive.isPending) receive.mutate(); }}>
         <p className="text-xs text-muted">
           {t("أدخل ما وصل فعلاً: الكمية (0 لما لم يصل بعد، ويبقى لاستلام لاحق)، وتكلفة الوحدة كما في فاتورة المورد، ورقم التشغيلة والصلاحية عند الحاجة.")}{" "}
           {t("تدخل الكميات المخزن ويُضاف قدرها إلى حساب المورد.")}
@@ -108,7 +111,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
             {rows.map((r, i) => (
               <li key={r.item_id} className="flex flex-col gap-3 border-b border-line/60 p-3 last:border-0">
                 <div>
-                  <p dir="auto" className="font-semibold ltr:text-left rtl:text-right"><span lang={lang(r.product_name)}>{r.product_name}</span></p>
+                  <p className="font-semibold"><bdi lang={lang(r.product_name)}>{r.product_name}</bdi></p>
                   <p className="text-[13px] text-muted">{t("المتبقي")} <bdi className="num">{r.remaining}</bdi> <span lang={lang(r.unit)}>{r.unit}</span></p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-[13px] text-muted">
@@ -147,6 +150,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
             <div>
               <label htmlFor="rc-source" className="mb-1 block text-xs font-semibold text-muted">{t("دُفع من *")}</label>
               <PaySourceSelect id="rc-source" value={source} onChange={setSource} />
+              {short && <p id="rc-short" role="alert" className="mt-1 text-[13px] font-medium text-destructive-ink">{tf("فيها {held} بس. قلّل المدفوع أو اختار مكان تاني، والباقي يفضل على حساب المورد.", { held: moneyEGP(held) })}</p>}
             </div>
           )}
           <div className="sm:col-span-2">
@@ -157,7 +161,7 @@ export function ReceiveModal({ order, onClose }: { order: PurchaseDetail | null;
         {!canPay && <p className="text-[11px] text-muted">{t("الدفع للمورد يسجله من يملك صلاحية المالية؛ يُضاف كامل قيمة الاستلام إلى رصيد المورد.")}</p>}
         {issues.length > 0 && <p id="rc-missing" className="text-[13px] font-medium text-foreground">{issues.join(en ? ", " : "، ")}</p>}
         {receive.isError && <ErrorBox message={(receive.error as Error).message} />}
-        <Button type="submit" className="h-11 w-full font-bold" aria-describedby={issues.length ? "rc-missing" : undefined} disabled={!!issues.length || receive.isPending}>
+        <Button type="submit" className="h-11 w-full font-bold" aria-describedby={[issues.length && "rc-missing", short && "rc-short"].filter(Boolean).join(" ") || undefined} disabled={!!issues.length || short || receive.isPending}>
           {receive.isPending ? <Spinner /> : t("تأكيد الاستلام")}
         </Button>
       </form>
