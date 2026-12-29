@@ -508,4 +508,4 @@ async def test_closing_needs_earlier_months_closed_and_reopening_needs_a_reason(
         row = (await s.execute(text("SELECT status, reopen_reason, reopened_by FROM accounting_periods WHERE month = :m"),
                                {"m": m1})).one()
     assert row.status == "open" and row.reopen_reason == "تصحيح قيد" and row.reopened_by == env["cashier_id"]
-    assert await _count("SELECT count(*) FROM audit_log WHERE entity_type = 'accounting_period'") == 1
+    assert await _count("SELECT count(*) FROM audit_log WHERE entity_type = 'accounting_period'") == 3  # two closed, one opened again

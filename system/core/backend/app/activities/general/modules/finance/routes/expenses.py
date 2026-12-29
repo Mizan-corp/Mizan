@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import require_open_period, require_perm, verify_warehouse_access
+from app.platform.audit.service import changed, log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.branches import must_work_in
 from app.platform.tenancy import clock
@@ -74,13 +75,15 @@ async def create_vendor(data: ExpenseVendorCreate, db: AsyncSession = Depends(ge
         RETURNING *
     """), {"name": data.name, "phone": data.phone, "address": data.address,
             "tax_id": data.tax_id, "notes": data.notes, "by": current_user.id})
+    row = dict(r.mappings().one())
+    await audit_log(db, "expense_vendor", "create", current_user.id, current_user.full_name, row["id"], {"name": row["name"]})
     await db.commit()
-    return dict(r.mappings().first())
+    return row
 
 
 @router.put("/expense-vendors/{vid}")
 async def update_vendor(vid: uuid.UUID, data: ExpenseVendorUpdate, db: AsyncSession = Depends(get_db),
-                        _=Depends(require_perm("finance"))):
+                        user: User = Depends(require_perm("finance"))):
     """Change only the fields sent."""
     updates = data.model_dump(exclude_unset=True)
     for required in ("name", "is_active"):
@@ -88,12 +91,15 @@ async def update_vendor(vid: uuid.UUID, data: ExpenseVendorUpdate, db: AsyncSess
             updates.pop(required)
     if not updates:
         raise HTTPException(400, NO_CHANGES)
+    before = (await db.execute(sqlt("SELECT * FROM expense_vendors WHERE id = :id FOR UPDATE"), {"id": vid})).mappings().first()
+    if before is None:
+        raise NotFoundError("الجهة غير موجودة")
     sets = ", ".join(f"{k} = :{k}" for k in updates)
     r = await db.execute(sqlt(f"UPDATE expense_vendors SET {sets} WHERE id = :id RETURNING *"),
                          {**updates, "id": vid})
-    row = r.mappings().first()
-    if not row:
-        raise NotFoundError("الجهة غير موجودة")
+    row = r.mappings().one()
+    if changes := changed(before, updates, private=("phone", "address", "notes")):
+        await audit_log(db, "expense_vendor", "update", user.id, user.full_name, vid, {"name": before["name"], **changes})
     await db.commit()
     return dict(row)
 
@@ -199,16 +205,16 @@ async def create_expense(data: ExpenseCreate, db: AsyncSession = Depends(get_db)
         "recurring_end_date": data.recurring_end_date,
         "notes": data.notes, "by": current_user.id,
     })
+    row = dict(r.mappings().one())
+    await expenses_service.record(db, current_user, "create", row)
     await db.commit()
-    return dict(r.mappings().first())
+    return row
 
 
 @router.put("/expenses/{eid}")
 async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession = Depends(get_db),
                          user: User = Depends(require_perm("finance"))):
-    current = (await db.execute(sqlt("""
-        SELECT warehouse_id, status, amount, tax_amount, date, is_recurring, recurring_interval, recurring_end_date
-        FROM expenses WHERE id = :id FOR UPDATE"""), {"id": eid})).first()
+    current = (await db.execute(sqlt("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).first()
     if current is None:
         raise NotFoundError(EXPENSE_NOT_FOUND)
     await must_work_in(db, user, current.warehouse_id, what=expenses_service.THIS_EXPENSE)
@@ -238,8 +244,11 @@ async def update_expense(eid: uuid.UUID, data: ExpenseUpdate, db: AsyncSession =
     sets = ", ".join(f"{k} = :{k}" for k in updates)
     r = await db.execute(sqlt(f"UPDATE expenses SET {sets} WHERE id = :id RETURNING *"),
                          {**updates, "id": eid})
+    row = dict(r.mappings().one())
+    if changes := changed(current._mapping, updates):
+        await expenses_service.record(db, user, "update", row, changes)
     await db.commit()
-    return dict(r.mappings().first())
+    return row
 
 
 @router.post("/expenses/{eid}/approve")
@@ -265,13 +274,14 @@ async def cancel_expense(eid: uuid.UUID, data: ExpenseCancel | None = None, db: 
 async def delete_expense(eid: uuid.UUID, db: AsyncSession = Depends(get_db),
                          user: User = Depends(require_perm("finance"))):
     """Only drafts and rejected expenses are deleted; an approved one is cancelled instead."""
-    current = (await db.execute(sqlt("SELECT warehouse_id, status FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).first()
-    if current is None:
+    row = (await db.execute(sqlt("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": eid})).mappings().first()
+    if row is None:
         raise NotFoundError(EXPENSE_NOT_FOUND)
-    await must_work_in(db, user, current.warehouse_id, what=expenses_service.THIS_EXPENSE)
-    if current.status in expenses_service.FINAL_STATUSES:
+    await must_work_in(db, user, row["warehouse_id"], what=expenses_service.THIS_EXPENSE)
+    if row["status"] in expenses_service.FINAL_STATUSES:
         raise HTTPException(409, "لا يمكن حذف مصروف معتمد أو ملغى. استخدم الإلغاء لإرجاع المبلغ")
     await db.execute(sqlt("DELETE FROM expenses WHERE id = :id"), {"id": eid})
+    await expenses_service.record(db, user, "delete", row)
     await db.commit()
 
 

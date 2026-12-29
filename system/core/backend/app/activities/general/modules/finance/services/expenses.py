@@ -12,6 +12,7 @@ from app.framework.events import notify
 from app.activities.general.modules.finance.services import safes
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
+from app.platform.audit.service import log as audit_log
 from app.platform.permissions.branches import must_work_in
 from app.platform.tenancy.context import bound_tenant_id
 
@@ -59,6 +60,13 @@ async def check_tax(db: AsyncSession, amount, tax) -> Decimal:
     return tax.quantize(Decimal("0.01"))
 
 
+async def record(db: AsyncSession, user, action: str, expense, changes: dict | None = None, reason: str | None = None) -> None:
+    """The audit row of what was done to an expense (a stored row), in its branch; the caller commits."""
+    await audit_log(db, "expense", action, user.id, user.full_name, expense["id"],
+                    {"amount": str(expense["amount"]), "description": expense["description"], **(changes or {})},
+                    reason, branch_id=expense["warehouse_id"])
+
+
 async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes: str | None, user, *,
                  safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> dict:
     """Approve (and pay) or reject an expense, in one transaction.
@@ -85,6 +93,7 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
             UPDATE expenses SET status = 'rejected', approved_by = :by, approved_at = now(), notes = COALESCE(:notes, notes)
             WHERE id = :id RETURNING *
         """), {"by": user.id, "notes": notes, "id": expense_id})).mappings().first()
+        await record(db, user, "reject", row, reason=notes)
         return dict(row)
 
     method = current["payment_method"]
@@ -109,10 +118,13 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
     note = row["description"] or "مصروف"
     if wallet_id:
         await record_wallet_tx(db, wallet_id, -amount, "expense", expense_id, note, user.id)
+        source = {"wallet": await db.scalar(text("SELECT name FROM payment_wallets WHERE id = :id"), {"id": wallet_id})}
     else:
+        source = {"safe": await db.scalar(text("SELECT name FROM safes WHERE id = :id"), {"id": safe_id})}
         await safes.pay_expense(db, safe_id, amount, note, user.id, expense_id,
                                 allow_overdraft=not await safes.strict_balance(db))
     await notify("expense.approved", db, expense=dict(row), user_id=user.id)
+    await record(db, user, "approve", row, source, notes)
     return dict(row)
 
 
@@ -157,4 +169,5 @@ async def cancel(db: AsyncSession, expense_id: uuid.UUID, reason: str | None, us
         WHERE id = :id RETURNING *
     """), {"by": user.id, "reason": reason, "id": expense_id})).mappings().first()
     await notify("expense.cancelled", db, expense=dict(updated), user_id=user.id)
+    await record(db, user, "cancel", updated, reason=reason)
     return dict(updated)

@@ -251,8 +251,10 @@ async def open_workspace(tenant_id: uuid.UUID, db: AsyncSession = Depends(get_db
         raise HTTPException(status_code=404, detail="لا يوجد حساب مدير نشط في مساحة العمل هذه")
     if user.owner_account_id is None:
         user.owner_account_id = owner.id
-        await db.commit()
-    return {"access_token": auth_service.issue_token(user)["access_token"], "slug": t.slug, "username": user.username}
+    out = {"access_token": auth_service.issue_token(user)["access_token"], "slug": t.slug, "username": user.username}
+    await auth_service.note_sign_in(db, user, via="owner_panel")
+    await db.commit()
+    return out
 
 
 def installation_out(i: Installation, lic=None) -> dict:
