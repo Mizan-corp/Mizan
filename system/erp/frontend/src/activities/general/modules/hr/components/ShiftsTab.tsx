@@ -104,7 +104,7 @@ export function ShiftsTab() {
             </thead>
             <tbody>
               {list.data.map((s) => (
-                <tr key={s.id} className={`border-b border-line/60 last:border-0 ${s.is_active ? "" : "opacity-60"}`}>
+                <tr key={s.id} className="border-b border-line/60 last:border-0">
                   <td className="p-3 font-bold">{s.name}{s.description ? <div className="text-[11px] font-normal text-muted">{s.description}</div> : null}</td>
                   <td className="num p-3" dir="ltr">{s.start_time}</td>
                   <td className="num p-3" dir="ltr">{s.end_time}</td>
