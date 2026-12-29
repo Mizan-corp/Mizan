@@ -26,8 +26,8 @@
 .mz-path-points .mz-i{inline-size:1rem;block-size:1rem;stroke-width:3;color:var(--mz-accent)}
 .mz-path-products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-block-start:.75rem!important}
 .mz-path-note{margin:.5rem 0 0;font-size:.8125rem;line-height:1.6}
-.mz-path-actions{display:flex;gap:.5rem;margin-block-start:auto;padding-block-start:1rem}
-.mz-path-actions .mz-link{flex:1;min-block-size:3rem;padding:.35rem 1.25rem;font-size:.95rem;white-space:nowrap}
+.mz-path-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-block-start:auto;padding-block-start:1rem}
+.mz-path-actions .mz-link{flex:1;min-inline-size:fit-content;min-block-size:3rem;padding:.35rem 1.25rem;font-size:.95rem}
 .mz-path-actions .mz-i{inline-size:1rem;block-size:1rem}
 .mz-path-photo{display:none}
 @media (max-width:639.98px){.mz-hero--paths :is(.mz-hero-top,.mz-hero-lead){display:none}}
