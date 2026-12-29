@@ -7,6 +7,7 @@
   owner's, or one with more rights."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import uuid
@@ -131,7 +132,7 @@ async def page(db: AsyncSession, user, asked: Asked, lang: str, number: int, siz
     where, params = await _where(db, user, asked)
     total = await db.scalar(text(f"SELECT count(*) {_FROM} {where}"), params)  # noqa: S608
     rows = await _rows(db, where, params, size, (number - 1) * size) if total else []
-    return {"items": await _said(db, user, rows, lang), "total": total, "page": number, "page_size": size}
+    return {"items": _in_words(rows, user, lang, await _names(db, rows, lang)), "total": total, "page": number, "page_size": size}
 
 
 async def _rows(db: AsyncSession, where: str, params: dict, limit: int, offset: int = 0) -> list[dict]:
@@ -385,8 +386,8 @@ class _Row:
         }
 
 
-async def _said(db: AsyncSession, user, rows: list[dict], lang: str, isolate: bool = True) -> list[dict]:
-    words, names = _Words(lang), await _names(db, rows, lang)
+def _in_words(rows: list[dict], user, lang: str, names: dict, isolate: bool = True) -> list[dict]:
+    words = _Words(lang)
     return [_Row(row, user, words, names, isolate).out() for row in rows]
 
 
@@ -439,7 +440,8 @@ def _role(person, lang: str) -> str | None:
 async def sheet(db: AsyncSession, user, asked: Asked) -> list[dict]:
     """The page's rows for its download, in Arabic like every other one."""
     where, params = await _where(db, user, asked)
-    said = await _said(db, user, await _rows(db, where, params, EXPORT_LIMIT), "ar", isolate=False)
+    rows = await _rows(db, where, params, EXPORT_LIMIT)
+    said = await asyncio.to_thread(_in_words, rows, user, "ar", await _names(db, rows, "ar"), isolate=False)
     return [{"date": r["at"], "who": r["who"] or "مش معروف مين", "what": r["what"], "was": _cell((r["change"] or {}).get("was")),
              "now": _cell((r["change"] or {}).get("now")), "all_details": _in_a_line(r), "warehouse": r["branch"], "reason": r["reason"]} for r in said]
 
