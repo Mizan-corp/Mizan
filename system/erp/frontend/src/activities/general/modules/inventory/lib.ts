@@ -1,10 +1,11 @@
 // Inventory: logic the screens share, kept free of React so it is tested on its own.
 import Decimal from "decimal.js";
-import { D, parseNumber } from "@/lib/format";
+import { D, readAmount } from "@/lib/format";
 import { countForm } from "@app/lib/countForm";
 import type { Category, CollectionItem, Subcategory, LowStockRow } from "./api";
 
-export { parseNumber };
+export { readAmount };
+export { parseNumber } from "@/lib/format";
 
 /** How each stock movement reads, and whether it brings stock in. */
 export const MOVEMENT_LABEL: Record<string, { label: string; inbound: boolean }> = {
@@ -47,9 +48,9 @@ export function handMovementIssues(m: { type: HandMovement; product_id: string; 
   const out: string[] = [];
   if (!m.product_id) out.push("اختر الصنف");
   if (!m.warehouse_id) out.push("اختر المخزن");
-  const q = parseNumber(m.qty);
+  const q = readAmount(m.qty);
   if (m.type === "count" ? !q : !q || q.lte(0)) out.push(m.type === "count" ? "اكتب الموجود (0 لو مفيش)" : "أدخل كمية أكبر من صفر");
-  if (m.unit_cost.trim() && parseNumber(m.unit_cost, 2) === null) out.push("تكلفة الوحدة غير صحيحة");
+  if (m.unit_cost.trim() && readAmount(m.unit_cost, 2) === null) out.push("تكلفة الوحدة غير صحيحة");
   if ((m.type === "damage" || m.type === "adjustment_out") && !m.note.trim()) out.push("اكتب السبب");
   return out;
 }

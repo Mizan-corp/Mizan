@@ -13,7 +13,7 @@ import { qty as fq } from "@/lib/format";
 import { SampleTag } from "@app/components/SampleTag";
 import { useErpText } from "@app/lib/erpStrings";
 import { type CountedLine, type Paged, STOCK_KEYS, type UncountedProduct, saveCount } from "../api";
-import { parseNumber } from "../lib";
+import { readAmount } from "../lib";
 import "../inventoryStrings";
 
 const PAGE = 50;
@@ -41,13 +41,13 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
   useEffect(() => { if (jump && loaded) top.current?.scrollIntoView({ block: "start" }); }, [jump, loaded]);
   const rows = list.data?.items ?? [];
   const written = Object.entries(typed).filter(([, v]) => v.trim());
-  const wrong = written.filter(([, v]) => parseNumber(v) === null);
+  const wrong = written.filter(([, v]) => readAmount(v) === null);
 
   const save = useMutation({
     mutationFn: (none: boolean) => saveCount({
       warehouse_id: wid, first_only: true,
       items: none ? ticked.map((product_id) => ({ product_id, qty: "0" }))
-        : written.map(([product_id, v]) => ({ product_id, qty: parseNumber(v)!.toString() })),
+        : written.map(([product_id, v]) => ({ product_id, qty: readAmount(v)!.toString() })),
     }),
     onSuccess: ({ items }) => {
       const done = new Set(items.filter((i) => i.status !== "needs_approval").map((i) => i.product_id));
@@ -151,7 +151,7 @@ export function UncountedList({ wid, branch, jump = 0 }: { wid: string; branch: 
                     <TableCell className="p-3">
                       <span className="flex items-center gap-1.5">
                         <Input className="num h-9 w-20 max-md:h-11" inputMode="decimal" value={value} aria-label={tf("الموجود من {name}", { name })}
-                               aria-invalid={(!!value.trim() && parseNumber(value) === null) || undefined}
+                               aria-invalid={(!!value.trim() && readAmount(value) === null) || undefined}
                                onChange={(e) => { remember(r); setTyped({ ...typed, [r.product_id]: e.target.value }); }} />
                         <span className="text-[10px] text-muted-foreground" lang={lang(r.unit)}>{r.unit}</span>
                       </span>

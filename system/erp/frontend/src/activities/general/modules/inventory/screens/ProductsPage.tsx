@@ -31,7 +31,7 @@ import { useErpText } from "@app/lib/erpStrings";
 import { useBranch } from "@app/components/AppShell";
 import "@activities/general/modules/inventory/inventoryStrings";
 import { type ProductRow, STOCK_KEYS, useCategories, useSubcategories } from "@activities/general/modules/inventory/api";
-import { NO_QUANTITY, imageSrc, parseNumber, productsText, subcategoriesOf } from "@activities/general/modules/inventory/lib";
+import { NO_QUANTITY, imageSrc, readAmount, productsText, subcategoriesOf } from "@activities/general/modules/inventory/lib";
 import { LabelsDialog } from "@activities/general/modules/inventory/components/LabelsDialog";
 import { InventoryHeader } from "@activities/general/modules/inventory/components/InventoryHeader";
 import { PickMark } from "@activities/general/modules/inventory/components/PickMark";
@@ -44,7 +44,7 @@ import {
   BrandField, CatalogSettings, GalleryField, SpecsField, saveProductSpecs, specDraft, uploadExtraImage, useProductSpecs, useSpecs,
   type SpecDraft,
 } from "@activities/general/modules/inventory/components/ProductCatalog";
-import { PriceBox } from "@activities/general/modules/inventory/components/PriceBox";
+import { AmountInput } from "@app/components/AmountInput";
 import { ProductPictureField, uploadProductImage } from "@activities/general/modules/inventory/components/ProductPicture";
 import { PUBLIC_ADDRESS_KEY, ProductAddressField } from "@activities/general/modules/inventory/components/ProductAddress";
 import {
@@ -112,10 +112,10 @@ export default function ProductsPage() {
   const { warehouses, branchId } = useBranch();
   const openingBranch = form.opening_warehouse_id || branchId || warehouses[0]?.id || "";
   const asksQty = !!editing && !editing.id && form.kind === "stocked" && !form.never_count && !!openingBranch;
-  const opening = parseNumber(form.opening_qty);
+  const opening = readAmount(form.opening_qty);
   const qtyProblem = asksQty && !!form.opening_qty.trim() && !opening;
   // What is typed in the prices: Arabic or English digits. A price that can't be read stops the save.
-  const price = (raw: string) => parseNumber(raw, 2);
+  const price = (raw: string) => readAmount(raw, 2);
   const badPrices = ([["retail_price", "سعر التجزئة"], ["wholesale_price", "سعر الجملة"], ["cost_price", "التكلفة"], ["compare_at_price", "السعر قبل الخصم"]] as const)
     .filter(([k]) => form[k].trim() && !price(form[k]));
   // 0 is stored as "no price yet", and the sale refuses it (sales/services/checks.py).
@@ -533,12 +533,12 @@ export default function ProductsPage() {
               warranty: <Input id="f-product-warranty" maxLength={160} placeholder={t("مثلاً: ضمان سنتين من الوكيل")} value={form.warranty} onChange={(e) => setForm({ ...form, warranty: e.target.value })} />,
               warranty_en: <Input id="f-product-warranty_en" dir="ltr" maxLength={160} value={form.warranty_en} onChange={(e) => setForm({ ...form, warranty_en: e.target.value })} />,
               retail_price: (
-                <PriceBox id="f-product-retail_price" value={form.retail_price} onChange={(v) => setForm({ ...form, retail_price: v })} note={!noPrice ? null
+                <AmountInput id="f-product-retail_price" value={form.retail_price} onChange={(v) => setForm({ ...form, retail_price: v })} note={!noPrice ? null
                   : wholesaleOnly ? t("هيتباع بالجملة بس، لحد ما تكتب سعر التجزئة.") : t("مش هيتباع لحد ما تكتب له سعر.")} />
               ),
-              wholesale_price: <PriceBox id="f-product-wholesale_price" value={form.wholesale_price} onChange={(v) => setForm({ ...form, wholesale_price: v })} />,
+              wholesale_price: <AmountInput id="f-product-wholesale_price" value={form.wholesale_price} onChange={(v) => setForm({ ...form, wholesale_price: v })} />,
               cost_price: (
-                <PriceBox id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.") : null} />
+                <AmountInput id="f-product-cost_price" value={form.cost_price} onChange={(v) => setForm({ ...form, cost_price: v })} note={noCost ? t("من غيرها، كل بيعة هتتحسب في الأرباح مكسب كامل، لحد ما تكتبها.") : null} />
               ),
               tax_code: (
                 <Select id="f-product-tax_code" value={form.tax_code} onChange={(e) => setForm({ ...form, tax_code: e.target.value as TaxCode })}>
@@ -566,7 +566,7 @@ export default function ProductsPage() {
                                     onChange={(lo, hi) => setForm({ ...form, lead_days_min: lo, lead_days_max: hi })} />
               ),
               brand_id: <BrandField id="f-product-brand_id" value={form.brand_id} onChange={(v) => setForm({ ...form, brand_id: v })} />,
-              compare_at_price: <PriceBox id="f-product-compare_at_price" value={form.compare_at_price} onChange={(v) => setForm({ ...form, compare_at_price: v })} placeholder={t("سعرك قبل الخصم")} />,
+              compare_at_price: <AmountInput id="f-product-compare_at_price" value={form.compare_at_price} onChange={(v) => setForm({ ...form, compare_at_price: v })} placeholder={t("سعرك قبل الخصم")} />,
               specs: <SpecsField specs={specs.data ?? []} draft={specsDraft} onChange={setSpecsDraft} onManage={() => setCatalog(true)} />,
               gallery: <GalleryField productId={editing?.id} pending={gallery} onPending={setGallery} />,
               // The category is the filing, the subcategory refines it. Both lists are real: a

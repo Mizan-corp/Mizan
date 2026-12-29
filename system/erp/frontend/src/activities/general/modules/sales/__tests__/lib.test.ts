@@ -63,6 +63,12 @@ describe("editing a draft or a quotation", () => {
     expect(editBody(form, true).items[0]).toEqual({ product_id: "p1", qty: "2", discount: "10", unit_price: "100" });
     expect(editBody(form, false)).toMatchObject({ notes: null, customer_id: null, discount_amount: "5" });
   });
+  it("reads a line as it was typed: 33,5 is 33.5", () => {
+    const typed = { product_id: "p", product_name: "قلم", qty: "٢", unit_price: "33,5", discount: "1,5" } as Parameters<typeof lineIssue>[0];
+    expect(lineIssue(typed)).toBeNull();
+    expect(editTotal([typed], "٠٫٥")).toBe("65.00");
+    expect(lineIssue({ ...typed, unit_price: "abc" })).toMatch(/سعر/);
+  });
   it("refuses bad lines", () => {
     expect(lineIssue({ ...lines[0], qty: "0" })).toContain("كمية");
     expect(lineIssue({ ...lines[0], discount: "500" })).toContain("أكبر");

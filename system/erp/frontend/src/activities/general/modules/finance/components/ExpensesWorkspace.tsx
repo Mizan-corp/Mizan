@@ -8,7 +8,8 @@ import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide
 import { Skeleton } from "@/components/kit/skeleton";
 import { ExcelActions } from "@app/components/ExcelActions";
 import { api } from "@/lib/api";
-import { D, date as fmtDate } from "@/lib/format";
+import { D, date as fmtDate, readAmount } from "@/lib/format";
+import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { sound } from "@/lib/sound";
 import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
@@ -17,7 +18,7 @@ import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
 import { moneyIn, useCurrency } from "@app/lib/currency";
 import { useVat } from "@app/lib/vat";
 import {
-  amountOrNull, EXPENSE_STATUS, expenseActions, type ExpenseForm, type ExpenseStatus, INTERVAL_LABEL, pageCount,
+  EXPENSE_STATUS, expenseActions, type ExpenseForm, type ExpenseStatus, INTERVAL_LABEL, pageCount,
   recurrenceBody, type RecurringInterval,
 } from "../lib";
 
@@ -109,8 +110,8 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
       const src = sourceFields(form.source);
       const body = {
         description: form.description.trim(),
-        amount: amountOrNull(form.amount),
-        tax_amount: vat.data?.vat_registered && form.tax_amount ? amountOrNull(form.tax_amount) ?? "0" : "0",
+        amount: readAmount(form.amount, 2)?.toFixed(2),
+        tax_amount: (vat.data?.vat_registered && readAmount(form.tax_amount, 2)?.toFixed(2)) || "0",
         date: form.date || undefined,
         category_id: form.category_id || null,
         vendor_id: form.vendor_id || null,
@@ -422,8 +423,9 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
   const { row, form } = editing;
   const notesOnly = !!row && expenseActions(row).edit === "notes";
   const set = (patch: Partial<ExpenseForm>) => onChange({ ...form, ...patch });
-  const amountOk = notesOnly || amountOrNull(form.amount) !== null;
-  const valid = notesOnly || (form.description.trim() && amountOk);
+  const needs = notesOnly ? [] : [!form.description.trim() && "البيان", !readAmount(form.amount, 2)?.gt(0) && "المبلغ",
+    vatRegistered && !!form.tax_amount.trim() && !readAmount(form.tax_amount, 2) && "الضريبة"].filter(Boolean) as string[];
+  const valid = !needs.length;
   return (
     <Modal open onClose={onClose} title={row ? `تعديل مصروف — ${row.description}` : "تسجيل مصروف جديد"} wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid) onSubmit(); }}>
@@ -443,13 +445,12 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label htmlFor="ex-amount" className="mb-1 block text-xs font-semibold text-muted">المبلغ ({currency}) *</label>
-                <Input id="ex-amount" className="num font-bold" inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
-                {form.amount && !amountOk && <p className="mt-1 text-[11px] text-danger">رقم موجب بحد أقصى منزلتين عشريتين</p>}
+                <AmountInput id="ex-amount" className="font-bold" positive value={form.amount} onChange={(amount) => set({ amount })} />
               </div>
               {vatRegistered && (
                 <div>
                   <label htmlFor="ex-tax" className="mb-1 block text-xs font-semibold text-muted">منها ضريبة القيمة المضافة</label>
-                  <Input id="ex-tax" className="num" inputMode="decimal" value={form.tax_amount} onChange={(e) => set({ tax_amount: e.target.value })} />
+                  <AmountInput id="ex-tax" value={form.tax_amount} onChange={(tax_amount) => set({ tax_amount })} />
                 </div>
               )}
               <div>
@@ -524,6 +525,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
           )}
         </fieldset>
         {error && <ErrorBox message={error} />}
+        <StillNeeded items={needs} />
         <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={pending || !valid}>
           {pending ? <Spinner /> : row ? "حفظ التعديل" : "حفظ المصروف"}
         </Button>

@@ -11,6 +11,7 @@ vi.mock("@/stores/auth", () => ({ useAuth: (sel: (s: unknown) => unknown) => sel
 import { ToastProvider } from "@/components/ui";
 import { ShiftBadge, ShiftCount } from "../components/ShiftCount";
 import type { Shift, ShiftSummary } from "../components/ShiftDialogs";
+import { UNREAD } from "../money";
 
 const shift = { id: "s", status: "closed", closing_balance: null } as Shift;
 const s = (over: Partial<ShiftSummary> = {}) => ({ expected_balance: "1100.00", closing_balance: null, variance: null, ...over }) as ShiftSummary;
@@ -51,7 +52,7 @@ it("sends the amount it read, and says under the box what it can't", async () =>
   expect(screen.getByRole("alert").textContent).toContain("لو فاضي اكتب 0");
   fireEvent.change(box, { target: { value: "10,9,0" } });
   fireEvent.click(save);
-  expect(screen.getByRole("alert").textContent).toContain("المبلغ ده مش مفهوم");
+  expect(screen.getByRole("alert").textContent).toContain(UNREAD);
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.change(box, { target: { value: "1090,5" } });
   expect(screen.getByText("عجز 9.50 ج.م")).toBeTruthy();
