@@ -25,7 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 const LASTMOD_FILE = join(ROOT, "src", "seo", "lastmod.json");
 const UPDATE_LASTMOD = process.argv.includes("--update-lastmod") || process.env.SEO_UPDATE_LASTMOD === "1";
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 
 // The renderer imports browser-minded modules (stores read localStorage when loaded): an empty
 // storage gives the state of a first visit, which is what the HTML must show.
