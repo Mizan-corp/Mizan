@@ -3,16 +3,12 @@
 // preview; the layout can change and nothing written is lost.
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { hasString, syncUILang } from '../../studio/uiStrings';
 import { SIMPLE_LANG_KEY } from '../simpleStrings';
 import { EditorError, type EditorClient } from './api';
 import type { Registry, SiteDocument } from './document';
 import SiteEditor from './SiteEditor';
-
-// Every wait is for the thing itself; a busy machine (rules.sh, a release) needs far longer than the usual second for it.
-configure({ asyncUtilTimeout: 20_000 });
-vi.setConfig({ testTimeout: 90_000 });
 
 const label = (ar: string) => ({ 'x-label': { ar, en: ar } });
 const REGISTRY = {

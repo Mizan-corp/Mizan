@@ -3,7 +3,7 @@
 // «خلّي آخر الصفحة زي القائمة؟» after the wizard added pages to the menu, and «اعمل جولة».
 import {describe,it,expect,beforeEach,afterEach,vi} from 'vitest';
 import {createElement as h} from 'react';
-import {render,fireEvent,cleanup,configure,waitFor,screen,within} from '@testing-library/react';
+import {render,fireEvent,cleanup,waitFor,screen,within} from '@testing-library/react';
 import SimpleStudio from './SimpleStudio';
 import {MenuSummary} from './Menu';
 import Tour from './Tour';
@@ -14,10 +14,6 @@ import type {SimpleState} from './simpleApi';
 import type {PublishState} from './publishModel';
 import {tourItems,type TourFacts} from './tourModel';
 import {VIEW} from './menuFixture';
-
-// A busy machine (rules.sh, a release) needs far longer than the usual second to draw the first screen.
-configure({asyncUtilTimeout:20_000});
-vi.setConfig({testTimeout:90_000});
 
 const built:SimpleState={enabled:true,built:true,kit_version:1,state_token:'a'.repeat(64),live:true,
  answers:{name:{ar:'ريم',en:'Reem'},whatsapp:'01067790350',languages:['ar','en'],activity:'retail',sells:{products:true,services:false,track:true,accounts:false}},
@@ -89,7 +85,7 @@ describe('«خلّي آخر الصفحة زي القائمة؟»',()=>{
   const offer=await screen.findByRole('group',{name:'خلّي آخر الصفحة زي القائمة؟'});
   expect(offer.textContent).toContain('تتبع الصيانة اتضافت للقائمة فوق');
   fireEvent.click(within(offer).getByRole('button',{name:'خلّيها زي القائمة'}));
-  await waitFor(()=>expect(calls.find(c=>c.method==='PUT'&&c.path==='/site/simple/menu')?.body).toMatchObject({footer:{follows:true}}),{timeout:3000});
+  await waitFor(()=>expect(calls.find(c=>c.method==='PUT'&&c.path==='/site/simple/menu')?.body).toMatchObject({footer:{follows:true}}));
   await waitFor(()=>expect(screen.queryByRole('group',{name:'خلّي آخر الصفحة زي القائمة؟'})).toBeNull());
  });
  it('is not offered without new pages, or once declined',async()=>{
