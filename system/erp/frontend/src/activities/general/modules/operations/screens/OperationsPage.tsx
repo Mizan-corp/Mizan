@@ -110,7 +110,7 @@ function Line({ r, onEnd }: { r: Row; onEnd?: (r: Row) => void }) {
 
 function End({ r, onClose }: { r: Row; onClose: () => void }) {
   const { t, tf, items, place } = useWords();
-  const qc = useQueryClient(), toast = useToast();
+  const qc = useQueryClient(), { toast } = useToast();
   const run = useMutation({
     mutationFn: () => api.post(`/operations/${r.id}/cancel`, {}),
     onSuccess: () => { for (const k of TOUCHED) void qc.invalidateQueries({ queryKey: [k] }); toast("success", t("البضاعة رجعت للرصيد.")); onClose(); },
