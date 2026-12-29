@@ -472,9 +472,10 @@ VARIANT_KEYS = {"module", "description", "fields", "terms", "settings", "stages"
 VARIANT_FIELD_TYPES = ("text", "long_text", "number", "money", "date", "bool", "choice", "multi_choice", "reference",
                        "structured", "boolean", "select")
 # A variant's stage sets (ERP-GAPS G3, app/framework/stages.py): {"<record>": [{id, name, name_en,
-# kind, public (rail step 1-9 or null; a closed stage is seen even when null), notify, required}]}.
+# customer_name, customer_name_en (what customers read, when it isn't the team's name), kind, public (rail
+# step 1-9 or null; a closed stage is seen even when null), notify, required}]}.
 STAGE_KINDS = ("open", "active", "waiting", "done", "cancelled")
-STAGE_KEYS = {"id", "name", "name_en", "kind", "public", "notify", "required"}
+STAGE_KEYS = {"id", "name", "name_en", "customer_name", "customer_name_en", "kind", "public", "notify", "required"}
 ROLE_CODE = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 BUILT_IN_SCREEN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")  # pos.pos
 OWN_SCREEN = re.compile(r"^([a-z][a-z0-9_]{1,31}\.[a-z][a-z0-9_]{1,47})/([a-z][a-z0-9_]{0,47})$")  # acme.orders/order
@@ -518,6 +519,8 @@ def stage_set_problems(stages) -> list[str]:
         seen.add(sid)
         if not _text(st.get("name"), 64) or (st.get("name_en") is not None and not _text(st.get("name_en"), 64)):
             p.append(f"stage {sid}: name (and name_en when given) up to 64 characters")
+        if any(st.get(k) is not None and not _text(st.get(k), 64) for k in ("customer_name", "customer_name_en")):
+            p.append(f"stage {sid}: customer_name and customer_name_en, when given, up to 64 characters")
         if st.get("kind", "active") not in STAGE_KINDS:
             p.append(f"stage {sid}: kind is one of {', '.join(STAGE_KINDS)}")
         step = st.get("public")
@@ -735,7 +738,7 @@ PAGE_ICONS = ("Wrench", "Laptop", "Smartphone", "ShieldCheck", "Truck", "Check",
               "Cpu", "BatteryCharging", "Camera", "Home", "Mail", "MapPin", "ArrowRight", "Sparkles",
               "Clock", "CreditCard", "Package", "Heart", "ShoppingBag", "BookOpen", "Stethoscope",
               "HardDriveDownload", "MemoryStick", "MonitorCog", "Network", "Globe", "Building2",
-              "MessageCircle", "Banknote", "Search", "Phone")
+              "MessageCircle", "Banknote", "Search", "Phone", "Fan", "KeyRound", "Keyboard", "Monitor", "PlugZap")
 
 
 def _choices(*values):

@@ -12,7 +12,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { CalendarRange, Download, Globe, Printer, Receipt } from "lucide-react";
 import { api } from "@/lib/api";
-import { downloadFile, printDocument } from "@app/lib/documents";
+import { countForm, type CountForms } from "@app/lib/countForm";
+import { printDocument } from "@app/lib/documents";
+import { useErpText } from "@app/lib/erpStrings";
+import { useDownload } from "@app/lib/useDownload";
 import { qty as fq } from "@/lib/format";
 import { Money, Num, PageHeader, StatCard, TableShell } from "@/components/app/shared";
 import { Button } from "@/components/kit/button";
@@ -20,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/kit/chart";
 import { Input, Select } from "@/components/ui";
 import { Skeleton } from "@/components/kit/skeleton";
+import { Spinner } from "@/components/kit/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/kit/tabs";
 import { Empty, ErrorBox } from "@/components/ui";
@@ -29,6 +33,7 @@ import { AgingView, CashFlowView, OverviewView, ProfitView } from "@activities/g
 import { DailyItemsView, PeriodicLedgerView } from "@activities/general/modules/reporting/components/LedgerReports";
 import { monthToDate } from "@activities/general/modules/reporting/lib";
 import { CustomFieldReport } from "./CustomFieldReport";
+import "../reportsStrings";
 
 interface Warehouse { id: string; name: string }
 // Sales figures are after every discount, without VAT, less the returns made in the period. Money
@@ -41,7 +46,7 @@ interface MonthlyRow extends SalesTotals { year: number; month: number; discount
 interface TopProduct { product_id: string; product_name: string; unit: string | null; qty: number; revenue: string }
 interface CashierRow { cashier_id: string; cashier_name: string; invoice_count: number; gross_sales: string; returns_total: string; total_sales: string; discounts_total: string }
 
-const chartConfig = { revenue: { label: "الإيراد", color: "var(--chart-1)" } } satisfies ChartConfig;
+const INVOICES: CountForms = ["فاتورة واحدة", "فاتورتين", "{n} فواتير", "{n} فاتورة"];
 
 // The local calendar day (toISOString would give the UTC day, wrong after midnight in Cairo).
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -71,21 +76,29 @@ const TABS = [
 ] as const;
 
 /** Website orders bring delivery fees: they are in the sales, but they aren't goods. */
-const goodsAndDelivery = (t?: SalesTotals) =>
-  Number(t?.delivery_sales ?? 0) ? <>بضاعة <Money value={Number(t?.goods_sales)} /> · توصيل <Money value={Number(t?.delivery_sales)} /></> : undefined;
-const websiteCard = (t?: SalesTotals) =>
-  t?.website_invoice_count ? (
-    <StatCard label="منها من الموقع" icon={Globe} value={<Money value={Number(t.website_sales)} />} hint={<><Num value={t.website_invoice_count} /> فاتورة</>} />
-  ) : null;
+function GoodsAndDelivery({ of }: { of: SalesTotals }) {
+  const { t } = useErpText();
+  return <><bdi>{t("بضاعة")} <Money value={Number(of.goods_sales)} /></bdi> · <bdi>{t("توصيل")} <Money value={Number(of.delivery_sales)} /></bdi></>;
+}
+const goodsAndDelivery = (sales?: SalesTotals) => (Number(sales?.delivery_sales ?? 0) ? <GoodsAndDelivery of={sales!} /> : undefined);
+function WebsiteCard({ of }: { of?: SalesTotals }) {
+  const { t, tf } = useErpText();
+  const count = of?.website_invoice_count;
+  if (!count) return null;
+  return <StatCard label={t("منها من الموقع")} icon={Globe} value={<Money value={Number(of.website_sales)} />} hint={tf(INVOICES[countForm(count)], { n: count.toLocaleString("en-US") })} />;
+}
 
 export default function ReportsPage() {
+  const { en, t, lang } = useErpText();
   const [params, setParams] = useSearchParams();
   const can = useAuth((s) => s.can);
   const now = new Date();
+  const chartConfig = { revenue: { label: t("الإيراد"), color: "var(--chart-1)" } } satisfies ChartConfig;
   const [targetDate, setTargetDate] = useState(iso(now));
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [from, setFrom] = useState(daysAgo(13));
+  const [making, download] = useDownload();
   const [to, setTo] = useState(iso(now));
   const [wid, setWid] = useState("");
   // Without "supervise" (or reports:finance) the server limits every report to the user's own branches.
@@ -121,8 +134,8 @@ export default function ReportsPage() {
 
   const branchSelect = (
     <Select className="w-auto min-w-36" value={wid} onChange={(e) => setWid(e.target.value)}>
-      <option value="">{allBranches ? "كل الفروع" : "فروعي"}</option>
-      {wh.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+      <option value="">{allBranches ? t("كل الفروع") : t("فروعي")}</option>
+      {wh.data?.map((w) => <option key={w.id} value={w.id} lang={lang(w.name)}>{w.name}</option>)}
     </Select>
   );
 
@@ -135,17 +148,17 @@ export default function ReportsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="التقارير"
-        description="المبيعات والدفاتر والأرباح والتدفق النقدي والديون"
+        title={t("التقارير")}
+        description={t("المبيعات والدفاتر والأرباح والتدفق النقدي والديون")}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => void downloadFile("/export/sales", { from_date: from, to_date: to, warehouse_id: wid || undefined }, "sales.xlsx")}>
-              <Download data-icon="inline-start" />
-              تصدير المبيعات (Excel)
+            <Button variant="outline" className={making && "disabled:opacity-100"} disabled={!!making} onClick={() => void download("/export/sales", { from_date: from, to_date: to, warehouse_id: wid || undefined }, "sales.xlsx")}>
+              {making ? <Spinner data-icon="inline-start" aria-hidden /> : <Download data-icon="inline-start" />}
+              {making ?? t("تصدير المبيعات (Excel)")}
             </Button>
             <Button variant="outline" disabled={!printWid} onClick={printInventory}>
               <Printer data-icon="inline-start" />
-              تقرير الجرد
+              {t("تقرير الجرد")}
             </Button>
           </div>
         }
@@ -153,17 +166,17 @@ export default function ReportsPage() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-auto flex-wrap *:h-auto pointer-coarse:*:min-h-11">
-          {tabs.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
+          {tabs.map((x) => <TabsTrigger key={x.key} value={x.key}>{en && x.key === "items" ? "Day book" : t(x.label)}</TabsTrigger>)}
         </TabsList>
       </Tabs>
 
       {tab === "daily" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
-            <Field label="اليوم">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
+            <Field label={en ? "Day" : "اليوم"}>
               <Input type="date" className="num w-44" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
             </Field>
-            <Field label="الفرع">{branchSelect}</Field>
+            <Field label={t("الفرع")}>{branchSelect}</Field>
           </Card>
           {daily.isLoading ? (
             <div className="grid gap-4 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
@@ -171,11 +184,11 @@ export default function ReportsPage() {
             <ErrorBox message={(daily.error as Error).message} onRetry={() => daily.refetch()} />
           ) : (
             <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard label="صافي المبيعات" icon={Receipt} value={<Money value={Number(daily.data?.total_sales ?? 0)} />} hint={goodsAndDelivery(daily.data)} />
-              <StatCard label="عدد الفواتير" icon={CalendarRange} value={<Num value={daily.data?.invoice_count ?? 0} />} />
-              <StatCard label="المرتجعات" icon={CalendarRange} value={<Money value={Number(daily.data?.returns_total ?? 0)} />} />
-              <StatCard label="الخصومات" icon={Receipt} value={<Money value={Number(daily.data?.discounts_total ?? 0)} />} />
-              {websiteCard(daily.data)}
+              <StatCard label={t("صافي المبيعات")} icon={Receipt} value={<Money value={Number(daily.data?.total_sales ?? 0)} />} hint={goodsAndDelivery(daily.data)} />
+              <StatCard label={t("عدد الفواتير")} icon={CalendarRange} value={<Num value={daily.data?.invoice_count ?? 0} />} />
+              <StatCard label={t("المرتجعات")} icon={CalendarRange} value={<Money value={Number(daily.data?.returns_total ?? 0)} />} />
+              <StatCard label={t("الخصومات")} icon={Receipt} value={<Money value={Number(daily.data?.discounts_total ?? 0)} />} />
+              <WebsiteCard of={daily.data} />
             </div>
           )}
         </div>
@@ -183,16 +196,16 @@ export default function ReportsPage() {
 
       {tab === "monthly" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
-            <Field label="السنة">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
+            <Field label={t("السنة")}>
               <Input className="num w-28" inputMode="numeric" value={year} onChange={(e) => setYear(Number(e.target.value) || now.getFullYear())} />
             </Field>
-            <Field label="الشهر">
+            <Field label={t("الشهر")}>
               <Select className="w-auto" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
               </Select>
             </Field>
-            <Field label="الفرع">{branchSelect}</Field>
+            <Field label={t("الفرع")}>{branchSelect}</Field>
           </Card>
           {monthly.isLoading ? (
             <div className="grid gap-4 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
@@ -200,11 +213,11 @@ export default function ReportsPage() {
             <ErrorBox message={(monthly.error as Error).message} onRetry={() => monthly.refetch()} />
           ) : (
             <div className="grid gap-4 sm:grid-cols-3">
-              <StatCard label="صافي مبيعات الشهر" icon={CalendarRange} value={<Money value={Number(monthly.data?.total_sales ?? 0)} />} hint={goodsAndDelivery(monthly.data)} />
-              <StatCard label="عدد الفواتير" icon={Receipt} value={<Num value={monthly.data?.invoice_count ?? 0} />} />
-              <StatCard label="المرتجعات" icon={Receipt} value={<Money value={Number(monthly.data?.returns_total ?? 0)} />} />
-              <StatCard label="الخصومات" icon={Receipt} value={<Money value={Number(monthly.data?.discounts_total ?? 0)} />} />
-              {websiteCard(monthly.data)}
+              <StatCard label={t("صافي مبيعات الشهر")} icon={CalendarRange} value={<Money value={Number(monthly.data?.total_sales ?? 0)} />} hint={goodsAndDelivery(monthly.data)} />
+              <StatCard label={t("عدد الفواتير")} icon={Receipt} value={<Num value={monthly.data?.invoice_count ?? 0} />} />
+              <StatCard label={t("المرتجعات")} icon={Receipt} value={<Money value={Number(monthly.data?.returns_total ?? 0)} />} />
+              <StatCard label={t("الخصومات")} icon={Receipt} value={<Money value={Number(monthly.data?.discounts_total ?? 0)} />} />
+              <WebsiteCard of={monthly.data} />
             </div>
           )}
         </div>
@@ -212,27 +225,27 @@ export default function ReportsPage() {
 
       {tab === "top" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
-            <Field label="من">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
+            <Field label={t("من")}>
               <Input type="date" className="num w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
-            <Field label="إلى">
+            <Field label={t("إلى")}>
               <Input type="date" className="num w-40" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
-            <Field label="الفرع">{branchSelect}</Field>
+            <Field label={t("الفرع")}>{branchSelect}</Field>
           </Card>
           {top.isLoading ? (
             <Skeleton className="h-72 rounded-xl" />
           ) : top.isError ? (
             <ErrorBox message={(top.error as Error).message} onRetry={() => top.refetch()} />
           ) : !top.data?.length ? (
-            <Empty text="لا توجد مبيعات في هذه الفترة" />
+            <Empty text={t("لا توجد مبيعات في هذه الفترة")} />
           ) : (
             <>
               <Card>
                 <CardHeader>
-                  <CardTitle>الأكثر مبيعاً — الإيراد</CardTitle>
-                  <CardDescription>أعلى 12 صنفاً في الفترة المحددة (بعد الخصومات وخصم المرتجعات، بدون الضريبة)</CardDescription>
+                  <CardTitle>{t("الأكثر مبيعاً — الإيراد")}</CardTitle>
+                  <CardDescription>{t("أعلى 12 صنفاً في الفترة المحددة (بعد الخصومات وخصم المرتجعات، بدون الضريبة)")}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ChartContainer config={chartConfig} className="aspect-auto h-80 w-full" dir="ltr">
@@ -251,17 +264,17 @@ export default function ReportsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>#</TableHead>
-                      <TableHead>المنتج</TableHead>
-                      <TableHead className="text-end">الكمية</TableHead>
-                      <TableHead className="text-end">الإيراد</TableHead>
+                      <TableHead>{t("المنتج")}</TableHead>
+                      <TableHead className="text-end">{t("الكمية")}</TableHead>
+                      <TableHead className="text-end">{t("الإيراد")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {top.data.map((p, i) => (
                       <TableRow key={p.product_id}>
                         <TableCell className="num text-muted-foreground">{i + 1}</TableCell>
-                        <TableCell className="w-full max-w-0 truncate font-medium">{p.product_name}</TableCell>
-                        <TableCell className="num text-end">{fq(p.qty)} {p.unit ?? ""}</TableCell>
+                        <TableCell className="w-full max-w-0 truncate font-medium" lang={lang(p.product_name)}>{p.product_name}</TableCell>
+                        <TableCell className="num text-end">{fq(p.qty)} <span lang={lang(p.unit)}>{p.unit}</span></TableCell>
                         <TableCell className="num text-end font-semibold">
                           <Money value={Number(p.revenue)} />
                         </TableCell>
@@ -277,14 +290,14 @@ export default function ReportsPage() {
 
       {tab === "cashier" && (
         <div className="flex flex-col gap-6">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
-            <Field label="من">
+          <Card className="flex-row flex-wrap items-end gap-3 p-4">
+            <Field label={t("من")}>
               <Input type="date" className="num w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
-            <Field label="إلى">
+            <Field label={t("إلى")}>
               <Input type="date" className="num w-40" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
-            <Field label="الفرع">{branchSelect}</Field>
+            <Field label={t("الفرع")}>{branchSelect}</Field>
           </Card>
           {byCashier.isLoading ? (
             <div className="flex flex-col gap-2">
@@ -294,24 +307,24 @@ export default function ReportsPage() {
           ) : byCashier.isError ? (
             <ErrorBox message={(byCashier.error as Error).message} onRetry={() => byCashier.refetch()} />
           ) : !byCashier.data?.length ? (
-            <Empty text="لا توجد بيانات" />
+            <Empty text={t("لا توجد بيانات")} />
           ) : (
             <TableShell>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>الكاشير</TableHead>
-                    <TableHead className="text-end">عدد الفواتير</TableHead>
-                    <TableHead className="text-end">المبيعات</TableHead>
-                    <TableHead className="text-end">المرتجعات</TableHead>
-                    <TableHead className="text-end">الصافي</TableHead>
-                    <TableHead className="text-end">خصومات منحها</TableHead>
+                    <TableHead>{en ? "Cashier" : "الكاشير"}</TableHead>
+                    <TableHead className="text-end">{t("عدد الفواتير")}</TableHead>
+                    <TableHead className="text-end">{t("المبيعات")}</TableHead>
+                    <TableHead className="text-end">{t("المرتجعات")}</TableHead>
+                    <TableHead className="text-end">{t("الصافي")}</TableHead>
+                    <TableHead className="text-end">{t("خصومات منحها")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {byCashier.data.map((c) => (
                     <TableRow key={c.cashier_id}>
-                      <TableCell className="w-full max-w-0 truncate font-medium">{c.cashier_name}</TableCell>
+                      <TableCell className="w-full max-w-0 truncate font-medium" lang={lang(c.cashier_name)}>{c.cashier_name}</TableCell>
                       <TableCell className="num text-end">{c.invoice_count}</TableCell>
                       <TableCell className="num text-end"><Money value={Number(c.gross_sales)} /></TableCell>
                       <TableCell className="num text-end"><Money value={Number(c.returns_total)} /></TableCell>

@@ -28,6 +28,10 @@ paid one never.
   save → 409; CSV rows of that month are skipped and listed) and advances/deductions/bonuses (add or
   cancel → 409) can't change until the month is reopened. Writers lock the period `FOR SHARE`, so
   the month can't be approved under them.
+- The salaries' expense is dated the month's first day. Approved after that month's books closed, it is
+  an expense of today; its title names the month either way (`expense_title`), and the page says so before
+  the approval. When its expense is in a closed month, an approved month isn't reopened: the difference is
+  corrected in the next month's salaries.
 - Approve records the salaries as one approved expense (`payment_method = 'payroll'`) and the
   period's `approved_amount`, and posts `payroll.approved`. Pay moves exactly `approved_amount` out of
   the chosen safe or wallet (refused with 409 if the entries no longer add up to it) and leaves the
@@ -180,10 +184,14 @@ next month.
 ## Settings (`GET` / `PUT /hr/settings`)
 
 `records_attendance`: above. Typed (`services/payroll_engine.SETTINGS`), each with its default, the value that used to be fixed
-(HR-12): `days_in_month` (26; also the reports' month), `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
-weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day),
-`paid_leave_days` (4 a month). `GET` returns them all, typed; anything else is a 422, and a bad stored
+(HR-12): `overtime_enabled`, `weekend_paid` (on), `weekend_day` (Python's
+weekday, Friday 4), `day_start_hour` (5: a punch before it belongs to the previous day). `GET` returns them all, typed; anything else is a 422, and a bad stored
 value falls back to the default.
+
+Three are answers only the shop has: `records_attendance`, `days_in_month` (what the salary is divided by)
+and `paid_leave_days`. They are `null` until it gives them, and a `null` sent takes none back. `GET
+/hr/payroll/period` lists the missing ones in `asks`; the payroll page asks them, and no month is calculated
+from attendance before (`payroll.unanswered`). A calculated month keeps the days it was divided by.
 
 The deduction rules have no default: `grace_period_minutes`, `late_penalty_multiplier`,
 `missing_checkout_penalty_hours` and `apply_missing_checkout_penalty` are `null` (off) until the shop

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -42,6 +42,8 @@ class Sale(TenantScoped, Base):
     warehouse_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="RESTRICT"), nullable=False, index=True)
     cashier_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # The manager who sent it from the till of a cashier whose access had been stopped (pos/stopped_till.py).
+    sent_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     shift_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("shifts.id", ondelete="SET NULL"), nullable=True, index=True)
     sale_mode: Mapped[SaleMode] = mapped_column(SAEnum(SaleMode, name="sale_mode_enum"), default=SaleMode.retail)
     status: Mapped[SaleStatus] = mapped_column(SAEnum(SaleStatus, name="sale_status_enum"), default=SaleStatus.confirmed, index=True)
@@ -66,7 +68,7 @@ class Sale(TenantScoped, Base):
     # A return is its own document (status 'returned') pointing to the sale it returns (ADR-014 D4).
     return_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("sales.id"), nullable=True)
     # The id the POS gave the sale on the device (offline queue, retries): a sale sent twice with
-    # the same local_id by the same cashier is recorded once (SAL-2).
+    # the same local_id is recorded once in the shop, whoever sends it (SAL-2). On a module's sale: its request.
     local_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     last_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Where it was sold (ADR-022 D4): SaleSource. A return carries the source of the sale it returns.
@@ -75,9 +77,23 @@ class Sale(TenantScoped, Base):
     order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("storefront_orders.id", ondelete="SET NULL"), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # When it was made. A sale made at the till without a connection reaches the server later, at
-    # `received_at` (services/sold_at.py); documents not made at the till have none.
+    # `received_at` (services/sold_at.py); returns, quotations and drafts have none.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When it was written, for a sale that began as a quotation or a draft: it was sold when it was confirmed.
+    drafted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The module's record this is the invoice of, and which part of it (services/record.py). Such a record has one
+    # live sale at most: one cancelled or returned in full is no longer live, so a corrected one can take its place.
+    from_module: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    from_record: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    from_part: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    from_live: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # Who bought, when he isn't one of the shop's customers.
+    buyer_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    buyer_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    buyer_national_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # How far it took the customer past his credit limit, when the work was already done and couldn't be refused.
+    over_credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
 
     @property
     def sold_offline_at(self) -> datetime | None:
@@ -87,14 +103,19 @@ class Sale(TenantScoped, Base):
 
     items: Mapped[list["SaleItem"]] = relationship(back_populates="sale", cascade="all, delete-orphan")
     __table_args__ = (UniqueConstraint("tenant_id", "invoice_number", name="uq_sales_invoice_number"),
-                      Index("uq_sales_local_id", "tenant_id", "cashier_id", "local_id", unique=True,
+                      Index("uq_sales_device_id", "tenant_id", "local_id", unique=True,
                             postgresql_where=text("local_id IS NOT NULL")),
+                      CheckConstraint("num_nonnulls(from_module, from_record, from_part) IN (0, 3)", name="ck_sales_from"),
+                      Index("uq_sales_from", "tenant_id", "from_module", "from_record", "from_part", unique=True,
+                            postgresql_where=text("from_module IS NOT NULL AND from_live")),
                       Index("ix_sales_order_id", "order_id", postgresql_where=text("order_id IS NOT NULL")),
                       Index("uq_sales_order", "tenant_id", "order_id", unique=True,
                             postgresql_where=text("order_id IS NOT NULL AND status <> 'cancelled'")))
 
 class SaleItem(TenantScoped, Base):
     __tablename__ = "sale_items"
+    __table_args__ = (Index("ix_sale_items_return_of_item_id", "return_of_item_id",
+                            postgresql_where=text("return_of_item_id IS NOT NULL")),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     # Values of the fields variants and the workspace add (app/framework/fields.py).
@@ -113,5 +134,11 @@ class SaleItem(TenantScoped, Base):
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default=text("0"))
     net_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # What a module adds to its lines: a few words under the name, and the price before it was lowered.
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    list_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # On a return: the line it takes back. NULL on returns from before it was kept, which name only the product.
+    return_of_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sale_items.id", ondelete="SET NULL"), nullable=True)
 
     sale: Mapped["Sale"] = relationship(back_populates="items")

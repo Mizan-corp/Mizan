@@ -1,6 +1,6 @@
 """The workspace's logo travels on the tenant payload every surface reads.
 
-The owner uploads it once (POST /settings/upload-logo, which stores StoreSetting "logo_url"); the
+The owner uploads it once (on the settings page, which stores StoreSetting "logo_url"); the
 sign-in page and the shell read it from the tenant payload rather than each fetching settings.
 A workspace that has not uploaded one gets an empty value, and the surfaces fall back to the
 workspace's own name or its initial, never to the platform's mark.

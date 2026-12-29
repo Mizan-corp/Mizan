@@ -4,8 +4,8 @@ Everything that installs and runs Mizan on a client's own computer
 ([ADR-005](../docs/decisions/ADR-005-deployment-modes.md)). One licence key decides
 the workspace and the mode; the same installer handles both modes on Windows and Linux.
 
-**Current release: v1.0.2** in [mizan-corp/mizan-releases](https://github.com/mizan-corp/mizan-releases/releases/latest)
-(`MizanSetup-1.0.2-windows.exe`, `MizanSetup-1.0.2-linux`, `mizan-setup-1.0.2-linux-x86_64.run`, and the update payloads `payload-1.0.2-*.zip`).
+**Current release: v1.0.4** in [mizan-corp/mizan-releases](https://github.com/mizan-corp/mizan-releases/releases/latest)
+(`MizanSetup-1.0.4-windows.exe`, `MizanSetup-1.0.4-linux`, `mizan-setup-1.0.4-linux-x86_64.run`, and the update payloads `payload-1.0.4-*.zip`).
 User-facing guide: the website's docs, [running on site](https://allmizan.live/docs/deploy/modes).
 
 | Part | What it is |
@@ -15,6 +15,7 @@ User-facing guide: the website's docs, [running on site](https://allmizan.live/d
 | `build.py` | Builds the payload (app, PostgreSQL, mizan-server) and the installers. |
 | `stamp.py` | Puts a client's licence into a built installer (a per-client installer). |
 | `ci_smoke.py` | Installs, runs and signs in to both modes from the built files (CI). |
+| `walk.py` | What `ci_smoke.py` then does on them as a shop would: a sale, the receipt's settings, a message to a customer, removing the sample data. On a new install, and on the published version updated to the build. |
 | `assets/` | App icon sources. |
 
 ## What gets installed
@@ -26,8 +27,9 @@ User-facing guide: the website's docs, [running on site](https://allmizan.live/d
 | Certificate | — | the install's own authority; tills install `mizan-ca.crt` once from the sign-in page («ثبّت شهادة الأمان», served at `/api/onprem/ca.crt`) |
 
 Both: a private PostgreSQL 16 on `127.0.0.1` with its own cluster, a background service
-(Windows service via WinSW, or systemd), a backup every day (newest 14 kept), and a
-licence check-in when online.
+(Windows service via WinSW, or systemd), a backup every day (newest 14 kept), a
+licence check-in when online, and the scheduled jobs production's timers run (nightly at
+midnight in the shop's time zone, or once when the computer is next on: `app/onprem/jobs.py`).
 
 ```
 <program>  C:\Program Files\Mizan · /opt/mizan (root) · ~/.local/opt/mizan
@@ -81,7 +83,8 @@ mizan-server update            # uses the last check-in's offer;  --check asks M
 It verifies the offer and refuses while a till shift is open (`--force` to override), downloads
 the release payload and checks its SHA-256, backs up the database, then unpacks the release
 under `<data>/updates/<version>` and lets *that* version's `mizan-server apply-update` do the
-switch: stop the service, move the program folder to `<program>.previous`, copy the new one in
+switch: stop the service, move the program folder to `<program>.previous` (trying again for two minutes
+while Windows says a file in it is in use, then leaving the old version as it was), copy the new one in
 (keeping the desktop app), run the migrations, start and wait for it to answer. Any failure
 restores the previous folder (and the database backup if migrations had started) and starts
 the old version again. Migrations may take as long as they work; they count as hung, and are
@@ -111,6 +114,10 @@ which asks Python's import system. `mizan-server contents` prints what a build r
 compares it with the checkout, and `system/erp/backend/tests/test_compiled_build.py` runs the lookups with
 every `.py` file hidden. A server that finds no module routes refuses to start.
 
+The tests run on the source, so what only the installed copy lacks passes all of them. When a module gains something a shop
+can't do without, add a step for it to `walk.py`: one that reads its result back, as a person would. To run it here, build
+first; it downloads the published version, unless `MIZAN_SMOKE_PUBLISHED` names its `payload-*.zip`.
+
 PyInstaller doesn't cross-compile: Windows builds come from
 `.github/workflows/installers.yml` (run on `v*` tags, pull requests touching the
 installer, or by hand).
@@ -123,15 +130,17 @@ is private). A `v*` tag publishes there when the `RELEASES_TOKEN` secret is set 
 fine-grained token with Contents read/write on mizan-releases). By hand:
 
 ```bash
-gh run download <run id> --dir dist && cd dist && mv */* . && sha256sum MizanSetup-* mizan-setup-* > SHA256SUMS.txt
-gh release create v1.0.0 MizanSetup-* mizan-setup-* SHA256SUMS.txt --repo mizan-corp/mizan-releases --title "Mizan v1.0.0"
+gh run download <run id> --dir dist && cd dist && mv */* . && sha256sum MizanSetup-* mizan-setup-* payload-* > SHA256SUMS.txt
+gh release create v1.0.4 MizanSetup-* mizan-setup-* payload-* SHA256SUMS.txt --repo mizan-corp/mizan-releases --title "Mizan v1.0.4"
 ```
 
 Then point the owner panel at them: `MIZAN_INSTALLERS` on the owner API (production) and the admin
 API (it shows which installs are behind). For updates (#89) each platform also needs
-`"payload_url"` (the release's `payload-<version>-<platform>.zip`) and `"payload_sha256"` (from
-`SHA256SUMS.txt`); without them nothing is offered. E.g.
-`{"windows": {"url": "https://github.com/mizan-corp/mizan-releases/releases/download/v1.0.0/MizanSetup-1.0.0-windows.exe", "version": "1.0.0", "size_mb": 150}, "linux": {…}}`
+`"payload_url"` (the release's `payload-<version>-<platform>.zip`), `"payload_sha256"` (from
+`SHA256SUMS.txt`) and `"payload_from"` (the lowest version that can be updated to it); without all
+three nothing is offered. An install below `payload_from` isn't offered it and needs a fresh install:
+1.0.3 is the first version that can be updated. E.g.
+`{"windows": {"url": "https://github.com/mizan-corp/mizan-releases/releases/download/v1.0.4/MizanSetup-1.0.4-windows.exe", "version": "1.0.4", "size_mb": 133, "payload_url": "https://…/payload-1.0.4-windows.zip", "payload_sha256": "…", "payload_from": "1.0.3"}, "linux": {…}}`
 (see `system/core/backend/app/platform/updates/releases.py`), and redeploy it.
 
 The setup binary's layout: `[program][payload.zip][licence stamp][footer]`, footer =

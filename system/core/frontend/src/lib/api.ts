@@ -25,11 +25,11 @@ export class ApiError extends Error {
   }
 }
 
-/** What to say when the server refused a value: its own Arabic sentence when a check wrote one, never the
- * validator's English or a field's code name. The whole answer stays in ApiError.body. */
-function refusedValue(detail: { type?: string; msg?: string }[]): string {
-  const said = detail.find((d) => d?.type === "value_error" && /[\u0600-\u06FF]/.test(d.msg ?? ""));
-  if (said) return said.msg!.replace(/^Value error, /, "");
+/** What to say when the server refused a value: its own sentence when it wrote one (a check, or a number it can't
+ * read), never the validator's English or a field's code name. The whole answer stays in ApiError.body. */
+function refusedValue(detail: { type?: string; msg?: string; msg_en?: string }[]): string {
+  const said = detail.find((d) => /[\u0600-\u06FF]/.test(d?.msg ?? ""));
+  if (said) return (english() && said.msg_en) || said.msg!.replace(/^Value error, /, "");
   return english() ? "One of the values isn't right. Check what you typed and try again." : "فيه خانة مكتوبة غلط. راجع اللي كتبته وجرّب تاني.";
 }
 
@@ -117,7 +117,7 @@ async function request<T>(
       if (ct.includes("application/json")) {
         const d = await res.json();
         body = d;
-        if (typeof d?.detail === "string") msg = d.detail;
+        if (typeof d?.detail === "string" && d.detail.trim()) msg = d.detail;
         else if (Array.isArray(d?.detail)) {
           msg = refusedValue(d.detail);
         }
@@ -247,7 +247,7 @@ export async function downloadExport(path: string, params?: Record<string, strin
     try {
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const d = await res.json();
-        if (typeof d?.detail === "string") msg = d.detail;
+        if (typeof d?.detail === "string" && d.detail.trim()) msg = d.detail;
       }
     } catch {
       /* keep the default message */

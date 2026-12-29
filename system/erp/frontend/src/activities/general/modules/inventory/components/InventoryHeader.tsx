@@ -15,11 +15,11 @@ const TABS = [
   { path: "/inventory/categories", label: "التصنيفات", icon: FolderTree, perm: "inventory" },
   { path: "/inventory/adjustments", label: "التسويات والتحويلات", icon: ArrowLeftRight, perm: "inventory" },
   { path: "/inventory/collections", label: "المجموعات", icon: Layers, perm: "inventory" },
-  { path: "/inventory/warehouses", label: "المخازن والفروع", icon: Warehouse, perm: "settings" },
+  { path: "/settings/branches", label: "الفروع والمخازن", icon: Warehouse, perm: "settings" },
 ];
 
 /** `tabs="desk"`: a screen used standing up with a phone starts with its own work, not the tabs. */
-export function InventoryHeader({ title, subtitle, actions, tabs }: { title: string; subtitle: string; actions?: ReactNode; tabs?: "desk" }) {
+export function InventoryHeader({ title, subtitle, actions, tabs }: { title: string; subtitle: ReactNode; actions?: ReactNode; tabs?: "desk" }) {
   const can = useAuth((s) => s.can);
   const { t } = useErpText();
   const { tenantTo } = useTenantNav();

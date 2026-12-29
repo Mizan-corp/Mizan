@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  componentsCost, groupSubcategories, handMovementIssues, imageSrc, movementLabel, signedQty,
+  componentsCost, groupSubcategories, handMovementIssues, imageSrc, movementLabel, productsText, signedQty,
   subcategoriesOf, unitCost,
 } from "../lib";
 
@@ -32,6 +32,10 @@ describe("handMovementIssues", () => {
     expect(handMovementIssues({ ...base, type: "damage" })).toEqual(["اكتب السبب"]);
     expect(handMovementIssues({ ...base, type: "adjustment_out", note: "عجز جرد" })).toEqual([]);
     expect(handMovementIssues({ ...base, qty: "0" })).toEqual(["أدخل كمية أكبر من صفر"]);
+    for (const type of ["count", "adjustment_in"] as const) {
+      expect(handMovementIssues({ ...base, type, qty: "1,500", unit: "كيلو" })).toEqual(["اختار الكمية"]);
+      expect(handMovementIssues({ ...base, type, qty: "1,500", unit: "قطعة" })).toEqual([]);
+    }
     expect(handMovementIssues({ ...base, product_id: "", unit_cost: "x" })).toEqual(["اختر الصنف", "تكلفة الوحدة غير صحيحة"]);
   });
 });
@@ -70,5 +74,13 @@ describe("collections and pictures", () => {
     expect(imageSrc("/uploads/t/p.png", api)).toBe("https://api.test/uploads/t/p.png");
     expect(imageSrc("https://blob.example/p.png", api)).toBe("https://blob.example/p.png");
     expect(imageSrc(null, api)).toBeNull();
+  });
+});
+
+describe("productsText", () => {
+  it("counts products as Arabic does", () => {
+    expect([1, 2, 3, 11, 103].map((n) => productsText(n, "selected", false)))
+      .toEqual(["تم تحديد صنف واحد", "تم تحديد صنفين", "تم تحديد 3 أصناف", "تم تحديد 11 صنف", "تم تحديد 103 أصناف"]);
+    expect([1, 2].map((n) => productsText(n, "active", true))).toEqual(["1 active product", "2 active products"]);
   });
 });

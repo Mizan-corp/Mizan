@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundError
 from app.db.base import get_db
 from app.dependencies import get_current_user, require_perm
+from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.auth.models.user import User, user_warehouses
 from app.platform.auth.schemas.user import PasswordReset, SetUserWarehouses, UserAccess, UserCreate, UserOut, UserUpdate
 from app.platform.auth.services import auth as auth_service
@@ -132,6 +133,7 @@ async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = D
     from app.platform.permissions.roles import ROLE_LABELS
     await rights.may_change(db, current_user, user)
     fields = data.model_dump(exclude_unset=True)
+    before = {k: getattr(user, k) for k in fields}
     for k, v in fields.items():
         if k == "is_manager":
             rights.set_manager(current_user, user, bool(v))
@@ -150,6 +152,8 @@ async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = D
     if "role" in fields:
         # A new role name gives the standard role for it (access follows the role).
         await rights.give_access(db, current_user, user, fields["role"])
+    if changes := await with_names(db, changed(before, {k: getattr(user, k) for k in fields}), {"default_warehouse_id": "warehouses"}):
+        await audit_log(db, "user", "update", current_user.id, current_user.full_name, user_id, changes, f"تعديل {user.full_name}")
     await db.commit()
     await db.refresh(user)
     return user
@@ -157,8 +161,6 @@ async def update_user(user_id: uuid.UUID, data: UserUpdate, db: AsyncSession = D
 
 @router.post("/{user_id}/reset-password", status_code=204)
 async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("users"))):
-    from sqlalchemy import text as sqlt
-
     from app.platform.auth.security import hash_password
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
@@ -174,9 +176,12 @@ async def reset_password(user_id: uuid.UUID, data: PasswordReset, db: AsyncSessi
 
     user.password_hash = hash_password(data.password)
     user.tokens_valid_after = sessions_end_now()  # their open sessions end (#77)
-    await db.execute(sqlt(
+    # HR's own log keeps its row while it is the only screen that shows one.
+    await db.execute(text(
         "INSERT INTO hr_audit_log (id, tenant_id, action_type, entity_type, entity_id, performed_by, reason, details) VALUES (gen_random_uuid(), :tid, 'update', 'user', :eid, :by, 'إعادة تعيين كلمة المرور', CAST(:det AS jsonb))"
     ), {"tid": str(current_user.tenant_id), "eid": str(user_id), "by": current_user.id, "det": '{"action":"password_reset"}'})
+    await audit_log(db, "user", "reset_password", current_user.id, current_user.full_name, user_id,
+                    note=f"كلمة مرور جديدة لـ {user.full_name}")
     await db.commit()
 
 
@@ -195,7 +200,6 @@ async def set_user_access(user_id: uuid.UUID, data: UserAccess, db: AsyncSession
 
 async def _set_access(db: AsyncSession, by: User, user: User, *, active: bool) -> User:
     from app.core.exceptions import BusinessError
-    from app.platform.audit.service import log as audit_log
 
     if user.id == by.id:
         raise BusinessError("ده حسابك إنت، ومينفعش توقف دخولك بنفسك")
@@ -236,14 +240,15 @@ async def _workspace_warehouses(db: AsyncSession, ids: list[uuid.UUID]) -> None:
 async def set_user_warehouses(user_id: uuid.UUID, data: SetUserWarehouses, db: AsyncSession = Depends(get_db),
                               current_user: User = Depends(require_perm("users"))):
     """Set which branches a user works in: the user and every branch must be this workspace's (404)."""
-    from app.platform.audit.service import log as audit_log
-
     user = await _workspace_user(db, user_id)
     await rights.may_change(db, current_user, user)
     await _workspace_warehouses(db, data.warehouse_ids)
+    before = (await db.execute(select(user_warehouses.c.warehouse_id).where(user_warehouses.c.user_id == user_id))).scalars().all()
     await branches_service.set_branches(db, user_id, data.warehouse_ids)
     await audit_log(db, "user", "set_branches", current_user.id, current_user.full_name, user_id,
-                    {"warehouse_ids": [str(w) for w in data.warehouse_ids]}, f"تحديد فروع {user.full_name}")
+                    await with_names(db, changed({"warehouse_ids": sorted(map(str, before))},
+                                                 {"warehouse_ids": sorted(map(str, data.warehouse_ids))}), {"warehouse_ids": "warehouses"}),
+                    f"تحديد فروع {user.full_name}")
     await db.commit()
     return {"ok": True}
 

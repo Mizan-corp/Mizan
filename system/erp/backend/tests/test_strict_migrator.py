@@ -64,6 +64,20 @@ async def _forget(ids: list[str], tables: list[str]) -> None:
 
 
 @needs_db
+async def test_the_log_says_what_a_migration_says_and_not_what_postgres_does():
+    from app.db.base import engine
+    from app.db.migrate import apply_migrations
+
+    table, said = f"zz_says_{uuid.uuid4().hex[:8]}", []
+    twice = f"CREATE TABLE IF NOT EXISTS {table} (id int); " * 2  # PostgreSQL says it exists already
+    try:
+        await apply_migrations(engine, migrations=[(table, twice + "DO $$ BEGIN RAISE NOTICE '% rows moved', 3; END $$;")], say=said.append)
+        assert said == ["    3 rows moved", f"  ✓ {table}"]
+    finally:
+        await _forget([table], [table])
+
+
+@needs_db
 async def test_a_failing_migration_is_rolled_back_not_recorded_and_stops_the_run():
     tag = uuid.uuid4().hex[:8]
     first, later = f"zz_strict_{tag}", f"zz_strict_later_{tag}"

@@ -153,10 +153,10 @@ class CategoryAddressTests(unittest.IsolatedAsyncioTestCase):
             cid = uuid.UUID(self.c[key])
             try:
                 if await s.get(Category, cid) is not None:
-                    await products.update_category(s, cid, CategoryCreate(name=name), uuid.uuid4())
+                    await products.update_category(s, cid, CategoryCreate(name=name), None)
                 else:
                     await products.update_subcategory(s, cid, SubcategoryCreate(
-                        name=name, category_id=uuid.UUID(self.c['own'])))
+                        name=name, category_id=uuid.UUID(self.c['own'])), None)
             finally:
                 current_tenant_id.set(None)
 

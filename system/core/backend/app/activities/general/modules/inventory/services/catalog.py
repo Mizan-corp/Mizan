@@ -31,7 +31,7 @@ from app.activities.general.modules.inventory.models.product import (
     ProductAttribute,
     ProductImage,
 )
-from app.platform.audit.service import log as audit_log
+from app.platform.audit.service import changed, log as audit_log
 
 MAX_EXTRA_IMAGES = 11
 MAX_SPECS = 60
@@ -87,8 +87,10 @@ async def update_brand(db: AsyncSession, brand_id: uuid.UUID, name: str, name_en
     if brand is None:
         raise HTTPException(404, NO_BRAND)
     await _brand_name_free(db, name, brand_id)
+    before = {"name": brand.name, "name_en": brand.name_en}
     brand.name, brand.name_en = name, name_en or None
-    await audit_log(db, "brand", "update", user.id, user.full_name, brand.id, {"name": name}, f"تعديل ماركة {name}")
+    if changes := changed(before, {k: getattr(brand, k) for k in before}):
+        await audit_log(db, "brand", "update", user.id, user.full_name, brand.id, changes, f"تعديل ماركة {name}")
     return brand
 
 
@@ -154,9 +156,10 @@ async def update_spec(db: AsyncSession, spec_id: uuid.UUID, data, user) -> Attri
     if spec is None:
         raise HTTPException(404, NO_SPEC)
     await _spec_name_free(db, data.name, spec_id)
+    before = {k: getattr(spec, k) for k in ("name", "name_en", "unit", "on_card")}
     spec.name, spec.name_en, spec.unit, spec.on_card = data.name, data.name_en or None, data.unit or None, data.on_card
-    await audit_log(db, "product_spec", "update", user.id, user.full_name, spec.id, {"name": data.name},
-                    f"تعديل مواصفة {data.name}")
+    if changes := changed(before, {k: getattr(spec, k) for k in before}):
+        await audit_log(db, "product_spec", "update", user.id, user.full_name, spec.id, changes, f"تعديل مواصفة {data.name}")
     return spec
 
 

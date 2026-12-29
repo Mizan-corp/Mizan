@@ -7,7 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Ban, Check, Pencil, Plus, ReceiptText, Repeat, Trash2, X } from "lucide-react";
 import { Skeleton } from "@/components/kit/skeleton";
 import { ExcelActions } from "@app/components/ExcelActions";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { D, date as fmtDate, readAmount } from "@/lib/format";
 import { AmountInput, StillNeeded } from "@app/components/AmountInput";
 import { sound } from "@/lib/sound";
@@ -15,7 +15,9 @@ import { useAuth } from "@/stores/auth";
 import { Badge, Button, ConfirmDialog, Empty, ErrorBox, Input, Modal, Select, Spinner, useToast } from "@/components/ui";
 import { AwayNote, useAway } from "@app/components/BranchNote";
 import { PaySourceSelect, sourceFields } from "@app/components/PaySourceSelect";
+import { countForm, type CountForms } from "@app/lib/countForm";
 import { moneyIn, useCurrency } from "@app/lib/currency";
+import { useErpText } from "@app/lib/erpStrings";
 import { useVat } from "@app/lib/vat";
 import {
   EXPENSE_STATUS, expenseActions, type ExpenseForm, type ExpenseStatus, INTERVAL_LABEL, pageCount,
@@ -50,6 +52,7 @@ interface ExpensePage { data: Expense[]; total: number; page: number; page_size:
 interface Named { id: string; name: string; type?: string; is_active?: boolean }
 
 const PAGE_SIZE = 25;
+const EXPENSES: CountForms = ["مصروف واحد", "مصروفين", "{n} مصروفات", "{n} مصروف"];
 const sourceOf = (e: Expense) => (e.wallet_id ? `wallet:${e.wallet_id}` : e.safe_id ? `safe:${e.safe_id}` : "");
 
 const emptyForm = (): ExpenseForm => ({
@@ -65,6 +68,7 @@ const formOf = (e: Expense): ExpenseForm => ({
 });
 
 export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | null }) {
+  const { t, tf, lang } = useErpText();
   const qc = useQueryClient();
   const { toast } = useToast();
   const cur = useCurrency();
@@ -125,25 +129,28 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
     },
     onSuccess: (_r, v) => {
       setEditing(null);
-      done(v.row ? "حُفظ المصروف" : "سُجّل المصروف مسودةً بانتظار الاعتماد");
+      done(v.row ? t("حُفظ المصروف") : t("سُجّل المصروف مسودةً بانتظار الاعتماد"));
     },
     onError: () => sound.error(),
   });
 
   const approve = useMutation({
-    mutationFn: () => api.post(`/expenses/${approving!.id}/approve`, { approved: true, ...sourceFields(approveSource) }),
-    onSuccess: () => {
+    mutationFn: (today: boolean) => api.post(`/expenses/${approving!.id}/approve`,
+      { approved: true, ...sourceFields(approveSource), ...(today && { date_today: true }) }),
+    onSuccess: (_r, today) => {
       setApproving(null);
-      done("اعتُمد المصروف وصُرف المبلغ");
+      done(today ? t("اعتُمد المصروف بتاريخ النهارده وصُرف المبلغ") : t("اعتُمد المصروف وصُرف المبلغ"));
     },
     onError: () => sound.error(),
   });
+  // Its month is closed: the button records it as of today instead.
+  const offersToday = approve.error instanceof ApiError && !!(approve.error.body as { can_date_today?: boolean } | undefined)?.can_date_today;
   const reject = useMutation({
     mutationFn: () => api.post(`/expenses/${rejecting!.id}/approve`, { approved: false, notes: rejectNote || null }),
     onSuccess: () => {
       setRejecting(null);
       setRejectNote("");
-      done("رُفض المصروف");
+      done(t("رُفض المصروف"));
     },
     onError: () => sound.error(),
   });
@@ -152,7 +159,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
     onSuccess: () => {
       setCancelling(null);
       setCancelReason("");
-      done("أُلغي المصروف وعاد المبلغ إلى مصدره");
+      done(t("أُلغي المصروف وعاد المبلغ إلى مصدره"));
     },
     onError: () => sound.error(),
   });
@@ -160,7 +167,7 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
     mutationFn: (e: Expense) => api.del(`/expenses/${e.id}`),
     onSuccess: () => {
       setDeleting(null);
-      done("حُذف المصروف");
+      done(t("حُذف المصروف"));
     },
     onError: (e) => {
       setDeleting(null);
@@ -176,22 +183,22 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
     setPage(1);
   };
   const filtered = useMemo(() => Object.values(filters).some(Boolean), [filters]);
+  const [back, toSource] = t("سيعود مبلغ {amount} إلى الخزنة أو المحفظة التي صُرف منها، ويبقى المصروف في السجل بحالة ملغى.").split(" {amount} ");
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-ink">سجل المصروفات واعتمادها</h2>
+          <h2 className="text-base font-bold text-ink">{t("سجل المصروفات واعتمادها")}</h2>
           <p className="text-xs text-muted">
-            يخرج المبلغ من الخزنة أو المحفظة عند الاعتماد. المصروف المعتمد لا يُحذف: يُلغى فيعود المبلغ إلى مصدره.
-            المصروف الدوري يُنشئ مسودته التالية تلقائياً عند حلول موعدها.
+            {t("يخرج المبلغ من الخزنة أو المحفظة عند الاعتماد. المصروف المعتمد لا يُحذف: يُلغى فيعود المبلغ إلى مصدره. المصروف الدوري يُنشئ مسودته التالية تلقائياً عند حلول موعدها.")}
           </p>
         </div>
         {manage && (
           <div className="flex flex-wrap items-center gap-2">
             <ExcelActions list="expenses" params={{ search: filters.search, status: filters.status, from_date: filters.date_from, to_date: filters.date_to }} />
             <Button onClick={() => setEditing({ row: null, form: emptyForm() })} className="gap-1.5 font-bold text-xs h-9 rounded-xl">
-              <Plus className="size-4" /> تسجيل مصروف جديد
+              <Plus className="size-4" /> {t("تسجيل مصروف جديد")}
             </Button>
           </div>
         )}
@@ -199,56 +206,56 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-card p-3">
         <div>
-          <label htmlFor="exp-search" className="mb-1 block text-xs font-medium text-muted">بحث</label>
-          <Input id="exp-search" className="w-52" maxLength={128} value={filters.search} placeholder="البيان أو الجهة"
+          <label htmlFor="exp-search" className="mb-1 block text-xs font-medium text-muted">{t("بحث")}</label>
+          <Input id="exp-search" className="w-52" maxLength={128} value={filters.search} placeholder={t("البيان أو الجهة")}
                  onChange={(e) => setFilter("search", e.target.value)} />
         </div>
         <div>
-          <label htmlFor="exp-status" className="mb-1 block text-xs font-medium text-muted">الحالة</label>
+          <label htmlFor="exp-status" className="mb-1 block text-xs font-medium text-muted">{t("الحالة")}</label>
           <Select id="exp-status" className="w-44" value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
-            <option value="">كل الحالات</option>
-            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{EXPENSE_STATUS[s].label}</option>)}
+            <option value="">{t("كل الحالات")}</option>
+            {(Object.keys(EXPENSE_STATUS) as ExpenseStatus[]).map((s) => <option key={s} value={s}>{t(EXPENSE_STATUS[s].label)}</option>)}
           </Select>
         </div>
         <div>
-          <label htmlFor="exp-from" className="mb-1 block text-xs font-medium text-muted">من تاريخ</label>
+          <label htmlFor="exp-from" className="mb-1 block text-xs font-medium text-muted">{t("من تاريخ")}</label>
           <Input id="exp-from" type="date" className="num w-40" value={filters.date_from} onChange={(e) => setFilter("date_from", e.target.value)} />
         </div>
         <div>
-          <label htmlFor="exp-to" className="mb-1 block text-xs font-medium text-muted">إلى تاريخ</label>
+          <label htmlFor="exp-to" className="mb-1 block text-xs font-medium text-muted">{t("إلى تاريخ")}</label>
           <Input id="exp-to" type="date" className="num w-40" value={filters.date_to} onChange={(e) => setFilter("date_to", e.target.value)} />
         </div>
         {filtered && (
           <Button variant="ghost" size="sm" onClick={() => { setFilters({ status: "", search: "", date_from: "", date_to: "" }); setPage(1); }}>
-            <X className="size-4" /> مسح الفلاتر
+            <X className="size-4" /> {t("مسح الفلاتر")}
           </Button>
         )}
       </div>
 
       {list.isLoading ? (
-        <div className="space-y-2" aria-busy="true" aria-label="جارٍ التحميل">
+        <div className="space-y-2" aria-busy="true" aria-label={t("جارٍ التحميل")}>
           <Skeleton className="h-12 w-full rounded-xl" />
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
         </div>
       ) : list.isError ? (
         <ErrorBox message={(list.error as Error).message} onRetry={() => list.refetch()} />
       ) : !rows.length ? (
-        <Empty text={filtered ? "لا توجد مصروفات تطابق الفلاتر" : "لا توجد مصروفات مسجلة بعد"}
-               hint={filtered ? "غيّر الفلاتر أو امسحها" : "سجّل مصروفاً ثم اعتمده ليُصرف من الخزنة أو المحفظة"}
+        <Empty text={filtered ? t("لا توجد مصروفات تطابق الفلاتر") : t("لا توجد مصروفات مسجلة بعد")}
+               hint={filtered ? t("غيّر الفلاتر أو امسحها") : t("سجّل مصروفاً ثم اعتمده ليُصرف من الخزنة أو المحفظة")}
                icon={<ReceiptText className="size-10" />}
-               action={manage && !filtered ? <Button onClick={() => setEditing({ row: null, form: emptyForm() })}><Plus className="size-4" /> تسجيل مصروف</Button> : undefined} />
+               action={manage && !filtered ? <Button onClick={() => setEditing({ row: null, form: emptyForm() })}><Plus className="size-4" /> {t("تسجيل مصروف")}</Button> : undefined} />
       ) : (
         <div className="rounded-2xl border border-line bg-card overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line bg-elevated/50 text-xs font-bold text-muted">
-                  <th className="p-3 text-start">التاريخ</th>
-                  <th className="p-3 text-start">البيان</th>
-                  <th className="p-3 text-end">المبلغ</th>
-                  <th className="p-3 text-start">التصنيف / الجهة</th>
-                  <th className="p-3 text-start">الحالة</th>
-                  <th className="p-3 text-end">إجراءات</th>
+                  <th className="p-3 text-start">{t("التاريخ")}</th>
+                  <th className="p-3 text-start">{t("البيان")}</th>
+                  <th className="p-3 text-end">{t("المبلغ")}</th>
+                  <th className="p-3 text-start">{t("التصنيف / الجهة")}</th>
+                  <th className="p-3 text-start">{t("الحالة")}</th>
+                  <th className="p-3 text-end">{t("إجراءات")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/60">
@@ -259,49 +266,49 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
                       <td className="p-3 text-xs text-muted whitespace-nowrap">{fmtDate(e.date)}</td>
                       <td className="p-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`font-semibold ${e.status === "cancelled" ? "line-through text-muted" : "text-ink"}`}>{e.description}</span>
+                          <span className={`font-semibold ${e.status === "cancelled" ? "line-through text-muted" : "text-ink"}`} lang={lang(e.description)}>{e.description}</span>
                           {e.is_recurring && (
-                            <Badge tone="brand"><Repeat className="size-3" /> {INTERVAL_LABEL[e.recurring_interval ?? "monthly"]}</Badge>
+                            <Badge tone="brand"><Repeat className="size-3" /> {t(INTERVAL_LABEL[e.recurring_interval ?? "monthly"])}</Badge>
                           )}
-                          {e.recurred_from && <span className="text-[11px] text-muted">تكرار تلقائي</span>}
+                          {e.recurred_from && <span className="text-[11px] text-muted">{t("تكرار تلقائي")}</span>}
                         </div>
                         {(e.warehouse_name || e.notes) && (
-                          <div className="mt-0.5 text-[11px] text-muted">{[e.warehouse_name, e.notes].filter(Boolean).join(" · ")}</div>
+                          <div className="mt-0.5 text-[11px] text-muted" lang={lang(`${e.warehouse_name ?? ""}${e.notes ?? ""}`)}>{[e.warehouse_name, e.notes].filter(Boolean).join(" · ")}</div>
                         )}
                       </td>
                       <td className="num p-3 text-end font-bold whitespace-nowrap">
                         {moneyIn(e.amount, cur)}
-                        {D(e.tax_amount ?? 0).gt(0) && <div className="text-[10px] font-normal text-muted">منها ضريبة {moneyIn(e.tax_amount!, cur)}</div>}
+                        {D(e.tax_amount ?? 0).gt(0) && <div className="text-[10px] font-normal text-muted"><bdi>{tf("منها ضريبة {amount}", { amount: moneyIn(e.tax_amount!, cur) })}</bdi></div>}
                       </td>
-                      <td className="p-3 text-xs text-muted">{[e.category_name, e.vendor_name].filter(Boolean).join(" · ") || "—"}</td>
-                      <td className="p-3"><Badge tone={EXPENSE_STATUS[e.status]?.tone ?? "muted"}>{EXPENSE_STATUS[e.status]?.label ?? e.status}</Badge></td>
+                      <td className="p-3 text-xs text-muted" lang={lang(`${e.category_name ?? ""}${e.vendor_name ?? ""}`)}>{[e.category_name, e.vendor_name].filter(Boolean).join(" · ") || "—"}</td>
+                      <td className="p-3"><Badge tone={EXPENSE_STATUS[e.status]?.tone ?? "muted"}>{t(EXPENSE_STATUS[e.status]?.label ?? e.status)}</Badge></td>
                       <td className="p-3">
                         {manage && (
                           <div className="flex items-center justify-end gap-1">
                             {can.approve && (
                               <Button variant="outline" size="sm" className="h-8 text-xs font-bold"
                                       onClick={() => { setApproving(e); setApproveSource(sourceOf(e)); }}>
-                                <Check className="size-3.5" /> اعتماد
+                                <Check className="size-3.5" /> {t("اعتماد")}
                               </Button>
                             )}
                             {can.reject && (
                               <Button variant="ghost" size="sm" className="h-8 text-xs text-danger" onClick={() => { setRejecting(e); setRejectNote(""); }}>
-                                رفض
+                                {t("رفض")}
                               </Button>
                             )}
                             {can.cancel && (
                               <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs text-danger" onClick={() => setCancelling(e)}>
-                                <Ban className="size-3.5" /> إلغاء
+                                <Ban className="size-3.5" /> {t("إلغاء")}
                               </Button>
                             )}
                             {e.payment_method !== "payroll" && (
-                              <Button variant="ghost" size="icon" aria-label={`تعديل ${e.description}`} className="size-8 px-0!"
+                              <Button variant="ghost" size="icon" aria-label={tf("تعديل {name}", { name: e.description })} className="size-8 px-0!"
                                       onClick={() => setEditing({ row: e, form: formOf(e) })}>
                                 <Pencil className="size-4" />
                               </Button>
                             )}
                             {can.remove && (
-                              <Button variant="ghost" size="icon" aria-label={`حذف ${e.description}`} className="size-8 px-0! text-danger"
+                              <Button variant="ghost" size="icon" aria-label={tf("حذف {name}", { name: e.description })} className="size-8 px-0! text-danger"
                                       onClick={() => setDeleting(e)}>
                                 <Trash2 className="size-4" />
                               </Button>
@@ -316,65 +323,64 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
             </table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-muted">
-            <span className="num">{list.data?.total ?? 0} مصروف</span>
+            <bdi>{tf(EXPENSES[countForm(list.data?.total ?? 0)], { n: list.data?.total ?? 0 })}</bdi>
             {pages > 1 && (
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" disabled={page <= 1 || list.isFetching} onClick={() => setPage(page - 1)}>السابق</Button>
-                <span className="num">صفحة {page} من {pages}</span>
-                <Button variant="outline" size="sm" disabled={page >= pages || list.isFetching} onClick={() => setPage(page + 1)}>التالي</Button>
+                <Button variant="outline" size="sm" disabled={page <= 1 || list.isFetching} onClick={() => setPage(page - 1)}>{t("السابق")}</Button>
+                <bdi>{tf("صفحة {page} من {pages}", { page, pages })}</bdi>
+                <Button variant="outline" size="sm" disabled={page >= pages || list.isFetching} onClick={() => setPage(page + 1)}>{t("التالي")}</Button>
               </div>
             )}
           </div>
         </div>
       )}
 
-      <Modal open={!!approving} onClose={() => setApproving(null)} title={`اعتماد صرف — ${approving?.description ?? ""}`}>
-        <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!approve.isPending && approveSource) approve.mutate(); }}>
+      <Modal open={!!approving} onClose={() => { setApproving(null); approve.reset(); }} title={tf("اعتماد صرف — {name}", { name: approving?.description ?? "" })}>
+        <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!approve.isPending && approveSource) approve.mutate(offersToday); }}>
           <div className="rounded-xl border border-line bg-elevated/40 p-3 text-xs">
-            <span className="text-muted">المبلغ: </span>
+            <span className="text-muted">{t("المبلغ:")} </span>
             <strong className="num text-sm font-bold">{moneyIn(approving?.amount ?? 0, cur)}</strong>
           </div>
           <div>
-            <label htmlFor="approve-source" className="mb-1 block text-xs font-semibold text-muted">يُصرف من *</label>
+            <label htmlFor="approve-source" className="mb-1 block text-xs font-semibold text-muted">{t("يُصرف من *")}</label>
             <PaySourceSelect id="approve-source" value={approveSource} onChange={setApproveSource} />
-            <p className="mt-1 text-[11px] text-muted">لا يُصرف مصروف أكبر من رصيد الخزنة ما دام إعداد «حظر المصروفات التي تتجاوز رصيد الخزينة» مفعّلاً (مركز الوحدات).</p>
+            <p className="mt-1 text-[11px] text-muted">{t("لا يُصرف مصروف أكبر من رصيد الخزنة ما دام إعداد «حظر المصروفات التي تتجاوز رصيد الخزينة» مفعّلاً (مركز الوحدات).")}</p>
           </div>
           {approve.isError ? <ErrorBox message={(approve.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[approving?.warehouse_id]} />}
           <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={approve.isPending || !approveSource}>
-            {approve.isPending ? <Spinner /> : "اعتماد وصرف المبلغ"}
+            {approve.isPending ? <Spinner /> : offersToday ? t("سجّله بتاريخ النهارده") : t("اعتماد وصرف المبلغ")}
           </Button>
         </form>
       </Modal>
 
-      <Modal open={!!rejecting} onClose={() => setRejecting(null)} title={`رفض مصروف — ${rejecting?.description ?? ""}`}>
+      <Modal open={!!rejecting} onClose={() => setRejecting(null)} title={tf("رفض مصروف — {name}", { name: rejecting?.description ?? "" })}>
         <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!reject.isPending) reject.mutate(); }}>
           <p className="text-xs text-muted leading-relaxed">
-            لا يخرج أي مبلغ. المصروف المرفوض مغلق: لا يُعتمد بعد ذلك، ويمكن حذفه أو تسجيله من جديد كمسودة.
+            {t("لا يخرج أي مبلغ. المصروف المرفوض مغلق: لا يُعتمد بعد ذلك، ويمكن حذفه أو تسجيله من جديد كمسودة.")}
           </p>
           <div>
-            <label htmlFor="reject-note" className="mb-1 block text-xs font-semibold text-muted">سبب الرفض</label>
+            <label htmlFor="reject-note" className="mb-1 block text-xs font-semibold text-muted">{t("سبب الرفض")}</label>
             <Input id="reject-note" maxLength={2000} value={rejectNote} onChange={(ev) => setRejectNote(ev.target.value)} />
           </div>
           {reject.isError ? <ErrorBox message={(reject.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[rejecting?.warehouse_id]} />}
           <Button type="submit" variant="danger" className="w-full h-11 font-bold text-xs rounded-xl" disabled={reject.isPending}>
-            {reject.isPending ? <Spinner /> : "تأكيد الرفض"}
+            {reject.isPending ? <Spinner /> : t("تأكيد الرفض")}
           </Button>
         </form>
       </Modal>
 
-      <Modal open={!!cancelling} onClose={() => { setCancelling(null); setCancelReason(""); cancel.reset(); }} title={`إلغاء مصروف — ${cancelling?.description ?? ""}`}>
+      <Modal open={!!cancelling} onClose={() => { setCancelling(null); setCancelReason(""); cancel.reset(); }} title={tf("إلغاء مصروف — {name}", { name: cancelling?.description ?? "" })}>
         <form className="flex flex-col gap-4" onSubmit={(ev) => { ev.preventDefault(); if (!cancel.isPending) cancel.mutate(); }}>
           <p className="text-xs text-muted leading-relaxed">
-            سيعود مبلغ <strong className="num text-ink">{moneyIn(cancelling?.amount ?? 0, cur)}</strong> إلى الخزنة أو المحفظة
-            التي صُرف منها، ويبقى المصروف في السجل بحالة ملغى.
+            {back} <strong className="num text-ink">{moneyIn(cancelling?.amount ?? 0, cur)}</strong> {toSource}
           </p>
           <div>
-            <label htmlFor="cancel-reason" className="mb-1 block text-xs font-semibold text-muted">سبب الإلغاء</label>
+            <label htmlFor="cancel-reason" className="mb-1 block text-xs font-semibold text-muted">{t("سبب الإلغاء")}</label>
             <Input id="cancel-reason" maxLength={500} value={cancelReason} onChange={(ev) => setCancelReason(ev.target.value)} />
           </div>
           {cancel.isError ? <ErrorBox message={(cancel.error as Error).message} /> : <AwayNote what="المصروف ده" branches={[cancelling?.warehouse_id]} />}
           <Button type="submit" variant="danger" className="w-full h-11 font-bold text-xs rounded-xl" disabled={cancel.isPending}>
-            {cancel.isPending ? <Spinner /> : "تأكيد الإلغاء وإرجاع المبلغ"}
+            {cancel.isPending ? <Spinner /> : t("تأكيد الإلغاء وإرجاع المبلغ")}
           </Button>
         </form>
       </Modal>
@@ -383,9 +389,9 @@ export function ExpensesWorkspace({ start }: { start?: Partial<ExpenseForm> | nu
         open={!!deleting}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && !remove.isPending && remove.mutate(deleting)}
-        title={`حذف ${deleting?.description ?? "المصروف"}`}
-        message={away("المصروف ده", deleting?.warehouse_id) ?? "يُحذف المصروف نهائياً (لم يُصرف منه شيء). لا يمكن التراجع."}
-        confirmLabel="حذف"
+        title={deleting ? tf("حذف {name}", { name: deleting.description }) : ""}
+        message={away("المصروف ده", deleting?.warehouse_id) ?? t("يُحذف المصروف نهائياً (لم يُصرف منه شيء). لا يمكن التراجع.")}
+        confirmLabel={t("حذف")}
       />
 
       {editing && (
@@ -420,6 +426,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
   branches: Named[];
   currency: string;
 }) {
+  const { t, tf, lang } = useErpText();
   const { row, form } = editing;
   const notesOnly = !!row && expenseActions(row).edit === "notes";
   const set = (patch: Partial<ExpenseForm>) => onChange({ ...form, ...patch });
@@ -427,98 +434,98 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
     vatRegistered && !!form.tax_amount.trim() && !readAmount(form.tax_amount, 2) && "الضريبة"].filter(Boolean) as string[];
   const valid = !needs.length;
   return (
-    <Modal open onClose={onClose} title={row ? `تعديل مصروف — ${row.description}` : "تسجيل مصروف جديد"} wide>
+    <Modal open onClose={onClose} title={row ? tf("تعديل مصروف — {name}", { name: row.description }) : t("تسجيل مصروف جديد")} wide>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (valid) onSubmit(); }}>
         <AwayNote what="المصروف ده" branches={[row?.warehouse_id]} />
         {notesOnly && (
           <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs">
-            {EXPENSE_STATUS[row!.status].label}: لا يتغير المبلغ ولا المصدر بعد القرار. يمكن تعديل الملاحظات وإيقاف التكرار أو تحديد نهايته.
+            {tf("{status}: لا يتغير المبلغ ولا المصدر بعد القرار. يمكن تعديل الملاحظات وإيقاف التكرار أو تحديد نهايته.", { status: t(EXPENSE_STATUS[row!.status].label) })}
           </p>
         )}
         {!notesOnly && (
           <>
             <div>
-              <label htmlFor="ex-desc" className="mb-1 block text-xs font-semibold text-muted">البيان *</label>
+              <label htmlFor="ex-desc" className="mb-1 block text-xs font-semibold text-muted">{t("البيان *")}</label>
               <Input id="ex-desc" autoFocus maxLength={1000} value={form.description} onChange={(e) => set({ description: e.target.value })}
-                     placeholder="مثال: فاتورة كهرباء المقر الرئيسي" />
+                     placeholder={t("مثال: فاتورة كهرباء المقر الرئيسي")} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label htmlFor="ex-amount" className="mb-1 block text-xs font-semibold text-muted">المبلغ ({currency}) *</label>
+                <label htmlFor="ex-amount" className="mb-1 block text-xs font-semibold text-muted">{tf("المبلغ ({currency}) *", { currency })}</label>
                 <AmountInput id="ex-amount" className="font-bold" positive value={form.amount} onChange={(amount) => set({ amount })} />
               </div>
               {vatRegistered && (
                 <div>
-                  <label htmlFor="ex-tax" className="mb-1 block text-xs font-semibold text-muted">منها ضريبة القيمة المضافة</label>
+                  <label htmlFor="ex-tax" className="mb-1 block text-xs font-semibold text-muted">{t("منها ضريبة القيمة المضافة")}</label>
                   <AmountInput id="ex-tax" value={form.tax_amount} onChange={(tax_amount) => set({ tax_amount })} />
                 </div>
               )}
               <div>
-                <label htmlFor="ex-date" className="mb-1 block text-xs font-semibold text-muted">التاريخ</label>
+                <label htmlFor="ex-date" className="mb-1 block text-xs font-semibold text-muted">{t("التاريخ")}</label>
                 <Input id="ex-date" type="date" className="num" value={form.date} onChange={(e) => set({ date: e.target.value })} />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label htmlFor="ex-cat" className="mb-1 block text-xs font-semibold text-muted">التصنيف</label>
+                <label htmlFor="ex-cat" className="mb-1 block text-xs font-semibold text-muted">{t("التصنيف")}</label>
                 <Select id="ex-cat" value={form.category_id} onChange={(e) => set({ category_id: e.target.value })}>
-                  <option value="">— بدون تصنيف —</option>
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  <option value="">{t("— بدون تصنيف —")}</option>
+                  {categories.map((c) => <option key={c.id} value={c.id} lang={lang(c.name)}>{c.name}</option>)}
                 </Select>
               </div>
               <div>
-                <label htmlFor="ex-vendor" className="mb-1 block text-xs font-semibold text-muted">الجهة المستفيدة</label>
+                <label htmlFor="ex-vendor" className="mb-1 block text-xs font-semibold text-muted">{t("الجهة المستفيدة")}</label>
                 <Select id="ex-vendor" value={form.vendor_id} onChange={(e) => set({ vendor_id: e.target.value })}>
-                  <option value="">— جهة عامة —</option>
-                  {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  <option value="">{t("— جهة عامة —")}</option>
+                  {vendors.map((v) => <option key={v.id} value={v.id} lang={lang(v.name)}>{v.name}</option>)}
                 </Select>
               </div>
               <div>
-                <label htmlFor="ex-branch" className="mb-1 block text-xs font-semibold text-muted">الفرع</label>
+                <label htmlFor="ex-branch" className="mb-1 block text-xs font-semibold text-muted">{t("الفرع")}</label>
                 <Select id="ex-branch" value={form.warehouse_id} onChange={(e) => set({ warehouse_id: e.target.value })}>
-                  <option value="">— مصروف عام للشركة —</option>
-                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  <option value="">{t("— مصروف عام للشركة —")}</option>
+                  {branches.map((b) => <option key={b.id} value={b.id} lang={lang(b.name)}>{b.name}</option>)}
                 </Select>
                 {form.warehouse_id !== (row?.warehouse_id ?? "") && <div className="mt-1"><AwayNote branches={[form.warehouse_id]} /></div>}
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="ex-method" className="mb-1 block text-xs font-semibold text-muted">طريقة الدفع</label>
+                <label htmlFor="ex-method" className="mb-1 block text-xs font-semibold text-muted">{t("طريقة الدفع")}</label>
                 <Select id="ex-method" value={form.payment_method} onChange={(e) => set({ payment_method: e.target.value })}>
-                  <option value="cash">نقداً</option>
-                  <option value="bank">تحويل بنكي</option>
-                  <option value="cheque">شيك</option>
-                  <option value="card">بطاقة</option>
-                  <option value="wallet">محفظة إلكترونية</option>
+                  <option value="cash">{t("نقداً")}</option>
+                  <option value="bank">{t("تحويل بنكي")}</option>
+                  <option value="cheque">{t("شيك")}</option>
+                  <option value="card">{t("بطاقة")}</option>
+                  <option value="wallet">{t("محفظة إلكترونية")}</option>
                 </Select>
               </div>
               <div>
-                <label htmlFor="ex-source" className="mb-1 block text-xs font-semibold text-muted">يُصرف من</label>
-                <PaySourceSelect id="ex-source" value={form.source} onChange={(v) => set({ source: v })} emptyLabel="— يُحدد عند الاعتماد —" />
+                <label htmlFor="ex-source" className="mb-1 block text-xs font-semibold text-muted">{t("يُصرف من")}</label>
+                <PaySourceSelect id="ex-source" value={form.source} onChange={(v) => set({ source: v })} emptyLabel={t("— يُحدد عند الاعتماد —")} />
               </div>
             </div>
           </>
         )}
         <div>
-          <label htmlFor="ex-notes" className="mb-1 block text-xs font-semibold text-muted">ملاحظات</label>
+          <label htmlFor="ex-notes" className="mb-1 block text-xs font-semibold text-muted">{t("ملاحظات")}</label>
           <Input id="ex-notes" maxLength={2000} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
         </div>
         <fieldset className="rounded-xl border border-line p-3">
           <label className="flex items-center gap-2 text-xs font-semibold">
             <input type="checkbox" checked={form.is_recurring} onChange={(e) => set({ is_recurring: e.target.checked })} />
-            مصروف دوري (تُنشأ مسودته التالية تلقائياً كل فترة)
+            {t("مصروف دوري (تُنشأ مسودته التالية تلقائياً كل فترة)")}
           </label>
           {form.is_recurring && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="ex-interval" className="mb-1 block text-xs font-medium text-muted">يتكرر</label>
+                <label htmlFor="ex-interval" className="mb-1 block text-xs font-medium text-muted">{t("يتكرر")}</label>
                 <Select id="ex-interval" value={form.recurring_interval} onChange={(e) => set({ recurring_interval: e.target.value as RecurringInterval })}>
-                  {(Object.keys(INTERVAL_LABEL) as RecurringInterval[]).map((k) => <option key={k} value={k}>{INTERVAL_LABEL[k]}</option>)}
+                  {(Object.keys(INTERVAL_LABEL) as RecurringInterval[]).map((k) => <option key={k} value={k}>{t(INTERVAL_LABEL[k])}</option>)}
                 </Select>
               </div>
               <div>
-                <label htmlFor="ex-end" className="mb-1 block text-xs font-medium text-muted">حتى تاريخ (اختياري)</label>
+                <label htmlFor="ex-end" className="mb-1 block text-xs font-medium text-muted">{t("حتى تاريخ (اختياري)")}</label>
                 <Input id="ex-end" type="date" className="num" value={form.recurring_end_date} onChange={(e) => set({ recurring_end_date: e.target.value })} />
               </div>
             </div>
@@ -527,7 +534,7 @@ function ExpenseFormModal({ editing, onChange, onClose, onSubmit, pending, error
         {error && <ErrorBox message={error} />}
         <StillNeeded items={needs} />
         <Button type="submit" className="w-full h-11 font-bold text-xs rounded-xl" disabled={pending || !valid}>
-          {pending ? <Spinner /> : row ? "حفظ التعديل" : "حفظ المصروف"}
+          {pending ? <Spinner /> : row ? t("حفظ التعديل") : t("حفظ المصروف")}
         </Button>
       </form>
     </Modal>

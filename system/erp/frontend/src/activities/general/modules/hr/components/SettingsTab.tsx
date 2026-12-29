@@ -6,6 +6,8 @@ import { Save } from "lucide-react";
 import { api } from "@/lib/api";
 import { sound } from "@/lib/sound";
 import { Button, ErrorBox, Input, Select, Spinner, useToast } from "@/components/ui";
+import { AmountInput } from "@app/components/AmountInput";
+import { amountProblem } from "@app/lib/amount";
 import { type HrSettings, NUMBER_SETTINGS, type SettingsForm, settingsForm, settingsPayload, WEEKDAYS, WEEKDAYS_EN } from "../lib";
 import { useText } from "../strings";
 import { Rows } from "./common";
@@ -48,8 +50,13 @@ export function SettingsTab() {
   if (q.isLoading || (!form && !q.isError)) return <Rows n={4} />;
   if (q.isError) return <ErrorBox message={(q.error as Error).message} onRetry={() => q.refetch()} />;
   const f = form!;
+  const rule = (s: (typeof NUMBER_SETTINGS)[number]) => ({ places: s.step ? 2 : 0, min: s.min, max: s.max });
+  // An answer given is changed, never emptied; one not given yet is the payroll's to ask for.
+  const needed = (s: (typeof NUMBER_SETTINGS)[number]) => !s.rule && !(s.answer && q.data?.[s.key] == null);
+  const wrong = f.records_attendance === "no" ? [] : NUMBER_SETTINGS.filter((s) => { const v = String(f[s.key] ?? ""); return v.trim() ? !s.clock && amountProblem(v, rule(s)) : needed(s); });
+  const ready = payload && !wrong.length;
   return (
-    <form className="flex max-w-3xl flex-col gap-5 max-md:[&_button]:h-11 max-md:[&_input:not([type=checkbox])]:h-11 max-md:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (payload && !save.isPending) save.mutate(); }}>
+    <form className="flex max-w-3xl flex-col gap-5 max-md:[&_button]:h-11 max-md:[&_input:not([type=checkbox])]:h-11 max-md:[&_select]:h-11" onSubmit={(e) => { e.preventDefault(); if (ready && !save.isPending) save.mutate(); }}>
       <p className="text-xs text-muted">{L("تُطبق من الحساب التالي للرواتب؛ الشهر المعتمد يبقى كما اعتُمد.", "They apply from the next payroll calculation. An approved month stays as it was approved.")}</p>
       <div className="sm:max-w-[calc(50%-0.5rem)]">
         <label htmlFor="set-attendance" className="mb-1 block text-xs font-semibold text-muted">{L("المحل بيسجّل حضور الموظفين؟", "Do you record attendance?")}</label>
@@ -73,8 +80,9 @@ export function SettingsTab() {
             {NUMBER_SETTINGS.map((s) => (
               <div key={s.key}>
                 <label htmlFor={`set-${s.key}`} className="mb-1 block text-xs font-semibold text-muted">{L(s.label, s.en[0])}</label>
-                <Input id={`set-${s.key}`} type={s.clock ? "time" : "number"} className="num" min={s.min} max={s.max} step={s.clock ? undefined : s.step ?? 1}
-                       value={String(f[s.key] ?? "")} onChange={(e) => setForm({ ...f, [s.key]: e.target.value })} />
+                {s.clock
+                  ? <Input id={`set-${s.key}`} type="time" className="num" value={String(f[s.key] ?? "")} onChange={(e) => setForm({ ...f, [s.key]: e.target.value })} />
+                  : <AmountInput id={`set-${s.key}`} {...rule(s)} value={String(f[s.key] ?? "")} onChange={(v) => setForm({ ...f, [s.key]: v })} />}
                 <p className="mt-1 text-[11px] text-muted">{L(s.hint, s.en[1])}</p>
               </div>
             ))}
@@ -88,10 +96,12 @@ export function SettingsTab() {
           </div>
         </>
       )}
-      {!payload && <ErrorBox message={L("قيمة خارج الحدود المسموحة: راجع الحقول (أرقام صحيحة إلا المضاعف والساعات، والوردية الافتراضية ببدايتها ونهايتها)", "A value is out of range. Check the fields: whole numbers, except the multiplier and the hours. A default shift needs both its start and its end.")} />}
+      {!ready && <ErrorBox message={wrong.length
+        ? `${L("راجع:", "Check:")} ${wrong.map((s) => L(s.label, s.en[0])).join(L("، ", ", "))}`
+        : L("الوردية الافتراضية محتاجة بدايتها ونهايتها.", "A default shift needs both its start and its end.")} />}
       {save.isError && <ErrorBox message={(save.error as Error).message} />}
       <div>
-        <Button type="submit" disabled={!payload || save.isPending}>{save.isPending ? <Spinner /> : <><Save className="size-4" /> {L("حفظ الإعدادات", "Save settings")}</>}</Button>
+        <Button type="submit" disabled={!ready || save.isPending}>{save.isPending ? <Spinner /> : <><Save className="size-4" /> {L("حفظ الإعدادات", "Save settings")}</>}</Button>
       </div>
     </form>
   );

@@ -1,9 +1,11 @@
 """Each page's Excel download holds the rows the page lists with the same search and filters, follows the
 user's permissions and branches, and never turns text into a formula."""
 import io
+import threading
 import uuid
 
 import openpyxl
+from app.framework import sheets
 from tests.test_b_platform import _user
 from tests.test_reporting import _auth, _client, _scenario, _sql, cleanup_db_connections, pytestmark  # noqa: F401
 
@@ -94,6 +96,36 @@ async def test_products_and_stock_are_the_ones_listed():
         assert _values(await c.get("/inventory/stock/export", params={**stock, "search": "لمبة"}, headers=h), "الاسم") == ["لمبة"]
 
 
+async def test_a_branch_s_stock_is_filtered_by_state_on_all_its_products():
+    """Each state holds what the screen marks with it, whatever page it would be on, and the download holds the same."""
+    env = await _scenario()
+    t, here, other = env["tenant_id"], env["warehouse_id"], env["warehouse2_id"]
+    await _sql(env, "DELETE FROM warehouse_product_status WHERE tenant_id = :t AND product_id = :p", t=t, p=env["product_id"])
+    # (name, reorder point, counted here at, counted in the other branch at, more)
+    for name, point, mine, theirs, more in (
+        ("a متوفر", 0, 50, None, {}), ("b وصل للحد", 10, 4, 5, {}), ("c خلص", 0, 0, None, {}), ("d خلص هنا", 0, 0, 40, {}),
+        ("e ما اتجردش", 0, None, 9, {}), ("f خلص هناك", 3, None, 0, {}), ("g خدمة", 0, None, None, {"kind": "service"}),
+        ("h ما بيتعدش", 0, None, None, {"never": True})):
+        pid = uuid.uuid4()
+        await _sql(env, "INSERT INTO products (id, tenant_id, name, unit, retail_price, wholesale_price, cost_price, is_active, reorder_point, "
+                        "stock_status, kind, never_count) VALUES (:id, :t, :n, 'قطعة', 10, 9, 5, true, :r, :s, :k, :nv)", id=pid, t=t, n=name, r=point,
+                   s="untracked" if mine is None and theirs is None else "tracked", k=more.get("kind", "stocked"), nv=more.get("never", False))
+        for branch, qty in ((here, mine), (other, theirs)):
+            if qty is not None:
+                await _sql(env, "INSERT INTO warehouse_product_status (tenant_id, warehouse_id, product_id, status) VALUES (:t, :w, :p, 'tracked')", t=t, w=branch, p=pid)
+                await _sql(env, "INSERT INTO stock_balances (tenant_id, warehouse_id, product_id, qty) VALUES (:t, :w, :p, :q)", t=t, w=branch, p=pid, q=qty)
+    h = _auth(env["users"]["manager"], t)
+    async with _client() as c:
+        for state, names in (("in_stock", ["a متوفر"]), ("low_stock", ["b وصل للحد"]), ("out_of_stock", ["c خلص"]), ("out_here", ["d خلص هنا"]),
+                             ("uncounted", ["e ما اتجردش", "f خلص هناك", "صنف"])):
+            r = (await c.get("/products", params={"warehouse_id": str(here), "stock_state": state, "page_size": 1}, headers=h)).json()
+            assert r["total"] == r["pages"] == len(names), (state, r)
+            listed = (await c.get("/products", params={"warehouse_id": str(here), "stock_state": state}, headers=h)).json()
+            assert sorted(p["name"] for p in listed["items"]) == names, state
+            assert _values(await c.get("/inventory/stock/export", params={"warehouse_id": str(here), "state": state}, headers=h), "الاسم") == names, state
+        assert (await c.get("/products", params={"stock_state": "in_stock"}, headers=h)).status_code == 422
+
+
 async def test_sales_expenses_and_purchases_are_the_ones_listed():
     env = await _scenario()
     t, wh1, wh2 = env["tenant_id"], env["warehouse_id"], env["warehouse2_id"]
@@ -118,7 +150,7 @@ async def test_sales_expenses_and_purchases_are_the_ones_listed():
                 listed = sorted(s["invoice_number"] for s in page.json()["items"])
                 assert _values(await c.get("/sales/export", params=params, headers=h), "رقم الفاتورة") == listed, params
         states = _values(await c.get("/sales/export", params={"kind": "invoices"}, headers=manager), "الحالة")
-        assert "ملغى" in states
+        assert "ملغاة" in states
         # The reports' export still counts sales and returns only.
         assert "ملغى" not in _values(await c.get("/export/sales", headers=manager), "الحالة")
 
@@ -151,3 +183,29 @@ async def test_downloads_follow_the_users_branches_and_hide_costs():
             assert "سعر التكلفة" in _sheet(await c.get(path, params=params, headers=manager))[0], path
         for path in ("/contacts/customers/export", "/finance/expenses/export", "/sales/export"):
             assert (await c.get(path, headers=store)).status_code == 403, path
+
+
+async def test_the_sales_file_says_a_document_s_state_as_the_page_does():
+    """statusLabel in the sales module's lib.ts, on the money the document holds."""
+    env = await _scenario()
+    t = env["tenant_id"]
+    ids = [r[0] for r in await _sql(env, "SELECT id FROM sales WHERE tenant_id = :t AND status = 'confirmed' ORDER BY created_at", t=t)]
+    h = _auth(env["users"]["manager"], t)
+    async with _client() as c:
+        for word, status, net, returned, paid, credit, method in (
+            ("مرتجعة بالكامل", "confirmed", 100, 100, 0, True, "credit"), ("مرتجعة جزئياً", "confirmed", 100, 40, 0, True, "credit"),
+            ("متبقي", "confirmed", 100, 0, 30, True, "credit"), ("مدفوع", "confirmed", 100, 0, 100, True, "credit"),
+            ("مدفوع", "confirmed", 100, 0, 100, False, "cash"), ("مكتملة", "confirmed", 100, 0, 0, False, "cod"), ("ملغاة", "cancelled", 100, 0, 100, False, "cash"),
+        ):
+            await _sql(env, "UPDATE sales SET status = CAST(:s AS sale_status_enum), net_total = :n, returns_total = :r, paid_amount = :p, is_credit = :c, "
+                            "payment_method = :m, invoice_number = 'INV-X' WHERE id = :id AND tenant_id = :t", s=status, n=net, r=returned, p=paid, c=credit, m=method, id=ids[0], t=t)
+            assert _values(await c.get("/sales/export", params={"search": "INV-X"}, headers=h), "الحالة") == [word], (word, status, method)
+
+
+async def test_a_file_is_written_beside_the_other_requests(monkeypatch):
+    """A big one takes seconds, and the server's other users don't wait for them."""
+    write, threads = sheets._written, []
+    monkeypatch.setattr(sheets, "_written", lambda *a: (threads.append(threading.current_thread()), write(*a))[1])
+    book = await sheets.to_excel([{"name": "كراسة"}])
+    assert len(threads) == 1 and threads[0] is not threading.main_thread()
+    assert openpyxl.load_workbook(io.BytesIO(book)).active["A2"].value == "كراسة"

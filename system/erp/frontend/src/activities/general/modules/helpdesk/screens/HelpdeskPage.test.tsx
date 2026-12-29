@@ -80,7 +80,7 @@ describe('HelpdeskPage website enquiries', () => {
     expect(screen.getByText('الخدمة: تنظيف')).toBeTruthy();
     expect(screen.getByText('عايزة تنظيف يوم الجمعة')).toBeTruthy();
     expect(screen.queryByText(/يبدأ من/)).toBeNull();
-    expect(screen.getByText(/لا يوجد سعر ولا فاتورة ولا حجز/)).toBeTruthy();
+    expect(screen.getByText(/لا يصبح السعر المعلن مبلغًا مستحقًا/)).toBeTruthy();
   });
 
   it('shows the service in the ERP language when the visitor picked it on the other-language page', async () => {
@@ -185,45 +185,80 @@ describe('HelpdeskPage work made from an enquiry', () => {
   });
 });
 
-describe('services in two languages (E1-06)', () => {
+describe('a service, its price and its icon', () => {
   const service = {id: 's1', name: 'صيانة تكييف', name_en: 'AC repair', description: 'كشف وتنظيف', description_en: '',
-    starting_amount: '150.00', currency: 'EGP', price_kind: 'starting_at', is_active: true};
+    starting_amount: '150.00', currency: 'EGP', price_kind: 'starting_at', icon: 'Fan', is_active: true};
+  const values = {name: 'صيانة تكييف', name_en: 'AC repair', description: 'كشف وتنظيف', description_en: '', starting_amount: '150.00', currency: 'EGP',
+    price_kind: 'starting_at', icon: 'Fan'};
 
-  function serve() {
+  function serve(...more: object[]) {
     state.perms = new Set(['helpdesk:view', 'helpdesk:manage']);
     state.get.mockImplementation((url: string) =>
-      url === '/helpdesk/offerings' ? Promise.resolve({items: [service], limit: 50}) : Promise.reject(new Error('unexpected ' + url)));
+      url === '/helpdesk/offerings' ? Promise.resolve({items: [service, ...more], limit: 50}) : Promise.reject(new Error('unexpected ' + url)));
   }
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), {target: {value}});
 
-  it('adds a service with its name and description in Arabic and English side by side', async () => {
+  it('adds a service in Arabic and English, from an amount', async () => {
     serve();
     state.post.mockResolvedValue({});
     mount();
     await screen.findByText('صيانة تكييف');
-    fireEvent.change(screen.getByLabelText('اسم الخدمة'), {target: {value: 'سباكة'}});
-    fireEvent.change(screen.getByLabelText('اسم الخدمة بالإنجليزية'), {target: {value: 'Plumbing'}});
-    const en = screen.getByLabelText('وصف الخدمة بالإنجليزية') as HTMLTextAreaElement;
-    expect([en.tagName, en.dir, en.lang]).toEqual(['TEXTAREA', 'ltr', 'en']);
-    fireEvent.change(screen.getByLabelText('وصف الخدمة'), {target: {value: 'كشف تسريب'}});
-    fireEvent.change(en, {target: {value: 'Leak check'}});
-    fireEvent.change(screen.getByLabelText('السعر يبدأ من'), {target: {value: '200'}});
-    fireEvent.change(screen.getByLabelText('العملة'), {target: {value: 'EGP'}});
+    type('اسم الخدمة بالعربي', 'سباكة');
+    type('اسم الخدمة بالإنجليزي', 'Plumbing');
+    type('وصف الخدمة بالعربي', 'كشف تسريب');
+    type('وصف الخدمة بالإنجليزي', 'Leak check');
+    type('المبلغ', '200');
+    type('العملة', 'EGP');
+    expect(screen.getByText('يقرأه الزائر: من 200.00 ج.م')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'مفتاح صيانة'}));
     fireEvent.click(screen.getByRole('button', {name: 'إضافة الخدمة'}));
-    await waitFor(() => expect(state.post).toHaveBeenCalledWith('/helpdesk/offerings', expect.objectContaining({
-      name: 'سباكة', name_en: 'Plumbing', description: 'كشف تسريب', description_en: 'Leak check', starting_amount: '200', currency: 'EGP'})));
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith('/helpdesk/offerings', {name: 'سباكة', name_en: 'Plumbing', description: 'كشف تسريب',
+      description_en: 'Leak check', starting_amount: '200.00', currency: 'EGP', price_kind: 'starting_at', icon: 'Wrench'}));
   });
 
-  it('edits the English description, guarding against what the form opened with', async () => {
+  it('asks for no amount when the price comes after a look', async () => {
+    serve();
+    state.post.mockResolvedValue({});
+    mount();
+    await screen.findByText('صيانة تكييف');
+    type('اسم الخدمة بالعربي', 'دعم للشركات');
+    type('العملة', 'EGP');
+    fireEvent.click(screen.getByRole('button', {name: 'حسب الحالة'}));
+    expect(screen.queryByLabelText('المبلغ')).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'إضافة الخدمة'}));
+    await waitFor(() => expect(state.post).toHaveBeenLastCalledWith('/helpdesk/offerings', expect.objectContaining({price_kind: 'quote', starting_amount: '0'})));
+  });
+
+  it('changes a service in the same form, guarding against what it opened with', async () => {
     serve();
     state.patch.mockResolvedValue({});
     mount();
     fireEvent.click(await screen.findByRole('button', {name: 'تعديل الخدمة'}));
-    const en = screen.getByLabelText('وصف الخدمة المعدّل بالإنجليزية') as HTMLTextAreaElement;
-    expect(en.value).toBe('');
-    fireEvent.change(en, {target: {value: 'Check-up and cleaning'}});
-    fireEvent.click(screen.getByRole('button', {name: 'حفظ تعديل الخدمة'}));
-    await waitFor(() => expect(state.patch).toHaveBeenCalledWith('/helpdesk/offerings/s1', {
-      expected: {name: 'صيانة تكييف', name_en: 'AC repair', description: 'كشف وتنظيف', description_en: '', starting_amount: '150.00', currency: 'EGP'},
-      values: {name: 'صيانة تكييف', name_en: 'AC repair', description: 'كشف وتنظيف', description_en: 'Check-up and cleaning', starting_amount: '150.00', currency: 'EGP'}}));
+    fireEvent.click(screen.getByRole('button', {name: 'سعر ثابت'}));
+    type('المبلغ', '0');
+    expect(screen.getByText('يقرأه الزائر: مجانًا')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'مروحة'}));  // the picked icon, pressed again: none
+    fireEvent.click(screen.getByRole('button', {name: 'حفظ التعديل'}));
+    await waitFor(() => expect(state.patch).toHaveBeenCalledWith('/helpdesk/offerings/s1',
+      {expected: values, values: {...values, price_kind: 'fixed', starting_amount: '0.00', icon: ''}}));
+    expect(await screen.findByRole('button', {name: 'إضافة الخدمة'})).toBeTruthy();  // back to adding
+  });
+
+  it('writes each price the way the website does, and never "from 0"', async () => {
+    serve({...service, id: 's2', name: 'ب', price_kind: 'fixed', starting_amount: '100.00'}, {...service, id: 's3', name: 'ج', starting_amount: '0.00'});
+    mount();
+    expect(await screen.findByText('من 150.00 ج.م')).toBeTruthy();
+    expect(screen.getByText('100.00 ج.م')).toBeTruthy();
+    expect(screen.getAllByText('حسب الحالة').length).toBe(2);  // the service with no amount, and the form's choice
+  });
+
+  it('is in English for an English reader', async () => {
+    useI18nStore.setState({locale: 'en'});
+    serve();
+    mount();
+    expect(await screen.findByText('AC repair')).toBeTruthy();
+    expect(screen.getByText('From 150.00 EGP')).toBeTruthy();
+    expect(document.body.textContent!.replace('عربي', '').match(/[\u0600-\u06FF]+/g)).toEqual(['كشف', 'وتنظيف']);  // the shop's own words, with no English
+    useI18nStore.setState({locale: 'ar'});
   });
 });

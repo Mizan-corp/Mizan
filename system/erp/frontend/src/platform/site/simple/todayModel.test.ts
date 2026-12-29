@@ -2,8 +2,9 @@ import {describe,it,expect,afterEach} from 'vitest';
 import {setUILang,t} from '../studio/uiStrings';
 import {SIMPLE_STRINGS} from './simpleStrings';
 import {TODAY_STRINGS} from './todayStrings';
-import {ASK_OWNER,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTION_LABEL,TODAY_COUNTS,afterStep,countsOf,coverText,defaultReply,linesText,money,needsYou,newLines,newTotal,nextAction,repliesTo,replyIds,replyLang,replyText,sinceText,statusText,waLink,waitingLine,waitingLines,whenText,
+import {ASK_OWNER,KIND_LABEL,NEW_BADGE,REPLY_LABEL,SECTION_LABEL,TODAY_COUNTS,afterStep,countsOf,coverText,createTodayClient,defaultReply,linesText,money,needsYou,newLines,newTotal,nextAction,repliesTo,replyIds,replyLang,replyText,sinceText,statusText,waLink,waitingLine,waitingLines,whenText,
  type OrderItem} from './todayModel';
+import {orderErrorText} from './orderWarehouse';
 import {confirmedMessages,message,order,request,tracking} from './todayFixture';
 
 afterEach(()=>setUILang('en'));
@@ -163,5 +164,15 @@ describe('the words',()=>{
   const data=[...Object.values(KIND_LABEL),...Object.values(SECTION_LABEL),...Object.values(ASK_OWNER),...Object.values(TODAY_COUNTS).flat()];
   for(const ar of data)expect(ar in SIMPLE_STRINGS,ar).toBe(true);
   for(const i of [order,request,message,tracking])expect(statusText(i)).not.toMatch(/[\u0600-\u06FF]/);
+ });
+});
+
+describe('an order nothing can make an invoice for',()=>{
+ it.each([['ar','وحدة «المبيعات» واقفة'],['en','The “Sales” module is off']] as const)('is refused in the words the server sent for that language (%s)',async(lang,words)=>{
+  setUILang(lang);
+  const body={detail:'وحدة «المبيعات» واقفة',detail_en:'The “Sales” module is off'};
+  const client=createTodayClient({baseUrl:'/api',fetchImpl:async()=>new Response(JSON.stringify(body),{status:409})});
+  const refused=await client.orderStatus('o1','completed').catch((e:unknown)=>e);
+  expect(orderErrorText(refused)).toBe(words);
  });
 });

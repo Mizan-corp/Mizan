@@ -60,7 +60,7 @@ export function SalesToday() {
       ) : (
         <div className="flex items-baseline gap-1.5">
           <span className="num font-mono text-3xl font-black tracking-tight text-foreground">{formatNumber(total)}</span>
-          <span className="font-mono text-xs font-bold text-muted-foreground">{pound()}</span>
+          <span className="text-xs font-bold text-muted-foreground">{pound()}</span>
         </div>
       )}
     </KpiCard>
@@ -123,11 +123,11 @@ export function SalesTrend() {
       sample={trend.data?.some((d) => d.has_samples)}
       icon={TrendingUp}
       action={
-        <span className="text-xs text-muted-foreground font-mono">
-          {t("الإجمالي:")} <strong className="num text-foreground"><Money value={total} /></strong>
+        <span className="text-xs text-muted-foreground">
+          {t("الإجمالي:")} <strong className="num font-mono text-foreground"><Money value={total} /></strong>
           <span className="hidden sm:inline">
             <span className="mx-2 text-border">·</span>
-            {t("متوسط اليوم:")} <strong className="num text-foreground"><Money value={total / 14} /></strong>
+            {t("متوسط اليوم:")} <strong className="num font-mono text-foreground"><Money value={total / 14} /></strong>
           </span>
         </span>
       }
@@ -141,7 +141,7 @@ export function SalesTrend() {
           <Sparkline data={values} className="h-20 w-full" />
         )}
         {/* The line runs oldest to newest from left to right; the labels follow it, not the text direction. */}
-        <div dir="ltr" className="mt-2 flex items-center justify-between border-t border-border/40 pt-2 text-[11px] font-mono text-muted-foreground">
+        <div dir="ltr" className="mt-2 flex items-center justify-between border-t border-border/40 pt-2 text-[11px] text-muted-foreground">
           <span>{t("قبل 14 يوماً")}</span>
           <span>{t("قبل 7 أيام")}</span>
           <span>{t("اليوم")}</span>

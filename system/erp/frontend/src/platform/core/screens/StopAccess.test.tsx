@@ -81,12 +81,20 @@ describe("stopping access", () => {
     await mount();
     const dialog = await ask("Mona Ali");
     await dialog.findByText(/عنده وردية مفتوحة من/);
+    expect(dialog.queryByText(/آخر مرة جهازه اتصل/)).toBeNull(); // no till has sold on it
     expect(api.get).toHaveBeenCalledWith("/shifts", { cashier_id: "u2", open_only: "true" });
     fireEvent.click(dialog.getByRole("button", { name: "وقّف دخوله" }));
     await screen.findByRole("dialog", { name: /اتوقف/ });
     fireEvent.click(screen.getByRole("button", { name: "عدّ الدرج واقفل الوردية" }));
     const at = JSON.parse((await screen.findByText(/pathname/)).textContent!);
     expect([at.pathname, at.state]).toEqual(["/c/shop/shifts", { closeShift: SHIFT }]);
+  });
+
+  it("says when their till was last connected, for the sales it may still hold", async () => {
+    shifts = () => [{ ...SHIFT, till_seen_at: "2026-12-28T11:20:00Z" }];
+    await mount("en");
+    await (await ask("Mona Ali", "Stop access")).findByText(/Their till last connected 28\/12\/2026|Their till last connected /);
+    expect(arabicShown()).toEqual([]);
   });
 
   it("says a shift may be open to who can't see shifts, and stays open on a refusal", async () => {

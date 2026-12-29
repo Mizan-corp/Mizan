@@ -5,7 +5,9 @@
  */
 import { FileText, ShieldAlert } from "lucide-react";
 import { Input } from "@/components/ui";
+import { useErpText } from "@app/lib/erpStrings";
 import type { FieldDef } from "@app/lib/workspace";
+import "./strings";
 
 export interface DrugProduct {
   name: string;
@@ -32,6 +34,7 @@ export function prescriptionNeeds(products: DrugProduct[]) {
 
 /** Scientific name, strength and form under a drug's name, with prescription/controlled badges. */
 export function DrugInfo({ product, compact = false }: { product: DrugProduct; compact?: boolean }) {
+  const { t } = useErpText();
   const e = product.extra ?? {};
   const detail = [e.scientific_name, e.strength, compact ? null : e.dosage_form].filter(Boolean).join(" · ");
   if (!detail && !isRx(product)) return null;
@@ -40,11 +43,11 @@ export function DrugInfo({ product, compact = false }: { product: DrugProduct; c
       {detail && <span dir="auto" className="truncate">{String(detail)}</span>}
       {isControlled(product) ? (
         <span className="inline-flex items-center gap-0.5 rounded bg-destructive/10 px-1 font-bold text-destructive-ink">
-          <ShieldAlert size={10} aria-hidden /> مراقب
+          <ShieldAlert size={10} aria-hidden /> {t("مراقب")}
         </span>
       ) : isRx(product) ? (
         <span className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1 font-bold text-warning-ink">
-          <FileText size={10} aria-hidden /> روشتة
+          <FileText size={10} aria-hidden /> {t("روشتة")}
         </span>
       ) : null}
     </span>
@@ -63,19 +66,22 @@ export function PrescriptionPanel({
   onChange: (v: Record<string, string>) => void;
   needs: ReturnType<typeof prescriptionNeeds>;
 }) {
+  const { t, named } = useErpText();
   if (!needs.rx.length) return null;
+  const label = (f: FieldDef) => named(f.label ?? f.key, f.label_en);
+  const list = (words: string[]) => words.join(t("، "));
   const missing = needs.required.filter((k) => !value[k]?.trim());
   return (
     <section
-      aria-label="بيانات الروشتة"
+      aria-label={t("بيانات الروشتة")}
       className={`rounded-xl border p-3 ${missing.length ? "border-warning/50 bg-warning/5" : "border-line bg-secondary/20"}`}
     >
       <div className="mb-2 flex items-start gap-2 text-xs">
         {needs.controlled.length ? <ShieldAlert size={16} className="mt-0.5 shrink-0 text-destructive-ink" aria-hidden />
           : <FileText size={16} className="mt-0.5 shrink-0 text-warning-ink" aria-hidden />}
         <p className="leading-relaxed">
-          <strong className="font-bold">{needs.controlled.length ? "أدوية مراقبة" : "أدوية تُصرف بروشتة"}:</strong>{" "}
-          {(needs.controlled.length ? needs.controlled : needs.rx).join("، ")}
+          <strong className="font-bold">{t(needs.controlled.length ? "أدوية مراقبة" : "أدوية تُصرف بروشتة")}:</strong>{" "}
+          {list(needs.controlled.length ? needs.controlled : needs.rx)}
         </p>
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -85,7 +91,7 @@ export function PrescriptionPanel({
           return (
             <div key={f.key}>
               <label htmlFor={id} className="mb-0.5 block text-[11px] font-medium text-muted-foreground">
-                {f.label ?? f.key}{required && <span className="text-destructive-ink"> *</span>}
+                {label(f)}{required && <span className="text-destructive-ink"> *</span>}
               </label>
               <Input
                 id={id}
@@ -93,7 +99,7 @@ export function PrescriptionPanel({
                 value={value[f.key] ?? ""}
                 aria-required={required}
                 onChange={(e) => onChange({ ...value, [f.key]: e.target.value })}
-                className="h-9 text-sm"
+                className="h-9 text-sm pointer-coarse:h-11 pointer-coarse:text-base"
               />
             </div>
           );
@@ -101,7 +107,7 @@ export function PrescriptionPanel({
       </div>
       {missing.length > 0 && (
         <p className="mt-2 text-[11px] text-warning-ink" role="status">
-          مطلوب قبل التأكيد: {fields.filter((f) => missing.includes(f.key)).map((f) => f.label ?? f.key).join("، ")}
+          {t("مطلوب قبل التأكيد:")} {list(fields.filter((f) => missing.includes(f.key)).map(label))}
         </p>
       )}
     </section>

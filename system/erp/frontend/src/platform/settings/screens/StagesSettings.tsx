@@ -16,6 +16,8 @@ import { dataLang } from "@app/lib/erpStrings";
 type Kind = "open" | "active" | "waiting" | "done" | "cancelled";
 export interface Stage {
   id: string; name: string; name_en: string | null; kind: Kind; public: number | null; notify: boolean;
+  /** What customers read for it, when the activity words it for them. */
+  customer_name?: string | null; customer_name_en?: string | null;
   required: boolean; hidden: boolean; changed: boolean;
   declared: { name: string; name_en: string | null; public: number | null };
 }
@@ -26,7 +28,7 @@ const S = {
   ar: {
     title: "المراحل", intro: "المراحل جاية مع نشاطك. تقدر تغيّر أسماءها، تخفي اللي مش أساسي، وتختار العميل يشوف إيه في الموقع.",
     rename: "تغيير الاسم", hide: "إخفاء", show: "إظهار", reset: "رجّعها زي النشاط", required: "أساسية", hidden: "مخفية",
-    seen: "العميل يشوفها", notSeen: "مش ظاهرة للعميل", notify: "بنبلّغ العميل", was: "اسمها في النشاط:",
+    seen: "العميل يشوفها", notSeen: "مش ظاهرة للعميل", notify: "بنبلّغ العميل", was: "اسمها في النشاط:", theyRead: "العميل بيقراها: «{name}»", renameBoth: "العميل بيقرا للمرحلة دي كلام مكتوبله هو. لو غيّرت اسمها، هيقرا الاسم الجديد.",
     name: "الاسم", nameEn: "الاسم بالإنجليزي", customerSees: "العميل يشوف المرحلة دي في صفحة طلبه",
     customerHint: "لو مش ظاهرة، العميل يفضل شايف آخر مرحلة قبلها.", alwaysSeen: "العميل بيشوفها دايمًا، عشان يعرف إن الموضوع خلص أو اتلغى.", hideIt: "إخفاء المرحلة من الشاشات",
     requiredHint: "مرحلة أساسية في نشاطك: ماينفعش تتخفى.", hiddenHint: "الطلبات بتعدّيها، وماحدش يقدر ينقل طلب ليها.",
@@ -37,7 +39,7 @@ const S = {
   en: {
     title: "Stages", intro: "They come with your activity. You can rename them, hide the ones that aren't required, and choose what customers see on the site.",
     rename: "Rename", hide: "Hide", show: "Show", reset: "Reset to the activity's", required: "Required", hidden: "Hidden",
-    seen: "Customers see it", notSeen: "Not shown to customers", notify: "Customer is told", was: "Activity's name:",
+    seen: "Customers see it", notSeen: "Not shown to customers", notify: "Customer is told", was: "Activity's name:", theyRead: "Customers read: “{name}”", renameBoth: "This stage is worded for customers separately. If you rename it, they read the new name.",
     name: "Name", nameEn: "English name", customerSees: "Customers see this stage on their order page",
     customerHint: "When it's not shown, customers keep seeing the last stage before it.", alwaysSeen: "Customers always see it, so they know it's done or cancelled.", hideIt: "Hide the stage from the screens",
     requiredHint: "A required stage of your activity: it can't be hidden.", hiddenHint: "Records skip it, and nobody can move a record to it.",
@@ -49,6 +51,12 @@ const S = {
 
 /** Customers always see a closed stage: it's how they learn how things ended (Wirya acceptance of #497). */
 const closed = (st: Stage) => st.kind === "done" || st.kind === "cancelled";
+
+/** What customers read for a stage they see, when it isn't the name the team reads. */
+const forCustomers = (st: Stage, locale: "ar" | "en"): string => {
+  const [team, theirs] = locale === "en" ? [st.name_en || st.name, st.customer_name_en || st.customer_name] : [st.name, st.customer_name];
+  return st.public !== null && theirs && theirs !== team ? theirs : "";
+};
 
 const KIND_TONE: Record<Kind, "muted" | "brand" | "warning" | "success" | "danger"> = {
   open: "muted", active: "brand", waiting: "warning", done: "success", cancelled: "danger",
@@ -125,6 +133,7 @@ export default function StagesSettings() {
                   <p className="font-semibold">{dataLang(locale, name(st)) ? <span lang="ar">{name(st)}</span> : name(st)}
                     {st.name !== st.declared.name && <span className="ms-2 text-xs font-normal text-muted-foreground">{t.was} {locale === "en" && st.declared.name_en ? st.declared.name_en : st.declared.name}</span>}
                   </p>
+                  {forCustomers(st, locale) && <p className="text-xs text-muted-foreground">{t.theyRead.replace("{name}", forCustomers(st, locale))}</p>}
                   <div className="mt-1 flex flex-wrap gap-1">
                     <Badge tone={KIND_TONE[st.kind]}>{t.kinds[st.kind]}</Badge>
                     {st.required && <Badge>{t.required}</Badge>}
@@ -156,6 +165,7 @@ export default function StagesSettings() {
             <label className="block text-sm font-semibold">{t.nameEn}
               <Input className="mt-1" dir="ltr" maxLength={64} value={d.name_en} onChange={(e) => set({ name_en: e.target.value })} />
             </label>
+            {forCustomers(editing.stage, locale) && <p className="text-xs text-muted-foreground">{t.renameBoth}</p>}
             <fieldset className="space-y-2 rounded-xl border border-border p-3">
               {closed(editing.stage) ? (
                 <p className="flex items-start gap-2 text-sm">

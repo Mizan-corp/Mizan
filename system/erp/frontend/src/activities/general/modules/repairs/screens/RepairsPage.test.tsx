@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   saveReceiptSettings: vi.fn(),
   print: vi.fn(),
 }));
+vi.mock("@app/lib/samples", () => ({ useIsSample: () => (id: string) => id === "sample" }));
 vi.mock("@app/lib/documents", () => ({ printDocument: state.print }));
 
 const access = vi.hoisted(() => ({ manage: true }));
@@ -125,6 +126,28 @@ describe("RepairsPage", () => {
     // A phone picks from a list.
     fireEvent.change(screen.getByRole("combobox", { name: "فلتر المرحلة" }), { target: { value: "all" } });
     await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "all", search: "" }));
+  });
+
+  it("opens the new ticket when the home's button asked for it, once", async () => {
+    state.list.mockResolvedValue({ items: [row], stages: STAGES });
+    render(<MemoryRouter initialEntries={["/repairs?new=1"]}><RepairsPage /></MemoryRouter>);
+    expect(await screen.findByLabelText("اسم العميل")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "إلغاء" }));
+    await waitFor(() => expect(screen.queryByLabelText("اسم العميل")).toBeNull());
+    expect(await screen.findByText("MNT-7K3Q9X2M")).toBeTruthy();
+  });
+
+  it("opens on what a card of the home counted, and lets go of it like any filter", async () => {
+    state.list.mockResolvedValue({ items: [], stages: STAGES });
+    render(<MemoryRouter initialEntries={["/repairs?now=answer"]}><RepairsPage /></MemoryRouter>);
+    const picked = await screen.findByRole("button", { name: "أجهزة مستنية رد العميل" });
+    expect(picked.getAttribute("aria-pressed")).toBe("true");
+    expect(state.list).toHaveBeenLastCalledWith({ now: "answer", search: "" });
+    expect(await screen.findByText("مفيش تذاكر بالبحث ده")).toBeTruthy(); // not "no tickets yet"
+    fireEvent.click(screen.getByRole("button", { name: "الكل" }));
+    await waitFor(() => expect(state.list).toHaveBeenLastCalledWith({ stage: "all", search: "" }));
+    expect(screen.queryByRole("button", { name: "أجهزة مستنية رد العميل" })).toBeNull();
+    expect(await screen.findByText("لسه مفيش تذاكر صيانة")).toBeTruthy();
   });
 
   it("searches by code or phone", async () => {

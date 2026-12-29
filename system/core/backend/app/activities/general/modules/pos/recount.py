@@ -4,8 +4,9 @@ A sale made before the closing, without a connection, arrives after it. Its cash
 counted and showed as a surplus, so the shift's expected cash and difference are worked out again:
 - the ledger gets what changed (`shift.recounted`);
 - so does the cashier's pay, where the closing had put the difference there (with a manager, or a hand-over),
-  in the month of the closing. A month whose payroll is approved or paid isn't touched: the amount stays on the
-  shift, `pay_to_settle`, for the manager to settle with the cashier;
+  in the month of the closing. A surplus the closing left on the shift, as sales were on the way (`pay_to_settle` above
+  zero), is used up first. A month whose payroll is approved or paid isn't touched: the amount stays on the shift,
+  `pay_to_settle` below zero, for the manager to settle with the cashier;
 - whoever closed or counted the shift and those who supervise shifts are told: what the difference was, what it is, and
   which invoices. Until one reads it, later invoices of the same shift go into the same notice.
 A shift nobody counted (uncounted.py) has no difference to correct: only its expected cash changes.
@@ -43,7 +44,7 @@ async def recount(db: AsyncSession, sale) -> None:
     await audit_log(db, "shift", "recount", sale.created_by, "", shift.id,
                     {"invoice": sale.invoice_number, "expected_balance": str(expected), "difference": str(shift.difference),
                      "was": str(was), "pay_to_settle": str(shift.pay_to_settle)},
-                    f"وصلت الفاتورة {sale.invoice_number} بعد إغلاق ورديتها، وعُدّل الفرق")
+                    f"وصلت الفاتورة {sale.invoice_number} بعد إغلاق ورديتها، وعُدّل الفرق", branch_id=shift.warehouse_id)
     await notify("shift.recounted", db, shift=shift, sale=sale, was=was)
     await _tell(db, shift, was, sale.invoice_number)
 
@@ -58,9 +59,14 @@ async def _correct_pay(db: AsyncSession, shift: Shift, change: Decimal, sale) ->
     # Shared, as HR's own records take it: the month can't be approved meanwhile.
     month = await db.scalar(text("SELECT status FROM hr_payroll_periods WHERE tenant_id = :t AND month = :m FOR SHARE"),
                             {"t": bound_tenant_id(), "m": f"{day:%Y-%m}"})
+    left = max(shift.pay_to_settle, Decimal(0))  # a surplus that was never on the pay
     if month in ("approved", "paid"):
         shift.pay_to_settle += change
-    else:
+        return
+    if left:
+        shift.pay_to_settle = max(left + change, Decimal(0))
+        change = min(left + change, Decimal(0))
+    if change:
         await _record_payroll_variance(db, shift.id, change, sale.created_by, on=day,
                                        why=f"، تعديل لوصول الفاتورة {sale.invoice_number} بعد الإغلاق")
 
@@ -93,7 +99,10 @@ async def _tell(db: AsyncSession, shift: Shift, was: Decimal, invoice: str) -> N
                    f"فواتير بيعت قبل الإغلاق ووصلت بعده: {'، '.join(named)}{f' و{more} غيرها' if more > 0 else ''}.")
         body_en = (f"{names.cashier}’s shift at {names.branch}, closed {closed:%d/%m/%Y}: the difference was {was_en} and is now {now_en}. "
                    f"Sales made before the closing that arrived after it: {', '.join(named)}{f' and {more} more' if more > 0 else ''}.")
-        if owes:
+        if owes < 0:
+            body_ar += f" والزيادة الباقية لم تُسجَّل على مرتب الكاشير: {-owes:,.2f} ج.م."
+            body_en += f" What is still over isn’t on the cashier’s pay: {-owes:,.2f} EGP."
+        elif owes:
             body_ar += f" راتب {closed:%m/%Y} اعتُمد أو صُرف فلم يتغيّر، وعلى الكاشير {owes:,.2f} ج.م للتسوية."
             body_en += f" The pay of {closed:%m/%Y} is approved or paid and didn’t change: the cashier has {owes:,.2f} EGP to settle."
         add_notification(db, tenant_id=shift.tenant_id, user_id=user_id, type=NOTICE, severity="warning",

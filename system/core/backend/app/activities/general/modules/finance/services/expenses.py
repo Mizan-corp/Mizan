@@ -9,10 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessError, NotFoundError
 from app.framework.events import notify
-from app.activities.general.modules.finance.services import safes
+from app.activities.general.modules.finance.services import recurring, safes
 from app.activities.general.modules.finance.services.periods import is_closed
 from app.activities.general.modules.finance.services.wallets import record_wallet_tx
+from app.platform.audit.service import log as audit_log
 from app.platform.permissions.branches import must_work_in
+from app.platform.printing.sheet import AR_MONTHS
+from app.platform.tenancy import clock
 from app.platform.tenancy.context import bound_tenant_id
 
 THIS_EXPENSE = "المصروف ده"
@@ -25,6 +28,10 @@ DECIDABLE = ("draft",)
 
 
 RECURRENCE_FIELDS = ("is_recurring", "recurring_interval", "recurring_end_date")
+
+
+class MonthClosed(BusinessError):
+    """A draft dated in a closed month: it can be recorded as of today instead (the answer's `can_date_today`)."""
 
 
 def recurrence(current, changes: dict) -> dict:
@@ -59,13 +66,21 @@ async def check_tax(db: AsyncSession, amount, tax) -> Decimal:
     return tax.quantize(Decimal("0.01"))
 
 
+async def record(db: AsyncSession, user, action: str, expense, changes: dict | None = None, reason: str | None = None) -> None:
+    """The audit row of what was done to an expense (a stored row), in its branch; the caller commits."""
+    await audit_log(db, "expense", action, user.id, user.full_name, expense["id"],
+                    {"amount": str(expense["amount"]), "description": expense["description"], **(changes or {})},
+                    reason, branch_id=expense["warehouse_id"])
+
+
 async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes: str | None, user, *,
-                 safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None) -> dict:
+                 safe_id: uuid.UUID | None = None, wallet_id: uuid.UUID | None = None, date_today: bool = False) -> dict:
     """Approve (and pay) or reject an expense, in one transaction.
 
     Only a draft is decided. An approved expense is final: approving or rejecting it again would pay
     twice or leave the money spent on a rejected expense; a rejected one is closed too. Approving needs the money's source: a wallet, or a safe
     (a bank account is a safe of type bank); the source can be given here if the draft lacks it.
+    A draft of a closed month is refused, or with `date_today` recorded as of today, its own date kept in the notes.
     """
     current = (await db.execute(text("SELECT * FROM expenses WHERE id = :id FOR UPDATE"), {"id": expense_id})).mappings().first()
     if current is None:
@@ -85,6 +100,7 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
             UPDATE expenses SET status = 'rejected', approved_by = :by, approved_at = now(), notes = COALESCE(:notes, notes)
             WHERE id = :id RETURNING *
         """), {"by": user.id, "notes": notes, "id": expense_id})).mappings().first()
+        await record(db, user, "reject", row, reason=notes)
         return dict(row)
 
     method = current["payment_method"]
@@ -99,20 +115,32 @@ async def decide(db: AsyncSession, expense_id: uuid.UUID, approved: bool, notes:
     else:
         raise HTTPException(400, SOURCE_REQUIRED)
 
+    on, notes = current["date"], current["notes"] if notes is None else notes
+    if await is_closed(db, bound_tenant_id(), on):
+        if not date_today:
+            raise MonthClosed(f"المصروف «{current['description'] or ''}» من شهر {on:%Y-%m}، وهو مغلق، فمش هيتعتمد بتاريخه. "
+                              "سجّله بتاريخ النهارده، وتاريخه الأصلي هيفضل مكتوب في الملاحظات.")
+        await recurring.keep_series(db, expense_id)
+        notes = " · ".join(filter(None, (notes, f"تاريخه الأصلي {on.day} {AR_MONTHS[on.month - 1]} {on.year}")))
+        on = clock.today()
+
     row = (await db.execute(text("""
-        UPDATE expenses SET status = 'approved', approved_by = :by, approved_at = now(), notes = COALESCE(:notes, notes),
+        UPDATE expenses SET status = 'approved', approved_by = :by, approved_at = now(), notes = :notes, date = :on,
             payment_method = :method, safe_id = :sid, wallet_id = :wid
         WHERE id = :id RETURNING *
-    """), {"by": user.id, "notes": notes, "id": expense_id, "method": method, "sid": safe_id, "wid": wallet_id})).mappings().first()
+    """), {"by": user.id, "notes": notes, "on": on, "id": expense_id, "method": method, "sid": safe_id, "wid": wallet_id})).mappings().first()
 
     amount = Decimal(str(row["amount"]))
     note = row["description"] or "مصروف"
     if wallet_id:
         await record_wallet_tx(db, wallet_id, -amount, "expense", expense_id, note, user.id)
+        source = {"wallet": await db.scalar(text("SELECT name FROM payment_wallets WHERE id = :id"), {"id": wallet_id})}
     else:
+        source = {"safe": await db.scalar(text("SELECT name FROM safes WHERE id = :id"), {"id": safe_id})}
         await safes.pay_expense(db, safe_id, amount, note, user.id, expense_id,
                                 allow_overdraft=not await safes.strict_balance(db))
     await notify("expense.approved", db, expense=dict(row), user_id=user.id)
+    await record(db, user, "approve", row, source, notes)
     return dict(row)
 
 
@@ -157,4 +185,5 @@ async def cancel(db: AsyncSession, expense_id: uuid.UUID, reason: str | None, us
         WHERE id = :id RETURNING *
     """), {"by": user.id, "reason": reason, "id": expense_id})).mappings().first()
     await notify("expense.cancelled", db, expense=dict(updated), user_id=user.id)
+    await record(db, user, "cancel", updated, reason=reason)
     return dict(updated)

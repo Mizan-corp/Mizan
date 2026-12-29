@@ -37,11 +37,12 @@ from app.activities.general.modules.inventory.schemas.product import LEAD_DAYS_M
 from app.activities.general.modules.inventory.schemas.stock import StockMovementCreate
 from app.activities.general.modules.inventory.services import stock as stock_service
 from app.activities.general.modules.inventory.services.products import (
+    FILED_IN,
     ensure_slug_free,
     previous_addresses,
     typed_slug,
 )
-from app.platform.audit.service import log as audit_log
+from app.platform.audit.service import changed, log as audit_log, with_names
 from app.platform.imports.engine import Row, summary_of
 from app.platform.imports.spec import Column, Msg, Option
 from app.platform.imports.values import normalize_name, to_ascii_digits
@@ -545,15 +546,16 @@ class ProductImporter:
                 changes["previous_slugs"] = previous
             effects = {"product": str(p.id), "changes": {k: [_j(getattr(p, k)), _j(val)] for k, val in changes.items()}}
             had_cost = p.avg_cost or p.cost_price
+            logged = changed({k: getattr(p, k) for k in changes}, {k: v for k, v in changes.items() if k != "previous_slugs"})
+            named = p.name
             for key, value in changes.items():
                 setattr(p, key, value)
             if changes:
                 await db.flush()
                 if not had_cost and p.cost_price:
                     await stock_service.first_costs(db, {p.id: p.cost_price}, user.id)
-                logged = {k: (str(val) if not isinstance(val, (str, list, dict)) and val is not None else val)
-                          for k, val in changes.items() if k != "previous_slugs"}
-                await audit_log(db, "product", "update", user.id, user.full_name, p.id, logged, "تعديل المنتج (استيراد من ملف)")
+                await audit_log(db, "product", "update", user.id, user.full_name, p.id,
+                                {"product": named, **await with_names(db, logged, FILED_IN)}, "تعديل المنتج (استيراد من ملف)")
                 from app.platform.community.events import publish
 
                 ctx.hooks += await publish(db, "product.updated", {"id": str(p.id), "code": p.code, "name": p.name,
@@ -591,8 +593,8 @@ class ProductImporter:
             mv = await stock_service.record_movement(db, data, user.id)
             effects["movements"].append({"id": str(mv.id), "warehouse": str(warehouse_id), "qty": str(qty)})
             await audit_log(db, "stock", "adjustment", user.id, user.full_name, mv.id,
-                            {"product_id": str(p.id), "warehouse_id": str(warehouse_id), "qty": str(qty),
-                             "type": "opening_stock"}, note)
+                            {"product_id": str(p.id), "product": p.name, "warehouse_id": str(warehouse_id), "qty": str(qty),
+                             "type": "opening_stock"}, note, branch_id=warehouse_id)
             ctx.movements += 1
         if row.data.get("opening") and row.data.get("turns_tracking_on"):
             ctx.tracked_on.append(p.name)  # apply_movement turned «يتتبع المخزون» on with the stock
@@ -693,7 +695,7 @@ class ProductImporter:
                              {"q": r.qty, "p": r.product_id, "w": r.warehouse_id})
             await audit_log(db, "stock", "undo_opening", user.id, user.full_name, r.id,
                             {"product_id": str(r.product_id), "warehouse_id": str(r.warehouse_id), "qty": str(r.qty)},
-                            "إلغاء رصيد افتتاحي (تراجع عن استيراد)")
+                            "إلغاء رصيد افتتاحي (تراجع عن استيراد)", branch_id=r.warehouse_id)
         touched = sorted({r.product_id for r in existing}, key=str)
         if touched:
             await db.execute(text("""
@@ -727,6 +729,8 @@ class ProductImporter:
                 else:
                     kept.append(Msg(f"«{p.name}»: {key} اتعدّل بعد الاستيراد، فسيبناه زي ما هو",
                                     f"«{p.name}»: {key} was changed after the import, so it was left as it is"))
+            logged = changed({k: getattr(p, k) for k in back}, {k: v for k, v in back.items() if k != "previous_slugs"})
+            named = p.name
             for key, value in back.items():
                 setattr(p, key, value)
             for spec_id, (old, new) in (e.get("specs") or {}).items():
@@ -741,7 +745,8 @@ class ProductImporter:
             if back:
                 restored += 1
                 await db.flush()
-                await audit_log(db, "product", "update", user.id, user.full_name, p.id, {k: _j(v) for k, v in back.items()},
+                await audit_log(db, "product", "update", user.id, user.full_name, p.id,
+                                {"product": named, **await with_names(db, logged, FILED_IN)},
                                 "رجوع بيانات الصنف لما كانت عليه (تراجع عن استيراد)")
         # 3. Products the import made: deleted; one used elsewhere since (a collection, the site) is stopped.
         removed = stopped = 0

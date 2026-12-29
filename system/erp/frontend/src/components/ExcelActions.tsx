@@ -1,11 +1,14 @@
 // A list's Excel actions, the same on every page: buttons on a wide screen, in the «…» on a phone. The
-// download is the list as the page shows it: `params` are the page's own search and filters.
+// download is the list as the page shows it: `params` are the page's own search and filters. Its button says
+// so while the file is being made, and can't be pressed again.
 import { Download, FileSpreadsheet, type LucideIcon } from "lucide-react";
 import { RowMenu } from "@/components/app/list";
 import { Button } from "@/components/kit/button";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/kit/dropdown-menu";
-import { downloadFile } from "@app/lib/documents";
+import { Spinner } from "@/components/kit/spinner";
+import { cn } from "@/lib/utils";
 import { useErpText } from "@app/lib/erpStrings";
+import { useDownload } from "@app/lib/useDownload";
 
 const EXPORTS = {
   products: "/inventory/products/export", stock: "/inventory/stock/export", customers: "/contacts/customers/export",
@@ -13,27 +16,29 @@ const EXPORTS = {
 };
 
 export function ExcelActions({ list, params, onImport, more = [] }: {
-  list: keyof typeof EXPORTS;
+  /** Without it: only the page's own actions (another tab is open). */
+  list?: keyof typeof EXPORTS;
   params?: Record<string, string | string[] | undefined>;
   onImport?: () => void;
   /** The page's own lesser actions, beside these: on a phone they share the one «…». */
   more?: { icon: LucideIcon; label: string; run: () => void; phoneOnly?: boolean }[];
 }) {
   const { en } = useErpText();
-  const actions: NonNullable<typeof more> = [
+  const [making, download] = useDownload();
+  const actions: (NonNullable<typeof more>[number] & { busy?: string })[] = [
     ...(onImport ? [{ icon: FileSpreadsheet, label: en ? "Import from Excel" : "استيراد من Excel", run: onImport }] : []),
-    { icon: Download, label: en ? "Download Excel" : "تنزيل Excel", run: () => void downloadFile(EXPORTS[list], params, `${list}.xlsx`) },
+    ...(list ? [{ icon: Download, label: en ? "Download Excel" : "تنزيل Excel", run: () => void download(EXPORTS[list], params, `${list}.xlsx`), busy: making }] : []),
     ...more,
   ];
   return (
     <>
-      {actions.filter((a) => !a.phoneOnly).map(({ icon: Icon, label, run }) => (
-        <Button key={label} variant="outline" size="lg" className="max-md:hidden" onClick={run}><Icon /> {label}</Button>
+      {actions.filter((a) => !a.phoneOnly).map(({ icon: Icon, label, run, busy }) => (
+        <Button key={label} variant="outline" size="lg" className={cn("max-md:hidden", busy && "disabled:opacity-100")} disabled={!!busy} onClick={run}>{busy ? <Spinner aria-hidden /> : <Icon />} {busy ?? label}</Button>
       ))}
       <div className="md:hidden">
-        <RowMenu label={en ? "More" : "المزيد"}>
+        <RowMenu label={en ? "More" : "المزيد"} busy={making}>
           <DropdownMenuGroup>
-            {actions.map(({ icon: Icon, label, run }) => <DropdownMenuItem key={label} onClick={run}><Icon /> {label}</DropdownMenuItem>)}
+            {actions.map(({ icon: Icon, label, run, busy }) => <DropdownMenuItem key={label} disabled={!!busy} onClick={run}><Icon /> {busy ?? label}</DropdownMenuItem>)}
           </DropdownMenuGroup>
         </RowMenu>
       </div>

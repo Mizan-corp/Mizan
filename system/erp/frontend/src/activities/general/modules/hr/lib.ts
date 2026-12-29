@@ -1,4 +1,5 @@
 // HR: labels and the screens' logic that isn't drawing (tested in __tests__/lib.test.ts).
+import { readAmount } from "@/lib/format";
 
 export const ATTENDANCE_STATUS: Record<string, { label: string; en: string; tone: "success" | "warning" | "danger" | "muted" | "brand" }> = {
   present: { label: "حاضر", en: "Present", tone: "success" },
@@ -39,7 +40,8 @@ export const WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 export interface HrSettings {
   /** False: the shop records no attendance and every salary is paid whole; null: it hasn't said. */
   records_attendance: boolean | null;
-  days_in_month: number;
+  /** Null until the shop answers (asked before its first payroll from attendance), like the paid leave days. */
+  days_in_month: number | null;
   /** The deduction rules: null until the shop sets them, and nothing is deducted by them. */
   grace_period_minutes: number | null;
   late_penalty_multiplier: number | string | null;
@@ -49,15 +51,15 @@ export interface HrSettings {
   weekend_paid: boolean;
   weekend_day: number;
   day_start_hour: number;
-  paid_leave_days: number;
+  paid_leave_days: number | null;
   /** "HH:MM", both or neither. */
   default_shift_start_hour: string | null;
   default_shift_end_hour: string | null;
 }
 
-export const NUMBER_SETTINGS: { key: keyof HrSettings; label: string; hint: string; en: [label: string, hint: string]; min?: number; max?: number; step?: number; rule?: true; clock?: true }[] = [
-  { key: "days_in_month", label: "أيام العمل في الشهر", hint: "يُقسم عليها الراتب لحساب أجر اليوم والساعة", en: ["Working days in a month", "The salary is divided by them for a day's and an hour's pay"], min: 1, max: 31 },
-  { key: "paid_leave_days", label: "أيام الإجازة المدفوعة في الشهر", hint: "ما زاد عليها إجازة بلا أجر", en: ["Paid leave days in a month", "Leave beyond them is unpaid"], min: 0, max: 31 },
+export const NUMBER_SETTINGS: { key: keyof HrSettings; label: string; hint: string; en: [label: string, hint: string]; min?: number; max?: number; step?: number; rule?: true; clock?: true; answer?: true }[] = [
+  { key: "days_in_month", label: "أيام العمل في الشهر", hint: "يُقسم عليها الراتب لحساب أجر اليوم والساعة", en: ["Working days in a month", "The salary is divided by them for a day's and an hour's pay"], min: 1, max: 31, answer: true },
+  { key: "paid_leave_days", label: "أيام الإجازة المدفوعة في الشهر", hint: "ما زاد عليها إجازة بلا أجر", en: ["Paid leave days in a month", "Leave beyond them is unpaid"], min: 0, max: 31, answer: true },
   { key: "grace_period_minutes", label: "سماح التأخير (دقائق)", hint: "لا يُحتسب تأخير أقل منها", en: ["Lateness allowed (minutes)", "Less than this isn't counted as late"], min: 0, max: 240, rule: true },
   { key: "late_penalty_multiplier", label: "مضاعف خصم التأخير", hint: "ساعة التأخير لا تُدفع، ويُخصم فوقها هذا العدد من الساعات. فارغ = لا يُخصم التأخير ولا الانصراف المبكر", en: ["Lateness multiplier", "An hour late isn't paid, and this many hours are deducted on top. Empty: lateness and leaving early aren't deducted"], min: 0, max: 10, step: 0.25, rule: true },
   { key: "missing_checkout_penalty_hours", label: "خصم نسيان البصمة (ساعات)", hint: "عند غياب بصمة الدخول أو الخروج، لموظف له وردية. فارغ = لا يُخصم شيء", en: ["Deduction for a missed punch (hours)", "When a check-in or check-out is missing, for an employee with a shift. Empty: nothing is deducted"], min: 0, max: 24, step: 0.5, rule: true },
@@ -87,25 +89,25 @@ export function settingsForm(s: HrSettings): SettingsForm {
 }
 
 /** The settings form as the API takes it: whole numbers where the server wants integers; null for
- *  what isn't a number in range (the form shows it and doesn't send). An empty rule is no rule. A shop that
- *  records no attendance sends only that: the rules, hidden from it, stay as they were saved. */
+ *  what isn't a number in range (the form shows it and doesn't send). An empty rule is no rule, and an
+ *  empty answer isn't sent: the payroll asks for it. A shop that records no attendance sends only that: the rules, hidden from it, stay as they were saved. */
 export function settingsPayload(form: SettingsForm): Partial<HrSettings> | null {
   if (form.records_attendance === "no") return { records_attendance: false };
   const out: Record<string, number | boolean | string | null> = form.records_attendance === "yes" ? { records_attendance: true } : {};
   for (const s of NUMBER_SETTINGS) {
     const raw = String(form[s.key] ?? "").trim();
-    const v = Number(raw);
     if (!raw && s.rule) {
       out[s.key] = null;
       continue;
     }
+    if (!raw && s.answer) continue;
     if (s.clock) {
       out[s.key] = raw;
       continue;
     }
-    if (!raw || !Number.isFinite(v) || v < (s.min ?? 0) || v > (s.max ?? 0)) return null;
-    if (!s.step && !Number.isInteger(v)) return null;
-    out[s.key] = s.step ? raw : v;
+    const v = readAmount(raw, s.step ? 2 : 0);
+    if (!v || v.lt(s.min ?? 0) || v.gt(s.max ?? 0)) return null;
+    out[s.key] = s.step ? v.toString() : v.toNumber();
   }
   if ((out.default_shift_start_hour === null) !== (out.default_shift_end_hour === null)) return null;
   const weekend = Number(form.weekend_day);

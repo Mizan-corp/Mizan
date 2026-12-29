@@ -2,7 +2,7 @@
 
 What the module does today:
 
-- **Services**: a catalogue of offerings with a starting price, switched on by the `service_catalog`
+- **Services**: a catalogue of offerings, each priced from an amount, at one price or after a look, switched on by the `service_catalog`
   setting; create, edit, archive and restore, each in the audit log. The site may show it.
 - **Website enquiries**: a visitor's request for a service (`helpdesk_enquiries`). Whoever holds
   `helpdesk:view` reads them; `helpdesk:manage` records that one was contacted or closed.

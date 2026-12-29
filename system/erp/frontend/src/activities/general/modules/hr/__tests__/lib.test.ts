@@ -56,6 +56,12 @@ describe("the deduction rules", () => {
     expect(rules(sent)).toEqual([null, null, null, false]);
     expect([sent?.default_shift_start_hour, sent?.default_shift_end_hour]).toEqual([null, null]);
   });
+  it("are saved without the answers the payroll will ask for", () => {
+    const sent = settingsPayload(settingsForm({ ...saved, days_in_month: null, paid_leave_days: null }));
+    expect(sent).not.toBeNull();
+    expect(sent).not.toHaveProperty("days_in_month");
+    expect(sent).not.toHaveProperty("paid_leave_days");
+  });
   it("are what the shop typed", () => {
     expect(rules(settingsPayload({ ...settingsForm(saved), late_penalty_multiplier: "1", missing_checkout_penalty_hours: "2" }))).toEqual([null, "1", "2", true]);
     expect(settingsPayload({ ...settingsForm(saved), late_penalty_multiplier: "11" })).toBeNull();

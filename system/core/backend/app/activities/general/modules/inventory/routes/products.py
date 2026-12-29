@@ -9,6 +9,7 @@ from app.db.base import get_db
 from app.dependencies import require_perm
 from app.framework.fields import masker
 from app.framework.pictures import checked_picture_type
+from app.platform.audit.service import log as audit_log
 from app.platform.auth.models.user import User
 from app.platform.permissions.access import can
 from app.platform.permissions.branches import readable
@@ -53,8 +54,8 @@ async def update_category(cat_id: uuid.UUID, data: CategoryCreate, db: AsyncSess
 
 
 @router.delete("/categories/{cat_id}", status_code=204)
-async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    await product_service.delete_category(db, cat_id)
+async def delete_category(cat_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    await product_service.delete_category(db, cat_id, user.id)
 
 
 @router.post("/categories/{cat_id}/image", response_model=CategoryOut)
@@ -75,13 +76,13 @@ async def list_subcategories(category_id: uuid.UUID | None = None, db: AsyncSess
 
 
 @router.post("/subcategories", response_model=SubcategoryOut)
-async def create_subcategory(data: SubcategoryCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    return await product_service.create_subcategory(db, data)
+async def create_subcategory(data: SubcategoryCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    return await product_service.create_subcategory(db, data, user.id)
 
 
 @router.put("/subcategories/{sub_id}", response_model=SubcategoryOut)
-async def update_subcategory(sub_id: uuid.UUID, data: SubcategoryCreate, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    return await product_service.update_subcategory(db, sub_id, data)
+async def update_subcategory(sub_id: uuid.UUID, data: SubcategoryCreate, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    return await product_service.update_subcategory(db, sub_id, data, user.id)
 
 
 # ── Products ─────────────────────────────────────────────────────────────────
@@ -95,15 +96,19 @@ async def list_products(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=500),
     ids: list[uuid.UUID] | None = Query(None, max_length=100),
+    stock_state: product_service.StockState | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(can_read),
 ):
     """A page of the products with their stock and the total ({items, total, page, pages}): the
-    active ones; stopped ones (`status` inactive or all) only for `inventory`. `ids` keeps to those named."""
+    active ones; stopped ones (`status` inactive or all) only for `inventory`. `ids` keeps to those named, and
+    `stock_state` to those in one state in the branch (`warehouse_id`)."""
     if status != "active" and not can(current_user, "inventory"):
         raise HTTPException(403, "عرض الأصناف الموقوفة يتطلب صلاحية المخزون")
+    if stock_state and not warehouse_id:
+        raise HTTPException(422, "اختر الفرع الذي تريد حالة أصنافه")
     return await product_service.list_products(
-        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status, ids
+        db, search, subcategory_id, category_id, warehouse_id, page, page_size, current_user, status, ids, stock_state
     )
 
 
@@ -164,8 +169,8 @@ async def product_movements(product_id: uuid.UUID, from_date: date | None = None
 
 
 @router.delete("/subcategories/{sub_id}", status_code=204)
-async def delete_subcategory(sub_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
-    await product_service.delete_subcategory(db, sub_id)
+async def delete_subcategory(sub_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
+    await product_service.delete_subcategory(db, sub_id, user.id)
 
 
 @router.post("/products/{product_id}/move")
@@ -192,9 +197,9 @@ async def read_picture(db: AsyncSession, file: UploadFile) -> tuple[bytes, str]:
 
 
 @router.post("/products/{product_id}/image")
-async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), _=Depends(require_perm("inventory"))):
+async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("inventory"))):
     contents, kind = await read_picture(db, file)
-    image_url = await product_service.upload_product_image(db, product_id, contents, file.filename or "img.png", kind)
+    image_url = await product_service.upload_product_image(db, product_id, contents, file.filename or "img.png", kind, user)
     return {"image_url": image_url}
 
 
@@ -241,5 +246,8 @@ async def bulk_set_reorder_level(
 ):
     """Up to 500 products at once; ids that aren't the workspace's are not counted."""
     updated = await product_service.set_reorder_level(db, data.product_ids, data.reorder_level, current_user.tenant_id)
+    if updated:
+        await audit_log(db, "product", "reorder_level", current_user.id, current_user.full_name, None,
+                        {"products": updated, "reorder_level": data.reorder_level})
     await db.commit()
     return {"ok": True, "updated_count": updated, "reorder_level": data.reorder_level}
