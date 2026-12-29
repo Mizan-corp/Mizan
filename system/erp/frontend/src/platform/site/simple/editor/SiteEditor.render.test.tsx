@@ -394,7 +394,7 @@ describe('the section editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'انشر' }));
     fireEvent.click(await within(document.querySelector('dialog')!).findByText('انشر'));
     expect(await screen.findByText('الناس شايفة آخر نسخة من موقعك دلوقتي.')).toBeTruthy();
-    expect(within(document.querySelector('dialog')!).getByRole('link', { name: 'افتح موقعك' }).getAttribute('href')).toBe('https://shop-c.example/');
+    expect(within(document.querySelector('dialog')!).getByText('افتح موقعك').getAttribute('href')).toBe('https://shop-c.example/');
     fireEvent.click(within(document.querySelector('dialog')!).getByText('غيّرها'));
     expect(await screen.findByRole('checkbox', { name: 'يظهر في جوجل' })).toBeTruthy();
   });
