@@ -33,7 +33,8 @@ WORDS = {
 }
 _SHEET = """<style>.month{font-size:14pt;color:#111}.lines .n{width:34mm;padding-START:4mm}.lines td.n{font-weight:700}.note{margin-top:4mm;color:#4d4d4d;font-size:9.5pt}
 .signs{display:flex;gap:6mm;padding-top:10mm;break-inside:avoid}
-.signs .sign{flex:1;width:auto;margin-top:16mm}.signs .sign b{display:block;font-weight:600}</style>"""
+.signs .sign{flex:1;width:auto;margin-top:16mm}.signs .sign b{display:block;font-weight:600}
+.dense .signs{padding-top:4mm}.dense .signs .sign{margin-top:12mm}</style>"""
 _ROLL = """.pay{list-style:none;border:solid #000;border-width:.3mm 0;margin:2mm 0 1.5mm;padding:1mm 0}.pay li{padding:1.1mm 0}
 .pay p{display:flex;justify-content:space-between;align-items:baseline;gap:3mm}.pay b{font-weight:600}.pay small{display:block;font-size:8.5pt}
 .sign{border-top:.3mm solid #000;margin-top:13mm;padding-top:1mm;text-align:center;font-size:9pt}"""
@@ -41,7 +42,7 @@ _ROLL = """.pay{list-style:none;border:solid #000;border-width:.3mm 0;margin:2mm
 # (payroll.CARRIED_NOTE) and the difference in a till's shift (pos/service.py). Anything else is somebody's own words.
 _CARRIED = re.compile(r"^سلفة مرحّلة من رواتب شهر (\d{4}-\d\d) ")
 _TILL = re.compile(r"^فرق عجز/زيادة الدرج — وردية (?P<branch>.*?) ?(?P<day>\d{4}-\d\d-\d\d)?(?:، تعديل لوصول الفاتورة (?P<late>\S+) بعد الإغلاق)?$")
-MANY = 12  # lines from which they are set closer
+MANY = 6  # lines from which they are set closer: ten still fit one page
 
 
 @dataclass(frozen=True)
@@ -177,14 +178,16 @@ def slip(shop: Shop, employee: dict, month: str, pay: dict, records: list[dict],
     def taken(i: Item) -> str:
         return f'<td class="n">{amount(i.value) if i.off else ""}</td>' if some else ""
 
-    rows = "".join(f'<tr><td class="ix">{at}</td><td class="nm"><b>{h(i.name)}</b>{f"<small>{text(i.why)}</small>" if i.why else ""}</td>'
-                   f'<td class="n">{"" if i.off else amount(i.value)}</td>{taken(i)}</tr>' for at, i in enumerate(items, 1))
+    rows = [f'<tr><td class="ix">{at}</td><td class="nm"><b>{h(i.name)}</b>{f"<small>{text(i.why)}</small>" if i.why else ""}</td>'
+                   f'<td class="n">{"" if i.off else amount(i.value)}</td>{taken(i)}</tr>' for at, i in enumerate(items, 1)]
+    signed = "".join(f'<p class="sign">{h(label)}<b dir="auto">{h(who) or "&nbsp;"}</b></p>' for label, who in signs)
+    end = f'{sheet.sums(shop, totals, w["net"], net)}{f"""<p class="note">{h(late_said)}</p>""" if late_said else ""}<div class="signs">{signed}</div>'
+    # The net and the signatures never stand on a page without a line, as in sheet.lines.
+    rows[-1:] = ['</tbody><tbody class="last">', *rows[-1:], f'<tr><td class="end" colspan="{3 + some}">{end}</td></tr>']
     monthly = Html(f'{amount(pay["base_salary"])} <small>{h(sheet.currency(shop))}</small>')
     return sheet.page(
         shop, w["title"], file, sheet.style(shop, _SHEET),
         sheet.heading(shop, w["title"], under=(Html(f'<b class="month">{h(named)}</b>'), said), void=void),
-        sheet.party(w["for"], employee["name"], works, state=(w["monthly"], monthly, "")),
-        f'<table class="lines"><thead><tr><th class="ix">#</th><th>{h(w["item"])}</th><th class="n">{h(w["earned"])}</th>{f'<th class="n">{h(w["off"])}</th>' if some else ""}</tr></thead><tbody>{rows}</tbody></table>',
-        sheet.sums(shop, totals, w["net"], net), f'<p class="note">{h(late_said)}</p>' if late_said else "",
-        '<div class="signs">' + "".join(f'<p class="sign">{h(label)}<b dir="auto">{h(who) or "&nbsp;"}</b></p>' for label, who in signs) + "</div>",
+        sheet.party(w["for"], employee["name"], (Html(" · ".join(text(x) for x in works if x)),), state=(w["monthly"], monthly, "")),
+        f'<table class="lines"><thead><tr><th class="ix">#</th><th>{h(w["item"])}</th><th class="n">{h(w["earned"])}</th>{f'<th class="n">{h(w["off"])}</th>' if some else ""}</tr></thead><tbody>{"".join(rows)}</tbody></table>',
         many=len(items) > MANY, dialog=True)
