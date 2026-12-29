@@ -122,7 +122,7 @@ async def close_shift(shift_id: uuid.UUID, data: ShiftClose, db: AsyncSession = 
 @router.post("/{shift_id}/count", response_model=ShiftOut)
 async def count_shift(shift_id: uuid.UUID, data: ShiftCount, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_perm("shifts", "supervise"))):
     """The count of a shift that closed without one, entered by a manager."""
-    await verify_warehouse_access(db, current_user, (await _shift(db, shift_id)).warehouse_id)
+    await _shift(db, shift_id, current_user)
     return await uncounted.enter_count(db, shift_id, data.closing_balance, current_user)
 
 
