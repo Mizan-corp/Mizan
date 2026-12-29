@@ -61,6 +61,10 @@ async def _stages(db: AsyncSession) -> list[dict]:
     return await S.stages_for(db, RECORD)
 
 
+class Unfinished(BaseModel):
+    n: int
+
+
 class StockWarehouseIn(BaseModel):
     """Either pick one of the workspace's warehouses, or (none yet) make the first one."""
     warehouse_id: uuid.UUID | None = None
@@ -304,7 +308,7 @@ async def order_history(
             "time_zone": await countries.workspace_time_zone(db)}
 
 
-@orders_router.get("/unfinished")
+@orders_router.get("/unfinished", response_model=Unfinished)
 async def unfinished(db: AsyncSession = Depends(get_db), user: User = Depends(require_perm("site.orders"))):
     """How many orders aren't finished yet, for the website's page while the site is off."""
     return {"n": await unfinished_orders(db, _tenant_id(user), await _stages(db))}
