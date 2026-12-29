@@ -138,7 +138,7 @@ function Products({ data, s, lang }: { data: Codes; s: Words; lang: Lang }) {
       {n.barcodes > 0 && (
         <div className="grid grid-cols-1 justify-items-start gap-2 rounded-lg bg-muted/50 p-4">
           <p className="m-0 text-sm text-foreground">{s.barcodesHint}</p>
-          <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal" disabled={take.busy} onClick={() => take.run({ method: "post", path: "codes/barcodes" })}>{s.barcodes(n.barcodes)}</Button>
+          <Button type="button" variant="outline" className="h-auto! min-h-9 max-w-full py-1.5 whitespace-normal!" disabled={take.busy} onClick={() => take.run({ method: "post", path: "codes/barcodes" })}>{s.barcodes(n.barcodes)}</Button>
           {take.problem}
         </div>
       )}
