@@ -70,8 +70,11 @@ addErpStrings({
   // Reversing a payment
   "يخرج مبلغ {amount} من الخزنة أو المحفظة التي استلمته، ويعود مستحقاً على العميل، ويُعكس قيده. تبقى الدفعة وعكسها في الكشف.":
     "{amount} goes back out of the safe or wallet that took it, the customer owes it again, and its journal entry is reversed. The payment and its reversal both stay on the statement.",
+  "يخرج مبلغ {amount} من درج الوردية المفتوحة، ويعود مستحقاً على العميل. تبقى الدفعة وعكسها في الكشف.":
+    "{amount} goes back out of the open shift's drawer and the customer owes it again. The payment and its reversal both stay on the statement.",
   "السبب *": "Reason *",
   "تأكيد العكس": "Reverse it",
+  "رجوع": "Back",
   "عُكست الدفعة وعاد المبلغ إلى رصيد العميل": "Payment reversed. The customer owes the amount again",
   // The page around the list, and its other dialogs
   "إجمالي المديونيات": "Total owed",

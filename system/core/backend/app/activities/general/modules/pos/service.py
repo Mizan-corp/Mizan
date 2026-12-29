@@ -764,9 +764,22 @@ def _opposite(tx: dict, amount: Decimal) -> str:
     return f"سجّل عكسها النهارده {place}: «{entry}» بمبلغ {amount:.2f} ج.م{what}."
 
 
-async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_user_id: uuid.UUID) -> None:
-    """Cancel a drawer row entered by hand (who may is checked by the route: those who approve at
-    the counter, in a branch they reach). The row is kept and marked cancelled (ADR-014 D4), so the
+async def cancel_movement(db: AsyncSession, tx_id: uuid.UUID, user, reason: str | None = None) -> None:
+    """Cancel a drawer row entered by hand, from the shift screen or a customer's statement: for those who approve at
+    the counter, in a branch they reach."""
+    from app.platform.permissions.branches import must_change
+
+    if not can_approve(user):
+        raise ForbiddenError("إلغاء حركات الدرج للمشرف أو المدير فقط")
+    tx = await db.get(DrawerTransaction, tx_id)
+    if tx is None:
+        raise NotFoundError("العملية غير موجودة")
+    await must_change(db, user, (await db.get(Shift, tx.shift_id)).warehouse_id, missing="العملية غير موجودة", what="الحركة دي")
+    await delete_drawer_transaction(db, tx_id, user.id, reason)
+
+
+async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_user_id: uuid.UUID, reason: str | None = None) -> None:
+    """Cancel a drawer row entered by hand (who may: cancel_movement). The row is kept and marked cancelled (ADR-014 D4), so the
     shift's totals skip it; a wallet movement it made is reversed, and a customer receipt it
     recorded is reversed by a negative receipt and the debt comes back, on the customer and on the
     invoice it paid (contacts.service.reverse_drawer_receipt). Rows of a sale or a return
@@ -810,14 +823,14 @@ async def delete_drawer_transaction(db: AsyncSession, tx_id: uuid.UUID, current_
         # (sales.paid_amount) go back up together, and the ledger entry is reversed below.
         from app.activities.general.modules.contacts.service import reverse_drawer_receipt
 
-        await reverse_drawer_receipt(db, tx["customer_payment_id"], current_user_id)
+        await reverse_drawer_receipt(db, tx["customer_payment_id"], current_user_id, reason)
 
     await db.execute(sqlt("UPDATE drawer_transactions SET cancelled_at = now(), cancelled_by = :uid WHERE id = :id"),
                      {"uid": current_user_id, "id": tx_id})
     await notify("drawer.transaction_cancelled", db, tx=tx, user_id=current_user_id)
     await audit_log(db, "shift", "cancel_drawer_tx", current_user_id, None, tx["shift_id"],
                     {"tx_id": str(tx_id), "type": str(tx["type"]), "amount": str(amt),
-                     "payment_method": tx.get("payment_method") or "cash"},
+                     "payment_method": tx.get("payment_method") or "cash", **({"reason": reason} if reason else {})},
                     f"إلغاء حركة درج ({amt:.2f} ج.م)", branch_id=tx["warehouse_id"])
     await db.commit()
 

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.db.base import get_db
-from app.dependencies import get_current_user, require_perm
+from app.dependencies import get_current_user, require_open_period, require_perm
 from app.framework import idempotency
 from app.activities.general.modules.contacts.models.party import Customer
 from app.activities.general.modules.finance.services.access import require_finance_or_manager
@@ -156,11 +156,11 @@ async def customer_ledger(
     page_size: int = Query(100, ge=1, le=500),
     newest_first: bool = False,
     db: AsyncSession = Depends(get_db),
-    _=Depends(require_perm("customers", "finance")),
+    current_user: User = Depends(require_perm("customers", "finance")),
 ):
     """The customer's statement: credit invoices, returns, receipts (and their reversals) and
     adjustments in date order, with the balance after each line; {items, total, page, pages}."""
-    return await contacts_service.statement(db, cid, page, page_size, newest_first)
+    return await contacts_service.statement(db, cid, page, page_size, current_user, newest_first)
 
 
 @router.put("/customers/{cid}/balance")
@@ -246,9 +246,9 @@ async def add_payment(cid: uuid.UUID, data: CustomerPaymentCreate, db: AsyncSess
 
 @router.post("/customers/payments/{pid}/reverse")
 async def reverse_payment(pid: uuid.UUID, data: PaymentReverse, db: AsyncSession = Depends(get_db),
-                          current_user: User = Depends(require_perm("finance"))):
-    """Undo a receipt into a safe or wallet: the money goes back out, the customer owes it again,
-    the ledger entry is reversed. Needs `finance`."""
+                          current_user: User = Depends(require_perm("finance", "supervise", "shifts")), _=Depends(require_open_period)):
+    """Undo a receipt: the money goes back out, the customer owes it again, the ledger entry is reversed. One into a safe
+    or wallet needs `finance`; one into a drawer, who approves at the counter, while its shift is open."""
     reversal = await contacts_service.reverse_payment(db, pid, data.reason.strip(), current_user)
     await db.flush()
     await db.refresh(reversal)

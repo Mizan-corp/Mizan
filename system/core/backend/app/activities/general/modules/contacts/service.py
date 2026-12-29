@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ForbiddenError, NotFoundError
 from app.framework.events import notify
 from app.activities.general.modules.contacts import settlements
 from app.activities.general.modules.contacts.models.customer_payment import CustomerPayment
@@ -156,12 +156,23 @@ ALREADY_REVERSED = "هذه الدفعة عُكست من قبل"
 
 
 async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, user) -> CustomerPayment:
-    """Undo a receipt taken into a safe or wallet: the money goes back out of it, the customer owes
+    """Undo a receipt: the money goes back out of the safe or wallet that took it (for `finance`), the customer owes
     the amount again (and so do the invoices it settled), and the ledger entry is reversed. Recorded as
     a reversal (a negative receipt pointing to the original), never by deleting or editing it. A
-    receipt into a cashier's drawer is undone by cancelling its drawer movement (shift screen)."""
+    receipt into a cashier's drawer is undone with its drawer movement, as on the shift screen (pos.cancel_movement)."""
     from app.activities.general.modules.finance.services import payments
+    from app.platform.permissions.access import can
 
+    movement = await db.scalar(text("""
+        SELECT dt.id FROM customer_payments p JOIN drawer_transactions dt ON dt.shift_id = p.shift_id AND dt.customer_payment_id = p.id
+         WHERE p.tenant_id = :tid AND dt.tenant_id = :tid AND p.id = :id"""), {"tid": bound_tenant_id(), "id": payment_id})
+    if movement:
+        from app.activities.general.modules.pos.service import cancel_movement
+
+        await cancel_movement(db, movement, user, reason)
+        return (await db.execute(select(CustomerPayment).where(CustomerPayment.reverses_id == payment_id))).scalar_one()
+    if not can(user, "finance"):
+        raise ForbiddenError("عكس دفعة من خزنة أو محفظة لمن معه صلاحية المالية")
     paid = (await db.execute(select(CustomerPayment).where(CustomerPayment.id == payment_id).with_for_update())).scalar_one_or_none()
     if paid is None:
         raise HTTPException(404, "الدفعة غير موجودة")
@@ -192,8 +203,8 @@ async def reverse_payment(db: AsyncSession, payment_id: uuid.UUID, reason: str, 
     return reversal
 
 
-async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_id: uuid.UUID) -> CustomerPayment | None:
-    """Undo a receipt whose drawer movement is being cancelled (shift screen, pos): the customer
+async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_id: uuid.UUID, reason: str | None = None) -> CustomerPayment | None:
+    """Undo a receipt whose drawer movement is being cancelled (pos): the customer
     owes the amount again, and so do the invoices it settled,
     recorded as a reversal pointing to the receipt. The drawer's own cancel reverses the cash (or
     wallet) side and the ledger entry. None for a row that isn't a receipt; a receipt already
@@ -207,7 +218,7 @@ async def reverse_drawer_receipt(db: AsyncSession, payment_id: uuid.UUID, user_i
     customer = (await db.execute(select(Customer).where(Customer.id == paid.customer_id).with_for_update())).scalar_one()
     amount = Decimal(str(paid.amount))
     reversal = CustomerPayment(customer_id=paid.customer_id, sale_id=paid.sale_id, amount=-amount,
-                               note=f"إلغاء دفعة من الدرج{(' — ' + paid.note) if paid.note else ''}", created_by=user_id,
+                               note=" — ".join(filter(None, ("إلغاء دفعة من الدرج", paid.note, reason))), created_by=user_id,
                                method=paid.method, wallet_id=paid.wallet_id, shift_id=paid.shift_id, reverses_id=paid.id)
     db.add(reversal)
     customer.balance = (customer.balance or 0) + amount
@@ -226,7 +237,7 @@ STATEMENT = """
                s.invoice_number AS ref, NULL::text AS note, s.payment_method AS method, s.id AS sale_id,
                s.net_total AS document_total, d.amount,
                CASE WHEN s.status = 'returned' THEN -d.amount ELSE d.amount END AS signed,
-               false AS can_reverse
+               false AS can_reverse, false AS in_drawer
         FROM sales s
         LEFT JOIN LATERAL (SELECT SUM(sp.amount) FILTER (WHERE sp.method = 'credit') AS amount, COUNT(*) AS n
                            FROM sale_payments sp WHERE sp.sale_id = s.id) cr ON true
@@ -239,11 +250,12 @@ STATEMENT = """
         UNION ALL
         SELECT p.id, p.created_at, CASE WHEN p.amount < 0 THEN 'payment_reversal' ELSE 'payment' END,
                (ROW_NUMBER() OVER (ORDER BY p.created_at, p.id))::text, p.note, p.method, p.sale_id, NULL, ABS(p.amount), -p.amount,
-               (p.amount > 0 AND p.shift_id IS NULL AND (p.safe_id IS NOT NULL OR p.wallet_id IS NOT NULL)
-                AND NOT EXISTS (SELECT 1 FROM customer_payments r WHERE r.reverses_id = p.id))
+               (p.amount > 0 AND (CASE WHEN p.shift_id IS NULL THEN p.safe_id IS NOT NULL OR p.wallet_id IS NOT NULL
+                                  ELSE p.shift_id IN (SELECT id FROM shifts WHERE tenant_id = :tid AND status = 'open') END)
+                AND NOT EXISTS (SELECT 1 FROM customer_payments r WHERE r.reverses_id = p.id)), p.shift_id IS NOT NULL
         FROM customer_payments p WHERE p.tenant_id = :tid AND p.customer_id = :cid
         UNION ALL
-        SELECT a.id, a.created_at, a.kind, (ROW_NUMBER() OVER (ORDER BY a.created_at, a.id))::text, a.note, NULL, NULL, NULL, a.amount, a.amount, false
+        SELECT a.id, a.created_at, a.kind, (ROW_NUMBER() OVER (ORDER BY a.created_at, a.id))::text, a.note, NULL, NULL, NULL, a.amount, a.amount, false, false
         FROM customer_adjustments a WHERE a.tenant_id = :tid AND a.customer_id = :cid
     )
 """
@@ -256,9 +268,13 @@ async def _customer(db: AsyncSession, customer_id: uuid.UUID) -> Customer:
     return c
 
 
-async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_size: int, newest_first: bool = False) -> dict:
+async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_size: int, user, newest_first: bool = False) -> dict:
     """One page of the statement, with the balance after each line (over the whole statement), what is
-    still owed on each invoice, and what each payment settled."""
+    still owed on each invoice, what each payment settled, and whether `user` may reverse it."""
+    from app.activities.general.modules.pos.service import can_approve
+    from app.platform.permissions.access import can
+
+    may = {True: can_approve(user), False: can(user, "finance")}  # by in_drawer, as reverse_payment asks
     await _customer(db, customer_id)
     total = (await db.execute(text(STATEMENT + "SELECT COUNT(*) FROM lines"),
                               {"tid": bound_tenant_id(), "cid": customer_id})).scalar_one()
@@ -272,7 +288,7 @@ async def statement(db: AsyncSession, customer_id: uuid.UUID, page: int, page_si
               "amount": float(r["amount"]), "debit": float(r["signed"]) if r["signed"] > 0 else 0.0,
               "credit": float(-r["signed"]) if r["signed"] < 0 else 0.0, "balance": float(r["balance"]),
               "document_total": float(r["document_total"]) if r["document_total"] is not None else None,
-              "can_reverse": bool(r["can_reverse"]), "remaining": None} for r in rows]
+              "can_reverse": bool(r["can_reverse"]) and may[r["in_drawer"]], "in_drawer": bool(r["in_drawer"]), "remaining": None} for r in rows]
     owed = await settlements.owed_on(db, [r["id"] for r in rows if r["type"] == "invoice"])
     paid = await settlements.of_payments(db, [r["id"] for r in rows if r["type"] == "payment"])
     for item, r in zip(items, rows, strict=True):

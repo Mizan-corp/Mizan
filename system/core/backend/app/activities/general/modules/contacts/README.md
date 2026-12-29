@@ -18,7 +18,7 @@ reversing receipts need more (below).
 | `GET /customers/{id}/ledger` `?page&page_size&newest_first` | `customers` or `finance` | The statement: `{items, total, page, page_size, pages}` |
 | `GET /customers/{id}/open-invoices` | `customers` | His credit invoices with something still owed on them, oldest first |
 | `POST /customers/{id}/payments` | `customers` | A receipt: into a safe or wallet, or (cash, none chosen) the cashier's open drawer. The answer says what it `settled` and what is `left` as his credit |
-| `POST /customers/payments/{id}/reverse` `{reason}` | `finance` | Undo a receipt into a safe or wallet |
+| `POST /customers/payments/{id}/reverse` `{reason}` | `finance`; in a drawer, who approves at the counter | Undo a receipt; one into a drawer while its shift is open |
 | `PUT /customers/{id}/balance` `{balance, note}` | `finance` or the manager flag | Opening balance or correction, recorded as an adjustment |
 | `POST /customers/{id}/deactivate`, `/activate`, `DELETE /customers/{id}` | `finance` or the manager flag | Stop or bring back; delete only without any transaction |
 
@@ -50,8 +50,8 @@ reversing receipts need more (below).
   wallet (refused if it isn't there), the customer owes the amount again, and so do the
   invoices it settled, the ledger entry is reversed (`customer_payment.reversed`), and a negative receipt
   pointing to the original (`reverses_id`, unique) records it. A receipt into a cashier's drawer is
-  undone by cancelling its drawer movement on the shift screen (`service.reverse_drawer_receipt`,
-  called by pos): the same negative receipt pointing to the original, the
+  undone with its drawer movement, from the statement or the shift screen (`pos.service.cancel_movement`, which
+  calls `service.reverse_drawer_receipt`), while the shift is open: the same negative receipt pointing to the original, the
   customer's balance and what is due on the invoices it settled go back up, and the
   ledger entry is reversed by the drawer's cancel. A receipt is reversed once, by either path
   (the other is a 409).
