@@ -171,7 +171,7 @@ export function EmployeesTab() {
                 <th className="p-3 text-start">{L("الوظيفة", "Job")}</th>
                 <th className="p-3 text-start">{L("الوردية", "Shift")}</th>
                 <th className="p-3 text-start">{L("تاريخ التعيين", "Start date")}</th>
-                <th className="p-3 text-end">{L("الراتب الشهري", "Monthly salary")}</th>
+                <th className="num p-3 text-end">{L("الراتب الشهري", "Monthly salary")}</th>
                 <th className="p-3 text-start">{L("الحالة", "Status")}</th>
                 <th className="p-3"><span className="sr-only">{L("إجراءات", "Actions")}</span></th>
               </tr>
