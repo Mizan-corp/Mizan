@@ -60,7 +60,7 @@ export function ExcelActions({ list, params, inFile, onImport, more = [] }: {
                        title={en ? "The file won’t hold every line" : "الملف مش هيشيل كل السطور"}
                        message={en ? `The newest ${count(short.rows)} of ${count(short.total)} lines. Choose a shorter period to get the rest.`
                          : `أحدث ${count(short.rows)} سطر من ${count(short.total)}. قلّل المدة عشان تاخد الباقي.`}
-                       confirmLabel={en ? `Download the newest ${count(short.rows)}` : `نزّل أحدث ${count(short.rows)}`} />
+                       confirmLabel={en ? `Download ${count(short.rows)}` : `نزّل أحدث ${count(short.rows)}`} />
       )}
     </>
   );
